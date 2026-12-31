@@ -32,6 +32,7 @@ interface CountedSend {
     readonly message: ALMessage;
     readonly peerId?: string;
     readonly nowEpochMs?: number;
+    readonly waitsForRoom?: boolean;
 }
 
 describe('the WS server sender gate', () => {
@@ -221,6 +222,57 @@ describe('the WS server sender gate', () => {
         expect(counts.getCounts().held.senders).toBe(2);
     });
 
+    it('refuses a sender\'s 5th message that waits for its room, and admits its other sends and another sender\'s', () => {
+        const { gate, counts } = createGate();
+        admitWaiting(gate, 4);
+
+        const refused = admit(gate, { message: toSend({ msgId: 'waiting-4' }), waitsForRoom: true });
+
+        expect(refused.left).toMatchObject({ code: 'capacity', limit: 'live-messages' });
+        expect(counts.getCounts().refused.liveMessages).toBe(1);
+        expect(admit(gate, { message: toSend({ msgId: 'authorized' }) }).right?.kind).toBe('data');
+        expect(admit(gate, { message: toSend({ msgId: 'other' }), peerId: 'other', waitsForRoom: true }).right?.kind).toBe('data');
+        // The refused message was charged nothing: the 4 waiting and the one authorized are live.
+        expect(counts.getCounts().peaks.liveMessages).toBe(5);
+    });
+
+    it('counts a second copy of a waiting message once', () => {
+        const { gate } = createGate();
+        admitWaiting(gate, 3);
+        admit(gate, { message: toSend({ msgId: 'waiting-0' }), waitsForRoom: true });
+
+        expect(admit(gate, { message: toSend({ msgId: 'waiting-3' }), waitsForRoom: true }).right?.kind).toBe('data');
+        expect(admit(gate, { message: toSend({ msgId: 'waiting-0' }), waitsForRoom: true }).right?.kind).toBe('data');
+    });
+
+    it('counts a message once in each store that keeps it', () => {
+        const { gate } = createGate();
+        admitWaiting(gate, 3);
+        const first = toSend({ msgId: 'waiting-0' });
+        const storedCopy: ALMessage = { ...first, qos: { ...first.qos, durability: { algo: 'local-inbox' } } };
+
+        expect(admit(gate, { message: storedCopy, waitsForRoom: true }).right?.kind).toBe('data');
+        expect(admit(gate, { message: toSend({ msgId: 'next' }), waitsForRoom: true }).left?.limit).toBe('live-messages');
+    });
+
+    it('holds a waiting message\'s place until its latest deadline, whatever deadline a later copy names', () => {
+        const { gate } = createGate();
+        admitWaiting(gate, 4);
+        admit(gate, { message: toSend({ msgId: 'waiting-0', deadlineAtMs: T0 + 1 }), waitsForRoom: true });
+
+        const next = toSend({ msgId: 'next' });
+        expect(admit(gate, { message: next, nowEpochMs: T0 + 1_000, waitsForRoom: true }).left?.limit).toBe('live-messages');
+    });
+
+    it('lets a message wait again once an earlier one passed its deadline', () => {
+        const { gate } = createGate();
+        admitWaiting(gate, 4);
+        const next = toSend({ msgId: 'next', deadlineAtMs: T0 + 60_000 });
+
+        expect(admit(gate, { message: next, nowEpochMs: T0 + 29_999, waitsForRoom: true }).left?.limit).toBe('live-messages');
+        expect(admit(gate, { message: next, nowEpochMs: T0 + 30_000, waitsForRoom: true }).right?.kind).toBe('data');
+    });
+
     it('drops every sender\'s state when disposed', () => {
         const { gate, counts } = createGate();
         admit(gate, { message: toSend({ msgId: 'a' }), peerId: 'first' });
@@ -251,8 +303,16 @@ function admit(gate: WsQueueBoxServerSenderCapacity, send: CountedSend): ReturnT
         connectionPeerId: send.peerId ?? 'peer',
         effective: normalizeALQosPolicy(send.message).effective,
         nowEpochMs: send.nowEpochMs ?? T0,
-        durableEffectTtlMs: THIRTY_MINUTES_MS
+        durableEffectTtlMs: THIRTY_MINUTES_MS,
+        waitsForRoom: send.waitsForRoom ?? false
     });
+}
+
+/** Messages `waiting-0` and on, each waiting to `T0 + 30_000`. */
+function admitWaiting(gate: WsQueueBoxServerSenderCapacity, count: number): void {
+    for (let index = 0; index < count; index += 1) {
+        expect(admit(gate, { message: toSend({ msgId: `waiting-${index}` }), waitsForRoom: true }).right?.kind).toBe('data');
+    }
 }
 
 function toSend(input: SendInput): ALMessage {

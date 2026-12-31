@@ -34,7 +34,7 @@ import {
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
-import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { AuditStamp, GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -436,7 +436,10 @@ export function createOriginSnapshot(sessionIds: readonly string[], snapshotVers
  */
 export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
     const principalId = snapshot.activeSessions.find((session) => session.sessionId === sessionId)?.principalId ?? sessionId;
-    const leftAtEpochMs = Date.now();
+    const left: AuditStamp = {
+        ...createAuditStampFixture(Date.now(), principalId),
+        actor: { kind: 'session', sessionId, principalId }
+    };
     return {
         ...snapshot,
         causalRevision: {
@@ -454,7 +457,6 @@ export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: s
             if (member.principalId !== principalId) {
                 return member;
             }
-            const left = createAuditStampFixture(leftAtEpochMs, principalId);
             return { ...member, status: 'left', left, updated: left, removed: null, banned: null };
         }),
         activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId)

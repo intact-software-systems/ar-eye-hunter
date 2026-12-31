@@ -90,6 +90,18 @@ export function resolveRtcRoomOwnDepartureDenial(
         : undefined;
 }
 
+/**
+ * Whether the session `sessionId` ended its own membership: the member row reads `left`, by that session. A row that
+ * another session wrote names that session.
+ */
+export function hasRtcRoomSessionLeft(observation: RtcRoomSessionObservation, sessionId: string): boolean {
+    return Array.from(observation.members.values()).some((member) =>
+        member.status === 'left' && isSameGroupRef(member, observation.roomRef) &&
+        member.left.actor.kind === 'session' && member.left.actor.sessionId === sessionId &&
+        member.left.actor.principalId === member.principalId
+    );
+}
+
 export function resolveRtcRoomRosterPosition(message: ALMessage, snapshot: GroupSnapshot): RtcRoomRosterPosition {
     const targets = message.targets;
     const stamp = targets && targets.mode !== 'unicast' ? targets.rosterVersion : undefined;

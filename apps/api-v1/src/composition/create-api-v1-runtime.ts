@@ -26,9 +26,9 @@ import {
 } from '@shared-server/rallar-system/client-state/connection-holder/start-lost-ws-connection-holder-reconciliation.ts';
 import { validateWsConnectionHolderRetirement } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
 import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
+import { DirectMessageRoomCheck } from '@shared-server/rallar-system/communication/direct-message-room-check.ts';
+import { installFastMessageDelivery } from '@shared-server/rallar-system/communication/install-fast-message-delivery.ts';
 import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
-import type { RtcSignalDelivery } from '@shared-server/rallar-system/communication/rtc-signal-delivery.ts';
-import { RtcSignalRoomCheck } from '@shared-server/rallar-system/communication/rtc-signal-room-check.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
 import { startPresenceExpiryReconciliation } from '@shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts';
@@ -167,6 +167,8 @@ export interface CreateApiV1RuntimeInput {
     readonly database: PSqlSql;
     /** The reads of a room that an RTC signal names: the check counts its second from their date (D1279). */
     readonly readDated: ReadDated;
+    /** Undefined for a database inside this process. */
+    readonly isDatabaseReachable: (() => Promise<boolean>) | undefined;
     readonly serviceId: string;
     readonly publisherStreamId: string;
     readonly queuePubSubPublisherId: string;
@@ -199,6 +201,7 @@ export interface CreateApiV1RuntimeInput {
     /** The link listener, this process's certificate and the address it publishes; absent, it starts no links. */
     readonly replicaLink?: ApiReplicaLinkSettings;
     readonly adminClientIds: readonly string[];
+    readonly refusedClientIds: readonly string[];
     readonly rtcTopologyOptions: CreateApiV1TopologyServicesInput['rtcTopologyOptions'];
     readonly rttRefinementGateConfig: CreateApiV1TopologyServicesInput['rttRefinementGateConfig'];
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
@@ -362,7 +365,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
     startGroupLobbyExpiry({ appInbox, runtime, mutation, input });
     installGroupDurableDeadlines({ runtime, input });
     const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
-    const rtcSignals = installApiRtcSignalDelivery(services);
+    const direct = installApiDirectMessageDeliveries(services);
     return requireApiV1Runtime({
         runtime,
         appInbox,
@@ -378,7 +381,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         almParkLosses: services.almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         readReplicaLinks: () => services.replicaLinks.read(),
-        readRtcSignalCounts: () => rtcSignals.getCounts(),
+        ...direct,
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: services.topology,
@@ -394,10 +397,11 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
     });
 }
 
-function installApiRtcSignalDelivery(
+/** Signals and fast messages share the room check, so a room is read once a second however many of both it takes. */
+function installApiDirectMessageDeliveries(
     { input, mutation, runtime, sessionRoutes, replicaLinks }: StartApiV1RuntimeServicesInput
-): RtcSignalDelivery {
-    const roomCheck = new RtcSignalRoomCheck({
+): Pick<ApiV1Runtime, 'readRtcSignalCounts' | 'fastMessages'> {
+    const roomCheck = new DirectMessageRoomCheck({
         readRoom: async (room) => {
             const { value, sentAtMs } = await input.readDated((query) =>
                 mutation.groupCurrentSnapshotCache.readSnapshot(room, createRuntimeStateVersionReader(query))
@@ -405,21 +409,28 @@ function installApiRtcSignalDelivery(
             return { snapshot: value, currentAtMs: sentAtMs };
         },
         nowEpochMs: input.nowEpochMs,
-        // A signal that waits does not keep a stopping process alive.
+        // A message that waits does not keep a stopping process alive.
         timers: { ...createDefaultBackgroundTimers(), nowMs: () => performance.now() },
         databaseConnections: input.databaseConnections
     });
     input.backgroundTasks.register(() => roomCheck.stop());
-    return installRtcSignalDelivery({
+    const shared = {
         service: runtime.wsQBoxServerService,
         links: replicaLinks,
         decideDelivery: sessionRoutes.decideDelivery,
         roomCheck,
+        nowEpochMs: input.nowEpochMs
+    };
+    const rtcSignals = installRtcSignalDelivery({
+        ...shared,
         turns: new KeyedSerialRuns(),
-        nowEpochMs: input.nowEpochMs,
         timing: input.outboxStageTiming,
         ownStreamId: input.publisherStreamId
     });
+    return {
+        readRtcSignalCounts: () => ({ ...rtcSignals.getCounts(), lateRoomReads: roomCheck.getLateReadCount() }),
+        fastMessages: installFastMessageDelivery(shared)
+    };
 }
 
 function startGroupLobbyExpiry({ appInbox, runtime, mutation, input }: StartGroupDeadlinesInput): void {
@@ -612,6 +623,7 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        isDatabaseReachable: input.isDatabaseReachable,
         linkAddress: replicaLinks.advertisedAddress,
         streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
@@ -667,6 +679,7 @@ function toMutationRuntimeInput(
         groupFormationRecomputeDebounceMs: input.groupFormationRecomputeDebounceMs,
         groupFormationRecomputeMaxWaitMs: input.groupFormationRecomputeMaxWaitMs,
         adminClientIds: input.adminClientIds,
+        refusedClientIds: input.refusedClientIds,
         crdtPolicies: input.crdtPolicies,
         resilience: input.resilience
     };

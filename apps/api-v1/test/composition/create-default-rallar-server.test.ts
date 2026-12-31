@@ -10,6 +10,7 @@ import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceIn
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
+import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
 import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
@@ -23,7 +24,7 @@ import {
     writeTracedRequest,
     type PGliteTracedRallarServer
 } from '../db/pglite-traced-rallar-test-runtime.ts';
-import { waitFor } from '../wait-for.ts';
+import { waitFor, waitUntil } from '../wait-for.ts';
 
 const DELTA_GROUP_REF: GroupRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'delta-sender-room' };
 const DELTA_GROUP_PATH = `/api/state/apps/${DELTA_GROUP_REF.applicationId}/workspaces/${DELTA_GROUP_REF.workspaceId}/groups`;
@@ -50,6 +51,36 @@ test('default server constructs the complete runtime from explicit operational c
         assert.ok(server.runtime.backgroundTasks);
         server.installSystemTopics().installWebSocketLifecycle();
         await server.runtime.readiness;
+        await server.runtime.backgroundTasks.stop();
+    }
+    finally {
+        await databaseLifecycle.close();
+    }
+});
+
+test('default server asks its database lifecycle at every heartbeat whether the database is reachable', async () => {
+    const databaseLifecycle = await createApiV1TestPGliteDatabaseLifecycle();
+    let questionCount = 0;
+    try {
+        const server = await createDefaultRallarServer({
+            configuration: decodeApiV1Configuration({
+                ...validDecodeApiV1ConfigurationInput(),
+                defaultsSource: {
+                    ...defaults,
+                    topology: { ...defaults.topology, delivery: { ...defaults.topology.delivery, heartbeatIntervalMs: 100 } }
+                }
+            }),
+            databaseLifecycle: {
+                ...databaseLifecycle,
+                isReachable: async () => {
+                    questionCount += 1;
+                    return true;
+                }
+            }
+        });
+        await server.runtime.readiness;
+
+        await waitUntil('two heartbeats to ask', () => questionCount >= 2);
         await server.runtime.backgroundTasks.stop();
     }
     finally {
@@ -169,7 +200,8 @@ function createSingleAttemptResilience(): ResourceInboxResilience {
     return ResourceInboxResilience.create({
         circuitBreakerPolicy: new CircuitBreakerPolicy(10, duration, duration, duration),
         retryPolicy: { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts: 1 },
-        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+        isServerFailure: () => true
     });
 }
 

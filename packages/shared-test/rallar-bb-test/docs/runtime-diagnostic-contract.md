@@ -160,7 +160,8 @@ attempt was still in flight when another read found the expiry. A throwing sink 
 `lane-error`, or `signaling-failed`.
 
 `signaling-failed` is the only kind that carries `signaling`, the handshake
-signal this browser could not hand to the transport:
+signal this browser could not send. One that is kept until the WebSocket opens is
+no failure (D1427):
 
 - `peerId` and `signalKind` (`offer`, `answer` or `candidate`) name the hop
 - `admission` is the transport's verdict: `{ "outcome": "rejected", "verdict",
@@ -736,9 +737,11 @@ every session the page opens. The event's `data` is the event itself:
     "commitConflicts": [{ "write": "control-admission", "fence": "message-version", "count": 6 }]
   }
   ```
-- `commit-phases` also carries `msgId` and `typeId`, so one message -- an RTC
-  offer, say -- can be followed from the commit that admitted it to the drain
-  that sent it, and a lane's commits can be counted apart from the rest
+- `commit-phases` also carries `msgId` and `typeId`, so one message
+  can be followed from the commit that admitted it to the drain that sent it, and
+  a lane's commits can be counted apart from the rest. An RTC signal has none: it
+  is written to the socket at once, and `rallar.browser.rtc.signaling_diagnostics`
+  records it (`signal-transport`, `disposition: 'admission'`)
 - `commit-phases` splits one commit in two: `readDurationMs` and
   `readOperationCount` for the admission read chain.
   `readDurationMs` covers the whole decision read (`readOutgoingMessage` plus
@@ -1057,8 +1060,8 @@ publication succeed. The event's `data` is the event itself:
 - `kind`: `admission-outcome`, `ordering-position`, `effect-drain`,
   `claim-settled`, `receipt-sign` or `rotation-alive`, plus explicitly enabled
   `acknowledgement-association` and `acknowledgement-handoff`. There is no
-  `readiness-probe` on this topic: the inbound rotation probes storage on every
-  engine pass by construction, and relaying one event per pass doubled the
+  `readiness-probe` on this topic: an inbound lane that holds a row probes
+  storage on every engine pass, and relaying one event per pass doubled the
   page's measured per-operation cost in the conformance lane (8.2 → 20.9 ms/op)
   and delayed RTC signaling until the cell failed, so the inbound owner does not
   relay probes and `rotation-alive` below is its liveness witness instead
@@ -1340,9 +1343,11 @@ publication succeed. The event's `data` is the event itself:
   rotation's own page reads, summed, each timed from before its read to its
   settlement, so the engine's time between reads is not in it and one crawling
   scan is not averaged away by the rest. An idle engine passes 2.4 to 3.6 s apart
-  at its jittered ceiling and every pass walks the rotation, so a live idle owner
-  states one on every idle pass, and silence well beyond 3.6 s means its rotation
-  stopped. It is the liveness witness the suppression above costs: without it a
+  at its jittered ceiling, and each of those passes walks the rotation (a
+  session's durable lane that holds no row skips only a pass within 1.2 s of its
+  last walk), so a live idle owner states one on every idle pass, and silence
+  well beyond 3.6 s means its rotation stopped. On such a lane `rotationCount`
+  therefore no longer counts engine passes. It is the liveness witness the suppression above costs: without it a
   rotation that keeps finding nothing and a rotation that stopped running both
   report nothing at all
 - `rotation-alive` also carries `deferredRotationCount`, how many of the

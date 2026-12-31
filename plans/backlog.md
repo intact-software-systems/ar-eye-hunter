@@ -27,6 +27,11 @@ fault that was only read before building its repair.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- A late page reads a shared document's whole history, 64 KiB a round trip. Fjordfall gives up after 10 s:
+  a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
+  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Ideas, not tested: a
+  snapshot cadence with a way for a large snapshot, or the history over HTTP, whose answers have no
+  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; local browser runs for the times]
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
@@ -190,6 +195,18 @@ fault that was only read before building its repair.
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
   are candidates for `packages/shared/al-contracts` once a second runtime
   validates a channel.
+- A page that sends more than about 20 messages a second loses most of its sends
+  over `rtc` alone. The peer links' limit of 20 a second counts every kind of
+  message together, and what it refuses has no other way. With 3 players, a full
+  upload and 37 messages a second, 838 of 900 such copies never arrived in the
+  five runs (row X2 of `playground/alm/alm-server-path-hold-comparison.md`, `main`
+  49f0f46690). Open: whether the limit should count by kind, and how an app learns
+  that it is over it.
+- A page on an upload too narrow for any path loses its session, and its `live`
+  sends then throw "Rallar is not connected". At 8.4 kB/s, 0.7 of what the page's
+  messages need over the server, the error came in all 30 runs, and sends threw in
+  14 of them. Same report, row C5. Open: whether what keeps the session alive
+  should go first on a full link; the trial of D1379 did not try that either.
 - After 1.0 (D903, D1458): a message with a receipt waits while the link is full, instead of more copies being sent. Today it is
   given up after about 8 to 10 s. Trying for the full 30 s lost 1, 2 and 0 of about 590 copies where it was 27, 15 and 9, but sent
   almost twice as many second copies and took longer. [run: D1458]
@@ -1949,6 +1966,13 @@ fault that was only read before building its repair.
   field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
   parameter of `assertPersistedALQos`, its test, and the exception in
   `docs/rallar-alm-upgrade-rule.md`. [read in code, not run]
+- A page that has retained an ALM message after three lost writes refuses a
+  second relay's copy of it as `ALAdmissionCorruptionError`: `retainPending` in
+  `al-inbound-message-admission.ts` compares the copies with
+  `diagnostics.visitedPeerIds`, which differs by path. A player loses nothing;
+  an error is left on the console. Not seen in Chromium without forced lost
+  writes. Cause and figures are in `playground/alm/alm-shed-trial.md`, which names
+  the commit that holds the failing tests.
 - ALM, `subtree` receipts: a relay's receipt row names the children its layouts had when it took the message in
   (`compute-al-inbound-admission.ts`), but its copies are planned later (`web-rtc-overlay-multicast-manager.ts`, the relay's forward). A child
   served only over a replaced layout whose 7.5 s end in between gets no copy (`relay-forward-not-enqueued`, `no-route`) and stays owed, so the
@@ -1968,3 +1992,18 @@ fault that was only read before building its repair.
   arena was refused both a new one and another player's ("Release the existing lobby seat before joining another
   lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
   AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
+- An old position frame of AR Eye Hunter should not hold up a newer one. While the director's upload is full (0.75
+  and 1.0 Mbit/s, three players, today's way), a frame over a peer link arrives after 1.4 to 1.7 s at the median, and a newer
+  one had been sent before 96 to 97 % of them arrived. By an estimate a third of the wait is in the browser's
+  channel, which Rallar sees but cannot take back, and two thirds are beyond it. The latest-wins stage
+  replaces a frame only before it hands it over, and it does not look at the channel. Ideas, not tested: hand the
+  next frame over only when the channel has nearly emptied, or send frames on a lane that is neither ordered
+  nor repeated. Sending less was measured and is not built, for a busy device either (D1445): links just below the limit at which
+  messages move to the server seemed to be the worst case, so either idea needs its own comparison, on slow devices too.
+  Start at "Where a frame waits" in `playground/alm/alm-ar-eye-full-upload.md`. [run: D1445]
+- A shared tablet of Rallar Table once showed no station code within 12 seconds in the release gate (run
+  52419164497, `apps/rallar-table/browser/tournament/television.spec.ts:126`). The cause is not known: 30 repeats of
+  the test and 3 of its whole part passed locally under load. Not proven: a pairing request whose socket hangs is given
+  up only after 8 seconds (`src/party/request-table.ts`). With one such request the code appeared after 9.9 seconds, with
+  two after 18.9 seconds, and the tablet says only "Connecting…" meanwhile. A failure with a visible state of the tablet
+  would decide it.

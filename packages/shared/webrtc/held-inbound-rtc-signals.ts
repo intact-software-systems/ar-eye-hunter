@@ -1,8 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '../al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '../al-contracts/al-message-resource-limits.ts';
 import { resolveALMessageExpireAtMs } from '../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import {
     AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS,
@@ -62,7 +59,7 @@ export class HeldInboundRtcSignals {
             return 'closed';
         }
         this.deleteExpired();
-        const bytes = computeALMessageEnvelopeBytes(envelope).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+        const bytes = toALMessageEnvelopeBytes(envelope);
         if (!this.hasRoomFor(signal.fromId, bytes)) {
             return 'over-limit';
         }

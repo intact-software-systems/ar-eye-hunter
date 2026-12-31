@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/in-memory-crdt-log-repository.ts';
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import {
@@ -130,6 +131,41 @@ test('durable CRDT catch-up serves the log for an authorized caller', async () =
     assert.equal(authorizeInputs.length, 1);
     assert.deepEqual(authorizeInputs[0].document, DOCUMENT);
     assert.equal(authorizeInputs[0].session.sessionId, 'alice-session');
+});
+
+test('durable CRDT catch-up answers a request for more than 100 updates with 100, and says that more follow', async () => {
+    const app = new Hono();
+    const log = new InMemoryRallarCrdtLogRepository({ now: () => NOW, serverId: 'server-1' });
+    for (let lamport = 1; lamport <= 101; lamport += 1) {
+        const appended = await log.append({
+            update: { ...createCatchUpUpdate(), updateId: `update-${lamport}`, lamport },
+            trusted: {
+                actorId: 'alice',
+                principalId: 'alice',
+                sessionId: USER.sessionId,
+                serverId: 'server-1',
+                authorizationScope: 'room'
+            }
+        });
+        assert.equal(appended.status, 'accepted');
+    }
+    crdtAdminRoutes.registerCrdtAdminRoutes(app, {
+        repository: log,
+        crdtAdminMutations: UNUSED_CRDT_ADMIN_MUTATIONS,
+        now: () => NOW,
+        requireApiUserSession: () => Promise.resolve(USER),
+        requireApiAdminSession: () => Promise.resolve(USER),
+        authorizeCatchUp: () => Promise.resolve({ allowed: true })
+    });
+
+    const response = await postCatchUp(app, { document: DOCUMENT, maxUpdateCount: 101 });
+
+    assert.equal(response.status, 200);
+    const result = decodeJsonWireObject((await readJsonRecord(response)).result, 'CRDT catch-up result');
+    const page = decodeJsonWireObject(result.page, 'CRDT catch-up page');
+    assert.equal(requireArray(page.records, 'CRDT catch-up records').length, 100);
+    assert.equal(page.lastSequence, 100);
+    assert.equal(page.hasMore, true);
 });
 
 test('durable CRDT catch-up rejects a missing bearer token with 401', async () => {

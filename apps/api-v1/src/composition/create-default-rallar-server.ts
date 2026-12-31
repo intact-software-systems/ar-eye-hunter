@@ -75,8 +75,8 @@ import { createRallarServer } from './create-rallar-server.ts';
 export interface CreateDefaultRallarServerInput {
     readonly configuration: ApiV1Configuration;
     readonly databaseLifecycle: ApiV1DatabaseLifecycle;
-    /** Overrides of the router options; the granted topic set is the composition's own. */
-    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics'>;
+    /** Overrides of the router options; the granted topic set and the fast delivery are the composition's own. */
+    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics' | 'fastMessages'>;
 }
 
 export async function createDefaultRallarServer(
@@ -216,6 +216,7 @@ function createDefaultRallarServerWsOptions(
             decideDelivery: runtime.sessionRoutes.decideDelivery,
             clientStates: runtime.clientStateService
         }),
+        fastMessages: runtime.fastMessages,
         ...input.ws
     };
 }
@@ -237,6 +238,7 @@ function createConfiguredApiV1Runtime(
     return createApiV1Runtime({
         database,
         readDated: input.databaseLifecycle.readDated,
+        isDatabaseReachable: input.databaseLifecycle.isReachable,
         databasePubSubMode: configuration.database.pubSub,
         databaseConnections: configuration.database.applicationPool.maxConnections,
         databaseNotification: input.databaseLifecycle.notification,
@@ -285,6 +287,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'replicaLink'
     | 'topologyDelivery'
     | 'adminClientIds'
+    | 'refusedClientIds'
     | 'rtcTopologyOptions'
     | 'rttRefinementGateConfig'
     | 'crdtPolicies'
@@ -311,6 +314,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         topologyDelivery: configuration.topology.delivery,
         replicaLink: readApiReplicaLinkSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
+        refusedClientIds: configuration.authentication.refusedClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
         crdtPolicies: configuration.crdt.documentTypePolicies
@@ -386,6 +390,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readAppOutboxExhaustedRows'
     | 'readReplicaLinks'
     | 'readRtcSignalCounts'
+    | 'readFastMessageCounts'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -401,7 +406,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
         readAlmInboundLosses: () => ({
             lostParks: runtime.almParkLosses.getLostParks(),
-            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks()
+            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks(),
+            droppedUnreachableListNacks: runtime.almParkLosses.getDroppedUnreachableListNacks()
         }),
         readCacheSizes: () => ({
             groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size(),
@@ -410,7 +416,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
         readReplicaLinks: runtime.readReplicaLinks,
-        readRtcSignalCounts: runtime.readRtcSignalCounts
+        readRtcSignalCounts: runtime.readRtcSignalCounts,
+        readFastMessageCounts: () => runtime.fastMessages.getCounts()
     };
 }
 
@@ -713,6 +720,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
             adminClientIds: configuration.authentication.adminClientIds,
             agentSessionTicketTtlMs: configuration.authentication.agentSessionTicketTtlMs,
             rateLimits: configuration.authentication.rateLimits,
+            registrationInvitationCode: configuration.authentication.registrationInvitationCode,
             registrationMode: configuration.authentication.registrationMode,
             sessionTtlMs: configuration.authentication.sessionTtlMs,
             staticClients: configuration.authentication.staticClients,

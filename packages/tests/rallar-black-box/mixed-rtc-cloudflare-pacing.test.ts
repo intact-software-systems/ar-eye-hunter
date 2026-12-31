@@ -8,7 +8,7 @@ import {
 
 import { CloudflareSessions } from '../../../scripts/hosted-rallar/mixed-rtc/cloudflare-sessions.ts';
 
-const provider = vi.hoisted(() => ({ starts: new Array<number>(), launchMs: 0 }));
+const provider = vi.hoisted(() => ({ starts: new Array<number>(), scripts: new Array<string>(), launchMs: 0 }));
 vi.mock('node:child_process', () => ({
     execFile(
         _file: string,
@@ -21,6 +21,7 @@ vi.mock('node:child_process', () => ({
             done(null, { stdout: JSON.stringify({ sessionId: 'session-' + provider.starts.length }) });
         }
         else if (args.includes('execute')) {
+            provider.scripts.push(args.join(' '));
             vi.advanceTimersByTime(provider.launchMs);
             provider.launchMs = 0;
             done(null, { stdout: new TextEncoder().encode('{"launched":true}') });
@@ -45,12 +46,28 @@ it.each([
     onTestFinished(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
     });
+    vi.stubEnv('RALLAR_BLACK_BOX_INVITATION_CODE', 'summer-party-2027');
     provider.starts = [];
+    provider.scripts = [];
     provider.launchMs = firstMs;
     const cloudflare = Array.from({ length: count }, (_, index) => 'cloudflare-' + index);
     const issued: string[] = [];
+    const codes: string[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const [, operation] = /\/api\/auth\/([a-z-]+)\//.exec(url) ?? [];
+        const body = JSON.parse(String(init.body));
+        if (operation === 'register') {
+            codes.push(body.invitationCode);
+            return Response.json({}, { status: 201 });
+        }
+        if (operation === 'login') {
+            return Response.json({ accessToken: 'access-token', clientId: 'client' });
+        }
+        if (operation === 'agent-session-tickets') {
+            return Response.json({ tickets: [{ agentId: body.agentIds[0], ticket: 'ticket-of-' + body.agentIds[0] }] });
+        }
         expect(new Headers(init.headers).get('authorization')).toBe('Bearer operator-token');
         const agentId = new URL(url).pathname.split('/')[4]!;
         issued.push(agentId);
@@ -61,6 +78,10 @@ it.each([
     expect(provider.starts).toEqual([]);
     expect(await sessions.start(new AbortController().signal)).toBe(true);
     expect(provider.starts).toHaveLength(count);
+    expect(codes).toEqual(cloudflare.map(() => 'summer-party-2027'));
+    const scripts = provider.scripts.join('\n');
+    expect(cloudflare.every((agentId) => scripts.includes('agentSessionTicket=ticket-of-' + agentId))).toBe(true);
+    expect(/summer-party-2027|access-token|operator-token/.test(scripts)).toBe(false);
     expect(issued.toSorted()).toEqual(cloudflare.toSorted());
     for (const start of provider.starts) {
         expect(provider.starts.filter((time) => time >= start && time < start + 1000).length).toBeLessThanOrEqual(3);

@@ -1,15 +1,14 @@
+import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { Invitation } from './host-permissions.ts';
 
-export interface Login {
-    readonly username: string;
-    readonly password: string;
+export interface RoomEntry {
     readonly capacity?: number;
     readonly invitation?: Invitation;
-    readonly register: boolean;
     readonly roomId: string;
 }
 export interface RoomIdentity {
@@ -18,14 +17,8 @@ export interface RoomIdentity {
     readonly director: string;
     readonly epoch: number;
 }
-export async function connectRoom(login: Login): Promise<RoomIdentity> {
-    const { username, password, register, roomId } = login;
-    if (register) {
-        await rallar.auth.registerAndLogin({ username, password, displayName: username });
-    }
-    else {
-        await rallar.auth.login({ username, password });
-    }
+/** Opens the room as the account that is signed in. */
+export async function connectRoom({ roomId, capacity }: RoomEntry): Promise<RoomIdentity> {
     await rallar.start({ connect: true, refreshRooms: true, refreshPeople: false });
     const own = rallar.session()?.sessionId;
     if (!own) {
@@ -37,7 +30,7 @@ export async function connectRoom(login: Login): Promise<RoomIdentity> {
             displayName: 'Fjordfall',
             joinMode: 'open',
             directoryListing: 'unlisted',
-            maxMembers: login.capacity ?? 4,
+            maxMembers: capacity ?? 4,
             maxSessionsPerMember: 1
         });
     const roomRef = toCanonicalGroupRef(snapshot.group);
@@ -49,6 +42,58 @@ export async function connectRoom(login: Login): Promise<RoomIdentity> {
     }
     return { roomRef, own, director: appointment.sessionId, epoch: appointment.epoch };
 }
+
+interface RoomConnectionWatch {
+    /** The socket closed; the platform or the way back below opens it again. */
+    dropped(): void;
+    lost(): void;
+}
+
+/** Follows the page's connection to its room, and re-enters the room once the platform has ended that connection. */
+export function watchRoomConnection(roomRef: GroupRef, watch: RoomConnectionWatch): () => void {
+    const wayBack = startRejoinAfterSuspension({
+        ws: rallar.ws,
+        suspended: () => watch.dropped(),
+        rejoin: async (signal) => {
+            const { connected } = await rallar.start({
+                connect: true,
+                refreshRooms: true,
+                refreshPeople: false,
+                signal
+            });
+            if (!connected) {
+                throw new Error('Cannot connect to the room.');
+            }
+            await rallar.rooms.enter({ roomRef, presenceOnly: true, signal });
+        },
+        failed: () => watch.lost()
+    });
+    const stops = [
+        wayBack.stop,
+        rallar.ws.onStatus(({ isOpen }) => {
+            if (!isOpen) {
+                watch.dropped();
+            }
+        }),
+        rallar.ws.onLifecycle(({ kind, reason }) => {
+            if (kind === 'disconnected' && reason === CONNECTION_REPLACED_CLOSE.reason) {
+                watch.lost();
+            }
+        }, { emitCurrent: false }),
+        rallar.auth.onChange(({ authenticated }) => {
+            if (!authenticated) {
+                watch.lost();
+            }
+        }, { emitCurrent: false })
+    ];
+    return () => stops.forEach((stop) => stop());
+}
+
+/** Until the page knows again that the host is in the room, the platform refuses what a guest sends to it. */
+export function isRoomReachable(roomRef: GroupRef) {
+    return rallar.ws.status().isOpen && rallar.director.status(roomRef).isFresh;
+}
+
 export function resolvePrincipal(roomRef: GroupRef, sessionId: string) {
     const room = rallar.rooms.state().currentRoom;
     if (!room || !isSameGroupRef(room.group, roomRef)) {

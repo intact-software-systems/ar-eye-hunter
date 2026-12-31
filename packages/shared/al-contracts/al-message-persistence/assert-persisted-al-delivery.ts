@@ -22,7 +22,7 @@ export function assertPersistedALDelivery(value: PersistedALValue): void {
     }
     if (
         typeof delivery.reliability !== 'string' ||
-        !['best-effort', 'at-least-once'].includes(delivery.reliability)
+        !['fast', 'best-effort', 'at-least-once'].includes(delivery.reliability)
     ) {
         throw new TypeError('Persisted AL delivery reliability is invalid');
     }
