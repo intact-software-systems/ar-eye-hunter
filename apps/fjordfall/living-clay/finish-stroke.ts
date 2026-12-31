@@ -1,11 +1,11 @@
-import type { Edit } from './creation.ts';
 import type { Journey } from './journey.ts';
-import { resetTrace, sculpt, type Stroke } from './stroke.ts';
-export function finishStroke(game: Journey, s: Stroke, result: Edit | undefined) {
+import type { Stroke } from './stroke.ts';
+
+export function finishStroke(game: Journey, stroke: Stroke) {
     const view = game.view;
-    const a = s.points[0];
-    const p = s.points[s.points.length - 1];
-    const tapped = s.points.every((q) => Math.hypot(q.x - a.x, q.y - a.y) < 8);
+    const a = stroke.points[0];
+    const p = stroke.points[stroke.points.length - 1];
+    const tapped = stroke.points.every((q) => Math.hypot(q.x - a.x, q.y - a.y) < 8);
     const bridge = view.previewBridge;
     const stone = view.previewStones;
 
@@ -14,19 +14,19 @@ export function finishStroke(game: Journey, s: Stroke, result: Edit | undefined)
     }
     else if (view.mode === 'draw') {
         if (!tapped) {
-            game.draw(s.points.map((q) => ({ x: q.x, y: -q.y })));
+            game.draw(stroke.points.map((q) => ({ x: q.x, y: -q.y })));
         }
         else {
             game.say('Drag your finger around a loop.');
         }
     }
-    else if (view.mode === 'shape' && s.anchor) {
-        if (tapped) {
-            game.apply([sculpt(view, s, p)]);
-            resetTrace();
+    else if (view.mode === 'shape' && stroke.edit) {
+        const edit = stroke.edit;
+        if (tapped && edit.kind === 'paint') {
+            game.apply([{ kind: 'paint', points: [edit.points[0]] }]);
         }
-        else if (result) {
-            game.apply([result]);
+        else {
+            game.apply([edit]);
         }
     }
     else if (view.mode === 'play' && !game.trip.moving) {
@@ -37,7 +37,7 @@ export function finishStroke(game: Journey, s: Stroke, result: Edit | undefined)
         else if (stone) {
             game.build('stone');
         }
-        else if (tapped && s.onFriend) {
+        else if (tapped && stroke.onFriend) {
             game.celebrate();
         }
         else if (tapped && (game.trip.away ? spot.x < -1.25 : spot.x > 1.25)) {

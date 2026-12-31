@@ -2,50 +2,49 @@ import type { Point } from '../creature/clay.ts';
 import type { Journey } from './journey.ts';
 import {
     computeStrokePoints,
+    resetTrace,
     ring,
     sculpt,
     trace,
     type Stroke
 } from './stroke.ts';
 
-interface Motion {
-    point: Point;
-    timer: number;
-}
-export function moveStroke(game: Journey, stroke: Stroke, input: Motion) {
+export function moveStroke(game: Journey, stroke: Stroke, point: Point): Stroke {
     const view = game.view;
-    const p = input.point;
-    const points = stroke.points;
-    const a = points[0];
-    const last = points[points.length - 1];
-    if (Math.hypot(p.x - last.x, p.y - last.y) < 2) {
-        return;
-    }
-    stroke.points = computeStrokePoints(points, p, 512);
-    if (Math.hypot(p.x - a.x, p.y - a.y) > 8) {
-        clearTimeout(input.timer);
-    }
-    if (view.mode === 'draw') {
-        trace(stroke.points);
-    }
+    const start = stroke.points[0];
+    const last = stroke.points.at(-1)!;
+    const next = last.x === point.x && last.y === point.y
+        ? stroke
+        : { ...stroke, points: computeStrokePoints(stroke.points, point, 512) };
     if (view.mode === 'shape') {
         if (!stroke.anchor) {
-            view.yaw = stroke.yaw + (p.x - a.x) * .014;
-            return;
+            view.yaw = stroke.yaw + (point.x - start.x) * .014;
+            return next;
         }
-        ring(p);
-        return sculpt(view, stroke, p);
-    }
-    if (view.mode === 'play') {
-        const start = view.land(a);
-        const end = view.land(p);
-        view.previewBridge = Math.abs(start.x) > 1.25 && Math.abs(end.x) > 1.25 && start.x * end.x < 0;
-        if (Math.abs(start.x) < 1.5 && a.y - p.y > 16) {
-            view.previewStones = game.trip.stones + 1;
+        const candidate = sculpt(view, next, stroke.anchor);
+        const kind = candidate.edit?.kind;
+        if (kind === 'paint') {
+            trace(candidate.points, false);
+            ring(point, 17);
+            game.say('Painting. Pull past the edge to stretch.');
         }
         else {
-            view.previewStones = 0;
+            resetTrace();
+            ring(point, kind === 'press' ? 30 : 23);
+            game.say(
+                kind === 'press' ? 'Bend now, or lift to press.' : kind === 'bend' ? 'Lift to bend.' : 'Lift to pull.'
+            );
         }
-        trace(stroke.points);
+        return candidate;
     }
+    if (view.mode === 'play') {
+        const shore = view.land(start);
+        const end = view.land(point);
+        view.previewBridge = Math.abs(shore.x) > 1.25 && Math.abs(end.x) > 1.25 && shore.x * end.x < 0;
+        view.previewStones = Math.abs(shore.x) < 1.5 && start.y - point.y > 16 ? game.trip.stones + 1 : 0;
+    }
+    if (view.mode === 'draw' || view.mode === 'play') {
+        trace(next.points, view.mode === 'draw');
+    }
+    return next;
 }

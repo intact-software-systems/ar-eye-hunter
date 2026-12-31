@@ -1,11 +1,11 @@
-import type { Edit } from './creation.ts';
 import { finishStroke } from './finish-stroke.ts';
 import type { Journey } from './journey.ts';
 import { moveStroke } from './move-stroke.ts';
 import {
-    halo,
+    createStroke,
     resetTrace,
     ring,
+    trace,
     type Stroke
 } from './stroke.ts';
 
@@ -16,7 +16,6 @@ export class TouchInput {
     private stroke?: Stroke;
     private timer = 0;
     private paintFrame = 0;
-    private edit?: Edit;
     constructor(game: Journey) {
         this.game = game;
         this.view = game.view;
@@ -25,12 +24,8 @@ export class TouchInput {
         canvas.addEventListener('pointerdown', this.down);
         canvas.addEventListener('pointermove', this.move);
         canvas.addEventListener('pointerup', this.release);
-        canvas.addEventListener('pointercancel', this.interrupt);
-        canvas.addEventListener('lostpointercapture', (e) => {
-            if (this.fingers.has(e.pointerId)) {
-                this.interrupt();
-            }
-        });
+        canvas.addEventListener('pointercancel', this.cancelPointer);
+        canvas.addEventListener('lostpointercapture', this.cancelPointer);
         document.addEventListener('pointerdown', (event) => {
             if (event.target !== canvas) {
                 this.interrupt();
@@ -55,7 +50,7 @@ export class TouchInput {
         });
     }
 
-    private readonly clear = () => {
+    private clear() {
         window.clearTimeout(this.timer);
         cancelAnimationFrame(this.paintFrame);
         this.paintFrame = 0;
@@ -64,16 +59,21 @@ export class TouchInput {
         this.view.previewBridge = false;
         this.view.previewStones = 0;
         this.stroke = undefined;
-        this.edit = undefined;
-    };
+    }
 
-    private readonly cancel = () => {
-        const refresh = !!this.edit;
+    private cancel() {
+        const stroke = this.stroke;
+        if (!stroke) {
+            return;
+        }
         this.clear();
-        if (refresh) {
+        if (stroke.edit && stroke.edit.kind !== 'paint') {
             this.game.refresh();
         }
-    };
+        if (stroke.edit || stroke.held) {
+            this.game.say(stroke.hint);
+        }
+    }
 
     private readonly down = (event: PointerEvent) => {
         if (event.button !== 0) {
@@ -85,48 +85,50 @@ export class TouchInput {
             this.cancel();
             return;
         }
-        const p = { x: event.clientX, y: event.clientY };
-        const contact = this.view.hit(p);
-        if (this.view.transitioning && !contact && (this.view.mode === 'play' || this.view.mode === 'shape')) {
+        const point = { x: event.clientX, y: event.clientY };
+        this.clear();
+        this.stroke = createStroke(this.game, point);
+        if (!this.stroke) {
             return;
         }
-        const anchor = contact && this.game.friend?.volume.contact(contact);
-        this.clear();
         this.view.held = true;
-        this.stroke = {
-            points: [p],
-            anchor,
-            ink: anchor && contact ? [{ x: contact.x, y: contact.y, z: contact.z }] : [],
-            yaw: this.view.yaw,
-            held: false,
-            onFriend: !!contact,
-            pull: false
-        };
-        if (this.view.mode === 'play' && contact && !this.game.trip.moving) {
-            this.timer = window.setTimeout(() => {
-                if (this.stroke) {
-                    this.stroke.held = true;
-                    this.game.say('Lift to shape your friend.');
-                }
-            }, 440);
+        if (this.view.mode === 'play' && this.stroke.onFriend && !this.game.trip.moving) {
+            this.timer = window.setTimeout(this.hold, 440);
         }
-        if (this.view.mode === 'shape' && anchor) {
-            ring(p);
-            this.timer = window.setTimeout(() => {
-                if (this.stroke) {
-                    this.stroke.held = true;
-                    halo.setAttribute('r', '30');
-                    this.game.say('Bend now, or lift to press.');
-                }
-            }, 370);
+        if (this.stroke.anchor) {
+            ring(point, 17);
+            this.game.say('Tap for a spot. Hold to press.');
+            this.timer = window.setTimeout(this.hold, 370);
+        }
+    };
+
+    private readonly hold = () => {
+        if (!this.stroke) {
+            return;
+        }
+        this.stroke.held = true;
+        if (this.view.mode === 'play') {
+            this.game.say('Lift to shape your friend.');
+        }
+        else {
+            this.stroke = moveStroke(this.game, this.stroke, this.stroke.points.at(-1)!);
+            this.preview();
+        }
+    };
+
+    private readonly preview = () => {
+        this.paintFrame = 0;
+        const edit = this.stroke?.edit;
+        if (edit && edit.kind !== 'paint') {
+            this.game.preview(edit);
         }
     };
 
     private readonly move = (event: PointerEvent) => {
-        if (!this.fingers.has(event.pointerId)) {
+        const old = this.fingers.get(event.pointerId);
+        if (old === undefined) {
             return;
         }
-        const old = this.fingers.get(event.pointerId)!;
         this.fingers.set(event.pointerId, event.clientX);
         if (!this.stroke) {
             if (this.fingers.size >= 2 && this.view.mode === 'shape' && !this.game.blocked) {
@@ -134,31 +136,28 @@ export class TouchInput {
             }
             return;
         }
+        const start = this.stroke.points[0];
+        const dragged = Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8;
         if (this.view.mode === 'play' && (this.stroke.held || this.view.transitioning)) {
-            if (
-                Math.hypot(event.clientX - this.stroke.points[0].x, event.clientY - this.stroke.points[0].y) > 8 &&
-                !this.stroke.held
-            ) {
+            if (dragged && !this.stroke.held) {
                 this.cancel();
             }
             return;
         }
-        const next = moveStroke(this.game, this.stroke, {
-            point: { x: event.clientX, y: event.clientY },
-            timer: this.timer
-        });
-        if (next) {
-            this.edit = next;
-            if (next.kind !== 'paint' && !this.paintFrame) {
-                this.paintFrame = requestAnimationFrame(() => {
-                    this.paintFrame = 0;
-                    if (this.edit) {
-                        this.game.preview(this.edit);
-                    }
-                });
-            }
+        const last = this.stroke.points.at(-1)!;
+        const distance = Math.hypot(event.clientX - last.x, event.clientY - last.y);
+        if (!distance || (event.type !== 'pointerup' && distance < 2 && !dragged)) {
+            return;
+        }
+        if (dragged) {
+            window.clearTimeout(this.timer);
+        }
+        this.stroke = moveStroke(this.game, this.stroke, { x: event.clientX, y: event.clientY });
+        if (this.stroke.edit && this.stroke.edit.kind !== 'paint' && !this.paintFrame) {
+            this.paintFrame = requestAnimationFrame(this.preview);
         }
     };
+
     private readonly release = (event: PointerEvent) => {
         if (!this.fingers.has(event.pointerId)) {
             return;
@@ -173,9 +172,21 @@ export class TouchInput {
             this.game.show('shape');
             return;
         }
-        finishStroke(this.game, this.stroke, this.edit);
+        const stroke = this.stroke;
+        const drawing = this.view.mode === 'draw';
+        finishStroke(this.game, stroke);
         this.clear();
+        if (drawing && this.view.mode === 'draw') {
+            trace(stroke.points, false);
+        }
     };
+
+    private readonly cancelPointer = (event: PointerEvent) => {
+        if (this.fingers.has(event.pointerId)) {
+            this.interrupt();
+        }
+    };
+
     private readonly interrupt = () => {
         this.fingers.clear();
         this.cancel();

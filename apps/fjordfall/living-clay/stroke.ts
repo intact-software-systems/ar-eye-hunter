@@ -1,38 +1,40 @@
 import type { Point, Point3 } from '../creature/clay.ts';
 import type { Edit } from './creation.ts';
+import type { Journey } from './journey.ts';
 import type { Lagoon } from './lagoon.ts';
 
 export interface Stroke {
     points: Point[];
-    anchor?: Point3;
-    ink: Point3[];
+    anchor: Point3 | undefined;
+    lastSurface: Point;
+    edit: Edit | undefined;
+    hint: string;
     yaw: number;
     held: boolean;
     onFriend: boolean;
-    pull: boolean;
 }
 
 const line = document.querySelector('polyline')!;
 const seam = document.querySelector('line')!;
-export const halo = document.querySelector('circle')!;
+const halo = document.querySelector('circle')!;
 
 export function resetTrace() {
     line.removeAttribute('points');
     seam.style.visibility = 'hidden';
     halo.style.visibility = 'hidden';
 }
-export function ring(p: Point) {
+export function ring(p: Point, radius: number) {
     halo.style.visibility = 'visible';
-    halo.setAttribute('r', '17');
+    halo.setAttribute('r', String(radius));
     halo.setAttribute('cx', String(p.x));
     halo.setAttribute('cy', String(p.y));
 }
 
-export function trace(points: Point[]) {
+export function trace(points: Point[], showSeam: boolean) {
     line.setAttribute('points', points.map((p) => p.x + ',' + p.y).join(' '));
     const a = points[0];
     const b = points[points.length - 1];
-    if (points.length > 6 && Math.hypot(a.x - b.x, a.y - b.y) < 58) {
+    if (showSeam && points.length > 6 && Math.hypot(a.x - b.x, a.y - b.y) < 58) {
         seam.style.visibility = 'visible';
         seam.setAttribute('x1', String(a.x));
         seam.setAttribute('y1', String(a.y));
@@ -42,39 +44,6 @@ export function trace(points: Point[]) {
     else {
         seam.style.visibility = 'hidden';
     }
-}
-
-export function sculpt(view: Lagoon, s: Stroke, p: Point): Edit {
-    const from = s.anchor!;
-    const dx = p.x - s.points[0].x;
-    const dy = p.y - s.points[0].y;
-    const distance = Math.hypot(dx, dy);
-    const surface = view.hit(p);
-    if (!surface) {
-        s.pull = true;
-    }
-    if (!s.held && !s.pull && surface) {
-        const mark = { x: surface.x, y: surface.y, z: surface.z };
-        const lastMark = s.ink.at(-1);
-        if (!lastMark || squaredDistance(lastMark, mark) > 0) {
-            s.ink = computeStrokePoints(s.ink, mark, 256);
-        }
-        trace(s.points);
-        return { kind: 'paint', points: s.ink } as const;
-    }
-    line.removeAttribute('points');
-    seam.style.visibility = 'hidden';
-    const delta = view.localDrag(dx, dy);
-    let kind: 'pull' | 'bend' | 'press' = s.held ? 'bend' : 'pull';
-    if (s.held && distance < 8) {
-        kind = 'press';
-        delta.copy(view.localDrag(0, 0, -1)).setLength(.18);
-    }
-    if (kind === 'bend') {
-        delta.clampLength(0, .55);
-    }
-    const to = delta.add(from).clampScalar(-1.68, 1.68);
-    return { kind, from, to: { x: to.x, y: to.y, z: to.z } };
 }
 
 function squaredDistance(a: Point | Point3, b: Point | Point3) {
@@ -102,4 +71,51 @@ export function computeStrokePoints<T extends Point>(points: readonly T[], next:
     }
     samples.splice(remove, 1);
     return samples;
+}
+
+export function sculpt(view: Lagoon, stroke: Stroke, from: Point3): Stroke {
+    const point = stroke.points.at(-1)!;
+    const dx = point.x - stroke.points[0].x;
+    const dy = point.y - stroke.points[0].y;
+    const distance = Math.hypot(dx, dy);
+    if (!stroke.held && stroke.edit?.kind === 'paint') {
+        const surface = view.hit(point);
+        if (surface) {
+            const mark = { x: surface.x, y: surface.y, z: surface.z };
+            const ink = stroke.edit.points;
+            const points = squaredDistance(ink.at(-1)!, mark) > 0 ? computeStrokePoints(ink, mark, 256) : ink;
+            return { ...stroke, lastSurface: point, edit: { kind: 'paint', points } };
+        }
+        // Measure drift from the last hit, even after a long sweep along the rim.
+        if (squaredDistance(point, stroke.lastSurface) < 12 ** 2) {
+            return stroke;
+        }
+    }
+
+    const kind = !stroke.held ? 'pull' : distance < 8 ? 'press' : 'bend';
+    const delta = kind === 'press' ? view.localDrag(0, 0, -1).setLength(.18) : view.localDrag(dx, dy);
+    if (kind === 'bend') {
+        delta.clampLength(0, .55);
+    }
+    const to = delta.add(from).clampScalar(-1.68, 1.68);
+    return { ...stroke, edit: { kind, from, to: { x: to.x, y: to.y, z: to.z } } };
+}
+
+export function createStroke(game: Journey, point: Point): Stroke | undefined {
+    const view = game.view;
+    const contact = view.hit(point);
+    if (view.transitioning && !contact && (view.mode === 'play' || view.mode === 'shape')) {
+        return;
+    }
+    const anchor = view.mode === 'shape' && contact ? game.friend?.volume.contact(contact) : undefined;
+    return {
+        points: [point],
+        anchor,
+        lastSurface: point,
+        edit: anchor && contact ? { kind: 'paint', points: [{ x: contact.x, y: contact.y, z: contact.z }] } : undefined,
+        yaw: view.yaw,
+        held: false,
+        hint: game.hint.textContent,
+        onFriend: !!contact
+    };
 }
