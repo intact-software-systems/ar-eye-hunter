@@ -7,7 +7,7 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-for (const steps of [['More tools', 'Pose', 'Choose how to play'], ['Make 3D', 'Bring to life']]) {
+for (const steps of [['More tools', 'Pose', 'Choose how to play'], ['Make 3D', 'Play in world']]) {
     test(steps[0] + ' offers a smaller copy for shallow water before launch', async ({ page }) => {
         await page.goto('/');
         await button(page, 'Choose world').click();

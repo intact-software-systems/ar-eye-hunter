@@ -7,6 +7,7 @@ import { SessionSeriesEditor } from './session-series-editor.tsx';
 export interface SessionSeriesPanelProps {
     readonly scope: StateScope;
     readonly session: AuthSession | undefined;
+    readonly maxPlayers: number;
 }
 
 export function SessionSeriesPanel(props: SessionSeriesPanelProps) {

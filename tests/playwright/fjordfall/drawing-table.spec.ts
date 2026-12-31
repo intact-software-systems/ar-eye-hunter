@@ -68,7 +68,17 @@ for (const [width, height] of [[320, 568], [480, 320]]) {
     test('Six views keeps materials and colour paging within reach at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await page.goto('/');
-        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit six views']) {
+        for (
+            const name of [
+                'Start drawing',
+                'Ideas',
+                'Use starter',
+                'Make 3D',
+                'Shape',
+                'Edit details',
+                'Edit six views'
+            ]
+        ) {
             await button(page, name).click();
         }
         const dialog = page.getByRole('dialog', { name: 'Edit six views' });

@@ -15,7 +15,7 @@ for (const style of ['Pair', 'Lens']) {
             await button(page, 'Draw mine').click();
             await button(page, style === 'Pair' ? 'Colour #fff0d6' : 'Colour #12151c').click();
             await fillSquare(page);
-            for (const name of ['Make 3D', 'Bring to life', 'Face', 'Pair']) {
+            for (const name of ['Make 3D', 'Play in world', 'Face', 'Pair']) {
                 await button(page, name).click();
             }
             await expect(page.getByText('Looks towards visitors.', { exact: true })).toBeVisible();

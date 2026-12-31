@@ -20,7 +20,7 @@ defaults-config.json
 
 The selector is `RALLAR_API_CONFIGURATION_PROFILE`. Absence selects `dev`; the only accepted values
 are the exact, case-sensitive strings `dev`, `prod`, `prod-hardened`, and `prod-in-memory`. `prod`
-uses production infrastructure with public registration and bundled ordinary users.
+uses production infrastructure; a new account needs the invitation code or an administrator, and the bundled demo logins are off (D1469).
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 
@@ -57,12 +57,14 @@ is rolled back, and the pool opens a new connection.
 
 The default `topology.delivery.leaseDurationMs` is 120,000 ms. The heartbeat runs
 every 10,000 ms by default. Only a successful renewal extends the lease.
-If PostgreSQL confirms a renewal statement timeout, the process logs a warning
-and tries again on the next scheduled heartbeat while the lease is still valid.
-SQLSTATE `57014` also covers manual cancellation, so the service requires
-severity `ERROR` and the message `canceling statement due to statement timeout`.
-Other errors, including unrecognized localized messages, explicit lease loss
-and local expiry fence the process.
+Which failed renewals keep the confirmed lease, and when a process with a slow
+or unreachable database stops, is described from "A timed-out heartbeat keeps
+its previous deadline" on in
+[`persistence-and-replay.md`](../../../../packages/shared-server/docs/persistence-and-replay.md).
+SQLSTATE `57014` also covers manual cancellation, so the service takes it for a
+statement timeout only with severity `ERROR` and the message
+`canceling statement due to statement timeout`; with any other message, a
+localized one included, it stops the process.
 Startup reports `holderLossDetectionMs` as lease + lapse margin + poll interval.
 The default is 126,000 ms. Database stalls can delay the first successful poll.
 
@@ -145,12 +147,22 @@ maps server secrets. The notes below explain selected settings. See the
   the host's logical cores minus one (at least one) from the core count every
   configuration reader supplies, and a profile or the environment variable
   overrides that.
+- The [controller game selection](../../../../docs/production-deployment.md#game-workers)
+  uses `RALLAR_HOSTED_GAMES`. An unset selector keeps the ordinary API entry point
+  unchanged. Explicit room, event and binding tables still replace their defaults.
+  Both the configuration check and startup reject incompatible selections.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
+- Party discovery tests only. Set `RALLAR_TEST_PARTY_OFFERS=true` with `RALLAR_STATE_STRICT_READ_AUTH=true` on
+  the dev profile to enable offer reads and publication. Production profiles reject this opt-in. Parties stay
+  private until their leader publishes. The first 24 published candidates are checked against current blocks.
+  A roster or leadership change withdraws the offer and clears its aliases.
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
-  Set `workspaceId` in an application's policy to restrict hosting to one workspace.
   Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  Both policy tables support an optional `workspaceId` per application. When set,
+  the API accepts creation requests only in that workspace. Event matching
+  requires a workspace allowed by both policies.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
@@ -183,10 +195,11 @@ maps server secrets. The notes below explain selected settings. See the
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
   startup.
 - Room-scoped WS topics: `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, overriding the top-level `roomScopedWsTopics` (empty by
-  default). Each entry is exactly `{ topicId, typeId?, fanout }`, decoded as a granted entry is. api-v1 installs each
-  with `scope: 'room'` and `participation: 'members'`: every member of the room publishes, and a send whose targets name
-  no room `GroupRef` is refused `unauthorized`. A topic id the granted list also names, or an invalid entry, rejects
-  startup.
+  default). Each entry is exactly `{ topicId, typeId?, fanout, allowsFast? }`, the first three decoded as a granted
+  entry's are. api-v1 installs each with `scope: 'room'` and `participation: 'members'`: every member of the room
+  publishes, and a send whose targets name no room `GroupRef` is refused `unauthorized`. `allowsFast: true` lets a page
+  send with `reliability: 'fast'` on the topic, straight to the recipients and stored nowhere (D1425), and is taken only
+  beside `fanout: 'live-only'`. A topic id the granted list also names, or an invalid entry, rejects startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
@@ -269,7 +282,8 @@ peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observe
 Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
 address is uncertain.
 
-The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+The network lookup rotates on the UTC hour. For one lease lifetime after that, searches and join requests
+also match the previous hour's key, so a host stays visible until its next renewal.
 A shared network address only helps find a gathering. Joining still requires admission.
 
 ## Configuration ownership

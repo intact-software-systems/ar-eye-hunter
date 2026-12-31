@@ -164,7 +164,6 @@
     .collapsed .spot-options[data-solo=true] { gap:2px; }
     .collapsed .spot-options[data-solo=true] button { grid-area:auto; font-size: var(--editor-detail); }
 }
-.spot-tools:has(.power-change) .placement-back { display:none; }
 @media (orientation:landscape) and (max-height:480px) {
     .build .inspector:has(.placement-tools):not(.collapsed) { gap:2px; padding-block:2px; }
     .inspector:not(.collapsed) .placement-tools { gap:2px; padding-block:0; margin-block:0; }

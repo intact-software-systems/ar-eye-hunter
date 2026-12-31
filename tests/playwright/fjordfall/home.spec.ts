@@ -1,12 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    drawInQuickWorld,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {
@@ -43,7 +38,7 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
 
 test('recognise and resume a pending placement offline in one tap', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Worlds', 'Home']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Worlds', 'Home']) {
         await button(page, name).click();
     }
     await page.evaluate(async () => {
@@ -54,8 +49,8 @@ test('recognise and resume a pending placement offline in one tap', async ({ pag
     const resume = button(page, 'Continue');
     await expect(resume).toBeInViewport({ ratio: 1 });
     await picture(page, 'resume-placement');
-    const cue = resume.getByText('Place preview', { exact: true });
-    await expect(resume).toHaveAccessibleDescription('Place preview · Fjordfall · Creation 1');
+    const cue = resume.getByText('Choose spot', { exact: true });
+    await expect(resume).toHaveAccessibleDescription('Choose spot · Fjordfall · Creation 1');
     await expect(button(page, 'Open Fjordfall')).toHaveCount(0);
     await expect(cue).toBeVisible();
     const labelColour = await resume.evaluate((element) => getComputedStyle(element).color);
@@ -71,7 +66,7 @@ test('recognise and resume a pending placement offline in one tap', async ({ pag
 
 test('Home identifies the placed resident and resumes a move without placing a copy', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Move again')).toBeEnabled();
@@ -558,7 +553,7 @@ test('Draw new keeps the current world and offers the unfinished drawing on retu
 
 test('a fresh visit leaves steering while Continue resumes it', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Dive')).toBeVisible();

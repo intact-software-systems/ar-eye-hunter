@@ -522,7 +522,8 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     /**
      * The breaker's whole accounting for one admitted row: the work loop turns a rejection and a thrown
      * store error alike into an outcome, so an attempt that never returns still owes a charge. A typed
-     * `retry` (no current route for the row) is an expected outcome and charges nothing.
+     * `retry` (no current route for the row) is an expected outcome and charges nothing, and neither does a
+     * failure the resilience leaves with its row.
      */
     private async chargeDequeued(run: () => Promise<ALWorkOutcome>): Promise<ALWorkOutcome> {
         const { resilience } = this.dependencies.runtime.dequeue;
@@ -534,7 +535,8 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             return outcome;
         }
         catch (error) {
-            if (!(error instanceof Error && isNotReadyException(error))) {
+            const failure = toError(error);
+            if (!isNotReadyException(failure) && resilience.isServerFailure(failure)) {
                 resilience.failure();
             }
             throw error;

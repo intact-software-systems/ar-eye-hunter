@@ -346,6 +346,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
 function createFeatureInputs(): Pick<CreateApiV1RouteInstallersInput, 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'> {
     return {
         parties: {
+            offers: null,
             reader: { read: rejectUnusedOperation },
             mutation: { submit: rejectUnusedOperation },
             mutationQuota: { timebasedFilterMs: 60000, maxNumberToAllow: 60 }
@@ -415,6 +416,7 @@ function createAuthentication(): CreateApiV1RouteInstallersInput['authentication
             registrationUsername: 5,
             webSocketTicket: 30
         },
+        registrationInvitationCode: null,
         registrationMode: 'public',
         sessionTtlMs: 2_592_000_000,
         staticClients: [],
@@ -576,6 +578,10 @@ class UnusedRuntimeStateRepository implements RuntimeStateRepositoryLike {
     }
 
     findAllEntries(): Promise<never> {
+        return rejectUnusedOperation();
+    }
+
+    findExpiredKeys(): Promise<never> {
         return rejectUnusedOperation();
     }
 

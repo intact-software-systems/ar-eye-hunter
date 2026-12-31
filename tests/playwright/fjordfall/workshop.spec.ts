@@ -4,13 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
@@ -218,6 +213,7 @@ test('pulling an outer face grows the workshop and undo returns the original dep
     await button(page, 'Front').click();
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Sculpt').click();
     await button(page, 'Add').click();
     await page.getByLabel('Stroke shape').selectOption({ label: 'Pull whole face' });
@@ -377,7 +373,7 @@ test('restart a private course and return to the same tool and view', async ({ p
     await button(page, 'Side').click();
     await button(page, 'Done').click();
     await button(page, 'Paint').click();
-    await button(page, 'Test only').click();
+    await button(page, 'Test as is').click();
     for (let i = 0; i < 3; i++) {
         await button(page, 'Restart').click();
     }
@@ -393,7 +389,7 @@ test('restart a private course and return to the same tool and view', async ({ p
     expect((await worldFile(page)).world.objects).toHaveLength(0);
 });
 
-test('return from Test only with the unsaved part selection intact', async ({ page }) => {
+test('return from Test as is with the unsaved part selection intact', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
@@ -402,7 +398,7 @@ test('return from Test only with the unsaved part selection intact', async ({ pa
     await page.getByLabel('Select painted columns').click();
     await page.getByLabel('Part name').fill('Rotor');
     await expect(button(page, 'Create part')).toBeEnabled();
-    await button(page, 'Test only').click();
+    await button(page, 'Test as is').click();
     await button(page, 'Back').click();
     await expect(button(page, 'Parts')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Part name')).toHaveValue('Rotor');
@@ -513,7 +509,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
     await button(page, 'Keep ability').click();
-    await expect(page.getByText(/Flight · Place preview/)).toBeVisible();
+    await expect(page.getByText(/Flight · Choose spot/)).toBeVisible();
 });
 
 test('challenge hints leave all workspace controls clickable', async ({ page }) => {
@@ -527,7 +523,7 @@ test('challenge hints leave all workspace controls clickable', async ({ page }) 
     await expect(button(page, 'Undo')).toBeEnabled();
     for (const [width, height] of [[1440, 900], [960, 700], [820, 1180], [390, 844], [844, 390], [320, 640]]) {
         await page.setViewportSize({ width, height });
-        for (const name of ['Draw', 'Test only', 'Build', 'Undo', 'Help', 'Worlds']) {
+        for (const name of ['Draw', 'Test as is', 'Build', 'Undo', 'Help', 'Worlds']) {
             expect(
                 await button(page, name).first().evaluate((node) => {
                     const box = node.getBoundingClientRect();
@@ -630,6 +626,7 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const shape = page.getByRole('combobox', { name: 'Shape preset', exact: true });
     await shape.selectOption('Bevel');
     await shape.selectOption('Round');
@@ -640,6 +637,7 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(shape).toHaveValue('Round');
     await shape.scrollIntoViewIfNeeded();
     const bar = await button(page, 'Hide tools').boundingBox();
@@ -664,6 +662,7 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const shape = page.getByLabel('Shape preset');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await shape.selectOption('Puffy', { timeout: 2000 });
@@ -673,6 +672,7 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(shape).toHaveValue('Hollow');
     await depth.press('ArrowLeft');
     await expect(shape).toHaveValue('Hollow');
@@ -700,6 +700,7 @@ test('sculpt a mirrored ridge in one undo step, restore strength and switch to a
     await button(page, 'Front').click();
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Sculpt').click();
     const shape = page.getByLabel('Stroke shape');
     const pull = button(page, 'Pull');
@@ -715,6 +716,7 @@ test('sculpt a mirrored ridge in one undo step, restore strength and switch to a
     await expect(depth).toHaveValue('6');
     await button(page, 'Redo').click();
     await expect(depth).toHaveValue('10');
+    await button(page, 'Edit details').click();
     await button(page, 'Sculpt').click();
     await pull.click();
     await expect(strength).toHaveValue('2');

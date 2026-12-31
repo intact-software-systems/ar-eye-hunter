@@ -67,6 +67,13 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         }
     );
 
+    it('decodes a topic that allows fast messages, and refuses one that says so in another way', () => {
+        const allowing = { topicId: 'app.input', participation: 'members', scope: 'room', fanout: 'live-only', allowsFast: true } as const;
+
+        expect(decodeRallarServerWsTopicPolicy(withTopic(allowing)).right?.topics[1]).toStrictEqual(allowing);
+        expect(decodeRallarServerWsTopicPolicy(withTopic({ ...allowing, allowsFast: 'yes' })).left).toMatch(/allowsFast/);
+    });
+
     it('decodes a topic that states no payload limit, as a declaration that names none', () => {
         const policy = { ...POLICY, topics: [POLICY.topics[0], { ...POLICY.topics[1], maxPayloadBytes: undefined }] };
 

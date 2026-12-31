@@ -8,6 +8,7 @@ import type {
 import type {
     ClientRestSnapshotReadSelector
 } from '@shared-server/rallar-system/client-state/snapshot/client-rest-snapshot-read-selector.ts';
+import type { DirectMessageDelivery } from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
 import type {
     CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
@@ -28,6 +29,7 @@ import type {
 import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
 import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
+import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type {
     AdminOperationsReplicaLinks,
@@ -39,17 +41,13 @@ import type { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-bo
 import type { ApiV1BackgroundTaskLifecycle } from './api-v1-background-task-lifecycle.ts';
 import type { ApiV1TopologyServices } from './create-api-v1-topology-services.ts';
 
-export interface ApiV1Runtime extends
-    Omit<
-        RallarMiddlewareRuntime,
-        | 'clientStateService'
-        | 'groupStateService'
-        | 'rtcTopologyPublicationRepository'
-        | 'rtcTopologyExecutionRepository'
-        | 'rtcTopologyDelivery'
-        | 'rtcTopologyReplay'
-        | 'appAuthInboxService'
-    > {
+export interface ApiV1Runtime extends ApiV1MiddlewareRuntime, ApiV1RuntimeAdditions {}
+
+export interface RequireApiV1RuntimeInput extends ApiV1RuntimeAdditions {
+    readonly runtime: RallarMiddlewareRuntime;
+}
+
+interface ApiV1MiddlewareRuntime extends RallarMiddlewareRuntime {
     readonly clientStateService: CachedClientStateService;
     readonly groupStateService: CachedGroupStateService;
     readonly rtcTopologyPublicationRepository: RtcTopologyPublicationRepository;
@@ -57,11 +55,15 @@ export interface ApiV1Runtime extends
     readonly rtcTopologyDelivery: NonNullable<RallarMiddlewareRuntime['rtcTopologyDelivery']>;
     readonly rtcTopologyReplay: NonNullable<RallarMiddlewareRuntime['rtcTopologyReplay']>;
     readonly appAuthInboxService: AppAuthInboxService;
+}
+
+interface ApiV1RuntimeAdditions {
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
     /** Moves each session's socket between API processes: its claims, releases and the view of who serves whom. */
     readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
+    readonly runtimeStateReader: Pick<RuntimeStateRepositoryLike, 'findEntry' | 'readRuntimeStateBatch'>;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
     readonly groupRestSnapshotReadSelector: GroupRestSnapshotReadSelector;
@@ -79,30 +81,8 @@ export interface ApiV1Runtime extends
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     /** What became of the RTC signals this process took, which its admin read reports. */
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
-    readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
-    readonly groupMembershipCache: GroupStateMembershipCache;
-    readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
-    readonly topologyServices: ApiV1TopologyServices;
-    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
-}
-
-export interface RequireApiV1RuntimeInput {
-    readonly runtime: RallarMiddlewareRuntime;
-    readonly appInbox: RallarServerAppInbox;
-    readonly viewWatches: ViewWatchService;
-    readonly sessionRoutes: SessionRouteHandover;
-    readonly authSessionRepository: AuthSessionRepository;
-    readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
-    readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
-    readonly groupRestSnapshotReadSelector: GroupRestSnapshotReadSelector;
-    readonly groupFormationMetrics: RallarGroupFormationMetricsRecorder;
-    readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
-    readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
-    readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
-    readonly almParkLosses: ALInboundParkLosses;
-    readonly readAlmDeliveredMarkers: () => Promise<number>;
-    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
-    readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
+    /** The direct delivery of the messages applications send as fast, which the router hands them to. */
+    readonly fastMessages: Pick<DirectMessageDelivery, 'accept' | 'getCounts'>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -112,6 +92,40 @@ export interface RequireApiV1RuntimeInput {
 
 export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runtime {
     const { runtime } = input;
+    assertApiV1MiddlewareRuntime(runtime);
+
+    return {
+        ...runtime,
+        appInbox: input.appInbox,
+        viewWatches: input.viewWatches,
+        sessionRoutes: input.sessionRoutes,
+        stopReceivingClusterNotices: () => {
+            runtime.stopReceivingClusterNotices();
+            input.sessionRoutes.stopReceivingNotices();
+        },
+        authSessionRepository: input.authSessionRepository,
+        runtimeStateReader: input.runtimeStateReader,
+        passwordDerivationAdmission: input.passwordDerivationAdmission,
+        clientRestSnapshotReadSelector: input.clientRestSnapshotReadSelector,
+        groupRestSnapshotReadSelector: input.groupRestSnapshotReadSelector,
+        groupFormationMetrics: input.groupFormationMetrics,
+        almReceiptDiagnostics: input.almReceiptDiagnostics,
+        almReceiptLosses: input.almReceiptLosses,
+        almCapacityCounts: input.almCapacityCounts,
+        almParkLosses: input.almParkLosses,
+        readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
+        readReplicaLinks: input.readReplicaLinks,
+        readRtcSignalCounts: input.readRtcSignalCounts,
+        fastMessages: input.fastMessages,
+        groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
+        groupMembershipCache: input.groupMembershipCache,
+        backgroundTasks: input.backgroundTasks,
+        topologyServices: input.topologyServices,
+        rtcDeadLinkReports: input.rtcDeadLinkReports
+    };
+}
+
+function assertApiV1MiddlewareRuntime(runtime: RallarMiddlewareRuntime): asserts runtime is ApiV1MiddlewareRuntime {
     if (!isCachedClientStateService(runtime.clientStateService)) {
         throw new Error('API runtime requires the cached client state service');
     }
@@ -133,41 +147,6 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
     if (!runtime.appAuthInboxService) {
         throw new Error('API runtime requires the auth AppInbox service');
     }
-
-    return {
-        ...runtime,
-        appInbox: input.appInbox,
-        viewWatches: input.viewWatches,
-        sessionRoutes: input.sessionRoutes,
-        stopReceivingClusterNotices: () => {
-            runtime.stopReceivingClusterNotices();
-            input.sessionRoutes.stopReceivingNotices();
-        },
-        clientStateService: runtime.clientStateService,
-        groupStateService: runtime.groupStateService,
-        rtcTopologyPublicationRepository: runtime.rtcTopologyPublicationRepository,
-        rtcTopologyExecutionRepository: runtime.rtcTopologyExecutionRepository,
-        rtcTopologyDelivery: runtime.rtcTopologyDelivery,
-        rtcTopologyReplay: runtime.rtcTopologyReplay,
-        appAuthInboxService: runtime.appAuthInboxService,
-        authSessionRepository: input.authSessionRepository,
-        passwordDerivationAdmission: input.passwordDerivationAdmission,
-        clientRestSnapshotReadSelector: input.clientRestSnapshotReadSelector,
-        groupRestSnapshotReadSelector: input.groupRestSnapshotReadSelector,
-        groupFormationMetrics: input.groupFormationMetrics,
-        almReceiptDiagnostics: input.almReceiptDiagnostics,
-        almReceiptLosses: input.almReceiptLosses,
-        almCapacityCounts: input.almCapacityCounts,
-        almParkLosses: input.almParkLosses,
-        readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
-        readReplicaLinks: input.readReplicaLinks,
-        readRtcSignalCounts: input.readRtcSignalCounts,
-        groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
-        groupMembershipCache: input.groupMembershipCache,
-        backgroundTasks: input.backgroundTasks,
-        topologyServices: input.topologyServices,
-        rtcDeadLinkReports: input.rtcDeadLinkReports
-    };
 }
 
 function isCachedClientStateService(

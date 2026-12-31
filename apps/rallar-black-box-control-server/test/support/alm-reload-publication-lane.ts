@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 import type { RallarBlackBoxTestMessagesSendCommand } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import {
     decodeALPublicationStageLimits,
     type ALPublicationStageLimits
@@ -122,7 +119,7 @@ export class AlmReloadPublicationLane {
             streamKey: toALPublicationStreamKey(msg),
             carrier: send.carrier,
             policy,
-            bytes: computeALMessageEnvelopeBytes(msg).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
+            bytes: toALMessageEnvelopeBytes(msg),
             context: send.msgId
         });
         if (result.kind === 'refused') {

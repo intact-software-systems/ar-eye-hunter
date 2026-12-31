@@ -1,4 +1,3 @@
-import { toRtcRttMutationReceiptId } from '@shared-server/rallar-system/rtc-rtt/mutation/rtc-rtt-mutation-identifiers.ts';
 import type { RtcRttMutationReceipt } from '@shared-server/rallar-system/rtc-rtt/persistence/rtc-rtt-persistence-contracts.ts';
 import { RTC_RTT_MUTATION_RETENTION_MS } from '@shared-server/rallar-system/rtc-rtt/persistence/rtc-rtt-persistence-validation-primitives.ts';
 import {
@@ -15,6 +14,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
+import { createTestRtcRttReceipt } from './create-test-rtc-rtt-receipt.ts';
 
 interface RtcRttReceiptHarness {
     readonly runtime: FakeRuntimeStateRepository;
@@ -42,6 +42,12 @@ describe('RTC RTT receipt cleanup ownership', () => {
         ).resolves.toBeDefined();
     });
 
+    it('deletes a receipt in the millisecond it expires', async () => {
+        const harness = await createReceiptHarness({ nowOffsetFromExpiry: 0 });
+
+        await expect(cleanupExpiredRtcRttReceipts(harness.repository)).resolves.toBe(1);
+    });
+
     it('preserves a receipt when its optimistic revision changes before deletion', async () => {
         const harness = await createReceiptHarness({ nowOffsetFromExpiry: 1 });
         let changedRevision = false;
@@ -63,6 +69,27 @@ describe('RTC RTT receipt cleanup ownership', () => {
         await expect(
             harness.repository.probeMutationReceiptEntry(harness.receipt.receiptId)
         ).resolves.toBeDefined();
+    });
+
+    it('names the cause of each receipt it kept, with its count', async () => {
+        const { runtime, repository, receipt, expireAtEpochMs } = await createReceiptHarness({ nowOffsetFromExpiry: 1 });
+        const write = async (key: string) =>
+            await runtime.upsert({
+                namespace: RTC_RTT_RECEIPTS_NAMESPACE,
+                key,
+                value: JSON.stringify(receipt),
+                expireAtTimestamp: expireAtEpochMs
+            });
+        await write('not-its-own-id-1');
+        await write('not-its-own-id-2');
+        runtime.beforeConditionalWrite = async (_operation, _namespace, key) => {
+            await write(key);
+        };
+
+        await expect(cleanupExpiredRtcRttReceipts(repository)).rejects.toThrow(
+            'RTC RTT receipt cleanup kept 3 receipts after removing 0 ' +
+                '(2 RtcTopologyRepositoryInvariantCorruptionError, 1 RuntimeStateWriteConflictError)'
+        );
     });
 
     it('protects the receipt namespace from generic runtime expiry', () => {
@@ -169,43 +196,9 @@ async function createReceiptHarness(
     const repository = new RtcRttRepository(runtime, {
         now: () => expireAtEpochMs + input.nowOffsetFromExpiry
     });
-    const receipt = createReceipt(acceptedAtEpochMs);
+    const receipt = createTestRtcRttReceipt({ acceptedAtEpochMs, measurementVersion: 1 });
     await runtime.insertIfAbsent(
         { namespace: RTC_RTT_RECEIPTS_NAMESPACE, key: receipt.receiptId, value: JSON.stringify(receipt), expireAtTimestamp: expireAtEpochMs }
     );
     return { runtime, repository, receipt, expireAtEpochMs };
-}
-
-function createReceipt(acceptedAtEpochMs: number): RtcRttMutationReceipt {
-    const receiptId = toRtcRttMutationReceiptId({
-        sessionIdFrom: 'session-a',
-        sessionIdTo: 'session-b',
-        version: 1
-    });
-    return {
-        receiptId,
-        commandId: receiptId,
-        requestId: receiptId,
-        sessionIdFrom: 'session-a',
-        sessionIdTo: 'session-b',
-        aggregateRef: {
-            sessionIdFrom: 'session-a',
-            sessionIdTo: 'session-b'
-        },
-        measurementVersion: 1,
-        affectedGroupRefs: [
-            {
-                applicationId: 'app-1',
-                workspaceId: 'workspace-1',
-                groupId: 'room-1'
-            }
-        ],
-        acceptedAtEpochMs,
-        outcome: 'accepted',
-        attemptCount: 1,
-        acceptedStorageRevision: 0,
-        eventId: null,
-        outboxIds: [],
-        commandHash: `sha256:${'a'.repeat(64)}`
-    };
 }

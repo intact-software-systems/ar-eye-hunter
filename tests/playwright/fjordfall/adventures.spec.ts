@@ -4,11 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture } from './studio-controls.ts';
 
 async function start(page: Page, name: string) {
     await page.goto('/#studio');
@@ -34,8 +31,8 @@ async function saved(page: Page, name: string) {
 test('Fish guides a swimmer into the practice lagoon', async ({ page }) => {
     await start(page, 'Fish');
     await button(page, 'Make 3D').click();
-    await expect(page.getByTitle('Dismiss adventure')).toContainText('Bring to life');
-    for (const name of ['Bring to life', 'Swim', 'Choose world', 'This world · Fish', 'Release fish', 'Edit world']) {
+    await expect(page.getByTitle('Dismiss adventure')).toContainText('Play in world');
+    for (const name of ['Play in world', 'Swim', 'Choose world', 'This world · Fish', 'Release fish', 'Edit world']) {
         await button(page, name).click();
     }
     await saved(page, 'Fish');

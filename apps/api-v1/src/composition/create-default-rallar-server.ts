@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
+import { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
@@ -75,8 +76,8 @@ import { createRallarServer } from './create-rallar-server.ts';
 export interface CreateDefaultRallarServerInput {
     readonly configuration: ApiV1Configuration;
     readonly databaseLifecycle: ApiV1DatabaseLifecycle;
-    /** Overrides of the router options; the granted topic set is the composition's own. */
-    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics'>;
+    /** Overrides of the router options; the granted topic set and the fast delivery are the composition's own. */
+    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics' | 'fastMessages'>;
 }
 
 export async function createDefaultRallarServer(
@@ -125,11 +126,19 @@ function constructDefaultRallarServer(
         crdtLogRepository,
         wsOptions
     });
-    const routeInstallers = createDefaultApiV1RestServices({ input, runtime, nowEpochMs, timing, crdtLogRepository });
+    const appDataRepository = new PSqlAppDataRepository(database);
+    const routeInstallers = createDefaultApiV1RestServices({
+        input,
+        runtime,
+        nowEpochMs,
+        timing,
+        crdtLogRepository,
+        courtData: new RoomOwnedAppData(appDataRepository, configuration.group.roomOwnedAppDataBindings)
+    });
     return createRallarServer({
         runtime,
         repositories: defaultRepositoryManager,
-        appDataRepository: new PSqlAppDataRepository(database),
+        appDataRepository,
         nowEpochMs,
         ws: wsOptions,
         systemInstallers,
@@ -216,6 +225,7 @@ function createDefaultRallarServerWsOptions(
             decideDelivery: runtime.sessionRoutes.decideDelivery,
             clientStates: runtime.clientStateService
         }),
+        fastMessages: runtime.fastMessages,
         ...input.ws
     };
 }
@@ -237,6 +247,7 @@ function createConfiguredApiV1Runtime(
     return createApiV1Runtime({
         database,
         readDated: input.databaseLifecycle.readDated,
+        isDatabaseReachable: input.databaseLifecycle.isReachable,
         databasePubSubMode: configuration.database.pubSub,
         databaseConnections: configuration.database.applicationPool.maxConnections,
         databaseNotification: input.databaseLifecycle.notification,
@@ -285,6 +296,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'replicaLink'
     | 'topologyDelivery'
     | 'adminClientIds'
+    | 'refusedClientIds'
     | 'rtcTopologyOptions'
     | 'rttRefinementGateConfig'
     | 'crdtPolicies'
@@ -311,6 +323,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         topologyDelivery: configuration.topology.delivery,
         replicaLink: readApiReplicaLinkSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
+        refusedClientIds: configuration.authentication.refusedClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
         crdtPolicies: configuration.crdt.documentTypePolicies
@@ -318,6 +331,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
 }
 
 interface DefaultApiV1RestInput {
+    readonly courtData: Pick<RoomOwnedAppData, 'read'>;
     readonly input: CreateDefaultRallarServerInput;
     readonly runtime: ApiV1Runtime;
     readonly nowEpochMs: () => number;
@@ -386,6 +400,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readAppOutboxExhaustedRows'
     | 'readReplicaLinks'
     | 'readRtcSignalCounts'
+    | 'readFastMessageCounts'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -401,7 +416,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
         readAlmInboundLosses: () => ({
             lostParks: runtime.almParkLosses.getLostParks(),
-            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks()
+            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks(),
+            droppedUnreachableListNacks: runtime.almParkLosses.getDroppedUnreachableListNacks()
         }),
         readCacheSizes: () => ({
             groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size(),
@@ -410,7 +426,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
         readReplicaLinks: runtime.readReplicaLinks,
-        readRtcSignalCounts: runtime.readRtcSignalCounts
+        readRtcSignalCounts: runtime.readRtcSignalCounts,
+        readFastMessageCounts: () => runtime.fastMessages.getCounts()
     };
 }
 
@@ -518,7 +535,7 @@ function createDefaultApiV1SocialServices(
 type DefaultApiV1EventServices = Pick<DefaultApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
 
 function createDefaultApiV1EventServices(
-    { input, runtime, nowEpochMs }: DefaultApiV1RestInput,
+    { input, runtime, nowEpochMs, courtData }: DefaultApiV1RestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository,
     eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>
 ): DefaultApiV1EventServices {
@@ -543,7 +560,7 @@ function createDefaultApiV1EventServices(
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });
     const roomEvents = createDefaultApiV1RoomEvents({
-        rest: { input, runtime, nowEpochMs },
+        rest: { input, runtime, nowEpochMs, courtData },
         runtimeStateRepository,
         eventGroups,
         eventMatches,
@@ -554,14 +571,14 @@ function createDefaultApiV1EventServices(
 
 interface DefaultApiV1RoomEventsInput {
     readonly eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>;
-    readonly rest: Pick<DefaultApiV1RestInput, 'input' | 'runtime' | 'nowEpochMs'>;
+    readonly rest: Pick<DefaultApiV1RestInput, 'input' | 'runtime' | 'nowEpochMs' | 'courtData'>;
     readonly runtimeStateRepository: PSqlRuntimeStateRepository;
     readonly eventGroups: ApiV1Runtime['topologyServices']['groupStateRepository'];
     readonly eventConfig: TemporaryEventService.Config;
 }
 
 function createDefaultApiV1RoomEvents(
-    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig, eventMatches }:
+    { rest: { input, runtime, nowEpochMs, courtData }, runtimeStateRepository, eventGroups, eventConfig, eventMatches }:
         DefaultApiV1RoomEventsInput
 ): TemporaryEventService {
     const configuration = input.configuration;
@@ -578,6 +595,10 @@ function createDefaultApiV1RoomEvents(
         });
     }
     const roomEvents = new TemporaryEventService({
+        courtDeployments: {
+            policies: configuration.group.guestEventPoliciesByApplication,
+            data: courtData
+        },
         eventMatches,
         webPush,
         appInbox: runtime.appInbox,
@@ -713,6 +734,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
             adminClientIds: configuration.authentication.adminClientIds,
             agentSessionTicketTtlMs: configuration.authentication.agentSessionTicketTtlMs,
             rateLimits: configuration.authentication.rateLimits,
+            registrationInvitationCode: configuration.authentication.registrationInvitationCode,
             registrationMode: configuration.authentication.registrationMode,
             sessionTtlMs: configuration.authentication.sessionTtlMs,
             staticClients: configuration.authentication.staticClients,

@@ -63,6 +63,7 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { captureOutboundWorkRunnable } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
@@ -180,7 +181,6 @@ describe('browser RTC runtime composition', () => {
             creationEpochMs: Date.now,
             readServerExpiryEpochMs: Date.now,
             webSocketQueueBox: queueBox,
-            qboxEngine: new InboxOutboxEngine(),
             clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
             iceCandidates: { iceServers: [], expiresAtEpochMs: 60_000 },
             dataChannelName: 'test',
@@ -504,25 +504,27 @@ describe('browser RTC runtime composition', () => {
         });
         receiver.setRttReportingPeerIds([]);
         receiver.addPeer(fixture.service.readPeer('accepted-peer')!);
+        const liveMsgId = newALMessageId('accepted-peer');
+        const expiredMsgId = newALMessageId('accepted-peer');
         const incoming: ALMessage = {
             ...message,
-            id: { ...message.id, msgId: 'incoming-clock-live', senderId: 'accepted-peer' },
+            id: { ...message.id, msgId: liveMsgId, senderId: 'accepted-peer' },
             targets: { mode: 'unicast', toPeerId: 'self' }
         };
         const native = fixture.nativePeer('accepted-peer').channels[0]!;
         await native.receive(JSON.stringify(incoming));
-        await expect.poll(() => received).toEqual(['incoming-clock-live']);
+        await expect.poll(() => received).toEqual([liveMsgId]);
 
         serverNow = createdAt + 100;
         expect((await manager.enqueueIfAbsent({ ...message, id: { ...message.id, msgId: crypto.randomUUID() } })).verdict)
             .toMatchObject({ kind: 'expired' });
-        await native.receive(JSON.stringify({ ...incoming, id: { ...incoming.id, msgId: 'incoming-clock-expired' } }));
+        await native.receive(JSON.stringify({ ...incoming, id: { ...incoming.id, msgId: expiredMsgId } }));
         await expect.poll(() => events).toContainEqual(expect.objectContaining({
-            msgId: 'incoming-clock-expired',
+            msgId: expiredMsgId,
             outcome: 'rejected',
             reason: 'expired'
         }));
-        expect(received).toEqual(['incoming-clock-live']);
+        expect(received).toEqual([liveMsgId]);
     });
 
     it('counts a volatile send against the session budget the overlay is handed (C3)', async () => {
@@ -758,7 +760,6 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
         creationEpochMs: Date.now,
         readServerExpiryEpochMs: Date.now,
         webSocketQueueBox: queueBox,
-        qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
         iceCandidates: { iceServers: [], expiresAtEpochMs: 60_000 },
         dataChannelName: 'test',

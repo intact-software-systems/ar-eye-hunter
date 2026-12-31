@@ -18,7 +18,7 @@ async function choose(page: Page, labels: readonly string[]) {
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
-    await choose(page, ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']);
+    await choose(page, ['Ideas', 'Use starter', 'Make 3D', 'Play in world']);
 });
 
 test('low drive keeps the pedals live and yields to the camera cycle', async ({ page }) => {
@@ -114,7 +114,7 @@ test('shots leave the compact vehicle camera and horn within reach', async ({ pa
     await choose(page, [
         'Drive',
         'Save design',
-        'Bring to life',
+        'Play in world',
         'Fly',
         'Copy here',
         'Take flight'

@@ -165,6 +165,7 @@ test('the first curved body stays round through Make 3D and reload until I choos
     await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(page.getByLabel('Shape preset')).toHaveValue('Round');
     await button(page, 'Draw').click();
     await button(page, 'More tools').click();

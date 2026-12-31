@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 test('audition movement on one flight and save the last choice without physics changes', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Fly']) {
         await button(page, action).click();
     }
     const picker = page.getByLabel('Ride feel');

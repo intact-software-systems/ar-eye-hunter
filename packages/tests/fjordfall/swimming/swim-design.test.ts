@@ -18,10 +18,10 @@ import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy
 import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { sealCopy } from '../../../../apps/fjordfall/src/library/private-copy.ts';
 import { isWorkingDraft } from '../../../../apps/fjordfall/src/library/working-drafts.ts';
+import { enterRoom } from '../../../../apps/fjordfall/src/multiplayer/enter-room.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { RoomDocument } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
-import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { RoomLeases } from '../../../../apps/fjordfall/src/multiplayer/workshop/room-leases.ts';
 import { WorkshopReviews } from '../../../../apps/fjordfall/src/multiplayer/workshop/workshop-reviews.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -278,10 +278,16 @@ it('blocks hosting before sign-in', async () => {
         signIns.push(username);
         throw new Error('Connected');
     });
-    const login = { username: '', password: '', register: false, roomId: '' };
+    const account = { username: '', password: '', register: false, invitationCode: '' };
     const studio = await openSavedWorld();
-    await studio.join((current) => RoomSession.open(login, current));
-    expect(studio.snapshot().notice).toMatch(/solo|swim/i);
+    const refusal = await enterRoom({
+        studio,
+        account,
+        room: { roomId: '' },
+        world: studio.snapshot().world,
+        signal: new AbortController().signal
+    });
+    expect(refusal?.message).toMatch(/solo|swim/i);
     expect(studio.snapshot().world).toEqual(world);
     expect(studio.snapshot().busy).toBe(false);
     await studio.dispose();

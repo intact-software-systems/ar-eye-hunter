@@ -35,6 +35,7 @@ function createEventServices({ database, fixture, invitations }: AccountInvitati
     const search = new MatchmakingService({ ...common, ...eventMatches, parties, clients }, {
         ...config,
         policiesByApplication: eventMatches.policiesByApplication,
+        partyOffersEnabled: false,
         defaultPolicy: policy
     });
     const roomAccess = new EventRoomAccessEffects({ ...config, groups, sessions: auth });

@@ -4,7 +4,17 @@ import { button, worldFile } from './studio-controls.ts';
 test('compare fine curves without changing the editable drawing or the saved world', async ({ page }) => {
     await page.goto('/');
     for (
-        const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Polish 3D', 'Use shape', 'Shape']
+        const name of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Shape',
+            'Edit details',
+            'Clay or plush',
+            'Use shape',
+            'Shape'
+        ]
     ) {
         await button(page, name).click();
     }

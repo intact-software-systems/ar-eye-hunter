@@ -64,7 +64,7 @@ export function useWorkshop(props: SessionProps) {
     const issue = prepared?.error ?? trial?.issue;
     return {
         ...navigation,
-        originalRoute: 'Place preview',
+        originalRoute: 'Choose spot',
         face,
         showFace,
         travel,

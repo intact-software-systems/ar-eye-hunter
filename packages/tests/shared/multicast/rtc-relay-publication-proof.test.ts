@@ -18,6 +18,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
+import { toTestALIdOfSender } from '../to-test-al-id-of-sender.ts';
 import { createRtcGrantedTopicsFixture } from './rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginOverlay,
@@ -209,7 +210,7 @@ describe('a granted RTC publication at its relays and receivers', () => {
         const relay = createRelayHop(chain, { selfPeerId: 'r', subscribed: true });
         const signed = await publishFromOrigin(chain, 'feed-1');
 
-        await relay.receive({ ...signed, id: { ...signed.id, senderId: 'c' } }, 'a');
+        await relay.receive({ ...signed, id: toTestALIdOfSender(signed.id, 'c') }, 'a');
 
         expect(await relay.readSent('c')).toEqual([]);
         expect(relay.delivered).toEqual([]);
@@ -224,7 +225,7 @@ describe('a granted RTC publication at its relays and receivers', () => {
 
         await relay.receive({
             ...signed,
-            id: { ...signed.id, senderId: 'c' },
+            id: toTestALIdOfSender(signed.id, 'c'),
             proof: { ...signed.proof!, keyId: chain.keys.c!.keyPair.keyId }
         }, 'a');
 
@@ -502,7 +503,14 @@ describe('a granted RTC publication at its relays and receivers', () => {
         // The native send is the manager's own; element access reaches it without widening its type.
         const sent = await chain.origin.manager['sendPreparedMessage'](
             copy,
-            { canonicalMessage: admitted.message, sentPositions: null, signal: new AbortController().signal, expiresAtMs, getLeaseUntilMs: () => Infinity },
+            {
+                canonicalMessage: admitted.message,
+                sentPositions: null,
+                signal: new AbortController().signal,
+                expiresAtMs,
+                plannedAtMs: Date.now(),
+                getLeaseUntilMs: () => Infinity
+            },
             null
         );
 

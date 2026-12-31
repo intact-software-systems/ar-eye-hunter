@@ -53,6 +53,7 @@ ALM waits on.
 | Purpose `command`                                                     | At-least-once, a `receiver` receipt, volatile, 30 s, unless a send option overrides it (`AL_CHANNEL_SEND_DEFAULTS`). A send with no logical audience asks no receipt.                                                                                                                                                                                             | `ws-unicast-receipt`: the harness opens a `command` channel for a send to a peer.                                                                                                                                                                                 | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Purpose `notification`                                                | At-least-once, an `all-logical-recipients` receipt, volatile, 30 s, unless a send option overrides it. A send with no logical audience asks no receipt.                                                                                                                                                                                                           | `delivery-baseline` (smoke), `aggregated-receipt`.                                                                                                                                                                                                                | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Purpose `live`                                                        | Best-effort, no receipt, volatile, 1 s, paced before admission; each value is the newest of its stream. A lost value is never sent again. A sender whose channel declares `onNoneKept` is told of a player that keeps none of its values because they come too late ([limits](./rallar-alm-limits.md#carriers)).                                                  | `paced-latest`, `paced-newest-n` and `paced-expiry`, all smoke. `onNoneKept`: unit tests and the browser sessions of [D1432](./decisions/alm/d1432.md); no lane cell.                                                                                             | [Capacity](./rallar-alm-limits.md#capacity)                         |
+| Send option `reliability: 'fast'`                                     | Straight to one member, a chosen set or the whole room over WS, stored nowhere, may be lost. Not one of the 1.0 modes. See [Sending fast](#sending-fast).                                                                                                                                                                                                         | Unit tests and the measurements of [D1426](./decisions/alm/d1426.md); no lane cell.                                                                                                                                                                               | [Carriers](./rallar-alm-limits.md#carriers)                         |
 | Audiences: unicast, room, principal, fixed list                       | A room audience resolves to the room's live sessions at the sender's room snapshot. A principal or a list narrows it and never widens it. A unicast (`peerId`) reaches one session.                                                                                                                                                                               | `ws-unicast-receipt`, `delivery-baseline`, `principal-delivery`, `fixed-list-delivery`.                                                                                                                                                                           | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Receipts `none`, `receiver`, `all-logical-recipients`, `group-leader` | See [Receipts](#receipts).                                                                                                                                                                                                                                                                                                                                        | `seeded-loss-unreceipted-stream` (`none`), `ws-unicast-receipt`, `aggregated-receipt`, `missing-recipient-retry`, `leader-confirms`, `no-leader-refused`.                                                                                                         | [Receipts](./rallar-alm-limits.md#receipts)                         |
 | Durability `volatile`, `local-checkpoint`                             | `volatile` keeps the send in memory. `local-checkpoint` checkpoints it to IndexedDB about once a second and on hide. `local-outbox` and `local-inbox` are [preview](#preview-capabilities).                                                                                                                                                                       | `volatile-default` (smoke), `checkpoint-recovery`, `flush-on-hide`.                                                                                                                                                                                               | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
@@ -74,13 +75,10 @@ The `world` broadcast is under [Preview capabilities](#preview-capabilities).
 The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits page's
 [Outside 1.0](./rallar-alm-limits.md#outside-10) section says what stays outside.
 
-1.0 is not yet called. Since the readiness plan's reading of 2026-11-29, #984 delivers a room
-unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
-signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1204 build continuity
-across a fallback hand-over and close T1, and the `full` scope is a required gate over every carrier
-(#1109 for `ws`, [D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). Still open: the
-limits page's Blocker for 1.0, the first hosted load rung; the hosted row of the upgrade rule's
-rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mode.
+ALM is 1.0 since 2026-12-29: "Yes, 1.0 is ready" ([D1463](./decisions/alm/d1463.md)). The entry says how each criterion was
+met. The `full` scope is a required gate over every carrier (#1109 for `ws`,
+[D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). What was tested on the real servers, and for how many
+players to plan, is in the limits page's [Capacity](./rallar-alm-limits.md#capacity).
 
 ## Delivery is at-least-once
 
@@ -95,6 +93,10 @@ be lost for up to about a second if the page is ended. For a message that must s
 ended, use `local-outbox` and wait until its handle reads `admittedDurable: true`. Until then it can be
 lost, and the next page is not told ([D1223](decisions/alm/d962-onwards.md#d1223);
 [limits page](rallar-alm-limits.md#delivery-and-repeats)).
+
+A stored message can still be given up before its `ttlMs` ends: when the connection is dead and the page has not noticed,
+a send with a receipt over WS ends about 8 s after it was sent, and after a reload no handle tells the application so
+([limits page](rallar-alm-limits.md#receipts); [API reference](rallar-api-reference.md#replies)).
 
 ### What the page already drops
 
@@ -293,9 +295,13 @@ What the sender reads, on the handle's `lifecycle()`
 - **`rejected`.** A carrier, the server or a peer refused the send; `evidence.failure` or
   `evidence.relayRejection` names who and why.
 
+A receipted send to chosen players (`recipientPeerIds`) none of whom is in the room reads `rejected`, `unauthorized`, as
+one to a single named player (`peerId`) on `ws` does (D1433). Choose again from the room's current members, or send to the whole room.
+The server does nothing with such a send, so a server program that listens to the topic does not get it.
+
 `acknowledged` speaks for the members that were in the room when the message was admitted. A member
 whose connection to the API was down then never gets the message, and the sender is not told. With nobody
-else in the room the handle still reads `acknowledged`. On a hop-ordered track over `ws` the returning
+else in the room a send to the whole room still reads `acknowledged`. On a hop-ordered track over `ws` the returning
 application can be told `gave-up` for the range it missed; otherwise nothing tells it
 ([Carriers](./rallar-alm-limits.md#carriers), D1221, D1242). Read the current state again after every
 reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is
@@ -357,6 +363,64 @@ the rows: an exclusive claim is decided by the WS server alone; `world` is refus
 the server peer is refused on `rtc`; an RTC room audience over 256 sessions is refused on RTC;
 relays can read an RTC payload; a reply travels WS. The limits page lists what each costs under
 [Carriers](./rallar-alm-limits.md#carriers).
+
+## Sending fast
+
+A message is stored by default: the page and the server each keep it until it is delivered, which is what gives it its
+receipt, its retries and its order. A button press in a game needs none of that. For such a message a send can say
+`reliability: 'fast'`:
+
+```ts
+const jumps = rallar.messages.room<Jump>({
+    roomRef,
+    topicId: 'app.game.jump',
+    typeId: 'game.jump.v1',
+    purpose: 'command',
+    access: 'members'
+});
+await jumps.send({ height: 2 }, { reliability: 'fast', ttlMs: 1_000 });
+```
+
+The page writes it to its open WebSocket at once, and the server passes it straight on to the members of the room it
+is for. No outbox and no server's inbox keeps it, nobody tries it again, and it may be lost. In local runs with a room
+of 30 the server took 1 to 8 ms to pass one on in the median, against 30 to 65 ms for a stored one
+([D1426](decisions/alm/d1426.md#d1426)). `best-effort` is no such level: it asks for no receipt, but its message still
+passes the page's outbox and the server's inbox, where a fast one passes neither. Between two pages in Chromium that was 29
+to 36 ms against 4 to 5 ms.
+
+- **The server must allow the topic.** The operator lists it with `allowsFast: true` in `roomScopedWsTopics`, or a Rallar
+  Server application declares it so in `ws.defineTopic`. It must be a `members` topic of a room with the fanout `live-only`
+  ([Topic Policy](./rallar-api-reference.md#topic-policy)). On any other topic the handle ends `rejected`, `unsupported`,
+  before anything is sent. For the example the operator sets this; a topic id there starts with `app.` or `room.`:
+
+  ```text
+  RALLAR_ROOM_SCOPED_WS_TOPICS_JSON=[{"topicId":"app.game.jump","fanout":"live-only","allowsFast":true}]
+  ```
+
+- **The recipient checks the payload.** The server runs no `validate` on such a message, so read it as input that may be
+  wrong.
+- **Use it for** what is worth nothing a second later and does no harm when it is missing: a button press, an emote, a
+  "is typing" sign. Give it a short `ttlMs`.
+- **Do not use it for** a message that must arrive, a score, a chat line, a claim, or anything the recipient cannot
+  do without. Do not use it for values that replace each other many times a second either, such as a position: that is a `live`
+  channel or `rallar.realtime`. A sender may send 20 messages a second of all kinds together, and what comes beyond
+  is refused by the server.
+- **It asks for nothing more.** A send that also asks for a receipt, `orderingKey` or `seq`, storage, a claim or a
+  replacement is refused, never sent with less than it asked for. It goes over WS under `ws`, `rtc-with-ws-fallback` and
+  `ws-then-rtc`, and is refused under `rtc`.
+- **The handle says that the page sent it,** not that it arrived: `transport-accepted`. With the socket closed it
+  is `failed` with `no-route`, and with a socket that is behind it is `rejected`, `congested`. Nothing tells the sender what
+  happens after that: not a loss, and not a refusal by the room or by the rate limit either, where the sender of a stored
+  message is told of a refusal.
+- **Who can send and get it** is up to 1 second old: somebody just removed from the room still can, and a member who just
+  joined can miss a message to the whole room.
+- **A message that is late is dropped,** not delivered late: at its `ttlMs`, and after one second at most while the server
+  waits to read the room. Nobody is told.
+
+The recipient listens with `onWs` as for any message. Its page gives the message to the listeners as it arrives, stores
+nothing and shows a repeated copy once. A listener that is added later does not get it, and a listener that takes long
+does not hold up the next message, so a new one can start while an older one still runs. A page loaded from a version before
+this level never gets a fast message, until it is loaded again. All limits: [Carriers](./rallar-alm-limits.md#carriers).
 
 ## Ordering
 

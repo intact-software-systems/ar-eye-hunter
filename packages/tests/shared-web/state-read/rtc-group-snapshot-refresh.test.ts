@@ -125,28 +125,26 @@ describe('RTC group-snapshot refresh', () => {
         expect(await readAnswer(again)).toBe(true);
     });
 
-    it('reads a room once at a time, the second read at the highest floor the first left', async () => {
+    it('reads a room once at a time, and the version one read brought serves every floor it reaches', async () => {
         const reads: { readonly floor: number; readonly end: PromiseWithResolvers<void>; }[] = [];
+        await adoptRoom(5);
         const refresh = createRefresh(async (_roomRef, floor) => {
             const end = Promise.withResolvers<void>();
             reads.push({ floor, end });
             await end.promise;
         });
-        const answers = Array.from({ length: PEER_FRAMES }, (_, index) => judge(refresh, roomMessage(index + 1), SNAPSHOT_AWAITED, 'sender'));
+        const answers = [1, 5, 4, 6].map((floor) => judge(refresh, roomMessage(floor), SNAPSHOT_AWAITED, 'sender'));
         await settle();
         expect(reads.map(({ floor }) => floor)).toEqual([1]);
 
         reads[0]!.end.resolve();
         await settle();
-        expect(reads.map(({ floor }) => floor)).toEqual([1, PEER_FRAMES]);
-        expect(await Promise.all(answers.slice(0, 2).map(readAnswer))).toEqual([true, 'waiting']);
-        reads[1]!.end.resolve();
 
-        expect(await Promise.all(answers)).toEqual(answers.map(() => true));
-        expect(reads).toHaveLength(2);
+        expect(await Promise.all(answers.map(readAnswer))).toEqual([true, true, true, 'waiting']);
+        expect(reads.map(({ floor }) => floor)).toEqual([1, 6]);
     });
 
-    it('reads for the frames that waited through a failed read, and for none that no longer waits', async () => {
+    it('reads for the frames that came while a read ran that failed, and for none that no longer waits', async () => {
         const firstRead = Promise.withResolvers<void>();
         const floors: number[] = [];
         const refresh = createRefresh(async (_roomRef, floor) => {
@@ -165,6 +163,27 @@ describe('RTC group-snapshot refresh', () => {
         await expect(gone).resolves.toBe(false);
         expect(await readAnswer(first)).toBe('waiting');
         expect(floors).toEqual([9, 6]);
+    });
+
+    it('reads a room at the lowest version its frames ask for, and judges each frame once its own is there', async () => {
+        const floors: number[] = [];
+        const refresh = createRefresh(async (_roomRef, floor) => {
+            floors.push(floor);
+            await settle();
+            if (floor > 7) {
+                throw new Error('The room is not there yet.');
+            }
+        });
+        const [first, , later, second] = [6, 8, 9, 7]
+            .map((floor) => judge(refresh, roomMessage(floor), SNAPSHOT_AWAITED, 'sender'));
+
+        await expect(first).resolves.toBe(true);
+        await expect(second).resolves.toBe(true);
+        await settle();
+        await settle();
+
+        expect(await readAnswer(later!)).toBe('waiting');
+        expect(floors).toEqual([6, 7, 8]);
     });
 
     it('starts no read once it is disposed', async () => {
@@ -334,8 +353,9 @@ async function judge(
     return await refresh.afterInboundAdmission({ message, acceptance, fromPeerId, authorityBefore: refresh.readRoomAuthority(message) });
 }
 
-async function adoptRoom(): Promise<void> {
-    setGroupStateSnapshot(createGroupSnapshotFixture({ ...roomRef, sessionIds: ['sender', 'receiver'] }));
+async function adoptRoom(snapshotVersion = 1): Promise<void> {
+    const room = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['sender', 'receiver'] });
+    setGroupStateSnapshot({ ...room, group: { ...room.group, snapshotVersion } });
 }
 
 function createRefresh(

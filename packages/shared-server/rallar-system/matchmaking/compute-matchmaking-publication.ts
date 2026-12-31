@@ -17,7 +17,10 @@ export interface MatchmakingPublicationInput {
     >;
 }
 
-export function computeMatchmakingPublication(input: MatchmakingPublicationInput): ViewInvalidationPublication {
+export function computeMatchmakingPublication(
+    input: MatchmakingPublicationInput,
+    partySettingsPrincipalIds: readonly string[] = []
+): ViewInvalidationPublication {
     const before = accountViews(input.before);
     const after = accountViews(input.transition.pool);
     const principalIds = [...new Set([...before.keys(), ...after.keys()])]
@@ -32,25 +35,26 @@ export function computeMatchmakingPublication(input: MatchmakingPublicationInput
             finished: input.transition.finished
         })
     };
-    const groups = new Map<string, string>();
-    for (
-        const ticket of [
-            ...activeMatchmakingSearches(input.before),
-            ...activeMatchmakingSearches(input.transition.pool)
-        ]
-    ) {
-        if (ticket.gathering) {
-            groups.set(ticket.principalId, ticket.gathering.groupId);
-        }
-    }
+    const groups = computeGatheringGroups(input);
     const changed = new Set([...principalIds, ...input.transition.finished.map((search) => search.principalId)]);
+    const matchmakingAudience = [...changed].filter((id) => !groups.has(id));
     const publications = [
         computeViewInvalidationPublication({
             ...facts,
             resource: 'matchmaking',
-            principalIds: [...changed].filter((id) => !groups.has(id))
+            principalIds: matchmakingAudience
         })
     ];
+    // A guarded party row advances even when the search is refused and no matchmaking view changes.
+    const partyRefresh = partySettingsPrincipalIds.filter((id) => !matchmakingAudience.includes(id));
+    if (partyRefresh.length > 0) {
+        publications.push(computeViewInvalidationPublication({
+            ...facts,
+            resource: 'party',
+            principalIds: partyRefresh,
+            traceId: facts.changeId
+        }));
+    }
     for (const [principalId, groupId] of groups) {
         if (changed.has(principalId)) {
             publications.push(
@@ -67,6 +71,21 @@ export function computeMatchmakingPublication(input: MatchmakingPublicationInput
         outbox: publications.flatMap((row) => row.outbox),
         provenance: publications.flatMap((row) => row.provenance)
     };
+}
+
+function computeGatheringGroups(input: MatchmakingPublicationInput): ReadonlyMap<string, string> {
+    const groups = new Map<string, string>();
+    for (
+        const ticket of [
+            ...activeMatchmakingSearches(input.before),
+            ...activeMatchmakingSearches(input.transition.pool)
+        ]
+    ) {
+        if (ticket.gathering) {
+            groups.set(ticket.principalId, ticket.gathering.groupId);
+        }
+    }
+    return groups;
 }
 
 function accountViews(pool: MatchmakingPool): ReadonlyMap<string, object> {

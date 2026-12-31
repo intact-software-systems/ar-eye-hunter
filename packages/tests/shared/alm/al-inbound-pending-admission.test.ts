@@ -489,6 +489,44 @@ it('answers the same pending message from another source as retained, keeping th
     expect(await stores.workQueue.getItem(fixture.work.entry.key)).toEqual(before);
 });
 
+it('tells the authority at each replay how long the message has waited', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const stores = createDefaultInMemoryALInboundRuntimeStores();
+    const dependencies = runtimeDependencies(stores, [], []);
+    const askedWith: { readonly waitedMs: number; readonly sinceRetainedMs: number; }[] = [];
+    const runtime = new ALInboundMessageRuntime({
+        ...dependencies,
+        readPendingAdmissionAuthority: async (_msg, _source, waitedMs) => {
+            askedWith.push({ waitedMs, sinceRetainedMs: Date.now() - 1_800_000_000_000 });
+            return { kind: 'retry', retryAfterMs: 50 };
+        }
+    });
+    onTestFinished(() => runtime.dispose());
+    const message = newALUnicastMessage({
+        createdAtEpochMs: Date.now() - 5_000,
+        senderId: 'sender',
+        route: { topicId: 'chat', resourceId: 'message', contextId: 'room' },
+        toPeerId: 'receiver',
+        typeId: 'chat',
+        resource: {},
+        options: { ttlMs: 60_000 }
+    });
+
+    await runtime.retainIncomingMessage(message, PENDING_SOURCE);
+    for (const passedMs of [0, 1_000, 20_000]) {
+        vi.setSystemTime(1_800_000_000_000 + passedMs);
+        const askedBefore = askedWith.length;
+        await expect.poll(async () => {
+            await dependencies.queueEngine.runOnce();
+            return askedWith.length;
+        }).toBeGreaterThan(askedBefore);
+    }
+
+    expect(askedWith.at(-1)!.waitedMs).toBeGreaterThanOrEqual(20_000);
+    expect(askedWith.map(({ waitedMs }) => waitedMs)).toEqual(askedWith.map(({ sinceRetainedMs }) => sinceRetainedMs));
+});
+
 it('answers a re-sent copy that differs from the kept one only by the origin\'s word to the WS server as retained', async () => {
     const stores = createDefaultInMemoryALInboundRuntimeStores();
     const runtime = new ALInboundMessageRuntime({

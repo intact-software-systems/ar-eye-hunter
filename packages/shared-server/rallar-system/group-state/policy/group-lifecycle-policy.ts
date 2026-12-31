@@ -109,7 +109,12 @@ function denyForGroupAuthorityInitiator(
 ): GroupPolicyDenied | undefined {
     switch (input.policy.initiator) {
         case 'any-member':
-            return undefined;
+            return isActiveGroupOwnerOrAdmin(findActorGroupMember(input.snapshot, input.actor))
+                ? undefined
+                : denyGroupPolicy(
+                    'forbidden-role',
+                    'Only the room owner or an admin can command group authority.'
+                );
         case 'server-auto':
             return denyGroupPolicy(
                 'forbidden-role',

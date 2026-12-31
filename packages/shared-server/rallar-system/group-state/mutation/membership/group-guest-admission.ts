@@ -13,6 +13,7 @@ import type { GroupMutationCommand, GroupMutationIngressFacts } from '../group-m
 export interface GroupGuestAdmission {
     readonly roomRef: GroupRef;
     readonly principalId: string;
+    readonly participation?: 'spectator';
     readonly invitationVerifier: string;
     readonly displayName?: string;
     readonly guestTransport: GroupGuestAdmission.Transport;
@@ -63,7 +64,7 @@ export function toGroupGuestAdmissionCommand(input: GroupGuestAdmission): GroupM
             actorPrincipalId: null,
             actorSessionId: null,
             reason: null,
-            participation: 'player',
+            participation: input.participation ?? 'player',
             joinCode: null,
             inviteToken: input.invitationVerifier,
             guestTransport: input.guestTransport,
@@ -75,7 +76,9 @@ export function toGroupGuestAdmissionCommand(input: GroupGuestAdmission): GroupM
 export function assertGuestAdmissionCommand(command: GroupMutationCommand): void {
     if (
         command.operation !== 'joinGroup' || !isGuestPrincipalId(command.targetPrincipalId) ||
-        command.input.participation !== 'player' || command.input.joinCode !== null ||
+        (command.input.participation !== 'player' &&
+            (command.input.participation !== 'spectator' || command.input.guestBookingRevision !== undefined)) ||
+        command.input.joinCode !== null ||
         !(command.input.guestBookingRevision === undefined
             ? isGuestInvitationVerifier(command.input.inviteToken)
             : command.input.inviteToken === null && Number.isSafeInteger(command.input.guestBookingRevision) &&

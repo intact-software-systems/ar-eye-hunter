@@ -76,12 +76,11 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 {workshop && (
                     <button
                         className="try-draft"
-                        aria-label="Test only"
                         onClick={tryDraft}
                         title="Try without changing the world"
                     >
                         <FlaskConical aria-hidden="true" />
-                        <span>Test only</span>
+                        <span>Test as is</span>
                     </button>
                 )}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}
@@ -101,6 +100,8 @@ function ModeTabs({ studio }: { readonly studio: Studio; }) {
                 <button
                     disabled={disabled}
                     aria-pressed={mode === 'Draw'}
+                    aria-description="Return to the current drawing"
+                    title="Return to the current drawing"
                     onClick={() => studio.mode('Draw')}
                 >
                     <Pencil />Draw

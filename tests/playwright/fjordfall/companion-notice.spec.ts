@@ -23,7 +23,7 @@ test('a curious friend notices an invention but leaves it alone', async ({ page 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall'
         ]

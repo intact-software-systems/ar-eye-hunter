@@ -59,11 +59,11 @@ export function skipWhitespaceAndComments(raw, start) {
 // One source is scanned many times: each unknown usage re-reads every function body.
 // Masking the whole source on every brace scan is what pushed check:repo-style past
 // the governance gate's 10 minute limit.
-let cachedBraceSource;
-let cachedBraceMask = '';
+let cachedMaskSource;
+let cachedMask = '';
 
 export function findMatchingBrace(raw, startIndex) {
-    const masked = braceMask(raw);
+    const masked = maskSource(raw);
     let depth = 0;
     for (let index = startIndex; index < masked.length; index += 1) {
         if (masked[index] === '{') {
@@ -80,12 +80,13 @@ export function findMatchingBrace(raw, startIndex) {
     return -1;
 }
 
-function braceMask(raw) {
-    if (raw !== cachedBraceSource) {
-        cachedBraceSource = raw;
-        cachedBraceMask = maskNonCodeText(raw);
+/** `maskNonCodeText` for a whole source, kept until another source is asked for. */
+export function maskSource(raw) {
+    if (raw !== cachedMaskSource) {
+        cachedMaskSource = raw;
+        cachedMask = maskNonCodeText(raw);
     }
-    return cachedBraceMask;
+    return cachedMask;
 }
 
 export function maskNonCodeLines(lines) {
@@ -105,162 +106,43 @@ export function countMatches(text, pattern) {
     return count;
 }
 
+const nestingByCharacter = new Map([
+    ['(', { bracket: 'parenthesis', change: 1 }],
+    [')', { bracket: 'parenthesis', change: -1 }],
+    ['{', { bracket: 'brace', change: 1 }],
+    ['}', { bracket: 'brace', change: -1 }],
+    ['[', { bracket: 'square', change: 1 }],
+    [']', { bracket: 'square', change: -1 }],
+    ['<', { bracket: 'angle', change: 1 }],
+    ['>', { bracket: 'angle', change: -1 }]
+]);
+
+export const createNesting = () => ({ parenthesis: 0, brace: 0, square: 0, angle: 0 });
+
+export const isTopLevel = (nesting) => Object.values(nesting).every((depth) => depth === 0);
+
+export function nestingAfter(nesting, character) {
+    const step = nestingByCharacter.get(character);
+    return step === undefined ? nesting : { ...nesting, [step.bracket]: nesting[step.bracket] + step.change };
+}
+
+/** Comments and string contents are not part of the returned items. */
 export function splitTopLevelItems(text) {
     const items = [];
     let current = '';
-    let parenthesisDepth = 0;
-    let braceDepth = 0;
-    let bracketDepth = 0;
-    let angleDepth = 0;
-    let inSingleQuote = false;
-    let inDoubleQuote = false;
-    let inTemplateQuote = false;
-    let inLineComment = false;
-    let inBlockComment = false;
-
-    for (let index = 0; index < text.length; index += 1) {
-        const character = text[index];
-        const nextCharacter = text[index + 1];
-
-        if (inLineComment) {
-            if (character === '\n') {
-                inLineComment = false;
-            }
-            continue;
-        }
-
-        if (inBlockComment) {
-            if (character === '*' && nextCharacter === '/') {
-                inBlockComment = false;
-                index += 1;
-            }
-            continue;
-        }
-
-        if (inSingleQuote) {
-            if (character === '\\') {
-                index += 1;
-            }
-            else if (character === '\'') {
-                inSingleQuote = false;
-            }
-            continue;
-        }
-
-        if (inDoubleQuote) {
-            if (character === '\\') {
-                index += 1;
-            }
-            else if (character === '"') {
-                inDoubleQuote = false;
-            }
-            continue;
-        }
-
-        if (inTemplateQuote) {
-            if (character === '\\') {
-                index += 1;
-            }
-            else if (character === '`') {
-                inTemplateQuote = false;
-            }
-            continue;
-        }
-
-        if (character === '/' && nextCharacter === '/') {
-            inLineComment = true;
-            index += 1;
-            continue;
-        }
-
-        if (character === '/' && nextCharacter === '*') {
-            inBlockComment = true;
-            index += 1;
-            continue;
-        }
-
-        if (character === '\'') {
-            inSingleQuote = true;
-            continue;
-        }
-
-        if (character === '"') {
-            inDoubleQuote = true;
-            continue;
-        }
-
-        if (character === '`') {
-            inTemplateQuote = true;
-            continue;
-        }
-
-        if (character === '(') {
-            parenthesisDepth += 1;
-            current += character;
-            continue;
-        }
-
-        if (character === ')') {
-            parenthesisDepth -= 1;
-            current += character;
-            continue;
-        }
-
-        if (character === '{') {
-            braceDepth += 1;
-            current += character;
-            continue;
-        }
-
-        if (character === '}') {
-            braceDepth -= 1;
-            current += character;
-            continue;
-        }
-
-        if (character === '[') {
-            bracketDepth += 1;
-            current += character;
-            continue;
-        }
-
-        if (character === ']') {
-            bracketDepth -= 1;
-            current += character;
-            continue;
-        }
-
-        if (character === '<') {
-            angleDepth += 1;
-            current += character;
-            continue;
-        }
-
-        if (character === '>') {
-            angleDepth -= 1;
-            current += character;
-            continue;
-        }
-
-        if (
-            character === ',' &&
-            parenthesisDepth === 0 &&
-            braceDepth === 0 &&
-            bracketDepth === 0 &&
-            angleDepth === 0
-        ) {
+    let nesting = createNesting();
+    for (const character of maskNonCodeText(text)) {
+        if (character === ',' && isTopLevel(nesting)) {
             items.push(current.trim());
             current = '';
             continue;
         }
-
+        nesting = nestingAfter(nesting, character);
         current += character;
     }
-
     if (current.trim() !== '') {
         items.push(current.trim());
     }
-
     return items;
 }
 

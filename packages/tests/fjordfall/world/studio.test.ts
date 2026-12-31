@@ -526,7 +526,7 @@ async function joinRoom(
         attach: attached.resolve,
         close: async () => {}
     });
-    await studio.join((local) => RoomSession.open({ username: 'guest', password: '', register: false, roomId: 'cove' }, local));
+    await studio.join((local) => RoomSession.open({ roomId: 'cove' }, local));
     return attached.promise;
 }
 

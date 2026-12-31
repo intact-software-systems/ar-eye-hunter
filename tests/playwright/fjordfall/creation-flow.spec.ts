@@ -15,7 +15,7 @@ for (
         await page.getByLabel('Drawing canvas').click();
         await expect.soft(button(page, 'Move & play')).toBeHidden({ timeout: 500 });
         await expect(button(page, 'Pose')).toBeHidden();
-        for (const label of ['Make 3D', 'Place preview', 'Place here']) {
+        for (const label of ['Make 3D', 'Choose spot', 'Place here']) {
             if (label !== 'Place here') {
                 const explore = button(page, 'Explore world');
                 await expect(explore).toBeInViewport({ ratio: 1 });
@@ -38,7 +38,7 @@ test('go straight from a mark through 3D to live flight', async ({ page }) => {
     await button(page, 'Start drawing').click();
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Fly now').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
 });
@@ -55,6 +55,6 @@ test('exploring from 3D keeps the named draft out of the world and ready to resu
     await button(page, 'Edit world').click();
     await button(page, 'Back to draft').click();
     await expect(name).toHaveValue('Sunbeam');
-    await expect(button(page, 'Bring to life')).toBeEnabled();
+    await expect(button(page, 'Play in world')).toBeEnabled();
     expect((await worldFile(page)).world.objects).toHaveLength(0);
 });

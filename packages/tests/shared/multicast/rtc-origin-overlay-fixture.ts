@@ -34,7 +34,7 @@ import {
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
-import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { AuditStamp, GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -74,6 +74,7 @@ import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { signTestALReceiptControl, toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
@@ -385,7 +386,7 @@ export async function acknowledgeAtOrigin(
 export function toOriginTrackFrames(message: ALMessage): readonly [ALMessage, ALMessage] {
     const toFrame = (seq: number): ALMessage => ({
         ...message,
-        id: { ...message.id, msgId: `${message.id.msgId}-${seq}` },
+        id: { ...message.id, msgId: newALMessageId(message.id.senderId) },
         ordering: { orderingKey: 'feed', epoch: 1, seq }
     });
     return [toFrame(1), toFrame(2)];
@@ -435,7 +436,10 @@ export function createOriginSnapshot(sessionIds: readonly string[], snapshotVers
  */
 export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
     const principalId = snapshot.activeSessions.find((session) => session.sessionId === sessionId)?.principalId ?? sessionId;
-    const leftAtEpochMs = Date.now();
+    const left: AuditStamp = {
+        ...createAuditStampFixture(Date.now(), principalId),
+        actor: { kind: 'session', sessionId, principalId }
+    };
     return {
         ...snapshot,
         causalRevision: {
@@ -453,7 +457,6 @@ export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: s
             if (member.principalId !== principalId) {
                 return member;
             }
-            const left = createAuditStampFixture(leftAtEpochMs, principalId);
             return { ...member, status: 'left', left, updated: left, removed: null, banned: null };
         }),
         activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId)

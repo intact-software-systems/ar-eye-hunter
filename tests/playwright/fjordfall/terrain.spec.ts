@@ -108,7 +108,7 @@ test('explain a stranded swimmer in the terrain preview and allow cancellation',
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim in new Archipelago'
         ]
     ) {

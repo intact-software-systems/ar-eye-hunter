@@ -8,7 +8,9 @@ import {
 import type { MatchmakingCommand } from '@shared-server/rallar-system/matchmaking/matchmaking-command.ts';
 import type { MatchmakingProposal } from '@shared-server/rallar-system/matchmaking/matchmaking-pool.ts';
 import { MatchmakingReader } from '@shared-server/rallar-system/matchmaking/matchmaking-reader.ts';
+import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { PartyRef } from '@shared/api/parties/party.ts';
+import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
@@ -39,6 +41,39 @@ interface FinalConfirmation {
 }
 
 describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }, () => {
+    it.each([true, false])('refreshes both private offer revisions on a refused search only with offers enabled (%s)', async (enabled) => {
+        const storage = await createResourceInboxTestStorage('party_refusal_revision');
+        try {
+            const fixture = await createRuntime(storage, 4, enabled);
+            await formParty(fixture);
+            const start = { action: 'start-party', partyId: ref.partyId, rosterRevision: 1, searchId: 'party-search' } as const;
+            expect(await fixture.runMatch(fixture.matchCommand('alice', 'start', start))).toMatchObject({ status: 'applied' });
+            const before = await fixture.parties.read(ref);
+            const readNotices = async () =>
+                await storage.sql<readonly { ri_resource: string; }[]>`select ri_resource from resource_inbox where ri_topic_id='view.invalidated'`;
+            const previous = new Set((await readNotices()).map((row) => row.ri_resource));
+            const duplicate = fixture.matchCommand('alice', 'private-second-search', { ...start, searchId: 'other-search' });
+            expect(await fixture.runMatch(duplicate)).toMatchObject({ status: 'refused', code: 'search-not-current' });
+            const after = await fixture.parties.read(ref);
+            expect(after.record).toEqual(before.record);
+            expect(after.entry!.revision).toBeGreaterThan(before.entry!.revision);
+            const added = (await readNotices()).filter((row) => !previous.has(row.ri_resource));
+            expect(JSON.stringify(added)).not.toMatch(/private-second-search|search-not-current|other-search|party-one/);
+            const notices = added.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageValue(JSON.parse(row.ri_resource))));
+            expect(notices.sort((a, b) => String(a.principalId).localeCompare(String(b.principalId)))).toMatchObject(
+                enabled
+                    ? [
+                        { resource: 'party', scope, principalId: 'alice' },
+                        { resource: 'party', scope, principalId: 'bob' }
+                    ]
+                    : []
+            );
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
     it('persists the two confirmed sides through a replay, changed party and another search', async () => {
         const storage = await createResourceInboxTestStorage('party_opponent_admission');
         try {

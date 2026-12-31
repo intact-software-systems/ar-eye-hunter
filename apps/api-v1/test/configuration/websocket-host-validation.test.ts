@@ -44,6 +44,7 @@ test('non-hardened startup emits a safe actionable warning while allowing config
     for (const profile of ['dev', 'prod', 'prod-in-memory'] as const) {
         const configuration = await readConfiguration({
             ...validConfigurationEnvironment(profile),
+            AUTH_REGISTRATION_INVITATION_CODE: 'summer-party-2027',
             RALLAR_API_BASE_URL: 'https://login.example.test',
             RALLAR_WS_BASE_URL: 'wss://elsewhere.example.test'
         });

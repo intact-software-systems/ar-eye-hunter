@@ -1,7 +1,11 @@
-import { hasOffCourtOrganizer } from './room-events/room-event-binding.ts';
 import type { ApiJsonObject } from './api-json-value.ts';
-import { isLiveRoomSession } from './group-presence/is-live-room-session.ts';
-import type { GroupMember, GroupRole, GroupSnapshot } from './group-types.ts';
+import { resolveActiveGroupSessionMember } from './group-member-presence.ts';
+import type {
+    GroupMember,
+    GroupRole,
+    GroupSnapshot
+} from './group-types.ts';
+import { hasOffCourtOrganizer } from './room-events/room-event-binding.ts';
 
 export const GROUP_SPECTATOR_CAPACITY_METADATA_KEY = 'rallarSpectatorCapacity';
 
@@ -38,17 +42,5 @@ export function readActiveGroupSessionRole(
     sessionId: string | undefined,
     nowEpochMs: number
 ): GroupRole | undefined {
-    if (
-        !snapshot || !sessionId || snapshot.group.status !== 'active' ||
-        (snapshot.group.expiresAtEpochMs !== null && snapshot.group.expiresAtEpochMs <= nowEpochMs)
-    ) {
-        return undefined;
-    }
-    const session = snapshot.activeSessions.find((entry) =>
-        entry.sessionId === sessionId && isLiveRoomSession(entry, nowEpochMs)
-    );
-    return session
-        ? snapshot.members.find((member) => member.principalId === session.principalId && member.status === 'active')
-            ?.role
-        : undefined;
+    return resolveActiveGroupSessionMember(snapshot, sessionId, nowEpochMs)?.role;
 }

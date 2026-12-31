@@ -129,6 +129,19 @@ describe('group transport mutation computation', () => {
         expect(denial.message).toContain('server-initiated');
     });
 
+    it('denies the valve to an active member who is neither owner nor admin under an optimistic initiator', () => {
+        const denial = readTransportDenial(
+            computeGroupMutation({
+                command: transportCommand('pauseGroupTransport'),
+                read: createGroupAuthorityRead({ transportState: 'flowing' }, { policy: 'optimistic', actorRole: 'member' }),
+                facts: createGroupAuthorityFacts()
+            })
+        );
+
+        expect(denial.code).toBe('forbidden-role');
+        expect(denial.message).toContain('owner or an admin');
+    });
+
     // The roster must carry the creator too, or the policy resolves no manager
     // at all and the denial would come from `lifecycle-manager-unavailable`
     // without ever reaching the membership question this test is about.

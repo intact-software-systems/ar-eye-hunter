@@ -41,7 +41,7 @@ function visibleLines(element: Element) {
 }
 
 for (const width of [480, 568]) {
-    test('Paint keeps name, strokes and Test only available at ' + width, async ({ page }) => {
+    test('Paint keeps name, strokes and Test as is available at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height: 320 });
         if (width === 568) {
             await page.route('**/*.css', async (route) => {
@@ -59,7 +59,7 @@ for (const width of [480, 568]) {
         await expect(button(page, 'Saved')).toBeVisible();
         await picture(page, 'paint-' + width);
         await fits(page.getByLabel('Object name', { exact: true }));
-        for (const action of ['Rectangle', 'Test only', 'Place preview']) {
+        for (const action of ['Rectangle', 'Test as is', 'Choose spot']) {
             await fits(button(page, action));
         }
     });
@@ -128,13 +128,13 @@ test('large text leaves the workshop categories, Back and placement reachable af
                 'Create 3D',
                 'Build',
                 'Guide',
-                'Test only',
+                'Test as is',
                 'Shape',
                 'Paint',
                 'Parts',
                 'Powers',
                 'Back one stage',
-                'Place preview',
+                'Choose spot',
                 'Change world · Fjordfall'
             ]
         ) {
@@ -142,7 +142,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
             await fits(control);
             const lines = await control.evaluate(visibleLines);
             expect.soft(lines, action).toBeGreaterThan(0);
-            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Place preview') {
+            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Choose spot') {
                 expect.soft(lines, action).toBeLessThanOrEqual(2);
             }
         }
@@ -182,11 +182,14 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         await button(page, name).tap();
     }
     const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const preview = button(page, 'Play in world').locator('small');
+    await expect(preview).toHaveText('Preview moves', { useInnerText: true, timeout: 2000 });
     await picture(page, 'shape-normal');
     expect.soft((await canvas.boundingBox())!.height).toBeGreaterThan(844 / 2);
     await page.setViewportSize({ width: 844, height: 390 });
+    await expect(preview).toHaveText('Preview moves', { useInnerText: true, timeout: 2000 });
     let right = 0;
-    for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Test only', 'Bring to life']) {
+    for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Test as is', 'Play in world']) {
         const control = button(page, name);
         await fits(control);
         const box = (await control.boundingBox())!;
@@ -199,9 +202,12 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
     for (const [width, height] of [[320, 568], [568, 320], [480, 320], [844, 390], [820, 1180]]) {
         await page.setViewportSize({ width, height });
         await picture(page, 'shape-large-' + width);
-        const trial = (await button(page, 'Test only').boundingBox())!;
+        if (width === 820) {
+            await expect(preview).toHaveText('Preview moves Swim · Fly · Drive', { useInnerText: true });
+        }
+        const trial = (await button(page, 'Test as is').boundingBox())!;
         if (width === 844) {
-            const life = button(page, 'Bring to life');
+            const life = button(page, 'Play in world');
             await expect(life.locator('svg')).toBeVisible();
             expect.soft(Math.abs((await life.boundingBox())!.y - trial.y)).toBeLessThanOrEqual(1);
         }
@@ -216,13 +222,13 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 'Focus',
                 'Create 3D',
                 'Guide',
-                'Test only',
-                'Bring to life',
-                'Place preview'
+                'Test as is',
+                'Play in world',
+                'Choose spot'
             ]
         ) {
             await fits(button(page, name));
-            if (name === 'Place preview') {
+            if (name === 'Choose spot') {
                 const placement = button(page, name);
                 const lines = await placement.evaluate(visibleLines);
                 expect.soft(lines, name).toBeGreaterThan(0);
@@ -230,13 +236,17 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 await expect(placement).toHaveCSS('font-size', '20px');
             }
         }
+        await fits(button(page, 'Blocky'));
+        await fits(button(page, 'Smooth'));
+        await fits(button(page, 'Draw in 3D'));
+        await fits(button(page, 'Change shape'));
+        await fits(button(page, 'Edit details'));
+        await button(page, 'Edit details').tap();
         const sculpt = button(page, 'Sculpt');
         await sculpt.scrollIntoViewIfNeeded();
         await fits(sculpt);
-        const round = button(page, 'Try round body');
+        const round = button(page, 'Round thickness');
         await round.scrollIntoViewIfNeeded();
-        await fits(button(page, 'Blocky'));
-        await fits(button(page, 'Smooth'));
         await fits(round);
         await round.tap();
         await button(page, 'Cancel preview').tap();

@@ -19,7 +19,7 @@ async function build(page: Page) {
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion',

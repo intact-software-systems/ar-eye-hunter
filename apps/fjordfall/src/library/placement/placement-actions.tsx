@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { targetLabel } from '../../rules/rule-sentence.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { canSwitchWorld, portalLabel } from '../../world/studio-view.ts';
@@ -15,7 +16,7 @@ interface PlacementActionsProps {
 interface ResidentControlsProps {
     readonly actions: LibraryActions;
     readonly item: WorldObject;
-    readonly ordinal: number | undefined;
+    readonly multiple: boolean;
     readonly locked: boolean;
     readonly destination: string;
 }
@@ -46,11 +47,10 @@ export function PlacementActions({ actions, linked, locked, review }: PlacementA
                 </button>
             )}
             {available && (!multiple || expanded) &&
-                linked.map((item, index) => (
+                linked.map((item) => (
                     <ResidentControls
                         key={item.id}
-                        ordinal={multiple ? index + 1 : undefined}
-                        {...{ actions, item, locked, destination }}
+                        {...{ actions, item, multiple, locked, destination }}
                     />
                 ))}
             {view.mode === 'Play'
@@ -60,21 +60,21 @@ export function PlacementActions({ actions, linked, locked, review }: PlacementA
     );
 }
 
-function ResidentControls({ actions, item, ordinal, locked, destination }: ResidentControlsProps) {
+function ResidentControls({ actions, item, multiple, locked, destination }: ResidentControlsProps) {
     const { studio } = actions;
     const { label, separateView } = studio.resolveResidentPlay(item);
     const editable = canShowResidentAction(studio, 'Edit');
-    const subject = item.name + ' in ' + destination;
-    const primary = ordinal === undefined ? 'primary' : undefined;
+    const view = studio.snapshot();
+    const primary = multiple ? undefined : 'primary';
     return (
-        <fieldset disabled={!canSwitchWorld(studio.snapshot())} className="library-resident">
+        <fieldset disabled={!canSwitchWorld(view)} className="library-resident">
             <legend>
                 <Thumbnail item={item} fit />
-                {ordinal === undefined ? subject : (
+                {targetLabel(item.id, item, view.world.objects)} in {destination}
+                {multiple && (
                     <>
-                        Resident {ordinal} · Height {Number((item.height ?? 0).toFixed(1))} m
                         <br />
-                        {subject} · ({item.x.toFixed(1)}, {item.z.toFixed(1)})
+                        Height {Number((item.height ?? 0).toFixed(1))} m · ({item.x.toFixed(1)}, {item.z.toFixed(1)})
                     </>
                 )}
             </legend>

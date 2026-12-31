@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
+import { needsInvitationCode, toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
 import { createRefusedSignIn } from './create-refused-sign-in.ts';
@@ -27,7 +27,7 @@ describe('A sign-in that failed', () => {
         },
         { told: 'Auth session identity collision', error: refuse('login', 409, 'Auth session identity collision') },
         { told: 'Username is required', error: refuse('register', 400, 'Username is required') },
-        { told: UNREACHABLE, error: refuse('login', 503, 'State API is temporarily unavailable') },
+        { told: UNREACHABLE, error: refuse('login', 503, 'The service is temporarily unavailable') },
         { told: UNREACHABLE, error: new ApiHttpError('POST', '/api/auth/login', 403, '<html>proxy</html>') },
         { told: UNREACHABLE, error: new ApiHttpError('POST', '/api/auth/register', 403, '<html>proxy</html>') },
         { told: UNREACHABLE, error: new TypeError('Failed to fetch') },
@@ -36,5 +36,27 @@ describe('A sign-in that failed', () => {
         { told: 'The page was closed.', error: new Error('The page was closed.') }
     ])('is told as "$told" after $error.message', ({ told, error }) => {
         expect(toSignInFailure(error)).toMatchObject({ message: told, cause: error });
+    });
+});
+
+describe('A registration the invitation policy refused', () => {
+    it.each([
+        {
+            code: 'invitation-code-required',
+            told: 'A new account needs an invitation code. Ask the person who invited you.',
+            asks: true
+        },
+        {
+            code: 'invitation-code-refused',
+            told: 'This invitation code does not work. Check it, or ask for the current one.',
+            asks: true
+        },
+        { code: 'registration-closed', told: CLOSED, asks: false }
+    ])('is told in words and asks for a code only when one helps: $code', ({ code, told, asks }) => {
+        const failure = toSignInFailure(
+            createRefusedSignIn({ request: 'register', status: 403, message: 'Forbidden: no', retryAfterMs: null, code })
+        );
+        expect(failure.message).toBe(told);
+        expect(needsInvitationCode(failure)).toBe(asks);
     });
 });

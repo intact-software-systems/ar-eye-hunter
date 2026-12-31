@@ -104,9 +104,14 @@ export interface ApiV1AuthenticationRateLimits {
 }
 
 export interface ApiV1AuthenticationConfiguration {
-    readonly registrationMode: 'public' | 'admin';
+    /** `invitation` takes a new account that brings the invitation code, or an administrator's session. */
+    readonly registrationMode: 'public' | 'invitation' | 'admin';
+    /** Null leaves `invitation` closed to everyone but an administrator. */
+    readonly registrationInvitationCode: string | null;
     readonly staticClientsMode: 'demo' | 'disabled';
     readonly staticClients: readonly LoginClientData[];
+    /** The bundled clients while their logins are disabled: a session that names one is not accepted. */
+    readonly refusedClientIds: readonly string[];
     readonly adminClientIds: readonly string[];
     readonly credentialSecret: string;
     readonly sessionTtlMs: number;
@@ -139,7 +144,6 @@ export interface ApiV1CircuitBreakerConfiguration {
 export interface ApiV1StateApiConfiguration {
     readonly strictReadAuthorization: boolean;
     readonly rateLimits: ApiV1StateApiRateLimits;
-    readonly circuitBreaker: ApiV1CircuitBreakerConfiguration;
 }
 
 export interface ApiV1GroupAdmissionConfiguration {
@@ -283,14 +287,20 @@ export interface ApiV1CrdtConfiguration {
 }
 
 /** A room topic api-v1 installs with `scope: 'room'`: a send on it names its room. */
-export interface ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1RoomWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
     readonly fanout: RallarServerWsFanout;
 }
 
+/** One installed with `participation: 'members'`. */
+export interface ApiV1RoomScopedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
+    /** Lets a page send with `reliability: 'fast'` on it (D1425); only beside the fan-out `live-only`. */
+    readonly allowsFast?: boolean;
+}
+
 /** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
-export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
     readonly serverProducerIds: readonly string[];
 }
 
@@ -363,6 +373,7 @@ export interface ApiV1FriendsConfiguration extends FriendsConfig {
 }
 
 export interface ApiV1PartiesConfiguration {
+    readonly testOffers: boolean;
     readonly maxInvitations: number;
     readonly invitationLifetimeMs: number;
     readonly rateLimit: ApiV1RateLimitConfiguration;

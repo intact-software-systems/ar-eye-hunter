@@ -32,6 +32,7 @@ import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } fr
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
     connect,
@@ -202,6 +203,7 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
     const handledMsgIds: string[] = [];
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         nowEpochMs: nowMs,
         livePublication: input.livePublication
             ? {

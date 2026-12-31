@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { proposePower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createSketch, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { shellBank } from '../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 import { cameraDepth } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { coveWaterLevel } from '../../../../apps/fjordfall/src/world/cove.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -152,4 +154,26 @@ it('leaves room to steer between repeated launches without redirecting a chosen 
         }
         destination = launch.world;
     }
+});
+
+it('brings a full-size swimmer nearer the rock without changing snapped or ordinary water searches', () => {
+    const sketch = createSketch();
+    // Same four-by-two-metre profile as the hand-drawn fish in the portrait trial.
+    const grid = sketch.grid.map((_, i) => i % GRID_SIZE < 40 && i < 20 * GRID_SIZE ? 3 : 0);
+    const islands = { ...world, sketch: { ...sketch, grid }, terrain: createTerrain('Archipelago', 256, 715) };
+    const fish = proposePower(islands, createObject(islands, 'fish', shellBank), 'Swim');
+    if (typeof fish === 'string') {
+        throw Error(fish);
+    }
+    const search = { pending: fish, refineWaterHome: true };
+    expect(findSpot(islands, { pending: fish }, 'Water')).toMatchObject({ x: -5.5, z: 27.5 });
+    const snapped = { pending: fish, gridSnap: true };
+    expect(findSpot(islands, { ...search, gridSnap: true }, 'Water')).toEqual(findSpot(islands, snapped, 'Water'));
+    const home = findSpot(islands, search, 'Water');
+    if (typeof home === 'string') {
+        throw Error(home);
+    }
+    expect(Math.hypot(home.x - shellBank.x, home.z - shellBank.z)).toBeLessThanOrEqual(10);
+    expect(home).toEqual({ ...fish, x: home.x, z: home.z, height: 0 });
+    expect(findSpot(islands, { pending: home, exact: true }, 'Water')).toEqual(home);
 });

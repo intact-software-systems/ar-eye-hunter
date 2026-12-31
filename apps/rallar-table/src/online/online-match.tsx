@@ -8,9 +8,10 @@ import { GameTable } from '../game-table.tsx';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { GameChoice } from '../party/game-choice.tsx';
 import type { GroupTableProps } from '../party/group-table.tsx';
+import { reconnectFailed } from '../party/reconnect-controls.tsx';
 import type { useTableConnection } from '../party/use-table-connection.ts';
+import { TableInvitations } from '../table-invitation.tsx';
 import type { BoardProps, TurnState } from '../table-match.ts';
-import { reconnectTable } from '../table-room.ts';
 import { OnlineTable, type OnlineView } from './online-table.ts';
 
 export interface FriendMatchProps extends GroupTableProps {
@@ -25,8 +26,9 @@ interface OnlineMatchProps<P extends TurnState, A>
 
 export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A>) {
     const { table, leave, colours, Board, connection } = props;
-    const { session, view, offline, error, reconnect } = useOnlineMatch(props);
-    const controls = <ConnectionControls view={view} offline={offline} error={error} reconnect={reconnect} />;
+    const { session, view, reconnect } = useOnlineMatch(props);
+    const { offline, failed } = connection;
+    const controls = <ConnectionControls view={view} offline={offline} failed={failed} reconnect={reconnect} />;
     if (!view?.match) {
         return (
             <main className="page lobby">
@@ -34,6 +36,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
                 <h1>{table.game.name}</h1>
                 <p role="status">{view?.status ?? 'Connecting…'}</p>
                 {controls}
+                {table.temporary && <TableInvitations table={table} />}
             </main>
         );
     }
@@ -93,16 +96,15 @@ function turnLabel(view: OnlineView<TurnState>, offline: boolean) {
 interface ConnectionControlsProps {
     readonly view: OnlineView<TurnState> | undefined;
     readonly offline: boolean;
-    readonly error: string;
-    reconnect(): Promise<void>;
+    readonly failed: boolean;
+    reconnect(): void;
 }
 
-function ConnectionControls({ view, offline, error, reconnect }: ConnectionControlsProps) {
+function ConnectionControls({ view, offline, failed, reconnect }: ConnectionControlsProps) {
     return (
         <>
-            {error && <p role="alert">{error}</p>}
-            {view?.moveError && <p role="alert">{view.moveError}</p>}
-            {(offline || !view?.connected) && <button onClick={() => void reconnect()}>Reconnect</button>}
+            {failed && <p role="alert">{reconnectFailed}</p>}
+            {(offline || !view?.connected) && <button onClick={reconnect}>Reconnect</button>}
         </>
     );
 }
@@ -144,44 +146,17 @@ function useOnlineMatch<P extends TurnState, A>(
         };
     }, [session, lifetime]);
 
-    return { session, view, ...useReconnect({ connection, session, lifetime, room: table.room }) };
-}
-
-interface ReconnectProps {
-    readonly connection: FriendMatchProps['connection'];
-    readonly room: FriendMatchProps['table']['room'];
-    readonly lifetime: AbortController;
-    readonly session: Pick<OnlineTable<TurnState, never>, 'sync'>;
-}
-
-function useReconnect({ connection, session, lifetime, room }: ReconnectProps) {
-    const [waitingForRoom, setWaitingForRoom] = useState(false);
-    const [error, setError] = useState('');
+    const { offline } = connection;
     useEffect(() => {
-        if (waitingForRoom && !connection.offline) {
-            session.sync();
-            setWaitingForRoom(false);
+        if (offline) {
+            // Back at the table: a turn may have been missed.
+            return () => session.sync();
         }
-    }, [waitingForRoom, connection.offline, session]);
+    }, [offline, session]);
 
-    async function reconnect() {
-        setError('');
-        if (connection.offline) {
-            setWaitingForRoom(true);
-            connection.reconnect();
-            return;
-        }
-        try {
-            await reconnectTable(room, lifetime.signal);
-            if (!lifetime.signal.aborted) {
-                session.sync();
-            }
-        }
-        catch {
-            if (!lifetime.signal.aborted) {
-                setError('Reconnect failed. Try again.');
-            }
-        }
+    function reconnect() {
+        connection.reconnect();
+        session.sync();
     }
-    return { offline: connection.offline || waitingForRoom, error, reconnect };
+    return { session, view, reconnect };
 }

@@ -1,5 +1,5 @@
-import { Check, Hammer, MapPin } from 'lucide-react';
-import { useContext, useMemo } from 'react';
+import { Check, ChevronDown, Hammer, MapPin } from 'lucide-react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import { LifeTools } from '../abilities/life-tools.tsx';
@@ -22,15 +22,15 @@ import { PartEditor } from '../parts/part-editor.tsx';
 import { SwimWorkshop } from '../swimming/workshop/swim-workshop.tsx';
 import { BrushTools, localSculptName } from '../world/build/brush-tools.tsx';
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
-import { withPlacement } from '../world/history/build-workspace.ts';
 import { WorkshopDestination } from '../world/launch/workshop-destination.tsx';
-import { revisionSurface } from '../world/placement/place-revision.ts';
+import { revisionAction } from '../world/placement/place-revision.ts';
 import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import { placeDraft } from './actions/place-draft.ts';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
 import { ShapeHandle } from './profiles/shape-handle.tsx';
+import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { Reshape } from './reshape.tsx';
 import type { Panel, WorkshopProps } from './workshop-panel.tsx';
 
@@ -78,6 +78,11 @@ function TryMotion({ studio, item, audio }: Pick<WorkshopProps, 'studio' | 'item
 
 function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 'active' | 'finishKept'>) {
     const { draftSource } = studio.snapshot();
+    const [details, showDetails] = useState(false);
+    const choices = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        choices.current?.scrollIntoView({ block: details ? 'start' : 'end' });
+    }, [details]);
     const focus = { studio, item };
     const round = useMemo(() => !studio.room && !!draftSource && canTryRoundBody(item, draftSource), [
         studio.room,
@@ -86,8 +91,17 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
     ]);
     return (
         <Depth
-            round={round}
             {...focus}
+            details={details}
+            actions={
+                <div ref={choices} className="shape-choices">
+                    {!studio.room && <SpatialDrawing {...focus} />}
+                    {round && <button onClick={() => studio.outline('try shapes')}>Change shape</button>}
+                    <button aria-expanded={details} onClick={() => showDetails(!details)}>
+                        Edit details <ChevronDown aria-hidden="true" />
+                    </button>
+                </div>
+            }
             advanced={
                 <>
                     {children}
@@ -95,26 +109,26 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
                 </>
             }
         >
-            <div className="shape-actions" role="group" aria-label="Shape by hand">
-                {!studio.room && <ShapeHandle {...focus} />}
-                {!studio.room && <Reshape {...focus} start="Stretch" />}
-                <button onClick={() => choose('Sculpt')}>
-                    <Hammer />Sculpt
-                </button>
-            </div>
-            {round && (
-                <div className="model-views" role="group" aria-label="Shape previews">
-                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
-                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
-                </div>
+            {details && (
+                <>
+                    <div className="shape-actions" role="group" aria-label="Shape by hand">
+                        {!studio.room && <ShapeHandle {...focus} />}
+                        {!studio.room && <Reshape {...focus} start="Stretch" />}
+                        <button onClick={() => choose('Sculpt')}>
+                            <Hammer />Sculpt
+                        </button>
+                    </div>
+                    <div className="model-views" role="group" aria-label="Explore shapes and views">
+                        {round && <button onClick={() => studio.outline('try-round')}>Round thickness</button>}
+                        {round && <button onClick={() => studio.outline('polish')}>Clay or plush</button>}
+                        {!studio.room && <button onClick={() => studio.outline('open')}>Edit outline</button>}
+                        {round && <FamilyPicker {...focus} />}
+                        {!studio.room && <ProfileEditor {...focus} />}
+                        {!studio.room && <DrawInSpace {...focus} />}
+                        <ProjectionEditor {...focus} />
+                    </div>
+                </>
             )}
-            <div className="model-views" role="group" aria-label="Explore shapes and views">
-                {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
-                {round && <FamilyPicker {...focus} />}
-                {!studio.room && <ProfileEditor {...focus} />}
-                {!studio.room && <DrawInSpace {...focus} />}
-                <ProjectionEditor {...focus} />
-            </div>
             {!studio.room && <TryMotion {...focus} audio={audio} />}
         </Depth>
     );
@@ -158,23 +172,36 @@ export function WorkshopTools({ studio, item, audio, active, children, choose, f
 export function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProps) {
     const { editing, world } = studio.snapshot();
     const room = studio.room;
-    const destination = useMemo(() => {
-        if (!editing || editing.group || room || world.game) {
-            return;
-        }
-        return revisionSurface({ world, editing, pending: withPlacement(item, editing) });
-    }, [editing, item, world, room]);
+    const { destination, label: applyLabel } = useMemo(
+        () => revisionAction(world, room ? undefined : editing, item),
+        [editing, item, world, room]
+    );
     return (
-        <div className="workshop-actions">
+        <div className="workshop-actions" data-editing={!!editing}>
             <DraftAudience studio={studio} />
             {editing
                 ? (
                     <>
                         <button onClick={() => studio.cancelEdit()}>{room ? 'Cancel' : 'Discard edits'}</button>
-                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                        <button className="primary" onClick={() => studio.applyChanges()}>
+                        <button
+                            aria-label="Save as new"
+                            aria-description="Place a copy"
+                            onClick={() => studio.saveAsNew()}
+                        >
+                            Save as new
+                            <small>Place a copy</small>
+                        </button>
+                        <button
+                            className="primary"
+                            aria-label={applyLabel}
+                            aria-description="Edit this creation"
+                            onClick={() => studio.applyChanges()}
+                        >
                             {destination ? <MapPin aria-hidden="true" /> : <Check aria-hidden="true" />}
-                            {destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes'}
+                            <span>
+                                {applyLabel}
+                                <small>This one</small>
+                            </span>
                         </button>
                     </>
                 )
@@ -187,17 +214,18 @@ function NewCreationActions(
     { studio, item, buildSpot, audio }: Pick<WorkshopProps, 'audio' | 'studio' | 'item' | 'buildSpot'>
 ) {
     const goal = useContext(ChallengeGoalContext);
+    const placeFirst = !!(studio.room || goal || item.swim || item.behavior || item.abilities?.enabled.length);
     return (
         <>
             {!studio.room && (
                 <>
-                    <SwimWorkshop audio={audio} studio={studio} item={item} />
+                    <SwimWorkshop audio={audio} studio={studio} item={item} playFirst={!placeFirst} />
                     <WorkshopDestination studio={studio} item={item} />
                 </>
             )}
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
-                className="primary"
+                className={placeFirst ? 'primary' : undefined}
                 onClick={() => placeDraft(studio, item, buildSpot)}
             >
                 <MapPin aria-hidden="true" />

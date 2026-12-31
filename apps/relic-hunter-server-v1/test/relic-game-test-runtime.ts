@@ -39,6 +39,7 @@ import {
 import { createApiV1TestQueueResilience } from '@api-v1/test/api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '@api-v1/test/api-v1-test-ws-outbound-admission-namespace.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createRelicGameServices, type RelicGameServices } from '../src/create-relic-game-services.ts';
 
 export const RELIC_TEST_GAME_ID = 'cold-expedition';
@@ -176,6 +177,7 @@ export function createRelicTestMutationRuntime(database: PSqlSql, now: number): 
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1000,
         adminClientIds: [],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: {
             inbox: createApiV1TestQueueResilience(),
@@ -268,7 +270,7 @@ export function createRelicTestApplication(
         repositories: new RepositoryManager(),
         appDataRepository: new PSqlAppDataRepository(mutation.database),
         nowEpochMs: Date.now,
-        ws: { grantedTopics: new WsGrantedTopicSet() },
+        ws: { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES },
         systemInstallers: { installSystemTopics: () => {}, installWebSocketLifecycle: () => {} },
         routeInstallers: { webSocket: () => {}, rest: [] }
     });

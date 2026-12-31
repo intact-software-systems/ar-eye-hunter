@@ -26,6 +26,8 @@ const server = spawn('bun', ['--no-env-file', 'run', 'apps/api-v1/src/main.ts'],
             { ...scope, documentType: 'fjordfall-copy', scope: 'app' }
         ]),
         RALLAR_API_CONFIGURATION_PROFILE: durable ? 'prod' : 'prod-in-memory',
+        // A copy at home has no administrator to make accounts.
+        AUTH_REGISTRATION_MODE: 'public',
         RALLAR_ICE_MODE: 'local',
         RALLAR_HTTP_HOSTNAME: '127.0.0.1',
         PORT: process.env.FJORDFALL_API_PORT || '18189',

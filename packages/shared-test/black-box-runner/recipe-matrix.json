@@ -1212,6 +1212,32 @@
       "description": "Drives the three lifecycle transition commands on a managed-preset group -- forming to connecting to active to reconfiguring and back -- with formation-epoch assertions, a non-manager denial, and an illegal-transition denial."
     },
     {
+      "id": "api-v1-group-optimistic-member-authority",
+      "recipe": "tests/api-v1/api-v1-group-optimistic-member-authority.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-group-optimistic-member-authority",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Under the optimistic (any-member) preset, a plain member is refused forbidden-role on lifecycle pause and reset while the room continues active and flowing, and the owner may pause and resume -- the owner/admin-only authority rule (D1466)."
+    },
+    {
       "id": "api-v1-group-status-lifecycle",
       "recipe": "tests/api-v1/api-v1-group-status-lifecycle.json",
       "category": "api-v1-black-box",
@@ -2480,6 +2506,26 @@
         ]
       },
       "description": "An anonymous /api/config read states the WS topic policy: the defaults and the runner's granted outbox topic."
+    },
+    {
+      "id": "api-v1-registration-invitation-code",
+      "recipe": "tests/api-v1/api-v1-registration-invitation-code.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-registration-invitation-code",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "The open server registers an account that brings an invitation code it does not need, and refuses a code that is no text."
     },
     {
       "id": "api-v1-ice-config",

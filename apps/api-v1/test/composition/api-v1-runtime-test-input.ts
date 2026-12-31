@@ -56,6 +56,7 @@ export function createApiV1RuntimeTestInput(
     return {
         database,
         readDated: (read) => readDatedWith(database, read),
+        isDatabaseReachable: undefined,
         backgroundTasks,
         serviceId: `api-${identity}`,
         publisherStreamId: crypto.randomUUID(),
@@ -83,6 +84,7 @@ export function createApiV1RuntimeTestInput(
         topologyReplay: { mode: 'disabled', queueWorkers: 'disabled' },
         topologyDelivery: TEST_TOPOLOGY_DELIVERY,
         adminClientIds: ['admin'],
+        refusedClientIds: [],
         rtcTopologyOptions: { rttReplanMinimumLayoutAgeMs: 15000 },
         rttRefinementGateConfig: { minIntervalMs: 0, vivaldiDeltaThresholdMs: 0 },
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],

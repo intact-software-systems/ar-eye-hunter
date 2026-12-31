@@ -15,7 +15,7 @@ import {
 } from './studio-controls.ts';
 
 async function previewStarterPlacement(page: Page) {
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place preview']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot']) {
         await button(page, name).click();
     }
 }
@@ -69,7 +69,7 @@ test('Undo walks back rotation, Swim and the water spot, then stops at the origi
     await button(page, 'Cancel').click();
     await button(page, 'Powers').click();
     await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
-    await button(page, 'Place preview').click();
+    await button(page, 'Choose spot').click();
     await button(page, 'Place here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const [resident] = (await worldFile(page)).world.objects;
@@ -171,6 +171,55 @@ test('a still creation on or above a treetop suggests flight without choosing it
     expect((await worldFile(page)).world.objects).toMatchObject([{ x: 5.5, z: 8.5, abilities: { enabled: ['Fly'] } }]);
 });
 
+async function tapPine(page: Page, hasTouch: boolean) {
+    // Top face of the pine ahead of the starting point in the 390 × 844 view.
+    if (hasTouch) {
+        await page.touchscreen.tap(290, 334);
+    }
+    else {
+        await page.mouse.click(290, 334);
+    }
+}
+
+test('a tree tap after Air keeps the height visible through Fly until the player lowers it', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    await previewStarterPlacement(page);
+    await button(page, 'Air').click();
+    await tapPine(page, hasTouch);
+    await picture(page, 'above-pine');
+    const hover = page.getByText(/4\sm above treetop/);
+    const route = 'More tools → Advanced → Height 0 m';
+    await expect.soft(hover).toContainText(route, { timeout: 2000 });
+    await expect.soft(hover).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await button(page, 'Powers').click();
+    await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Fly').click();
+    await picture(page, 'fly-above-pine');
+    await expect.soft(hover).toContainText(route, { timeout: 2000 });
+    await checkCompactPerch(hover, 'fly-above-pine');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await picture(page, 'fly-above-pine-wide');
+    await expect(hover).toBeInViewport({ ratio: .98 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await placementPrecision(page);
+    const height = page.getByLabel('Height (m)', { exact: true });
+    await expect(height).toHaveValue('4');
+    await expect.soft(hover).toContainText('Advanced → Height 0 m', { timeout: 2000 });
+    await expect.soft(hover).not.toContainText('More tools');
+    await height.fill('0');
+    await button(page, 'Hide tools').click();
+    await expect(hover).toHaveCount(0);
+    await expect(page.getByText(/Treetop .*Place here.*Steer it/)).toBeVisible();
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const [{ height: savedHeight = 0, abilities }] = (await worldFile(page)).world.objects;
+    expect(savedHeight).toBe(0);
+    expect(abilities?.enabled).toContain('Fly');
+});
+
 test('lower a hovering flyer onto a treetop before Move here', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/');
@@ -181,10 +230,10 @@ test('lower a hovering flyer onto a treetop before Move here', async ({ page }) 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Fly',
             'Save design',
-            'Place preview',
+            'Choose spot',
             'Air',
             'Place here',
             'Move again',
@@ -228,15 +277,15 @@ test('choose a treetop home instead of launching a copy in clear air', async ({ 
         [5, 'Pencil', [15, 18, 31, 29, 42, 24, 38, 32, 45, 34, 31, 37, 15, 18], [32, 32]],
         [2, 'Brush', [39, 32, 44, 32]]
     ]);
-    for (const action of ['Make 3D', 'Bring to life', 'Fly']) {
+    for (const action of ['Make 3D', 'Play in world', 'Fly']) {
         await button(page, action).click();
     }
-    await expect(page.getByText(/To perch, Save design → Place preview → Free/)).toBeInViewport({
+    await expect(page.getByText(/To perch, Save design → Choose spot → Free/)).toBeInViewport({
         ratio: .98,
         timeout: 1500
     });
     await button(page, 'Copy here').click();
-    const perch = page.getByText(/Back to Fly preview → Save design → Place preview → Free/);
+    const perch = page.getByText(/Back to Fly preview → Save design → Choose spot → Free/);
     await picture(page, 'launch');
     await checkCompactPerch(perch, 'launch');
     await expect(page.getByText(/Fly a copy from clear air/)).toContainText('Your original stays in Archipelago');
@@ -245,17 +294,11 @@ test('choose a treetop home instead of launching a copy in clear air', async ({ 
     await picture(page, 'map');
     await expect.soft(perch).toBeInViewport({ ratio: .98, timeout: 1000 });
     await button(page, 'Back').click();
-    for (const action of ['Back', 'Save design', 'Place preview', 'Free']) {
+    for (const action of ['Back', 'Save design', 'Choose spot', 'Free']) {
         await button(page, action).click();
     }
     await picture(page, 'perch');
-    // Top face of the pine ahead of the starting point in this fixed portrait view.
-    if (hasTouch) {
-        await page.touchscreen.tap(290, 334);
-    }
-    else {
-        await page.mouse.click(290, 334);
-    }
+    await tapPine(page, hasTouch);
     await picture(page, 'tapped');
     await expect.soft(page.getByText(/Treetop .*Place here.*Steer it/)).toBeInViewport({ ratio: .98, timeout: 1000 });
     await button(page, 'Place here').click();
@@ -329,10 +372,10 @@ test('an existing flyer keeps its new ride and wings when choosing a perch from 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Fly',
             'Save design',
-            'Bring to life',
+            'Play in world',
             'Fly'
         ]
     ) {
@@ -343,13 +386,13 @@ test('an existing flyer keeps its new ride and wings when choosing a perch from 
         await press(name);
     }
     await picture(page, 'perch-map');
-    const route = page.getByText(/Back to Fly preview → Save design → Place preview → Free/);
+    const route = page.getByText(/Back to Fly preview → Save design → Choose spot → Free/);
     await expect.soft(route).toBeInViewport({ ratio: .98, timeout: 1200 });
     await press('Back');
     await expect.soft(route).toBeInViewport({ ratio: .98, timeout: 1200 });
     await press('Back');
     await expect(page.getByLabel('Ride feel')).toHaveValue('Graceful');
-    for (const name of ['Save design', 'Place preview', 'Free', 'Place here']) {
+    for (const name of ['Save design', 'Choose spot', 'Free', 'Place here']) {
         await press(name);
     }
     await expect(button(page, 'Steer it')).toBeVisible();
@@ -372,8 +415,8 @@ for (const movement of ['Drive', 'Stay', 'Fly']) {
         await page.goto('/');
         await button(page, 'Choose world').click();
         await drawInQuickWorld(page, 'Archipelago');
-        const draft = movement === 'Stay' ? [] : ['Bring to life', movement, 'Save design'];
-        const launch = ['Bring to life', 'Launch as…', 'Bird', 'Archipelago · 0 objects'];
+        const draft = movement === 'Stay' ? [] : ['Play in world', movement, 'Save design'];
+        const launch = ['Play in world', 'Launch as…', 'Bird', 'Archipelago · 0 objects'];
         for (const name of ['Ideas', 'Use starter', 'Make 3D', ...draft, ...launch]) {
             await button(page, name).click();
         }
@@ -384,10 +427,10 @@ for (const movement of ['Drive', 'Stay', 'Fly']) {
         }
         else {
             const route = movement === 'Fly' ? 'Free' : 'Powers → Fly → Free';
-            await expect(cue).toContainText('Cancel → Place preview → ' + route);
+            await expect(cue).toContainText('Cancel → Choose spot → ' + route);
         }
         await button(page, 'Cancel').click();
-        await button(page, 'Place preview').click();
+        await button(page, 'Choose spot').click();
         if (movement !== 'Fly') {
             await button(page, 'Powers').click();
             await button(page, 'Fly').click();
@@ -408,7 +451,7 @@ for (const start of ['Fly', 'Launch as…']) {
         await page.goto('/');
         await button(page, 'Choose world').click();
         await drawInQuickWorld(page, 'Archipelago');
-        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', start]) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', start]) {
             await button(page, action).click();
         }
         const fly = start === 'Fly';
@@ -423,8 +466,8 @@ for (const start of ['Fly', 'Launch as…']) {
         }
         const cue = page.getByText(/Perch\?/);
         const route = fly
-            ? 'Back to Fly preview → Save design → Place preview → Free'
-            : 'Cancel → Place preview → Powers → Fly → Free';
+            ? 'Back to Fly preview → Save design → Choose spot → Free'
+            : 'Cancel → Choose spot → Powers → Fly → Free';
         await expect.soft(cue).toContainText(route, { timeout: 1000 });
         await checkCompactPerch(cue, 'paper');
         await button(page, 'Choose on map').click();
@@ -433,7 +476,7 @@ for (const start of ['Fly', 'Launch as…']) {
         await button(page, 'Back').click();
         const close = fly ? ['Back', 'Save design'] : ['Cancel'];
         const powers = fly ? [] : ['Powers', 'Fly'];
-        for (const action of [...close, 'Place preview', ...powers, 'Free', 'Place here']) {
+        for (const action of [...close, 'Choose spot', ...powers, 'Free', 'Place here']) {
             await button(page, action).click();
         }
         await expect(button(page, 'Saved')).toBeVisible();
