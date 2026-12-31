@@ -1,11 +1,18 @@
 import { build, type BuildOptions } from 'esbuild';
 import { join, resolve } from 'node:path';
 
+import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { createServerEarlyArmPlugin } from './server-early-arm-plugin.ts';
+
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 
-export const EDGE_TRIAL_PAGE_ENTRY: BuildOptions = {
-    entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts']
-};
+/** The trial's page with the product as `arm` has it, in a browser and on the bench alike. */
+export function toEdgeTrialPageEntry(arm: EdgeTrialArm): BuildOptions {
+    return {
+        entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
+        plugins: arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []
+    };
+}
 
 /** One script of `entry` and all it imports, for a browser. */
 export async function bundleBrowserScript(entry: BuildOptions): Promise<string> {
@@ -22,6 +29,6 @@ export async function bundleBrowserScript(entry: BuildOptions): Promise<string> 
     return outputFiles[0]!.text;
 }
 
-export async function bundleEdgeTrialPage(): Promise<string> {
-    return await bundleBrowserScript({ ...EDGE_TRIAL_PAGE_ENTRY, format: 'esm' });
+export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
+    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm), format: 'esm' });
 }

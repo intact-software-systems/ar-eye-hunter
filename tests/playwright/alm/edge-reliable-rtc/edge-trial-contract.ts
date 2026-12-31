@@ -5,14 +5,17 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 
 /**
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
- * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache, and
- * `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and the server for who is
- * still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once and hold every other
- * confirmation longer. `ends-joining` is `ends-and-server` whose relays send the confirmations for one neighbour together.
+ * WebSocket as its fallback; `today-server-early` is that without a resend over RTC, so the server gets the message for
+ * who is missing when the first receipt window closes. `ends-only` is the ledger of the two ends; `ends-and-cache` adds
+ * the relay cache, and `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and
+ * the server for who is still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once
+ * and hold every other confirmation longer. `ends-joining` is `ends-and-server` whose relays send the confirmations for
+ * one neighbour together.
  */
 export const EDGE_TRIAL_ARMS = [
     'today',
     'today-fallback',
+    'today-server-early',
     'ends-only',
     'ends-and-cache',
     'ends-and-server',
