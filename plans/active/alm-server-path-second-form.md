@@ -239,3 +239,31 @@ the server's one thread, with 3 and 7 players as measured and 30 as calculated. 
 - Of the 21 rows of an append, 8 are in `resource_inbox`, 11 in `runtime_state_store`, 1 is the result and 1 the update itself. So through AppInbox a message like `live` would insert about four times the rows and take three to four times the processor time.
 - With 7 players the append brought the machine to 93 % busy, and the pages sent 470 of 600. Its age there is that of a full machine, not of the way.
 - **What fills the server:** its one thread takes about 80 `live` messages a second. A weak director of AR Eye that moves 10 messages a second takes 12 to 13 % of it, so about 8 rooms with one such player fill it, with 3 players or 7. This is calculated from the table, for messages without receipts; the counted runs measure whole rooms.
+
+## Result of the third form: a deciding place missed, the trial ends (31 December)
+
+**Place 1, the stalls: passed.** Five pairs, all valid. The switch sent nothing over the server in any run, and nothing was clearly worse.
+
+**Place 2, the silent server: missed.** 20 pairs came out close, so all 20 seeds ran again in reversed order. All 80 runs are valid, none left out, the machine at most 35 % busy. Not yet recounted. T − A in points of the copies sent, both senders together, 95 % range:
+
+| Copies missed  | First round, A / T of 4,800 | Second round, A / T of 4,800 | Both rounds, T − A            |
+| -------------- | --------------------------- | ---------------------------- | ----------------------------- |
+| `notification` | 311 / 361                   | 304 / 381                    | **+1.32** [+0.68 +1.97], more |
+| `command`      | 284 / 191                   | 276 / 187                    | −1.90 [−2.23 −1.57], fewer    |
+| `rtc`-only     | 117 / 188                   | 204 / 125                    | −0.08 [−1.54 +1.37]           |
+
+- **The mark:** failed when the whole range is above zero, even if its upper end is under 2 points. It is, in each round and in both together. By the marks' own test an unchanged build misses in 15 to 18 % of the draws, over all places together. Here chance is not the likely cause: both rounds agree, and the cause is seen in the recordings.
+- **The cause.** The weak player's `notification` sends were all going over the server when it fell silent. Of those sent in the first 4 s of the silence every copy was lost, in all 40 runs: 320 of 320. Under A 144 of those 320 were lost. Those are the 4 s until the page knows that the server does not answer, and a moved message has no way back to the links.
+  It was named as an open limit before the round. Under A the same page already sent about 60 % of them over the server, since its links were full.
+- **In plain numbers,** for the weak player in a minute with 30 s of silence, of 120 copies each: 16.3 `notification` copies lost instead of 13.9, and 7.8 `command` copies instead of 12.5.
+- **What was better, both rounds:** `live` within 1 s +25 points [+23 +26] (first round 22 to 47 %), `command` within 1 s +16 [+15 +18], `notification` within 1 s +12 [+11 +14]. `live` during the silence is not worse, +0.9 [−0.5 +2.4]. The server's processor time rises by 38 ms a second [+29 +47], from about 200.
+
+**Not run:** the five other places. So nothing counted shows whether the third form repairs AR Eye at 625 and 750 kbit/s. There is only the pilot's single run at 625, and one run proves nothing. Nor is anything counted on what it does at 240, 500 and 1,000 kbit/s.
+
+**The third form is not proposed.** What follows for a simpler way:
+
+- `command` copies are lost less often because `command` stays on links that the others have left. The harm comes only from moving a message that must arrive without a way back.
+- `live` alone may move without that harm: the second form did, and with the silent server it lost fewer `command` copies than today. But alone it makes AR Eye worse at 625 kbit/s, because the game's notifications then fill the links. No form measured here passes both.
+- The new count of the wait cured the false starts in all five counted runs with stalls. It stands on its own.
+- In AR Eye the upload is filled by what the game sends. Sending less is another trial (#1570) and needs no switch.
+- A way back for a moved message, or two ways at once in the first seconds, would be a new form with its own trial. Neither is built or measured.
