@@ -84,6 +84,8 @@ One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 
 - **EB made the server insert fewer rows than today in all four rooms,** in this one run each. F inserted more on the two bad networks and fewer with the slowed page.
 - **The slowed page itself,** whose pairs do not count: under T, O and F 5, 18 and 6 messages from it or to it were told undelivered though all had them, under O 2 `acknowledged` that it lacked. **Under O it also missed 40 messages.** Its connection to the server ended 77 s after the start, about 30 s after it had been freed, and for 23 s it got nothing. Why the connection ended is not known, and one run cannot say whether O had a part in it. It is watched in the counted rounds.
 
+**Code of the counted rounds: c9bb3445f.** After the pilot the harness got one more note, for every way alike: when and why a page's connection to the server ended, by code and reason, and who closed it. It is told apart from the marks. One run of T with the older code, slowed page 65300, had been made by then; it was set aside and the room began anew.
+
 ## How many rounds
 
 ### What is known at 15 pages
