@@ -44,6 +44,25 @@ describe('lane selection by changed path', () => {
         expect(resolveLaneSelection([])).toEqual({ lanes: LANES, decidingPaths: [] });
     });
 
+    it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
+        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual([
+            'unit',
+            'bun',
+            'e2e-app',
+            'alm-smoke',
+            'alm-full',
+            'black-box',
+            'e2e-live-recipes',
+            'postgres-proofs',
+            'checks-games',
+            'fjordfall-multiplayer',
+            'e2e-rallar-table',
+            'dropworks',
+            'grumpy-town'
+        ]);
+        expect(select('apps/rallar-table/src/checkers/checkers-board.tsx')).toEqual(['unit', 'checks-games', 'e2e-rallar-table']);
+    });
+
     it('runs what one game app can change', () => {
         expect(select('apps/grumpy-town/src/main.tsx')).toEqual(['unit', 'grumpy-town']);
         expect(select('apps/dropworks/src/main.tsx')).toEqual(['unit', 'dropworks']);

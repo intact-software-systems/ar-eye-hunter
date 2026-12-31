@@ -46,6 +46,7 @@ class GameNightNavigation {
     constructor(browser: Window) {
         this.browser = browser;
         this.current = browser.history.state ?? {};
+        this.takeCourtReturn();
         this.tabOnly = {
             'game-night': this.current.pausedGameNight,
             party: readPartyId(this.current.pausedParty)
@@ -136,6 +137,17 @@ class GameNightNavigation {
 
     get library() {
         return this.current.library;
+    }
+
+    /** A returned ID selects an existing visit. Its credential always comes from this origin. */
+    takeCourtReturn() {
+        const fragment = new URLSearchParams(this.browser.location.hash?.slice(1));
+        const groupId = readPartyId(fragment.get('returnCourt'));
+        if (!groupId || fragment.size !== 1) {
+            return false;
+        }
+        this.replace({ gameNight: groupId });
+        return true;
     }
 
     takeAlert() {

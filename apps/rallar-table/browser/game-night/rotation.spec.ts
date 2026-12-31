@@ -5,6 +5,7 @@ import {
 } from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
+import { launchAlert, readNextOffer } from './alerts/launch-alert.ts';
 import {
     admit,
     copyInvitation,
@@ -225,11 +226,13 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     test.setTimeout(180000);
     await createGameNight(page);
     const link = await copyInvitation(page);
-    const late = await browser.newPage();
+    const lateContext = await browser.newContext();
+    const late = await lateContext.newPage();
     const next = await browser.newPage();
     await admit(late, link, 'Bea');
     await admit(next, link, 'Cam');
     await takeSeat(page);
+    const alert = readNextOffer(late);
     await late.getByRole('button', { name: 'Play next' }).click();
     await expect(late.getByRole('timer')).toBeVisible();
     await next.getByRole('button', { name: 'Play next' }).click();
@@ -247,9 +250,12 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     await expect(next.getByText('You · Ivory')).toBeVisible();
     expect(await replayEventRequest(late, claim)).toBe(400);
     await expect(late.getByText(/offer expired/i)).toBeVisible();
-    await late.getByRole('button', { name: 'Play next' }).click();
-    await expect(late.getByRole('button', { name: 'Leave queue' })).toBeVisible();
+    const returning = await launchAlert(late, await alert);
+    await expect(returning.getByRole('status').filter({ hasText: 'This table alert has expired.' })).toBeVisible();
+    await expect(returning.getByRole('button', { name: /Take seat|Resume seat/ })).toHaveCount(0);
+    await returning.getByRole('button', { name: 'Play next' }).click();
+    await expect(returning.getByRole('button', { name: 'Leave queue' })).toBeVisible();
     await play(page, ['c3', 'd4']);
     await expect(next.getByRole('button', { name: 'd4 red' })).toBeVisible();
-    await Promise.all([next.close(), late.close()]);
+    await Promise.all([next.close(), lateContext.close()]);
 });

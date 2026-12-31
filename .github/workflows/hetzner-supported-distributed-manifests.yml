@@ -28,6 +28,7 @@ env:
     apps/rallar-table/src/checkers/is-position.ts
     apps/rallar-table/src/checkers/movement.ts
     apps/rallar-table/src/games.ts
+    apps/rallar-table/src/party/games.ts
     apps/rallar-table/src/table-match.ts
     apps/rallar-table/src/table-participants.ts
     apps/rallar-cards/server
