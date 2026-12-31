@@ -125,7 +125,11 @@ X-Content-Type-Options.
 - `vite preview` serves the same headers, so check a change on the built page. `vite dev` serves none.
   The `page-headers.spec.ts` of each game in `tests/playwright/` fails on whatever the browser refuses.
 - See what a live page serves with `curl -I` and the page's address.
-- A rollback in the Cloudflare dashboard brings back that version's headers too.
+- After a change of the policy, open each game on a phone and join a friend; in Rallar Table also scan an invitation. A
+  browser reports what it refuses only in its own console.
+- If something is refused, roll that game's Worker back in the Cloudflare dashboard, which brings back that version's
+  headers too. Then merge a revert before anything else, because the next push to `main` publishes all games again.
+- Fjordfall opens its stored page first, so its players close the game everywhere and open it again to get the change.
 
 ## Game Workers
 

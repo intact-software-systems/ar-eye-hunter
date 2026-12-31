@@ -48,7 +48,7 @@ export function computePageHeaders({ needs, html, apiBaseUrl }: PageHeadersInput
             .map((feature) => `${feature}=${feature === 'camera' && needs.camera ? '(self)' : '()'}`)
             .join(', '),
         'Referrer-Policy': 'no-referrer',
-        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'Strict-Transport-Security': 'max-age=31536000',
         'X-Content-Type-Options': 'nosniff'
     };
 }
@@ -88,6 +88,9 @@ function toApiOrigins(apiBaseUrl: string | undefined): readonly string[] {
     if (!apiBaseUrl) {
         return [];
     }
-    const { origin } = new URL(apiBaseUrl);
+    const { host, origin, protocol } = new URL(apiBaseUrl);
+    if (!['http:', 'https:'].includes(protocol) || host.includes('*')) {
+        throw new Error(`VITE_RALLAR_API_BASE_URL must name one host over http or https, not ${apiBaseUrl}`);
+    }
     return [origin, origin.replace(/^http/u, 'ws')];
 }

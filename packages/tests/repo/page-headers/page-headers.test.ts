@@ -27,6 +27,14 @@ describe('the headers of a game page', () => {
             .toBe('\'self\' http://localhost:18084 ws://localhost:18084');
     });
 
+    it.each(['localhost:8080', 'https://*.example.test', 'ftp://api.example.test'])('stops the build on the API address %s', (apiBaseUrl) => {
+        expect(() => computePageHeaders({ ...page, apiBaseUrl })).toThrow('VITE_RALLAR_API_BASE_URL');
+    });
+
+    it('keeps the page on HTTPS for its own address alone', () => {
+        expect(computePageHeaders(page)['Strict-Transport-Security']).toBe('max-age=31536000');
+    });
+
     it('allows exactly the inline scripts and styles that the finished page holds', () => {
         const script = 'start();\nplay();';
         const style = 'body{margin:0}';
