@@ -199,8 +199,10 @@ await rallar.auth.registerAndLogin({
 
 #### Passwords
 
-The facade has no method for these yet; both are plain requests with the rate limits of sign-in. Send the same
-`:requestId` again when a response is lost. Each answers `{ username, endedSessionCount }`.
+Both are plain requests with the rate limits of sign-in, and the console's page `/password/` sends them for a player
+([hosted accounts](hosted-accounts.md#help-a-player-who-forgot-their-password)). Send the same `:requestId` again when a
+response is lost. Each answers `{ username, blocked, endedSessionCount }`; a blocked account takes the new password and
+still no sign-in.
 
 - `POST /api/auth/password/change/requests/:requestId` takes `{ currentPassword, newPassword }` with the session of the
   account. Every other session of the account ends; the one that asked goes on. A wrong current password is 403.
