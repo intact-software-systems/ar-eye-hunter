@@ -183,7 +183,10 @@ describe('parseALWireText', () => {
         ['nothing after the marker', 'al5'],
         ['no line break', `al5${JSON.stringify(USUAL_HEADER)}`],
         ['a header that is no JSON', 'al5{"id":\n{}'],
-        ['another marker', `al6${JSON.stringify(USUAL_HEADER)}\n{}`]
+        ['another marker', `al6${JSON.stringify(USUAL_HEADER)}\n{}`],
+        ['a payload in the header and after it', toText({ ...USUAL_HEADER, payload: { resource: '{}' } })],
+        ['a null payload text in the header and a text after it', toText({ ...USUAL_HEADER, payload: { resource: null } })],
+        ['one character more than a header without a line break', `al5${JSON.stringify(USUAL_HEADER)} `]
     ])('throws a SyntaxError for %s, as JSON.parse does for text that is no JSON', (_name, text) => {
         expect(() => parseALWireText(text)).toThrow(SyntaxError);
     });
@@ -198,6 +201,7 @@ describe('parseALWireText', () => {
         ['an id that is an array', { ...USUAL_HEADER, id: [RANDOM_PART] }],
         ['a random part that is no string', { ...USUAL_HEADER, id: { ...USUAL_HEADER.id, random: 7 } }],
         ['a random part without a sender', { ...USUAL_HEADER, id: { random: RANDOM_PART, ts: TS } }],
+        ['a random part and a message id', { ...USUAL_HEADER, id: { ...USUAL_HEADER.id, msgId: USUAL.id.msgId } }],
         ['a message id that is no string', { ...USUAL_HEADER, id: { msgId: {}, ts: TS, senderId: 'session-a' } }],
         ['a null version', { ...USUAL_HEADER, id: { ...USUAL_HEADER.id, v: null } }],
         ['another version', { ...USUAL_HEADER, id: { ...USUAL_HEADER.id, v: 3 } }],
@@ -214,7 +218,6 @@ describe('parseALWireText', () => {
         ['a null field inside a delivery', { ...USUAL_HEADER, delivery: { ownership: null, reliability: 'best-effort', ack: 'none' } }],
         ['a null payload', { ...USUAL_HEADER, payload: null }],
         ['a payload that is an array', { ...USUAL_HEADER, payload: [] }],
-        ['a null payload text', { ...USUAL_HEADER, payload: { resource: null } }],
         ['a payload type that is an object', { ...USUAL_HEADER, payload: { typeId: {} } }],
         ['a field no message has', { ...USUAL_HEADER, constructor: {} }]
     ])('restores %s to a value the receiver refuses', (_name, header) => {

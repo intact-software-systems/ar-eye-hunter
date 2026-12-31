@@ -9,18 +9,22 @@ import { toDefaultALMaxStalenessMs } from '../normalize-al-qos-policy.ts';
  */
 const SLIM_FORM_MARKER = 'al5';
 
-/** The delivery the message builders give a targeted message whose sender asks for nothing else. */
+/**
+ * The delivery the browser's message sender gives a best-effort message that asks for no acknowledgement. The plain message
+ * builders leave the ownership out, so a header says their delivery in full.
+ */
 const USUAL_DELIVERY = { ownership: 'shared', reliability: 'best-effort', ack: 'none' } as const satisfies ALDelivery;
 
-/** What a field stands for when the header leaves it out; `undefined` where this message has no such value. */
-type FieldDefaults = Readonly<Record<string, ApiJsonValue | undefined>>;
+/** What each of these fields stands for when the header leaves it out; `undefined` where this message has no such value. */
+type FieldDefaults = Record<string, ApiJsonValue | undefined>;
 
 /**
  * The value a carrier's text frame holds: `JSON.parse` of the frame, or the same value out of the slim form of a message
  * (RW30). It throws what `JSON.parse` throws and trusts nothing it restores; the receiver decodes the value as before.
  *
  * The slim form is the marker, one line of JSON and then the text of `payload.resource`, unchanged. The line is the message
- * without what it repeats or what almost every message has. `null` there says that the message has no such field.
+ * without what it repeats or what almost every message has. `null` for a field that has such a default says that the message
+ * has no such field; any other `null` stays, for the receiver to refuse.
  */
 export function parseALWireText(text: string): ApiJsonValue {
     if (!text.startsWith(SLIM_FORM_MARKER)) {
@@ -28,14 +32,16 @@ export function parseALWireText(text: string): ApiJsonValue {
         return JSON.parse(text) as ApiJsonValue;
     }
     const headerEnd = text.indexOf('\n');
-    if (headerEnd === -1) {
-        throw new SyntaxError('A slim AL message has a line break after its header');
-    }
     const header = JSON.parse(text.slice(SLIM_FORM_MARKER.length, headerEnd)) as ApiJsonValue;
-    return isApiJsonObject(header) ? toMessageValue(header, text.slice(headerEnd + 1)) : header;
+    const payloadText = text.slice(headerEnd + 1);
+    const isPayloadNamedTwice = payloadText !== '' && toFields(toFields(header).payload).resource !== undefined;
+    if (headerEnd === -1 || isPayloadNamedTwice) {
+        throw new SyntaxError('Not a slim AL message');
+    }
+    return toMessageValue(toFields(header), payloadText);
 }
 
-function toMessageValue(header: ApiJsonObject, payloadText: string): ApiJsonObject {
+function toMessageValue(header: ApiJsonObject, payloadText: string): ApiJsonValue {
     const id = toMessageIdValue(header.id);
     const { msgId, ts, senderId } = toFields(id);
     const randomPart = typeof msgId === 'string' ? toALMessageIdRandomPart(msgId) : undefined;
@@ -48,55 +54,48 @@ function toMessageValue(header: ApiJsonObject, payloadText: string): ApiJsonObje
         contentType: 'application/json',
         resource: payloadText
     });
-    return {
-        ...toRestoredFields(header, {
-            audit: { createdBy: senderId, createdTs: ts },
-            delivery: USUAL_DELIVERY
-        }),
+    const { typeId } = toFields(payload);
+    const { expiresAtMs } = toFields(header.constraints);
+    const expiry = expiresAtMs === undefined || typeof typeId !== 'string'
+        ? undefined
+        : { algo: 'expires-at', opts: { expiresAtMs, maxStalenessMs: toDefaultALMaxStalenessMs(typeId) } };
+    return toRestoredValue({
+        ...header,
         id: toRestoredValue(id, { v: AL_MESSAGE_ENVELOPE_VERSION, traceId: randomPart }),
         route,
         payload,
-        ...(header.qos === undefined ? {} : { qos: toQosValue(header, toFields(payload).typeId) })
-    };
+        ...(header.qos === undefined
+            ? {}
+            : { qos: toRestoredValue(header.qos, { durability: { algo: 'volatile' }, expiry }) })
+    }, {
+        audit: { createdBy: senderId, createdTs: ts },
+        delivery: USUAL_DELIVERY
+    });
 }
 
-/** An id that ends with its sender is written as its random part, under a name of its own. */
+/** An id that ends with its sender is written as its random part, under a name that no message has. */
 function toMessageIdValue(written: ApiJsonValue | undefined): ApiJsonValue | undefined {
     const { random, ...id } = toFields(written);
-    return typeof random === 'string' && typeof id.senderId === 'string'
+    return typeof random === 'string' && typeof id.senderId === 'string' && id.msgId === undefined
         ? { ...id, msgId: toALMessageId(random, id.senderId) }
         : written;
 }
 
-function toQosValue({ qos, constraints }: ApiJsonObject, typeId: ApiJsonValue): ApiJsonValue {
-    const { expiresAtMs } = toFields(constraints);
-    return toRestoredValue(qos, {
-        durability: { algo: 'volatile' },
-        expiry: expiresAtMs === undefined || typeof typeId !== 'string'
-            ? undefined
-            : { algo: 'expires-at', opts: { expiresAtMs, maxStalenessMs: toDefaultALMaxStalenessMs(typeId) } }
-    });
-}
-
-/** A value that is no object stays as it is, for the receiver to refuse. */
-function toRestoredValue(written: ApiJsonValue | undefined, defaults: FieldDefaults): ApiJsonValue {
-    return written === undefined || isApiJsonObject(written) ? toRestoredFields(written ?? {}, defaults) : written;
-}
-
-function toRestoredFields(written: ApiJsonObject, defaults: FieldDefaults): ApiJsonObject {
-    const fields: Record<string, ApiJsonValue> = { ...written };
-    for (const [field, value] of Object.entries(defaults)) {
-        if (value === undefined) {
-            continue;
-        }
-        if (fields[field] === undefined) {
-            fields[field] = value;
-        }
-        else if (fields[field] === null) {
+/**
+ * The object with its defaults, without each of those fields that is `null` or has no default here. A value that is no object
+ * stays as it is, for the receiver to refuse.
+ */
+function toRestoredValue(written: ApiJsonValue = {}, defaults: FieldDefaults): ApiJsonValue {
+    if (!isApiJsonObject(written)) {
+        return written;
+    }
+    const fields = { ...defaults, ...written };
+    for (const field of Object.keys(defaults)) {
+        if (fields[field] === undefined || fields[field] === null) {
             delete fields[field];
         }
     }
-    return fields;
+    return fields as ApiJsonObject;
 }
 
 function toFields(value: ApiJsonValue | undefined): ApiJsonObject {
