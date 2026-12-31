@@ -25,7 +25,7 @@ export interface SignalInbox {
     readonly admitted: number;
     /**
      * Those that waited in the inbox; null when the page's journal of it is missing or damaged, or holds nothing: every
-     * page queues other messages, so an empty journal is of a probe that observed nothing.
+     * page seen so far queued at least one other message, so an empty journal is taken for a probe that observed nothing.
      */
     readonly queued: number | null;
 }

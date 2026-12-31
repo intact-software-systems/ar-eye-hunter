@@ -1907,15 +1907,16 @@ No fault was left without a test, so none was added.
 **The rig had not run since the replica links.** `full-stack-rtc-signaling-postgres.spec.ts` failed at the start: an API
 process opens a server for its links first, and the heartbeat observer attached to that one too. Repaired. It also asked
 for proof that an answer was claimed from a page's inbox, which no signal is since D1424; it now asks that no signal of any type
-was, and fails when a page's journal of its inbox is missing, damaged or empty: every page queues other messages, so an empty one is of a probe that saw nothing. It accepts PostgreSQL 16 and 17 and in its present form has run on 16.
+was, and fails when a page's journal of its inbox is missing, damaged or empty: every page seen so far queued at least one other message. It accepts PostgreSQL 16 and 17 and in its present form has run on 16.
 `RALLAR_BLACK_BOX_SIGNALING_AGENTS` takes a smaller cohort: 9 at least, one browser of three agents for each process. The heartbeat
 delay holds 15 heartbeats of the third process and refuses any cohort but 75.
 
 **The comparison with 30 agents, 2026-12-31.** Five pairs of runs in alternating order on 4 cores and PostgreSQL 16.16, with the browsers and
-three API processes on the same machine (peak load 17 to 24). Before is `31e0b0cf0`, the last build before slice 1; now is this step.
+three API processes on the same machine (peak load 17 to 24). Before is `31e0b0cf0`, the last build before slice 1; now is `6684cc64c`,
+this step on `main` at `ca9e76869`. Later changes of `main` are not in the figures.
 
 Delivery was complete in all ten runs: 57 of 57 pairs connected at both checkpoints, every agent got a message, no signal was lost before the
-pages left and none expired. No link went down.
+pages left and none expired. No link went down while signals were sent.
 
 | ms                            | Before, mean of a run | Before, median | Now, mean of a run |    Now, median | Longest, before / now |
 | ----------------------------- | --------------------: | -------------: | -----------------: | -------------: | --------------------: |
@@ -1941,11 +1942,12 @@ pages left and none expired. No link went down.
 - The clock of the handoff starts at different points: before, just before the notice is published; now, just after the copies went to the links. It ends at
   the write to the socket.
 - The gain is the wait in the queue that is gone. The timer lag is of the same size on both builds.
-- **Why the relay's mean is high.** 81 to 111 of the 309 to 378 signals of a run took 5 ms or more, and they make 97 to 99 % of the sum. In
-  76 to 94 % of that time the process wrote other journal rows meanwhile, so it was mostly no single long turn. Signals that came first after a second, or
-  while such a one waited, make 28 to 94 % of it, which fits the wait for the room read once a second (D1278). The journals hold neither the room read
-  nor the wait for a processor, so the shares of the two are not known.
-- Statements of a signal: one before. The journals of now do not hold them; `rtc-signaling-relay-lane.test.ts` counts none but the room read.
+- **Why the relay's mean is high.** 81 to 111 of the 309 to 378 signals of a run took 5 ms or more, and they make 97 to 99 % of the sum. Most
+  of that time, about 60 to 95 %, is of signals that came first after a second or while such a one waited; in one run it is 29 to 76 %, by when the second is
+  counted from. That fits the room read once a second (D1278, D1279). The journals hold neither that read nor a process that stands still, so the shares
+  of the two are not known.
+- Statements of a signal: one before. The journals of now do not hold them; `rtc-signaling-relay-lane.test.ts` counts none; there a fixed answer
+  stands for the room read.
 
 **One trial pair with 75 agents, which does not count.** Its load was 74 before and 102 now on 4 cores. It is no fair measurement of times and
 does not meet the condition of 75 agents, which stays open.
@@ -1968,7 +1970,7 @@ moment was connected.
   measurements then planned the mesh anew, and the plan differs from one that grew by an attachment. It replaced 2 to 25 of 57 pairs. All 11 failed
   runs of 28 had such a member and such a refresh. No passed run had both, but for one made with a longer minimum age of a
   layout, whose mesh a due reshape had already planned anew.
-- Not new: the build before failed 6 of 12, the one of now 5 of 16. The same failure comes out of the planner alone, on both builds, with 29 or 25
+- Not new: without the four runs with a longer minimum age of a layout, the build before failed 6 of 11, the one of now 5 of 13. The same failure comes out of the planner alone, on both builds, with 29 or 25
   of 30 members in the first plan and simulated round trips; there the slowest path of the new mesh was no shorter.
 - Why 15 agents never fail: a room below 16 members has a tree, and a tree is rebuilt only for a path at least a
   quarter shorter (`resolveRttRefinementNextHops`, D230). A mesh is rebuilt without that question.
