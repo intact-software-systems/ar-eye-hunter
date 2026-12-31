@@ -39,6 +39,11 @@ const CHROMIUM_ARGUMENTS = [
  */
 const GRUMPY_TOWN_ARGUMENTS = [...CHROMIUM_ARGUMENTS, '--disable-gpu-compositing'];
 
+const WINDOW = { width: 1024, height: 700 };
+
+/** Smaller, since a runner without a graphics card takes seconds to draw one large picture of Fjordfall. */
+const FJORDFALL_WINDOW = { width: 640, height: 480 };
+
 /** One player at their page. */
 interface PlayerSeat {
     readonly browser: Browser;
@@ -82,7 +87,7 @@ export async function gatherRoom(
             });
             const page = await browser.newPage({
                 baseURL: origins[room.game],
-                viewport: { width: 1024, height: 700 }
+                viewport: room.game === 'fjordfall' ? FJORDFALL_WINDOW : WINDOW
             });
             seats.push({ browser, page, watch: watchPage(page) });
         }

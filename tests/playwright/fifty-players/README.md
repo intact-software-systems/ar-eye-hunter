@@ -105,6 +105,7 @@ What it does not show:
 - The players of one room share a runner and its network.
 - A runner has no graphics card, and live it draws the full picture of Grumpy Town. Whether a runner carries four such
   pages is not measured.
+- Fjordfall plays with its low graphics setting in a small window, and still a runner draws only a few pictures a second.
 - The clocks of the runners are trusted: they decide when all start, and whether all played at once.
 
 ## What a local run does not show

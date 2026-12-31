@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { readRoomCode, startPlayer, together, type Player } from '../../fjordfall/room-session.ts';
 import { button, place } from '../../fjordfall/studio-controls.ts';
+import { openEditorSettings } from '../../fjordfall/worlds-controls.ts';
 import { asPlayer } from '../as-player.ts';
 import { computeOtherPlayers, toAccountAddress, type GameRoom, type GatherRoomInput } from './game-room.ts';
 
@@ -17,6 +18,9 @@ export async function gatherFjordfall({ pages, accountInvitationCode }: GatherRo
         players.push(
             await asPlayer(index + 1, 'open the studio', () => startPlayer(page, { address, loadedWithinMs: 60_000 }))
         );
+    }
+    for (const [index, page] of pages.entries()) {
+        await asPlayer(index + 1, 'choose the low graphics quality', () => chooseLowGraphics(page));
     }
     await asPlayer(1, 'place a creation', () => placeCreation(host));
     const code = await asPlayer(1, 'share the world', async () => {
@@ -55,6 +59,16 @@ export async function gatherFjordfall({ pages, accountInvitationCode }: GatherRo
             };
         }
     };
+}
+
+/**
+ * The room goes on only when the host's page draws, and a press between two far apart pictures is lost. The automatic
+ * quality stays where it is when a picture takes over a second, as it does on a runner without a graphics card.
+ */
+async function chooseLowGraphics(page: Page): Promise<void> {
+    await openEditorSettings(page);
+    await page.getByLabel('Graphics quality').selectOption('Low');
+    await button(page, 'Close').click();
 }
 
 /** Each player drives for two turns: one to take the seat and one to leave it. */
