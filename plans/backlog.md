@@ -2052,8 +2052,8 @@ fault that was only read before building its repair.
   Town's, and to 100 and 184 for a guest whose record is missing. It missed two of the rules, which were set before any
   product code. A player with an account and answers of 1.5 s lost 4.6 % of the cases kept today with Dropworks' settings
   (where every player is a guest, so nobody meets it there) and 0.5 % with Grumpy Town's. In the simulation each such round is
-  cut before its answer, and the page then takes its lease for over while the server's still runs; in a browser every third
-  round passed. In three settings 12, 21 and 23 points fewer rooms were kept when the server is back just before the lease
+  cut before its answer, and the page then takes its lease for over while the server's still runs; in a browser two
+  such rounds in a row were cut about every 22 s and the third passed. In three settings 12, 21 and 23 points fewer rooms were kept when the server is back just before the lease
   ends. And a guest whose record is missing did not get down to half of what a page sent before D1492. Simulated time only.
   Before another try: let the page know its lease at the server when a round is cut.
   [run: `playground/alm/alm-renewal-growing-wait.md`]
