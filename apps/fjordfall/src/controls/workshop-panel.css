@@ -511,6 +511,8 @@
     .studio.workshop .camera-trigger { padding: 0; }
     .workshop-panel .workshop-categories { gap: 1px; }
     .studio.workshop > header > nav > :is(.try-draft,.help-button) { background: var(--panel); }
+    /* Dismiss under the step leaves room for Guide in the same row. */
+    .studio.workshop > header > nav > .challenge { flex-direction: column; justify-content: center; gap: 0; padding: 2px; font-size: 12px; line-height: 1; }
 }
 
 .workshop:has(.choose-destination) .studio-bar .brand .world-name { display: none; }
