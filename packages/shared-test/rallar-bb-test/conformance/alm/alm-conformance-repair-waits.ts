@@ -7,6 +7,7 @@ import type {
 } from '../../rallar-black-box-test-contracts.ts';
 
 import {
+    ALM_INBOUND_DIAGNOSTICS_TOPIC,
     ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
     toDiagnosticWait,
     toSentMsgIdReference
@@ -163,4 +164,32 @@ function toWaitMatching(
 
 function toRepairDispatchText(step: AlmConformanceStepInput): string {
     return `"typeId":"${toScenarioTypeId(step)}","origin":"repair"`;
+}
+
+/** The detail a recipient's admission states for a copy below its position on the track (`al-policy.ts`). */
+export const STALE_DROP_REASON = 'Ordering runtime rejected message as stale';
+
+interface AlmConformanceStaleDropWaitInput {
+    readonly name: string;
+    /** Whether the page drops no such copy, or one. */
+    readonly absent: boolean;
+}
+
+/** The page's drop of a copy of the scenario's type below its position on the track: it delivers none and answers none. */
+export function toStaleDropWait(
+    step: AlmConformanceStepInput,
+    { name, absent }: AlmConformanceStaleDropWaitInput
+): RallarBlackBoxTestWaitCommand {
+    return toDiagnosticWait({
+        step,
+        name,
+        topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
+        historyFrom: 'cell',
+        payloadFields: {
+            'data.kind': 'admission-outcome',
+            'data.typeId': toScenarioTypeId(step),
+            'data.reason': STALE_DROP_REASON
+        },
+        absent
+    });
 }
