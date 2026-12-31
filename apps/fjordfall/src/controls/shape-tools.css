@@ -46,6 +46,7 @@
     }
 }
 @media (orientation: landscape) and (max-height: 380px) {
+    .workshop-tools .shape-choices { grid-auto-columns: minmax(min-content, 1fr); }
     .workshop-tools .shape-choices > button {
         padding: 3px 1px;
         letter-spacing: -.02em;
