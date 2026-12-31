@@ -608,3 +608,20 @@ T's page at 100 pages falls behind although its main thread has only 54 to 60 %.
 - **Counted for T only.** The code is shared, so O, E, EB and EQ would do the same behind a full channel. EB had up to 3,114 refused tries at 100 pages and 4 a second, and with the limit up to 20,617.
 - **Not proved:** that the refused tries make the messages slow. It is likely, and no run without them was made.
 - **Chromium tells the unsent bytes in coarse steps.** For larger bursts the number stands until about 100 kB more have left. On a slow link the limit can then refuse while there is room. This is from practice, and WebRTC's source was not read.
+
+## 200 pages: a short form, and how it is read
+
+Written and committed before its first run. A full run at 200 pages does not fit: O held 8.8 GB after 91 minutes and grew on, which by calculation needs about 15 GB, and the machine has 15.
+
+**The short form:** 25 messages in place of 90, one sender, one a second, and then the same 32 s after the last one. Pace, options and code are those of the judged runs. T, O, EB and EQ run alike.
+
+**First at 100 pages**, rounds 40200 and 40201, against the judged long runs of the same rounds. What is compared is the busiest page's kB a second, by the same count.
+
+- **Near** means that the short figure is within 15 % of the long one, in both rounds, for that way. The gap is given for every way.
+- A way that is not near gets its figure at 200 pages all the same, with its gap at 100 beside it. Nothing is corrected by a factor.
+- The order of the ways is given for both forms.
+
+**Then one round at 200 pages**, 43000, each way alone on the machine, stopped after 5 hours. Order: EQ, EB, O, T, so that the heaviest comes last.
+
+- Those figures carry the words "short form, one round, judges nothing". No figure above 30 pages was ever compared with a browser.
+- A run that does not fit is reported as that, with the memory it held and what it would need by its growth.
