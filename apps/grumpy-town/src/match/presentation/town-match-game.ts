@@ -167,12 +167,16 @@ export class TownMatchGame {
         const blocked = view.recovering || view.observing;
         const consumed = view.match?.players.find((player) => player.id === view.localId)?.consumedDash ?? 0;
         const idle = { x: 0, z: 0, dash: consumed };
+        if (blocked && !(window as any).wasBlocked) ((window as any).keyTrace ??= []).push([Date.now(), 'BLOCKED', view.recovering, view.observing]);
+        if (!blocked && (window as any).wasBlocked) ((window as any).keyTrace ??= []).push([Date.now(), 'FREE']);
+        (window as any).wasBlocked = blocked;
         if (blocked) {
             this.controls?.clear();
         }
         const controls = this.controls?.getInput();
         if (controls) {
             if (this.inputGeneration !== view.inputGeneration) {
+                ((window as any).keyTrace ??= []).push([Date.now(), 'REBASE']);
                 this.controls?.clear();
                 this.matchControls.rebase(controls, consumed);
                 this.inputGeneration = view.inputGeneration;
@@ -188,6 +192,7 @@ export class TownMatchGame {
 
     private admitControlKey(event: KeyboardEvent): void {
         const view = this.session.getView();
+        ((window as any).keyTrace ??= []).push([Date.now(), event.code, event.repeat, view.recovering, view.observing, view.inputGeneration === this.inputGeneration, this.visible]);
         if (
             this.visible &&
             !this.matchControls.acceptKeyDown(event.code, event.repeat, view.recovering || view.observing)
