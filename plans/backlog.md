@@ -1268,6 +1268,14 @@ fault that was only read before building its repair.
   timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
   with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
   count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- API processes on separate hosts. Today all of them run on one host. Three parts change: one authority signs for all hosts and its key
+  stays off them, each host has an address of its own in place of the constant `RALLAR_REPLICA_LINK_HOSTNAME`, and the authority can be replaced
+  with two certificates for a while (D1264). A rollout must then stop all and start all across hosts (D1265).
+- The check before a rollout's stop (`scripts/hosted-rallar/controller/rallar-configuration-check.sh`, D1276) does not see four things: a port that is taken, a
+  database that is down, a migration that fails, and a setting that only a drop-in file of the unit (`<unit>.d/*.conf`) changes. Each shows only after
+  the stop. [read in code, not run]
+- `ensurePeerConnectionStarted` takes `isInitiator`, which only tests and one benchmark pass. The product opens a lane by the order of the two session ids. Without the
+  parameter 399 tests of 40 files fail, because their fixtures open lanes from the side that answers in the product: they need other session ids first. [run: this entry]
 - Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.

@@ -11,7 +11,6 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
-import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-retry-replay-probe.ts';
 import {
     FORMATION_PRESSURE_MS,
     formationLoadBounds,
@@ -33,7 +32,6 @@ import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-b
 import { computeFormationPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-formation-pressure.ts';
 import { computeHeartbeatCompletions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-heartbeat-completions.ts';
 import { computeHeartbeatWaits } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-heartbeat-waits.ts';
-import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
 import {
     computeSocketClosures,
     type BrowserSocketSnapshot
@@ -95,7 +93,6 @@ test('measures RTC signaling across three API replicas sharing PostgreSQL', asyn
     const restart = readRestartC(process.env);
     const capture = readLivenessCapture(process.env);
     const formation = readFormationPressure(process.env);
-    const replay = readRetryReplayMode(process.env);
     expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
     const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment({
@@ -412,37 +409,17 @@ test('measures RTC signaling across three API replicas sharing PostgreSQL', asyn
                 expect.soft(evidence?.serverOpens, 'Missing API socket observations').toBeGreaterThanOrEqual(expected);
             }
         }
-        if (replay) {
-            const observations = new Map<string, string>();
-            for (const agent of expectedAgents) {
-                const file = 'retry-' + agent + '.json';
-                if (journals.has(file)) {
-                    observations.set(agent, await readFile(join(storage, file), 'utf8'));
-                }
-            }
-            const report = computeRetryFleet(trace, observations, replay);
-            await writeFile(join(storage, 'analysis', 'rtc-retry.json'), JSON.stringify(report, null, 2), {
-                mode: 0o600
-            });
-            expect(observations.size, 'Missing retry observations').toBe(expectedAgents.length);
-            for (const arm of 'arms' in report ? report.arms : [report]) {
-                expect(arm.invalidJournals, 'Invalid retry observations for ' + arm.mode).toBe(0);
-                expect(arm.verified, 'Missing verified retry exposure for ' + arm.mode).toBeGreaterThan(0);
-            }
-        }
-        if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
-            expect(
-                trace.answerReceivers.some((row) =>
-                    row.receiverCreatedAtEpochMs !== null && row.receiverAdmittedAtEpochMs !== null
-                ),
-                'Missing receiver lifetime and ALM admission'
-            ).toBe(true);
-            expect(trace.signalHandOvers, 'A page took no signal in').toHaveLength(expectedAgents.length);
-            expect(
-                trace.signalHandOvers.filter(({ admitted, handedOver }) => handedOver !== admitted),
-                'A page did not hand a signal straight to its connection: it waited in the inbox, or its callback failed'
-            ).toEqual([]);
-        }
+        expect(
+            trace.answerReceivers.some((row) =>
+                row.receiverCreatedAtEpochMs !== null && row.receiverAdmittedAtEpochMs !== null
+            ),
+            'Missing receiver lifetime and ALM admission'
+        ).toBe(true);
+        expect(trace.signalHandOvers, 'A page took no signal in').toHaveLength(expectedAgents.length);
+        expect(
+            trace.signalHandOvers.filter(({ admitted, handedOver }) => handedOver !== admitted),
+            'A page did not hand a signal straight to its connection: it waited in the inbox, or its callback failed'
+        ).toEqual([]);
         for (const observation of observations) {
             if (observation.status === 'rejected') {
                 throw observation.reason;

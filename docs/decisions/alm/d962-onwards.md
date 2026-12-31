@@ -15420,7 +15420,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - A kept signal is tried again on the transport's retry schedule until it is taken, as one held for the layout is. It writes
     nothing to IndexedDB, but each try reads it: one offer and 12 candidates for one player gave about 24 reads a second.
   - `retry-replay-report.ts` takes 30 s from the answering peer's start as its end. A peer that existed before the offer now
-    ends later, and such a sample is counted as unverified.
+    ends later, and such a sample is counted as unverified. The file went with the signaling rig's retry replay on 2026-12-31.
 - Database writes outside AppInbox: none.
 - Decided by the orchestrating session under delegation.
 - Code and tests: `packages/shared/services/web-rtc-connection-service.ts`,

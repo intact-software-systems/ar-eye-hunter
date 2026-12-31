@@ -322,14 +322,6 @@ session, so the envelope goes to every other replica (D1258). Bound the work
 and reject an oversized group envelope without fragmentation. Isolate slow recipients and
 report partial outcomes independently. Use scoped room identity throughout.
 
-**PostgreSQL alternative**, for live traffic other than signals and only if the maintainer keeps it. Reuse the existing [notification adapter](../../apps/api-v1/src/db/api-v1-database-lifecycle.ts).
-Every listener sees the notice; the replica that holds the session's connection delivers it and
-the others drop it (D1254, D1258). Require immediately
-available, bounded publication capacity before submitting. Prove that driver pool acquisition
-cannot hide a pending queue. No waiting for a slot, retry or automatic carrier change. Local
-acceptance and later publication failure are different observations. If the adapter cannot
-meet this contract, block its qualification and resolve the discrepancy explicitly.
-
 ## Ruled on review, and still to be asked
 
 Ruled by the maintainer on 2026-12-19, in a review of this plan. The answers are quoted in
@@ -1989,15 +1981,22 @@ closes" says why.
 - **The queue timing of the inbound worker** (`queueTimingTypeId`). Since #1460 no product asked for it.
 - **The choice of who opens a lane** in `ensurePeerLaneOpen`. Only tests made it. The product's rule is the order of the two session ids.
 - **The second copy of the relay's duration** in its timing row (`socketSendMs`).
+- **The retry replay** (`RALLAR_BLACK_BOX_RETRY_REPLAY`). It held the second offer and answer of a pair to test how long an answering side waits. No lane,
+  script or document named it, and with 9 agents it found no pair to hold. Unit tests hold the rule: `rtc-answering-window.test.ts`,
+  `rtc-retry-establishment.test.ts` (an answer 0.4 s before and 0.4 s after the deadline) and `rtc-staggered-answer.test.ts`.
 
-**The retry replay stays,** in a small probe of its own. It holds the second offer and answer of a pair to test the deadline of a connection, which has
-nothing to do with an inbox. Someone who sets `RALLAR_BLACK_BOX_RETRY_REPLAY` by hand uses it; no lane does. It picks only pairs whose answering side began 0.8 to
-4.5 s after the offer. With 9 agents there is none any more (the slowest began after 0.4 s), so it needs a cohort of 30 or more.
+The rig asks its question in every run now, no longer only with `RALLAR_BLACK_BOX_SCHEDULING_DELAY=dispatch-control`. The answer comes from the pages' own
+diagnostics, which that setting does not touch.
 
 **The objectives, with plain WebSocket clients instead of browsers, 2026-12-31.** Three real API processes with their links and PostgreSQL 16 on
-the same 4 cores as in step 6, and 30 sessions in one room, ten on each process. They send again the signals of six step 6 runs with 30 agents, at the moments and
-between the processes of the original: 323 to 379 signals in 8 to 12 s, 72 to 105 in the busiest second. "Three times" lays three of these runs over each other.
-"While 30 more join" is the single rate while 30 further sessions enter the same room within 6 s. The two ends of each time are those of step 6. Every signal arrived.
+the same 4 cores as in step 6, and 30 sessions in one room, ten on each process.
+
+- **What is sent again:** the signals of six runs with 30 agents, `a30-1` to `a30-6`. They are six of the 24 earlier runs of step 6, not the five
+  runs in the column "Step 6, with browsers". Each signal keeps its moment and its two processes. Its content is made up, half of them with a description of 2,000 characters.
+- **What is cut:** every silence of more than 1.5 s is cut to 1.5 s. Each run had one or two, about 30 to 40 s in all. So 38 to 49 s became 8 to 12 s.
+  A replay has 323 to 379 signals, 72 to 105 in the busiest second.
+- **"Three times"** lays three of these replays over each other. **"While 30 more join"** is one replay while 30 further sessions enter the same room within 6 s.
+- The two ends of each time are those of step 6. Every signal arrived.
 
 | Mean of a run, ms, 8 runs of each               | Objective | At that rate | Three times the rate | While 30 more join | Step 6, with browsers |
 | ----------------------------------------------- | --------: | -----------: | -------------------: | -----------------: | --------------------: |
@@ -2026,18 +2025,23 @@ stand beside them. The maintainer can overrule it.
 ##### What is left when this plan closes
 
 It can close when each row has its place. The decision records name this plan as their source in plain text, which may stay. One links to it (D1277, to "Each build in its own
-folder", in `d962-onwards.md`), and so do two entries of the [limits page](../../docs/rallar-alm-limits.md) and four of the backlog: they need a link to the last commit that holds the plan, or the new place.
+folder", in `d962-onwards.md`), and so do two entries of the [limits page](../../docs/rallar-alm-limits.md): they need a link to the last commit that holds the plan, or the new place.
+So do the places that name the plan in plain text: four entries of the backlog, `packages/shared-test/black-box-runner/README.md` (session ownership), and the comments of
+`session-ownership-scenario.mts`, `rtc-signaling-relay-lane.test.ts` and `ws-queue-box-client-ingress.test.ts`.
 
-| Open                                                                                                                                           | Where it goes                                                                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| The comparison with 75 agents (slices 1 and 2). When it is recorded, the baseline of a stored event in `rtc-signaling-relay-lane.test.ts` goes | The backlog, which holds it; its protocol is in #1219's description                                                                         |
-| "No unauthorized receipt" for topics with grants (slice 1)                                                                                     | The backlog                                                                                                                                 |
-| Live values over the fast path, then an application without RTC (1 and 2 of "After step 7")                                                    | A plan of its own: it changes D1425 or D1426 and needs the maintainer's answer                                                              |
-| Large rooms (3)                                                                                                                                | #1380                                                                                                                                       |
-| Hosted runs with 75 and 100 agents (4)                                                                                                         | #1193 and #1194; the run with 50 and 50 is in [mixed-provider RTC](mixed-provider-rtc.md). The table of stages and "Mandatory" go with them |
-| An immediate, signed send over RTC (5)                                                                                                         | The backlog; D1121 stays in force                                                                                                           |
-| The link over a real network, the regions, the heartbeat timeout of 1,000 ms, the signed hello (D1268) not ruled                               | The backlog, as one entry to be asked when servers separate; how often a process stands still is there already                              |
-| The connection check for room rows, which the limits page calls "step 3" of this plan ("Where this meets other work")                          | The backlog; the limits page then names it there                                                                                            |
+| Open                                                                                                                                                         | Where it goes                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The comparison with 75 agents (slices 1 and 2). When it is recorded, the baseline of a stored event in `rtc-signaling-relay-lane.test.ts` goes               | The backlog, which holds it; its protocol is in #1219's description                                                                         |
+| "No unauthorized receipt" for topics with grants (slice 1)                                                                                                   | The backlog                                                                                                                                 |
+| Live values over the fast path, then an application without RTC (1 and 2 of "After step 7")                                                                  | A plan of its own: it changes D1425 or D1426 and needs the maintainer's answer                                                              |
+| Large rooms (3)                                                                                                                                              | #1380                                                                                                                                       |
+| Hosted runs with 75 and 100 agents (4)                                                                                                                       | #1193 and #1194; the run with 50 and 50 is in [mixed-provider RTC](mixed-provider-rtc.md). The table of stages and "Mandatory" go with them |
+| An immediate, signed send over RTC (5)                                                                                                                       | The backlog; D1121 stays in force                                                                                                           |
+| The link over a real network, the regions, the heartbeat timeout of 1,000 ms, the signed hello (D1268) not ruled                                             | The backlog, as one entry to be asked when servers separate; how often a process stands still is there already                              |
+| The connection check for room rows, which the limits page calls "step 3" of this plan ("Where this meets other work")                                        | The backlog; the limits page then names it there                                                                                            |
+| API processes on separate hosts: one authority for all hosts, an address for each host, a stop and start across hosts ("Separate hosts later")               | The backlog, which holds it                                                                                                                 |
+| What the check before a rollout's stop does not see: a taken port, a database that is down, a failing migration, drop-in files ("The check before the stop") | The backlog, which holds it                                                                                                                 |
+| `isInitiator` of `ensurePeerConnectionStarted`, which only tests and one benchmark pass                                                                      | The backlog, which holds it                                                                                                                 |
 
 ### Still open
 

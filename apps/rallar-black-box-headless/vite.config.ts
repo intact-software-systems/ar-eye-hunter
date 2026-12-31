@@ -4,17 +4,9 @@ import { defineConfig } from 'vite';
 import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
-import {
-    createRetryReplayProbe,
-    readRetryReplayMode
-} from '../rallar-black-box/scripts/postgres-observation/create-retry-replay-probe.ts';
-
 export default defineConfig({
     base: '/headless/',
-    plugins: [
-        createPageBuildPlugin(process.env),
-        readRetryReplayMode(process.env) ? createRetryReplayProbe(process.env) : null
-    ],
+    plugins: [createPageBuildPlugin(process.env)],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],
     resolve: {
