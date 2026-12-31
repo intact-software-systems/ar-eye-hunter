@@ -86,7 +86,8 @@ test('Brush width leaves the same colour under the fingertip', async ({ page, ha
         await page.setViewportSize({ width, height });
         await button(page, 'Fill').click();
         await button(page, 'Colour #ffad3c').click();
-        await expect(orange).toBeInViewport({ ratio: .99, timeout: 1000 });
+        // The outer 5px are the panel's own colour, and Safari's scroll position can hide one of them.
+        await expect(orange).toBeInViewport({ ratio: .97, timeout: 1000 });
         await picture(page, width + '-fill');
         const swatch = (await orange.boundingBox())!;
         await button(page, 'Brush').click();

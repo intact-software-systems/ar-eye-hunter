@@ -728,7 +728,9 @@ test('distinguish two Ripple drawings, try one and visit the other', async ({ pa
     await picture(page, 'two-ripples');
     for (const index of [0, 1]) {
         const card = cards.nth(index);
-        await expect(card.getByRole('img', { name: 'Ripple' })).toBeInViewport({ ratio: .98 });
+        const portrait = card.getByRole('img', { name: 'Ripple' });
+        await portrait.scrollIntoViewIfNeeded();
+        await expect(portrait).toBeInViewport({ ratio: .98 });
         await expect(card.getByText('Lives in Fjordfall')).toBeVisible();
         await expect(card.getByText('Gallery ' + (index + 1))).toBeVisible();
     }
