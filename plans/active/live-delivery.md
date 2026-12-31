@@ -2039,7 +2039,7 @@ between the processes of the original: 323 to 379 signals in 8 to 12 s, 72 to 10
 
 ##### What is left when this plan closes
 
-It can close when each row has its place. The decision records name this plan as their source in plain text, which may stay. One links to it (D1275's "Each build in its own
+It can close when each row has its place. The decision records name this plan as their source in plain text, which may stay. One links to it (D1277, to "Each build in its own
 folder", in `d962-onwards.md`), and so do two entries of the [limits page](../../docs/rallar-alm-limits.md) and four of the backlog: they need a link to the last commit that holds the plan, or the new place.
 
 | Open                                                                                                                                           | Where it goes                                                                                                                               |

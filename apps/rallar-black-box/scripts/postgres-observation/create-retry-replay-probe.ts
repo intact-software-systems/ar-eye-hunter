@@ -78,5 +78,6 @@ function toObservedModule(source: string, root: string, { anchor, call }: Observ
         throw new Error('Retry replay requires a unique observation point for ' + call);
     }
     const page = root + '/apps/rallar-black-box/scripts/postgres-observation/page-retry-replay.ts';
-    return 'import { retryReplay } from ' + JSON.stringify(page) + ';\n' + parts.join(anchor + '\n' + call);
+    return 'import { pageRetryReplay as retryReplay } from ' + JSON.stringify(page) + ';\n' +
+        parts.join(anchor + '\n' + call);
 }
