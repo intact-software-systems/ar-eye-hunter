@@ -1,7 +1,7 @@
 # Cleaning up old stored data
 
 Status: slices 1 and 2 are built. The maintainer chose 90 days, and 2 days for renewals
-([D1472](../../docs/decisions/alm/d1472.md)). Next is slice 3, planned after slice 1 has run for a while.
+([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps and its first step is built.
 
 ## Problem
 
@@ -178,7 +178,7 @@ Tournament results name a person too. Whether they are kept without a name needs
 | 3. Whole documents and idle guests | a removed room's document, layout rows and guests without a room are gone; an erased document's content is gone; a late edit does not bring it back | erase and retirement on PostgreSQL, late append, catch-up of a removed document                                                                                                                                                                 |
 | 4. Delete a person's data          | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
 
-Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
+Slice 4 is an outline.
 
 ### What slices 1 and 2 built
 
@@ -197,6 +197,63 @@ Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
 - The medium-scale gate passed on 2026-12-30 on a quiet machine: 2,842 steps, none failed. An earlier run on an overloaded machine passed 2,775
   steps and failed the last one, that all rooms' connection layouts have settled. The page filter was added after the run that passed.
 - `npm run test:api-v1:black-box:postgres:state-event-retention` proves the removal on three processes. No CI lane runs it yet.
+
+### Slice 3 in steps
+
+| Step                                | Accepted when                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. A removed room takes all (built) | when a temporary room retires, its shared documents with every update and snapshot, and its layout rows, are gone                     |
+| 2. An erased document's content     | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed` |
+| 3. The guests of a removed room     | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                  |
+| 4. Rooms that nobody opens any more | waits for the question below                                                                                                          |
+
+**Which rows stayed.** Run at `fe7ddf8d0` on PostgreSQL with three API processes: a temporary room of two guests, and one of two signed-in players
+who drew in a shared document. The rows that do not expire, after each room had retired:
+
+| Rows                                              |  Guest room | Drawing room | Now                |
+| ------------------------------------------------- | ----------: | -----------: | ------------------ |
+| the marker that keeps the room id from being used |           1 |            1 | stays              |
+| connection layout, 3 rows                         |      1.9 KB |       1.3 KB | gone with the room |
+| the document and its two updates                  |           - |       2.4 KB | gone with the room |
+| principal, device and friends profile of a guest  | 3.3 KB each |            - | step 3             |
+
+**Step 1.** `GROUP_RETENTION_RECONCILE` does it in the transaction that retires the room. A room with more than five documents loses five with each
+command, one command a minute, and retires with the last page. A document always goes whole. A document that changes between the read and
+the write is a conflict, and the command starts again. Finding a room's documents took 107 ms among 50,000 room documents without a new
+index, and only a room that is due looks for them. Deleting a document of 20,000 updates took 12 ms.
+Settings that an owner stored for a room's layout (`group-topology:config*`) are not part of this step.
+
+**What a player loses, and when: nothing they could still open.** No time changes. A temporary room can be entered again as long as before: 15 minutes
+after the last player left in Dropworks and Grumpy Town, 4 hours at Rallar Table. Then it is archived, and from there on nobody can enter it or open its
+documents. Seven days later it retires, and only now its documents go. An administrator could export them until then.
+
+**A Fjordfall family that comes back after days** finds its island. Fjordfall makes persistent rooms (`connect-room.ts` asks for no
+retention), and the timer neither archives nor retires these. The shared island is in the room's document alone, unless a player saved it to
+their own library, so this step must never reach a persistent room, and a test holds that.
+
+**Step 2** has to set the document's counts to zero with the removal, because each read compares them with the rows. It also has to
+decide what `redact-payloads` removes, and what the lifecycle command does with an erased document.
+
+**Step 3 needs no new kept time.** An ordinary guest's id is made from the room and a secret in the browser (`room-guest-credential.ts`), so it opens
+no other room, and it is of no use once its room is gone. A guest of an event or a booking has one id for several rooms and must
+stay until the last of them; the step has to tell the two apart.
+
+**Question for the maintainer (step 4).** "A room that is not temporary, such as a Fjordfall island, stays for ever, also when nobody opens it again. Should such a room be removed some day?"
+
+| Option                               | Cost to players                                                       | Disk                                 |
+| ------------------------------------ | --------------------------------------------------------------------- | ------------------------------------ |
+| 1. **Keep them (recommended today)** | none                                                                  | grows with each island; not measured |
+| 2. After a year without a visit      | a family that returns later finds no island, unless they had saved it | stops growing after a year           |
+| 3. After 90 days without a visit     | the same, much sooner; a school holiday apart is close to it          | smallest                             |
+
+Recommended: keep them while at most 50 invited players are on the servers, and ask again with a measured size. Nothing is removed until there is an answer.
+
+The proof of step 1 on three processes, run in `packages/shared-test`; no CI lane runs it:
+
+```sh
+bun run black-box-runner/cluster-proofs/room-retirement/api-v1-room-retirement-proof.mts --backend=postgres \
+  --port=19680 --secondary-port=19681 --tertiary-port=19682 --artifact-dir=../../tmp/api-v1-black-box/room-retirement
+```
 
 ### Building the index during a rollout
 
