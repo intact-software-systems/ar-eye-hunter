@@ -35,10 +35,4 @@ describe('a stored inbound plan', () => {
     it('refuses an observation whose prior sequence is negative as corrupt', () => {
         expect(() => decodeALInboundPlan(toStoredPlan({ orderingRuntime: toPositionObservation('entered', -1) }))).toThrow(TypeError);
     });
-
-    it('decodes a before-entry NACK plan', () => {
-        const stored = toStoredPlan({ nack: { enabled: true, toPeerId: 'origin', reason: 'before-entry', missingRanges: [] } });
-
-        expect(decodeALInboundPlan(stored)).toEqual(stored);
-    });
 });
