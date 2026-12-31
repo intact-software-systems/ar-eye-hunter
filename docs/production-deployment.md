@@ -28,23 +28,26 @@ uses the manual `skip_release_gate` break-glass input from `main`.
 
 The `cloudflare-web` job deploys each web app only after its Release Gate passes
 for that commit. It builds the app at that commit with its production API URL,
-then deploys `dist` with the Cloudflare CLI (`npx cf@<version> deploy ./dist`),
+then deploys the static assets or prebuilt game Worker with the Cloudflare CLI,
 using the Worker named in the app's `cloudflare.config.ts`:
 
-| App                     | Worker             | Production API                      |
-| ----------------------- | ------------------ | ----------------------------------- |
-| `apps/ar-eye-hunter-v1` | `ar-eye-hunter`    | `https://api.rallar.intactss.com`   |
-| `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
-| `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
-| `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
-| `apps/rallar-arena`     | `rallar-arena`     | Static games and app directory      |
-| `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
-| `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
+| App                      | Worker              | Production API                      |
+| ------------------------ | ------------------- | ----------------------------------- |
+| `apps/ar-eye-hunter-v1`  | `ar-eye-hunter`     | `https://api.rallar.intactss.com`   |
+| `apps/relic-hunters-v1`  | `relic-hunters-v1`  | `https://relic.rallar.intactss.com` |
+| `apps/grumpy-town`       | `grumpy-town`       | `https://api.rallar.intactss.com`   |
+| `apps/dropworks`         | `dropworks`         | `https://api.rallar.intactss.com`   |
+| `apps/rallar-arena`      | `rallar-arena`      | Static games and app directory      |
+| `apps/fjordfall`         | `fjordfall`         | `https://api.rallar.intactss.com`   |
+| `apps/rallar-table`      | `rallar-table`      | `https://api.rallar.intactss.com`   |
+| `apps/rallar-game-night` | `rallar-game-night` | `https://api.rallar.intactss.com`   |
+| `apps/rallar-cards`      | `rallar-cards`      | `https://api.rallar.intactss.com`   |
+| `apps/rallar-party`      | `rallar-party`      | `https://api.rallar.intactss.com`   |
 
 For a single release, dispatch **Deploy Web + API** on `main` with
 `worker` set to the exact Worker name. Keep the Release Gate enabled.
 The matrix still checks the builds. Only the selected Worker publishes
-and the games server stays unchanged. Unknown or disabled targets fail.
+and the games server stays unchanged. Unknown targets fail.
 An empty selection keeps the normal rollout.
 
 Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
@@ -109,20 +112,17 @@ build and the deploy step:
 
 ## Game Workers
 
-Table and the opt-in game pages package the built assets and server entry
+Table, Game Night, Cards and Party package the built assets and server entry
 together with `scripts/game-worker/build.ts`. The Worker serves the SPA,
 forwards same-origin API and WebSocket traffic and returns the page origin
 in the API settings. The game server retains authority over rooms and turns.
 
-| Opt-in Worker       | Release variable           | API origin override     |
-| ------------------- | -------------------------- | ----------------------- |
-| `rallar-game-night` | `RALLAR_GAME_NIGHT_DEPLOY` | `GAME_NIGHT_API_TARGET` |
-| `rallar-cards`      | `RALLAR_CARDS_DEPLOY`      | `CARDS_API_TARGET`      |
-| `rallar-party`      | `RALLAR_PARTY_DEPLOY`      | `PARTY_API_TARGET`      |
+All four deploy automatically with the other apps. The default API origin is
+`https://api.rallar.intactss.com`. To override it, use `TABLE_API_TARGET`,
+`GAME_NIGHT_API_TARGET`, `CARDS_API_TARGET` or `PARTY_API_TARGET`.
 
-The default origin for all three Workers and Table is
-`https://api.rallar.intactss.com`. The Hetzner API controller runs the
-private game handlers in API-v1 on every replica. They use the existing
+The Hetzner API controller runs the private game handlers in API-v1 on
+every replica. They use the existing
 PostgreSQL database, AppInbox, queue workers and replica links. The
 separate **Deploy Hetzner Games** workflow still owns the other game servers.
 
@@ -137,7 +137,7 @@ Keep the same selection on every replica. An operator selection in
 `/etc/rallar/api-v1.env` survives controller rollouts. All installed
 room-owned stores stay reserved even when the corresponding game is off.
 
-Keep the Worker release variables unset until the API rollout succeeds.
+Verify the API rollout separately from Worker publication.
 Check **Run Hetzner Supported Distributed Manifests** for the deployed
 commit and compare `/api/time`. The staged configuration check validates
 the profile, strict state reads, database, exact Worker origins, policies
@@ -152,11 +152,8 @@ profile, reload and confirm private access. Collect a Checkers result back
 in Game Night. Verify an unrelated room cannot read a hand or answer.
 Keep private links and credentials out of logs.
 
-Set the release variable to `true` for the next gated deploy. Each game
-builds and packages even when publishing is off. Unsetting the variable
-holds future updates and leaves the last deployment serving. To roll back,
-restore the last compatible Worker version and keep its API available for
-existing rooms. Deployment does not authorize discovery or public play.
+To roll back, restore the last compatible Worker version and keep its API
+available for existing rooms. Deployment does not authorize discovery or public play.
 
 ## Cloudflare settings
 
