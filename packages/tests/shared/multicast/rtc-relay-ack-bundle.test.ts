@@ -33,24 +33,6 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
         vi.useRealTimers();
     });
 
-    it('answers a repeat of its parent in one frame, which alone completes the receipt when all before were lost', async () => {
-        const { origin, relay, message, leafAcks } = await createAnsweringRelay();
-        for (const ack of leafAcks) {
-            await relay.receive(ack, ack.id.senderId);
-        }
-        const lostAnswers = await relay.readSent('a');
-        const lostFrames = relay.getSentFrames('a').length;
-
-        await relay.receive(origin.channels.r!.sent[0]!, 'a');
-
-        const answer = (await relay.readSent('a')).slice(lostAnswers.length);
-        expect(relay.getSentFrames('a').length - lostFrames).toBe(1);
-        expect(answer.map((ack) => parseALControlMessage(ack)?.type)).toEqual(['ack', 'ack', 'ack', 'ack']);
-        await acceptEach(origin, answer);
-        expect([...(await readReceipt(origin, message))?.ackedPeerIds ?? COUNTED].sort()).toEqual([...COUNTED].sort());
-        expect(origin.settlements.at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
-    });
-
     it('passes on each ACK of a child\'s frame as signed, and the origin refuses only the forged one', async () => {
         const { origin, relay, message, leafAcks: [own, ...others] } = await createAnsweringRelay();
         const forged = toControlMessage({
@@ -75,38 +57,6 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
         const { ackedPeerIds } = (await readReceipt(origin, message))!;
         expect(ackedPeerIds).toEqual(expect.arrayContaining(['b', 'c']));
         expect(ackedPeerIds).not.toContain('d');
-    });
-
-    it('puts ACKs that reach it a few milliseconds apart in one frame', async () => {
-        const { relay, leafAcks: [first, second] } = await createAnsweringRelay();
-        await relay.readSent('a');
-        await vi.advanceTimersByTimeAsync(MARK_MS - Date.now() % MARK_MS + 1);
-        const before = relay.getSentFrames('a').length;
-
-        await relay.receive(first!, 'b');
-        vi.setSystemTime(Date.now() + 6);
-        await relay.receive(second!, 'c');
-        await vi.advanceTimersByTimeAsync(MARK_MS);
-
-        expect(toControlTuples(await relay.readSentControls('a')).slice(-2).toSorted())
-            .toEqual([['ack', 'b', 'delivered'], ['ack', 'c', 'delivered']]);
-        expect(relay.getSentFrames('a').length - before).toBe(1);
-    });
-
-    it('puts the ACKs of two frames that reach it within one mark in one frame', async () => {
-        const { relay, leafAcks: [own, other, third] } = await createAnsweringRelay();
-        await relay.readSent('a');
-        await vi.advanceTimersByTimeAsync(MARK_MS - Date.now() % MARK_MS + 1);
-        const before = relay.getSentFrames('a').length;
-
-        const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
-        await relay.receive(frame!, 'b');
-        await relay.receive(third!, 'd');
-        await vi.advanceTimersByTimeAsync(MARK_MS);
-
-        expect(relay.getSentFrames('a').length - before).toBe(1);
-        expect(toControlTuples(await relay.readSentControls('a')).slice(-3).toSorted())
-            .toEqual([['ack', 'b', 'delivered'], ['ack', 'c', 'delivered'], ['ack', 'd', 'delivered']]);
     });
 
     it('offers its sending side every ACK of a frame, also when it cannot take one', async () => {

@@ -195,19 +195,6 @@ function toStatement({ logicalRecipientPeerId, status, observedAtEpochMs, proof 
 }
 
 describe.each(['memory', 'indexed-db'] as const)('the ACKs of one frame in one step (%s)', (kind) => {
-    it('admits them all, completes the row, and passes the ACKs on in one work row beside its own', async () => {
-        const relay = await createRelay(kind);
-
-        const admitted = await relay.control.admit(toFrame([toAck('b'), toAck('c'), toAck('child', { status: 'subtree-complete' })]), CHILD);
-
-        expect(admitted).toMatchObject({ kind: 'committed', acceptance: { completedPendingAcks: [{ msgId: 'message' }] } });
-        expect(await relay.readRows()).toHaveLength(2);
-        expect(await relay.readUpward()).toEqual({
-            forwarded: [toAck('b'), toAck('c'), toAck('child', { status: 'subtree-complete' })].map(toStatement).toSorted(),
-            own: 1
-        });
-    });
-
     it('refuses an ACK it already admitted and one for a recipient that answered it is not subscribed, and takes the others', async () => {
         const relay = await createRelay(kind);
         const outside = newALNackControlMessage(

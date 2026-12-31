@@ -1,6 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 
-import { decodeALAckBundle, toALAckBundles } from '../al-contracts/ack-bundle/al-ack-bundle.ts';
+import { decodeALAckBundle } from '../al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
 import {
@@ -245,7 +245,7 @@ export class WebRtcRxStreamerService {
                     return await this.dispatchInboxEntry(entry, plan);
                 },
                 sendControlMessages: async (msgs) => {
-                    await this.multicast.handoffControlMessages(toALAckBundles(msgs));
+                    await this.multicast.handoffControlMessages(msgs);
                 },
                 onControlMessage: async (msg) => await this.handOverControl(msg),
                 forwardMessage: async ({ msg, fromPeerId }) => {

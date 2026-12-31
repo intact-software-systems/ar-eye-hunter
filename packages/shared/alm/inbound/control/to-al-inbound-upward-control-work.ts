@@ -1,4 +1,3 @@
-import { toALAckMessages } from '../../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
@@ -109,14 +108,13 @@ function toUpwardControlMessages(
     }
 }
 
-/** The recipients' ACKs in a new envelope. A bundle exists over RTC alone, so another carrier gets one message each. */
+/** The recipients' ACKs, each in a new envelope of its own. */
 function toALForwardedAcks(
     id: ALMessage['id'],
     acks: readonly ALAckPayload[],
     hop: ALForwardedReceiptControlHop
 ): readonly ALMessage[] {
-    const forwarded = acks.map((ack) => ({ ...ack, ...hop }));
-    return hop.carrier === 'rtc' || forwarded.length === 1
-        ? toALAckMessages({ id, acks: forwarded })
-        : forwarded.map((ack, index) => newALAckControlMessage({ ...id, msgId: `${id.msgId}:${index}` }, ack));
+    return acks.map((ack, index) =>
+        newALAckControlMessage(acks.length === 1 ? id : { ...id, msgId: `${id.msgId}:${index}` }, { ...ack, ...hop })
+    );
 }
