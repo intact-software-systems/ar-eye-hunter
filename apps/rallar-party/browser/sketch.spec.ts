@@ -3,13 +3,6 @@ import { expect, test, type Page } from '@playwright/test';
 test('two players share a private sketch and a watcher never receives the word', async ({ page, browser }) => {
     test.setTimeout(220000);
     await page.goto('/');
-    if (process.env.VITE_PARTY_SKETCH === 'false') {
-        await expect(page.getByRole('button', { name: 'Host Trivia' })).toBeVisible({ timeout: 20000 });
-        await expect(page.getByRole('link', { name: 'Sketch' })).toHaveCount(0);
-        await page.goto('/sketch');
-        await expect(page.getByRole('alert')).toContainText('Sketch is unavailable', { timeout: 20000 });
-        return;
-    }
     await page.getByRole('link', { name: 'Sketch' }).click({ timeout: 15000 });
     await expect(page.getByText(/Host with a temporary account/)).toBeVisible({ timeout: 20000 });
     await expect(page.locator('input[type="password"]')).toHaveCount(0);

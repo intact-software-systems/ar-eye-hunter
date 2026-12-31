@@ -165,6 +165,8 @@ function createApiOptions(port: number, environment: Readonly<Record<string, str
             HOME: process.env.HOME,
             PORT: String(port),
             RALLAR_API_CONFIGURATION_PROFILE: 'prod',
+            CORS_ORIGINS: ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party']
+                .map((worker) => 'https://' + worker + '.intact-software-systems.workers.dev').join(','),
             RALLAR_ICE_MODE: 'local',
             RALLAR_HTTP_HOSTNAME: '127.0.0.1',
             RALLAR_API_REPLICA_COUNT: String(API_PORTS.length),

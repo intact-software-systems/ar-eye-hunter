@@ -100,7 +100,7 @@ async function writeLibrary(assets: Readonly<Record<string, string>>) {
         new Request(path, {
             credentials: 'omit',
             redirect: 'error',
-            cache: 'reload',
+            cache: 'no-cache',
             integrity
         })
     );

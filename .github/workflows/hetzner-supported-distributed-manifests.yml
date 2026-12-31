@@ -23,7 +23,9 @@ env:
   API_SERVER_PATHS: |
     apps/api-v1
     apps/rallar-table/server/checkers-court.ts
-    apps/rallar-table/server/checkers-event-policy.ts
+    apps/rallar-table/public-description.ts
+    apps/rallar-game-night/night-event-policy.ts
+    apps/rallar-game-night/night-activities.ts
     apps/rallar-table/src/checkers/checkers.ts
     apps/rallar-table/src/checkers/is-position.ts
     apps/rallar-table/src/checkers/movement.ts
@@ -34,6 +36,8 @@ env:
     apps/rallar-cards/server
     apps/rallar-cards/src/card-deck.ts
     apps/rallar-cards/src/card-seats.ts
+    apps/rallar-cards/src/eights/eights-rules.ts
+    apps/rallar-cards/src/eights/eights-view.ts
     apps/rallar-cards/src/hearts/hearts-hand.ts
     apps/rallar-cards/src/hearts/hearts-rules.ts
     apps/rallar-cards/src/hearts/hearts-scores.ts
@@ -41,6 +45,7 @@ env:
     apps/rallar-cards/public-description.ts
     apps/rallar-party/server
     apps/rallar-party/trivia.ts
+    apps/rallar-party/sketch.ts
     apps/rallar-party/public-description.ts
     scripts/public-apps/public-root.ts
     package-lock.json

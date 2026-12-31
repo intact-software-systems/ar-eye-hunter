@@ -374,7 +374,6 @@ export interface ApiV1FriendsConfiguration extends FriendsConfig {
 }
 
 export interface ApiV1PartiesConfiguration {
-    readonly testOffers: boolean;
     readonly maxInvitations: number;
     readonly invitationLifetimeMs: number;
     readonly rateLimit: ApiV1RateLimitConfiguration;

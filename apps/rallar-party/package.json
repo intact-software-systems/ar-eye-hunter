@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "PARTY_LOCAL=true bun run --no-env-file server/serve-trivia.ts",
+    "dev:api": "bun run --no-env-file server/local-api.ts",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",
     "test": "cd ../.. && vitest run packages/tests/rallar-party",

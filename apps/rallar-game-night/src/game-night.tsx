@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
+import { SeatControls } from '@shared-react/room-event/seat-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
 import {
     GameInvitation
@@ -12,7 +13,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
-import { EveningSeating } from './evening-seating.tsx';
+import { activityNames, isNightCourt } from '../night-activities.ts';
 import { readEntry, startEvening, type Entry, type Evening } from './evening.ts';
 import { PairTelevision } from './pair-television.tsx';
 import { Players } from './players.tsx';
@@ -63,7 +64,7 @@ function Home() {
 }
 
 function Lobby(visit: Evening) {
-    const { event, displayName, lobby, invitationSecret } = visit;
+    const { event } = visit;
     const { state, actions, failure, takeSeat } = useEventActions(event);
     const { view, error, retryPending, busy } = state;
     if (!view || view.closed) {
@@ -81,25 +82,23 @@ function Lobby(visit: Evening) {
     }
     return (
         <>
-            <header className="lobby">
-                <h1>
-                    {view.isOrganizer && <bdi>{displayName}’s</bdi>} Game Night
-                </h1>
-                <p>{view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}</p>
-                <Players view={view} name={displayName} />
-            </header>
-            <Reactions view={view} />
-            {view.isOrganizer && (
-                <div className="tools">
-                    <GameInvitation kind="join" roomRef={lobby} secret={invitationSecret} />
-                    <PairTelevision lobbyId={lobby.groupId} />
-                </div>
-            )}
+            <LobbyHeader visit={visit} view={view} />
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             <EveningProgress view={view} />
             {(error || failure) && <p role="alert">{failure || 'Check your connection and refresh the lobby.'}</p>}
             {retryPending && <button disabled={busy} onClick={() => location.reload()}>Reopen lobby</button>}
-            <EveningSeating {...actions} view={view} event={event} takeSeat={takeSeat} />
+            <SeatControls
+                {...actions}
+                view={{
+                    ...view,
+                    courts: view.courts.filter(({ activity, capacity }) => isNightCourt(activity, capacity))
+                }}
+                event={event}
+                takeSeat={takeSeat}
+                activityNames={activityNames}
+                fallback="Game"
+                playing
+            />
             {view.courts.map(({ groupId, occurrence, activity }, index) => (
                 <div key={groupId + ':' + occurrence} className="illustrated" data-game={activity}>
                     <DestinationCourt
@@ -115,6 +114,28 @@ function Lobby(visit: Evening) {
                 <OrganizerControls {...actions} visit={visit} event={event} view={view}>
                     <p>Your player code · {toParticipantCode(view.principalId)}</p>
                 </OrganizerControls>
+            )}
+        </>
+    );
+}
+
+function LobbyHeader({ visit, view }: { readonly visit: Evening; readonly view: RoomEvent.View; }) {
+    const { displayName, lobby, invitationSecret } = visit;
+    return (
+        <>
+            <header className="lobby">
+                <h1>
+                    {view.isOrganizer && <bdi>{displayName}’s</bdi>} Game Night
+                </h1>
+                <p>{view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}</p>
+                <Players view={view} name={displayName} />
+            </header>
+            <Reactions view={view} />
+            {view.isOrganizer && (
+                <div className="tools">
+                    <GameInvitation kind="join" roomRef={lobby} secret={invitationSecret} />
+                    <PairTelevision lobbyId={lobby.groupId} />
+                </div>
             )}
         </>
     );

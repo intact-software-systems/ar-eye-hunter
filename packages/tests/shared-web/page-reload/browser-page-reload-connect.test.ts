@@ -27,12 +27,7 @@ import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-run
 
 type AuthModule = typeof import('@shared/api/auth.ts');
 
-const { PAGE } = vi.hoisted(() => {
-    const page = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
-    // The define each app's Vite build bakes in, read once when the page's runtime is composed.
-    Object.assign(globalThis, { __RALLAR_PAGE_BUILD__: page });
-    return { PAGE: page };
-});
+const PAGE: PlatformBuild = vi.hoisted(() => ({ id: 'a'.repeat(40), committedAtEpochMs: 1_000 }));
 const SERVER: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
 const SESSION: AuthSession = {
     clientId: 'client-1',
@@ -41,6 +36,12 @@ const SESSION: AuthSession = {
     accessToken: 'test',
     expiresAtEpochMs: Date.now() + 60_000
 };
+
+// The build the page's HTML states; importing the runtime composes it and reads the build.
+vi.mock(import('@shared-web/browser/page-reload/page-build.ts'), async (importOriginal) => ({
+    ...await importOriginal(),
+    getPageBuild: () => PAGE
+}));
 
 vi.mock(import('@shared/api/auth.ts'), async (importOriginal): Promise<AuthModule> => ({
     ...await importOriginal(),

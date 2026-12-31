@@ -138,11 +138,14 @@ The SPA may use a separate origin when its API base URL points directly to the p
 ### Page build
 
 Each browser app's Vite build (`ar-eye-hunter-v1`, `relic-hunters-v1`, `rallar-black-box`,
-`rallar-black-box-headless`, `dropworks`, `grumpy-town`) reads the same two build variables and
-bakes them into its pages (`getPageBuild` in
-[`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), spelled
-as the API reads them. `deploy.yml` and the Hetzner SPA build pass both from the checkout; a build
-without them bakes in none, and a build with one alone or an invalid one fails.
+`rallar-black-box-headless`, `dropworks`, `fjordfall`, `grumpy-town`) reads the same two build
+variables, spelled as the API reads them, and states them in the page's HTML as
+`<meta name="rallar-page-build">`, where the page reads its own build (`createPageBuildPlugin` and
+`getPageBuild` in [`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)).
+No script or style holds them, so a release that changes no code keeps every asset name and players
+download only the HTML again, and in Fjordfall also its small `offline.js`. `deploy.yml` and the
+Hetzner SPA build pass both from the checkout; a build without them states none, and a build with
+one alone or an invalid one fails.
 
 ### Database
 

@@ -288,13 +288,14 @@ type StatusListener = Parameters<WorkshopConnection.Socket['onStatus']>[0];
 type AuthListener = Parameters<WorkshopConnection.Auth['onChange']>[0];
 type LifecycleListener = Parameters<WorkshopConnection.Socket['onLifecycle']>[0];
 
-/** One seat's socket, clock and session in the room; the test closes the socket or fails a session read. */
+/** One seat's socket, clock and session in the room; the test closes the socket, or fails a connect or a session read. */
 export class FakeWorkshopSeat {
     /** Everything a connection needs but what the board shows and the seat's lifetime, which the test supplies. */
     readonly dependencies: Omit<WorkshopConnection.Dependencies, 'events' | 'signal'>;
     readonly timers = createManualTimers(0);
     connects = 0;
     failRefresh = false;
+    failConnect = false;
     private readonly authListeners = new Set<AuthListener>();
     private open = true;
     private authenticated = true;
@@ -327,6 +328,9 @@ export class FakeWorkshopSeat {
                 compareDeadline: (deadlineMs) => room.nowMs >= deadlineMs ? 'at-or-after' : 'before',
                 connect: async () => {
                     this.connects++;
+                    if (this.failConnect) {
+                        throw new TypeError('Failed to fetch');
+                    }
                     return createDefaultApiMiddlewareTestDouble();
                 },
                 disconnect: async () => {}
@@ -368,8 +372,9 @@ export class FakeWorkshopSeat {
         }
     }
 
-    /** The platform ends the whole connection, for the reason it states on its `disconnected` event. */
+    /** The platform ends the whole connection, for the reason it states: its socket is closed first. */
     endConnection(reason: string): void {
+        this.closeSocket();
         for (const listener of this.lifecycleListeners) {
             listener({ kind: 'disconnected', reason });
         }

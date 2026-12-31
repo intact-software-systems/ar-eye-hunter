@@ -4,7 +4,7 @@ Last reviewed: 2026-10-23.
 
 The active gameplay renderer is `src/game/relic-scene.tsx`. It consumes public
 Relic snapshots and uses the facility and camera model in
-`src/game/scene/relic-scene-model.ts`. `src/app.tsx` displays `public/relic-opening.png` while the app has no game snapshot; this decorative image allocates no Babylon engine or render loop. Historical castle scene baselines are not evidence for
+`src/game/scene/relic-scene-model.ts`. `src/app.tsx` displays `public/relic-opening.webp` while the app has no game snapshot; this decorative image allocates no Babylon engine or render loop. Historical castle scene baselines are not evidence for
 the current renderer.
 
 ## Authority and input

@@ -50,7 +50,7 @@ and watch links. Players already in the game can keep playing.
   [guest entry](../../packages/shared-web/game/temporary-game-seat.ts) owns
   admission and recovery. The [game feed](../../packages/shared-web/game/temporary-game-feed.ts)
   rereads private state before offering a retry with the same request ID.
-- [Server startup](server/serve-trivia.ts) installs the shared
+- [Server startup](server/api.ts) installs the shared
   [guest routes](../api-v1/src/game/serve-temporary-game.ts) and
   [AppInbox turn service](../../packages/shared-server/game/temporary-game.ts).
   It verifies room and guest authority, checks the roster and runs
@@ -66,15 +66,14 @@ and watch links. Players already in the game can keep playing.
 Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`
 and `npm --workspace rallar-party run test:browser`. The Chromium journey starts
 both servers itself and plays five real answer windows. Stop local servers
-before running it. For a standalone persistent API run `bun server/serve-trivia.ts`
-from this directory with the API configuration, matching room data binding,
+before running it. For a standalone persistent API run `bun server/api.ts`
+from this directory with strict read authorization, both room data bindings,
 stable credentials, a persistent database and queue workers. The local clock
 comparison assumes calibration and decision on the same node.
 
-## Local public Trivia pilot
+## Public Trivia
 
-Start the API with `RALLAR_GAME_PUBLICATION=true` and the web app with
-`VITE_GAME_PUBLICATION=true`. Leave both unset for private play.
+Standalone games start private.
 After the game starts, each player can open **Arena audience** and
 sign in with a distinct account registered on this server. Each must
 agree to this match. A searchable alias is optional. Only then can the
@@ -88,7 +87,7 @@ fresh consent. Signing out alone keeps the existing decision.
 
 ## Sketch
 
-Choose **Sketch** or open `/sketch` in local development. The host invites
+Choose **Sketch** or open `/sketch`. The host invites
 one partner and optionally one watcher. Once the partner arrives, choose
 **Start drawing**. The artist has a 12 by 12 pad. Tap or drag to draw,
 start on ink to erase, or move with arrow keys and press Space. Drafts
@@ -112,10 +111,8 @@ Sketch has no Game Night or Arena integration.
 
 For a configured deployment, add a two-player temporary room policy with
 one spectator under `rallar-party-sketch`. Register its room-owned binding
-in workspace `default`, namespace `rallar-party`, store `sketch`. Enable
-`RALLAR_PARTY_SKETCH=true` on the server and `VITE_PARTY_SKETCH=true`
-at build time. Serve both paths from the same origin. Both settings
-default off in production. Set both to false to test Trivia alone locally.
+in workspace `default`, namespace `rallar-party`, store `sketch`. Serve both
+paths from the same origin.
 
 ## Production Worker
 
@@ -123,5 +120,4 @@ Follow the [game deployment runbook](../../docs/production-deployment.md#game-wo
 Allow `https://rallar-party.intact-software-systems.workers.dev` on the game API.
 Use `PARTY_API_TARGET` for an alternate HTTPS API origin.
 
-Hetzner runs `trivia` on the shared API-v1 replicas. The controller selects
-installed games by default. Include `trivia` if pinning `RALLAR_HOSTED_GAMES`.
+Hetzner runs Trivia and Sketch on the shared API-v1 replicas.
