@@ -387,3 +387,37 @@ above when devices are available.
   win waits for Blue’s reply. Inspect the TV for the public finish, with
   no undisclosed identities. Use a trusted station and avoid recording
   private payloads or invitation details.
+
+## Run the six paired games on real equipment
+
+Use two phones, a shared tablet and a TV. Record devices, browser versions,
+network changes, elapsed time and any missed alerts. Time two-seat matches
+from Ready to result before relying on the tournament estimates. Separate
+real push delivery from the browser suite's simulated notifications.
+
+1. Install the library, disconnect and start each game on the narrow phone.
+   Use each computer level and switch starting seats. Check How to play,
+   favourite, Play again, large text, keyboard focus and tap targets.
+   Try each Same Screen layout with two, three and four names. Hide the page
+   during a private turn. Returning must require Ready again.
+2. Start Friend from an invitation. Drop the connection after an action and
+   reconnect. Inspect the other phone, watcher, TV, move list and copied
+   diagnostics. Check each pair below. A retry must never count twice.
+3. Host a timed night for each game. Let one clock expire. Disconnect before
+   another deadline. Confirm one result each and no extra time. Try a second
+   table against Easy, then two human tables. Check separate standings, an
+   alert on a locked phone, transfer, host handover and release.
+4. Match two parties on the same title. Try cancellation, retry and opt-in.
+   In a separate mixed night pair each game with Checkers. Change both tables
+   to one of the choices. Switch one back and check the original queue.
+5. Run each pair as a three-person league. Confirm the station with both
+   players and pass it before Ready for turn. Check the final board on Auto
+   TV, alternating assignments and tied points. Restart the referee during
+   a phone match, then during a station match. Expect restored phone play
+   and recall of the unbound station. Check swapped seats on a knockout draw.
+
+| Pair                           | What to verify                                                                                                                                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Festival Faces and Ridge Lines | Rejoin after Hide without a preview. Compare all five features after the last submission. On the map, cut a supply line and check projected points against the round score.                     |
+| Night Market and Waypoints     | Sell the last available crate and check the next seller cannot repeat it. Finish a project early and compare its points with a later contribution. Keep private goals covered until settlement. |
+| Lantern Case and Word Ferries  | Seal early and wait for the other investigation. Check the answer stays hidden. Open the word list offline, try to reuse a tile, then deliver a valid word. Only the delivery goes public.      |

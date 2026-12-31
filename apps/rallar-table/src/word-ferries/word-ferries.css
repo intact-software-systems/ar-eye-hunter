@@ -1,0 +1,51 @@
+[data-game=word-ferries] .colour0,.ferries .colour0{background:#a9313f}
+[data-game=word-ferries] .colour1,.ferries .colour1{background:#2657a9}
+[data-game=word-ferries] .colour2,.ferries .colour2{background:#126644}
+[data-game=word-ferries] .colour3,.ferries .colour3{background:#874b11}
+.ferries{
+    width:min(100%,31rem);
+    border:3px solid #87dcd9;
+    border-radius:18px;
+    background:linear-gradient(150deg,#194761,#08243c);
+    color:#fff7e7;
+    padding:10px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+    text-align:center;
+    overflow-wrap:anywhere;
+    font-size:.95rem;
+}
+.ferry-map,.ferry-scores{
+    display:flex;
+    gap:5px;
+    justify-content:center;
+    align-items:center;
+    flex-wrap:wrap;
+}
+.ferry-map {
+    justify-content:space-between;
+    background:linear-gradient(transparent 46%, #97e2dc 47% 53%,transparent 54%);
+}
+.ferry-map span {
+    width:28px;
+    border:2px solid #97e2dc;
+    border-radius:100%;
+    background:#103553;
+}
+.ferry-map [data-arrived=true] {color:#163855;background:#ffdc8a}
+.ferry-scores b {border-radius:6px;color:white;padding:3px 5px}
+.ferry-rack {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:6px}
+.ferries button,.ferries input{background:#ffe3a5;color:#143352;min-height:44px;padding:5px;border:1px solid #ffeab9}
+.ferries button:focus-visible,.ferries input:focus-visible{outline:3px dashed white;outline-offset:1px}
+.ferry-rack button {font:bold 1.45rem Georgia,serif;box-shadow:0 3px 0 #bb8538}
+.ferries button:disabled{background:#1c4a65;color:#d3dbdf;box-shadow:none;border-color:#8096ab}
+.ferries button:hover:enabled,.ferries summary:hover {color:#08243c;background:#fff4bd}
+.ferries form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ferries input{border-radius:10px;min-width:0;background:white;font-size:1rem;text-transform:uppercase}
+.ferries form div{grid-column:1/-1}
+.ferries details,.ferry-log {font-size:.9em;line-height:1.6}
+.ferries summary {padding:6px}
+.ferries details p {text-align:left}
+.ferry-log {display:grid;gap:4px}
+.ferry-log p {background:#164b60;padding:4px;border-radius:6px}

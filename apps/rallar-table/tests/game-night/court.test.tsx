@@ -115,6 +115,7 @@ it.each([
                     view={{ ...view, courts: [court], isOrganizer: true }}
                     event={event}
                     game="hex"
+                    rotation={['checkers', 'hex']}
                     index={0}
                     disabled={false}
                     select={() => {}}
@@ -126,6 +127,7 @@ it.each([
         expect(button(open)).toBeDefined();
         await act(async () => button(open)?.click());
         const game = container.querySelector('select')!;
+        expect(Array.from(game.options, (option) => option.text)).toEqual(['Checkers', 'Hex']);
         await act(async () => {
             game.value = 'checkers';
             game.dispatchEvent(new Event('change', { bubbles: true }));
@@ -139,5 +141,42 @@ it.each([
     }
     finally {
         await act(async () => root.unmount());
+    }
+});
+
+it('keeps the current game available on release without offering new extra games when hosting is paused', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubEnv('VITE_TABLE_EXTRA_GAMES', 'false');
+    vi.resetModules();
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const commands: RallarRoomEvent.Action[] = [];
+    const court = { ...view.courts[0], activity: 'festival-faces' };
+    const button = (label: string) => Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label);
+    try {
+        const paused = await import('../../src/game-night/court.tsx');
+        await act(async () =>
+            root.render(
+                <paused.Court
+                    view={{ ...view, courts: [court], isOrganizer: true }}
+                    event={new RallarRoomEvent(rallar, lobby)}
+                    game="festival-faces"
+                    rotation={['ridge-lines', 'festival-faces']}
+                    index={0}
+                    disabled={false}
+                    select={() => {}}
+                    act={(_, command) => commands.push(command)}
+                />
+            )
+        );
+        await act(async () => button('Release table')!.click());
+        expect(container.querySelector('select')).toBeNull();
+        await act(async () => button('Confirm release')!.click());
+        expect(commands).toMatchObject([{ action: 'release', activity: 'festival-faces' }]);
+    }
+    finally {
+        await act(async () => root.unmount());
+        vi.unstubAllEnvs();
+        vi.resetModules();
     }
 });

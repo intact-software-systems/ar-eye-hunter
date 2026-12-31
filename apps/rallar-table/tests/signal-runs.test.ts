@@ -34,7 +34,7 @@ it('keeps Friend draws and rejected drafts out of every other seat and the publi
         }
         const before = table.read('a').match!;
         const other = table.read('b').match!;
-        assert('rack' in before.position && 'rack' in other.position);
+        assert('routes' in before.position && 'routes' in other.position);
         const turn = { kind: 'turn', revision: 0, id: before.id, action: 'draw' };
         table.accept('b', turn);
         for (const action of ['pass', [], {}, ['A1A1A1'], ['A1A3A4'], ['A1A2A3', other.position.rack.join('')]]) {
@@ -44,7 +44,7 @@ it('keeps Friend draws and rejected drafts out of every other seat and the publi
         table.accept('a', turn);
         table.accept('a', turn);
         const after = table.read('a').match!;
-        assert('rack' in after.position);
+        assert('routes' in after.position);
         expect(after.position.rack.length).toBe(6);
         expect(table.read('b').match).toMatchObject({ revision: 1, history: ['Red drew a tile'], position: { rack: other.position.rack, side: 1 } });
         for (const actor of actors.slice(1)) {

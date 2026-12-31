@@ -41,7 +41,7 @@ import {
     turnSeconds,
     type NightGame
 } from './round.ts';
-import { gameNightCapacity, tableLayouts } from './table-layout.ts';
+import { gameNightCapacity, isCourtGame, tableLayouts } from './table-layout.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 export type GameNightEntry =
@@ -63,6 +63,7 @@ export type GameNightEntry =
     | {
         readonly kind: 'active';
         readonly turnSeconds?: number;
+        readonly rotation?: readonly NightGame[];
         readonly game: NightGame;
         readonly event: RallarRoomEvent;
         readonly visit: GameNightVisit;
@@ -274,6 +275,9 @@ async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<Ga
     return {
         kind: 'active',
         game: selection.game,
+        rotation: Array.isArray(selection.rotation) && selection.rotation.every(isCourtGame)
+            ? selection.rotation
+            : undefined,
         turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,
         event,
         visit
