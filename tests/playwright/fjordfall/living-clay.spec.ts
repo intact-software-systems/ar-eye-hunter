@@ -253,6 +253,12 @@ test('recover a crossed loop without losing the sketch or the saved friend', asy
     await click(page, 'Show a loop');
     await expect(page.getByRole('button', { name: 'Show a loop' })).toBeHidden();
     await expect(sketch).toHaveAttribute('points', original!);
+    await page.keyboard.press('Escape');
+    await expect(sketch).toHaveAttribute('points', original!);
+    await click(page, 'Show me');
+    await page.keyboard.press('Control+z');
+    await expect(page.getByRole('button', { name: 'Show a loop' })).toBeHidden();
+    await expect(sketch).toHaveAttribute('points', original!);
     await click(page, 'Try outer shape');
     await click(page, 'Back to sketch');
     await expect(sketch).toHaveAttribute('points', original!);
