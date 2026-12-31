@@ -738,6 +738,21 @@ Round 43000 on 2026-12-31, each way alone on the machine. All four fitted. No fi
 
 **What it suggests, and does not show:** with one sender at one message a second, none of the four ways as built has room to spare at 200 pages. What would have to change is what the busiest page passes on, and nothing here has tried that.
 
+**What fills the busiest page**, asked afterwards by the coordinating session, from the same records. That page sends no message of its own, so all its message bytes are passed on.
+
+| At 200 pages, kB a second | Confirmations | Of all | As frames a message    | Messages passed on | As copies a message |
+| ------------------------- | ------------: | -----: | ---------------------- | -----------------: | ------------------- |
+| T                         |           421 |   93 % | 318 of 1.3 kB          |                 32 | 3.6 of 8.8 kB       |
+| O                         |           135 |   81 % | 16 of 8.4 kB, bundled  |                 32 | 3.6 of 8.8 kB       |
+| EB                        |            93 |   77 % | 8.7 of 10.7 kB, joined |                 28 | 3.4 of 8.2 kB       |
+| EQ                        |            69 |   72 % | 41 of 1.7 kB           |                 27 | 3.0 of 8.7 kB       |
+
+- **Confirmations grow with the number of players whose confirmations go through the page.** It is not its own that count, at most a few a message. T's went from 83 frames a message at 100 pages (round 40200, long) to 318 here.
+- **Messages passed on do not grow in number**, 3 to 4 copies at every size, since a page has few neighbours. **Each copy grows with the room:** 2.8 kB at 30 pages, 3.7 at 50, 5.3 at 100 and 8.8 at 200, for 200 bytes of content. In the frames recorded at 100 pages 3.5 of the 5.3 kB is the list of all recipients, about 35 bytes a player.
+- **T and O say the same thing more than once.** On p16 in round 40200, 7,470 of T's confirmations are 4,216 different ones and 9,346 of O's are 5,239, so nearly half are repeats. EB's have 940 different in 1,102 there, and none repeated on its own busiest page.
+
+**Smaller confirmations or spreading the relaying?** By arithmetic on this one round, with the messages as they are, a page is under 94 once its confirmations shrink to: a seventh for T, just under half for O, seven tenths for EB; EQ is there. So smaller confirmations could be enough for O and EB at 200. They would still grow with the room, so that moves the limit and does not remove it. Spreading would act on what makes them grow, and has room to: the busiest page has 3 to 8 times what the middle page has. Neither was built or run.
+
 **Recounted** from the raw files by a sub-agent that built none of it: all counts agree. It found the next point, which I had not written.
 
 **T and O ran in one room, EB and EQ in another.** Send times, leave times and the number of joins are the same for all four, but who leaves is not: of the 8 leavers, T and O share only one or two with EB and EQ, whose rooms also formed 5.2 s later. The busiest page is p31 for T and O and p63 for EB and EQ. So O against T, and EQ against EB, are compared in nearly the same room; O against EB is not, and one round cannot say which of the two is lighter at 200 pages.
