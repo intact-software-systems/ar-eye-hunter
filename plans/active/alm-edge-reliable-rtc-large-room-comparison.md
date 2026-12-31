@@ -3,7 +3,7 @@
 The comparison in large rooms of [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed). The maintainer was asked on 2026-12-28 "Shall I prepare and run the large-room comparison, for measurement only?" and answered "Run the comparison".
 A fourth way was added the same day ("Add it to the comparison"). **Measurement only.** No product code changes, nothing here is approved to ship, and no pull request belongs to it.
 
-**Status: stage 2, the judging runs, has begun** on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything above that part is stage 1, the building and tuning, and judges nothing.
+**Status: the judging runs of stage 2 and the check of one page in real Chromium are done, and the verdict is being written (2026-12-31).** Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything above that part is stage 1, the building and tuning, and judges nothing.
 
 ## The ways
 
@@ -535,3 +535,76 @@ The first judged round of each size, one sender, one message a second. The busie
 - **Not due** are EB's own confirmations that the sender no longer asks for, and, in all ways, a confirmation that the bench sent more than 1 s after its message. Both numbers are printed. A message without its last confirmation counts as late.
 - All nine recorded runs at one message a second equal the judged runs.
 - Processor and bytes are not added up to one score. The verdict says for each way at which size and rate a page first stops keeping up.
+
+### What the counted runs gave
+
+111 runs on 2026-12-31, all finished, nothing else running. Raw figures: [`chromium.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium.csv).
+
+**The reading tool was corrected after the runs.** A confirmation that is not due was left out of the count but not out of the time to the last one. The rule above leaves it out, so now both do. It changes one row: EB at 50 pages and 5 a second had a middle time of 3.2 s and "did not keep up", and now has 0.14 s and keeps up. The correction favours EB. Both readings are in the raw figures.
+
+**One message a second.** Main thread and whole process are means of three runs, in % of one processor.
+
+| Pages | Page            | Way               | Keeps up, runs | Main | Process | Half of messages, ms | Tries refused, a run |
+| ----: | --------------- | ----------------- | -------------: | ---: | ------: | -------------------: | -------------------: |
+|    30 | p5, common      | T                 |         3 of 3 | 14.1 |    18.1 |              119-138 |                12-13 |
+|       |                 | O                 |         3 of 3 |  8.1 |    10.9 |                86-97 |                    0 |
+|       | p5 is EB's own  | EB                |         3 of 3 |  8.3 |    11.0 |              115-128 |                    0 |
+|       |                 | EB with the limit |         3 of 3 |  8.2 |    11.0 |              114-128 |                    0 |
+|       | p6, O's own     | O                 |         3 of 3 |  8.3 |    11.3 |               91-101 |                    0 |
+|    50 | p45, common     | T                 |         3 of 3 | 21.4 |    26.8 |                57-63 |          2,149-3,566 |
+|       |                 | O                 |         3 of 3 | 10.8 |    14.4 |              107-138 |                    0 |
+|       | p45 is EB's own | EB                |         3 of 3 | 13.4 |    17.0 |              180-190 |                  0-4 |
+|       |                 | EB with the limit |         3 of 3 | 13.1 |    16.7 |              172-185 |                0-104 |
+|       | p28, T's own    | T                 |         3 of 3 | 20.0 |    25.2 |              135-155 |              771-924 |
+|       | p30, O's own    | O                 |         3 of 3 | 10.5 |    14.1 |              119-129 |                    0 |
+|   100 | p16, common     | T                 |     **0 of 3** | 58.2 |    68.2 |          4,474-8,828 |        45,519-51,577 |
+|       | p16 is O's own  | O                 |         3 of 3 | 17.2 |    22.0 |              161-196 |                13-20 |
+|       |                 | EB                |         3 of 3 | 13.0 |    16.6 |              149-151 |                    0 |
+|       |                 | EB with the limit |     **1 of 3** | 13.9 |    17.8 |              147-180 |              126-228 |
+|       | p29, EB's own   | EB                |         3 of 3 | 23.4 |    28.3 |              227-267 |                    0 |
+|       |                 | EB with the limit |         3 of 3 | 23.7 |    28.7 |              229-262 |                 8-19 |
+
+**Higher rates**, on the common page. "Keeps up" in runs of three, then the main thread in %:
+
+| Pages | A second | T       | O       | EB      | EB with the limit |
+| ----: | -------: | ------- | ------- | ------- | ----------------- |
+|    30 |       10 | 2, 84.4 | 3, 48.2 | 3, 65.3 | 3, 58.8           |
+|    30 |       20 | 0, 92.3 | 2, 70.8 | 3, 65.8 | 3, 68.9           |
+|    50 |        5 | 3, 50.2 | 3, 41.6 | 3, 36.8 | 3, 33.9           |
+|    50 |       10 | 3, 71.4 | 3, 57.9 | 3, 48.7 | 3, 49.5           |
+|   100 |        4 | 0, 98.2 | 3, 47.2 | 2, 73.4 | 0, 87.2           |
+
+**By the marks:**
+
+1. **T does not keep up at 100 pages with one message a second, so it is not good enough at that size.** It keeps up at 30 and 50.
+2. **O and EB keep up at every size with one message a second.** T is heavier than both everywhere, by 60 to 350 % on the common page.
+3. **O against EB, one message a second:** at 30 pages neither is lighter. At 50 O is lighter: EB's main thread has 24 % more and its process 18 % more. **At 100 it depends on the page.** On the common page, which is O's busiest, EB has 24 % less. Each on its own busiest page, O has 17.2 % and EB 23.4 %. The mark did not say which page counts when they differ, so neither is called lighter at 100.
+4. **EB with the limit does not reach the mark on p16 at 100 pages.** It does on p29, EB's busiest.
+
+**Where a page first stops, of what was run:** T at 100 pages with 1 a second, and at 30 pages between 10 and 20. O nowhere; its weakest place is 30 pages at 20 a second, with one run of three behind. EB nowhere by the rule; its weakest is 100 pages at 4 a second, with one run of three behind and two at 267 and 405 ms. EB with the limit at 100 pages with 1 a second on p16, and with 4.
+
+**Why EB with the limit fell behind on p16, as far as it was looked at.** In the two runs behind 93 % were sent in time, and the mark is 95. The processor had room, with 12 to 13 %.
+
+- Most of what is missing over the judged EB, about 45 of 937, belongs to four or five messages in a row. In those seconds the page answered `not-yet-in-sync`: a message named a newer room than the page had fetched.
+- That answer came in one of the six runs of the judged EB at 100 pages and in four of the six with the limit. The third run on p16 had the most refused tries, 228, and kept up with 98 %.
+- **So the refused tries alone do not explain it.** One of six against four of six is too few to say whether the limit makes such seconds more likely.
+
+**What speaks against these results:**
+
+- **O's 95 % at 100 pages is close: 95.2 to 95.3.** 245 of its confirmations are missing in all three runs, the same ones, for messages of the last eight seconds. The same ones each time points to the recording or the replay and not to the load, but the cause was not traced.
+- **On the common page at 100 the two do not have the same work.** O's p16 owes 5,086 confirmations and EB's 937, since the rooms of two ways take different shapes. On p29 EB owes 2,913.
+- **The neighbours take no time to work**, so less meets in one frame. That costs EB more, which checks each confirmation inside the frame.
+- **The main thread alone favours EB**, whose signature checks run on other threads. The whole process is therefore beside it.
+- **"With the limit" counts the held confirmations at their size before joining**, which is more than the joined frame needs. A shipped form could count less and would refuse less.
+- One page, one machine, one round a size, a free link, no game beside it. The runs of one cell differ by up to 36 %.
+
+**Processor and bytes say different things, and are not added up.** Bytes are [lower for EB with all sending and close with one sender](#part-a-and-eb-all-six-cells). The processor is lower for O at 50 pages, open at 100, and lower for O by a third at 100 pages with 4 a second.
+
+### An adjustment for every way, not built: a full channel is asked again and again
+
+T's page at 100 pages falls behind although its main thread has only 54 to 60 %. In uncounted practice at 30 pages and 10 a second this was traced. No single task was long: 2,464 message tasks stood in a queue, 13 ms each and 111 at most, and no timer ran for up to 12.8 s. The page reads its stored outbound work again and again while the channel is full. `al-outbound-held-send-deadlines.ts` set 149,000 timers in that run, and 58 of them fired.
+
+- **What it suggests:** wait for the channel to say that it has room, and then try once.
+- **Counted for T only.** The code is shared, so O, E, EB and EQ would do the same behind a full channel. EB had up to 3,114 refused tries at 100 pages and 4 a second, and with the limit up to 20,617.
+- **Not proved:** that the refused tries make the messages slow. It is likely, and no run without them was made.
+- **Chromium tells the unsent bytes in coarse steps.** For larger bursts the number stands until about 100 kB more have left. On a slow link the limit can then refuse while there is room. This is from practice, and WebRTC's source was not read.

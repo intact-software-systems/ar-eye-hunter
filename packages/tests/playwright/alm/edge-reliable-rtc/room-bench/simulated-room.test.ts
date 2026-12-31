@@ -29,6 +29,7 @@ const INPUT: RoomBenchInput = {
         maxWaitMs: 2_000,
         refusedRetryMs: undefined,
         handOverAfterMs: undefined,
+        joiningCountsHeld: false,
         asking: { slowConfirmationMs: 0, gapRandomMs: 0, joinMs: 0 }
     },
     gapWaitMs: 300,
