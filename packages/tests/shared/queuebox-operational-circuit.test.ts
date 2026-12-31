@@ -14,6 +14,7 @@ import {
 } from '@shared/queuebox/resource-inbox/resource-inbox-handler-outcome.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { EntityStatus, toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 
 describe('QueueBox operational failure circuit', () => {
@@ -137,5 +138,47 @@ describe('QueueBox operational failure circuit', () => {
         finally {
             infoLog.mockRestore();
         }
+    });
+
+    it.each([
+        ['counts no other failure of a row', false],
+        ['counts a failure that speaks about the server', true]
+    ])('%s', async (_name, includeServerFailure) => {
+        const duration = Temporal.Duration.from({ seconds: 10 });
+        const resilience = ResourceInboxResilience.create({
+            circuitBreakerPolicy: new CircuitBreakerPolicy(0, duration, duration, duration),
+            retryPolicy: DEFAULT_RESOURCE_INBOX_RETRY_POLICY,
+            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+            isServerFailure: (error) => error.message === 'Database unreachable'
+        });
+        const queue = new InMemoryQueueBox();
+        const ownFailure = toResourceEntry('failing-work', { value: 1 });
+        await queue.enqueue(ownFailure);
+        if (includeServerFailure) {
+            await queue.enqueue(toResourceEntry('failing-work', { value: 2 }));
+        }
+        const errorLines: string[] = [];
+        const errorLog = vi.spyOn(console, 'error').mockImplementation((line: string) => {
+            errorLines.push(line);
+        });
+        try {
+            await dequeueResourceInbox({
+                qbox: queue,
+                typesToDequeue: new Set(['failing-work']),
+                newLaneClaimOrder: 'queue',
+                resilience,
+                onDequeuedDo: async (entry) => {
+                    throw new Error(entry.key.resourceId === ownFailure.key.resourceId ? 'Row refused' : 'Database unreachable');
+                },
+                options: { jitterUnit: () => 0.5 }
+            });
+        }
+        finally {
+            errorLog.mockRestore();
+        }
+
+        expect(resilience.isNotAllowedThroughToDequeue()).toBe(includeServerFailure);
+        expect((await queue.getItem(ownFailure.key))?.status).toBe(EntityStatus.RETRY);
+        expect(errorLines).not.toEqual([]);
     });
 });

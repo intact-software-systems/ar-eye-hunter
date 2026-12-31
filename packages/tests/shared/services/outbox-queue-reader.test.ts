@@ -62,6 +62,7 @@ function createTwoAttemptResilience(): ResourceInboxResilience {
             jitterRatio: 0,
             staleDueThresholdMs: 30_000
         },
-        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+        isServerFailure: () => true
     });
 }

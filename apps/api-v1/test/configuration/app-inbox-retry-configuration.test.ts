@@ -38,6 +38,16 @@ test('AppInbox retry configuration controls conflict delay, ordinary backoff and
     }
 });
 
+test('all three queue breakers take a lost database for a failure of the server, and a refused row for its own', () => {
+    const configuration = decodeApiV1Configuration(validDecodeApiV1ConfigurationInput());
+    const resilience = createApiV1MiddlewareResilience(configuration.topology.queueResilience, configuration.appInbox.retry);
+    for (const queue of [resilience.inbox, resilience.outbox, resilience.appOutbox]) {
+        assert.equal(queue.isServerFailure(Object.assign(new Error('failed'), { code: 'ECONNREFUSED' })), true);
+        assert.equal(queue.isServerFailure(Object.assign(new Error('failed'), { code: '23514' })), false);
+        assert.equal(queue.isServerFailure(new Error('failed')), false);
+    }
+});
+
 test('AppInbox retry defaults bound conflict backoff and allow profile and environment overrides', () => {
     const input = { ...validDecodeApiV1ConfigurationInput(), defaultsSource };
     assert.deepEqual(decodeApiV1Configuration(input).appInbox.retry, {
