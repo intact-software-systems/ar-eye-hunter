@@ -1,0 +1,168 @@
+import type { Point } from '../creature/clay.ts';
+import { Creation, type Drawing } from '../living-clay/creation.ts';
+import { Shore, type Spot } from './shore.ts';
+import { jetty, walk } from './walk.ts';
+
+interface Save {
+    version: 1;
+    shore: readonly Spot[] | null;
+    position: Spot;
+    friend: Drawing | null;
+    awake: boolean;
+    wakeAt: number;
+}
+
+export class Outing {
+    shore?: Shore;
+    friend?: Creation;
+    islandPreview?: Shore;
+    clayPreview?: Creation;
+    pencil = false;
+    book = false;
+    position = jetty;
+    private path: Spot[] = [];
+    private wakeAt = -1;
+    get awake() {
+        return this.wakeAt >= 0;
+    }
+    get moving() {
+        return this.path.length > 0;
+    }
+    get onIsland() {
+        return !!this.shore?.contains(this.position);
+    }
+    get record(): Save {
+        return {
+            version: 1,
+            shore: this.shore?.rim ?? null,
+            position: this.position,
+            friend: this.friend?.record ?? null,
+            awake: this.awake,
+            wakeAt: this.wakeAt
+        };
+    }
+    static restore(save: Save) {
+        if (!save || save.version !== 1 || !save.position || !Number.isInteger(save.wakeAt) || save.wakeAt < -1) {
+            return;
+        }
+        const game = new Outing();
+        if (save.shore !== null) {
+            if (!Array.isArray(save.shore)) {
+                return;
+            }
+            game.shore = Shore.draw(save.shore);
+            if (!game.shore) {
+                return;
+            }
+        }
+        if (save.friend !== null) {
+            game.friend = Creation.restore(save.friend);
+            if (!game.friend) {
+                return;
+            }
+        }
+        game.wakeAt = save.wakeAt;
+        if (game.awake !== save.awake || game.wakeAt > (game.friend?.record.edits.length ?? -1)) {
+            return;
+        }
+        const { x, z } = save.position;
+        if (!Number.isFinite(x) || !Number.isFinite(z)) {
+            return;
+        }
+        game.position = { x, z };
+        if (!game.onIsland && (x !== jetty.x || z !== jetty.z)) {
+            return;
+        }
+        return game;
+    }
+    intent(hit: boolean) {
+        if (!this.pencil && !this.book) {
+            return hit ? 'greet' : 'walk';
+        }
+        if (this.friend && (hit || this.book)) {
+            return hit ? 'shape' : 'turn';
+        }
+        if (this.book || this.onIsland && !this.friend) {
+            return 'draw';
+        }
+        return this.shore ? 'wait' : 'island';
+    }
+    outline(points: Spot[]) {
+        this.islandPreview = Shore.draw(points);
+        return !!this.islandPreview;
+    }
+    preview(points: Point[]) {
+        this.clayPreview = Creation.draw(points) ?? Creation.draw(points, true);
+        return !!this.clayPreview;
+    }
+    cancel() {
+        this.islandPreview = undefined;
+        this.clayPreview = undefined;
+    }
+    keep() {
+        if (this.islandPreview) {
+            this.shore = this.islandPreview;
+            this.pencil = false;
+        }
+        if (this.clayPreview) {
+            this.friend = this.clayPreview;
+        }
+        this.cancel();
+    }
+    wake() {
+        if (!this.friend) {
+            return;
+        }
+        if (!this.awake) {
+            this.wakeAt = this.friend.record.edits.length;
+        }
+        this.pencil = false;
+        this.book = false;
+    }
+    undo() {
+        if (this.islandPreview || this.clayPreview) {
+            this.cancel();
+            return;
+        }
+        if (this.friend) {
+            const count = this.friend.record.edits.length;
+            if (count === this.wakeAt) {
+                this.wakeAt = -1;
+            }
+            else if (count > 0) {
+                this.friend.undo();
+            }
+            else {
+                this.friend = undefined;
+            }
+            return;
+        }
+        if (!this.book) {
+            this.position = jetty;
+            this.shore = undefined;
+            this.pencil = true;
+        }
+    }
+    travel(target: Spot) {
+        if (!this.shore || this.moving || this.pencil || this.book) {
+            return false;
+        }
+        this.path = walk(this.shore, this.position, target);
+        return this.moving;
+    }
+    step(dt: number) {
+        let left = dt * 3.3;
+        while (this.path.length && left > 0) {
+            const p = this.path[0];
+            const x = p.x - this.position.x, z = p.z - this.position.z;
+            const d = Math.hypot(x, z);
+            if (d > left) {
+                this.position = { x: this.position.x + x * left / d, z: this.position.z + z * left / d };
+                break;
+            }
+            this.position = p;
+            this.path.shift();
+            left -= d;
+        }
+    }
+}
