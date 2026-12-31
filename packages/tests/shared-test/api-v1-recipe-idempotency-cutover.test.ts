@@ -59,6 +59,7 @@ const mutationRoutes: readonly MutationRoutePattern[] = [
     { method: 'POST', path: exact(`${session}/disconnect`) },
     { method: 'POST', path: exact(groupCollection) },
     { method: 'PUT', path: exact(group) },
+    { method: 'POST', path: exact(`${group}/move-list`) },
     ...[
         'director/appoint',
         'lifecycle/plan',
@@ -283,6 +284,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         file: `${apiV1RecipeDirectory}/api-v1-idempotency-contract.json`,
         kind: 'sequential-replay',
         requestId: 'idem-contract-topology-restart-{runId}'
+    },
+    {
+        actionNames: ['playerAAppendsTheFirstMove', 'playerARetriesTheFirstMoveAndGetsItsReceipt'],
+        file: `${apiV1RecipeDirectory}/api-v1-room-move-list.json`,
+        kind: 'sequential-replay',
+        requestId: 'movelist-append-first-move-{runId}'
     },
     {
         actionNames: ['changedDuplicatePrimary', 'changedDuplicateSecondary'],

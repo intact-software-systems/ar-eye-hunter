@@ -15,6 +15,10 @@ import { registerEventGuestTransferRoutes } from '../room-events/register-event-
 import { registerRoomEventRoutes, type RoomEventRouteDependencies } from '../room-events/register-room-event-routes.ts';
 import { registerRoomLobbyReadRoute } from '../room-lobbies/register-room-lobby-read-route.ts';
 import {
+    registerRoomMoveListRoutes,
+    type RoomMoveListRouteDependencies
+} from '../room-move-lists/register-room-move-list-routes.ts';
+import {
     registerTournamentRoutes,
     type TournamentRouteDependencies
 } from '../tournaments/register-tournament-routes.ts';
@@ -172,6 +176,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly nearby: NearbyAdmissionRoutes | null;
     readonly eventInvitations: Omit<EventInvitationRoutes, 'requireSession'> | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
+    readonly roomMoveLists: Pick<RoomMoveListRouteDependencies, 'change' | 'moveLists'>;
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
@@ -260,6 +265,12 @@ export function constructApiV1RouteInstallers<
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
         registerApiV1RoomEventRoutes(app, construction);
+        registerRoomMoveListRoutes(app, {
+            ...input.roomMoveLists,
+            readRoom: construction.readGuestRoom,
+            requireSession: construction.requireSession,
+            nowEpochMs: input.nowEpochMs
+        });
         if (input.eventInvitations) {
             registerEventInvitationRoutes(app, {
                 ...input.eventInvitations,
