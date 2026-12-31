@@ -115,7 +115,7 @@ async function changeAdvertisement(context: Context, routes: NearbyRoutes, searc
         principalId: guest.clientId,
         sessionId: guest.sessionId,
         network: search.networks.current,
-        requestId: assertApiMutationRequestId(context.req.param('requestId')),
+        requestId: assertApiMutationRequestId(context.req.param('requestId')!),
         request: decodeNearbyRoomRequest(await context.req.json())
     }, readApiRequestTraceId(context));
     return await submitNearbyMutation(context, {

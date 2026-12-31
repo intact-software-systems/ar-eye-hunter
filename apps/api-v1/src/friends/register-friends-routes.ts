@@ -65,7 +65,7 @@ async function changeFriends(context: Context, dependencies: FriendsRouteDepende
                 sessionId: session.sessionId,
                 sessionIssuedAtEpochMs: session.issuedAtEpochMs,
                 sessionExpiresAtEpochMs: session.expiresAtEpochMs,
-                requestId: assertApiMutationRequestId(context.req.param('requestId')),
+                requestId: assertApiMutationRequestId(context.req.param('requestId')!),
                 request: decodeFriendsRequest(await context.req.json()),
                 capturedAtEpochMs: null
             }

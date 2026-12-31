@@ -168,7 +168,7 @@ async function admissionCommand(
     roomRef: GroupRef,
     network: string | null
 ): Promise<NearbyApplication | null> {
-    const requestId = assertApiMutationRequestId(context.req.param('requestId'));
+    const requestId = assertApiMutationRequestId(context.req.param('requestId')!);
     const body = decodeNearbyAdmissionRequest(await context.req.json());
     if (!('guestSecret' in body)) {
         if (network === null) {

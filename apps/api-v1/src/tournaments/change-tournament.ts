@@ -44,7 +44,7 @@ async function readCommand(context: Context, session: IssuedAuthSession): Promis
             workspaceId: context.req.param('workspaceId'),
             tournamentId: context.req.param('tournamentId')
         }),
-        requestId: assertApiMutationRequestId(context.req.param('requestId')),
+        requestId: assertApiMutationRequestId(context.req.param('requestId')!),
         actor: {
             principalId: session.clientId,
             sessionId: session.sessionId,

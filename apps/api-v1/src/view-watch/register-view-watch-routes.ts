@@ -53,7 +53,7 @@ async function readViewWatchCommand(context: Context, session: IssuedAuthSession
         sessionId: session.sessionId,
         sessionIssuedAtEpochMs: session.issuedAtEpochMs,
         sessionExpiresAtEpochMs: session.expiresAtEpochMs,
-        requestId: assertApiMutationRequestId(context.req.param('requestId')),
+        requestId: assertApiMutationRequestId(context.req.param('requestId')!),
         request: decodeViewWatchRequest(await context.req.json())
     };
 }
