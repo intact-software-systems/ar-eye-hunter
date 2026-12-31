@@ -571,6 +571,18 @@ slice's evidence select it.
     - The switch is the main cost. For PR 1574 the pages were live 1 h 43 min before the API, so with a strict switch games would fail for about
       that long. Three releases (RW30): the first reads both forms and still writes today's, the second writes the lean one, the third deletes
       the old reader.
+    - **Release 1 is pull request 1611.** Every product receiver reads both forms; nothing writes the slim one.
+    - Before release 2 writes it:
+      - the API, the game servers, all pages, the headless agents, the controller and the control server run release 1
+      - these read or match raw text and must read the slim form too: `transport-fault-port.ts`, `product-socket-receive-fault.ts`, the wire
+        meter (else the budgets no longer see the Town row), `append-remote-browser-events.ts`, `observe-raw-web-socket.ts`,
+        `rallar-rtc-provider.ts`, and recipes that match raw text such as `24-view-push-2-agent.json`
+      - only ALM messages get the slim form; heartbeats and app JSON share the RTC channel. The browser socket sends a stored row's text today
+      - `browser/rallar.ts` needs room: it is about 36 B below its 390 KiB, and a prototype writer takes about 370 B (Measured)
+      - a tab opened before release 1 cannot read it, and nothing tells the server which tabs are that old. Idea, not tested: a side writes the slim form
+        to a connection only after it received one on it
+    - A room of 200 over RTC gains little: a frozen audience list makes a small note 7,930 B, 7,483 B slim (6%; a room of two 45%; Derived, before
+      compression, and RTC has none). A shorter audience list is separate work and is measured first.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
       gains nothing (0.4% on the wire), and parsing gets cheaper by 0.1 to 0.3 ms a second only.
     - Open for the maintainer then: RW9's 300 B (today about 990 B, lean and readable about 520 to 570 B), readable or short keys, and the switch: with
