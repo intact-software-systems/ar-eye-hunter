@@ -1,6 +1,6 @@
 # Change a password
 
-Status: the maintainer has not confirmed the form of slice 2 yet ([D1495](../../docs/decisions/alm/d1495.md)).
+Status: the maintainer has not confirmed the form of slice 2 yet ([D1497](../../docs/decisions/alm/d1497.md)).
 
 ## Problem
 
