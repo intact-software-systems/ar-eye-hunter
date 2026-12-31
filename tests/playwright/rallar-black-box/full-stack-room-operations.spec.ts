@@ -217,6 +217,66 @@ test.describe('operator room inspection through visible controls', () => {
         await expect(page.getByRole('button', { name: /^Inspect / })).toHaveCount(0);
         await expect(page.getByText('No rooms on this page.', { exact: true })).toHaveCount(0);
     });
+
+    test('shows the signed-in account its own id and copies it on a phone', async ({ page, context }, testInfo) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await signInOperator(page, 'test', 'test');
+        const { clientId } = await readBrowserAuthSession(page);
+        const account = page.getByRole('region', { name: 'Signed-in account', exact: true });
+        await expect(account.getByText(clientId, { exact: true })).toBeVisible();
+        await account.getByRole('button', { name: 'Copy account id', exact: true }).click();
+        await expect(account.getByRole('status')).toHaveText('Account id copied.');
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(clientId);
+        await page.screenshot({ path: testInfo.outputPath('signed-in-account.png'), fullPage: true });
+    });
+
+    test('blocks an account and closes a room from a phone', async ({ page, request }, testInfo) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const username = `blocked-${uniqueSuffix()}`;
+        const credentials = { username, password: 'a-password-for-this-test' };
+        const registered = await request.post(
+            `${config.apiBaseUrl}/api/auth/register/requests/${crypto.randomUUID()}`,
+            {
+                data: credentials
+            }
+        );
+        expect(registered.status(), await registered.text()).toBe(201);
+        const login = async () =>
+            (await request.post(`${config.apiBaseUrl}/api/auth/login/requests/${crypto.randomUUID()}`, {
+                data: credentials
+            })).status();
+        expect(await login()).toBe(200);
+        await signInOperator(page, 'admin', 'admin');
+
+        await page.getByText('Block or unblock an account', { exact: true }).click();
+        // The test server's administrator has no account row, so only its client id names it.
+        const { clientId } = await readBrowserAuthSession(page);
+        const blockRequests = '**/api/admin/operations/accounts/block/requests/*';
+        await page.route(blockRequests, (route) => route.continue({ postData: { clientId } }));
+        await blockAccount(page, 'admin');
+        await expect(page.getByRole('alert')).toContainText('An administrator account cannot be blocked or unblocked');
+        await page.unroute(blockRequests);
+        await blockAccount(page, username);
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await expect(page.getByText(`${username} is blocked. Sessions ended: 1.`)).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath('blocked-account.png'), fullPage: true });
+        expect(await login()).toBe(401);
+        await page.getByRole('button', { name: 'Unblock account', exact: true }).click();
+        await expect(page.getByText(`${username} can sign in again.`)).toBeVisible();
+        expect(await login()).toBe(200);
+
+        const applicationId = 'rallar-server';
+        const workspaceId = `closing-${uniqueSuffix()}`;
+        const session = await readBrowserAuthSession(page);
+        await createPrivateRoom({ request, session, applicationId, workspaceId });
+        await selectPrivateRoom(page, applicationId, workspaceId);
+        await page.getByLabel('Closes this room only. Everyone leaves it, and it cannot be opened again.').check();
+        await page.getByRole('button', { name: 'Close room', exact: true }).click();
+        await expect(page.getByText('Room closed: private-room. Nobody can join it again.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Close room', exact: true })).toHaveCount(0);
+        await page.screenshot({ path: testInfo.outputPath('closed-room.png'), fullPage: true });
+    });
 });
 
 async function signInOperator(page: Page, username: string, password: string): Promise<void> {
@@ -225,6 +285,14 @@ async function signInOperator(page: Page, username: string, password: string): P
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByText('Room operations and recovery', { exact: true }).click({ timeout: 15_000 });
+}
+
+async function blockAccount(page: Page, username: string): Promise<void> {
+    const block = page.getByRole('button', { name: 'Block account', exact: true });
+    await page.getByLabel('Account username', { exact: true }).fill(username);
+    await expect(block).toBeDisabled();
+    await page.getByLabel('Signed out everywhere, and no sign-in until unblocked.').check();
+    await block.click();
 }
 
 interface CreatePrivateRoomInput {

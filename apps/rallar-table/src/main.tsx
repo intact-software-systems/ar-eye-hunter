@@ -7,11 +7,14 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
+import '@shared-react/game-catalogue/game-catalogue.css';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
+import { invitationScreen } from './game-night/invitation-screen.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
@@ -42,18 +45,9 @@ const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
 if (enabled && launch && !gameNightNavigation.active) {
     gameNightNavigation.openAlert(launch);
 }
-const incoming = gameNightNavigation.takeInvitation();
-
-function invitationScreen(link: string): TableSelection {
-    const fragment = URL.parse(link)?.hash;
-    if (fragment?.startsWith('#rallar-pair?')) {
-        return { mode: 'pair', link };
-    }
-    if (fragment?.startsWith('#rallar-party?')) {
-        return { mode: 'gathering', action: 'link', value: link };
-    }
-    return fragment?.startsWith('#rallar-event') ? { mode: 'night', link } : { mode: 'friend', link };
-}
+const court = location.pathname === '/checkers-court';
+const CheckersCourt = lazy(async () => ({ default: (await import('./checkers/checkers-court.tsx')).CheckersCourt }));
+const incoming = court ? undefined : gameNightNavigation.takeInvitation();
 
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');
@@ -63,6 +57,10 @@ function RallarTable() {
     const { current, setCurrent, navigation } = useLocalPath(other, setOther);
     const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
     function openInvitation() {
+        if (enabled && !current && gameNightNavigation.takeCourtReturn()) {
+            open();
+            return;
+        }
         if (!enabled) {
             // The alerts listener is inactive, but still scrub incoming fragments.
             gameNightNavigation.takeAlert();
@@ -82,14 +80,13 @@ function RallarTable() {
     }
     return (
         <>
-            <header>
-                <span className="logo" aria-hidden="true" />Rallar Table
+            <CatalogueBrand name="Rallar Table">
                 {Diagnostics && (
                     <Suspense fallback={null}>
                         <Diagnostics />
                     </Suspense>
                 )}
-            </header>
+            </CatalogueBrand>
             <TableAlertsOpened enabled={enabled} visits={visits} launch={launch} library={!current} open={open}>
                 <Suspense fallback={<p role="status">Loading table…</p>}>
                     <LocalPath.Provider value={navigation}>
@@ -203,7 +200,13 @@ const root = createRoot(document.getElementById('root')!);
 const query = new URLSearchParams(location.search);
 const station = enabled && query.has('station');
 root.render(
-    station || (showDisplay && query.has('display'))
+    court
+        ? (
+            <Suspense fallback={<p role="status">Opening Checkers…</p>}>
+                <CheckersCourt />
+            </Suspense>
+        )
+        : station || (showDisplay && query.has('display'))
         ? (
             <Suspense fallback={<p role="status">Opening display…</p>}>
                 <Display station={station} />

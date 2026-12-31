@@ -4,10 +4,10 @@ import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts'
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { isALRoomAddressedNack } from '../../../al-contracts/none-kept/read-al-none-kept-report.ts';
+import { isALFastMessage } from '../../../al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
-import type { OnDirectWebSocketServerMessageCallback } from '../../queue-message-callbacks.ts';
 import type { WsQueueBoxServerFrame } from '../capacity/compute-ws-queue-box-server-frame-admission.ts';
 import type { WsQueueBoxServerCapacityRefusal } from '../capacity/ws-queue-box-server-capacity-limits.ts';
 import type {
@@ -27,6 +27,7 @@ import {
 } from '../ws-queue-box-server-receipt-observation.ts';
 import { recordWsQueueBoxServerSocketDecision } from './record-ws-queue-box-server-socket-decision.ts';
 import type { WsQueueBoxServerCapacityNack } from './ws-queue-box-server-capacity-nack.ts';
+import type { WsQueueBoxServerDirectCallbacks } from './ws-queue-box-server-direct-callbacks.ts';
 import type { WsQueueBoxServerNoneKeptReports } from './ws-queue-box-server-none-kept-reports.ts';
 
 export namespace WsQueueBoxServerSocketIngress {
@@ -44,8 +45,7 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly senderCapacity: WsQueueBoxServerSenderCapacity;
         readonly capacityNack: WsQueueBoxServerCapacityNack;
         readonly noneKeptReports: WsQueueBoxServerNoneKeptReports;
-        /** The topics whose messages skip the inbound runtime, read for each authorized message. */
-        readonly directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
+        readonly directCallbacks: WsQueueBoxServerDirectCallbacks;
     }
 
     /** A socket frame the connection gate judged: the connection it came in on, and the gate's hold on it. */
@@ -83,9 +83,9 @@ export namespace WsQueueBoxServerSocketIngress {
  * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
  * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
  * receipted for it. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
- * Two kinds of message skip the inbound runtime past the authority: a receiver's `none-kept` NACK, which has a rate of
- * its own in place of the sender gate and of which each origin it names is handed its part or nothing, and a message
- * whose topic has a direct callback.
+ * Three kinds of message skip the inbound runtime past the authority: a receiver's `none-kept` NACK, which has a rate of
+ * its own in place of the sender gate and of which each origin it names is handed its part or nothing, a message sent as fast,
+ * and one whose topic has a direct callback.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -99,7 +99,7 @@ export class WsQueueBoxServerSocketIngress {
     readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
     readonly #capacityNack: WsQueueBoxServerCapacityNack;
     readonly #noneKeptReports: WsQueueBoxServerNoneKeptReports;
-    readonly #directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
+    readonly #directCallbacks: WsQueueBoxServerDirectCallbacks;
 
     constructor(dependencies: WsQueueBoxServerSocketIngress.Dependencies) {
         this.#serverPeerId = dependencies.serverPeerId;
@@ -231,11 +231,15 @@ export class WsQueueBoxServerSocketIngress {
             };
         }
         if (decision.kind === 'retain') {
-            const refusal = this.admitSenderCapacity({
-                message: decision.message,
-                senderPeerId: decision.source.peerId,
-                connection: decision.connection
-            }, frame);
+            const refusal = this.admitSenderCapacity(
+                {
+                    message: decision.message,
+                    senderPeerId: decision.source.peerId,
+                    connection: decision.connection
+                },
+                frame,
+                true
+            );
             if (refusal !== undefined) {
                 return toCapacityDecision(refusal, decision.socketFacts);
             }
@@ -286,11 +290,15 @@ export class WsQueueBoxServerSocketIngress {
         if (current.kind !== 'authorized') {
             return await this.toUnadmittedDecision(current);
         }
-        const refusal = this.admitSenderCapacity({
-            message: current.value.message,
-            senderPeerId: current.value.fromPeerId,
-            connection: candidate.origin.connection
-        }, frame);
+        const refusal = this.admitSenderCapacity(
+            {
+                message: current.value.message,
+                senderPeerId: current.value.fromPeerId,
+                connection: candidate.origin.connection
+            },
+            frame,
+            false
+        );
         if (refusal !== undefined) {
             return toCapacityDecision(refusal, current.value.socketFacts);
         }
@@ -332,10 +340,13 @@ export class WsQueueBoxServerSocketIngress {
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { message, fromPeerId, authorization, proof } = input;
         const scope = { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId };
-        const direct = this.#directCallbacks.get(message.route.topicId);
+        const direct = this.#directCallbacks.read(message);
         if (direct !== undefined) {
             await direct.onMessage(message, scope);
             return Either.ofRight({ kind: 'admitted' });
+        }
+        if (isALFastMessage(message)) {
+            return Either.ofLeft({ code: 'unsupported', message: 'This server delivers no fast message' });
         }
         const admitted = await this.#inboundRuntime.admitIncomingMessage(message, {
             kind: 'ws-client',
@@ -374,7 +385,8 @@ export class WsQueueBoxServerSocketIngress {
      */
     private admitSenderCapacity(
         send: WsQueueBoxServerCapacityNack.SenderMessage,
-        frame: WsQueueBoxServerSocketIngress.GatedFrame | undefined
+        frame: WsQueueBoxServerSocketIngress.GatedFrame | undefined,
+        waitsForRoom: boolean
     ): WsQueueBoxServerCapacityRefusal | undefined {
         const { message, senderPeerId } = send;
         if (isALControlTypeId(message.payload.typeId)) {
@@ -385,7 +397,8 @@ export class WsQueueBoxServerSocketIngress {
             connectionPeerId: senderPeerId,
             effective: this.#receipts.resolveClientPolicy(message, senderPeerId),
             nowEpochMs: this.#clock.nowMs(),
-            durableEffectTtlMs: this.#inboundRuntime.resolveDurableEffectTtlMs(message)
+            durableEffectTtlMs: this.#inboundRuntime.resolveDurableEffectTtlMs(message),
+            waitsForRoom
         }).left;
         if (refusal !== undefined) {
             frame?.hold.settle();

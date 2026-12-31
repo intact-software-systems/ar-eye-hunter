@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import type { ProofDirectMessageKind } from '../rtc-signals/create-proof-direct-message.mts';
 import { computeRetirementViolations } from './compute-session-ownership-violations.mts';
+import { SessionOwnershipMessageBatch } from './session-ownership-message-batch.mts';
 import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
-import { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
-/** How long after the last one a signal of a stream leaves. */
+/** How long after the last one a message of a stream leaves. */
 const STREAM_INTERVAL_MS = 100;
 /** How long the streams run before the fault, so that both sockets on B are seen to take them. */
 const STREAM_BEFORE_FAULT_MS = 1_000;
 /** How long they run after the session moved: long enough for the lost notice to be repeated three times. */
 const STREAM_AFTER_MOVE_MS = 10_000;
-/** How long the sockets are watched after the last signal. */
+/** How long the sockets are watched after the last message. */
 const STREAM_QUIET_MS = 1_000;
 
 /** How long the claims are watched while each NOTIFY is refused: they are repeated after 1, 3 and 7 s. */
@@ -25,21 +26,28 @@ const NEXT_CLAIM_TIMEOUT_MS = 18_000;
 const REFUSED_NOTIFY_LOG_LINE = 'session-route-claim notice was not published';
 const PUBLISHED_AGAIN_LOG_LINE = /Session route notices are published by NOTIFY again; (\d+) were not\./gu;
 
-interface StreamedSignal {
+interface StreamedMessage {
     readonly sentAtEpochMs: number;
-    readonly batch: SessionOwnershipSignalBatch;
+    readonly batch: SessionOwnershipMessageBatch;
 }
 
-/** A sender's signals to one session, one at a time. */
-class SignalStream {
-    readonly #signals: StreamedSignal[] = [];
+/**
+ * A sender's messages to one session: a signal at each step, and with it a fast message, to the member and to the room by
+ * turns. Two streams of one sender so send 20 fast messages a second, which is what a sender may.
+ */
+class MessageStream {
+    readonly #messages: StreamedMessage[] = [];
     readonly #cancel: () => void;
 
-    constructor(send: () => SessionOwnershipSignalBatch) {
-        const timer = setInterval(
-            () => this.#signals.push({ sentAtEpochMs: Date.now(), batch: send() }),
-            STREAM_INTERVAL_MS
-        );
+    constructor(send: (kind: ProofDirectMessageKind) => SessionOwnershipMessageBatch) {
+        let step = 0;
+        const timer = setInterval(() => {
+            const fast = step % 2 === 0 ? 'fast-to-member' : 'fast-to-room';
+            for (const kind of ['signal', fast] as const) {
+                this.#messages.push({ sentAtEpochMs: Date.now(), batch: send(kind) });
+            }
+            step += 1;
+        }, STREAM_INTERVAL_MS);
         this.#cancel = () => clearInterval(timer);
     }
 
@@ -47,18 +55,20 @@ class SignalStream {
         this.#cancel();
     }
 
-    getSignalsSince(sentAtEpochMs: number): readonly SessionOwnershipSignalBatch[] {
-        return this.#signals.filter((signal) => signal.sentAtEpochMs >= sentAtEpochMs).map((signal) => signal.batch);
+    getMessagesSince(sentAtEpochMs: number): readonly SessionOwnershipMessageBatch[] {
+        return this.#messages.filter((message) => message.sentAtEpochMs >= sentAtEpochMs).map((message) =>
+            message.batch
+        );
     }
 }
 
 /**
  * A sender on A sends without a pause to two sessions whose sockets B holds. B stops hearing NOTIFYs, or gets no answer
- * from its database at all, and one of the sessions moves to C. The replica links go on: over them B gets the signals
+ * from its database at all, and one of the sessions moves to C. The replica links go on: over them B gets the messages
  * for both sessions, and must get C's claim too. So B closes the socket of the session that moved, as at any handover,
- * no signal reaches both of its sockets, and none is lost, neither to the session that moved nor to the one that stayed.
+ * no message reaches both of its sockets, and none is lost, neither to the session that moved nor to the one that stayed.
  *
- * Signals that left before the proof saw the socket on C open are not judged: they may reach either socket or none.
+ * Messages that left before the proof saw the socket on C open are not judged: they may reach either socket or none.
  */
 async function proveMoveHeardOverLinks(
     trial: SessionOwnershipTrial,
@@ -69,11 +79,11 @@ async function proveMoveHeardOverLinks(
     const { recipient, predecessor, sender, senderSession } = parties;
     const stayingSession = await trial.login('alice', 'stays on B');
     const staying = await trial.openSocket(stayingSession, 'B');
-    const streamTo = (recipientSessionId: string): SignalStream =>
-        new SignalStream(() =>
-            SessionOwnershipSignalBatch.send({
+    const streamTo = (recipientSessionId: string): MessageStream =>
+        new MessageStream((kind) =>
+            SessionOwnershipMessageBatch.send({
                 phase: 'handover',
-                signalCount: 1,
+                kinds: [kind],
                 sender,
                 senderSessionId: senderSession.sessionId,
                 recipientSessionId,
@@ -93,15 +103,15 @@ async function proveMoveHeardOverLinks(
         toMoving.stop();
         toStaying.stop();
         await pauseFor(STREAM_QUIET_MS);
-        const moved = toMoving.getSignalsSince(handoverAtEpochMs);
-        const stayed = toStaying.getSignalsSince(startedAtEpochMs);
+        const moved = toMoving.getMessagesSince(handoverAtEpochMs);
+        const stayed = toStaying.getMessagesSince(startedAtEpochMs);
         const close = predecessor.closes[0];
         trial.setReadings({
             closedAfterHandoverMs: close === undefined ? null : close.closedAtEpochMs - handoverAtEpochMs,
             closeReason: close === undefined ? null : `${close.code} ${close.reason}`,
-            signalsToMovedSession: moved.length,
-            signalsOnBothSockets: countOnBoth(moved, predecessor, successor),
-            signalsToStayingSession: stayed.length
+            messagesToMovedSession: moved.length,
+            messagesOnBothSockets: countOnBoth(moved, predecessor, successor),
+            messagesToStayingSession: stayed.length
         });
         return [
             ...computeRetirementViolations(predecessor.toState(), {
@@ -124,29 +134,29 @@ async function proveMoveHeardOverLinks(
     }
 }
 
-/** The socket takes each signal of the stream, and takes it once. */
+/** The socket takes each message of the stream, and takes it once. */
 function computeStreamViolations(
-    signals: readonly SessionOwnershipSignalBatch[],
+    messages: readonly SessionOwnershipMessageBatch[],
     socket: SessionOwnershipProofSocket
 ): readonly string[] {
-    const frames = signals.map((signal) => signal.toObservation([socket]).deliveries[0]!.signalFrames);
+    const frames = messages.map((message) => message.toObservation([socket]).deliveries[0]!.messageFrames);
     const where = `the socket on ${socket.process}`;
     return [
-        ...toCountViolation(frames.filter((count) => count === 0).length, signals.length, `never reached ${where}`),
-        ...toCountViolation(frames.filter((count) => count > 1).length, signals.length, `reached ${where} repeatedly`)
+        ...toCountViolation(frames.filter((count) => count === 0).length, messages.length, `never reached ${where}`),
+        ...toCountViolation(frames.filter((count) => count > 1).length, messages.length, `reached ${where} repeatedly`)
     ];
 }
 
 function countOnBoth(
-    signals: readonly SessionOwnershipSignalBatch[],
+    messages: readonly SessionOwnershipMessageBatch[],
     predecessor: SessionOwnershipProofSocket,
     successor: SessionOwnershipProofSocket
 ): number {
-    return signals.filter((signal) => signal.isWholeOn(predecessor) && signal.isWholeOn(successor)).length;
+    return messages.filter((message) => message.isWholeOn(predecessor) && message.isWholeOn(successor)).length;
 }
 
 function toCountViolation(count: number, sent: number, what: string): readonly string[] {
-    return count === 0 ? [] : [`${count} of ${sent} signals ${what}`];
+    return count === 0 ? [] : [`${count} of ${sent} messages ${what}`];
 }
 
 /**
@@ -217,7 +227,7 @@ export const SESSION_LINKED_NOTICE_SCENARIOS: readonly SessionOwnershipScenario[
     {
         name: 'lost-notify',
         property: 'a session moves to C from B, to which every NOTIFY is lost and whose links are up: B closes the ' +
-            'socket it held within the bound, no signal reaches both sockets, and none is lost, also not for a session ' +
+            'socket it held within the bound, no message reaches both sockets, and none is lost, also not for a session ' +
             'that stays on B',
         waitsOutLossBound: false,
         prove: (trial) => proveMoveHeardOverLinks(trial, () => trial.faults.loseNotifies())
@@ -225,7 +235,7 @@ export const SESSION_LINKED_NOTICE_SCENARIOS: readonly SessionOwnershipScenario[
     {
         name: 'silent-database',
         property: 'a session moves to C from B, whose database answers nothing any more and whose links are up: B ' +
-            'closes the socket it held within the bound, no signal reaches both sockets, and none is lost, also not for ' +
+            'closes the socket it held within the bound, no message reaches both sockets, and none is lost, also not for ' +
             'a session that stays on B',
         waitsOutLossBound: false,
         prove: (trial) => proveMoveHeardOverLinks(trial, () => trial.faults.silenceDatabase())

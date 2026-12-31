@@ -2,6 +2,7 @@ import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-da
 import type { LoginClientData } from '@shared-server/rallar-system/auth/login/authenticate-auth-user.ts';
 import type { FriendsConfig } from '@shared-server/rallar-system/friends/friends-mutation-contracts.ts';
 import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import type { TournamentGameProfile } from '@shared-server/rallar-system/tournaments/tournament-game-profile.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
@@ -144,7 +145,6 @@ export interface ApiV1CircuitBreakerConfiguration {
 export interface ApiV1StateApiConfiguration {
     readonly strictReadAuthorization: boolean;
     readonly rateLimits: ApiV1StateApiRateLimits;
-    readonly circuitBreaker: ApiV1CircuitBreakerConfiguration;
 }
 
 export interface ApiV1GroupAdmissionConfiguration {
@@ -288,14 +288,20 @@ export interface ApiV1CrdtConfiguration {
 }
 
 /** A room topic api-v1 installs with `scope: 'room'`: a send on it names its room. */
-export interface ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1RoomWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
     readonly fanout: RallarServerWsFanout;
 }
 
+/** One installed with `participation: 'members'`. */
+export interface ApiV1RoomScopedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
+    /** Lets a page send with `reliability: 'fast'` on it (D1425); only beside the fan-out `live-only`. */
+    readonly allowsFast?: boolean;
+}
+
 /** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
-export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
     readonly serverProducerIds: readonly string[];
 }
 
@@ -368,6 +374,7 @@ export interface ApiV1FriendsConfiguration extends FriendsConfig {
 }
 
 export interface ApiV1PartiesConfiguration {
+    readonly testOffers: boolean;
     readonly maxInvitations: number;
     readonly invitationLifetimeMs: number;
     readonly rateLimit: ApiV1RateLimitConfiguration;
@@ -398,6 +405,8 @@ export interface ApiV1Configuration {
     readonly database: ApiV1DatabaseConfiguration;
     readonly authentication: ApiV1AuthenticationConfiguration;
     readonly clientSessions: ApiV1ClientSessionsConfiguration;
+    /** How long room and player events stay (D1472). Each limit outlasts `appInbox.finishedRetentionMs` by a day. */
+    readonly stateEventRetention: StateEventRetention.Limits;
     readonly stateApi: ApiV1StateApiConfiguration;
     readonly friends: ApiV1FriendsConfiguration;
     readonly matchmaking: ApiV1MatchmakingConfiguration;

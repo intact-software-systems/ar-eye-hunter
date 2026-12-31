@@ -244,6 +244,17 @@ describe('API-v1 runner options and process plans', () => {
             .toEqual([topics, topics, topics]);
     });
 
+    it('passes the room topics a run declares to every managed server, and declares none by itself', () => {
+        const options = parseApiV1BlackBoxArgs(['--backend=postgres', '--secondary-port=18081', '--tertiary-port=18082']);
+        const topics = '[{"topicId":"app.game.jump","fanout":"live-only","allowsFast":true}]';
+        const toPassedTopics = (declared: Record<string, string>): readonly (string | undefined)[] =>
+            toManagedApiServerPlans(options, toApiV1BlackBoxEnvironment(options, declared), '/tmp/api-v1-bb')
+                .map((plan) => plan.env.RALLAR_ROOM_SCOPED_WS_TOPICS_JSON);
+
+        expect(toPassedTopics({ RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: topics })).toEqual([topics, topics, topics]);
+        expect(toPassedTopics({})).toEqual([undefined, undefined, undefined]);
+    });
+
     it('gives every managed server one build by default, preserves an explicit one and lets the recipes read it', () => {
         const options = parseApiV1BlackBoxArgs([
             '--backend=postgres',

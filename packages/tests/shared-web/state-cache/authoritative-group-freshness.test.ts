@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { browserStateCacheLifecycle } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import {
-    acceptAuthoritativeGroupSessionLeaseAdvance,
+    acceptAuthoritativeGroupLeaseAdvance,
     acceptAuthoritativeGroupStateSnapshot
 } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -123,7 +123,7 @@ describe('authoritative group observation freshness', () => {
     });
 });
 
-describe('guarded authoritative session lease acquisition', () => {
+describe('guarded authoritative lease acquisition', () => {
     it('adopts actual acquired leases without a public lifecycle change and with an unchanged causal tuple', async () => {
         const expected = seedObservation();
         const manager = createWebRtcGroupManager();
@@ -146,7 +146,7 @@ describe('guarded authoritative session lease acquisition', () => {
             events.push(change.kind);
         }));
         vi.setSystemTime(51_000);
-        expect(acceptAuthoritativeGroupSessionLeaseAdvance({ expected, acquired, scope: room, assertCanMutate: () => {} })).toBe(true);
+        expect(acceptAuthoritativeGroupLeaseAdvance({ expected, acquired, scope: room, assertCanMutate: () => {} })).toBe(true);
         await waitForGroupStateSnapshotChangesIdle();
         expect(events).toEqual([ObservableValueEventType.Updated]);
         expect(changedGroups).toEqual([]);
@@ -177,7 +177,7 @@ describe('guarded authoritative session lease acquisition', () => {
             const advanced = withAdvancedLeases(expected);
             const acquired = rejectedLeaseObservation(expected, advanced, kind);
             vi.setSystemTime(51_000);
-            expect(acceptAuthoritativeGroupSessionLeaseAdvance({ expected, acquired, scope: room, assertCanMutate: () => {} })).toBe(false);
+            expect(acceptAuthoritativeGroupLeaseAdvance({ expected, acquired, scope: room, assertCanMutate: () => {} })).toBe(false);
             expect(findGroupStateSnapshotByRef(room)).toBe(expected);
             vi.setSystemTime(62_000);
             expect(findGroupStateSnapshotByRef(room)).toBeUndefined();
@@ -200,7 +200,7 @@ describe('guarded authoritative session lease acquisition', () => {
             vi.setSystemTime(62_000);
         }
         const accept = () =>
-            acceptAuthoritativeGroupSessionLeaseAdvance({
+            acceptAuthoritativeGroupLeaseAdvance({
                 expected,
                 acquired,
                 scope: room,

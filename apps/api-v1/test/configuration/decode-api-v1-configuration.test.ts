@@ -279,10 +279,6 @@ test('configuration decoder validates every numeric policy boundary without fall
         ['stateApi.rateLimits.request', 1],
         ['stateApi.rateLimits.eventList', 1],
         ['stateApi.rateLimits.refusedLogin', 1],
-        ['stateApi.circuitBreaker.failureThreshold', 1],
-        ['stateApi.circuitBreaker.openDurationMs', 1],
-        ['stateApi.circuitBreaker.resetDurationMs', 1],
-        ['stateApi.circuitBreaker.samplingDurationMs', 1],
         ['group.defaultMaxMembers', 0],
         ['group.currentSnapshotCacheMaxEntries', 1],
         ['group.admission.windowMs', 1],
@@ -506,6 +502,33 @@ test('roomScopedWsTopics defaults to empty, decodes the JSON environment value a
         assert.deepEqual(error.issues.map((issue) => [issue.source, issue.path, issue.code]), [
             ['defaults', 'roomScopedWsTopics', 'invalid-room-scoped-ws-topic']
         ], JSON.stringify(topics));
+    }
+});
+
+test('allowsFast is taken on a live-only room-scoped topic, and refused beside another fanout, as another type and on a granted topic', () => {
+    const live = { topicId: 'app.input', fanout: 'live-only' };
+    const input = validDecodeApiV1ConfigurationInput();
+    setPath(input.defaultsSource, 'roomScopedWsTopics', [
+        { ...live, allowsFast: true },
+        { topicId: 'app.chat', fanout: 'outbox', allowsFast: false }
+    ]);
+    assert.deepEqual(decodeApiV1Configuration(input).roomScopedWsTopics, [
+        { ...live, allowsFast: true },
+        { topicId: 'app.chat', fanout: 'outbox', allowsFast: false }
+    ]);
+
+    for (
+        const [field, topic] of [
+            ['roomScopedWsTopics', { ...live, fanout: 'outbox', allowsFast: true }],
+            ['roomScopedWsTopics', { ...live, fanout: 'none', allowsFast: true }],
+            ['roomScopedWsTopics', { ...live, allowsFast: 'yes' }],
+            ['grantedWsTopics', { ...live, serverProducerIds: [], allowsFast: true }]
+        ] as const
+    ) {
+        const refused = validDecodeApiV1ConfigurationInput();
+        setPath(refused.defaultsSource, field, [topic]);
+        const error = captureConfigurationError(() => decodeApiV1Configuration(refused));
+        assert.deepEqual(error.issues.map((issue) => issue.path), [field], JSON.stringify(topic));
     }
 });
 
@@ -1088,6 +1111,7 @@ test('configuration decoder requires the finished AppInbox retention and bounds 
     ) {
         const input = validDecodeApiV1ConfigurationInput();
         setPath(input.environmentSource, 'appInbox.finishedRetentionMs', retentionMs);
+        setPath(input.environmentSource, 'stateEventRetention.heartbeatMs', 2_678_400_000);
         if (valid) {
             assert.equal(decodeApiV1Configuration(input).appInbox.finishedRetentionMs, retentionMs);
             continue;
@@ -1097,6 +1121,23 @@ test('configuration decoder requires the finished AppInbox retention and bounds 
             error.issues.map(({ path, environmentName }) => ({ path, environmentName })),
             [{ path: 'appInbox.finishedRetentionMs', environmentName: 'RALLAR_APP_INBOX_FINISHED_RETENTION_MS' }],
             `${retentionMs}`
+        );
+    }
+});
+
+test('configuration decoder refuses a state event limit less than a day longer than the finished AppInbox retention', () => {
+    const DAY_MS = 86_400_000;
+    for (const field of ['historyMs', 'heartbeatMs'] as const) {
+        const path = `stateEventRetention.${field}`;
+        const input = validDecodeApiV1ConfigurationInput();
+        setPath(input.environmentSource, 'appInbox.finishedRetentionMs', DAY_MS);
+        setPath(input.environmentSource, path, 2 * DAY_MS);
+        assert.equal(decodeApiV1Configuration(input).stateEventRetention[field], 2 * DAY_MS);
+
+        setPath(input.environmentSource, path, 2 * DAY_MS - 1);
+        assert.deepEqual(
+            captureConfigurationError(() => decodeApiV1Configuration(input)).issues.map((issue) => [issue.path, issue.code]),
+            [[path, 'retention-too-close-to-receipts']]
         );
     }
 });

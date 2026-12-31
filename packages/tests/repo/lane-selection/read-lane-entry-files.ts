@@ -4,7 +4,12 @@ import path from 'node:path';
 
 import fjordfallMultiplayerConfig from '../../../../apps/fjordfall/multiplayer.config.ts';
 import fjordfallSmokeConfig from '../../../../apps/fjordfall/smoke.config.ts';
-import { ALWAYS_RUN_LANES, GAME_ROOM_LANES, LANES, type Lane } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import {
+    ALWAYS_RUN_LANES,
+    GAME_ROOM_LANES,
+    LANES,
+    type Lane
+} from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import vitestConfig from '../../../../vitest.config.ts';
 import postgresVitestConfig from '../../shared-server/vitest.postgres-integration.config.mjs';
 
@@ -39,8 +44,12 @@ const RELIC = /^apps\/relic-hunter(?:s-v1|-server-v1)\/(?!tests?\/)/u;
  */
 const UNNAMED_ENTRY_FILES: Readonly<Record<SelectedLane, readonly RegExp[]>> = {
     unit: [],
-    // `check-configuration-entry.test.ts` runs the check of both game servers, whose folders it puts together.
-    bun: [/^apps\/(?:ar-eye|relic)-hunter-server-v1\/src\/check-configuration\.ts$/u],
+    bun: [
+        // check-configuration-entry.test.ts builds the path of each game server.
+        /^apps\/(?:ar-eye|relic)-hunter-server-v1\/src\/check-configuration\.ts$/u,
+        // hosted-games.test.ts asks readHostedApi to import each installed game by name.
+        /^apps\/api-v1\/src\/game\/hosts\/[^/]+\.ts$/u
+    ],
     'postgres-integration': [],
     'bun-games': [],
     // Their tests come from their Playwright configurations, see `toFjordfallTests`.

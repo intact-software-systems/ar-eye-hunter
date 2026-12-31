@@ -126,3 +126,10 @@ export interface RallarCrdtServerLiveValidationContext {
     readonly roomId?: string;
     readonly roomRef?: GroupRef;
 }
+
+/** The most bytes of an update the server takes, both as it is sent and as it is stored. */
+export function toRallarCrdtServerMaxUpdateBytes(
+    options: Pick<RallarCrdtServerTopicBridgeOptions, 'maxUpdateBytes'>
+): number {
+    return options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES;
+}

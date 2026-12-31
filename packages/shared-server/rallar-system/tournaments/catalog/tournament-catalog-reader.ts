@@ -1,10 +1,11 @@
 import { requireOneOf } from '@shared/api/exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
-import type {
-    TournamentCatalogEntry,
-    TournamentCatalogPage,
-    TournamentCatalogView
+import {
+    tournamentCatalogViews,
+    type TournamentCatalogEntry,
+    type TournamentCatalogPage,
+    type TournamentCatalogView
 } from '@shared/api/tournaments/tournament-catalog.ts';
 import type { Tournament } from '@shared/api/tournaments/tournament-types.ts';
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
@@ -47,7 +48,7 @@ export class TournamentCatalogReader {
     async read(request: TournamentCatalogReader.Request): Promise<TournamentCatalogPage> {
         decodeStateScope(request.scope);
         assertValidRallarRouteId(request.principalId);
-        requireOneOf(request.view, ['public', 'mine'], 'Tournament catalogue view');
+        requireOneOf(request.view, tournamentCatalogViews, 'Tournament catalogue view');
         if (!Number.isSafeInteger(request.limit) || request.limit < 1 || request.limit > 50) {
             throw new TypeError('Tournament catalogue limit must be between 1 and 50');
         }
@@ -67,7 +68,7 @@ export class TournamentCatalogReader {
             const publication = publications.get(rows[index].key);
             scanned++;
             if (isVisibleTournament(record.tournament, publication?.listing === 'listed', request)) {
-                entries.push(toTournamentCatalogEntry(record.tournament));
+                entries.push(toTournamentCatalogEntry(record.tournament, request.view));
             }
             if (entries.length === request.limit) {
                 break;
@@ -124,19 +125,35 @@ function isVisibleTournament(
     return request.view === 'mine'
         ? tournament.organizerPrincipalId === request.principalId ||
             tournament.entrants.some((entry) => entry.principalId === request.principalId)
-        : listed && (tournament.status === 'registration' || tournament.status === 'active');
+        : listed &&
+            (request.view === 'showcase' || tournament.status === 'registration' || tournament.status === 'active');
 }
 
-export function toTournamentCatalogEntry(tournament: Tournament): TournamentCatalogEntry {
+export function toTournamentCatalogEntry(
+    tournament: Tournament,
+    view: TournamentCatalogView = 'public'
+): TournamentCatalogEntry {
     const scheduled = tournament.matches.filter((match) => match.status === 'scheduled').map((match) =>
         match.attempt!.scheduledAtEpochMs
     );
+    const details = view === 'showcase'
+        ? {
+            matches: tournament.matches.map(({ slot, status, attempt, resolution }) => ({
+                slot,
+                status,
+                scheduledAtEpochMs: attempt?.scheduledAtEpochMs ?? null,
+                result: resolution?.reason ?? null
+            }))
+        }
+        : {
+            organizerPrincipalId: tournament.organizerPrincipalId,
+            activeEntrantCount: tournament.entrants.filter((entry) => entry.withdrawnAtEpochMs === null).length
+        };
     return {
+        ...details,
         ref: tournament.ref,
         title: tournament.title,
-        organizerPrincipalId: tournament.organizerPrincipalId,
         status: tournament.status,
-        activeEntrantCount: tournament.entrants.filter((entry) => entry.withdrawnAtEpochMs === null).length,
         nextScheduledAtEpochMs: scheduled.length === 0 ? null : Math.min(...scheduled)
     };
 }

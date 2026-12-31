@@ -1,0 +1,530 @@
+{
+  "variables": {
+    "apiPrimary": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "apiSecondary": {
+      "env": "RALLAR_API_BASE_URL_SECONDARY",
+      "default": "http://127.0.0.1:18081"
+    },
+    "apiTertiary": {
+      "env": "RALLAR_API_BASE_URL_TERTIARY",
+      "default": "http://127.0.0.1:18082"
+    },
+    "rallarWsBaseUrlSecondary": {
+      "env": "RALLAR_WS_BASE_URL_SECONDARY",
+      "default": "ws://127.0.0.1:18081"
+    },
+    "rallarWsBaseUrlTertiary": {
+      "env": "RALLAR_WS_BASE_URL_TERTIARY",
+      "default": "ws://127.0.0.1:18082"
+    },
+    "applicationId": "account-block-cluster-{runId}",
+    "workspaceId": "default-{runId}",
+    "clientPassword": {
+      "env": "RALLAR_BB_ACCOUNT_BLOCK_PASSWORD",
+      "default": "api-v1-account-block-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "primary": {
+      "type": "http",
+      "baseUrl": "{apiPrimary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    },
+    "secondary": {
+      "type": "http",
+      "baseUrl": "{apiSecondary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    },
+    "tertiary": {
+      "type": "http",
+      "baseUrl": "{apiTertiary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    },
+    "wsPlayer": {
+      "type": "ws",
+      "timeoutMs": 15000
+    },
+    "wsPlayerPhone": {
+      "type": "ws",
+      "timeoutMs": 15000
+    }
+  },
+  "steps": [
+    {
+      "name": "loginAdmin",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-account-block-cluster-login-admin-0001-{runId}",
+        "body": {
+          "username": "admin",
+          "password": "admin"
+        },
+        "outputs": {
+          "adminClientId": "body.clientId",
+          "adminAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "adminSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAdminAuthHeader",
+      "type": "set",
+      "output": "adminAuthHeader",
+      "secret": true,
+      "redactAs": "adminAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.adminAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerPlayer",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-account-block-cluster-register-player-{runId}",
+        "body": {
+          "username": "account-block-player-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "Moderation player"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginPlayer",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-account-block-cluster-login-player-0001-{runId}",
+        "body": {
+          "username": "account-block-player-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playerClientId": "body.clientId",
+          "playerAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "playerSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerAuthHeader",
+      "type": "set",
+      "output": "playerAuthHeader",
+      "secret": true,
+      "redactAs": "playerAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playerAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "loginPlayerPhone",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-account-block-cluster-login-player-phone-{runId}",
+        "body": {
+          "username": "account-block-player-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playerPhoneClientId": "body.clientId",
+          "playerPhoneAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "playerPhoneSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerPhoneAuthHeader",
+      "type": "set",
+      "output": "playerPhoneAuthHeader",
+      "secret": true,
+      "redactAs": "playerPhoneAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playerPhoneAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "issuePlayerWebSocketTicket",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-account-block-cluster-ticket-player-{runId}",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        },
+        "outputs": {
+          "playerWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerWebSocketUrl",
+      "type": "set",
+      "output": "playerWsUrl",
+      "secret": true,
+      "redactAs": "playerWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrlSecondary"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.playerSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.playerWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playerOpensAWebSocketOnTheSecondary",
+      "type": "ws.open",
+      "connection": "wsPlayer",
+      "request": {
+        "url": "{playerWsUrl}",
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        }
+      }
+    },
+    {
+      "name": "issuePlayerPhoneWebSocketTicket",
+      "type": "http",
+      "connection": "tertiary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-account-block-cluster-ticket-playerPhone-{runId}",
+        "headers": {
+          "Authorization": "{playerPhoneAuthHeader}",
+          "x-client-id": "{playerPhoneClientId}"
+        },
+        "outputs": {
+          "playerPhoneWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerPhoneWebSocketUrl",
+      "type": "set",
+      "output": "playerPhoneWsUrl",
+      "secret": true,
+      "redactAs": "playerPhoneWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrlTertiary"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.playerPhoneSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.playerPhoneWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playerPhoneOpensAWebSocketOnTheTertiary",
+      "type": "ws.open",
+      "connection": "wsPlayerPhone",
+      "request": {
+        "url": "{playerPhoneWsUrl}",
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        }
+      }
+    },
+    {
+      "name": "administratorBlocksThePlayer",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/block/requests/bb-account-block-cluster-block-0001-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "account-block-player-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "{playerClientId}",
+          "username": "account-block-player-{runId}",
+          "blocked": true,
+          "endedSessionCount": 2
+        }
+      }
+    },
+    {
+      "name": "theSecondaryClosesItsSocket",
+      "type": "ws.wait",
+      "connection": "wsPlayer",
+      "expect": {
+        "withinMs": 15000,
+        "close": {
+          "code": 1000,
+          "reason": "auth-logout"
+        }
+      }
+    },
+    {
+      "name": "theTertiaryClosesItsSocket",
+      "type": "ws.wait",
+      "connection": "wsPlayerPhone",
+      "expect": {
+        "withinMs": 15000,
+        "close": {
+          "code": 1000,
+          "reason": "auth-logout"
+        }
+      }
+    },
+    {
+      "name": "thePrimaryRefusesTheBlockedLogin",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-account-block-cluster-login-blocked-primary-{runId}",
+        "body": {
+          "username": "account-block-player-{runId}",
+          "password": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "authentication-required",
+          "status": 401
+        }
+      }
+    },
+    {
+      "name": "thePrimaryRefusesTheEndedSession",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        }
+      },
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "name": "theSecondaryRefusesTheBlockedLogin",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-account-block-cluster-login-blocked-secondary-{runId}",
+        "body": {
+          "username": "account-block-player-{runId}",
+          "password": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "authentication-required",
+          "status": 401
+        }
+      }
+    },
+    {
+      "name": "theSecondaryRefusesTheEndedSession",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        }
+      },
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "name": "theTertiaryRefusesTheBlockedLogin",
+      "type": "http",
+      "connection": "tertiary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-account-block-cluster-login-blocked-tertiary-{runId}",
+        "body": {
+          "username": "account-block-player-{runId}",
+          "password": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "authentication-required",
+          "status": 401
+        }
+      }
+    },
+    {
+      "name": "theTertiaryRefusesTheEndedSession",
+      "type": "http",
+      "connection": "tertiary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        }
+      },
+      "expect": {
+        "status": 401
+      }
+    }
+  ]
+}

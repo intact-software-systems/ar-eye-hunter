@@ -1,0 +1,97 @@
+@import '@shared-react/game-catalogue/game-catalogue.css';
+
+body { margin: 0; }
+[hidden] { display: none !important; }
+h2, h3 { margin: 0; font: bold 2rem/1.1 Georgia, serif; letter-spacing: -.035em; }
+:focus-visible { outline: 3px solid #b8450d; outline-offset: 3px; }
+:target { scroll-margin-top: 1rem; }
+.catalogue-actions a[aria-current] { background: #082f21; color: #fcf7ed; }
+.catalogue-actions a[aria-current]:hover { color: #efcfa3; }
+.catalogue-page .catalogue-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(320px, 30%)), 1fr)); }
+.catalogue-caption p { margin: 0; }
+.catalogue-caption .catalogue-action:hover { color: #efcfa3; }
+.catalogue-card button:disabled { cursor: default; }
+.monogram {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1.85;
+    font: bold 5rem Georgia, serif;
+    background: repeating-conic-gradient(#164c37 0 25%, #12432f 0 50%) 50%/72px 72px;
+    color: #efcfa3;
+}
+
+button, input, select, .tournaments a {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    padding: .65em 1em;
+    border: 1px solid #728379;
+    border-radius: 11px;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+}
+input::placeholder { color: #51675d; }
+button, select, .tournaments a { font-weight: 600; cursor: pointer; }
+button, .tournaments a { border-color: #b8450d; }
+button:disabled { cursor: default; opacity: .65; }
+button:enabled:hover, .tournaments a:hover { background: #fae6ce; color: #082f21; }
+.controls label {
+    display: flex;
+    align-items: center;
+    border: 1px solid #728379;
+    border-radius: 11px;
+    padding-left: .85rem;
+    width: min(100%, 28rem);
+}
+.controls svg { stroke: currentColor; stroke-width: 2; fill: none; }
+.controls input { border: none; flex: 1; }
+.favorites { margin: .65rem 0 1.35rem; color: #475e52; overflow-wrap: anywhere; font-size: .9rem; }
+.empty { text-align: center; padding: 3rem 0; }
+.empty button { margin-top: 1rem; }
+#filters, .tournaments form, .account, .tv form {
+    display: flex;
+    gap: .8rem;
+    flex-wrap: wrap;
+    align-items: end;
+}
+#filters { margin-bottom: 1.35rem; }
+#filters input { flex: 1 1 15rem; }
+#filters span { flex-basis: 100%; }
+.catalogue-caption button, .tournaments article :is(button, a) { border-color: #ed7832; }
+
+.tournaments { border-top: 1px solid; margin-top: 3rem; padding-top: 2rem; overflow-wrap: anywhere; }
+.tournaments label { display: grid; gap: .3rem; max-width: 100%; }
+.tournaments a { display: inline-block; text-decoration: none; }
+.tournaments form + a, .tournaments article > button { margin-top: 1rem; }
+.tournaments article {
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    margin: 1rem 0;
+    border-radius: 17px;
+    background: #082f21;
+    color: #fff6e5;
+}
+.tournaments strong { color: #efcfa3; }
+.tournaments ol { line-height: 1.8; padding-left: 1.4rem; }
+.tournaments article :focus-visible { outline-color: #e69c24; }
+
+dialog {
+    width: min(90vw, 24rem);
+    color: #082f21;
+    background: #fcf7ed;
+    border: none;
+    border-radius: 17px;
+    padding: 1.5rem;
+}
+dialog::backdrop { background: #082f21cc; }
+.tv { width: min(90vw, 38rem); }
+.tv form { margin-top: 1rem; }
+.tv button { flex: auto; }
+.share img { width: min(100%, 15rem); height: auto; display: block; margin: 1rem auto; }
+.share input { width: 100%; margin-bottom: .8rem; }
+.share form { display: inline-block; }
+.share button { margin: .25rem 0; }
+
+@media (max-width: 389px) {
+    .catalogue-actions > a { padding-inline: .72em; }
+}

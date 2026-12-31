@@ -291,13 +291,6 @@ export class PSqlResourceInboxEntryRepository {
         return await this.reader.findAnyByKey(key);
     }
 
-    async findAllByTopicAndResourceId(
-        topicId: string,
-        resourceId: string
-    ): Promise<readonly ResourceEntry[]> {
-        return await this.reader.findAllByTopicAndResourceId(topicId, resourceId);
-    }
-
     async readPendingByTopicAndContextId(topicId: string, contextId: string): Promise<readonly ResourceEntry[]> {
         return await this.reader.readPendingByTopicAndContextId(topicId, contextId);
     }

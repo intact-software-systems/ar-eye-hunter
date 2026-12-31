@@ -8,6 +8,10 @@ on:
       - 'performance-observations/**'
   workflow_dispatch:
     inputs:
+      worker:
+        description: 'Publish only this Worker and leave the games server unchanged. Leave empty for the full rollout.'
+        required: false
+        type: string
       skip_release_gate:
         description: 'Skip release gate validation for this manual deploy'
         required: false
@@ -64,28 +68,50 @@ jobs:
             worker: ar-eye-hunter
             api_variable: API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-game-night
+            worker: rallar-game-night
+            prebuilt: true
+            release_variable: RALLAR_GAME_NIGHT_DEPLOY
+            api_variable: GAME_NIGHT_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: relic-hunters-v1
             worker: relic-hunters-v1
             api_variable: API_BASE_URL
             api_base_url: https://relic.rallar.intactss.com
+          - app: rallar-cards
+            worker: rallar-cards
+            prebuilt: true
+            release_variable: RALLAR_CARDS_DEPLOY
+            api_variable: CARDS_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: grumpy-town
             worker: grumpy-town
             api_variable: VITE_RALLAR_API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
           - app: rallar-table
             worker: rallar-table
+            prebuilt: true
             api_variable: TABLE_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
+          - app: rallar-party
+            worker: rallar-party
+            prebuilt: true
+            release_variable: RALLAR_PARTY_DEPLOY
+            api_variable: PARTY_API_TARGET
             api_base_url: https://api.rallar.intactss.com
           - app: fjordfall
             worker: fjordfall
             api_variable: VITE_RALLAR_API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-arena
+            worker: rallar-arena
           - app: dropworks
             worker: dropworks
             api_variable: VITE_RALLAR_API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
     env:
       CF_SEND_TELEMETRY: 'false'
+      RELEASE_ENABLED: ${{ !matrix.release_variable || vars[matrix.release_variable] == 'true' }}
 
     steps:
       - name: Checkout repo
@@ -96,9 +122,28 @@ jobs:
       - name: Set up Node
         uses: ./.github/actions/release-gate-setup
 
+      - name: Check manual Worker selection
+        if: inputs.worker
+        env:
+          REQUESTED_WORKER: ${{ inputs.worker }}
+          CURRENT_WORKER: ${{ matrix.worker }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readWebTargets } from './scripts/public-apps/read-web-targets.ts';
+          const { REQUESTED_WORKER, CURRENT_WORKER, RELEASE_ENABLED } = process.env;
+          if (!readWebTargets().some(({ worker }) => worker === REQUESTED_WORKER)) {
+            throw new Error('Unknown production Worker');
+          }
+          if (CURRENT_WORKER === REQUESTED_WORKER && RELEASE_ENABLED !== 'true') {
+            throw new Error('Enable the selected Worker after verifying its game API');
+          }
+          NODE
+
       # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
         env:
+          ARENA_WITHDRAWN_APPS: ${{ matrix.app == 'rallar-arena' && vars.ARENA_WITHDRAWN_APPS || '' }}
+          ARENA_UNAVAILABLE_APPS: ${{ matrix.app == 'rallar-arena' && vars.ARENA_UNAVAILABLE_APPS || '' }}
           VITE_GAME_NIGHT: ${{ matrix.app == 'rallar-table' && vars.TABLE_GAME_NIGHT || 'false' }}
           VITE_TABLE_PARTIES: ${{ matrix.app == 'rallar-table' && vars.TABLE_PARTIES || 'false' }}
           VITE_TABLE_MATCHMAKING: ${{ matrix.app == 'rallar-table' && vars.TABLE_MATCHMAKING || 'false' }}
@@ -106,13 +151,16 @@ jobs:
         run: |
           build_id="$(git rev-parse HEAD)"
           build_committed_at_seconds="$(git show -s --format=%ct HEAD)"
-          env "${{ matrix.api_variable }}=${{ matrix.api_base_url }}" \
-            RALLAR_BUILD_ID="${build_id}" \
+          if [[ -n "${{ matrix.api_variable }}" ]]; then
+            export "${{ matrix.api_variable }}=${{ matrix.api_base_url }}"
+          fi
+          RALLAR_BUILD_ID="${build_id}" \
             RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="$((build_committed_at_seconds * 1000))" \
             npm run build
 
       # Pages opened on an older build still load its files (D1291). Reads the live site and may fail: the new build ships.
       - name: Keep the files of older builds
+        if: matrix.api_variable != null
         timeout-minutes: 5
         continue-on-error: true
         run: >-
@@ -120,25 +168,26 @@ jobs:
           https://${{ matrix.worker }}.intact-software-systems.workers.dev
           ${{ inputs.drop_older_files == true && '--drop-older-files' || '' }}
 
-      - name: Package Table assets and referee
+      - name: Package game Worker
+        if: matrix.prebuilt
         env:
-          TABLE_API_TARGET: ${{ matrix.api_base_url }}
-        if: matrix.app == 'rallar-table'
-        working-directory: apps/rallar-table
-        run: node edge/build.ts
+          GAME_API_TARGET: ${{ vars[matrix.api_variable] || matrix.api_base_url }}
+        working-directory: apps/${{ matrix.app }}
+        run: node ../../scripts/game-worker/build.ts
 
       - name: Deploy
+        if: env.RELEASE_ENABLED == 'true' && (!inputs.worker || inputs.worker == matrix.worker)
         working-directory: apps/${{ matrix.app }}
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --yes cf@1.0.0 deploy ${{ matrix.app == 'rallar-table' && '--prebuilt' || './dist' }} --message "${GITHUB_SHA}"
+        run: npx --yes cf@1.0.0 deploy ${{ matrix.prebuilt && '--prebuilt' || './dist' }} --message "${GITHUB_SHA}"
 
   # Page first, then its server (D1319), so a page that did not go live leaves the server as it is.
   games-server:
     name: Games server
     needs: cloudflare-web
-    if: ${{ !cancelled() && needs.cloudflare-web.result == 'success' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != 'off' }}
+    if: ${{ !inputs.worker && !cancelled() && needs.cloudflare-web.result == 'success' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != 'off' }}
     uses: ./.github/workflows/deploy-hetzner-games.yml
     with:
       commit: ${{ github.sha }}

@@ -27,6 +27,11 @@ fault that was only read before building its repair.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- A late page reads a shared document's whole history, 64 KiB a round trip. Fjordfall gives up after 10 s:
+  a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
+  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Ideas, not tested: a
+  snapshot cadence with a way for a large snapshot, or the history over HTTP, whose answers have no
+  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; local browser runs for the times]
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
@@ -1980,3 +1985,32 @@ fault that was only read before building its repair.
   arena was refused both a new one and another player's ("Release the existing lobby seat before joining another
   lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
   AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
+- Fjordfall rooms after the host sends one snapshot for the whole room: three things are left. The times come from a
+  busy machine (load 4 to 22 on 4 cores, 60 s a run) and are only a first measure. The first two wait for step 4 of
+  `plans/active/live-delivery.md`.
+  - The game shows each snapshot as it comes, with nothing between two of them, so each gap is seen. In memory the
+    longest gap between two snapshots was 0.3 s with 2 players, 0.3 to 1.4 s with 3 and 1.0 to 2.1 s with 4 and 5.
+    [run: this entry]
+  - The server's stored path is too slow for 20 values a second on a busy machine, and a value older than about 1 s
+    expires in the server. The server refused none, yet a guest got 15.5 and 5.8 snapshots a second with 4 players and
+    14.8 and 4.1 with 5. On PostgreSQL with 4 players it got 9.4 and 7.0, with gaps up to 3 s. One value takes about 31
+    statements there for one recipient and about 59 for three. [run: this entry]
+  - The snapshot grows with the players and the objects. At 20 a second it passes the sender's byte rate (256 KiB a
+    second, and 16 for the stream) from about 6 players in a Rescue world of 64 objects (267 KiB) and in every room of
+    16 players in a game (501 KiB with 4 objects, 649 with 64). One message stays small: 34 KB at most. The sizes are
+    measured on the game's own snapshots; a refusal for them was not run. [read in code, not run]
+- An old position frame of AR Eye Hunter should not hold up a newer one. While the director's upload is full (0.75
+  and 1.0 Mbit/s, three players, today's way), a frame over a peer link arrives after 1.4 to 1.7 s at the median, and a newer
+  one had been sent before 96 to 97 % of them arrived. By an estimate a third of the wait is in the browser's
+  channel, which Rallar sees but cannot take back, and two thirds are beyond it. The latest-wins stage
+  replaces a frame only before it hands it over, and it does not look at the channel. Ideas, not tested: hand the
+  next frame over only when the channel has nearly emptied, or send frames on a lane that is neither ordered
+  nor repeated. Sending less was measured and is not built, for a busy device either (D1445): links just below the limit at which
+  messages move to the server seemed to be the worst case, so either idea needs its own comparison, on slow devices too.
+  Start at "Where a frame waits" in `playground/alm/alm-ar-eye-full-upload.md`. [run: D1445]
+- A shared tablet of Rallar Table once showed no station code within 12 seconds in the release gate (run
+  52419164497, `apps/rallar-table/browser/tournament/television.spec.ts:126`). The cause is not known: 30 repeats of
+  the test and 3 of its whole part passed locally under load. Not proven: a pairing request whose socket hangs is given
+  up only after 8 seconds (`src/party/request-table.ts`). With one such request the code appeared after 9.9 seconds, with
+  two after 18.9 seconds, and the tablet says only "Connecting…" meanwhile. A failure with a visible state of the tablet
+  would decide it.

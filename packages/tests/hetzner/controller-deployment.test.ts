@@ -258,7 +258,8 @@ describe('Hetzner controller contracts and effects', () => {
             'RALLAR_TIMING_LOGS=1',
             'RALLAR_APP_INBOX_PHASE_TIMING=true',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
-            'RALLAR_ICE_MODE=local'
+            'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed'
         ]);
     });
 

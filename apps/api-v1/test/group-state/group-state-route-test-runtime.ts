@@ -8,6 +8,7 @@ import type {
 } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { Hono } from 'hono';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import type {
     AuthenticatedGroupMutationEnqueue
@@ -115,9 +116,12 @@ export function createGroupStateRouteTestDependencies(
     const session = input.session ?? createGroupStateRouteAuthSession('alice');
     const requireApiAuthSession = input.requireApiAuthSession ?? (() => Promise.resolve(session));
     return {
-        isTemporaryGroupAvailable: input.isTemporaryGroupAvailable ?? (() => Promise.reject(new Error('Unexpected temporary room availability read'))),
-        readLobbyOccupancy: input.readLobbyOccupancy ?? (() => Promise.reject(new Error('Unexpected lobby occupancy read'))),
-        findGroupCheckpointEntry: input.findGroupCheckpointEntry ?? (() => Promise.reject(new Error('Unexpected room checkpoint read'))),
+        isTemporaryGroupAvailable: input.isTemporaryGroupAvailable ??
+            (() => Promise.reject(new Error('Unexpected temporary room availability read'))),
+        readLobbyOccupancy: input.readLobbyOccupancy ??
+            (() => Promise.reject(new Error('Unexpected lobby occupancy read'))),
+        findGroupCheckpointEntry: input.findGroupCheckpointEntry ??
+            (() => Promise.reject(new Error('Unexpected room checkpoint read'))),
         groupStateService: createGroupStateRouteService(input.groupService),
         sessionDirectory: {
             read: () => Promise.reject(new Error('Unexpected session preview')),
@@ -131,11 +135,17 @@ export function createGroupStateRouteTestDependencies(
         guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication ?? {},
         guestBookingByApplication: input.guestBookingByApplication ?? {},
         guestEventPolicies: input.guestEventPolicies ?? {},
-        createGuestEvent: input.createGuestEvent ?? { submit: async () => { throw new Error('Unexpected guest event creation'); } },
+        createGuestEvent: input.createGuestEvent ?? {
+            submit: async () => {
+                throw new Error('Unexpected guest event creation');
+            }
+        },
         temporaryRoomPolicies: input.temporaryRoomPolicies ?? {},
         writeGuestBooking: input.writeGuestBooking ?? (() => Promise.reject(new Error('Unexpected guest booking'))),
-        writeTemporaryRoomCreation: input.writeTemporaryRoomCreation ?? (() => Promise.reject(new Error('Unexpected temporary room creation'))),
-        writeGuestAdmission: input.writeGuestAdmission ?? (() => Promise.reject(new Error('Unexpected guest admission'))),
+        writeTemporaryRoomCreation: input.writeTemporaryRoomCreation ??
+            (() => Promise.reject(new Error('Unexpected temporary room creation'))),
+        writeGuestAdmission: input.writeGuestAdmission ??
+            (() => Promise.reject(new Error('Unexpected guest admission'))),
         writeQuickJoin: input.writeQuickJoin ?? (() => Promise.reject(new Error('Unexpected Quick Join mutation'))),
         groupAdmissionQuota: input.groupAdmissionQuota ?? createGroupAdmissionQuota({
             windowMs: 60_000,
@@ -145,6 +155,7 @@ export function createGroupStateRouteTestDependencies(
             presenceGroup: 1_200
         }),
         strictReadAuthorization: input.strictReadAuthorization ?? false,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         groupDefaultMaxMembers: input.groupDefaultMaxMembers ?? null,
         nowEpochMs: input.nowEpochMs ?? (() => Date.now()),
         hydrateStateSyncSnapshotCaches: input.hydrateStateSyncSnapshotCaches ??
@@ -401,8 +412,7 @@ const defaultWriteGroupAppInbox: WriteGroupAppInbox = (_authority, entry) =>
         toGroupStateRouteDurableResult(entry, createGroupStateRouteSnapshot('room-1'))
     );
 
-const rejectUnexpectedGroupMutation: WriteGroupAppInbox = () =>
-    Promise.reject(new Error('Unexpected group mutation'));
+const rejectUnexpectedGroupMutation: WriteGroupAppInbox = () => Promise.reject(new Error('Unexpected group mutation'));
 
 function toGroupStateRouteDurableResult(
     entry: AuthenticatedGroupMutationEnqueue,

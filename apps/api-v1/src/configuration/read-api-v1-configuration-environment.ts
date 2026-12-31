@@ -25,7 +25,9 @@ interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
     database: MutableSourceObject;
     authentication: MutableSourceObject & { rateLimits: MutableSourceObject; };
     clientSessions: MutableSourceObject;
+    stateEventRetention: MutableSourceObject;
     stateApi: MutableSourceObject;
+    parties: MutableSourceObject;
     group: MutableSourceObject & { admission: MutableSourceObject; };
     matchmaking: MutableSourceObject;
     topology: MutableSourceObject & {
@@ -126,7 +128,9 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
         database: {},
         authentication: { rateLimits: {} },
         clientSessions: {},
+        stateEventRetention: {},
         stateApi: {},
+        parties: {},
         group: { admission: {} },
         matchmaking: {},
         topology: {
@@ -323,6 +327,21 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
         decode: decodeNumber,
         apply: (source, value) => source.clientSessions.disconnectedRetentionMs = value
+    },
+    {
+        name: 'RALLAR_STATE_EVENT_HISTORY_RETENTION_MS',
+        decode: decodeNumber,
+        apply: (source, value) => source.stateEventRetention.historyMs = value
+    },
+    {
+        name: 'RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS',
+        decode: decodeNumber,
+        apply: (source, value) => source.stateEventRetention.heartbeatMs = value
+    },
+    {
+        name: 'RALLAR_TEST_PARTY_OFFERS',
+        decode: decodeBoolean,
+        apply: (source, value) => source.parties.testOffers = value
     },
     {
         name: 'RALLAR_STATE_STRICT_READ_AUTH',

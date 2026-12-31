@@ -15,6 +15,7 @@ import { Either } from '../../resilience/Either.ts';
 import type { ConnectionContext, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { toWsQueueBoxServerSenderNack } from './ingress/to-ws-queue-box-server-sender-nack.ts';
 import type { WsQueueBoxServerUnreachableListRefusal } from './ingress/ws-queue-box-server-unreachable-list-refusal.ts';
+import { computeWsQueueBoxServerRoomWaitMs } from './scope/compute-ws-queue-box-server-room-wait-ms.ts';
 import {
     toWsQueueBoxServerScopeAuthorization,
     type WsQueueBoxServerScopeAuthorization,
@@ -120,8 +121,6 @@ export namespace WsQueueBoxServerInboundAuthority {
 }
 
 export class WsQueueBoxServerInboundAuthority {
-    private static readonly READINESS_RETRY_AFTER_MS = 50;
-
     readonly #socket: JsonWebSocketServer;
     readonly #serverPeerId: string;
     readonly #clock: ALOutboundMessageRuntime.Clock;
@@ -423,12 +422,13 @@ export class WsQueueBoxServerInboundAuthority {
 
     async readPendingAdmissionAuthority(
         message: ALMessage,
-        source: ALInboundMessageRuntime.Source
+        source: ALInboundMessageRuntime.Source,
+        waitedMs: number
     ): Promise<ALInboundMessageRuntime.PendingAuthority> {
         const current = await this.readCurrentAuthorization(message);
         if (typeof current === 'string') {
             return current === 'retry'
-                ? { kind: 'retry', retryAfterMs: WsQueueBoxServerInboundAuthority.READINESS_RETRY_AFTER_MS }
+                ? { kind: 'retry', retryAfterMs: computeWsQueueBoxServerRoomWaitMs(waitedMs) }
                 : { kind: 'rejected' };
         }
         const authority = toWsQueueBoxServerAddresseeAuthorization({

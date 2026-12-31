@@ -46,7 +46,7 @@ export class RoomLink {
                 return;
             }
             const { data, seq } = packet;
-            if ((data.kind === 'snapshot' || data.kind === 'frame' || data.kind === 'pulse') && sender !== director) {
+            if ((data.kind === 'snapshot' || data.kind === 'pulse') && sender !== director) {
                 return;
             }
             const key = sender + '/' + data.kind;

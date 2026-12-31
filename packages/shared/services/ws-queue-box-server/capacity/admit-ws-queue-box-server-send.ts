@@ -1,3 +1,5 @@
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { resolveALInboundStoreDurability } from '../../../alm/inbound/lane/resolve-al-inbound-store-durability.ts';
 import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
 import { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
@@ -43,9 +45,19 @@ export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSen
     readonly chargedTrackRateKeys: LatestRepository<string, string>;
     /** The existing session ledger, the sender's own: it counts each message id once, until its charged deadline. */
     readonly ledger: ALVolatileSessionBudget;
+    /** The deadline of each message that waits for its room, by the row that keeps it: it holds its place until then. */
+    readonly waitingDeadlineAtMsByRowKey: Map<string, number>;
 }
 
+/**
+ * How many messages of one sender may wait for their room at once; it bounds the work the server does for them. Few are
+ * needed: the server reads the room's current view for every message, so a version a page has seen is not ahead of it.
+ */
+const MAX_MESSAGES_WAITING_FOR_ROOM = 4;
+
 export interface WsQueueBoxServerSendAdmitInput extends Omit<WsQueueBoxServerSendAdmissionInput, 'reading'> {
+    /** Whether the message is kept until its room has caught up with it. */
+    readonly waitsForRoom: boolean;
     readonly state: WsQueueBoxServerSenderCapacityState;
 }
 
@@ -68,7 +80,8 @@ export function createWsQueueBoxServerSenderCapacityState(
         }),
         tracks: new WsQueueBoxServerSenderTracks(trackHoldMs),
         trackSendRate: createKeyedRateLimiter(limits.trackSendRate, limits.tracks),
-        chargedTrackRateKeys: new LatestRepository<string, string>()
+        chargedTrackRateKeys: new LatestRepository<string, string>(),
+        waitingDeadlineAtMsByRowKey: new Map()
     };
 }
 
@@ -93,6 +106,10 @@ export function admitWsQueueBoxServerSend(
     if (admission === undefined || admission.kind !== 'data') {
         return decision;
     }
+    const waitingRefusal = computeWaitingRefusal(input);
+    if (waitingRefusal !== undefined) {
+        return Either.ofLeft(waitingRefusal);
+    }
     const charged = state.ledger.tryCharge({
         msgId: input.message.id.msgId,
         bytes: admission.envelopeBytes,
@@ -102,6 +119,9 @@ export function admitWsQueueBoxServerSend(
     });
     if (charged.left !== undefined) {
         return Either.ofLeft(toLedgerRefusal(charged.left));
+    }
+    if (input.waitsForRoom) {
+        holdWaitingMessage(input, admission.deadlineAtMs);
     }
     // The compute read the path's buckets at this instant in this turn, with no `await` since, so both spends succeed.
     if (admission.path === 'stream') {
@@ -125,6 +145,38 @@ export function admitWsQueueBoxServerSend(
         });
     }
     return decision;
+}
+
+/** A copy of a message that already waits in the same store takes no further place. */
+function computeWaitingRefusal(input: WsQueueBoxServerSendAdmitInput): WsQueueBoxServerCapacityRefusal | undefined {
+    if (!input.waitsForRoom) {
+        return undefined;
+    }
+    const rowKey = toWaitingRowKey(input.message);
+    const waiting = [...input.state.waitingDeadlineAtMsByRowKey]
+        .filter(([heldRowKey, deadlineAtMs]) => heldRowKey !== rowKey && deadlineAtMs > input.nowEpochMs);
+    return waiting.length < MAX_MESSAGES_WAITING_FOR_ROOM ? undefined : {
+        code: 'capacity',
+        limit: 'live-messages',
+        message: `The sender has ${waiting.length} messages that wait for their room, its limit.`
+    };
+}
+
+/** A copy never shortens the hold: the row its first copy wrote waits until that copy's deadline. */
+function holdWaitingMessage(input: WsQueueBoxServerSendAdmitInput, deadlineAtMs: number): void {
+    const { waitingDeadlineAtMsByRowKey: waiting } = input.state;
+    for (const [heldRowKey, heldUntilMs] of waiting) {
+        if (heldUntilMs <= input.nowEpochMs) {
+            waiting.delete(heldRowKey);
+        }
+    }
+    const rowKey = toWaitingRowKey(input.message);
+    waiting.set(rowKey, Math.max(deadlineAtMs, waiting.get(rowKey) ?? deadlineAtMs));
+}
+
+/** The inbound runtime keeps one row for each message id in each of its stores. */
+function toWaitingRowKey(message: ALMessage): string {
+    return `${resolveALInboundStoreDurability(message)}:${message.id.msgId}`;
 }
 
 function createKeyedRateLimiter(rate: WsQueueBoxServerCapacityRate, maxKeys: number): KeyedRateLimiter {

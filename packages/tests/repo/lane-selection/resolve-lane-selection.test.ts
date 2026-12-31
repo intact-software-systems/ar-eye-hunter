@@ -4,7 +4,12 @@ import {
     it
 } from 'vitest';
 
-import { ALWAYS_RUN_LANES, FJORDFALL_LANES, GAME_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import {
+    ALWAYS_RUN_LANES,
+    FJORDFALL_LANES,
+    GAME_LANES,
+    LANES
+} from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { resolveLaneSelection } from '../../../../scripts/lane-selection/resolve-lane-selection.ts';
 
 const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'];
@@ -39,6 +44,25 @@ describe('lane selection by changed path', () => {
         expect(resolveLaneSelection([])).toEqual({ lanes: LANES, decidingPaths: [] });
     });
 
+    it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
+        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual([
+            'unit',
+            'bun',
+            'e2e-app',
+            'alm-smoke',
+            'alm-full',
+            'black-box',
+            'e2e-live-recipes',
+            'postgres-proofs',
+            'checks-games',
+            'fjordfall-multiplayer',
+            'e2e-rallar-table',
+            'dropworks',
+            'grumpy-town'
+        ]);
+        expect(select('apps/rallar-table/src/checkers/checkers-board.tsx')).toEqual(['unit', 'checks-games', 'e2e-rallar-table']);
+    });
+
     it('runs what one game app can change', () => {
         expect(select('apps/grumpy-town/src/main.tsx')).toEqual(['unit', 'grumpy-town']);
         expect(select('apps/dropworks/src/main.tsx')).toEqual(['unit', 'dropworks']);
@@ -61,10 +85,24 @@ describe('lane selection by changed path', () => {
     it.each([
         ['the page', 'apps/rallar-table/src/table-room.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
         ['the server', 'apps/rallar-table/server/referee.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
+        ['the edge socket', 'scripts/game-worker/edge-socket.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
+        ['the page worker', 'scripts/game-worker/serve-game-page.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
+        ['the page proxy', 'scripts/proxy-page-settings.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
         ['its Vitest tests', 'apps/rallar-table/tests/referee.test.ts', ['unit']],
         ['its browser tests', 'apps/rallar-table/browser/chess.spec.ts', ['e2e-rallar-table']]
     ])('runs what %s of Rallar Table can change', (_part, changedPath, lanes) => {
         expect(select(changedPath)).toEqual(lanes);
+    });
+
+    it('adds only the game lanes that read the public root through the API', () => {
+        expect(select('scripts/public-apps/public-root.ts').filter((lane) => GAME_LANES.some((game) => game === lane))).toEqual([
+            'checks-games',
+            'fjordfall-smoke',
+            'fjordfall-multiplayer',
+            'e2e-rallar-table',
+            'dropworks',
+            'grumpy-town'
+        ]);
     });
 
     it('adds up the lanes of every changed path, so an app with its own tests needs no rule of its own', () => {

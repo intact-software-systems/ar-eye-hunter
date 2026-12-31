@@ -1,5 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { AL_MESSAGE_ENVELOPE_VERSION, newALRoute } from '@shared/al-contracts/al-contract.ts';
+import type { AdminAccountAccessResponse } from '@shared/api/admin-moderation/admin-account-access.ts';
 import type {
     AgentSessionTicketResponse,
     AuthSession,
@@ -61,6 +62,7 @@ import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
 import type { LoginClientData } from '../login/authenticate-auth-user.ts';
 import { prepareAuthUserRegistrationVerifier } from '../login/prepare-auth-user-registration.ts';
 import type {
+    AuthAccountTarget,
     AuthMutationIntent,
     AuthMutationPublicResult,
     AuthMutationResult,
@@ -72,15 +74,17 @@ import type {
     IssueAuthWsTicketIntent,
     LogoutAuthSessionIntent,
     RegisterAuthUserIntent,
+    SetAuthAccountAccessIntent,
     UpgradeAuthUserVerifierIntent
 } from '../mutation/auth-mutation-contracts.ts';
 import { decodeAuthMutationIntent } from '../mutation/decode-auth-mutation-intent.ts';
 import { decodeAuthMutationResult } from '../mutation/decode-auth-mutation-result.ts';
 import { toAuthMutationPublicResult } from '../mutation/to-auth-mutation-public-result.ts';
 import type { IssuedAuthSession } from '../persistence/auth-session-types.ts';
-import type { PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
+import type { AuthUserStatus, PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 import {
     AUTH_STATE_APP_INBOX_TOPIC,
+    toAuthAccountTargetContextId,
     toAuthAppInboxType,
     toAuthCredentialContextId,
     toAuthIntentContextId,
@@ -92,11 +96,6 @@ import { AuthInboxHandler } from './auth-inbox-handler.ts';
 
 interface AuthInboxRepository {
     findByKey(key: Key): Promise<ResourceEntry | null>;
-    /** For a caller that cannot name the context. */
-    findAllByTopicAndResourceId(
-        topicId: string,
-        resourceId: string
-    ): Promise<readonly ResourceEntry[]>;
     writeMaterializedIfAbsentOrReplaceExpired(
         placeholder: ResourceEntry,
         materialize: () => Promise<ResourceEntry>
@@ -110,7 +109,8 @@ const AUTH_TYPES = [
     AppInboxType.AUTH_SESSION_LOGOUT,
     AppInboxType.AUTH_WS_TICKET_ISSUE,
     AppInboxType.AUTH_AGENT_SESSION_TICKETS_ISSUE,
-    AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME
+    AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME,
+    AppInboxType.AUTH_ACCOUNT_ACCESS_SET
 ] as const;
 
 export namespace AppAuthInboxService {
@@ -390,42 +390,30 @@ export class AppAuthInboxService {
             requestId: string;
             traceId: string;
             clientId: string;
+            sessionId: string;
             accessToken: string;
         }>
     ): Promise<Either<AppInboxFailure, LogoutResponse> | null> {
         const presentedDigest = await hashAuthSecret(input.accessToken);
-        const physicalRequestId = toAppQueueKey({
+        const entry = await this.authInboxRepository.findByKey(toAppQueueKey({
             topicId: AppInboxType.AUTH_SESSION_LOGOUT,
             resourceId: input.requestId,
-            contextId: ''
-        }).resourceId;
-        const entries = await this.authInboxRepository.findAllByTopicAndResourceId(
-            AppInboxType.AUTH_SESSION_LOGOUT,
-            physicalRequestId
+            contextId: toAuthSessionContextId(input.clientId, input.sessionId)
+        }));
+        const intent = entry === null ? null : readAuthReplayIntent(entry, AppInboxType.AUTH_SESSION_LOGOUT);
+        const proofMatches = constantTimeAuthDigestEqual(
+            presentedDigest,
+            intent?.kind === 'logout-session' ? intent.expected.accessTokenDigest : '0'.repeat(43)
         );
-        const matchingIntents: ReservedAuthIntent<LogoutAuthSessionIntent>[] = [];
-        for (const entry of entries) {
-            const intent = readAuthReplayIntent(entry, AppInboxType.AUTH_SESSION_LOGOUT);
-            if (intent === null) {
-                constantTimeAuthDigestEqual(presentedDigest, '0'.repeat(43));
-                continue;
-            }
-            const proofMatches = constantTimeAuthDigestEqual(
-                presentedDigest,
-                intent?.kind === 'logout-session' ? intent.expected.accessTokenDigest : '0'.repeat(43)
-            );
-            if (
-                proofMatches &&
-                intent?.kind === 'logout-session' &&
-                intent.expected.clientId === input.clientId
-            ) {
-                matchingIntents.push(toObservedAuthIntent(intent, entry, input.traceId));
-            }
-        }
-        if (matchingIntents.length !== 1) {
+        if (
+            entry === null ||
+            !proofMatches ||
+            intent?.kind !== 'logout-session' ||
+            intent.expected.clientId !== input.clientId
+        ) {
             return null;
         }
-        return await this.waitForReservedAuthIntent(matchingIntents[0]);
+        return await this.waitForReservedAuthIntent(toObservedAuthIntent(intent, entry, input.traceId));
     }
 
     async issueWebSocketTicket(
@@ -568,6 +556,54 @@ export class AppAuthInboxService {
         );
     }
 
+    /** Blocks an account, which also ends its sessions, or opens it again. */
+    async setAccountAccess(
+        input:
+            & AppAuthInboxService.RequestIdentity
+            & Readonly<{
+                administrator: IssuedAuthSession;
+                target: AuthAccountTarget;
+                status: AuthUserStatus;
+            }>
+    ): Promise<Either<AppInboxFailure, AdminAccountAccessResponse>> {
+        const { administrator, target, status } = input;
+        const reserved = await this.reserveAuthIntent(
+            {
+                type: AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
+                requestId: input.requestId,
+                traceId: input.traceId,
+                contextId: toAuthAccountTargetContextId(target),
+                senderId: administrator.clientId
+            },
+            async () => ({
+                version: 1,
+                kind: 'set-account-access',
+                requestId: input.requestId,
+                administrator: {
+                    clientId: administrator.clientId,
+                    username: administrator.username,
+                    sessionId: administrator.sessionId,
+                    accessTokenDigest: await hashAuthSecret(administrator.accessToken),
+                    issuedAtEpochMs: administrator.issuedAtEpochMs,
+                    expiresAtEpochMs: administrator.expiresAtEpochMs
+                },
+                target,
+                status
+            }),
+            (intent) =>
+                intent.kind === 'set-account-access' &&
+                intent.administrator.clientId === administrator.clientId &&
+                toAuthAccountTargetContextId(intent.target) === toAuthAccountTargetContextId(target) &&
+                intent.status === status
+        );
+        if (reserved.left !== undefined) {
+            return Either.ofLeft(reserved.left);
+        }
+        return await this.waitForReservedAuthIntent(
+            requireReservedIntent(reserved, 'set-account-access')
+        );
+    }
+
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<RegisterAuthUserIntent>
     ): Promise<Either<AppInboxFailure, RegisterResponse>>;
@@ -589,6 +625,9 @@ export class AppAuthInboxService {
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<ConsumeAuthAgentTicketIntent>
     ): Promise<Either<AppInboxFailure, AuthSession>>;
+    private async waitForReservedAuthIntent(
+        reserved: ReservedAuthIntent<SetAuthAccountAccessIntent>
+    ): Promise<Either<AppInboxFailure, AdminAccountAccessResponse>>;
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<AuthMutationIntent>
     ): Promise<Either<AppInboxFailure, AuthMutationPublicResult>> {

@@ -84,7 +84,7 @@ export class AuthInboxHandler {
                 await this.dependencies.mutationService.write(transaction, computedMutation);
             }
         );
-        if (computedMutation.persistence.logoutOutbox !== null) {
+        if (computedMutation.persistence.logoutOutboxes.length > 0) {
             this.dependencies.wakeQueue?.();
         }
         return result;

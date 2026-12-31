@@ -1,4 +1,3 @@
-import { AppTopics } from '@shared/api/api-config.ts';
 import assert from 'node:assert/strict';
 import {
     computeSessionRevocationViolations,
@@ -43,7 +42,7 @@ async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSocket
         recipientSockets: sockets,
         isSettled: (batch) => sockets.some((socket) => batch.isWholeOn(socket)),
         timeoutMs: REVOKED_DELIVERY_TIMEOUT_MS,
-        // A server that refuses the sender a signal for a logged-out session delivers nothing, which is the property.
+        // A server that refuses the sender a message for a logged-out session delivers nothing, which is the property.
         senderRefusal: 'allowed'
     };
     await trial.sendBatch(parties, plan);
@@ -115,7 +114,7 @@ async function sendFromLoggedOutSockets(
                 senderRefusal: 'allowed'
             }
         );
-        relayed += batch.deliveries[0]?.signalFrames ?? 0;
+        relayed += batch.deliveries[0]?.messageFrames ?? 0;
     }
     return relayed;
 }
@@ -128,15 +127,15 @@ function hasLogoutFrame(socket: SessionOwnershipProofSocket): boolean {
     return socket.getFramePositions(LOGOUT_TOPIC_ID).length > 0;
 }
 
-/** Every signal frame on these sockets is of a batch sent after the logout's 200: no batch is sent before it. */
+/** Every message frame on these sockets is of a batch sent after the logout's 200: no batch is sent before it. */
 function toRevokedSocketObservation(
     socket: SessionOwnershipProofSocket,
     loggedOutAtEpochMs: number
 ): RevokedSocketObservation {
     const logoutFramePosition = socket.getFramePositions(LOGOUT_TOPIC_ID)[0] ?? Number.POSITIVE_INFINITY;
     const logoutFrameAtEpochMs = socket.getArrivalsEpochMs(LOGOUT_TOPIC_ID)[0] ?? null;
-    const signalPositions = socket.getFramePositions(AppTopics.rtcSignaling);
-    const before = signalPositions.filter((position) => position < logoutFramePosition).length;
+    const messagePositions = socket.getDirectMessagePositions();
+    const before = messagePositions.filter((position) => position < logoutFramePosition).length;
     const onServingProcess = isOnServingProcess(socket);
     return {
         process: socket.process,
@@ -144,8 +143,8 @@ function toRevokedSocketObservation(
         logoutFrameAtEpochMs,
         closeDueFromEpochMs: onServingProcess ? loggedOutAtEpochMs : socket.getArrivalsEpochMs(LOGOUT_TOPIC_ID)[0]!,
         close: socket.closes[0] ?? null,
-        signalFramesBeforeLogoutFrame: before,
-        signalFramesAfterLogoutFrame: signalPositions.length - before
+        messageFramesBeforeLogoutFrame: before,
+        messageFramesAfterLogoutFrame: messagePositions.length - before
     };
 }
 
@@ -158,8 +157,8 @@ function toSocketReadings(
         [`${name}LogoutFrameAfterLogoutMs`]: socket.logoutFrameAtEpochMs === null
             ? null
             : socket.logoutFrameAtEpochMs - loggedOutAtEpochMs,
-        [`${name}SignalFramesBeforeLogoutFrame`]: socket.signalFramesBeforeLogoutFrame,
-        [`${name}SignalFramesAfterLogoutFrame`]: socket.signalFramesAfterLogoutFrame,
+        [`${name}MessageFramesBeforeLogoutFrame`]: socket.messageFramesBeforeLogoutFrame,
+        [`${name}MessageFramesAfterLogoutFrame`]: socket.messageFramesAfterLogoutFrame,
         [`${name}ClosedBy`]: socket.close?.closedBy ?? null,
         [`${name}ClosedAfterDueMs`]: socket.close === null
             ? null
@@ -172,7 +171,7 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
     {
         name: 'revocation',
         property: 'a session with one socket on A is logged out on A: the server closes the socket (1000, ' +
-            'auth-logout) within the bound after the 200, no signal sent after the 200 reaches it, and no signal ' +
+            'auth-logout) within the bound after the 200, no message sent after the 200 reaches it, and no message ' +
             'it sends after the 200 is relayed',
         waitsOutLossBound: false,
         prove: (trial) => proveRevocation(trial, 'only-socket')
@@ -181,8 +180,8 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
         name: 'revocation-stale-socket',
         property: 'a session with a stale socket on A and a current one on B is logged out on A: the server ' +
             'closes each it had not closed at the handover (1000, auth-logout), on A within the bound after the ' +
-            '200 and on B after its logout frame, no signal sent after the 200 reaches the one on A, none reaches ' +
-            'the one on B after its logout frame, and no signal is relayed that the one on A sends after the 200 ' +
+            '200 and on B after its logout frame, no message sent after the 200 reaches the one on A, none reaches ' +
+            'the one on B after its logout frame, and no message is relayed that the one on A sends after the 200 ' +
             'or the one on B after its logout frame',
         waitsOutLossBound: false,
         prove: (trial) => proveRevocation(trial, 'stale-and-current')

@@ -33,7 +33,15 @@ import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocke
 import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
 import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
+import {
+    registerAdminAccountRoutes,
+    type AdminAccountRouteDependencies
+} from '../admin-operations/register-admin-account-routes.ts';
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
+import {
+    registerAdminRoomCloseRoute,
+    type AdminRoomCloseRouteDependencies
+} from '../admin-operations/register-admin-room-close-route.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
 import type {
     ApiV1GroupAdmissionConfiguration,
@@ -66,6 +74,7 @@ import * as iceRoutes from '../routes/ice-route.ts';
 import * as spaStatisticsRoutes from '../routes/spa-statistics-routes.ts';
 import {
     createStateSnapshotReadRouteRegistrars,
+    type ApiV1StateSnapshotRoutePolicy,
     type ApiV1StateSnapshotRouteRuntime
 } from '../routes/state-snapshot-read/create-state-snapshot-read-route-registrars.ts';
 import * as swaggerRoutes from '../routes/swagger-routes.ts';
@@ -85,7 +94,12 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly sessionRoutes: wsRoutes.RegisterWsRoutesInput['sessionRoutes'];
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
-    readonly appAuthInboxService: configRoutes.ConfigRouteDependencies['appAuthInbox'];
+    readonly appAuthInboxService:
+        & configRoutes.ConfigRouteDependencies['appAuthInbox']
+        & AdminAccountRouteDependencies['accounts'];
+    readonly groupStateInboxService:
+        & ApiV1StateSnapshotRouteRuntime['groupStateInboxService']
+        & AdminRoomCloseRouteDependencies['rooms'];
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly appClientInboxService: Pick<
         ApiV1Runtime['appClientInboxService'],
@@ -171,6 +185,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
     readonly groupDefaultMaxMembers: number | null;
     readonly strictReadAuthorization: boolean;
+    readonly stateEventRetention: ApiV1StateSnapshotRoutePolicy['stateEventRetention'];
     readonly nowEpochMs: () => number;
     readonly createTokenId: () => string;
 }
@@ -352,6 +367,7 @@ function createApiV1SnapshotReadRouteRegistrars<
         groupAdmission: input.groupAdmission,
         strictReadAuthorization: input.strictReadAuthorization,
         groupDefaultMaxMembers: input.groupDefaultMaxMembers,
+        stateEventRetention: input.stateEventRetention,
         nowEpochMs: input.nowEpochMs
     });
 }
@@ -496,6 +512,16 @@ function registerApiV1AdministrationRoutes<
     registerAdminOperationsRoutes(app, {
         adminClientIds: input.topology.adminClientIds,
         operations: input.admin.operations,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminAccountRoutes(app, {
+        accounts: input.runtime.appAuthInboxService,
+        adminClientIds: input.topology.adminClientIds,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminRoomCloseRoute(app, {
+        rooms: input.runtime.groupStateInboxService,
+        adminClientIds: input.topology.adminClientIds,
         requireApiAuthSession: requireSession
     });
     adminSupportRoutes.registerAdminSupportRoutes(app, {

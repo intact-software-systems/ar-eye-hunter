@@ -152,6 +152,28 @@ describe('SessionRouteHandover over the links and by NOTIFY', () => {
         expect(b.failures).toHaveLength(1);
     });
 
+    it.each(['claim', 'release'] as const)('moves a session whose %s was lost over the links and as a NOTIFY within the next repeat', async (lost) => {
+        const cluster = new LinkedTestCluster();
+        const [a, b] = [cluster.add('a'), cluster.add('b')];
+        const older = await a.connect(1);
+        await b.connect(2);
+        await settle();
+        if (lost === 'release') {
+            cluster.deliverLinked(cluster.overLinks.shift()!);
+            await settle();
+        }
+        cluster.overLinks.length = 0;
+        cluster.notices.length = 0;
+        expect(b.route(2)).toBe('awaiting-holders');
+
+        await cluster.timers.advance(1_000);
+        await cluster.deliverLinks();
+
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect(b.route(2)).toBe('here');
+        expect(b.view.getUnansweredClaims()).toEqual([]);
+    });
+
     it('sends nothing more once it is stopped with a claim that nobody answered', async () => {
         const cluster = new LinkedTestCluster();
         const [a, b] = [cluster.add('a'), cluster.add('b')];

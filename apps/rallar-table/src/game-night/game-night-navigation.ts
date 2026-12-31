@@ -22,6 +22,7 @@ export interface FriendVisit {
     readonly groupId: string;
     readonly principalId: string;
     readonly series: string;
+    readonly privateSeat?: 'waiting' | 'playing';
 }
 
 interface Destination {
@@ -45,6 +46,7 @@ class GameNightNavigation {
     constructor(browser: Window) {
         this.browser = browser;
         this.current = browser.history.state ?? {};
+        this.takeCourtReturn();
         this.tabOnly = {
             'game-night': this.current.pausedGameNight,
             party: readPartyId(this.current.pausedParty)
@@ -79,7 +81,7 @@ class GameNightNavigation {
         const previous = this.current.friendTable;
         if (
             previous?.groupId === visit?.groupId && previous?.principalId === visit?.principalId &&
-            previous?.series === visit?.series
+            previous?.series === visit?.series && previous?.privateSeat === visit?.privateSeat
         ) {
             return;
         }
@@ -137,6 +139,17 @@ class GameNightNavigation {
         return this.current.library;
     }
 
+    /** A returned ID selects an existing visit. Its credential always comes from this origin. */
+    takeCourtReturn() {
+        const fragment = new URLSearchParams(this.browser.location.hash?.slice(1));
+        const groupId = readPartyId(fragment.get('returnCourt'));
+        if (!groupId || fragment.size !== 1) {
+            return false;
+        }
+        this.replace({ gameNight: groupId });
+        return true;
+    }
+
     takeAlert() {
         const url = new URL(this.browser.location.href);
         if (!new URLSearchParams(url.hash.slice(1)).has('courtAlert')) {
@@ -159,7 +172,8 @@ class GameNightNavigation {
     }
 
     takeInvitation() {
-        if (!this.browser.location.hash.startsWith('#rallar-')) {
+        const { hash } = this.browser.location;
+        if (!hash.startsWith('#rallar-') && !new URLSearchParams(hash.slice(1)).has('applicationId')) {
             return;
         }
         const link = this.browser.location.href;

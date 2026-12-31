@@ -23,9 +23,11 @@ export const MUTATION_ROUTE_OWNER_PATHS = {
     clientInbox: 'packages/shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts',
     clientHandler: 'packages/shared-server/rallar-system/client-state/inbox/client-state-inbox-handler.ts',
     groupInbox: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts',
+    groupClosure: 'packages/shared-server/rallar-system/group-state/closure/group-closure-inbox.ts',
     groupRetention: 'packages/shared-server/rallar-system/group-state/retention/group-retention-inbox.ts',
     topologyInbox: 'packages/shared-server/rallar-system/topology/inbox/topology-inbox-service.ts',
     rtcRttInbox: 'packages/shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts',
+    stateEventRetentionInbox: 'packages/shared-server/rallar-system/state-events/retention/state-event-retention-inbox-service.ts',
     rtcDeadLinkReportInbox: 'packages/shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts',
     groupContracts: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts',
     groupHandler: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-handler.ts',
@@ -60,9 +62,11 @@ export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
     'AppCrdtInboxService.writeQueuedCommand': 'writeQueuedCommand',
     'GroupStateInboxHandler.writeQueuedGroupStateMutation': 'groupStateInboxHandler.writeQueuedGroupStateMutation',
     'GroupStateInboxService.writeQueuedQuickJoin': 'writeQueuedQuickJoin',
+    writeQueuedGroupClosure: 'writeQueuedGroupClosure',
     writeQueuedGroupRetention: 'writeQueuedGroupRetention',
     'RtcRttAppInboxHandler.writeQueuedMutation': 'handler.writeQueuedMutation',
     'RtcDeadLinkReportInboxService.writeQueuedReport': 'writeQueuedReport',
+    'StateEventRetentionInboxService.writeQueuedRetention': 'writeQueuedRetention',
     'TopologyAppInboxHandler.writeQueuedMutation': 'handler.writeQueuedMutation',
     writeGroupSessionCleanup: 'writeGroupSessionCleanup'
 } as const;
@@ -278,6 +282,32 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         registrationMarker: '\'/api/auth/logout/requests/:requestId\'',
         enqueueSource: 'authCredentials',
         enqueueMarker: 'logoutSession',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/admin/operations/accounts/block/requests/:requestId',
+        type: 'AUTH_ACCOUNT_ACCESS_SET',
+        source: 'adminAccounts',
+        registrationMarker: '/api/admin/operations/accounts/block/requests/:requestId',
+        enqueueSource: 'adminAccounts',
+        enqueueMarker: 'setAccountAccess',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/admin/operations/accounts/unblock/requests/:requestId',
+        type: 'AUTH_ACCOUNT_ACCESS_SET',
+        source: 'adminAccounts',
+        registrationMarker: '/api/admin/operations/accounts/unblock/requests/:requestId',
+        enqueueSource: 'adminAccounts',
+        enqueueMarker: 'setAccountAccess',
         ownerSource: 'authHandler',
         owner: 'AuthInboxHandler.writeQueuedAuthMutation',
         typeOwnerSource: 'authInbox',
@@ -993,6 +1023,17 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         constructionRootMarker: 'registerGroupStateRoutes'
     },
     {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId',
+        type: 'GROUP_CLOSE',
+        source: 'adminRoomClose',
+        registrationMarker: '/api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId',
+        enqueueSource: 'adminRoomClose',
+        enqueueMarker: 'closeGroupUntilCompletion',
+        ownerSource: 'groupClosure',
+        owner: 'writeQueuedGroupClosure'
+    },
+    {
         transport: 'MAINTENANCE',
         entrypoint: 'group retention reconciliation',
         type: 'GROUP_RETENTION_RECONCILE',
@@ -1002,6 +1043,17 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueMarker: 'input.enqueue',
         ownerSource: 'groupRetention',
         owner: 'writeQueuedGroupRetention'
+    },
+    {
+        transport: 'MAINTENANCE',
+        entrypoint: 'state event retention',
+        type: 'STATE_EVENT_RETENTION',
+        source: 'stateEventRetention',
+        registrationMarker: 'enqueueStateEventRetention',
+        enqueueSource: 'stateEventRetention',
+        enqueueMarker: 'input.enqueue',
+        ownerSource: 'stateEventRetentionInbox',
+        owner: 'StateEventRetentionInboxService.writeQueuedRetention'
     },
     {
         transport: 'MAINTENANCE',

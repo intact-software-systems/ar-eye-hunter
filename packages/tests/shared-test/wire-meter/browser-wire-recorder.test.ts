@@ -16,7 +16,11 @@ afterEach(() => {
 });
 
 function openRecordedPage() {
-    const context = new EventEmitter() as EventEmitter & BrowserContext;
+    // The HTTP side has tests of its own against a real browser session's events.
+    const session = Object.assign(new EventEmitter(), { send: () => Promise.resolve() });
+    const context = Object.assign(new EventEmitter(), {
+        newCDPSession: () => Promise.resolve(session)
+    }) as object as EventEmitter & BrowserContext;
     const page = new EventEmitter() as EventEmitter & Page;
     const recorder = new BrowserWireRecorder({ context, role: 'host', apiHost: 'localhost:1' });
     context.emit('page', page);

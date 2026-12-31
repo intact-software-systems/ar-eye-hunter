@@ -1,15 +1,16 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALEventRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { validateALMessageResourceLimits } from '@shared/al-contracts/al-message-resource-limits.ts';
 import {
     evaluateRallarCrdtFeaturePolicy,
     RALLAR_CRDT_APP_TOPIC_ID,
     RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID,
     RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID,
-    RALLAR_CRDT_PROTOCOL_VERSION,
     RALLAR_CRDT_ROOM_TOPIC_ID,
     RALLAR_CRDT_SYNC_REQUEST_TYPE_ID,
     RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID,
     RALLAR_CRDT_UPDATE_TYPE_ID,
+    toRallarCrdtDocumentKey,
     type RallarCrdtCatchUpRequestEnvelope,
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtSyncRequestEnvelope,
@@ -26,9 +27,11 @@ import type {
     RallarServerWsProxyRule,
     RallarServerWsTopicDefinition
 } from '../../websocket/router/rallar-server-ws-router-contracts.ts';
+import { readRallarCrdtCatchUpResponse } from '../persistence/read-rallar-crdt-catch-up-response.ts';
+import { computeRallarCrdtCatchUpMessage } from './compute-rallar-crdt-catch-up-message.ts';
 import {
     RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES,
-    RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES,
+    toRallarCrdtServerMaxUpdateBytes,
     type RallarCrdtServerAcceptedEnvelope,
     type RallarCrdtServerEnvelopeKind,
     type RallarCrdtServerTopicBridge,
@@ -38,6 +41,8 @@ import {
     type RallarCrdtServerWsTopicInstaller
 } from './rallar-crdt-server-contracts.ts';
 import { validateRallarCrdtServerLiveEnvelope } from './validate-rallar-crdt-server-live-envelope.ts';
+
+const LOGGED_DOCUMENT_KEY_CHARACTERS = 200;
 
 interface RallarCrdtEnvelopeByKind {
     readonly update: RallarCrdtUpdateEnvelope;
@@ -109,7 +114,7 @@ function createRallarCrdtTopicDefinition(
 ): RallarServerWsTopicDefinition<JsonWireValue> {
     const typeId = toTypeId(input.kind);
     const maxPayloadBytes = input.kind === 'update'
-        ? (input.options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES)
+        ? toRallarCrdtServerMaxUpdateBytes(input.options)
         : (input.options.maxSyncBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES);
 
     return {
@@ -211,41 +216,41 @@ async function respondToDurableCatchUpRequest(
         return;
     }
 
-    const page = await repository.listAfter({
-        document: input.accepted.envelope.document,
-        afterSequence: input.accepted.envelope.afterSequence,
-        afterCursor: input.accepted.envelope.afterCursor,
-        limit: input.accepted.envelope.maxUpdateCount
+    const response = await readRallarCrdtCatchUpResponse({
+        repository,
+        request: input.accepted.envelope,
+        now: Date.now
     });
-    const snapshot = input.accepted.envelope.includeSnapshot === false
-        ? undefined
-        : await repository.readSnapshot(input.accepted.envelope.document);
-    const response: RallarCrdtCatchUpResponseEnvelope = {
-        protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
-        requestId: input.accepted.envelope.requestId,
-        document: input.accepted.envelope.document,
-        createdAtEpochMs: Date.now(),
-        snapshot,
-        page
-    };
-
-    await input.context.proxy.toPeer({
-        peerId: input.context.senderId,
-        scope,
-        message: newALUntargetedMessage(
-            {
-                createdAtEpochMs: Date.now(),
+    const message = computeRallarCrdtCatchUpMessage({
+        response,
+        toMessage: (resource) =>
+            newALUnicastMessage({
+                createdAtEpochMs: response.createdAtEpochMs,
                 senderId: input.context.service.name,
+                toPeerId: input.context.senderId,
                 route: newALEventRoute(
                     input.accepted.raw.route.topicId,
                     input.accepted.raw.route.contextId,
                     input.accepted.envelope.requestId
                 ),
                 typeId: RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID,
-                resource: response,
+                resource,
                 options: { traceId: input.accepted.raw.id.traceId }
-            }
-        ),
+            })
+    });
+    if (validateALMessageResourceLimits(message).length > 0) {
+        const documentKey = toRallarCrdtDocumentKey(response.document).slice(0, LOGGED_DOCUMENT_KEY_CHARACTERS);
+        console.warn(
+            `CRDT catch-up answer over the message limits: update ${
+                response.page.firstSequence ?? 'none'
+            } of ${documentKey}`
+        );
+    }
+
+    await input.context.proxy.toPeer({
+        peerId: input.context.senderId,
+        scope,
+        message,
         fanout: 'live-only'
     });
 }

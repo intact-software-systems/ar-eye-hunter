@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+
+import { catalogue } from '../src/catalogue.ts';
+import { ReconnectControls, reconnectFailed } from '../src/party/reconnect-controls.tsx';
+import { useTableConnection } from '../src/party/use-table-connection.ts';
+import type { TableRoom } from '../src/table-room.ts';
+
+const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'room' };
+
+class TableSocket {
+    static readonly OPEN = 1;
+    static opened: TableSocket[] = [];
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: string; }) => void) | null = null;
+    onclose: ((event: { code: number; }) => void) | null = null;
+    constructor() {
+        TableSocket.opened.push(this);
+    }
+    send() {}
+    close() {
+        this.readyState = 3;
+    }
+    answer() {
+        this.readyState = 1;
+        this.onmessage?.({ data: JSON.stringify({ game: 'ludo', series: 'series', ready: 1 }) });
+    }
+    end(code: number) {
+        this.readyState = 3;
+        this.onclose?.({ code });
+    }
+}
+
+let endPlatformConnection: () => void;
+const start = vi.fn();
+
+beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('WebSocket', TableSocket);
+    TableSocket.opened = [];
+    start.mockReset().mockResolvedValue({ connected: true });
+    vi.spyOn(rallar, 'start').mockImplementation(start);
+    vi.spyOn(rallar, 'session').mockReturnValue(undefined);
+    vi.spyOn(rallar.rooms, 'enter').mockImplementation(vi.fn());
+    vi.spyOn(rallar.ws, 'onLifecycle').mockImplementation((listener) => {
+        endPlatformConnection = () => listener({ kind: 'disconnected', reason: 'reconnect-exhausted' } as Parameters<typeof listener>[0]);
+        return () => {};
+    });
+});
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+async function openTablePage() {
+    const table = {
+        game: catalogue.find(({ id }) => id === 'ludo'),
+        room: { roomRef },
+        count: 3,
+        creator: true
+    } as TableRoom;
+    const ends: string[] = [];
+    const ended = () => ends.push('ended');
+    function Page() {
+        return <ReconnectControls connection={useTableConnection({ table, onEnd: ended, leave: () => {} })} />;
+    }
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<Page />));
+    return { container, ends, close: () => act(async () => root.unmount()) };
+}
+
+it('keeps one table connection when the way back starts before the first one has opened', async () => {
+    const page = await openTablePage();
+    try {
+        const [first] = TableSocket.opened;
+        await act(async () => endPlatformConnection());
+        expect(TableSocket.opened).toHaveLength(2);
+        expect(first.readyState).toBe(3);
+        await act(async () => TableSocket.opened[1].answer());
+        await act(async () => first.end(4003));
+        expect(page.ends).toEqual([]);
+    }
+    finally {
+        await page.close();
+    }
+});
+
+it('does not call a new drop failed because an earlier way back failed', async () => {
+    const page = await openTablePage();
+    try {
+        await act(async () => TableSocket.opened[0].answer());
+        start.mockRejectedValueOnce(new ApiHttpError('POST', '/api/ws/ticket', 403, ''));
+        await act(async () => endPlatformConnection());
+        start.mockReturnValue(new Promise(() => {}));
+        await act(async () => TableSocket.opened[0].end(1006));
+        expect(page.container.textContent).toContain('Reconnect');
+        expect(page.container.textContent).not.toContain(reconnectFailed);
+    }
+    finally {
+        await page.close();
+    }
+});

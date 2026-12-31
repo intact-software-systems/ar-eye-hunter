@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import type { Hono } from 'hono';
 import assert from 'node:assert/strict';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import type { ResourceInboxStatusAndAttempts } from '@shared-server/queuebox/postgres/resource-inbox-row-codec.ts';
 import type { AppInboxEntryRepository } from '@shared-server/rallar-system/app-inbox/app-inbox-persistence-ports.ts';
@@ -40,6 +41,8 @@ test('HTTP wait timeout leaves its durable AppInbox row eligible', async () => {
     const app = createTracedApiTestApp();
     clientStateRoutes.registerClientStateRoutes(app, {
         strictReadAuthorization: false,
+        nowEpochMs: Date.now,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         requireApiAuthSession: () =>
             Promise.resolve({
                 clientId: 'alice',

@@ -55,6 +55,15 @@ function validateDiscriminatedResult(result: JsonWireObject): void {
                 throw new TypeError('Auth result verifier upgrade outcome is invalid');
             }
             return;
+        case 'account-access-set':
+            requireExactKeys(result, ['requestId', 'kind', 'clientId', 'username', 'status', 'endedSessionCount']);
+            requireString(result.clientId, 'Auth result clientId');
+            requireString(result.username, 'Auth result username');
+            requireTimestamp(result.endedSessionCount, 'Auth result endedSessionCount');
+            if (result.status !== 'active' && result.status !== 'disabled') {
+                throw new TypeError('Auth result account status is invalid');
+            }
+            return;
         case 'session-issued':
         case 'agent-ticket-consumed':
             validateSessionResult(result);

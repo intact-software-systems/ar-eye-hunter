@@ -3,8 +3,8 @@ import { expect, onTestFinished, spyOn, test } from 'bun:test';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { SessionOwnershipMessageBatch } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-message-batch.mts';
 import { SessionOwnershipProofSocket } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-proof-socket.mts';
-import { SessionOwnershipSignalBatch } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-signal-batch.mts';
 import { waitForOutcome } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/wait-for-outcome.mts';
 import {
     ApiV1RtcTopologyProofApi,
@@ -169,10 +169,10 @@ async function issueSession(
 }
 
 /** One signal over the sender's socket, naming the room. */
-function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnershipSignalBatch {
-    return SessionOwnershipSignalBatch.send({
+function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnershipMessageBatch {
+    return SessionOwnershipMessageBatch.send({
         phase: 'settled',
-        signalCount: 1,
+        kinds: ['signal'],
         sender: sender.socket,
         senderSessionId: sender.session.sessionId,
         recipientSessionId: recipient.session.sessionId,
@@ -180,7 +180,7 @@ function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnership
     });
 }
 
-async function expectDelivered(signal: SessionOwnershipSignalBatch, recipient: RoomClient): Promise<void> {
+async function expectDelivered(signal: SessionOwnershipMessageBatch, recipient: RoomClient): Promise<void> {
     expect(await waitForOutcome(() => signal.isWholeOn(recipient.socket), DELIVERY_TIMEOUT_MS)).toBe(true);
 }
 

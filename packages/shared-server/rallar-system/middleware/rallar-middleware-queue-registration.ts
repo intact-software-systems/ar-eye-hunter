@@ -25,8 +25,12 @@ export interface RegisterApplicationQueueReaderTasksInput {
     readonly appOutboxResilience: ResourceInboxResilience;
 }
 
-/** Consecutive failed probes or batches wait 1, 2, 4, 8 and then 16 seconds before the task advertises work again. */
-const QUEUE_READER_FAILURE_BACKOFF: FailureBackoff.Config = { baseMs: 1_000, maxMs: 16_000 };
+/**
+ * Consecutive failed probes or batches wait 1 second and then 2 seconds each before the task advertises work again. A
+ * wait that has begun is not cut short, so this wait alone can hold a command up to 2 seconds after the database is
+ * back.
+ */
+const QUEUE_READER_FAILURE_BACKOFF: FailureBackoff.Config = { baseMs: 1_000, maxMs: 2_000 };
 
 interface QueueReaderTask {
     readonly taskId: string;

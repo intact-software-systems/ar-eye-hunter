@@ -28,7 +28,10 @@ const cloudflareWorkerOrigins = [
     'https://grumpy-town.intact-software-systems.workers.dev',
     'https://dropworks.intact-software-systems.workers.dev',
     'https://fjordfall.intact-software-systems.workers.dev',
-    'https://rallar-table.intact-software-systems.workers.dev'
+    'https://rallar-table.intact-software-systems.workers.dev',
+    'https://rallar-game-night.intact-software-systems.workers.dev',
+    'https://rallar-cards.intact-software-systems.workers.dev',
+    'https://rallar-party.intact-software-systems.workers.dev'
 ];
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
@@ -249,6 +252,7 @@ ar-eye.example.test {
             `DATABASE_URL=${databaseUrl}`,
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
         expect((await stat(envFile)).mode & 0o777).toBe(0o600);
@@ -269,6 +273,7 @@ ar-eye.example.test {
             'RALLAR_LOGIN_IP_RATE_LIMIT=200',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });
@@ -288,6 +293,7 @@ ar-eye.example.test {
             'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });
@@ -348,6 +354,33 @@ ar-eye.example.test {
             stderr: expect.stringContaining('Remove AUTH_REGISTRATION_INVITATION_CODE from')
         });
         await expect(refusal).rejects.toMatchObject({ stderr: expect.not.stringMatching(/party-20/u) });
+    });
+
+    it('makes the administrators of the GitHub secret the server\'s whole list, and keeps the server\'s own without one', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        const secretFile = path.join(fixture, 'api-v1.secrets.env');
+        await writeFile(envFile, 'PORT=8080\nAUTH_ADMIN_CLIENT_IDS=user-7\n');
+        const writeAdministrators = (clientIds: string) =>
+            runRolloutEnvironmentOperation('write-api-admin-client-ids', envFile, {
+                RALLAR_API_SECRET_FILE: secretFile,
+                RALLAR_API_ADMIN_CLIENT_IDS: clientIds
+            });
+
+        await writeAdministrators('');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_ADMIN_CLIENT_IDS=user-7\n');
+
+        const replaced = await writeAdministrators('user-8,user-9');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_ADMIN_CLIENT_IDS=user-8,user-9\n');
+        expect(replaced.stdout + replaced.stderr).not.toContain('user-8');
+
+        await writeFile(secretFile, 'AUTH_ADMIN_CLIENT_IDS=user-7\n');
+        await expect(writeAdministrators('user-8')).rejects.toMatchObject({
+            stderr: expect.stringMatching(/^Remove AUTH_ADMIN_CLIENT_IDS from .+ RALLAR_API_ADMIN_CLIENT_IDS\.\n$/u)
+        });
+        await expect(writeAdministrators('user-8, user-9')).rejects.toMatchObject({
+            stderr: 'The GitHub secret RALLAR_API_ADMIN_CLIENT_IDS must be one line without spaces, quotes or backslashes. Save it again.\n'
+        });
     });
 
     it('writes non-empty optional API overrides and removes them when rollout inputs are blank', async (context) => {

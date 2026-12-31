@@ -1,4 +1,5 @@
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ test('required server assembly preserves explicit owners and mounts each install
         repositories,
         appDataRepository: APP_DATA_REPOSITORY,
         nowEpochMs: () => 1_000,
-        ws: { grantedTopics: new WsGrantedTopicSet() },
+        ws: { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES },
         systemInstallers,
         routeInstallers
     });
@@ -49,7 +50,7 @@ test('required server assembly retains the room-scoped game authority surface', 
         repositories: new RepositoryManager(),
         appDataRepository: APP_DATA_REPOSITORY,
         nowEpochMs: () => 1_000,
-        ws: { grantedTopics: new WsGrantedTopicSet() },
+        ws: { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES },
         systemInstallers: createSystemInstallers(state),
         routeInstallers: createRouteInstallers(state)
     });

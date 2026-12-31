@@ -6,6 +6,7 @@ import {
     REPLICA_LINK_CLOSE,
     REPLICA_LINK_PROTOCOL_VERSION
 } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import { createRtcSignalingMessage } from '../communication/rtc-signaling-fixture.ts';
 import {
     A,
     addProcess,
@@ -269,6 +270,53 @@ describe('a replica link whose peer goes silent', () => {
         await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs);
         expect(linkTo(watcher, silent.streamId)).toEqual({ status: 'up' });
         expect(linkTo(silent, watcher.streamId)).toEqual({ status: 'up' });
+    });
+
+    it.each([
+        ['the accepting end', (pair: { a: TestProcess; b: TestProcess; }) => ({ still: pair.b, sender: pair.a })],
+        ['the dialing end', (pair: { a: TestProcess; b: TestProcess; }) => ({ still: pair.a, sender: pair.b })]
+    ])('hands on nothing that waited while %s stood still for the timeout, whether or not its timer ran first', async (_name, pick) => {
+        const pair = await startPair();
+        const { cluster } = pair;
+        const { still, sender } = pick(pair);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
+        freeze(cluster, still);
+        for (const kind of ['signal', 'fast'] as const) {
+            sender.service.sendDirectMessage({
+                kind,
+                recipientSessionIds: ['receiver'],
+                scope: { applicationId: 'app', workspaceId: 'workspace' },
+                message: createRtcSignalingMessage('waited', { senderId: 'sender' })
+            });
+        }
+        sender.service.sendNotice({ number: 1 });
+
+        // The socket is read before the timers run; the other end has noticed nothing yet and has the connection open.
+        still.timers.standStill(REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs);
+        cluster.sockets.resume(addressOf(still.streamId));
+        await cluster.sockets.settle();
+
+        expect([still.signals, still.fastMessages, still.notices]).toEqual([[], [], []]);
+        expect(linkTo(still, sender.streamId)).toEqual({ status: 'down', reason: 'heartbeat-timeout' });
+        expect(linkTo(sender, still.streamId)).toEqual({ status: 'down', reason: 'closed-by-peer' });
+
+        cluster.frozen.delete(still);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs);
+        expect(linkTo(still, sender.streamId)).toEqual({ status: 'up' });
+        expect([still.signals, still.fastMessages, still.notices]).toEqual([[], [], []]);
+    });
+
+    it('hands on what waited while the process stood still for less than the timeout', async () => {
+        const { cluster, a, b } = await startPair();
+        freeze(cluster, b);
+        a.service.sendNotice({ number: 1 });
+
+        b.timers.standStill(REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - 1);
+        cluster.sockets.resume(addressOf(B));
+        await cluster.sockets.settle();
+
+        expect(b.notices).toHaveLength(1);
+        expect(linkTo(b, A)).toEqual({ status: 'up' });
     });
 
     it('stays up while heartbeats arrive, however long', async () => {

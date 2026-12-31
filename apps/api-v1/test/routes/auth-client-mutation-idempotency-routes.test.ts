@@ -161,7 +161,7 @@ test('logout reauthenticates before credential-proof replay disclosure', async (
             'x-client-id': 'alice',
             'x-request-id': 'trace-logout-proof-replay'
         },
-        body: JSON.stringify({})
+        body: JSON.stringify({ sessionId: 'session-a' })
     });
 
     assert.equal(response.status, 200);
@@ -170,6 +170,7 @@ test('logout reauthenticates before credential-proof replay disclosure', async (
     assert.deepEqual(proofCalls, [{
         requestId: REQUEST_ID,
         traceId: 'trace-logout-proof-replay',
+        sessionId: 'session-a',
         accessToken: 'invalidated-token',
         clientId: 'alice'
     }]);

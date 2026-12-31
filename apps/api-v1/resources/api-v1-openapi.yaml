@@ -86,6 +86,74 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/parties/apps/{applicationId}/workspaces/{workspaceId}/offers:
+    get:
+      tags: [Parties]
+      summary: Read up to 24 current party offers as an active account in this scope
+      description: Available only on dev deployments with strict state reads and parties.testOffers enabled.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Account-specific result. No join or watch authorization.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartyOffers'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          description: Party offers disabled.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/parties/apps/{applicationId}/workspaces/{workspaceId}/offer-settings:
+    get:
+      tags: [Parties]
+      summary: Read your own party publication and alias settings
+      description: Available only on dev deployments with strict state reads and parties.testOffers enabled.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Account-specific result. No join or watch authorization.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartyOfferSettingsResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          description: Party offers disabled.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/parties/apps/{applicationId}/workspaces/{workspaceId}/requests/{requestId}:
     post:
       tags:
@@ -96,7 +164,8 @@ paths:
         expectedRosterRevision; other actions require the observed roster revision. Invitations require mutual
         friendship. Capacity follows the game matchmaking policy. Roster changes cancel pending matchmaking
         cohorts atomically. Party leadership never grants game authority; leaving a party preserves room
-        membership.
+        membership. Offer actions require explicit dev deployment opt-in and the current party revision.
+        Only leaders publish or hide. Each member can set or withdraw their own alias.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -511,6 +580,12 @@ paths:
       security:
         - bearerAuth: []
           clientIdHeader: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
       responses:
         '200':
           description: Session revoked.
@@ -913,6 +988,12 @@ paths:
     get:
       tags: [Client State]
       summary: List a cursor page of client events
+      description: |
+        Events are kept for 90 days, and `session-heartbeat` events for 2 days, unless the server is configured
+        otherwise. A page leaves out events past their kept time, so it can lack older heartbeats without a sign. A
+        cursor older than the kept time is answered `410` `state-event-cursor-expired`, because events after it may be
+        gone: start again without a cursor. When every `eventType` asked for is `session-heartbeat`, the kept time of
+        heartbeats counts.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -938,6 +1019,8 @@ paths:
                 $ref: '#/components/schemas/ClientEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410':
+          $ref: '#/components/responses/StateEventCursorExpired'
         '503':
           $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/principal/requests/{requestId}:
@@ -1496,6 +1579,104 @@ paths:
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/launch/{action}:
+    post:
+      tags: [Group State]
+      summary: Issue a court launch, redeem its code or collect a match result
+      description: >-
+        Issue and collect require a lobby session and the configured return origin.
+        Redeem uses the code and secret instead of a session. Its body origin must match
+        the Origin header and the configured launch origin.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [issue, redeem, collect] }
+        - name: Origin
+          in: header
+          required: true
+          schema: { type: string, format: uri }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - title: Issue
+                  type: object
+                  additionalProperties: false
+                  required: [code, offer]
+                  properties:
+                    code: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    offer:
+                      allOf:
+                        - { $ref: '#/components/schemas/EventCourtOffer' }
+                        - type: object
+                          properties:
+                            deadline: { type: 'null' }
+                      unevaluatedProperties: false
+                - title: Redeem
+                  type: object
+                  additionalProperties: false
+                  required: [code, secret, origin]
+                  properties:
+                    code: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    secret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    origin: { type: string, format: uri }
+                - title: Collect
+                  type: object
+                  additionalProperties: false
+                  required: [groupId, occurrence]
+                  properties:
+                    groupId: { type: string, minLength: 1 }
+                    occurrence: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Launch URL, scoped court admission or event revision for the requested action.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - title: Issue
+                    type: object
+                    additionalProperties: false
+                    required: [launchUrl]
+                    properties:
+                      launchUrl: { type: string, format: uri }
+                  - title: Redeem
+                    type: object
+                    additionalProperties: false
+                    required: [room, matchId, returnUrl, origin, access]
+                    properties:
+                      room: { $ref: '#/components/schemas/GroupRef' }
+                      matchId: { type: string }
+                      returnUrl: { type: string, format: uri }
+                      origin: { type: string, format: uri }
+                      access: { $ref: '#/components/schemas/RoomGuestAccess' }
+                  - title: Collect
+                    type: object
+                    additionalProperties: false
+                    required: [revision]
+                    properties:
+                      revision: { type: integer, minimum: 1 }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/ApiMutationFailure' }
+        '500': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/status:
     post:
       tags: [Group State]
@@ -2259,6 +2440,7 @@ paths:
               properties:
                 invitationSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                expectedParticipation: { type: string, enum: [player, spectator], description: Reject before admission if the invitation grants the other role. }
                 displayName: { type: string, minLength: 1, maxLength: 64 }
       responses:
         '200':
@@ -3928,6 +4110,12 @@ paths:
     get:
       tags: [Group State]
       summary: List a cursor page of group events
+      description: |
+        Events are kept for 90 days, and `session-heartbeat` events for 2 days, unless the server is configured
+        otherwise. A page leaves out events past their kept time, so it can lack older heartbeats without a sign. A
+        cursor older than the kept time is answered `410` `state-event-cursor-expired`, because events after it may be
+        gone: start again without a cursor. When every `eventType` asked for is `session-heartbeat`, the kept time of
+        heartbeats counts.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -3953,6 +4141,8 @@ paths:
                 $ref: '#/components/schemas/GroupEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410':
+          $ref: '#/components/responses/StateEventCursorExpired'
         '503':
           $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{principalId}/requests/{requestId}:
@@ -5517,6 +5707,123 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/block/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Block an account
+      description: >-
+        The account cannot sign in, all its sessions end and its open connections close. The account of an administrator is refused with 409, and a caller who is no administrator with 403. To remove a guest, close the room. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The account and whether it is blocked. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/unblock/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Unblock an account
+      description: >-
+        The account can sign in again. Its earlier sessions stay ended. The account of an administrator is refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The account and whether it is blocked. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/close/requests/{requestId}:
+    post:
+      tags: [Admin Operations]
+      summary: Close one room
+      description: >-
+        Archives this room only, temporary or lasting. Every presence in it ends and nobody can join it again.
+        Its members stay listed. A temporary room is deleted 7 days later, and then answers 404. The other rooms
+        of an event, and a tournament with a match in the room, go on.
+        Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+        - in: path
+          name: groupId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$' }
+      responses:
+        '200':
+          description: The room is closed. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoomCloseResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/admin/operations/maintenance/prune-expired/requests/{requestId}:
     post:
       parameters:
@@ -6201,7 +6508,7 @@ components:
       name: afterOccurredAtEpochMs
       in: query
       required: false
-      description: Cursor event timestamp.
+      description: Cursor event timestamp. A cursor older than the kept time is answered `410`.
       schema:
         type: integer
         format: int64
@@ -6272,6 +6579,15 @@ components:
             $ref: '#/components/schemas/ApiMutationFailure'
     BadRequest:
       description: Request is invalid.
+      headers:
+        x-request-id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    StateEventCursorExpired:
+      description: The cursor is older than the time events are kept. The code is `state-event-cursor-expired`.
       headers:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
@@ -6532,6 +6848,48 @@ components:
           items:
             $ref: '#/components/schemas/PartyReceivedInvitation'
           description: Only invitations addressed to this authenticated account; invited party rosters are never included.
+    PartyOfferAlias:
+      type: string
+      enum: [Badger, Bear, Crane, Deer, Dolphin, Eagle, Falcon, Fox, Heron, Koala, Lynx, Otter, Owl, Panda, Seal, Wolf]
+    PartyOffers:
+      type: object
+      additionalProperties: false
+      required: [offers]
+      properties:
+        offers:
+          type: array
+          maxItems: 24
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, availability, aliases]
+            properties:
+              label: { const: Party }
+              availability: { enum: [open, full] }
+              aliases:
+                type: array
+                maxItems: 16
+                items: { $ref: '#/components/schemas/PartyOfferAlias' }
+    PartyOfferSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [settings]
+      properties:
+        settings:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [ref, rosterRevision, expectedPartyRevision, published, alias]
+              properties:
+                ref: { $ref: '#/components/schemas/PartyRef' }
+                rosterRevision: { type: integer, minimum: 0 }
+                expectedPartyRevision: { type: integer, minimum: 0 }
+                published: { type: boolean }
+                alias:
+                  oneOf:
+                    - type: 'null'
+                    - { $ref: '#/components/schemas/PartyOfferAlias' }
     PartyRequest:
       type: object
       additionalProperties: false
@@ -6606,6 +6964,22 @@ components:
                 principalId:
                   type: string
                   minLength: 1
+            - type: object
+              additionalProperties: false
+              required: [action, expectedPartyRevision]
+              properties:
+                action: { enum: [publish-offer, hide-offer] }
+                expectedPartyRevision: { type: integer, minimum: 0 }
+            - type: object
+              additionalProperties: false
+              required: [action, expectedPartyRevision, alias]
+              properties:
+                action: { const: set-offer-alias }
+                expectedPartyRevision: { type: integer, minimum: 0 }
+                alias:
+                  oneOf:
+                    - type: 'null'
+                    - { $ref: '#/components/schemas/PartyOfferAlias' }
       allOf:
         - if:
             properties:
@@ -7702,7 +8076,7 @@ components:
                 processLocal:
                   type: boolean
         - type: object
-          required: [rtcSignals]
+          required: [rtcSignals, fastMessages]
           properties:
             rtcSignals:
               type: object
@@ -7712,81 +8086,103 @@ components:
               required: [counts, processLocal]
               properties:
                 counts:
-                  type: object
-                  required: [accepted, received, written, forwarded, notHere, dropped, waiting, lateRoomReads]
-                  properties:
-                    accepted:
-                      type: integer
-                      minimum: 0
-                      description: Signals from this process's own connections.
-                    received:
-                      type: integer
-                      minimum: 0
-                      description: Signals from the links.
-                    written:
-                      type: integer
-                      minimum: 0
-                      description: Signals, from either, written to a recipient's socket here.
-                    forwarded:
-                      type: integer
-                      minimum: 0
-                      description: >-
-                        Copies sent over a link. A signal whose recipient is not connected here is sent over every
-                        link, so one signal in a deployment of three processes counts twice.
-                    notHere:
-                      type: integer
-                      minimum: 0
-                      description: >-
-                        Copies from a link whose recipient is not connected here either: every process but one
-                        counts each forwarded signal so.
-                    dropped:
-                      type: object
-                      description: >-
-                        Signals this process ended, by reason; none is tried again. `link-down`, `link-full` and
-                        `too-large` count one per link, so a signal another link still carried may be counted.
-                        `expired` also counts a signal whose room could not be read before its deadline, and `not-members`
-                        one whose sender or recipient is no current member of the room it names.
-                        `recipient-not-here` counts a signal whose recipient is not here while there is no link.
-                        `not-written` counts a signal whose recipient's connection is here and did not get it: its socket is closing
-                        or over its byte bound, its login expired, or it belongs to another scope.
-                      required:
-                        - expired
-                        - not-members
-                        - lease-not-valid
-                        - not-written
-                        - recipient-not-here
-                        - link-down
-                        - link-full
-                        - too-large
-                        - pair-full
-                        - process-full
-                        - invalid
-                        - failed
-                      additionalProperties:
-                        type: integer
-                        minimum: 0
-                    waiting:
-                      type: object
-                      description: >-
-                        What waits in this process at the moment of the read, for a read of its room or behind another
-                        signal of its sender to its recipient, and the memory that takes. Not counted since the start.
-                      required: [signals, bytes]
+                  allOf:
+                    - $ref: '#/components/schemas/DirectMessageCounts'
+                    - type: object
+                      required: [lateRoomReads]
                       properties:
-                        signals:
+                        lateRoomReads:
                           type: integer
                           minimum: 0
-                        bytes:
-                          type: integer
-                          minimum: 0
-                    lateRoomReads:
-                      type: integer
-                      minimum: 0
-                      description: >-
-                        Room reads whose answer came a second or more after they were sent to the database, so that it
-                        let no signal pass and the room was read again.
+                          description: >-
+                            Room reads whose answer came a second or more after they were sent to the database, so that it
+                            let no message pass and the room was read again. Signals and fast messages share these reads.
+                processLocal:
+                  type: boolean
+            fastMessages:
+              type: object
+              description: >-
+                What became of the messages applications sent with `reliability: 'fast'` that this API process took,
+                since it started. Process-local and counted in memory: a restart resets it.
+              required: [counts, processLocal]
+              properties:
+                counts:
+                  $ref: '#/components/schemas/DirectMessageCounts'
                 processLocal:
                   type: boolean
 
+    DirectMessageCounts:
+      type: object
+      description: >-
+        What became of the messages one API process passed straight on, stored nowhere: RTC signals, which have one
+        recipient each, or fast messages, which may have many.
+      required: [accepted, received, written, forwarded, notHere, dropped, waiting]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: Messages from this process's own connections.
+        received:
+          type: integer
+          minimum: 0
+          description: Messages from the links.
+        written:
+          type: integer
+          minimum: 0
+          description: Copies, of messages from either, written to a recipient's socket here.
+        forwarded:
+          type: integer
+          minimum: 0
+          description: >-
+            Copies sent over a link. A message with a recipient that is not connected here is sent over every link, so one
+            message in a deployment of three processes counts twice.
+        notHere:
+          type: integer
+          minimum: 0
+          description: >-
+            Recipients of a message from a link that are not connected here either: every process but one counts each
+            recipient so.
+        dropped:
+          type: object
+          description: >-
+            Messages this process ended, by reason; none is tried again. `link-down`, `link-full` and
+            `too-large` count one per link, so a message another link still carried may be counted.
+            `expired` also counts a message whose room could not be read before its deadline, which is a second at most for a
+            fast message and 30 seconds for a signal, and `not-members`
+            one whose sender may not send to the room it names, or whose one recipient is no current member of it.
+            `lease-not-valid`, `not-written` and `recipient-not-here` count recipients.
+            `recipient-not-here` counts one that is not here while there is no link.
+            `not-written` counts one whose connection is here and did not get the message: its socket is closing
+            or over its byte bound, its login expired, or it belongs to another scope. `pair-full` is counted for signals only.
+          required:
+            - expired
+            - not-members
+            - lease-not-valid
+            - not-written
+            - recipient-not-here
+            - link-down
+            - link-full
+            - too-large
+            - pair-full
+            - process-full
+            - invalid
+            - failed
+          additionalProperties:
+            type: integer
+            minimum: 0
+        waiting:
+          type: object
+          description: >-
+            What waits in this process at the moment of the read, for a read of its room or, for a signal, behind another
+            of its sender to its recipient, and the memory that takes. Not counted since the start.
+          required: [messages, bytes]
+          properties:
+            messages:
+              type: integer
+              minimum: 0
+            bytes:
+              type: integer
+              minimum: 0
     RtcTopologyAdminMetrics:
       type: object
       description: >-
@@ -8374,7 +8770,7 @@ components:
         liveMessages:
           type: integer
           minimum: 0
-          description: Data messages past the live messages one sender may hold.
+          description: Data messages past the live messages one sender may hold, or past the 4 that may wait for their room.
         liveBytes:
           type: integer
           minimum: 0
@@ -8854,6 +9250,48 @@ components:
         reason:
           type: string
 
+    AdminAccountTargetRequest:
+      description: The account, named by its username or by its client id.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [username]
+          properties:
+            username:
+              type: string
+              minLength: 1
+        - type: object
+          additionalProperties: false
+          required: [clientId]
+          properties:
+            clientId:
+              type: string
+              minLength: 1
+    AdminAccountAccessResponse:
+      type: object
+      additionalProperties: false
+      required: [clientId, username, blocked, endedSessionCount]
+      properties:
+        clientId:
+          type: string
+        username:
+          type: string
+        blocked:
+          type: boolean
+        endedSessionCount:
+          type: integer
+          minimum: 0
+          description: How many sessions this request ended.
+    AdminRoomCloseResponse:
+      type: object
+      additionalProperties: false
+      required: [groupRef, alreadyClosed]
+      properties:
+        groupRef:
+          $ref: '#/components/schemas/GroupRef'
+        alreadyClosed:
+          type: boolean
+          description: Whether the room had closed before this request, which then changed nothing.
     AdminPruneExpiredRequest:
       type: object
       properties:
@@ -9478,7 +9916,8 @@ components:
       type: object
       description: >-
         The WebSocket server's topic policy as declared when this response was answered: its defaults and its own
-        payload limit, each declared topic's participation, scope, fanout and payload limit, and each proxy route's
+        payload limit, each declared topic's participation, scope, fanout, payload limit and whether it allows fast
+        messages, and each proxy route's
         selector and fanout, with no callback or producer list. A client reads it at every connect and asks the server's
         own topic-policy rules of it before it sends, so it can refuse at the origin a send the server would refuse. The
         server stays the authority: its refusal after the send still answers a client that holds an older policy, as
@@ -9547,6 +9986,11 @@ components:
             The payload resource's UTF-8 byte limit the declaration names, binding every carrier: a client refuses at
             the origin a larger send on WS and on RTC alike. Absent: the declaration names none, and the policy's own
             `maxPayloadBytes` binds it.
+        allowsFast:
+          type: boolean
+          description: >-
+            Whether a client may send with `reliability: 'fast'` on the topic: straight to the recipients, stored nowhere,
+            possibly lost. Absent: it may not, and a client refuses such a send at the origin.
       additionalProperties: false
 
     WsTopicPolicyProxyRoute:
@@ -9640,6 +10084,18 @@ components:
         registeredAtEpochMs:
           type: integer
           format: int64
+
+    LogoutRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          description: |
+            The id of the session being logged out. The server needs it
+            only to answer a retry of the same `requestId` whose session
+            no longer authenticates, by reading the recorded logout. A
+            retry without it is answered as an ordinary authentication
+            failure.
 
     LogoutResponse:
       type: object
@@ -12737,6 +13193,21 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
+                  allClaimed: { const: true, description: Every assigned player has claimed a place. }
+                  accepted: { const: true, description: The current court result was collected. }
+        queuePosition:
+          description: One-based position among waiting parties for the chosen activity.
+          type: integer
+          minimum: 1
+        eveningPoints: { type: integer, minimum: 0 }
+        eveningStanding:
+          type: object
+          additionalProperties: false
+          required: [rank, tied, participants]
+          properties:
+            rank: { type: integer, minimum: 1 }
+            tied: { type: boolean }
+            participants: { type: integer, minimum: 1 }
         queue:
           oneOf: [{ $ref: '#/components/schemas/EventParty' }, { type: 'null' }]
         proposals:
@@ -13972,6 +14443,7 @@ components:
         maxUpdateCount:
           type: integer
           minimum: 0
+          description: The server reads at most 100 updates for one request, whatever this asks for, and says hasMore for the rest.
         includeSnapshot:
           type: boolean
 

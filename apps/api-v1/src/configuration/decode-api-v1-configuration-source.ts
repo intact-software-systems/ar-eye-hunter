@@ -68,6 +68,7 @@ const DEFAULT_TOP_LEVEL_KEYS = new Set([
     'database',
     'authentication',
     'clientSessions',
+    'stateEventRetention',
     'stateApi',
     'friends',
     'matchmaking',
@@ -137,7 +138,7 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'registrationUsername',
         'webSocketTicket'
     ]),
-    parties: new Set(['maxInvitations', 'invitationLifetimeMs', 'rateLimit']),
+    parties: new Set(['testOffers', 'maxInvitations', 'invitationLifetimeMs', 'rateLimit']),
     'parties.rateLimit': new Set(['windowMs', 'requests']),
     tournaments: new Set(['profiles', 'rateLimit']),
     'tournaments.rateLimit': new Set(['windowMs', 'requests']),
@@ -147,14 +148,9 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
     friends: new Set(['maxContacts', 'maxInvitations', 'invitationLifetimeMs', 'rateLimit']),
     'friends.rateLimit': new Set(['windowMs', 'requests']),
     clientSessions: new Set(['disconnectedRetentionMs']),
-    stateApi: new Set(['strictReadAuthorization', 'rateLimits', 'circuitBreaker']),
+    stateEventRetention: new Set(['historyMs', 'heartbeatMs']),
+    stateApi: new Set(['strictReadAuthorization', 'rateLimits']),
     'stateApi.rateLimits': new Set(['windowMs', 'request', 'eventList', 'refusedLogin']),
-    'stateApi.circuitBreaker': new Set([
-        'failureThreshold',
-        'openDurationMs',
-        'resetDurationMs',
-        'samplingDurationMs'
-    ]),
     group: new Set([
         'guestBookingByApplication',
         'sessionOfferWindowsByApplication',
@@ -274,6 +270,9 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'authentication.rateLimits.registrationIp': 'RALLAR_REGISTRATION_IP_RATE_LIMIT',
     'authentication.rateLimits.registrationUsername': 'RALLAR_REGISTRATION_USER_RATE_LIMIT',
     'clientSessions.disconnectedRetentionMs': 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
+    'stateEventRetention.historyMs': 'RALLAR_STATE_EVENT_HISTORY_RETENTION_MS',
+    'stateEventRetention.heartbeatMs': 'RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS',
+    'parties.testOffers': 'RALLAR_TEST_PARTY_OFFERS',
     'stateApi.strictReadAuthorization': 'RALLAR_STATE_STRICT_READ_AUTH',
     'matchmaking.policiesByApplication': 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
     'group.guestEventPoliciesByApplication': 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',

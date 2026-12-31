@@ -37,7 +37,7 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RoomSendFence } from '@shared-web/browser/rooms/room-state-store.ts';
 import {
-    newALRoute,
+    newALEventRoute,
     toALGroupTargetKey,
     type ALActions,
     type ALBroadcastMessageBuilderOptions,
@@ -190,7 +190,6 @@ export namespace BrowserRallarMessageSender {
         readonly createMulticast: typeof newALMulticastMessage;
         readonly createBroadcast: typeof newALBroadcastMessage;
         readonly createPrincipalBroadcast: typeof newALPrincipalBroadcastMessage;
-        newResourceId(): string;
     }
 
     export interface TypedInput<T> extends RallarRtcSendInput<T>, RallarWsSendInput<T> {
@@ -337,8 +336,8 @@ export class BrowserRallarMessageSender {
     }
 
     /**
-     * Only the WS server arbitrates a claim, so an exclusive send, room- or peer-addressed, and a world send go over
-     * WS under every strategy but `rtc`, whose own carrier refuses them as unsupported. A send addressed to the server
+     * Only the WS server arbitrates a claim or passes a fast message on, so an exclusive or fast send, room- or
+     * peer-addressed, and a world send go over WS under every strategy but `rtc`, which refuses them as unsupported. A send addressed to the server
      * goes over WS under `rtc-with-ws-fallback` too, and `rtc` refuses it. A granted channel's send, to the room, a
      * peer, a list or a principal, starts on RTC under `rtc` and `rtc-with-ws-fallback`, receipted or not, and the
      * carrier freezes and signs it; under `ws-then-rtc` it goes over WS.
@@ -691,10 +690,10 @@ export class BrowserRallarMessageSender {
             hasLogicalAudience: scope !== 'world',
             laneTtlMs: BrowserRallarMessageSender.DEFAULT_MESSAGE_TTL_MS
         });
-        const route = newALRoute(
+        const route = newALEventRoute(
             input.topicId ?? input.typeId,
             input.contextId ?? roomId ?? scope,
-            input.resourceId ?? this.input.creation.newResourceId()
+            input.resourceId
         );
         const payload = parseCapturedPayload(payloadValidation);
         const options = { ...this.toWsBroadcastOptions(input, room, defaults), actions };
@@ -758,10 +757,10 @@ export class BrowserRallarMessageSender {
             {
                 ...times,
                 senderId: session.sessionId,
-                route: newALRoute(
+                route: newALEventRoute(
                     input.topicId ?? input.typeId,
                     input.contextId ?? target.roomId,
-                    input.resourceId ?? this.input.creation.newResourceId()
+                    input.resourceId
                 ),
                 groupRef: target.roomRef,
                 typeId: input.typeId,

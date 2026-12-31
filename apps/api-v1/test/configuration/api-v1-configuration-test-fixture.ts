@@ -74,7 +74,12 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             webSocketTicket: 30
         }
     },
-    parties: { maxInvitations: 16, invitationLifetimeMs: 600000, rateLimit: { windowMs: 60000, requests: 60 } },
+    parties: {
+        testOffers: false,
+        maxInvitations: 16,
+        invitationLifetimeMs: 600000,
+        rateLimit: { windowMs: 60000, requests: 60 }
+    },
     tournaments: { profiles: [], rateLimit: { windowMs: 60000, requests: 60 } },
     matchmaking: {
         defaultPolicy: { players: 2, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 },
@@ -90,6 +95,10 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
     clientSessions: {
         disconnectedRetentionMs: 604_800_000
     },
+    stateEventRetention: {
+        historyMs: 7_776_000_000,
+        heartbeatMs: 172_800_000
+    },
     stateApi: {
         strictReadAuthorization: false,
         rateLimits: {
@@ -97,12 +106,6 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             request: 300,
             eventList: 60,
             refusedLogin: 6_000
-        },
-        circuitBreaker: {
-            failureThreshold: 10,
-            openDurationMs: 10_000,
-            resetDurationMs: 10_000,
-            samplingDurationMs: 10_000
         }
     },
     group: {

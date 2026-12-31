@@ -1,21 +1,22 @@
 import { GameTable } from '../game-table.tsx';
 import type { FriendMatchProps } from '../online/online-match.tsx';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
-import { TableInvitation } from '../table-invitation.tsx';
+import { TableInvitations } from '../table-invitation.tsx';
 import type { TurnState } from '../table-match.ts';
 import { GameChoice } from './game-choice.tsx';
 import type { PartyPresentation } from './party-game.ts';
 import type { PartyUpdate } from './party-game.ts';
+import { ReconnectControls } from './reconnect-controls.tsx';
 
 export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
     props: FriendMatchProps & Pick<PartyPresentation<P, A, V>, 'definition' | 'Board'>
 ) {
     const { definition, table, Board } = props;
     const { connection, leave: exit } = props;
-    const { offline, pending, send, reconnect } = connection;
+    const { offline, pending, send } = connection;
     // GroupTable mounts only the renderer selected by this update.
     const state = connection.state as PartyUpdate<V> | undefined;
-    const controls = offline ? <button onClick={reconnect}>Reconnect</button> : null;
+    const controls = <ReconnectControls connection={connection} />;
     if (!state?.match) {
         return (
             <main className="page lobby">
@@ -27,9 +28,7 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
                         : 'Waiting for players · ' + (state?.ready ?? 0) + ' of ' + table.count + ' ready'}
                 </p>
                 {controls}
-                {table.invitation && (
-                    <TableInvitation count={table.count} invitation={table.invitation} key={table.invitation.link} />
-                )}
+                <TableInvitations table={table} />
             </main>
         );
     }

@@ -150,6 +150,7 @@ api)
 		resolve_rallar_api_operator_client_ids /etc/rallar/api-v1.env "${RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS}"
 	)"
 
+	RALLAR_HOSTED_GAMES="$(read_rallar_hosted_games /etc/rallar/api-v1.env)"
 	RALLAR_API_HAND_SET_ASSIGNMENTS="$(read_rallar_hand_set_assignments /etc/rallar/api-v1.env)"
 
 	CO_LOCATED_AUTH_IP_RATE_LIMIT=200
@@ -164,6 +165,7 @@ api)
 
 	cat >/etc/rallar/api-v1.env <<EOF
 RALLAR_API_CONFIGURATION_PROFILE=prod
+RALLAR_HOSTED_GAMES=${RALLAR_HOSTED_GAMES}
 RALLAR_ICE_MODE=local
 DATABASE_URL=${RALLAR_API_DATABASE_URL}
 CORS_ORIGINS=${RALLAR_API_CORS_ORIGINS}

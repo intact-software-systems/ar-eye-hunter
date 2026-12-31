@@ -330,6 +330,40 @@
       }
     },
     {
+      "name": "bothSessionsAreListedBeforeThePlan",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 20,
+          "maxDurationMs": 10000,
+          "backoffMs": 120,
+          "backoffMultiplier": 1.25
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "status": "active"
+            },
+            {
+              "sessionId": "{bobSessionId}",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "managerPlansOnPrimary",
       "type": "http",
       "connection": "primary",

@@ -105,7 +105,10 @@ Deploy clock-aware writers before creating clocks and before permitting raw room
 A room owner or admin can enable director succession, designate a deputy, or appoint a specific
 present session through `rooms.changeDirector`. An explicitly appointed or designated spectator
 can direct the room. `rooms.readDirector` and `rooms.watchDirector` expose the current appointment
-and succession state to a room client. The observer recovers over the existing room WebSocket.
+and succession state to a room client. The observer recovers over the existing room WebSocket. It
+reports an appointment, a policy change, a loss, a recovery and a takeover, not the renewals of the
+director's lease: a renewal that only moves the lease end is stored without a new room revision and
+without publishing an event.
 
 By default the director has 30 seconds to reconnect, followed by 30 seconds for the designated
 deputy to claim. The organizer can change either duration. Each claim checks server time, current
@@ -280,7 +283,8 @@ archives them after observing ten minutes of uninterrupted inactivity. Current m
 during that grace period under normal admission rules. Activity between observations restarts grace.
 Existing rooms and other applications stay persistent unless creation explicitly selects temporary
 retention. After seven archived days, maintenance permanently removes the room, memberships,
-presence, and its Relic expedition save. Audit and replay evidence retain their existing lifetime.
+presence, and its Relic expedition save. The events of rooms and players are kept 90 days, also after
+the room is gone, and the presence renewals among them 2 days.
 A deleted room cannot be recreated by returning to it or replaying an old game command.
 
 Room admission is separate from gameplay participation. Relic still requires
