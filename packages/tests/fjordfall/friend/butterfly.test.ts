@@ -72,3 +72,10 @@ it('flutters its wings in flight and holds a still pose for reduced motion', () 
     expect(span()).toBeCloseTo(still);
     expect(butterfly.model.position).toEqual(position);
 });
+
+it('ignores paint when looking for tall ears', () => {
+    const butterfly = new Butterfly();
+    const stripe = { ...eye, radius: .055, points: [{ x: 0, y: -.6, z: .6 }, { x: 0, y: .6, z: .6 }] };
+    advance(butterfly, 2, { friend: { ...friend, x: .4 }, body: { ...body, parts: [eye, stripe] }, reduced: true });
+    expect(butterfly.perched).toBe(false);
+});

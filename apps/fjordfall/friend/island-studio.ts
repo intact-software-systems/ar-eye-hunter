@@ -1,10 +1,11 @@
 import type { Point } from '../creature/clay.ts';
+import { near, pullOutline, startPath } from '../creature/drawing.ts';
 import { button, element } from '../creature/elements.ts';
 import type { Drag } from '../creature/gesture.ts';
 import type { Creature } from '../creature/sketchbook.ts';
 import { Studio } from '../creature/studio.ts';
 import { noodle } from './noodle.ts';
-import { isStripe, skinStroke } from './skin-stroke.ts';
+import { fitStripes, isStripe, skinStroke } from './skin-stroke.ts';
 import { softOutline } from './soft-outline.ts';
 
 export class IslandStudio extends Studio {
@@ -41,22 +42,54 @@ export class IslandStudio extends Studio {
     override begin(start: Point, grip: boolean): Drag {
         const drag = super.begin(start, grip);
         const body = this.book.current;
-        if (body.outline.length || body.raw.length || this.book.original) {
+        if (body.outline.length) {
             return drag;
         }
-        const raw = [this.stage.paper(start)];
+        const from = this.stage.paper(start);
         const tolerance = Math.max(.24, 18 / this.stage.unit);
+        if (this.book.original) {
+            if (!body.raw.some((p) => near(p, from, tolerance))) {
+                return drag;
+            }
+            return {
+                move: drag.move,
+                end: (point, moved) => {
+                    if (!moved || near(point, start, 1)) {
+                        this.refresh();
+                        return;
+                    }
+                    const raw = pullOutline(body.raw, from, this.stage.paper(point));
+                    const outline = softOutline(raw, tolerance);
+                    if (outline) {
+                        this.commit({ ...body, raw, outline });
+                    }
+                    else {
+                        this.refresh();
+                        element('hint').textContent = 'Try a smaller pull';
+                    }
+                }
+            };
+        }
+        const raw = startPath(body.raw, from, tolerance);
+        if (!raw) {
+            return drag;
+        }
+        const origin = this.stage.screen({ ...raw[0], z: 0 });
         const join = element('join');
         return {
             move: (point) => {
                 drag.move(point);
                 raw.push(this.stage.paper(point));
-                if (join.hasAttribute('stroke') || raw.length > 256 || !softOutline(raw, tolerance)) {
+                if (raw.length > 256) {
+                    return;
+                }
+                if (!softOutline(raw, tolerance)) {
+                    join.removeAttribute('stroke');
                     return;
                 }
                 join.setAttribute('stroke', this.colour);
-                join.setAttribute('x1', String(start.x));
-                join.setAttribute('y1', String(start.y));
+                join.setAttribute('x1', String(origin.x));
+                join.setAttribute('y1', String(origin.y));
                 join.setAttribute('x2', String(point.x));
                 join.setAttribute('y2', String(point.y));
             },
@@ -67,6 +100,9 @@ export class IslandStudio extends Studio {
     private decorate(body: Creature): Creature {
         const shell = this.stage.shell;
         const current = this.book.current;
+        if (body.fullness !== current.fullness) {
+            return fitStripes(body, current.fullness);
+        }
         const part = body.parts.at(-1);
         if (!shell || !part || body.parts.length !== current.parts.length + 1 || this.stage.depth(1).z < .999) {
             return body;
@@ -85,11 +121,9 @@ export class IslandStudio extends Studio {
     }
 
     override commit(next: Creature) {
-        if (!next.outline.length && !this.book.original) {
-            const outline = softOutline(next.raw, Math.max(.24, 18 / this.stage.unit));
-            if (outline) {
-                next = { ...next, outline };
-            }
+        if (!this.book.current.outline.length && !this.book.original) {
+            const outline = softOutline(next.raw, Math.max(.24, 18 / this.stage.unit)) ?? [];
+            next = { ...next, outline };
         }
         super.commit(this.decorate(next));
     }

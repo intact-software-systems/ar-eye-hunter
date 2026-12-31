@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { ClayBody } from '../../../../apps/fjordfall/creature/clay.ts';
 import type { Creature, Limb } from '../../../../apps/fjordfall/creature/sketchbook.ts';
-import { isStripe, skinStroke } from '../../../../apps/fjordfall/friend/skin-stroke.ts';
+import { fitStripes, isStripe, skinStroke } from '../../../../apps/fjordfall/friend/skin-stroke.ts';
 
 const outline = [{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }];
 const body: Creature = { raw: outline, outline, colour: '#ef795d', fullness: 1.7, parts: [] };
@@ -55,4 +55,15 @@ it('recognises a saved stripe and excludes dots, shaped limbs and ordinary strok
     expect(isStripe({ ...stripe, points: [start] })).toBe(false);
     expect(isStripe({ ...stripe, widths: Array(9).fill(.1) })).toBe(false);
     expect(isStripe(stroke)).toBe(false);
+});
+
+it('keeps paint flush as the belly grows and shrinks without moving limbs', () => {
+    const stripe = skinStroke(body, shell, stroke);
+    for (const fullness of [.4, 2.1]) {
+        const next = fitStripes({ ...body, fullness, parts: [stripe, stroke] }, body.fullness);
+        expect(next.parts[1]).toBe(stroke);
+        for (const { x, y, z } of next.parts[0].points) {
+            expect(z + start.z * (fullness - 1)).toBeCloseTo(shell.surface(x, y)! * fullness, 2);
+        }
+    }
 });

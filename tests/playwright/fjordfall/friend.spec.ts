@@ -136,6 +136,9 @@ test('a generous gap still puffs up, with a continuous island and a butterfly to
 
 test('a line becomes a creature by choice and undo returns the exact line', async ({ page }) => {
     await page.goto(island);
+    const sparkle = page.locator('#reaction');
+    await expect(sparkle).toBeVisible();
+    const target = await sparkle.boundingBox();
     await page.getByRole('button', { name: 'Draw a friend' }).click();
     await draw(page, [[-.27, .1], [-.12, .03], [.02, -.04], [.22, -.08]]);
     const puff = page.getByRole('button', { name: 'Puff up' });
@@ -150,6 +153,14 @@ test('a line becomes a creature by choice and undo returns the exact line', asyn
     await puff.click();
     await page.getByRole('button', { name: 'Wake up' }).click();
     await expect(page.getByRole('button', { name: 'Shape friend' })).toBeVisible();
+    await expect(sparkle).toBeHidden();
+    if (!target) {
+        throw new Error('Missing clay position');
+    }
+    await page.mouse.move(target.x + target.width / 2, (await page.locator('#shore').boundingBox())!.height / 2);
+    await page.mouse.down();
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+    await page.mouse.up();
 });
 
 test('a clear belly takes colour, then an outward pull grows a limb', async ({ page }) => {
@@ -165,4 +176,14 @@ test('a clear belly takes colour, then an outward pull grows a limb', async ({ p
     await page.getByRole('button', { name: /Sparkle/ }).click();
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
     await expect(page.getByText('3 parts', { exact: true })).toBeVisible();
+});
+
+test('a repaired loop can be reshaped from the original drawing', async ({ page }) => {
+    await page.goto(island);
+    await page.getByRole('button', { name: 'Draw a friend' }).click();
+    await draw(page, [[0, -.22], [.18, -.14], [.2, .09], [.05, .22], [-.21, .12], [-.21, -.13], [-.115, -.19]]);
+    await page.getByRole('button', { name: 'Show original' }).click();
+    await page.getByRole('button', { name: 'Use original' }).click();
+    await draw(page, [[.2, .09], [.24, .09], [.27, .09]]);
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
 });

@@ -182,6 +182,9 @@ export class Playground {
         this.camera.updateProjectionMatrix();
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(2600000 / (w * h))));
         this.renderer.setSize(w, h, false);
+        if (!this.active) {
+            this.renderer.render(this.scene, this.camera);
+        }
     }
 
     show(body: Creature) {

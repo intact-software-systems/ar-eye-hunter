@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { isStripe } from './skin-stroke.ts';
 
 import type { Creature } from '../creature/sketchbook.ts';
 import type { Spot } from './walk.ts';
@@ -104,6 +105,9 @@ function computeRange(body: Creature): number {
     const height = Math.max(...heights) - Math.min(...heights);
     let rise = 0;
     for (const part of body.parts) {
+        if (isStripe(part)) {
+            continue;
+        }
         for (const point of part.points) {
             rise = Math.max(rise, point.y - part.points[0].y - part.radius);
         }

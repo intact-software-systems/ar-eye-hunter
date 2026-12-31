@@ -45,3 +45,17 @@ export function skinStroke(body: Creature, shell: ClayBody, part: Limb): Limb {
 export function isStripe(part: Limb): boolean {
     return part.radius === stripeRadius && !part.widths && part.points.length > 1;
 }
+
+// The renderer moves the root separately. Scale only the paint's depth relative to its root.
+export function fitStripes(body: Creature, previousFullness: number): Creature {
+    const ratio = body.fullness / previousFullness;
+    const parts = body.parts.map((part) => {
+        if (!isStripe(part)) {
+            return part;
+        }
+        const root = part.points[0];
+        const points = part.points.map(({ x, y, z }) => ({ x, y, z: root.z + (z - root.z) * ratio }));
+        return { ...part, points };
+    });
+    return { ...body, parts };
+}
