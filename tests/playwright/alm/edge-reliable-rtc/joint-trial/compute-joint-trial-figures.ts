@@ -1,16 +1,22 @@
 import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts';
 
-import { CONGESTION_REFUSAL } from '../closed-link/compute-closed-link-figures.ts';
 import type { EdgeTrialArm, EdgeTrialResendRecord } from '../edge-trial-contract.ts';
 import { computeSenderHistories } from '../resend-wait/compute-message-histories.ts';
 import { computeBusiestPage, toPageLoads } from '../run/compute-busiest-page.ts';
-import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
+import { computeEdgeTrialFigures, sumCounts } from '../run/compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-message-outcomes.ts';
-import { computeLateShare, computeVoidReasons } from '../run/compute-edge-trial-verdict.ts';
+import { computeLateShare } from '../run/compute-edge-trial-verdict.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
 import { computeHandOverFigures, type HandOverFigures } from './compute-hand-over-figures.ts';
+import { computeJointTrialVoidReasons } from './compute-joint-trial-void-reasons.ts';
 import { computeRowFigures, type RowFigures, type RowsNote } from './compute-row-figures.ts';
-import { computeTruthCases, type TruthCase, type TruthCaseKind } from './compute-truth-cases.ts';
+import {
+    computeTruthCases,
+    countUndeliveredOnlyLeaversLack,
+    type TruthCase,
+    type TruthCaseKind,
+    type UndeliveredOnlyLeaversLack
+} from './compute-truth-cases.ts';
 
 const LATE_MS = 3_000;
 const MOST_LATE_PAIRS = 1_000;
@@ -47,6 +53,8 @@ export interface JointTrialFigures {
     readonly truth: TruthFigures;
     /** The same for the pairs with the slowed page itself, which count nowhere else; undefined when no page was slowed. */
     readonly ofSlowedPage: TruthFigures & { readonly name: string; readonly shareOfPairs: number; } | undefined;
+    /** Told without a mark: the sender was right. */
+    readonly undeliveredOnlyLeaversLackIt: UndeliveredOnlyLeaversLack;
     /** Players who stayed and never got a message of somebody who left. */
     readonly lostToALeaver: number;
     readonly shareLaterThan: Readonly<Record<'3s' | '5s' | '8s' | '15s', number>>;
@@ -69,10 +77,12 @@ export interface JointTrialFigures {
         readonly largestProcessorShare: number;
     };
     /**
-     * What the carrier did not take in the end. The two ends state each frame they send here, today's arms each message, so
-     * these compare a way with itself alone.
+     * Messages the carrier did not take. The two ends state each copy they send here, today's arms each message in the end,
+     * so these compare a way with itself alone.
      */
     readonly refusals: Readonly<Record<string, number>>;
+    /** Of the two ends alone: nothing notes a refused confirmation of today's arms. Undefined in an older run. */
+    readonly confirmationRefusals: Readonly<Record<string, number>> | undefined;
     /** Each answer of the product that a channel is full, to a copy of any type and in every way alike. */
     readonly fullChannelAnswers: number | undefined;
     readonly failedJoins: number;
@@ -93,6 +103,7 @@ export function computeJointTrialFigures(
     const cases = computeTruthCases(run);
     const delays = computePairDelays(run);
     const pairsLaterThan3s = delays.counted.filter((delayMs) => delayMs > LATE_MS).length;
+    const hasNotedConfirmations = participants.every(({ confirmationRefusals }) => confirmationRefusals !== undefined);
     const hasNotedFullChannels = participants.every(({ fullChannels }) => fullChannels !== undefined);
     return {
         cases,
@@ -101,8 +112,7 @@ export function computeJointTrialFigures(
             condition,
             pages: pageCount,
             seed,
-            // The two ends record each frame a full channel refused, today's arms only a message that failed for it.
-            voidReasons: computeVoidReasons(run).filter((reason) => !CONGESTION_REFUSAL.test(reason)),
+            voidReasons: computeJointTrialVoidReasons(run),
             hostBusyShare: run.hostBusyShare,
             messages,
             states,
@@ -112,6 +122,7 @@ export function computeJointTrialFigures(
                 shareOfPairs: run.slowPage.shareOfPairs,
                 ...toTruthFigures(delays.ofSlowedPage, cases.filter(({ isOfSlowedPage }) => isOfSlowedPage))
             },
+            undeliveredOnlyLeaversLackIt: countUndeliveredOnlyLeaversLack(run),
             lostToALeaver: countLostToALeaver(run),
             shareLaterThan: {
                 '3s': computeLateShare(delays.counted, LATE_MS),
@@ -140,6 +151,9 @@ export function computeJointTrialFigures(
                 largestProcessorShare: cpuShareMax
             },
             refusals,
+            confirmationRefusals: hasNotedConfirmations
+                ? sumCounts(participants.map(({ confirmationRefusals }) => confirmationRefusals!))
+                : undefined,
             fullChannelAnswers: hasNotedFullChannels
                 ? participants.reduce((sum, { fullChannels }) => sum + fullChannels.length, 0)
                 : undefined,

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { EdgeTrialArrivalWay } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
 import type { EdgeSendEnd, EdgeSenderPolicy } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-sender-stream.ts';
-import { EdgeReliableRoomChannel } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/edge-reliable-room-channel.ts';
+import { EdgeReliableRoomChannel, type EdgeFrameKind } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/edge-reliable-room-channel.ts';
 
 const LINK_MS = 10;
 const POLICY: EdgeSenderPolicy = {
@@ -33,6 +33,8 @@ interface TrialPlayer {
     readonly given: { readonly text: string; readonly way: EdgeTrialArrivalWay; readonly atMs: number; }[];
     readonly ends: (EdgeSendEnd & { readonly atMs: number; })[];
     readonly resentTo: (readonly string[])[];
+    readonly frames: EdgeFrameKind[];
+    readonly serverCopies: string[];
     readonly handedOver: { readonly reason: string; readonly owed: readonly string[]; readonly atMs: number; }[];
 }
 
@@ -64,7 +66,7 @@ class TestRoom {
     open(name: string): TrialPlayer {
         const stay = Number(this.stays.get(name) ?? 0) + 1;
         this.stays.set(name, String(stay));
-        const player: Omit<TrialPlayer, 'channel'> = { given: [], ends: [], resentTo: [], handedOver: [] };
+        const player: Omit<TrialPlayer, 'channel'> = { given: [], ends: [], resentTo: [], frames: [], serverCopies: [], handedOver: [] };
         const channel = new EdgeReliableRoomChannel<{ readonly text: string; }>({
             messages: { room: ({ typeId }: { readonly typeId: string; }) => this.createLane(name, typeId) } as unknown as typeof rallar.messages,
             queueEngine: this.createEngine(name) as InboxOutboxEngine,
@@ -76,8 +78,9 @@ class TestRoom {
             reportEnd: (end) => player.ends.push({ ...end, atMs: this.nowMs }),
             reportResend: (_message, recipients) => player.resentTo.push(recipients),
             reportHandOver: ({ handOverReason, owed }) => player.handedOver.push({ reason: handOverReason, owed: [...owed], atMs: this.nowMs }),
+            reportServerCopy: (_position, msgId) => player.serverCopies.push(msgId),
             reportWorkDelay: () => undefined,
-            observeFrame: () => undefined,
+            observeFrame: (_handle, kind) => player.frames.push(kind),
             reportFailure: (error) => {
                 throw error;
             },
@@ -178,6 +181,7 @@ class TestRoom {
         // The server's answer to the send itself, a refusal or a receipt that waits for nobody, comes later as well.
         this.timers.push({ atMs: this.nowMs + LINK_MS, run: () => observers.forEach((observer) => observer(lifecycle())) });
         return {
+            msgId: `${sent.carrier}-${this.nowMs}`,
             lifecycle,
             wait: async () => ({ status: 'settled', lifecycle: lifecycle() }),
             onEvent: (observer: (state: object) => void) => {
@@ -207,6 +211,7 @@ describe('a reliable room message of the two ends', () => {
 
         expect([toTexts(b), toTexts(c)]).toEqual([['hello first-copy'], ['hello first-copy']]);
         expect(a.ends).toMatchObject([{ state: 'acknowledged', missing: [] }]);
+        expect([a.frames, b.frames]).toEqual([['data'], ['confirmation']]);
         expect([room.toCopies('rtc').length, room.toCopies('ws').length]).toEqual([2, 0]);
     });
 
@@ -222,6 +227,7 @@ describe('a reliable room message of the two ends', () => {
         expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
         expect(a.ends[0]!.atMs).toBeLessThan(7_100);
         expect(a.handedOver).toEqual([{ reason: 'unanswered', owed: ['c'], atMs: 7_000 }]);
+        expect(a.serverCopies).toEqual(['ws-7000']);
     });
 
     it('is lost behind that link when the server is left out', async () => {

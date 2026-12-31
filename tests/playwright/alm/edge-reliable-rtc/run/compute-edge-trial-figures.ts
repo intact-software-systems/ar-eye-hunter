@@ -77,7 +77,9 @@ function countRepeats(receipts: EdgeTrialParticipant['receipts']): number {
     return receipts.length - new Set(receipts.map(({ key }) => key)).size;
 }
 
-function sumCounts(counts: readonly Readonly<Record<string, number>>[]): Readonly<Record<string, number>> {
+export function sumCounts(
+    counts: readonly Readonly<Record<string, number>>[]
+): Readonly<Record<string, number>> {
     const total: Record<string, number> = {};
     for (const [reason, count] of counts.flatMap((each) => Object.entries(each))) {
         total[reason] = (total[reason] ?? 0) + count;

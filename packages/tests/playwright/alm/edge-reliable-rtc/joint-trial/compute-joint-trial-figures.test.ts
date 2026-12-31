@@ -72,18 +72,17 @@ describe('the truth of one run', () => {
         ]);
     });
 
-    it('tells a wrong undelivered of a room that stayed from one in which somebody had left', () => {
-        const failed = createTrialSend({ state: 'expired', endedAtMs: TRIAL_SENT_AT_MS + 30_000 });
-        const stayed = [
-            createTrialParticipant('a', { sends: [failed] }),
-            createTrialParticipant('b', { receipts: [toReceipt(100)] })
-        ];
-        const c = { receipts: [toReceipt(100)] };
+    it('counts a wrong undelivered of a room that stayed', () => {
+        const { figures } = toFigures([
+            createTrialParticipant('a', {
+                sends: [createTrialSend({ state: 'expired', endedAtMs: TRIAL_SENT_AT_MS + 30_000 })]
+            }),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] }),
+            createTrialParticipant('c', { receipts: [toReceipt(100)] })
+        ]);
 
-        expect(toFigures([...stayed, createTrialParticipant('c', c)]).figures.truth)
+        expect(figures.truth)
             .toMatchObject({ undeliveredThoughAllHadItAndStayed: 1, undeliveredThoughAllHadItOneLeft: 0 });
-        expect(toFigures([...stayed, createTrialParticipant('c', { ...c, leftAtMs: TRIAL_SENT_AT_MS + 200 })]).figures.truth)
-            .toMatchObject({ undeliveredThoughAllHadItAndStayed: 0, undeliveredThoughAllHadItOneLeft: 1 });
     });
 
     it('counts acknowledged apart when only a player who left has no record of the message', () => {
@@ -107,6 +106,73 @@ describe('the truth of one run', () => {
 
         expect(figures.lostToALeaver).toBe(1);
         expect(figures.truth.pairs).toBe(1);
+    });
+});
+
+describe('a wrong undelivered in a room that somebody left', () => {
+    const FAILED = { state: 'expired', endedAtMs: TRIAL_SENT_AT_MS + 30_000 };
+    const LEFT = { leftAtMs: TRIAL_SENT_AT_MS + 200 };
+    const toConfirmed = (
+        sessionId: string,
+        afterMs: number,
+        copy: Partial<EdgeTrialSettlement> = {}
+    ): EdgeTrialSettlement => ({
+        atMs: TRIAL_SENT_AT_MS + afterMs,
+        msgId: 'message-a-1',
+        carrier: 'rtc',
+        kind: 'acknowledgement',
+        confirmed: [sessionId],
+        complete: false,
+        ...copy
+    });
+    const toTruth = (sender: Partial<EdgeTrialParticipant>) =>
+        toFigures([
+            createTrialParticipant('a', sender),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] }),
+            createTrialParticipant('c', { receipts: [toReceipt(100)], ...LEFT })
+        ]).figures.truth;
+    const REAL = { undeliveredThoughAllHadItAndStayed: 1, undeliveredThoughAllHadItOneLeft: 0 };
+    const APART = { undeliveredThoughAllHadItAndStayed: 0, undeliveredThoughAllHadItOneLeft: 1 };
+
+    it('is a case of its own while a player who had it and stayed was unconfirmed at the end', () => {
+        const sends = [createTrialSend(FAILED)];
+
+        expect(toTruth({ sends, settlements: [toConfirmed('c', 150)] })).toMatchObject(REAL);
+        expect(toTruth({ sends, settlements: [toConfirmed('b', 31_000)] })).toMatchObject(REAL);
+        expect(toTruth({ sends, settlements: [toConfirmed('b', 150)] })).toMatchObject(APART);
+    });
+
+    it('stands apart when the server, which waited for the leaver, names the others only as the message runs out', () => {
+        const byServer = toConfirmed('b', 30_500, { carrier: 'ws' });
+
+        expect(toTruth({ sends: [createTrialSend(FAILED)], settlements: [byServer] })).toMatchObject(APART);
+        expect(toTruth({
+            sends: [createTrialSend({ ...FAILED, msgId: undefined, serverMsgId: 'copy-1', missing: ['b', 'c'] })],
+            settlements: [{ ...byServer, msgId: 'copy-1' }]
+        })).toMatchObject(APART);
+    });
+
+    it('is read from the ledger of the two ends in the same way', () => {
+        const toEnds = (missing: readonly string[]) => toTruth({ sends: [createTrialSend({ ...FAILED, msgId: undefined, missing })] });
+
+        expect(toEnds(['b', 'c'])).toMatchObject(REAL);
+        expect(toEnds(['c'])).toMatchObject(APART);
+    });
+
+    it('is no wrong one, and told without a mark, where only a player who left lacks the message', () => {
+        const { figures, cases } = toFigures([
+            createTrialParticipant('a', {
+                sends: [
+                    createTrialSend({ ...FAILED, msgId: undefined, missing: ['c'] }),
+                    createTrialSend({ ...FAILED, key: 'a-2', msgId: undefined, missing: ['b', 'c'] })
+                ]
+            }),
+            createTrialParticipant('b', { receipts: [toReceipt(100), toReceipt(100, 'rtc', 'a-2')] }),
+            createTrialParticipant('c', LEFT)
+        ]);
+
+        expect(figures.undeliveredOnlyLeaversLackIt).toEqual({ count: 2, withAStayerUnconfirmed: 1 });
+        expect(cases).toEqual([]);
     });
 });
 
@@ -255,6 +321,28 @@ describe('what voids a run of the joint trial', () => {
         const { figures } = toFigures([createTrialParticipant('a', { refusals: congested })]);
 
         expect(figures).toMatchObject({ voidReasons: [], refusals: congested });
+    });
+
+    it('voids today\'s arms for a leg that the rate limit or an open circuit sent to the server, as it voids the two ends', () => {
+        const toVoidReasons = (reason: string) =>
+            toFigures([
+                createTrialParticipant('a', { sends: [createTrialSend({ handedOver: toHandOver(reason, 1) })] }),
+                createTrialParticipant('b', { receipts: [toReceipt(20, 'ws')] }),
+                createTrialParticipant('c', { receipts: [toReceipt(20, 'ws')] })
+            ]).figures.voidReasons;
+        const open = '{"kind":"unroutable","reason":"circuit-open"}';
+
+        expect(toVoidReasons('rate-limited')).toEqual(['1 message(s) handed over as rate-limited']);
+        expect(toVoidReasons('circuit-open')).toEqual(['1 message(s) handed over as circuit-open']);
+        expect(toVoidReasons('no-route')).toEqual([]);
+        expect(toFigures([createTrialParticipant('a', { refusals: { [open]: 1 } })]).figures.voidReasons).toEqual([open]);
+    });
+
+    it('tells a refused confirmation of the two ends and voids nothing for it, since today\'s are not noted', () => {
+        const limited = { '{"kind":"unroutable","reason":"rate-limited"}': 3 };
+        const { figures } = toFigures([createTrialParticipant('a', { confirmationRefusals: limited })]);
+
+        expect(figures).toMatchObject({ voidReasons: [], refusals: {}, confirmationRefusals: limited });
     });
 
     it('voids a run for a rate refusal', () => {

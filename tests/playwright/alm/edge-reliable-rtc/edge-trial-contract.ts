@@ -104,6 +104,8 @@ export interface EdgeTrialSendRecord {
     missing: readonly string[];
     /** The platform's id of the message; undefined in the arms of the two ends and for a send that failed at the call. */
     msgId: string | undefined;
+    /** The platform's id of the copy that the ledger of the two ends gave the server; today's arms keep `msgId` there. */
+    serverMsgId: string | undefined;
     /** When and why today's carrier or the ledger handed the message to the server; undefined when it did not. */
     handedOver: EdgeTrialHandOver | undefined;
 }
@@ -292,6 +294,11 @@ export interface EdgeTrialPageRecord {
     readonly verifications: number;
     /** Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. */
     readonly refusals: Readonly<Record<string, number>>;
+    /**
+     * The same of the confirmations that the two ends send as messages of their own. Empty in today's arms, whose carrier
+     * confirms by itself and is not asked; undefined in a run recorded before they were told from `refusals`.
+     */
+    readonly confirmationRefusals: Readonly<Record<string, number>> | undefined;
     readonly resends: readonly EdgeTrialResendRecord[];
     /** Data and lent frames alone. With `framesArrived` of the other pages it tells each copy's way hop by hop. */
     readonly framesSent: readonly EdgeTrialFrameSent[];

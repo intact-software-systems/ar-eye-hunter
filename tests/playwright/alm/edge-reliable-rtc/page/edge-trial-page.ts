@@ -28,7 +28,7 @@ import {
     type EdgeTrialSettlement
 } from '../edge-trial-contract.ts';
 import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
-import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
+import { EdgeReliableRoomChannel, type EdgeFrameKind } from './edge-reliable-room-channel.ts';
 import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
 import { observeFullChannels } from './observe-full-channels.ts';
 import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
@@ -59,6 +59,7 @@ const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
 const refusals: Record<string, number> = {};
+const confirmationRefusals: Record<string, number> = {};
 const errors: string[] = [];
 const cacheCounts: EdgeTrialCacheCounts = {
     gapRequests: 0,
@@ -88,12 +89,13 @@ function reportFailure(error: Error): void {
 }
 
 /** Counts a frame the carrier did not send. A receipt that ran out is an end of the message, which its state tells. */
-function observeFrame(handle: RallarMessageHandle): void {
+function observeFrame(handle: RallarMessageHandle, kind: EdgeFrameKind): void {
+    const counts = kind === 'confirmation' ? confirmationRefusals : refusals;
     const count = () => {
         const { state, evidence } = handle.lifecycle();
         if ((state === 'rejected' || state === 'failed') && evidence.failure?.kind !== 'receipt-exhausted') {
             const reason = JSON.stringify(evidence.failure ?? state).slice(0, 160);
-            refusals[reason] = (refusals[reason] ?? 0) + 1;
+            counts[reason] = (counts[reason] ?? 0) + 1;
         }
     };
     void handle.wait({ timeoutMs: EDGE_TRIAL_TTL_MS }).then(count, (error) => reportFailure(toError(error)));
@@ -121,7 +123,7 @@ function createTodaySend(
             ...(todayReceipt && { qos: toReceiptPolicy(todayReceipt) })
         })
             .then((handle) => {
-                observeFrame(handle);
+                observeFrame(handle, 'data');
                 todaySendEnds.follow(record, handle);
             }, (error) => reportFailure(toError(error)));
     };
@@ -178,6 +180,12 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                 const record = recordByPosition.get(position);
                 if (record !== undefined) {
                     record.handedOver = { atMs: Date.now(), reason: handOverReason, unconfirmed: [...owed] };
+                }
+            },
+            reportServerCopy: (position, msgId) => {
+                const record = recordByPosition.get(position);
+                if (record !== undefined) {
+                    record.serverMsgId = msgId;
                 }
             },
             reportResend: ({ payload: { key } }, owed) => resends.push({ key, atMs: Date.now(), owed }),
@@ -259,6 +267,7 @@ function sendOne(filler: string): void {
         endedAtMs: undefined,
         missing: [],
         msgId: undefined,
+        serverMsgId: undefined,
         handedOver: undefined
     };
     sends.push(record);
@@ -294,7 +303,10 @@ function readLinkObservation(): EdgeTrialLinkObservation | undefined {
 /** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
 function readTrialSettlements(): readonly EdgeTrialSettlement[] {
     const arrived = peerConnections.readRecord().framesArrived.map(({ frameId }) => frameId);
-    const known = new Set<string | undefined>([...arrived, ...sends.map(({ msgId }) => msgId)]);
+    const known = new Set<string | undefined>([
+        ...arrived,
+        ...sends.flatMap(({ msgId, serverMsgId }) => [msgId, serverMsgId])
+    ]);
     return settlements.filter(({ msgId }) => known.has(msgId));
 }
 
@@ -381,6 +393,7 @@ const page: EdgeTrialPage = {
             fullChannels,
             cache: cacheCounts,
             refusals,
+            confirmationRefusals,
             resends,
             longestLedgerDelayMs,
             errors

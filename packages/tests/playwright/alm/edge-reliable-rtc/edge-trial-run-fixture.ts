@@ -36,6 +36,7 @@ export function createTrialParticipant(
         signatures: 0,
         verifications: 0,
         refusals: {},
+        confirmationRefusals: {},
         resends: [],
         framesSent: [],
         framesArrived: [],
@@ -53,6 +54,7 @@ export function createTrialSend(observed: Partial<EdgeTrialSendRecord> = {}): Ed
     return {
         key: 'a-1',
         msgId: 'message-a-1',
+        serverMsgId: undefined,
         handedOver: undefined,
         atMs: TRIAL_SENT_AT_MS,
         audience: ['b', 'c'],
