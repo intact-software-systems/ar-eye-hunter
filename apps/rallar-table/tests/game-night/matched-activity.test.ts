@@ -3,7 +3,18 @@ import { expect, it } from 'vitest';
 import { verifyRound } from '../../server/verify-round.ts';
 import { openTable } from './round-table.ts';
 
-it.each(['checkers', 'black-hole', 'stigespill', 'stigespill-tactical', 'sugoroku', 'mist-patrol', 'signal-runs', 'harbor-tiles'])(
+it.each([
+    'checkers',
+    'black-hole',
+    'stigespill',
+    'stigespill-tactical',
+    'sugoroku',
+    'mist-patrol',
+    'festival-faces',
+    'ridge-lines',
+    'signal-runs',
+    'harbor-tiles'
+])(
     'opens the agreed game %s even when a host names another game in the lobby title',
     async (activity) => {
         const table = await openTable('battleship');

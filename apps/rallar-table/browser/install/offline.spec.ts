@@ -22,6 +22,8 @@ const games = [
     /Stigespill Tactical/,
     /Sugoroku/,
     /Harbor Tiles/,
+    /Festival Faces/,
+    /Ridge Lines/,
     /Signal Runs/,
     /Mist Patrol/,
     /Chinese Checkers/,
@@ -146,7 +148,8 @@ test('a damaged release keeps the previous library playable offline', async ({ p
             await reopened.getByRole('button', { name: 'Same Screen', exact: true }).click();
             await reopened.getByRole('button', { name: /Start game/ }).click();
             if (
-                game.test('Mist Patrol') || game.test('Signal Runs') || game.test('Battleship') ||
+                game.test('Mist Patrol') || game.test('Festival Faces') || game.test('Signal Runs') ||
+                game.test('Battleship') ||
                 game.test('Dominoes')
             ) {
                 await reopened.getByRole('button', { name: /^Ready/ }).click();

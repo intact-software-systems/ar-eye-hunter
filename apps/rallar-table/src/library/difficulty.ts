@@ -1,3 +1,4 @@
+import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import {
     checkersGame,
     fourInARowGame,
@@ -11,6 +12,7 @@ import {
     stigespillGames,
     sugorokuGame
 } from '../party/games.ts';
+import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 
 const standardLevels = ['Easy', 'Medium', 'Hard'] as const;
@@ -23,6 +25,8 @@ const qualifiedGames = new Set<string>([
     blackHoleGame.id,
     harborTilesMetadata.id,
     mistPatrolMetadata.id,
+    festivalFacesMetadata.id,
+    ridgeLinesMetadata.id,
     signalRunsMetadata.id,
     sugorokuGame.id,
     ...stigespillGames.map((game) => game.id)

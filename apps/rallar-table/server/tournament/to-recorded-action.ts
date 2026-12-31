@@ -1,9 +1,17 @@
 import { labels } from '../../src/black-hole/black-hole.ts';
+import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
 import type { Cup } from './cup.ts';
 
-export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol'>, move: string) {
+export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol' | 'festival-faces'>, move: string) {
     switch (game) {
+        case 'ridge-lines': {
+            const order = toRidgeAction(move);
+            if (order === undefined) {
+                throw new TypeError('Invalid ridge order');
+            }
+            return order;
+        }
         case 'signal-runs':
             if (move.endsWith(' drew a tile')) {
                 return 'draw';

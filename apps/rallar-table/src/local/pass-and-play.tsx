@@ -17,6 +17,7 @@ import {
 } from '../games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
+import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import type {
     BoardProps,
     Match,
@@ -117,10 +118,13 @@ export function PassAndPlay<P extends TurnState<number>, A, V extends TurnState<
     );
 }
 
-function canRotateBoard(id: string) {
-    return [checkersGame, chessGame, backgammonGame, mancalaGame, shogiGame, xiangqiGame].some((game) =>
-        game.id === id
-    );
+function canRotateBoard(id: string, count: number) {
+    if (count !== 2) {
+        return false;
+    }
+    return [checkersGame, chessGame, backgammonGame, mancalaGame, shogiGame, xiangqiGame, ridgeLinesMetadata].some((
+        game
+    ) => game.id === id);
 }
 
 function SetupScreen(
@@ -181,7 +185,12 @@ function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayer
             <PlayerCount
                 counts={counts}
                 count={names.length}
-                select={(count) => change({ ...setup, names: computeRoster(setup.names, count) })}
+                select={(count) =>
+                    change({
+                        ...setup,
+                        rotate: setup.rotate && canRotateBoard(id, count),
+                        names: computeRoster(setup.names, count)
+                    })}
             />
             {setup.names.map((name, index) => (
                 <label key={index}>
@@ -199,7 +208,7 @@ function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayer
             <LayoutChoice
                 {...setup}
                 locked={false}
-                canRotate={canRotateBoard(id)}
+                canRotate={canRotateBoard(id, names.length)}
                 change={(options) => change({ ...setup, ...options })}
             />
             <p aria-live="polite">
@@ -325,7 +334,7 @@ function LocalControls<P extends TurnState<number>, A, V extends TurnState<numbe
                 <LayoutChoice
                     {...setup}
                     locked={pending}
-                    canRotate={canRotateBoard(definition.id)}
+                    canRotate={canRotateBoard(definition.id, setup.names.length)}
                     change={change}
                 />
             )}

@@ -9,6 +9,8 @@ import * as BlackHole from '../black-hole/black-hole.ts';
 import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers-game.tsx';
+import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
+import * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
@@ -20,6 +22,8 @@ import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
 import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
+import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
+import * as RidgeLines from '../ridge-lines/ridge-lines.ts';
 import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
 import * as SignalRuns from '../signal-runs/signal-runs.ts';
 import * as Stigespill from '../stigespill/stigespill.ts';
@@ -36,6 +40,8 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'festival-faces': FestivalFaces.colours,
+    'ridge-lines': RidgeLines.colours,
     'mist-patrol': MistPatrol.colours,
     'signal-runs': SignalRuns.colours,
     'harbor-tiles': HarborTiles.colours,
@@ -198,36 +204,32 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const { seat, paused, match } = view;
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
+    const watching = seat === null;
+    const lastMove = watching ? match.history.at(-1) : undefined;
     switch (view.game) {
+        case 'festival-faces':
+            return <FestivalFacesBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+        case 'ridge-lines':
+            return (
+                <RidgeLinesBoard {...controls} position={view.match.position} watching={watching} lastMove={lastMove} />
+            );
         case 'mist-patrol':
-            return (
-                <MistPatrolBoard
-                    {...controls}
-                    position={view.match.position}
-                    lastMove={seat === null ? view.match.history.at(-1) : undefined}
-                />
-            );
+            return <MistPatrolBoard {...controls} position={view.match.position} lastMove={lastMove} />;
         case 'signal-runs':
-            return (
-                <SignalRunsBoard
-                    {...controls}
-                    position={view.match.position}
-                    lastMove={seat === null ? view.match.history.at(-1) : undefined}
-                />
-            );
+            return <SignalRunsBoard {...controls} position={view.match.position} lastMove={lastMove} />;
         case 'harbor-tiles':
             return (
                 <HarborTilesBoard
                     {...controls}
                     position={view.match.position}
-                    watching={seat === null}
-                    history={view.match.history}
+                    watching={watching}
+                    history={match.history}
                 />
             );
         case 'sugoroku':
         case 'stigespill':
         case 'stigespill-tactical':
-            return <RaceBoard {...controls} match={view.match} watching={seat === null} />;
+            return <RaceBoard {...controls} match={view.match} watching={watching} />;
         case 'black-hole':
             return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'checkers':

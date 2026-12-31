@@ -1,6 +1,7 @@
 import { lazy } from 'react';
 
 import { publicDescription as checkers } from '../public-description.ts';
+import { festivalFacesMetadata } from './festival-faces/festival-faces-metadata.ts';
 import {
     backgammonGame,
     chessGame,
@@ -28,6 +29,7 @@ import {
     stigespillGames,
     sugorokuGame
 } from './party/games.ts';
+import { ridgeLinesMetadata } from './ridge-lines/ridge-lines-metadata.ts';
 import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
 
 export const catalogue = [
@@ -209,6 +211,30 @@ export const catalogue = [
         help: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolHelp })),
         load: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolGame })),
         friend: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).FriendMatch }))
+    },
+    {
+        ...festivalFacesMetadata,
+        image: '/festival-faces.svg',
+        category: 'Memory',
+        duration: '5–10 min',
+        objective: 'Study the mask and rebuild it from memory.',
+        help: lazy(async () => ({
+            default: (await import('./festival-faces/festival-faces-game.tsx')).FestivalFacesHelp
+        })),
+        load: lazy(async () => ({
+            default: (await import('./festival-faces/festival-faces-game.tsx')).FestivalFacesGame
+        })),
+        friend: lazy(async () => ({ default: (await import('./festival-faces/festival-faces-game.tsx')).FriendMatch }))
+    },
+    {
+        ...ridgeLinesMetadata,
+        image: '/ridge-lines.svg',
+        category: 'Strategy',
+        duration: '10–15 min',
+        objective: 'Keep your camps connected to the three ridges.',
+        help: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).RidgeLinesHelp })),
+        load: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).RidgeLinesGame })),
+        friend: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).FriendMatch }))
     },
     {
         ...signalRunsMetadata,

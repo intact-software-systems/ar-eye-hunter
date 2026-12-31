@@ -4,7 +4,8 @@ import type { RoomEvent } from '../../../../packages/shared/api/room-events/room
 import { checkersGame, hexGame } from '../games.ts';
 import type { NightGame } from './round.ts';
 
-export const courtGames = [checkersGame.id, hexGame.id] as const;
+export const rotatingGames = ['festival-faces', 'ridge-lines'] as const satisfies readonly NightGame[];
+export const courtGames = [checkersGame.id, hexGame.id, ...rotatingGames] as const;
 export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {
     return courtGames.some((game) => game === value);
 }
@@ -19,7 +20,8 @@ export const matchedNight = {
         'signal-runs',
         'harbor-tiles',
         'sugoroku',
-        'stigespill-tactical'
+        'stigespill-tactical',
+        ...rotatingGames
     ] as const satisfies readonly NightGame[],
     layout: 'double',
     timed: false

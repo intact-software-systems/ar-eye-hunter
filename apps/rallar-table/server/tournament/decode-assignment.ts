@@ -5,6 +5,7 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
+import { createFestivalFaces, isDeal } from '../../src/festival-faces/festival-faces.ts';
 import { tiles } from '../../src/signal-runs/routes.ts';
 import { createSignalRuns } from '../../src/signal-runs/signal-runs.ts';
 import { createMatch } from '../../src/table-match.ts';
@@ -98,23 +99,15 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     ) {
         throw new TypeError('Invalid tournament match');
     }
-    let orders: readonly string[] = [];
-    if (game === 'mist-patrol') {
-        const saved = requireRecord(match.position, 'Patrol').orders;
-        if (
-            !Array.isArray(saved) || saved.length !== history.length ||
-            !saved.every((order) => typeof order === 'string')
-        ) {
-            throw new TypeError('Invalid patrol orders');
-        }
-        orders = saved;
+    const privateMoves = game === 'mist-patrol' || game === 'festival-faces';
+    const orders = privateMoves ? requireRecord(match.position, 'Private position').orders : history;
+    if (!Array.isArray(orders) || orders.length !== history.length) {
+        throw new TypeError('Invalid order count');
     }
-    let play: RoundMatch = game === 'signal-runs'
-        ? decodeSignalMatch(match.position, id)
-        : createRoundMatch(game, id);
+    let play = decodeOpening(game, match.position, id);
     for (const [revision, move] of history.entries()) {
         requireString(move, 'Move');
-        const action = game === 'mist-patrol'
+        const action = privateMoves
             ? orders[revision]
             : toRecordedAction(game, move);
         play = computeRoundTurn(
@@ -144,7 +137,17 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
     return result;
 }
 
-function decodeSignalMatch(value: unknown, id: string): RoundMatch {
+function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatch {
+    if (game === 'festival-faces') {
+        const { deal } = requireRecord(value, 'Position');
+        if (!isDeal(deal)) {
+            throw new TypeError('Invalid mask deal');
+        }
+        return { game, match: createMatch(createFestivalFaces([0, 1] as const, () => deal), id) };
+    }
+    if (game !== 'signal-runs') {
+        return createRoundMatch(game, id);
+    }
     const { deal } = requireRecord(value, 'Position');
     if (!Array.isArray(deal) || deal.length !== tiles.length || !tiles.every((tile) => deal.includes(tile))) {
         throw new TypeError('Invalid signal deal');

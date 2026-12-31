@@ -157,3 +157,30 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await play(dani, ['f6', 'e5']);
     await expect(page.getByText('Your turn')).toBeVisible();
 });
+
+test('a mixed night keeps the game queue and restores clock choices only for a single game', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Host Game Night' }).click();
+    await page.getByLabel('Display name').fill('Ana');
+    await page.getByRole('combobox', { name: 'Game', exact: true }).selectOption('festival-faces');
+    const clock = page.getByLabel('30 seconds per turn');
+    await clock.check();
+    const two = page.getByLabel('Two tables');
+    await two.check();
+    const other = page.getByLabel('Game at Table 2');
+    await other.selectOption('ridge-lines');
+    await expect(clock).toHaveCount(0);
+    await two.uncheck();
+    await expect(clock).not.toBeChecked();
+    await two.check();
+    await expect(other).toHaveValue('');
+    await other.selectOption('ridge-lines');
+    await page.getByRole('button', { name: /^Create/ }).click();
+    await choose(page, 'Ridge Lines', 2);
+    const first = page.getByRole('region', { name: 'Table 1', exact: true });
+    await first.getByRole('button', { name: 'Change game' }).click();
+    await first.getByLabel('Next game').selectOption('checkers');
+    await first.getByRole('button', { name: 'Confirm change' }).click();
+    await expect(first.getByText('Table 1 · Checkers')).toBeVisible();
+    await expect(page.getByText('Waiting for opponent')).toBeVisible();
+});

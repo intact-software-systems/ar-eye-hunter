@@ -1,6 +1,8 @@
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
+import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
+import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { checkersGame, hexGame } from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
@@ -13,14 +15,17 @@ import {
     sugorokuGame
 } from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
+import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
+import type * as RidgeLines from '../ridge-lines/ridge-lines.ts';
 import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
-import { courtGames } from './table-layout.ts';
+import { courtGames, rotatingGames } from './table-layout.ts';
 
 export interface PublicPositions {
+    readonly 'ridge-lines': RidgeLines.Position<Seat>;
     readonly 'harbor-tiles': HarborTiles.Position<Seat>;
     readonly sugoroku: Sugoroku.Position<Seat>;
     readonly stigespill: Stigespill.Position<Seat>;
@@ -42,10 +47,12 @@ export const nightGames = {
     'harbor-tiles': harborTilesMetadata.name,
     sugoroku: sugorokuGame.name,
     'stigespill-tactical': stigespillGames[1].name,
+    'festival-faces': festivalFacesMetadata.name,
+    'ridge-lines': ridgeLinesMetadata.name,
     [hexGame.id]: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
-} satisfies Record<keyof PublicPositions | 'battleship' | 'signal-runs' | 'mist-patrol', string>;
+} satisfies Record<keyof PublicPositions | 'festival-faces' | 'battleship' | 'signal-runs' | 'mist-patrol', string>;
 export const activityNames = { ...nightGames, hearts: 'Hearts' };
 export type NightGame = keyof typeof nightGames;
 
@@ -57,7 +64,8 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
 export function supportsTurnClock(game: string) {
-    return game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
+    return rotatingGames.some((entry) => entry === game) ||
+        game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
         game === 'four-in-a-row' ||
         game === 'black-hole' ||
         game === 'stigespill' ||
@@ -85,10 +93,11 @@ export function readNightTitle(value: string): NightTitle | undefined {
         return { game: 'checkers', secondGame: 'hearts', host: value.slice(hearts.length), timed: false };
     }
     for (const game of courtGames) {
-        const secondGame = courtGames.find((other) => other !== game);
-        const prefix = nightTitle(game, '', { timed: false, secondGame });
-        if (value.startsWith(prefix) && value.length > prefix.length) {
-            return { game, secondGame, host: value.slice(prefix.length), timed: false };
+        for (const secondGame of courtGames) {
+            const prefix = nightTitle(game, '', { timed: false, secondGame });
+            if (game !== secondGame && value.startsWith(prefix) && value.length > prefix.length) {
+                return { game, secondGame, host: value.slice(prefix.length), timed: false };
+            }
         }
     }
     for (const game of Object.keys(nightGames)) {
@@ -121,6 +130,7 @@ export type VisibleMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'festival-faces'; readonly match?: Match<FestivalFaces.View<Seat>>; }
     | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }
     | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }
     | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };

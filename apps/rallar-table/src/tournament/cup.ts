@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
 import type { NightGame, RoundView } from '../game-night/round.ts';
+import { rotatingGames } from '../game-night/table-layout.ts';
 import type { Seat, Turn } from '../table-match.ts';
 import type { Draw, DrawMatch } from './draw.ts';
 
@@ -24,6 +25,7 @@ export type CupCommand =
 export interface CupState {
     readonly mixedGames: boolean;
     readonly game:
+        | typeof rotatingGames[number]
         | 'mist-patrol'
         | 'signal-runs'
         | 'harbor-tiles'
@@ -69,11 +71,18 @@ export function gameFor(cup: CupState, match: DrawMatch) {
 }
 
 export function alternateGame(game: CupState['game']) {
+    if (game === 'festival-faces') {
+        return 'ridge-lines';
+    }
+    if (game === 'ridge-lines') {
+        return 'festival-faces';
+    }
     return game === 'checkers' ? 'four-in-a-row' : 'checkers';
 }
 
 export function isCupGame(game: NightGame): game is CupState['game'] {
-    return game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
+    return rotatingGames.some((id) => id === game) || game === 'mist-patrol' || game === 'signal-runs' ||
+        game === 'harbor-tiles' || game === 'sugoroku' ||
         game === 'four-in-a-row' ||
         game === 'checkers' ||
         game === 'black-hole' ||
