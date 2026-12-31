@@ -12,7 +12,7 @@ An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md
 4. **A doubled wait must be kept until a clean sample comes.** Otherwise the page never learns that its network is slow: on poor, 17 of 20 estimates had no sample for over 40 s at the end of the bad minute (measured).
 5. **The rule has a strong, simpler rival: no resend at all, and the server after 2 s.** It was the earliest of the ways measured on the good and the poor network at 7 pages. It has to be in the comparison, and may win.
 6. **An earlier hand-over has a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before F is built. By the first look W hands over somewhat more often too. And with a silent server they may lose what today repairs. A cell of its own decides that.
-7. **On the poor network today's trouble is larger than the wait:** links fill up to 64 KiB, and [every waiting copy then asks 20 times a second](#the-full-channel-what-was-found). That costs processor time. Most of these links stand still for many seconds, for a reason not known yet, and no rule for the wait touches that.
+7. **On the poor network the length of the queue on a link matters more than the wait.** The browser tells a page of unsent bytes only [in steps of 100 KiB](#why-the-links-stand-still-they-do-not-the-browsers-number-does), so our limit of 64 KiB means "full until empty". A [higher limit made messages later](#the-higher-limit-messages-come-later) in all eight rounds; [a lower one was better](#what-the-wrong-number-costs-and-a-lower-limit) in the bench of two pages.
 
 ## The first look, set before its first counted run
 
@@ -128,7 +128,7 @@ Six rounds on 2026-12-31, none void. Measured, if not marked otherwise.
 
 **4. What it costs: processor time. Whether it costs more, two rounds cannot tell.** With the longer wait, the busiest page and all pages together were busy for less time in both rounds, all pages by 39 and 36 %. By the rule set before, the tries cost the page. Part of that is the recording's own work at each answer, not measured. Pairs later than 3 s and hand-overs were no better with C, and in one round worse, 59 against 48 % and 94 against 78.
 
-**The channels mostly stand still.** On `main` 95 and 97 % of the answers came while the channel's held bytes had not changed by one byte for more than 3 s, up to 29 s at a stretch. The stalls that the poor network makes last 5 s at most. The links are not dead: frames came the other way meanwhile, and some sent before still came out. Why they stand so long is **not known**. A sender that backs off after repeated losses would fit; that is a guess. #1514 is about live values while a link stands still, so it meets the same state.
+**The channels seem to stand still. (They do not: [the browser's number does](#why-the-links-stand-still-they-do-not-the-browsers-number-does), as found the same day.)** On `main` 95 and 97 % of the answers came while the channel's held bytes had not changed by one byte for more than 3 s, up to 29 s at a stretch. The stalls that the poor network makes last 5 s at most. The links are not dead: frames came the other way meanwhile, and some sent before still came out. Why they stand so long is **not known**. A sender that backs off after repeated losses would fit; that is a guess. #1514 is about live values while a link stands still, so it meets the same state.
 
 **5. How it ends.** By itself: the channel gets room, or the relay's record ends after 8 s, or the message's life does. Of 262 copies of messages that `main` found refused at least once, 76 left later, after up to 9.8 s. For 173 the player got the message another way, and 11 players had left. Two never came. Their sender had left, but their channel stayed full until the relay's record ended, so the full channel alone would have lost them.
 
@@ -146,11 +146,11 @@ Six rounds on 2026-12-31, none void. Measured, if not marked otherwise.
 - **Gain:** with 500 ms, over a third of the pages' processor time on poor. No gain in lateness is shown.
 - **Risk:** a copy leaves up to a second after there is room, and so does a confirmation, which is four of five answers. The origin sends again after 2 s, so late confirmations can cause resends. An own message goes to the server after three refusals, about two seconds later than today. To begin with short waits would need the number of tries there, which that place does not have. It departs from D185, so it needs the maintainer.
 - **The fuller one:** hold the copies in memory for each channel and wake them when it drains, as `RtcHeldChildCopies` does for a closed one. No asking at all, but more to get wrong.
-- **What it would not repair:** late pairs on poor and the lost copies. **Recommended: leave it for now,** and find out first why the links stand still.
+- **What it would not repair:** late pairs on poor and the lost copies. **Recommended: leave it as it is.**
 
 **How long a player who left stays named.** In the first look until 1.4 s after the leave at most, 0.5 s on good; in these six rounds until 2.2 s. Crashed pages and closed tabs do not differ clearly. So it is the time the news takes, **not a lease running out**. Here the machine closes a crashed page's connection at once; a phone that loses its network would be named for longer, and was not tried.
 
-**For the comparison of F and W.** Only today's way ran, so whether the asking costs F and W the same is not known; they would probably have fewer copies waiting. What matters more is that on poor the link itself stands still for many seconds. No resend over it helps then, whatever its wait. That speaks for an early hand-over, or for noticing the standing link, rather than for tuning the wait. **This is a conclusion from today's way, not a measurement of F.** It is the open question to settle before 344 runs are spent.
+**For the comparison of F and W.** Only today's way ran, so whether the asking costs F and W the same is not known; they would probably have fewer copies waiting. What matters more is that on poor a resend waits behind everything that is queued on the link already. That speaks for an early hand-over and a short queue rather than for tuning the wait. **This is a conclusion from today's way, not a measurement of F.**
 
 **Checked by a second agent that did not make it.** It counted the figures again and corrected five statements of the first version, among them why the two copies on `main` were lost, the 500 ms, and the reading of D1482. All is worked in. A second trial round (91001, B, 12 s) only checked that the harness runs there.
 
@@ -184,7 +184,7 @@ The same networks with 28 kB a second offered, whatever the number said, give th
 1. **Our relay is not at fault.** It carries 0.8 to 1.1 times what the second one does, and what the kernel does.
 2. **The browser's number is wrong for seconds.** Up to 63 kB more had arrived than the page was told had left. It handed 387 to 614 large packets a run to the relay in the time in which the page was told that nothing left, never more than 3.0 s apart.
 3. **Why:** WebRTC tells the page of a drop only after more than 100 KiB, or at zero: `kMinBufferedAmountDiffToTriggerCallback = 100 * 1024` in `pc/sctp_data_channel.cc` (read from a mirror of its main; the commit and the Chrome version that began it were not found). The mark a page sets, `bufferedAmountLowThreshold`, stays in the page's part of the browser. So `bufferedamountlow` came at zero with a mark of 0, 16 and 48 KiB alike. **A limit below 100 KiB is all or nothing.** The coordinating session saw the same steps with a script of its own.
-4. **There are real silences too,** 13 to 37 % of the time on poor. All but two of those counted touch a stall and outlast it, up to 10 s for one of 4.9 s, since the browser then tries again only every 3 s at most. Without stalls there was none. By the rule set before, the back-off outside stalls does not matter.
+4. **There are real silences too,** 13 to 37 % of the time on poor. All but three of those looked at touch a stall and outlast it, up to 10 s for one of 4.9 s, since the browser then tries again only every 3 s at most. Without stalls there was none. By the rule set before, the back-off outside stalls does not matter.
 5. **What makes these links slow is the delay:** 250 ms on average each way and loss leave about 10 kB a second. Without loss it is a third to a half more, without delay a hundred times.
 
 **In the poor rooms the links also had real work waiting.** Only in 1 to 8 % of the refusals had every earlier copy arrived at that child. So the wrong number is not shown to be what makes messages late there; the next rounds are to tell.
@@ -214,6 +214,76 @@ The bench of two bare pages again, 60 s, seeds 11 to 15. The sender offers a `li
 4. **The good network:** if today's sign never says full there, the wrong number does nothing on it.
 
 **A follow-up, set after the 60 runs of the four signs were read and before its own.** Today's sign did better for commands than the true ones at 64 KiB, so the size of the limit is on trial too: `told-16` and `confirmed-16`, the same signs from 16 KiB, on poor and narrow with the same seeds. Read as above: a sign **does harm** against today's if the share of commands within 3 s, or of `live` values within 1 s, is lower in all five seeds, and it is **better** if one of them is higher in all five and the other not lower in all five.
+
+### The higher limit: messages come later
+
+Eight pairs on poor, none void. Measured; the differences and their ranges are calculated. [Figures](alm-edge-reliable-rtc-resend-wait-replay/channel-limit/limit-256.jsonl).
+
+| 256 KiB against 64 KiB                                               | Mean difference | Range of 95 % |     p | By round                                    |
+| -------------------------------------------------------------------- | --------------: | ------------: | ----: | ------------------------------------------- |
+| **Later than 3 s,** points                                           |       **+12.6** |   8.2 to 16.9 | 0.008 | 13.7, 17.4, 3.7, 4.0, 21.2, 19.2, 12.0, 9.6 |
+| Later than 8 s, points                                               |           +17.3 |  11.5 to 22.2 | 0.008 | later in all eight                          |
+| Median arrival, seconds                                              |            +2.2 |    1.4 to 3.0 | 0.008 | later in all eight                          |
+| Hand-overs at the end of RTC                                         |             +24 |      20 to 28 | 0.008 | more in all eight                           |
+| Hand-overs since the channel took nothing                            |             -28 |    -34 to -22 | 0.008 | fewer in all eight                          |
+| Main thread of all pages, seconds                                    |             -24 |    -32 to -17 | 0.008 | less in all eight                           |
+| At a leave: copies written to a channel that never came out          |             +17 |     0.8 to 34 | 0.125 | undecided                                   |
+| At a leave: players who stayed and never got a message of the leaver |            +2.6 |    0.3 to 5.5 | 0.125 | undecided                                   |
+
+- **By the rules: 256 KiB is later.** It does not explain lateness, it adds to it. Nothing was missed among the counted pairs, given twice or told wrongly, with either.
+- **The refusals did not fall under a tenth** in every one of the first three rounds, and in two later ones 63 and 70 % were left. So the links are really full too, and the wrong number is not the only cause of the relay that asks again and again.
+- **Why the low limit helps** (read from the same rounds, not a test of its own): an own message that is refused three times goes to the server. With 64 KiB 889 pairs were handed over within 1.5 s; 97 % of them came by the server, at 0.8 s in the middle, and 9 % later than 3 s. With 256 KiB it was 395. A message that waits for the end of RTC comes at 5.3 s in the middle, and at 7.3 s with 256 KiB.
+
+### What the wrong number costs, and a lower limit
+
+80 runs of the bench, five seeds each: 60 as set before, 20 of the follow-up. [All figures](alm-edge-reliable-rtc-resend-wait-replay/standing-link/signs.jsonl). Smallest and largest of the five seeds:
+
+| Sign for "full"                         | Poor: `command` within 3 s | Poor: `live` within 1 s | Narrow: `command` within 3 s | Narrow: `live` within 1 s | Full though bytes leave, poor and narrow |
+| --------------------------------------- | -------------------------: | ----------------------: | ---------------------------: | ------------------------: | ---------------------------------------: |
+| **Told, 64 KiB: today**                 |                 40 to 56 % |               8 to 19 % |                  98 to 100 % |                  3 to 4 % |                     20 to 31, 45 to 46 % |
+| Told, 256 KiB                           |                 14 to 25 % |               3 to 13 % |                          7 % |                       3 % |                     14 to 17, 35 to 36 % |
+| Confirmed by the other side, 64 KiB     |                 18 to 25 % |               2 to 15 % |                   93 to 96 % |                       3 % |                     16 to 26, 78 to 83 % |
+| Transport's bytes by `getStats`, 64 KiB |                 12 to 23 % |               1 to 14 % |                     5 to 7 % |                       3 % |                      5 to 20, 84 to 89 % |
+| **Told, 16 KiB**                        |             **56 to 74 %** |          **22 to 52 %** |                    **100 %** |            **16 to 17 %** |                     19 to 30, 60 to 64 % |
+| **Confirmed, 16 KiB**                   |             **67 to 79 %** |          **24 to 38 %** |                    **100 %** |                  **59 %** |                     29 to 40, 97 to 98 % |
+
+- **On the good network the wrong number does nothing:** in no run did any sign say full there, and every message came within 3 ms.
+- **On poor and narrow today's channel counts as full for 36 to 51 % of the time.** Bytes went on leaving in most of it, and really less than 64 KiB was unsent in 92 % of those looks or more. Of the `live` values 35 to 50 % were never handed to the channel at all; that alone is no fault, since on these links the newest is what counts.
+- **But a true number at 64 KiB does worse for `command`s than the wrong one,** in all five seeds on both networks. Full until empty keeps the queue short by accident. A true limit of 64 KiB keeps 64 KiB standing in front of every new message: six seconds on a link of 10 kB a second.
+- **The size of the limit is what counts.** At 16 KiB both signs are better than today by the rule set before: `command`s in time and `live` in time higher in all five seeds on poor, and on narrow `live` in all five with `command`s no worse.
+- `getStats` is no way out: the channel's `bytesSent` counts a message when the page hands it over (read in the source), and the transport's counts repeats and headers, so it runs ahead of the truth.
+
+### Which product decisions read the number
+
+| Place                                                                                   | What goes wrong                                                                                                           |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| The refusal from 64 KiB (`isBackPressured`, `qrtc-data-channel.ts:1261`)                | Refuses until the channel is empty, not until it is below 64 KiB. **Test**                                                |
+| The low mark of 16 KiB (`bufferedAmountLowThreshold`, `:1038`)                          | Passed unseen. A lane that keeps a waiting value, as `realtime` with the same marks, lets it leave only at zero. **Test** |
+| Every hop full, so a new own message goes to the server (`compute-rtc-backpressure.ts`) | Says so too long. On poor that is a help, as shown above                                                                  |
+| The highest unsent bytes seen (`rtc-outbound-submission.ts`)                            | A diagnostic: right as a peak, since it goes up at once                                                                   |
+| Lanes of the game kit from 16 to 256 KiB (`shared-web/game/transport/lanes.ts`)         | Those under 100 KiB as above. Read, not run                                                                               |
+
+The test is `packages/tests/shared/webrtc/rtc-data-channel-stepped-unsent-bytes.test.ts`, with a stand-in that tells its bytes as Chromium does. Two expected failures, and a third that holds: a limit of 256 KiB is told in time.
+
+**Which browsers:** the step came into WebRTC on 2024-03-22 (2c1cfd047; its message says it makes `bufferedAmount` "correct"). WebKit's copy has it, so Safari probably too. Firefox has a code of its own without such a step. All three were read in mirrors of their main. The source of the pinned Chromium 159 could not be reached; its behaviour shows the step. The Chrome version that first had it was not found.
+
+### Candidates for a correction, on paper
+
+Nothing is built. Each changes what D184 and D185 rule, so it is the maintainer's to decide.
+
+1. **A lower limit, 16 KiB, by the browser's number.** One figure. In the bench better than today for both kinds on poor and narrow. It depends on the step: a browser without one would then hold 16 KiB standing, which is close to candidate 2. Costs: more refusals, so more messages go to the server early, with their rows; and on a fast link with a long delay less can be under way. Neither was measured.
+2. **What the other side has not confirmed, 16 KiB.** True in every browser, and best on narrow. Costs: the receiving page has to tell how much it got, ten times a second here, or in what it sends anyway; a change on the wire.
+3. **A higher limit.** Not recommended: later in all eight rounds, and worst for `command`s in the bench.
+
+**Recommended to try next, if anything: the first,** in rooms and on the good network too, with the server's rows counted. For `live` and `command` alike the short queue is the gain, not the true number.
+
+### What real networks would do, and the earlier figures on poor
+
+- **The profile calls its own figures for poor "chosen",** from #1268: 100 to 400 ms one way, a new draw for each packet, 5 % loss, stalls of 1 to 5 s about every 15 s. No published source stands behind them. **The delay and the loss** make the links slow, about 10 kB a second. **The stalls** make the real silences. **The overtaking** that comes of a new draw for each packet, which few real lines have, made no difference that shows.
+- **Proposed, not changed:** a cell with the same delay and loss without stalls, to tell the two apart, and a delay with a source.
+- **The earlier figures on poor stand as measured.** No broken relay is in them. They show what Chromium does, and very probably Safari; Firefox would differ.
+- **They may favour a way all the same.** Today's way under `rtc-with-ws-fallback` turns a full channel into an early hand-over to the server, and gains by it. A way without that exit, as the two ends or `rtc` alone, only loses a try. So a comparison on poor between ways with and without a server exit holds for the limit of 64 KiB and not in general. How large that is was not measured.
+- **For F:** it hands over after 2 s whatever the channel says, and would need the accident of a full channel less. That is a further reason to compare it. It is still not a measurement of F.
 
 ### Confirmation times
 
@@ -285,7 +355,7 @@ It was not among the eight. The profile's `narrow` caps **each link** at 30 kB/s
 
 A proposal of the Adaptive ALM session, passed on by the coordinating one; nothing is built, and the trial's scope stays.
 
-**The harm there is a wrong `failed`, and W does not cure it.** Read from ten recorded runs of three players of whom one has a narrow path (#1567, `runs/narrow/ws-A-1` to `-10` at efdc23502): in each, 63 to 97 of that player's 108 to 144 `command`s that both others got were told `failed` (measured there, recounted here). **All but one of 792 end 8.0 s after the send**, while one in two such commands takes 2.7 to 4.8 s and one in ten more than 12 s. W ends at 8 s as well. A longer wait inside the same 8 s changes the copies and not the verdict.
+**Finding: the end has to move, not the wait between tries.** The harm there is a wrong `failed`, and W does not cure it. Read from ten recorded runs of three players of whom one has a narrow path (#1567, `runs/narrow/ws-A-1` to `-10` at efdc23502): in each, 63 to 97 of that player's 108 to 144 `command`s that both others got were told `failed` (measured there, recounted here). **All but one of 792 end 8.0 s after the send**, while one in two such commands takes 2.7 to 4.8 s and one in ten more than 12 s. W ends at 8 s as well. A longer wait inside the same 8 s changes the copies and not the verdict.
 
 **What it would take:** the end has to follow the measured times too, up to the message's life. Over `ws` the server sends again and not the page (`compute-ws-queue-box-server-live-resend-entry.ts`), so either the server learns a wait for each player, which goes against "only the sending page adapts", or the page only decides later when to call it failed. The second is smaller, close to their way P, and a trial of its own. Their tables hold when each message came and ended, not when single confirmations came; that would be needed for each player and message, with the time and the number of the server's tries.
 
@@ -554,7 +624,7 @@ The [registry](../../docs/app-inbox-direct-write-registry.md) lists every row of
 > 3. "Behind AppInbox": a hand-over that goes through AppInbox. Needs a design of its own; cost not measured.
 > 4. "None".
 
-**Recommended: the second.** WH dropped out. W alone could not be told from F, which is simpler and close to it on poor. The answer is also the yes to build that this page still needs. Why a relay asks again and again is understood; why its links stand still on poor is not, and that may matter more than any wait.
+**Recommended: the second.** WH dropped out. W alone could not be told from F, which is simpler and close to it on poor. The answer is also the yes to build that this page still needs. Why a relay asks again and again is understood, and that its links do not stand still. What to do about the length of the queue on a slow link comes first, as it moves lateness on poor more than any wait shown here.
 
 ## If the large-room comparison is decided first
 
