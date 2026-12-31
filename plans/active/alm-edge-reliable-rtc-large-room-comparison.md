@@ -590,7 +590,7 @@ The first judged round of each size, one sender, one message a second. The busie
 
 ### What the counted runs gave
 
-111 runs on 2026-12-31, all finished, nothing else running. Raw figures: [`chromium.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium.csv).
+111 runs on 2026-12-31, all finished, nothing else running. Raw figures: [`chromium.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium.csv). [How to repeat the check](../../tests/playwright/alm/edge-reliable-rtc/chromium-replay/README.md) has the commands. That tool was written again in TypeScript after the runs; from the same 111 replays it gives the same file. The machine's speed changes through the day: T at 30 pages with one message a second, 13.9 to 14.4 % of the main thread in the counted runs, took 11.5 % some hours later with either tool, and 14.0 % an hour after that. So compare ways only within one series.
 
 **The reading tool was corrected after the runs.** A confirmation that is not due was left out of the count but not out of the time to the last one. The rule above leaves it out, so now both do. It changes the answer in one cell, 50 pages with 5 a second, for EB and for EB with the limit: their middle time was 3.2 s and "did not keep up", and is now 0.14 s and keeps up. The correction applies to every way and favours EB, which had 374 such confirmations there and O two at most. Both readings are in the raw figures.
 

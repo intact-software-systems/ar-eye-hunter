@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -46,6 +48,8 @@ export interface RoomBenchInput extends
     readonly serverStatementMs: number;
     /** Where the bundled server is written. */
     readonly bundleDirectory: string;
+    /** Writes all that each named page receives and sends to `<page>.jsonl` in the folder, for a replay in Chromium. */
+    readonly recording: { readonly pageNames: readonly string[]; readonly folder: string; } | undefined;
 }
 
 /** What the run cost this machine, and `taskCount`, on which two runs of one seed agree. */
@@ -295,6 +299,7 @@ export class SimulatedRoom {
     private openPage(): OpenedPage {
         this.opened += 1;
         const name = `p${this.opened}`;
+        const { recording } = this.input;
         const simulated = openSimulatedPage({
             name,
             seed: this.input.seed * 1_000 + this.opened,
@@ -302,7 +307,8 @@ export class SimulatedRoom {
             network: this.network,
             peers: this.peers,
             server: this.server,
-            programs: this.programs
+            programs: this.programs,
+            recordingPath: recording?.pageNames.includes(name) ? join(recording.folder, `${name}.jsonl`) : undefined
         });
         return { name, simulated };
     }

@@ -41,7 +41,8 @@ const INPUT: RoomBenchInput = {
     peerTimes: { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 },
     tabCloseMs: 300,
     serverStatementMs: 0,
-    bundleDirectory: ''
+    bundleDirectory: '',
+    recording: undefined
 };
 
 /** A room whose pages do nothing but enter; those named in `neverEntering` do not even that. */

@@ -1,6 +1,7 @@
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { createSimulatedCrypto } from './simulated-crypto.ts';
+import { createSimulatedDate, createSimulatedTemporal } from './simulated-time.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
 /** What the code of one page or of the server finds in place of the machine's clock, timers and randomness. */
@@ -122,36 +123,6 @@ class SimulatedTimer {
     hasRef(): boolean {
         return true;
     }
-}
-
-function createSimulatedDate(clock: VirtualClock): DateConstructor {
-    return class extends Date {
-        constructor(...values: [] | [number | string | Date]) {
-            super(...(values.length === 0 ? [clock.nowMs()] : values) as [number]);
-        }
-
-        static override now(): number {
-            return Math.floor(clock.nowMs());
-        }
-
-        /** A date the database read is one of the machine's own. */
-        static [Symbol.hasInstance](value: SimulatedGlobal): boolean {
-            return Object.prototype.toString.call(value) === '[object Date]';
-        }
-    } as DateConstructor;
-}
-
-function createSimulatedTemporal(clock: VirtualClock): typeof Temporal {
-    const instant = () => Temporal.Instant.fromEpochMilliseconds(Math.floor(clock.nowMs()));
-    const now = {
-        instant,
-        timeZoneId: () => 'UTC',
-        zonedDateTimeISO: (timeZone = 'UTC') => instant().toZonedDateTimeISO(timeZone),
-        plainDateTimeISO: (timeZone = 'UTC') => instant().toZonedDateTimeISO(timeZone).toPlainDateTime(),
-        plainDateISO: (timeZone = 'UTC') => instant().toZonedDateTimeISO(timeZone).toPlainDate(),
-        plainTimeISO: (timeZone = 'UTC') => instant().toZonedDateTimeISO(timeZone).toPlainTime()
-    };
-    return Object.create(Temporal, { Now: { value: now } }) as typeof Temporal;
 }
 
 function createSimulatedAbortSignal(realm: SimulatedRealm): typeof AbortSignal {

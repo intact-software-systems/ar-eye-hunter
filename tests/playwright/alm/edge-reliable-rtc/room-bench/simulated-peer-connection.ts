@@ -71,7 +71,7 @@ export class SimulatedDataChannel extends SimulatedEventTarget {
     binaryType = 'arraybuffer';
     bufferedAmountLowThreshold = 0;
     readyState: RTCDataChannelState = 'connecting';
-    private readonly connection: SimulatedPeerConnection;
+    readonly connection: SimulatedPeerConnection;
     private outgoing: SimulatedOrderedChannel<ChannelMessage> | undefined;
     private bufferedBefore = 0;
 
@@ -167,7 +167,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     private readonly realm: SimulatedRealm;
     private readonly peers: SimulatedPeerNetwork;
     private readonly DataChannel: typeof SimulatedDataChannel;
-    private peer: SimulatedPeerConnection | undefined;
+    peer: SimulatedPeerConnection | undefined;
     private hasRemoteCandidate = false;
     private hasGathered = false;
     /** It has checked the way to its peer since both descriptions and a candidate were there. */
@@ -315,7 +315,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     }
 
     /** Measured in Chromium: the channel ends with an error, and the connection's own state does not change. */
-    private endByPeer(): void {
+    endByPeer(): void {
         if (this.sctp?.state !== 'connected') {
             return;
         }

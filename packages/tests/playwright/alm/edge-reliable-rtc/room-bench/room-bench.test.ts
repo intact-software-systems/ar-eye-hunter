@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { readPageRecording } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/chromium-replay/page-recording.ts';
 import { computeClosedLinkFigures } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/closed-link/compute-closed-link-figures.ts';
 import { computeEdgeTrialFigures } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-figures.ts';
 import type { EdgeTrialRun } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
@@ -93,6 +94,31 @@ describe('the room bench', () => {
         }
         expect(observed.closedLink).toBeUndefined();
         expect(observed.participants.map(({ receipts }) => receipts)).toEqual(today.participants.map(({ receipts }) => receipts));
+    }, 60_000);
+
+    it('writes all that a recorded page gets and sends, and runs as without it', async () => {
+        const recorded = await runBench(directory, 'recorded', ['--record', 'p3']);
+
+        expect(recorded.participants).toEqual(today.participants);
+        expect((await readdir(join(directory, 'recorded'))).filter((file) => file.endsWith('.jsonl'))).toEqual(['p3.jsonl']);
+        const { notes } = await readPageRecording(join(directory, 'recorded'), 'p3');
+        const { sessionId, sentFrames } = recorded.participants.find(({ name }) => name === 'p3')!;
+        expect(notes.filter(({ kind }) => kind === 'rtc-out')).toHaveLength(
+            Object.values(sentFrames).reduce((sum, { frames }) => sum + frames, 0)
+        );
+        expect(notes.find((note) => note.kind === 'socket-made')).toMatchObject({ url: expect.stringContaining(sessionId) });
+        expect([...new Set(notes.map(({ kind }) => kind))]).toEqual(expect.arrayContaining([
+            ...['opened', 'call', 'id', 'key', 'request', 'answer', 'socket-open', 'socket-in', 'socket-out'],
+            ...['rtc-open', 'rtc-in', 'rtc-out']
+        ]));
+    }, 60_000);
+
+    it('keeps the run and ends with an error when a page to record was never opened', async () => {
+        const out = join(directory, 'never-opened');
+
+        await expect(startBench(['--out', out, '--seconds', '2', '--drain', '1', '--churn', '0', '--record', 'p3,p9']))
+            .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('Never opened, so not recorded: p9') });
+        expect(await readdir(out)).toEqual(expect.arrayContaining([TODAY_RUN, 'p3.jsonl']));
     }, 60_000);
 
     it('names a run with one sender apart from the one in which every page sends', async () => {

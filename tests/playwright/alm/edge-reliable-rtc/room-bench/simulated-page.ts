@@ -1,7 +1,8 @@
 import { compileFunction } from 'node:vm';
 
 import { EDGE_TRIAL_GLOBAL, type EdgeTrialPage } from '../edge-trial-contract.ts';
-import { bundleBrowserScript, EDGE_TRIAL_PAGE_ENTRY } from '../run/bundle-edge-trial-page.ts';
+import { bundleBrowserScript, EDGE_TRIAL_PAGE_SCRIPT } from '../run/bundle-edge-trial-page.ts';
+import { PageRecorder } from './record-page.ts';
 import { SimulatedEventTarget } from './simulated-event-target.ts';
 import type { SimulatedNetwork, SimulatedTcpConnection } from './simulated-network.ts';
 import {
@@ -81,6 +82,8 @@ export interface SimulatedPageInput {
     readonly peers: SimulatedPeerNetwork;
     readonly server: SimulatedApi;
     readonly programs: SimulatedPagePrograms;
+    /** The file that gets all the page receives and sends; undefined: the page is not recorded. */
+    readonly recordingPath: string | undefined;
 }
 
 /** One player's tab: the trial's own page, as the browser runs would load it, on a simulated browser. */
@@ -97,12 +100,7 @@ export interface SimulatedPage {
 
 export async function compileSimulatedPagePrograms(): Promise<SimulatedPagePrograms> {
     const [page, database] = await Promise.all([
-        bundleBrowserScript({
-            ...EDGE_TRIAL_PAGE_ENTRY,
-            format: 'iife',
-            // The page puts counting classes in place of these, and all its code must then find those.
-            define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
-        }),
+        bundleBrowserScript(EDGE_TRIAL_PAGE_SCRIPT),
         bundleBrowserScript({
             stdin: {
                 contents: `export { IDBFactory, IDBKeyRange } from 'fake-indexeddb';`,
@@ -155,13 +153,8 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
         fetch: createSimulatedFetch(realm, input),
         console: createPageConsole(consoleErrors)
     };
-    const window = new SimulatedEventTarget();
-    const global = createRealmGlobal(globals) as SimulatedGlobals;
-    global.window = window;
-    global.globalThis = global;
-    input.programs.page(...PAGE_GLOBAL_NAMES.map((name) => global[name]));
     return {
-        page: global[EDGE_TRIAL_GLOBAL] as EdgeTrialPage,
+        page: runPageProgram(globals, input),
         consoleErrors,
         close: (afterMs) => {
             input.clock.schedule(afterMs, () => {
@@ -171,6 +164,20 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
             });
         }
     };
+}
+
+function runPageProgram(
+    globals: SimulatedGlobals,
+    { programs, clock, recordingPath }: SimulatedPageInput
+): EdgeTrialPage {
+    const recorder = recordingPath === undefined ? undefined : new PageRecorder(recordingPath, () => clock.nowMs());
+    recorder?.observeGlobals(globals);
+    const global = createRealmGlobal(globals) as SimulatedGlobals;
+    global.window = new SimulatedEventTarget();
+    global.globalThis = global;
+    programs.page(...PAGE_GLOBAL_NAMES.map((name) => global[name]));
+    const page = global[EDGE_TRIAL_GLOBAL] as EdgeTrialPage;
+    return recorder?.observePage(page) ?? page;
 }
 
 function createDatabaseGlobals(realm: SimulatedRealm, { database }: SimulatedPagePrograms): SimulatedGlobals {

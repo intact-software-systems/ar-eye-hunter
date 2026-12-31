@@ -7,8 +7,21 @@ export async function evaluateTrialPage<TKey extends keyof EdgeTrialPage>(
     operation: TKey,
     ...input: Parameters<EdgeTrialPage[TKey]>
 ): Promise<Awaited<ReturnType<EdgeTrialPage[TKey]>>> {
-    return await page.evaluate(async ({ key, name, args }) => {
-        const trialPage = Reflect.get(globalThis, key);
-        return await trialPage[name](...args);
-    }, { key: EDGE_TRIAL_GLOBAL, name: operation as string, args: [...input] });
+    return await evaluateGlobalObject<Awaited<ReturnType<EdgeTrialPage[TKey]>>>(page, {
+        name: EDGE_TRIAL_GLOBAL,
+        operation,
+        input
+    });
+}
+
+/** Calls an operation of an object that the page's own script put on its global. */
+export async function evaluateGlobalObject<TResult>(page: Page, call: {
+    readonly name: string;
+    readonly operation: string;
+    readonly input: readonly (object | string | number)[];
+}): Promise<TResult> {
+    return await page.evaluate(
+        async ({ name, operation, input }) => await Reflect.get(globalThis, name)[operation](...input),
+        { ...call, input: [...call.input] }
+    );
 }

@@ -3,8 +3,16 @@ import { join, resolve } from 'node:path';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 
-export const EDGE_TRIAL_PAGE_ENTRY: BuildOptions = {
+const EDGE_TRIAL_PAGE_ENTRY: BuildOptions = {
     entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts']
+};
+
+/** The page as one classic script, as the bench and the replay in Chromium run it: their ids follow its function names. */
+export const EDGE_TRIAL_PAGE_SCRIPT: BuildOptions = {
+    ...EDGE_TRIAL_PAGE_ENTRY,
+    format: 'iife',
+    // The page puts counting classes in place of these, and all its code must then find those.
+    define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
 };
 
 /** One script of `entry` and all it imports, for a browser. */

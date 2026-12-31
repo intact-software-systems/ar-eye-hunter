@@ -33,6 +33,8 @@ const { values } = parseArgs({
         senders: { type: 'string', default: 'every-page' },
         /** Notes the layouts, links and frames of each page. */
         observe: { type: 'boolean', default: false },
+        /** The pages to record, as `p5,p6`: each gets a file beside the run's, for `../chromium-replay/`. */
+        record: { type: 'string' },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
         fault: { type: 'string' },
         'close-choice': { type: 'string', default: 'dead-end' },
@@ -55,6 +57,7 @@ if (senders !== 'every-page' && senders !== 'first-page') {
 }
 const arm = resolveEdgeTrialArm('--arm', values.arm);
 await mkdir(values.out, { recursive: true });
+const recordedNames = values.record?.split(',') ?? [];
 const { run, cost, serverLog } = await runRoomBench({
     arm,
     closedLink: values.fault === undefined ? undefined : toClosedLinkPlan({
@@ -90,7 +93,8 @@ const { run, cost, serverLog } = await runRoomBench({
     },
     tabCloseMs: Number(values['tab-close-ms']),
     serverStatementMs: Number(values['server-statement-ms']),
-    bundleDirectory: join(values.out, `server-${process.pid}`)
+    bundleDirectory: join(values.out, `server-${process.pid}`),
+    recording: recordedNames.length === 0 ? undefined : { pageNames: recordedNames, folder: values.out }
 });
 const cell = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${arm}`;
 const name = [
@@ -103,5 +107,9 @@ await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
 // Line by line: of a room of 200 the log is longer than one string can be.
 await writeFile(join(values.out, `${name}.api.log`), serverLog.map((line) => `${line}\n`));
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
+const neverOpened = recordedNames.filter((page) => !run.participants.some(({ name }) => name === page));
+if (neverOpened.length > 0) {
+    console.error(`Never opened, so not recorded: ${neverOpened.join(', ')}`);
+}
 // The server's workers would run on for ever.
-process.exit(0);
+process.exit(neverOpened.length > 0 ? 1 : 0);
