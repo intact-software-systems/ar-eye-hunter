@@ -5,7 +5,8 @@ import { SpatialStage } from './spatial-stage.ts';
 
 function point(event: PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
+    const { clientX, clientY } = event;
+    return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height, clientX, clientY };
 }
 
 interface CanvasProps {

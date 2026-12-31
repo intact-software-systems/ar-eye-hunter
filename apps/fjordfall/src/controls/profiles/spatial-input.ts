@@ -12,16 +12,23 @@ export interface DrawingSession {
     readonly finish: (stroke: SpatialStroke) => void;
 }
 
+interface CanvasPointer extends CanvasPoint {
+    readonly clientX: number;
+    readonly clientY: number;
+}
+
 type ActiveStroke = SpatialStroke & {
     readonly points: number[];
     readonly guide: DrawingPlane;
 };
 
 const edge = 'Edge reached. Turn the model or start closer to the middle.';
+const pullThresholdPixels = 4;
 
 export class SpatialInput {
     private readonly stage: SpatialStage;
-    private readonly pointers = new Map<number, CanvasPoint>();
+    private readonly pointers = new Map<number, CanvasPointer>();
+    private gesture: 'orbit' | 'pending-pull' | 'draw' = 'draw';
     private stroke?: ActiveStroke;
     private keyPoint?: CanvasPoint;
 
@@ -96,14 +103,18 @@ export class SpatialInput {
         this.stage.clear();
     }
 
-    down(id: number, point: CanvasPoint, session: DrawingSession) {
+    down(id: number, point: CanvasPointer, session: DrawingSession) {
         if (this.keyPoint) {
             this.interrupt(session);
         }
         this.pointers.set(id, point);
         session.busy(true);
+        this.gesture = session.mode === 'Turn' || session.mode === 'Pull' ? 'orbit' : 'draw';
         if (this.pointers.size === 1) {
             this.begin(point, session);
+            if (this.stroke?.tool === 'Pull') {
+                this.gesture = 'pending-pull';
+            }
         }
         else {
             // A second finger changes the whole gesture into a camera gesture.
@@ -112,10 +123,17 @@ export class SpatialInput {
         }
     }
 
-    move(id: number, point: CanvasPoint, session: DrawingSession) {
+    move(id: number, point: CanvasPointer, session: DrawingSession) {
         const previous = this.pointers.get(id);
         if (!previous) {
             return;
+        }
+        // Keep the original contact until the drag clears tap jitter, even when one pixel spans several cells.
+        if (this.gesture === 'pending-pull') {
+            if (Math.hypot(point.clientX - previous.clientX, point.clientY - previous.clientY) < pullThresholdPixels) {
+                return;
+            }
+            this.gesture = 'draw';
         }
         this.pointers.set(id, point);
         if (this.stroke) {
@@ -132,15 +150,16 @@ export class SpatialInput {
             const factor = distance(point) / distance(previous);
             if (Number.isFinite(factor) && factor > 0) {
                 this.stage.view.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
+                this.stage.render();
             }
         }
-        else if (session.mode === 'Turn' || session.mode === 'Pull') {
+        else if (this.gesture === 'orbit') {
             this.stage.view.turn(point.x - previous.x, point.y - previous.y);
+            this.stage.render();
         }
-        this.stage.render();
     }
 
-    up(id: number, point: CanvasPoint, session: DrawingSession) {
+    up(id: number, point: CanvasPointer, session: DrawingSession) {
         if (!this.pointers.has(id)) {
             return;
         }

@@ -61,6 +61,52 @@ test('pull a hook from a full cube and orbit from the background without another
     expect(new Set(volume.cells.filter(Boolean)).size).toBe(1);
 });
 
+test('a one-pixel tap drift on a fitted full drawing leaves no preview or stroke', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const label of ['Draw mine', 'Colour #ab74ce', 'More tools', 'Fill']) {
+        await button(page, label).click();
+    }
+    await page.getByLabel('Drawing canvas').click();
+    for (const label of ['Make 3D', 'Shape', 'Draw in 3D', 'Pull']) {
+        await button(page, label).click();
+    }
+    await page.setViewportSize({ width: 480, height: 320 });
+    const canvas = page.getByLabel('3D drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const before = await canvas.screenshot();
+    await page.mouse.move(x + 1, y);
+    const preview = await canvas.screenshot();
+    await page.mouse.up();
+    expect.soft(before.equals(preview)).toBe(true);
+    await expect(button(page, 'Apply')).toBeDisabled({ timeout: 2000 });
+    await canvas.press('ArrowRight');
+    await canvas.press('Enter');
+    await expect(button(page, 'Apply')).toBeEnabled();
+});
+
+test('pulling past the edge cancels without turning the model on continued drag', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const dialog = await openPull(page, 'Cube');
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    for (let i = 0; i < 6; i++) {
+        await canvas.press('-');
+    }
+    const box = (await canvas.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    const before = await canvas.screenshot();
+    await page.mouse.move(box.x + box.width * .95, y, { steps: 18 });
+    await expect(dialog.getByRole('status')).toContainText(/edge/i);
+    await page.mouse.up();
+    await expect(button(page, 'Apply')).toBeDisabled();
+    expect(before.equals(await canvas.screenshot())).toBe(true);
+});
+
 async function checkTools(dialog: Locator) {
     for (const control of await dialog.getByRole('button').all()) {
         await expect(control).toBeInViewport({ ratio: .99 });
