@@ -124,6 +124,9 @@ X-Content-Type-Options.
   the API through its own origin.
 - `vite preview` serves the same headers, so check a change on the built page. `vite dev` serves none.
   The `page-headers.spec.ts` of each game in `tests/playwright/` fails on whatever the browser refuses.
+  `npx playwright test --config apps/<game>/iphone.config.ts` plays the same journey in WebKit, the engine of
+  Safari, on the screen of an iPhone. It needs `npx playwright install webkit`. The Games Release Gate runs both.
+  WebKit has no camera of its own there, so only Chromium scans an invitation.
 - See what a live page serves with `curl -I` and the page's address.
 - After a change of the policy, open each game on a phone and join a friend; in Rallar Table also scan an invitation. A
   browser reports what it refuses only in its own console.

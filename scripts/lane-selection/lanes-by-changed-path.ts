@@ -142,7 +142,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
     {
         paths: [/^tests\/playwright\/page-headers\//u],
-        lanes: ['dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
+        lanes: ['checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
     },
     { paths: [/^tests\/playwright\/ar-eye-hunter\/[^/]+\.mts$/u], lanes: ['postgres-proofs'] },
     { paths: [/^tests\/playwright\/ar-eye-hunter\//u], lanes: ['unit', ...AR_EYE_ROOMS] },
