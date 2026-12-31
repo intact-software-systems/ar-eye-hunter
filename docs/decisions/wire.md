@@ -26,7 +26,7 @@ meter and the two budgets.
 | [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines        | In force |
 | [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash                      | In force |
 | [RW21](#rw21) | The idle budget counts HTTP; its number is amended by RW26                      | In force |
-| [RW22](#rw22) | A Town guest's budget is per match frame; amended by RW26                       | In force |
+| [RW22](#rw22) | A Town guest's budget is per match frame; amended by RW26 and RW28              | In force |
 | [RW23](#rw23) | Idle has a budget before compression; amended by RW26                           | In force |
 | [RW24](#rw24) | Custom join codes and claimed room presence are limited                         | In force |
 | [RW25](#rw25) | The director's lease end stays in the room data and is not announced on renewal | In force |
@@ -368,7 +368,7 @@ meter and the two budgets.
 ### RW22
 
 - Date: 2026-12-27
-- Status: In force; amended by RW26, which sets the number
+- Status: In force; amended by RW26; RW28 sets the number
 - Question: "Do you accept the two budgets: 850 bytes per Town match frame, and 6 KiB/s idle before compression?" This entry is
   the first of the two; RW23 is the second.
 - Options: accept both; discuss them first. The session recommended accepting both.
@@ -491,11 +491,16 @@ meter and the two budgets.
   received, is at most 460 B on the wire. It replaces RW26's 700 B.
 - Reason, as the recommendation gives it: since pull requests 1474 and 1574 a guest receives 410 to 437 B. At 700 B the loss of either
   would not show. Without 1574 the same traffic read 459.5 to 470 B and without 1474 558 to 583 B (nine runs each), and every set of
-  three such runs would have turned the check red. The limit was fixed by a rule set before the runs: the highest run plus 5 to 9%.
+  three such runs would have turned the check red. The limit follows a rule set before the runs: the highest run plus 5 to 9%.
+  The same rule called a setback caught only when all its runs exceed the limit. The loss of 1474 meets that. The loss of 1574 does
+  not: seven of nine runs were above. The recommendation used what the check does instead, red on one run of three, and did not say
+  that this differed from the rule.
 - With it goes the rule that a run above the limit counted as not measured below 8 match frames a second. Unchanged traffic is
-  about 442 B at 7 a second and at most 454 to 461 B from the dearest parts of all runs (Derived), and no slower run is judged.
-- A setback as small as the loss of 1574 shows at the paces of GitHub's machines (8 to 11 a second) and can be missed above 12, because
-  a faster game reads lower. A limit for a frame alone would show it at any pace; it is not proposed yet.
+  about 442 B at 7 a second and at most 454 to 463 B from the dearest parts of all runs (Derived), and no slower run is judged.
+- One run can miss a setback as small as the loss of 1574 from about 11 match frames a second on, because a faster game reads lower:
+  the two runs below the limit had 11.1 and 12.3. At the 8 to 11 a second of GitHub's machines it should show better (Derived, no such
+  run was made there). A limit for a frame alone would show it at any pace; it is not proposed yet.
 - Not decided: whether a run over a limit blocks a pull request, as in RW26.
+- Other entries: amends the Town limit of RW26, which amended RW22
 - Code and tests: `packages/shared-test/wire-meter/wire-budgets.ts` (PR 1599)
 - Source: the maintainer's answer in the session that works on the plan

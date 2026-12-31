@@ -623,8 +623,9 @@ slice's evidence select it.
      Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
    - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again at 460 B. A "not measured" run neither counts nor
      resets, but is reported.
-   - What a walking guest receives is about 437 B a match frame and about 2,000 B a second of everything else, at any pace (Derived from
-     12 recorded runs). So the figure falls when the game sends more often, and one limit a frame cannot tell pace from cost.
+   - A match frame costs a walking guest 375 to 392 B, and everything else 380 to 436 B a second at any pace (Derived from 33
+     recorded runs since PR 1474 and 1574). So the figure falls when the game sends more often, and one limit a frame cannot tell pace
+     from cost.
    - **Measured with walking players after both merges, 2026-12-31** (the repo's own check, sides rotated, the rule for the new limit fixed
      before the runs):
 
@@ -632,14 +633,15 @@ slice's evidence select it.
      | ------------------------------------ | ---- | ----------------------------- |
      | `main` at ec30a367a2, one machine    | 9    | 414 to 428                    |
      | `main` at 324101ffb5, GitHub machine | 3    | 419 to 437                    |
-     | `main` with PR 1574 taken out        | 9    | 460 to 470                    |
+     | `main` with PR 1574 taken out        | 9    | 459.5 to 470                  |
      | `main` with PR 1474 taken out        | 9    | 558 to 583                    |
 
      One run without PR 1474 failed its own check for walking (59% of the time, more than 60% asked). Everything that is not a match frame
      costs 399 to 422 B a second, against 1,819 to 2,013 without PR 1474.
    - **Decided 2026-12-31: 460 B instead of 700 B** ("Lower it to 460 B", RW28). It stands 5% above the highest run on `main`. Every set of three runs
-     without PR 1474 or without PR 1574 had at least two runs above it, so the check would have turned red each time. Single runs without
-     PR 1574 were as low as 459.5 B. A second limit for the rest of the traffic is not needed for these two setbacks.
+     without PR 1474 or without PR 1574 had at least two runs above it, so the check would have turned red each time. Two of the
+     nine runs without PR 1574 were not above it, so by the rule fixed before the runs (all runs above) that loss is not caught for sure;
+     RW28 says so. A second limit for the rest of the traffic is not needed for these two setbacks.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
