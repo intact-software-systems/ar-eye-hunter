@@ -3828,8 +3828,9 @@ al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{
 {"text":"hi"}
 ```
 
-It is the marker `al5`, one line of JSON, and after that line's break the text of `payload.resource`, unchanged. The line
-is the envelope, and a field it leaves out has this value:
+It is the marker `al5`, one line of JSON, and after that line's break the text of `payload.resource`, unchanged. The marker
+names the form of the text; the version of the envelope stays 4. The line is as long as `JSON.stringify` writes it, with no
+space of its own. It is the envelope, and a field it leaves out has this value:
 
 | Left out                              | Value                                                                                                                                  |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3846,9 +3847,14 @@ is the envelope, and a field it leaves out has this value:
 | `qos.expiry`, when `qos` is there     | `expires-at` with `constraints.expiresAtMs` and the usual `maxStalenessMs` (5,000 for a type that ends with `.typing.v1`, else 60,000) |
 
 `null` for one of these says that the message has no such field. That differs from its usual value: a publication's
-signature covers most of them. Any other field the line leaves out is absent. The receiver restores the envelope and then
-decodes it as it decodes the JSON form, so every size limit binds the restored message, and a text it cannot read is
-treated as text that is no JSON. The reader is
+signature covers most of them. Any other field the line leaves out is absent, and `null` for one is refused.
+
+A slim text names its message id and its payload once: `id.random` excludes `id.msgId`, and `payload.resource` in the line
+excludes a text after it. A payload with a lone surrogate, which no text frame carries unescaped, is written in
+`payload.resource`, and nothing follows the line's break.
+
+The receiver restores the envelope and then decodes it as it decodes the JSON form, so every size limit binds the restored
+message, and a text it cannot read is treated as text that is no JSON. The reader is
 [`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts).
 
 ### RTC Status And Readiness
