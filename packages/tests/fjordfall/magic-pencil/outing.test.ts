@@ -73,3 +73,27 @@ it('resumes on land through an interrupted walk and never removes the ground whi
 it('rejects a broken shoreline without throwing', () => {
     expect(Outing.restore(JSON.parse('{"version":1,"wakeAt":-1,"awake":false,"position":{"x":0,"z":0},"shore":[null],"friend":null}'))).toBeUndefined();
 });
+it('undoing an island made after waking leaves the friend intact, even offline', () => {
+    const game = new Outing();
+    game.preview(sketch);
+    game.keep();
+    game.wake();
+    const before = game.record;
+    game.outline(loop);
+    game.keep();
+    const restored = Outing.restore(game.record)!;
+    restored.undo();
+    expect(restored.record).toEqual(before);
+});
+it('undo keeps working past the in-memory clay history', () => {
+    const game = new Outing();
+    game.preview(sketch);
+    game.keep();
+    for (let i = 0; i < 20; i++) {
+        expect(game.friend!.commit([{ kind: 'paint', points: [{ x: 0, y: 0, z: .4 }] }])).toBe(true);
+    }
+    for (let i = 0; i < 20; i++) {
+        game.undo();
+    }
+    expect(game.friend!.record.edits).toHaveLength(0);
+});

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#103d46">
+    <title>Fjordfall · The Magic Pencil</title>
+  </head>
+  <body>
+    <main>
+      <div id="paper"><span>My sketchbook</span></div>
+      <canvas aria-label="Fjordfall bay" tabindex="0"></canvas>
+      <svg id="trace" aria-hidden="true">
+        <ellipse />
+        <polyline />
+        <circle />
+      </svg>
+      <svg id="nib" viewBox="0 0 210 210" aria-hidden="true">
+        <path fill="#1f2732" d="M0 0 17 8 8 17Z" />
+        <path fill="#fbd699" d="M14 7 54 24 24 54 7 14Z" />
+        <path fill="#a95524" d="M24 54 33 39 204 210H180Z" />
+        <path fill="#e48a35" d="M33 39 44 29 210 195V210H204Z" />
+        <path fill="#ffc671" d="M44 29 54 24 210 180V195Z" />
+        <path fill="#fff6d7" d="M14 7 54 24 44 29Z" />
+      </svg>
+      <header>
+        <div id="status">
+          <span id="offline">Preparing…</span><span id="saved"></span><button hidden id="retry">
+            Retry
+          </button>
+        </div>
+      </header>
+      <div id="heart" hidden>♥</div>
+      <div id="cue" role="status"></div>
+      <nav aria-label="Play"></nav>
+      <svg hidden aria-hidden="true" width="0" height="0">
+        <symbol id="pencil" viewBox="0 0 32 32">
+          <path d="m4 28 2-9L22 3q2-2 4 0l3 3q2 2-1 5L13 26Z" fill="none" />
+          <path d="m4 28 2-9 7 7Z" fill="none" />
+          <path d="m19 6 7 7 3-3q2-2 0-4l-3-3q-2-2-4 0Z" fill="none" />
+          <path d="M9 22 20 11M6 25l2 2" />
+        </symbol>
+        <symbol id="book" viewBox="0 0 32 32">
+          <path d="M3 5q7-2 13 2 6-4 13-2v21q-7-2-13 2-6-4-13-2Z" fill="none" />
+          <path d="M16 7v21M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1" />
+          <path d="M20 5v8l2-2 2 1V4" fill="none" />
+        </symbol>
+        <symbol id="undo" viewBox="0 0 32 32">
+          <path d="M12 6 4 14l8 8M5 14h14q9 0 9 11" fill="none" stroke-width="3" />
+        </symbol>
+        <symbol id="sparkle" viewBox="0 0 32 32">
+          <path
+            d="M13 5Q14 18 25 18 14 19 13 30 12 19 2 18 12 17 13 5ZM25 2Q25 8 30 9 25 10 25 15 24 10 19 9 24 8 25 2Z"
+            fill="none"
+          />
+        </symbol>
+      </svg>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

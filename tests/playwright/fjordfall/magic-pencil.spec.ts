@@ -1,0 +1,144 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { build, preview, type PreviewServer } from 'vite';
+
+let server: PreviewServer;
+let directory: string;
+let island: string;
+test.beforeAll(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'pencil-'));
+    const configFile = resolve(import.meta.dirname, '../../../apps/fjordfall/magic-pencil/vite.config.ts');
+    const config = { configFile, build: { outDir: directory }, logLevel: 'error' as const };
+    await build(config);
+    server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
+    island = server.resolvedUrls!.local[0];
+});
+test.afterAll(async () => {
+    if (server) {
+        await server.close();
+    }
+    if (directory) {
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
+async function click(page: Page, name: string) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: .96 });
+    await button.click();
+}
+async function loop(page: Page) {
+    const { width, height } = page.viewportSize()!;
+    const r = Math.min(width, height) * .18;
+    for (let i = 0; i <= 24; i++) {
+        const a = i * Math.PI / 12;
+        await page.mouse.move(width / 2 + r * Math.cos(a), height / 2 + r * .76 * Math.sin(a));
+        if (!i) {
+            await page.mouse.down();
+        }
+    }
+    await page.mouse.up();
+}
+async function shot(page: Page, name: string) {
+    await page.screenshot({ path: test.info().outputPath(name + '.png') });
+}
+test('the pencil makes land, the boots walk and the same friend survives an offline visit', async ({ page, context }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(island);
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera', 'explore', { timeout: 3000 });
+    await shot(page, 'home');
+    await context.setOffline(true);
+    await page.reload();
+    await click(page, 'Pencil');
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera', 'draw');
+    await shot(page, 'draw');
+    await loop(page);
+    await click(page, 'Raise island');
+    await click(page, 'Walk across');
+    await expect(page.getByRole('button', { name: 'Pencil', exact: true })).toBeEnabled();
+    await shot(page, 'land');
+    await click(page, 'Pencil');
+    await loop(page);
+    await click(page, 'Keep friend');
+    await click(page, 'Wake up');
+    await shot(page, 'friend');
+    await click(page, 'Sketchbook');
+    await click(page, 'Suggest wings');
+    await click(page, 'Keep wings');
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera', 'close');
+    await shot(page, 'book');
+    await click(page, 'Close book');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await click(page, 'Sketchbook');
+    await expect(page.getByRole('button', { name: 'Suggest spots' })).toBeVisible();
+    await click(page, 'Undo');
+    await expect(page.getByRole('button', { name: 'Suggest wings' })).toBeVisible();
+    await click(page, 'Close book');
+    await click(page, 'Walk home');
+    await expect(page.getByRole('button', { name: 'Walk across' })).toBeEnabled();
+    expect(errors).toEqual([]);
+});
+test('a preview can be dismissed and a second pointer cancels the first', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(island);
+    await click(page, 'Pencil');
+    await loop(page);
+    await click(page, 'Cancel');
+    await expect(page.getByRole('button', { name: 'Walk across' })).toHaveCount(0);
+    const { width, height } = page.viewportSize()!;
+    const session = await page.context().newCDPSession(page);
+    const first = { x: width / 2, y: height / 2, id: 1 };
+    const second = { x: width * .6, y: height * .6, id: 2 };
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+    for (let i = 1; i <= 16; i++) {
+        const angle = i * Math.PI / 8;
+        first.x = width / 2 + 60 * (Math.cos(angle) - 1);
+        first.y = height / 2 + 60 * Math.sin(angle);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [first] });
+    }
+    await expect(page.locator('polyline')).toHaveAttribute('points', /.+/);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first, second] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('polyline')).not.toHaveAttribute('points', /.+/);
+    await expect(page.getByRole('button', { name: 'Raise island' })).toHaveCount(0);
+    await click(page, 'Put away');
+    await click(page, 'Sketchbook');
+    await click(page, 'Start with a blob');
+    await click(page, 'Keep friend');
+    await click(page, 'Suggest wings');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Suggest wings' })).toBeVisible();
+    await click(page, 'Close book');
+    await expect(page.getByRole('button', { name: 'Pencil', exact: true })).toBeVisible();
+});
+test('close work follows the pencil and tolerates a shaky hold before bending', async ({ page }) => {
+    await page.goto(island);
+    await click(page, 'Sketchbook');
+    await click(page, 'Start with a blob');
+    await click(page, 'Keep friend');
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera', 'close');
+    const { width, height } = page.viewportSize()!;
+    const x = width / 2, y = height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 3, y + 1);
+    await expect(page.getByRole('status')).toContainText('Hold and drag', { timeout: 3000 });
+    await page.mouse.move(x + 35, y - 20);
+    await expect(page.getByRole('status')).toHaveText('Bending');
+    await expect(page.locator('#nib')).toBeVisible({ timeout: 1000 });
+    await shot(page, 'bend');
+    await page.mouse.up();
+    await click(page, 'Undo');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + Math.min(width, height) * .36, y - 10);
+    await expect(page.getByRole('status')).toHaveText('Pulling');
+    await page.mouse.up();
+    await click(page, 'Undo');
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+});
