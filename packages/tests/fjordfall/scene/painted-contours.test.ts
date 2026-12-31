@@ -4,9 +4,12 @@ import { expect, it } from 'vitest';
 import {
     AREA,
     BLOCK_SIZE,
-    createSketch
+    computeVolume,
+    createSketch,
+    GRID_SIZE
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
+import { SurfaceNets } from '../../../../apps/fjordfall/src/scene/creations/surface-nets.ts';
 import { createSurfacePixels, width } from '../../../../apps/fjordfall/src/scene/surface-pixels.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -25,6 +28,23 @@ it('covers plain violet uniformly edge to edge while retaining timber grain and 
     expect(tile(0)).toEqual(new Set(['171,116,206,255']));
     for (const row of [1, 2, 3]) {
         expect(tile(row).size).toBeGreaterThan(1);
+    }
+});
+
+it('keeps all four normals on the left wall of a smooth ring facing into the opening', () => {
+    const paper = createSketch();
+    const grid = paper.grid.map((_, i) => Number(i % GRID_SIZE < 3 && i < 3 * GRID_SIZE && i !== GRID_SIZE + 1));
+    const volume = computeVolume({ ...paper, grid, depth: 1 });
+    for (const fine of [false, true]) {
+        const ring = new SurfaceNets(volume, fine);
+        for (const y of [1, 2]) {
+            for (const z of [-.5, .5]) {
+                const normal = [1, 0, 0];
+                ring.round([-.5 * BLOCK_SIZE, y * BLOCK_SIZE, z * BLOCK_SIZE], normal);
+                expect.soft(normal[0]).toBeGreaterThan(0);
+                expect.soft(Math.hypot(...normal)).toBeCloseTo(1);
+            }
+        }
     }
 });
 

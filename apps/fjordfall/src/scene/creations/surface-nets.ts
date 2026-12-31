@@ -37,6 +37,7 @@ export class SurfaceNets {
         this.curves = computeCurves(this.masks, fine);
     }
     round(positions: number[], normals: number[]) {
+        const { field, offsets } = this.curves;
         for (let i = 0; i < positions.length; i += 3) {
             const x = Math.round(this.left + positions[i] / BLOCK_SIZE);
             const y = Math.round(this.bottom - positions[i + 1] / BLOCK_SIZE);
@@ -46,18 +47,25 @@ export class SurfaceNets {
             if (!corner) {
                 continue;
             }
-            const { normal } = corner;
-            const base = this.curves.offsets[index];
-
-            const dot = normal[0] * normals[i] + normal[1] * normals[i + 1] + normal[2] * normals[i + 2];
+            const base = offsets[index];
+            let localDot = 0;
+            let relaxedDot = 0;
             for (let axis = 0; axis < 3; axis++) {
-                positions[i + axis] += this.curves.field[base + axis] * BLOCK_SIZE;
+                positions[i + axis] += field[base + axis] * BLOCK_SIZE;
+                localDot += corner.normal[axis] * normals[i + axis];
+                relaxedDot += field[base + 3 + axis] * normals[i + axis];
             }
-            if (dot > 0) {
-                for (let axis = 0; axis < 3; axis++) {
-                    normals[i + axis] = this.curves.field[base + 3 + axis];
-                }
+            if (localDot <= 0) {
+                continue;
             }
+            // Relaxation can turn a normal away from a narrow opening.
+            if (relaxedDot <= 0) {
+                [normals[i], normals[i + 1], normals[i + 2]] = corner.normal;
+                continue;
+            }
+            normals[i] = field[base + 3];
+            normals[i + 1] = field[base + 4];
+            normals[i + 2] = field[base + 5];
         }
     }
 }
