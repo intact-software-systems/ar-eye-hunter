@@ -13,23 +13,10 @@ import { readPublicGames } from '../../../scripts/public-apps/read-public-games.
 
 const apps = readPublicApps(['rallar-table', 'relic-hunters-v1', 'ar-eye-hunter-v1']);
 
-it('suspends selected launches without dropping descriptions', () => {
+it('keeps game IDs scoped to their owners without launch actions', () => {
     const directory = mkdtempSync(join(tmpdir(), 'arena-'));
     onTestFinished(() => rmSync(directory, { recursive: true }));
-    const games = readPublicGames({ directory, apps, unavailable: ['rallar-table', 'relic-hunters-v1'], withdrawn: [] });
-    expect(games.map((game) => [game.title, game.href])).toEqual([
-        ['Checkers', undefined],
-        ['Relic Hunters', undefined],
-        ['AR Eye Hunter', 'https://ar-eye-hunter.intact-software-systems.workers.dev/'],
-        ['Hearts', undefined],
-        ['Trivia', undefined]
-    ]);
-});
-
-it('keeps game IDs scoped to their owners without launch actions even with no suspended destinations', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'arena-'));
-    onTestFinished(() => rmSync(directory, { recursive: true }));
-    const games = readPublicGames({ directory, apps, unavailable: [], withdrawn: [] });
+    const games = readPublicGames({ directory, apps });
     for (const file of ['hearts.webp', 'trivia.webp']) {
         expect(readFileSync(join(directory, file)).toString('ascii', 8, 12)).toBe('WEBP');
     }
@@ -49,14 +36,12 @@ it('keeps game IDs scoped to their owners without launch actions even with no su
     });
 });
 
-it('keeps the game order independent of deployment order and omits withdrawn descriptions', () => {
+it('keeps the game order independent of deployment order', () => {
     const directory = mkdtempSync(join(tmpdir(), 'arena-'));
     onTestFinished(() => rmSync(directory, { recursive: true }));
     const games = readPublicGames({
         directory,
-        apps: apps.toReversed(),
-        unavailable: [],
-        withdrawn: ['rallar-cards', 'rallar-party']
+        apps: apps.toReversed()
     });
-    expect(games.map((game) => game.title)).toEqual(['Checkers', 'Relic Hunters', 'AR Eye Hunter']);
+    expect(games.map((game) => game.title)).toEqual(['Checkers', 'Relic Hunters', 'AR Eye Hunter', 'Hearts', 'Trivia']);
 });

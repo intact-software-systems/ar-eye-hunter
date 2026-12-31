@@ -71,15 +71,12 @@ test(
     }
 );
 
-test('a disabled app and failed artwork leave descriptions and the other action available', async ({ page }) => {
+test('failed artwork leaves game descriptions and launches available', async ({ page }) => {
     await page.route(/\.(png|webp)$/, (route) => route.abort());
-    await page.goto('http://127.0.0.1:5484/');
+    await page.goto('/');
     const checkers = page.getByRole('article').filter({ hasText: 'Checkers' });
-    await expect(checkers).toContainText('Currently unavailable');
     await expect(checkers).toContainText('crown your kings');
-    await expect(checkers.getByRole('link')).toHaveCount(0);
-    await expect(page.getByRole('article').filter({ hasText: 'AR Eye Hunter' })).toContainText('Currently unavailable');
-    await expect(page.getByRole('region', { name: 'AR Eye Hunter tournaments' })).toHaveCount(0);
+    await expect(checkers.getByRole('link')).toHaveAttribute('href', table);
     await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
     await expect(page.locator('img')).toHaveCount(0);
 });

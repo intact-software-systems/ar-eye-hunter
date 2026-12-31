@@ -339,11 +339,6 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         apply: (source, value) => source.stateEventRetention.heartbeatMs = value
     },
     {
-        name: 'RALLAR_TEST_PARTY_OFFERS',
-        decode: decodeBoolean,
-        apply: (source, value) => source.parties.testOffers = value
-    },
-    {
         name: 'RALLAR_STATE_STRICT_READ_AUTH',
         decode: decodeBoolean,
         apply: (source, value) => source.stateApi.strictReadAuthorization = value

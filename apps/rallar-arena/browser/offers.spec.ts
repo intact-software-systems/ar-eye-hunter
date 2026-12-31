@@ -10,19 +10,16 @@ import {
     checkPrivateDiscovery,
     checkSavedGames,
     finishPrivateGames,
-    startPrivateGames,
-    type PrivateGames
+    startPrivateGames
 } from './private-games.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off', actionTimeout: 45000 });
 
 test('a party member withdraws their alias while the independent bracket stays public', async ({ browser, page }) => {
-    const integrated = process.env.RALLAR_ARENA_PRIVATE_GAMES === '1';
-    test.setTimeout(integrated ? 900000 : 300000);
-    const contexts = await Promise.all(Array.from({ length: integrated ? 5 : 2 }, () => browser.newContext()));
+    test.setTimeout(900000);
+    const contexts = await Promise.all(Array.from({ length: 5 }, () => browser.newContext()));
     const host = await contexts[0].newPage();
     const member = await contexts[1].newPage();
-    let games: PrivateGames | undefined;
     try {
         await signInRoomPlayer(host, 'alice', 'relic');
         await signInRoomPlayer(member, 'bob', 'relic');
@@ -31,9 +28,7 @@ test('a party member withdraws their alias while the independent bracket stays p
         await host.getByRole('button', { name: 'Invite bob to party' }).click();
         await member.getByRole('button', { name: 'Accept party invitation' }).click();
         await expect(host.getByRole('region', { name: 'Party', exact: true })).toContainText('2 of 2 seats');
-        if (integrated) {
-            games = await startPrivateGames(contexts);
-        }
+        const games = await startPrivateGames(contexts);
         const checks: Promise<boolean>[] = [];
         const hiddenParty = { offers: [] };
         const anonymousParty = { offers: [{ label: 'Party', availability: 'full', aliases: [] }] };
@@ -69,9 +64,7 @@ test('a party member withdraws their alias while the independent bracket stays p
         await alias.selectOption('Otter');
         await disclosed;
         const search = offers.getByLabel('Find a player');
-        if (games) {
-            await checkPrivateDiscovery(page, games);
-        }
+        await checkPrivateDiscovery(page, games);
         for (const hidden of ['alice', 'bob', 'Hearts', 'Trivia', 'Atlas', 'Octopus']) {
             await search.fill(hidden);
             await expect(offers.getByRole('article')).toHaveCount(0);
@@ -118,11 +111,9 @@ test('a party member withdraws their alias while the independent bracket stays p
         await expect(offers).not.toContainText(/alice|bob|full|Otter/i);
         expect(checks.length).toBeGreaterThan(0);
         expect((await Promise.all(checks)).every(Boolean)).toBe(true);
-        if (games) {
-            await Promise.all([host.close(), member.close()]);
-            await checkSavedGames(page, games);
-            await finishPrivateGames(games);
-        }
+        await Promise.all([host.close(), member.close()]);
+        await checkSavedGames(page, games);
+        await finishPrivateGames(games);
     }
     finally {
         await Promise.all(contexts.map((context) => context.close()));

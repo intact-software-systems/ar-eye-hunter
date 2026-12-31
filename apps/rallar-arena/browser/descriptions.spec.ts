@@ -28,12 +28,5 @@ test('signed-out discovery offers Hearts and Trivia without a launch or live sou
     await expect(result.getByRole('link')).toHaveCount(0);
     await expect(page.getByText('private-room')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.goto('http://127.0.0.1:5484/?source=ar-eye-hunter-v1');
-    await search.fill('cards');
-    await expect(result.getByRole('heading')).toHaveText('Hearts');
-    await expect(result.getByRole('link')).toHaveCount(0);
-    await search.fill('trivia');
-    await expect(result).toContainText('correct answer');
-    await expect(result.getByRole('link')).toHaveCount(0);
     expect(requests).toEqual([]);
 });

@@ -45,7 +45,7 @@ export function Game({ gameKey, title, app, artwork, description, action, href, 
                                 {action}
                             </a>
                         )
-                        : action && <strong>Currently unavailable</strong>}
+                        : null}
                 </div>
             </div>
             <button

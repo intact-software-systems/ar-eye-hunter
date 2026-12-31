@@ -29,7 +29,7 @@ export default defineConfig({
     },
     webServer: [{
         command:
-            'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../api-v1/src/main.ts',
+            'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../rallar-cards/server/api.ts',
         url: upstream + '/api/config',
         env: {
             TABLE_ORIGIN: baseURL,
@@ -43,7 +43,6 @@ export default defineConfig({
         url: baseURL,
         env: {
             TABLE_API_TARGET: upstream,
-            VITE_TABLE_COURT_GAMES: 'true',
             VITE_GAME_NIGHT: 'true',
             VITE_TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
             VITE_TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',

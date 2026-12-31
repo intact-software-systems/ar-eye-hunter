@@ -185,7 +185,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
 
 function SecondTableFields({ first, second, setSecond, busy }: SecondTableFieldsProps) {
     const [twoTables, setTwoTables] = useState(false);
-    const chooseSecond = twoTables && tableRollout.hostCourtGames && tableRollout.hostExtraGames && isCourtGame(first);
+    const chooseSecond = twoTables && tableRollout.hostExtraGames && isCourtGame(first);
     return (
         <>
             <label className="night-size">
@@ -211,7 +211,7 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                         onChange={(event) => setSecond(event.target.value)}
                     >
                         <option value="">Same as Table 1</option>
-                        {first === 'checkers' && tableRollout.hostHearts && <option value="hearts">Hearts</option>}
+                        {first === 'checkers' && <option value="hearts">Hearts</option>}
                         {courtGames.filter((id) => id !== first).map((id) => (
                             <option key={id} value={id}>{nightGames[id]}</option>
                         ))}

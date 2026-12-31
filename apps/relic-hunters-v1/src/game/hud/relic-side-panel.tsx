@@ -112,7 +112,7 @@ function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game'
     );
     const [party] = useState(() => RallarParty.createBrowser(rallar, { scope: RELIC_ROOM_SCOPE }));
     const [offers] = useState(() =>
-        import.meta.env.DEV && import.meta.env.VITE_TEST_PARTY_OFFERS === 'true' &&
+        import.meta.env.DEV &&
             ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
             ? createPartyOfferSettings(rallar, RELIC_ROOM_SCOPE)
             : undefined
