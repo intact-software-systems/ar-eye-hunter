@@ -2,6 +2,7 @@ import { AdminAccountAccess } from '@shared-web/browser/admin-accounts/admin-acc
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { RemoveAccount } from './remove-account.tsx';
 import { RoomOperatorContext } from './room-operations-provider.tsx';
 import styles from './room-operations.module.css';
 
@@ -74,6 +75,7 @@ function AccountAccess({ context }: { readonly context: RoomOperatorContext; }) 
                 </button>
             </div>
             <AccountAccessResult state={state} onRetry={() => void owner.retry()} />
+            <RemoveAccount context={context} username={username.trim()} />
         </div>
     );
 }
