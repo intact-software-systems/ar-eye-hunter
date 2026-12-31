@@ -22,6 +22,7 @@ import {
 import type { LiveRtcControlClient } from './live-rtc-control-client.ts';
 import type { AgentPrefix } from './live-rtc-delivery-operations.ts';
 import { loadLiveRtcPerformanceAttempt } from './live-rtc-performance-evidence.ts';
+import { isLiveRtcClusterEnabled, readLiveRtcAgentApiUrls } from './read-live-rtc-agent-api-urls.ts';
 import { RESTORED_SESSION_LIFETIME_MS } from './restored-session-lifetime-ms.ts';
 
 export interface OpenAgentTrioInput {
@@ -93,31 +94,11 @@ export const LIVE_RTC_SKIP_MESSAGE =
     'Live RTC three-browser scenarios require RALLAR_BLACK_BOX_FULL_STACK=1, RALLAR_BLACK_BOX_LIVE_RTC_MATRIX=1, an API base URL and three agent credentials.';
 
 export function readLiveRtcClusterApiOrigins(): readonly string[] | undefined {
-    if (!booleanEnv('RALLAR_BLACK_BOX_LIVE_RTC_CLUSTER')) {
+    if (!isLiveRtcClusterEnabled()) {
         return undefined;
     }
     const urls = readLiveRtcAgentApiUrls(apiBaseUrl);
     return [urls.A, urls.B, urls.C].map((url) => new URL(url).origin);
-}
-
-export function readLiveRtcAgentApiUrls(baseApiUrl: string | undefined): Readonly<Record<AgentPrefix, string>> {
-    if (!baseApiUrl) {
-        throw new Error('Live RTC browser agents require an API base URL.');
-    }
-    if (!booleanEnv('RALLAR_BLACK_BOX_LIVE_RTC_CLUSTER')) {
-        return { A: baseApiUrl, B: baseApiUrl, C: baseApiUrl };
-    }
-    const B = envValue('VITE_RALLAR_API_BASE_URL_B');
-    const C = envValue('VITE_RALLAR_API_BASE_URL_C');
-    if (!B || !C) {
-        throw new Error('RTC cluster proof requires API origins for A, B, and C.');
-    }
-    const urls = { A: baseApiUrl, B, C };
-    const origins = [urls.A, urls.B, urls.C].map((url) => new URL(url).origin);
-    if (new Set(origins).size !== 3) {
-        throw new Error('RTC cluster proof requires three distinct API origins.');
-    }
-    return urls;
 }
 
 export function envValue(key: string): string | undefined {

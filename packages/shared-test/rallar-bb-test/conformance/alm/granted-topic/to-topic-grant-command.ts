@@ -6,11 +6,12 @@ import type {
 
 import type { AlmConformanceRole } from '../alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
-import { ALM_CONFORMANCE_GRANTED_TOPIC_ID, toCommandId, toRoomRef } from '../alm-conformance-step-identities.ts';
+import { toCommandId, toRoomRef } from '../alm-conformance-step-identities.ts';
 import { toAlmGroupPath } from '../cell/to-alm-cell-group-read.ts';
 import { toAlmCellRequestIdSuffix } from '../cell/to-alm-cell-request-id.ts';
 import { toPollCommand } from '../poll/alm-conformance-poll-commands.ts';
 import { toPrincipalPlaceholder } from '../resolve-alm-conformance-principals.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../topic/alm-conformance-topic-ids.ts';
 import { SUBSCRIPTION_COMMAND_TIMEOUT_MS, SUBSCRIPTION_PHASE_MS } from './subscription-phase-budgets.ts';
 
 type TopicGrantOperation = 'grant' | 'revoke';

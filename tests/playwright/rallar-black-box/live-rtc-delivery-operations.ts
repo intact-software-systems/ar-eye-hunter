@@ -33,7 +33,6 @@ import {
     type LiveRtcControlPort
 } from './create-group-formation-lifecycle-driver.ts';
 import { openTab } from './full-stack-helpers.ts';
-import { readLiveRtcAgentApiUrls } from './live-rtc-agent-environment.ts';
 import type { LiveRtcControlClient } from './live-rtc-control-client.ts';
 import type { LiveRtcFormationOperations } from './live-rtc-formation-operations.ts';
 import type {
@@ -42,6 +41,7 @@ import type {
     LiveRtcPerformanceTiming
 } from './live-rtc-performance-evidence.ts';
 import { hasLiveRtcNotYetInSyncNack, type LiveRtcReceivedNackProbe } from './live-rtc-wire-observation.ts';
+import { readLiveRtcAgentApiUrls } from './read-live-rtc-agent-api-urls.ts';
 
 export type TransportUnderTest = 'realtime' | 'messages.rtc';
 

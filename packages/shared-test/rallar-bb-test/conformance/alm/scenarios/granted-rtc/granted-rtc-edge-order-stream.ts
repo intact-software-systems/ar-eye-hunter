@@ -12,12 +12,12 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import {
-    ALM_CONFORMANCE_GRANTED_TOPIC_ID,
     toCommandId,
     toConnectionName,
     toScenarioTypeId,
     toSendHandleId
 } from '../../alm-conformance-step-identities.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 import {
     toEdgeOrderArrivalWait,
     toHandedOverAfterAssertion,
