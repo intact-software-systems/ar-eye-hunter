@@ -78,16 +78,16 @@ describe('a command whose receipt no later connection can bring, once its connec
 
     it('ends a wait opened while the page was away at the deadline, once the page is back', async () => {
         const page = await sendCommandThenLoseConnection('volatile');
-        const settled = vi.fn();
-        void page.handle.wait().then(({ lifecycle }) => settled(lifecycle.state));
+        const settled: ALDeliveryState[] = [];
+        void page.handle.wait().then(({ lifecycle }) => settled.push(lifecycle.state));
 
         await vi.advanceTimersByTimeAsync(5_000);
         await page.facade.connect();
         await vi.advanceTimersByTimeAsync(TTL_MS - 5_001);
-        expect(settled).not.toHaveBeenCalled();
+        expect(settled).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);
 
-        expect(settled).toHaveBeenCalledExactlyOnceWith('expired');
+        expect(settled).toEqual(['expired']);
     });
 
     it.each([
@@ -96,15 +96,15 @@ describe('a command whose receipt no later connection can bring, once its connec
     ])('ends a wait opened before the end by $by when the page is back $back the deadline', async ({ reconnectAtMs }) => {
         const facade = createRallarTestFacade();
         const handle = await sendCommand(facade, 'volatile');
-        const settled = vi.fn();
-        void handle.wait().then(({ lifecycle }) => settled(lifecycle.state));
+        const settled: ALDeliveryState[] = [];
+        void handle.wait().then(({ lifecycle }) => settled.push(lifecycle.state));
         await loseConnection();
 
         await vi.advanceTimersByTimeAsync(reconnectAtMs);
         await facade.connect();
         await vi.advanceTimersByTimeAsync(TTL_MS);
 
-        expect(settled).toHaveBeenCalledExactlyOnceWith('expired');
+        expect(settled).toEqual(['expired']);
     });
 });
 
@@ -112,8 +112,8 @@ describe('a command with a durable receipt row, once its connection ended', () =
     it('reads acknowledged when the page is back after the deadline and its receipt follows', async () => {
         const facade = createRallarTestFacade();
         const handle = await sendCommand(facade, 'local-outbox');
-        const settled = vi.fn();
-        void handle.wait().then(({ lifecycle }) => settled(lifecycle.state));
+        const settled: ALDeliveryState[] = [];
+        void handle.wait().then(({ lifecycle }) => settled.push(lifecycle.state));
         await loseConnection();
 
         await vi.advanceTimersByTimeAsync(45_000);
@@ -122,7 +122,7 @@ describe('a command with a durable receipt row, once its connection ended', () =
         settleCompleteReceipt(handle);
         await vi.advanceTimersByTimeAsync(0);
 
-        expect(settled).toHaveBeenCalledExactlyOnceWith('acknowledged');
+        expect(settled).toEqual(['acknowledged']);
         expect(handle.lifecycle().lateSettlementCount).toBe(0);
     });
 
@@ -144,16 +144,16 @@ describe('a command with a durable receipt row, once its connection ended', () =
         { back: 'after the deadline', reconnectAtMs: 45_000 }
     ])('ends its wait expired once the receipt grace has passed too when the page is back $back', async ({ reconnectAtMs }) => {
         const page = await sendCommandThenLoseConnection('local-outbox');
-        const settled = vi.fn();
-        void page.handle.wait().then(({ lifecycle }) => settled(lifecycle.state));
+        const settled: ALDeliveryState[] = [];
+        void page.handle.wait().then(({ lifecycle }) => settled.push(lifecycle.state));
 
         await vi.advanceTimersByTimeAsync(reconnectAtMs);
         await page.facade.connect();
         await vi.advanceTimersByTimeAsync(TTL_MS + AL_RECEIPT_DEADLINE_GRACE_MS - reconnectAtMs - 1);
-        expect(settled).not.toHaveBeenCalled();
+        expect(settled).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);
 
-        expect(settled).toHaveBeenCalledExactlyOnceWith('expired');
+        expect(settled).toEqual(['expired']);
     });
 
     it('reads expired at the deadline while the connection it left on lives', async () => {
