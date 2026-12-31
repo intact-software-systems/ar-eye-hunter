@@ -1,6 +1,8 @@
 import { Vector3 } from 'three';
-import type { Point3 } from '../creature/clay.ts';
+
+import type { Point, Point3 } from '../creature/clay.ts';
 import { toSurfaceNets } from '../creature/volume/to-surface-nets.ts';
+import { computeOutlineProfile } from './compute-outline-profile.ts';
 
 // Fixed laboratory scale. Positive samples are inside. Two outer layers stay empty.
 const size = 65;
@@ -16,6 +18,23 @@ function inside(point: Point3, margin: number) {
 export class ClayVolume {
     private values: Float32Array<ArrayBuffer>;
     private readonly history: Float32Array<ArrayBuffer>[] = [];
+
+    static fromOutline(points: readonly Point[]): ClayVolume | undefined {
+        const profile = computeOutlineProfile(points, field);
+        if (!profile) {
+            return;
+        }
+        const { distances, radius } = profile;
+        const clay = new ClayVolume();
+        // Each column follows a circular arc from the rim to the broadest part of the drawing.
+        for (let z = 0; z < size; z++) {
+            const depth = (z * step - 2) / .85;
+            for (let i = 0; i < plane; i++) {
+                clay.values[z * plane + i] = radius - Math.sqrt((radius - distances[i]) ** 2 + depth ** 2);
+            }
+        }
+        return clay;
+    }
 
     constructor(source?: ClayVolume) {
         if (source) {
@@ -69,6 +88,31 @@ export class ClayVolume {
         return (v[i] * (1 - x) + v[i + 1] * x) * (1 - y) + (v[i + size] * (1 - x) + v[i + size + 1] * x) * y;
     }
 
+    contact(point: Point3): Point3 | undefined {
+        if (!inside(point, 0)) {
+            return;
+        }
+        if (this.sample(point) > 0) {
+            return { ...point };
+        }
+        let nearest: Point3 | undefined;
+        let limit = .13 ** 2;
+        const grid = new Vector3().copy(point).addScalar(2).divideScalar(step).round();
+        for (let z = grid.z - 2; z <= grid.z + 2; z++) {
+            for (let y = grid.y - 2; y <= grid.y + 2; y++) {
+                for (let x = grid.x - 2; x <= grid.x + 2; x++) {
+                    const candidate = new Vector3(x * step - 2, y * step - 2, z * step - 2);
+                    const squared = candidate.distanceToSquared(point);
+                    if (squared <= limit && this.values[x + size * y + plane * z] > 0) {
+                        nearest = candidate;
+                        limit = squared;
+                    }
+                }
+            }
+        }
+        return nearest;
+    }
+
     pull(from: Point3, to: Point3) {
         const axis = new Vector3().subVectors(to, from);
         if (!inside(from, .29) || !inside(to, .17) || axis.length() < step || this.sample(from) < 0) {
@@ -86,6 +130,14 @@ export class ClayVolume {
     }
 
     bend(from: Point3, to: Point3) {
+        return this.displace(from, to, .5);
+    }
+
+    press(from: Point3, to: Point3) {
+        return this.displace(from, to, .35);
+    }
+
+    private displace(from: Point3, to: Point3, radius: number) {
         const motion = new Vector3().subVectors(to, from);
         if (
             !inside(from, .1) || !inside(to, .1) || motion.length() < step || motion.length() > .6 ||
@@ -102,7 +154,7 @@ export class ClayVolume {
             centre.copy(to);
             let moved = false;
             for (let i = 0; i < count; i++) {
-                const weight = 1 - point.distanceToSquared(centre) / .25;
+                const weight = 1 - point.distanceToSquared(centre) / (radius * radius);
                 if (weight > 0) {
                     point.addScaledVector(delta, -weight * weight);
                     moved = true;
