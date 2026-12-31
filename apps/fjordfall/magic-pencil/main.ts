@@ -21,6 +21,10 @@ async function start() {
     if (!game) {
         throw new Error('Unreadable drawing');
     }
+    if (/\/sketchbook(?:\.html)?\/?$/.test(location.pathname)) {
+        game.book = true;
+        game.sheets = true;
+    }
     let previous = restored ? current : undefined;
     const save = new SaveStatus(async () => {
         const data = game.record;

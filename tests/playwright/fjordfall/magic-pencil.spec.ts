@@ -205,3 +205,19 @@ test('draw a house and an animal in parts, lift a wall and reopen both offline',
     await click(page, 'Make 3D');
     await click(page, 'Done');
 });
+test('the direct link opens flat pages even when a clay sculpture exists, then reloads offline', async ({ page, context }) => {
+    await page.goto(island);
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await click(page, 'Sketchbook');
+    await click(page, 'Try a sketch');
+    await click(page, 'Keep shape');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.goto(new URL('sketchbook.html', island).href);
+    await expect(page.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 2500 });
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Page 1', { exact: true })).toBeVisible();
+    await click(page, 'Sculpt');
+    await expect(page.getByRole('button', { name: 'Bring to life' })).toBeVisible();
+});

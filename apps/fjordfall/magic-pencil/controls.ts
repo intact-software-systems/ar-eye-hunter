@@ -68,7 +68,7 @@ function creating(play: Play) {
         button('Pages', () => {
             game.sheets = true;
             play.update();
-        }, { icon: 'book', compact: true });
+        }, { icon: 'book' });
     }
     else {
         button('Put away', () => play.togglePencil());
