@@ -1,6 +1,6 @@
 # One trial for the bad networks and for 15 pages: four ways in turn
 
-Rules only, written on 2026-12-31. **Nothing was run or built for this page.** It belongs to [the search for the best way](alm-edge-reliable-rtc.md) and takes the place of F against today alone in [the trial of the wait](alm-edge-reliable-rtc-resend-wait.md#the-comparison). Figures are **measured**, **calculated** or **assumed**, as marked.
+The rules were written on 2026-12-31, before anything was run or built, and are fixed since commit 4e58e94e7. **The maintainer answered "Test both" the same day,** [for measurement only](#writes-outside-appinbox). **Base of all four ways: `main` at 894c8f8a7,** with #1593 in it. It belongs to [the search for the best way](alm-edge-reliable-rtc.md) and takes the place of F against today alone in [the trial of the wait](alm-edge-reliable-rtc-resend-wait.md#the-comparison). Figures are **measured**, **calculated** or **assumed**, as marked.
 
 It answers two questions with the same rounds:
 
@@ -45,7 +45,7 @@ Merges were tried without writing them, against `main` at 139d6f1ae. That a merg
 - **EB's joining partly escapes the product's limit for a full channel** (read, not measured). The product checks when it hands a frame over; what the joining then holds for up to 25 ms goes out without a second look. On a slow uplink that limit sets how long the queue gets. **EB runs only with the limit in its joining.** The large-room session set out to add it for its own test of one page; that form is used, and no second one is built.
 - **EB's setting is given in full,** since the browser harness has other defaults than the bench: `--ack-timeout 500 --min-wait 500 --max-wait 8000 --resends 1 --refused-retry 250 --hand-over 8000 --ack-delay 50 --confirmation-ttl 30000`. Its session confirms this line before the first run.
 
-**This trial builds nothing for F.** If the answer is no, the other three run by the same rules.
+**On this branch F is a switch that is off by default,** and it never ships.
 
 ## How many rounds
 
@@ -220,7 +220,9 @@ This page decides nothing about rooms above 15, phones, `live`, ordered or store
 - **O should not.** It hands over by the same rule as T.
 - What AppInbox would cost instead: not measured.
 
-**The question to the maintainer, word for word** (as it stands in the plan on its own branch, 2026-12-31; it is put by the session that owns the plan): "May the test versions let the server take over sooner than today, both for the 2-second idea and for the edge design?" The options: "Test both" (the joint trial of today's way, today's with bundling, F and EB on a trial branch, about 11 to 13 hours of machine time, for measurement only), "Wait for the verdict", "Through AppInbox" (a design of its own first, cost not measured), "Drop it" (only today's way and today's with bundling can run on bad networks). **The answer: open.**
+**The question to the maintainer, word for word, 2026-12-31:** "May the test versions of both designs let the server take over sooner than today?" It was put with the statement "This writes outside AppInbox", the rule, the three stores, and that AppInbox's cost is not measured. The options: "Test both" (this trial on a trial branch, for measurement only), "Wait for the verdict", "Through AppInbox" (a design of its own first, cost not measured), "Drop it" (only today's way and today's with bundling can run on bad networks). **The answer: "Test both".**
+
+It covers F and EB on this trial branch, for measurement only. It is no approval of the writes for `main`: no pull request, no merge, no hosted run, and nothing ships without another answer. The rows inserted for a message are counted by table for every way, since the maintainer was told that the frequency for EB is not known.
 
 ## Before the first run
 
