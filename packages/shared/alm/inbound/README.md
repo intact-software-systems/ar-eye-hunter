@@ -604,15 +604,15 @@ pending-ACK row, keyed `(namespace, originPeerId, msgId)`; the group is row
 content, not a key segment, because message ids are origin-unique and no
 group exists at every key site (R-S2c-i-2, amending D40; see the outbound
 README). A relay's inbound `pending` row tracks the child hops it forwarded
-to (S2c-ii). A child's confirming ACK it admits is forwarded upward at once,
+to (S2c-ii). A child's confirming ACK it admits is forwarded upward
 with the child's own status, time and proof, when the origin counts that
-recipient and no earlier child ACK made the same statement about it (on `rtc` at the next mark, above), so a far
+recipient and no earlier child ACK made the same statement about it, so a far
 recipient is never lost
 behind a relay whose row already completed. Under `receiver` and `leader` a
-relay that is itself a logical recipient confirms itself at once with
+relay that is itself a logical recipient confirms itself with
 `accepted` beside its row, when it delivers or when an ordering gap releases its
 buffered copy: its confirmation never waits on its subtree, and `accepted`
-completes no hop. A child hop completes only on its
+completes no hop. On `rtc` both leave at the next mark (above). A child hop completes only on its
 own `delivered` ACK (a leaf) or its `subtree-complete` terminal ACK (a relay).
 Once this peer is ready and every child hop completed, the relay sends its
 own terminal `subtree-complete` ACK, naming itself, last; the parent reads it
@@ -625,7 +625,7 @@ not subscribe or holds no active token
 `forward-not-subscribed`) is the one peer
 that says why: under `receiver` and `leader` it sends its hop a `not-subscribed` NACK naming itself, and never
 confirms itself -- no `accepted`, no `delivered`, on a retried copy neither. Its hop still ends as any hop does,
-with a terminal ACK once its subtree answered (a leaf at once), but of status `subtree-complete-not-subscribed`,
+with a terminal ACK once its subtree answered (a leaf without waiting for one), but of status `subtree-complete-not-subscribed`,
 which completes the hop and confirms no recipient: the origin counts nobody for it (PL11), and while a row still owes
 that recipient a relay forwards it upward, where it stands for the NACK
 ([`isALImpliedNotSubscribedNack`](../delivery/is-al-implied-not-subscribed-nack.ts)), so a lost NACK still records
@@ -1258,7 +1258,7 @@ or `local-disabled`) naming the message it read. A receiver asks again while a g
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
 number and the revealing message (`toALInboundGapRenewalEffectId`) and due when the range went missing plus an
 interval ([`toALInboundWorkEntryDueAt`](./gap-renewal/compute-al-inbound-gap-renewal.ts) moves the planned row's due
-time; every other inbound row is due at once). The intervals are
+time; an RTC ACK other than a leaf's `delivered` is due at the next mark, and every other inbound row at once). The intervals are
 `AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs`, 1 s, 2 s and 4 s, so requests 2, 3 and 4 go about 1 s, 3 s and
 7 s after the range went missing, each interval stretched by a factor between 1 and `gapRenewalMaxStretch` (1.5) that
 each inbound lane draws once from the runtime's `random`, so receivers behind one gap do not all ask at once. A run

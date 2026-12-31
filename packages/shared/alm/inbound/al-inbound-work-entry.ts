@@ -122,7 +122,7 @@ export function toALInboundWorkKey(namespace: string, effectId: string): Key {
 }
 
 /**
- * An RTC ACK that a relay sends waits for the next mark of the clock, so all that one stretch made leave in one round,
+ * An RTC ACK other than a leaf's own `delivered` waits for the next mark of the clock, so all that one stretch made leave in one round,
  * and those of one message to one neighbour in one frame (`al-ack-bundle.ts`). Every other work is ready at once.
  */
 function computeALInboundReadyAtMs({ payload, carrier, observedAtMs }: ALInboundWorkEntryInput): number {
