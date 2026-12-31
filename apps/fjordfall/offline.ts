@@ -19,11 +19,19 @@ self.addEventListener('install', (event) => {
 
 async function install() {
     const cache = await caches.open(version);
-    // Asset URLs are content hashed. Only the stable HTML entry needs a fresh build check.
-    const requests = [...files].map(([url, integrity]) =>
-        new Request(url, { cache: url === root ? 'reload' : 'force-cache', integrity })
+    // Asset names carry a content hash, so an older release's copy is the same file. Only the stable HTML entry needs
+    // a fresh build check. Copy only after every download succeeded.
+    const entries = await Promise.all([...files].map(async ([url, integrity]) => ({
+        url,
+        integrity,
+        kept: url === root ? undefined : await caches.match(url)
+    })));
+    await cache.addAll(
+        entries.filter(({ kept }) => !kept).map(({ url, integrity }) =>
+            new Request(url, { cache: url === root ? 'reload' : 'force-cache', integrity })
+        )
     );
-    await cache.addAll(requests);
+    await Promise.all(entries.map(({ url, kept }) => kept && cache.put(url, kept)));
 }
 
 self.addEventListener('activate', (event) => {

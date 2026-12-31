@@ -49,16 +49,7 @@ test(
         await page.evaluate(async () => {
             await fetch('/api/config');
         });
-        const urls = await page.evaluate(async () => {
-            const paths: string[] = [];
-            for (const name of await caches.keys()) {
-                const cache = await caches.open(name);
-                for (const request of await cache.keys()) {
-                    paths.push(request.url);
-                }
-            }
-            return paths;
-        });
+        const urls = await readLibraryUrls(page);
         expect(urls).toContain(launch);
         for (const url of urls) {
             expect(url.startsWith(launch)).toBe(true);
@@ -109,10 +100,12 @@ test('an install downloads each file once and an update only what changed', asyn
     const { downloads, outDir } = library;
     const firstVisit = downloads.splice(0);
     expect(firstVisit.filter((path, index) => firstVisit.indexOf(path) !== index)).toEqual([]);
+    const kept = (await readLibraryUrls(installedPhone)).map((url) => new URL(url).pathname);
+    expect(firstVisit).toEqual(expect.arrayContaining(kept));
 
     await buildNextRelease(outDir);
     expect(await installUpdate(installedPhone)).toBe('installed');
-    expect(downloads.sort()).toEqual(['/', '/table-worker.js']);
+    expect(downloads.filter((path) => kept.includes(path))).toEqual(['/']);
 });
 
 test('a damaged release keeps the previous library playable offline', async ({ page, context, library }) => {
@@ -149,6 +142,18 @@ test('a damaged release keeps the previous library playable offline', async ({ p
         });
     }
 });
+
+/** Every file the installed library keeps for offline play: its page, scripts, pictures and manifest. */
+function readLibraryUrls(page: Page) {
+    return page.evaluate(async () => {
+        const urls: string[] = [];
+        for (const name of await caches.keys()) {
+            const cache = await caches.open(name);
+            urls.push(...(await cache.keys()).map((request) => request.url));
+        }
+        return urls;
+    });
+}
 
 async function buildNextRelease(outDir: string) {
     await build({

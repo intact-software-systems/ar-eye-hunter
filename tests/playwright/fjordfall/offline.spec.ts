@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { join } from 'node:path';
+
+import { expect, test, type Page } from '@playwright/test';
+import { build, preview } from 'vite';
 
 import {
     button,
@@ -189,3 +192,91 @@ test('play without a missing offline landmark model and load it again after reco
     await expect(button(game, 'Edit world')).toBeVisible();
     expect(errors).toEqual([]);
 });
+
+test(
+    'an update takes unchanged files from the installed copy, and a failed one leaves that copy playable',
+    async ({ page, context }, info) => {
+        test.skip(
+            info.project.name !== 'desktop',
+            'Only Chromium can empty its HTTP cache, and one screen size proves it.'
+        );
+        const app = {
+            root: join(import.meta.dirname, '../../../apps/fjordfall'),
+            logLevel: 'error' as const,
+            build: { outDir: info.outputPath('dist') }
+        };
+        await build(app);
+        const downloads: string[] = [];
+        let pageMissing = false;
+        const server = await preview({
+            ...app,
+            preview: { host: '127.0.0.1', port: 0, proxy: {} },
+            plugins: [{
+                name: 'count-downloads',
+                configurePreviewServer({ middlewares }) {
+                    middlewares.use((request, response, next) => {
+                        downloads.push(request.url ?? '');
+                        if (pageMissing && request.url === '/') {
+                            response.writeHead(503).end();
+                            return;
+                        }
+                        next();
+                    });
+                }
+            }]
+        });
+        try {
+            const [address] = server.resolvedUrls!.local;
+            await page.goto(address);
+            await expect(button(page, 'Start drawing')).toBeVisible();
+            await page.evaluate(async () => {
+                await navigator.serviceWorker.ready;
+            });
+            await build({
+                ...app,
+                plugins: [{
+                    name: 'next-release',
+                    transformIndexHtml: (html) => html.replace('</title>', ' · next release</title>')
+                }]
+            });
+            await (await context.newCDPSession(page)).send('Network.clearBrowserCache');
+            downloads.length = 0;
+
+            pageMissing = true;
+            expect(await installUpdate(page)).toBe('redundant');
+            await context.setOffline(true);
+            await page.reload();
+            await expect(button(page, 'Start drawing')).toBeVisible();
+            await expect(page).not.toHaveTitle(/next release/);
+
+            await context.setOffline(false);
+            pageMissing = false;
+            expect(await installUpdate(page)).toBe('installed');
+            expect(downloads.filter((path) => path.startsWith('/assets/'))).toEqual([]);
+            await page.close();
+            await context.setOffline(true);
+            const updated = await context.newPage();
+            await updated.goto(address);
+            await expect(updated).toHaveTitle(/next release/);
+            await expect(button(updated, 'Start drawing')).toBeVisible();
+        }
+        finally {
+            await server.close();
+        }
+    }
+);
+
+function installUpdate(page: Page) {
+    return page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.update();
+        const worker = registration.installing;
+        return new Promise<ServiceWorkerState | undefined>((resolve) => {
+            if (!worker) {
+                resolve(undefined);
+                return;
+            }
+            worker.addEventListener('statechange', () => resolve(worker.state), { once: true });
+        });
+    });
+}

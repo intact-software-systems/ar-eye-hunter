@@ -19,7 +19,7 @@ button:disabled { opacity: .52; cursor: default; }
 #hint-text { margin: 0 0 12px; max-width: 70ch; }
 .board { position: relative; margin-inline: auto; width: min(100%, 177.7778dvh); aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; isolation: isolate; background: #a7d5c3; box-shadow: 0 2px 0 #888875; }
 .backdrop, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.backdrop { background: url('/drawbridge.webp') center / 100% 100%; }
+.backdrop { background: url('./pictures/drawbridge.webp') center / 100% 100%; }
 canvas { display: block; }
 #drawing { touch-action: none; cursor: crosshair; }
 .phase, #outcome { position: absolute; pointer-events: none; background: #fffbefed; border: 1px solid #a4ac91; }
@@ -96,9 +96,9 @@ select { border: 1px solid #bcbba9; border-radius: 9px; min-height: 42px; backgr
         linear-gradient(22deg, #abc3a3 0 46%, transparent 46.2%),
         linear-gradient(#9dcbd3, #f7dfb6 75%, #7db6bb 76%, #50909a);
 }
-.board[data-challenge=train] .backdrop { background-image: url('/train.webp'); }
-.board[data-challenge=breakfast] .backdrop { background-image: url('/breakfast.webp'); }
-.board[data-challenge=pottery] .backdrop { background-image: url('/pottery.webp'); }
+.board[data-challenge=train] .backdrop { background-image: url('./pictures/train.webp'); }
+.board[data-challenge=breakfast] .backdrop { background-image: url('./pictures/breakfast.webp'); }
+.board[data-challenge=pottery] .backdrop { background-image: url('./pictures/pottery.webp'); }
 @media (orientation: landscape) and (max-height: 550px) {
     header { display: flex; padding: 0; }
     .board-picker select { min-height: 30px; }
@@ -181,9 +181,9 @@ body:has(#play-area.expanded) { overflow: hidden; }
     .expanded #previous-board { left: calc((100dvw - 177.7778dvh) / 4); }
     .expanded #next-board { left: calc(100dvw - (100dvw - 177.7778dvh) / 4); }
 }
-.board[data-scene=pancake] .backdrop { background-image: url('/pancake-art.webp'); }
-.board[data-scene=department] .backdrop { background-image: url('/office-art.webp'); }
-.board[data-scene=observatory] .backdrop { background-image: url('/observatory-art.webp'); }
+.board[data-scene=pancake] .backdrop { background-image: url('./pictures/pancake-art.webp'); }
+.board[data-scene=department] .backdrop { background-image: url('./pictures/office-art.webp'); }
+.board[data-scene=observatory] .backdrop { background-image: url('./pictures/observatory-art.webp'); }
 .board[data-scene=department] .backdrop::before, .board[data-scene=department] .backdrop::after {
     position: absolute; bottom: 7%; padding: 0 .4em; background: #fcf2c9; color: #40352b;
     font: bold clamp(9px, 1vw, 18px) Georgia, serif; transform: rotate(-4deg);
@@ -230,7 +230,7 @@ body:has(#play-area.expanded) { overflow: hidden; }
 
 [data-scene=department] #comic-beat[data-result] span {
     position: absolute; right: 6%; bottom: 8%; width: 22%; height: 40%;
-    background: url('/pigeon-clerk.webp') center bottom / contain no-repeat;
+    background: url('./pictures/pigeon-clerk.webp') center bottom / contain no-repeat;
     animation: clerk-recoil 1.5s ease-in-out both;
 }
 [data-scene=observatory] #comic-beat[data-result=cocoa] span {

@@ -60,6 +60,17 @@ describe('the build a page is built from', () => {
         }
     );
 
+    it.for([
+        { name: 'is no JSON', content: '{"id":' },
+        { name: 'is no build', content: '"abc"' },
+        { name: 'misses the commit time', content: `{"id":"${'a'.repeat(40)}"}` },
+        { name: 'states an invalid commit id', content: '{"id":"abc","committedAtEpochMs":1000}' }
+    ])('is none where the page\'s statement $name', ({ content }) => {
+        openPage(`<meta name="rallar-page-build" content='${content}'>`);
+
+        expect(getPageBuild()).toBeNull();
+    });
+
     it('is none without a document, as in a worker', () => {
         expect(getPageBuild()).toBeNull();
     });

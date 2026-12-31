@@ -39,10 +39,10 @@ export function appDirectory(apps: readonly PublicApp[], games: readonly PublicG
 
 function toAppListing(app: PublicApp, games: readonly PublicGame[]): string {
     const artwork = app.key === 'dropworks'
-        ? '../../dropworks/public/drawbridge.webp'
+        ? '../../dropworks/src/pictures/drawbridge.webp'
         : games.find((game) => game.href === app.href)?.artwork;
     const cover = artwork
-        ? '<img alt="" src="' + escapeAttribute(artwork) + '">'
+        ? '<img loading="lazy" alt="" src="' + escapeAttribute(artwork) + '">'
         : '<span class="monogram" aria-hidden="true">' + escapeText(app.name[0]) + '</span>';
     const create = ['fjordfall', 'dropworks'].includes(app.key);
     return `<article data-purpose="${create ? 'Play Create' : 'Play'}" class="catalogue-card ${

@@ -34,7 +34,8 @@ test('open each app and return to the directory with scripts and APIs unavailabl
             if (request.resourceType() === 'image' && hasTouch) {
                 return route.abort();
             }
-            if (['document', 'stylesheet', 'image'].includes(request.resourceType())) {
+            // The tab icon is the only request of type "other".
+            if (['document', 'stylesheet', 'image', 'other'].includes(request.resourceType())) {
                 return route.continue();
             }
         }

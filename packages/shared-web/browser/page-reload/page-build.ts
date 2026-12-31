@@ -1,6 +1,7 @@
 // Relative paths: each app's Vite config loads this file, and a config is loaded without the path aliases.
 import type { PlatformBuild } from '../../../shared/api/api-config.ts';
 import { decodePlatformBuildEnvironment } from '../../../shared/api/platform-build/decode-platform-build-environment.ts';
+import { decodePlatformBuildJson } from '../../../shared/api/platform-build/decode-platform-build-json.ts';
 
 /** The part of Vite's plugin contract the page build uses; this package does not depend on Vite. */
 export interface PageBuildPlugin {
@@ -16,13 +17,13 @@ export interface PageBuildTag {
 
 const PAGE_BUILD_NAME = 'rallar-page-build';
 
-/** The build this page was built from, or null for a page built without one, as a local build or a test. */
+/** The build this page was built from, or null for a page that states none, as a local build, or states it damaged. */
 export function getPageBuild(): PlatformBuild | null {
     if (typeof document === 'undefined') {
         return null;
     }
     const tag = document.querySelector<HTMLMetaElement>(`meta[name=${PAGE_BUILD_NAME}]`);
-    return tag && JSON.parse(tag.content);
+    return tag && decodePlatformBuildJson(tag.content);
 }
 
 /**

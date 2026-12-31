@@ -28,7 +28,7 @@ export function Game({ gameKey, title, app, artwork, description, action, href, 
         <article className="catalogue-card">
             <div className="catalogue-cover">
                 {artwork && !broken
-                    ? <img src={artwork} alt="" onError={() => setBroken(true)} />
+                    ? <img loading="lazy" src={artwork} alt="" onError={() => setBroken(true)} />
                     : <span className="monogram" aria-hidden="true">{title[0]}</span>}
                 <div className="catalogue-caption">
                     <small>{app === title ? 'Standalone game' : app}</small>
