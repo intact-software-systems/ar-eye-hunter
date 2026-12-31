@@ -1,13 +1,13 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { computeRtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
 import { retryModeForAgent } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 
-import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
-import { writeBrowserClaims } from '../../../apps/rallar-black-box/scripts/postgres-observation/write-browser-claims.ts';
+import { createRetryReplayProbe, readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-retry-replay-probe.ts';
+import { writeBrowserObservation } from '../../../apps/rallar-black-box/scripts/postgres-observation/write-browser-observation.ts';
 
 const fleet = { RALLAR_BLACK_BOX_RETRY_REPLAY: 'near', RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control' };
 
@@ -25,6 +25,25 @@ it('keeps the retry intervention exclusive to the controlled schedule', () => {
     }
 });
 
+it('stands before each offer a page sends and each answer it takes in, in the code as it is', async () => {
+    const probe = createRetryReplayProbe({
+        RALLAR_BLACK_BOX_API_MODE: 'postgres',
+        RALLAR_BLACK_BOX_STORAGE_DIR: '/storage',
+        VITE_RALLAR_API_BASE_URL: 'http://127.0.0.1:18080'
+    });
+    const observe = async (path: string) => {
+        const source = await readFile(resolve(path), 'utf8');
+        return String(Reflect.apply(probe.transform as (code: string, id: string) => string, undefined, [source, resolve(path)]));
+    };
+    const finish = () => Reflect.apply(probe.buildEnd as () => void, undefined, []);
+    expect(await observe('packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts'))
+        .toMatch(/async send\(payload: QRtcSignalingMessage\): Promise<void> \{\nconst waitForRetry = retryReplay\?\.beforeSend\(payload\)/);
+    expect(finish).toThrow('Retry replay missed /packages/shared/services/web-rtc-connection-service.ts');
+    expect(await observe('packages/shared/services/web-rtc-connection-service.ts'))
+        .toMatch(/if \(signal\.right\) \{\nif \(retryReplay && .*await retryReplay\.beforeReceipt\(signal\.right\)\) return;/);
+    expect(finish).not.toThrow();
+});
+
 it('preserves an untargeted page separately from a missing replay observation', async ({ onTestFinished }) => {
     const storage = await mkdtemp(join(tmpdir(), 'retry-fleet-'));
     onTestFinished(() => {
@@ -37,12 +56,11 @@ it('preserves an untargeted page separately from a missing replay observation', 
         vi.stubEnv(key, value);
     }
     const directory = join(storage, 'close-evidence');
-    vi.stubGlobal('window', { __readBrowserClaims: () => [], __readRetryReplay: () => null });
-    await writeBrowserClaims(page, 'controller-01', directory);
+    vi.stubGlobal('window', { __readRetryReplay: () => null });
+    await writeBrowserObservation(page, 'controller-01', directory);
     expect(await readFile(join(storage, 'retry-controller-01.json'), 'utf8')).toBe('null');
-    vi.stubGlobal('window', { __readBrowserSockets: () => [], __readBrowserClaims: () => [] });
-    await expect(writeBrowserClaims(page, 'controller-02', directory)).rejects.toThrow();
-    expect(await readFile(join(storage, 'browser-claims-controller-02.jsonl'), 'utf8')).toBe('');
+    vi.stubGlobal('window', { __readBrowserSockets: () => [] });
+    await expect(writeBrowserObservation(page, 'controller-02', directory)).rejects.toThrow();
 });
 
 it('rotates the three treatments inside every runner and across each browser position', () => {

@@ -3,7 +3,7 @@ import type { Page } from 'playwright';
 import { retryModeForAgent } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 
 import type { HeadlessWorkerConfig } from '../../src/headless-worker/headless-worker-config.ts';
-import { readRetryReplayMode } from './create-browser-claim-probe.ts';
+import { readRetryReplayMode } from './create-retry-replay-probe.ts';
 import { observeBrowserSockets } from './observe-browser-sockets.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
 import { readLocalFleetStorage } from './read-local-fleet-storage.ts';

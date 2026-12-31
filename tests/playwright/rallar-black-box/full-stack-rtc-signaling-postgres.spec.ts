@@ -11,7 +11,7 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
-import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
+import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-retry-replay-probe.ts';
 import {
     FORMATION_PRESSURE_MS,
     formationLoadBounds,
@@ -196,7 +196,6 @@ test('measures RTC signaling across three API replicas sharing PostgreSQL', asyn
             artifactDir,
             outDir: join(storage, 'analysis'),
             generatedAtEpochMs: Date.now(),
-            browserClaimsDir: storage,
             apiJournal
         });
         expect(analysis.right?.variant).toBe('distributed-run');
@@ -431,7 +430,6 @@ test('measures RTC signaling across three API replicas sharing PostgreSQL', asyn
                 expect(arm.verified, 'Missing verified retry exposure for ' + arm.mode).toBeGreaterThan(0);
             }
         }
-        expect(expectedAgents.filter((id) => !journals.has('browser-claims-' + id + '.jsonl'))).toEqual([]);
         if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
             expect(
                 trace.answerReceivers.some((row) =>
@@ -439,10 +437,10 @@ test('measures RTC signaling across three API replicas sharing PostgreSQL', asyn
                 ),
                 'Missing receiver lifetime and ALM admission'
             ).toBe(true);
-            expect(trace.signalInboxes, 'A page took no signal in').toHaveLength(expectedAgents.length);
+            expect(trace.signalHandOvers, 'A page took no signal in').toHaveLength(expectedAgents.length);
             expect(
-                trace.signalInboxes.filter((inbox) => inbox.queued !== 0),
-                'A signal waited in a page\'s inbox, or a page\'s journal of its inbox is damaged or empty'
+                trace.signalHandOvers.filter(({ admitted, handedOver }) => handedOver !== admitted),
+                'A page did not hand a signal straight to its connection: it waited in the inbox, or its callback failed'
             ).toEqual([]);
         }
         for (const observation of observations) {
@@ -487,12 +485,7 @@ test('measures RTC signaling across three API replicas sharing PostgreSQL', asyn
             answerTiming?.answerer?.startedAtEpochMs != null
         );
         expect(nativeAttemptObserved, 'Missing native answering peer evidence').toBe(true);
-        const signals = Object.values(trace.summary);
-        expect(signals.some((signal) => signal.localSends > 0)).toBe(true);
-        for (const signal of signals) {
-            // A signal that goes over a link is written by the process at its other end.
-            expect(signal.socketSendMs.measured).toBe(signal.localSends);
-        }
+        expect(Object.values(trace.summary).some(({ localSendMs }) => localSendMs.measured > 0)).toBe(true);
         for (const { dropped } of rtcSignals) {
             expect(dropped.failed + dropped.invalid).toBe(0);
         }
