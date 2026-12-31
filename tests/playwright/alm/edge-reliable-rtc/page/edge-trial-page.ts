@@ -14,6 +14,7 @@ import {
     EDGE_TRIAL_TTL_MS,
     type EdgeTrialArrivalWay,
     type EdgeTrialCacheCounts,
+    type EdgeTrialFullChannel,
     type EdgeTrialLinkObservation,
     type EdgeTrialPage,
     type EdgeTrialPageInput,
@@ -24,6 +25,7 @@ import {
     type EdgeTrialSettlement
 } from '../edge-trial-contract.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
+import { observeFullChannels } from './observe-full-channels.ts';
 import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
@@ -67,6 +69,7 @@ let pageName = '';
 let roomId = '';
 let linkObserver: EdgeTrialLinkObserver | undefined;
 let linkFaults: LinkFaults | undefined;
+let fullChannels: readonly EdgeTrialFullChannel[] = [];
 
 function deliver({ key }: EdgeTrialPayload, way: EdgeTrialArrivalWay): void {
     receipts.push({ key, atMs: Date.now(), way });
@@ -275,6 +278,7 @@ const page: EdgeTrialPage = {
         // The listeners stand before the join, so no message to this page finds none.
         sendTrialMessage = createSend(input);
         linkFaults = input.closesLinks ? startLinkFaults() : undefined;
+        fullChannels = observeFullChannels(input.fullChannelRetryMs);
         linkObserver = input.observesLinks ? startLinkObserver() : undefined;
         if (!input.createsRoom) {
             await rallar.rooms.join(input.roomId);
@@ -310,6 +314,7 @@ const page: EdgeTrialPage = {
             ...cost,
             ...peerConnections.readRecord(),
             settlements: readTrialSettlements(),
+            fullChannels,
             cache: cacheCounts,
             refusals,
             resends,

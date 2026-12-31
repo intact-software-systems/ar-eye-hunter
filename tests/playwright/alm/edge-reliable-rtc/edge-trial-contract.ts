@@ -41,6 +41,8 @@ export interface EdgeTrialPageInput {
     readonly cacheForgetShare: number;
     /** Notes each layout and link of the page, and each trial frame on its data channels. */
     readonly observesLinks: boolean;
+    /** What a copy waits before it asks a full channel again; undefined for the product's own wait. */
+    readonly fullChannelRetryMs: number | undefined;
     /** Lets the run hold and close links of the page, and send probes over them. */
     readonly closesLinks: boolean;
 }
@@ -86,6 +88,8 @@ export interface EdgeTrialSettlement {
     /** Why the copy was written. A queued message claimed again reads as an admission's, so a second such id is a resend. */
     readonly reason?: ALOutboundAttemptDispatchKind | 'unknown';
     readonly outcome?: string;
+    /** The product's own words for a try that wrote no copy. */
+    readonly detail?: string;
     /** Of a receipt: everybody who has confirmed so far. */
     readonly confirmed?: readonly string[];
     readonly complete?: boolean;
@@ -222,6 +226,15 @@ export interface EdgeTrialLinkPorts {
     readonly remotePort: number;
 }
 
+/** One answer of the product that a channel is full, to a copy of any type. */
+export interface EdgeTrialFullChannel {
+    readonly atMs: number;
+    readonly msgId: string;
+    readonly typeId: string;
+    readonly toSessionId: string;
+    readonly unsentBytes: number;
+}
+
 export interface EdgeTrialPageRecord {
     /** Undefined in a run that did not ask for it; one that closes a link always does. */
     readonly linkObservation: EdgeTrialLinkObservation | undefined;
@@ -244,6 +257,7 @@ export interface EdgeTrialPageRecord {
     readonly framesArrived: readonly EdgeTrialFrameArrived[];
     /** Of the trial's messages alone. */
     readonly settlements: readonly EdgeTrialSettlement[];
+    readonly fullChannels: readonly EdgeTrialFullChannel[];
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;

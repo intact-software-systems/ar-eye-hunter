@@ -91,9 +91,21 @@ Eight rounds on 2026-12-31, 60000 to 60301 as set above. **None is void and none
 | Poor 60300        |                                          26,376 |            23,905 |                         44 % |
 | Poor 60301        |                                          16,550 |            16,028 |                         48 % |
 
-For the worst messages on poor that is over 1,100 tries in 10 to 13 s, one every 2 to 4 ms at the median. Nearly all are copies the page passes on for others.
+**It is not one copy spinning, and not the 1 ms wait of `rtc-held-child-copies.ts:288`,** as this page first said. Counted copy by copy, no try of these four rounds follows the last within 5 ms. Each copy asks again after 50 to 70 ms at the median, and up to 94 copies wait at once. The next part finds out why.
 
-**The cause is not proven.** A held copy asks to run again after 1 ms (`toRunAgainResult`, `rtc-held-child-copies.ts:288`), which fits the pace. Whether these tries come from there was read, not shown. It needs a test that shows it before anything in the product changes, and it is **not part of this trial**. But it touches every figure on poor, today's and those of any way compared there.
+### The full channel: what is run, set before the runs
+
+Asked by the coordinating session, evidence only; no change of the product, no pull request. A trial round (91000, poor, not counted) wrote down the product's own words for each refusal: 5,808 of 5,811 were "RTC channel ... is backpressured", with 65,692 to 66,775 bytes held where the limit is 65,536.
+
+**The rounds:** poor, 7 pages, all settings as in the first look, numbers 61000 and 61001, each run three ways one after the other, in turning order:
+
+- **A:** newest `main`, e8ea4cf38.
+- **B:** ae5320929, the commit before #1399.
+- **C:** as A, but a copy that finds its channel full asks again after 500 ms in place of 50. A switch in the harness, by a patch of `RtcOutboundSubmission` in the page.
+
+**Read as follows.** It is **new** with #1399 if B has under a tenth of A's refusals in both rounds. The tries **cost** the page if the main thread of the page with most refusals is lower with C than with A in both rounds. Pairs later than 3 s, hand-overs and missed pairs are told for all, but two rounds cannot decide them. The void rules are those of the first look.
+
+**The test's bound, set before it is written:** while a channel stays full, a waiting copy may ask at most once a second, and once more when the channel has room again.
 
 ### Confirmation times
 

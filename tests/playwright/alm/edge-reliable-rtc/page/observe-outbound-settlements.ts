@@ -42,7 +42,10 @@ export function toEdgeTrialSettlement(settlement: ALDeliverySettlement, atMs: nu
                 reason: attemptIdentity === undefined
                     ? 'unknown'
                     : resolveALOutboundAttemptDispatchKind(attemptIdentity),
-                ...(settlement.kind === 'attempt-settled' && { outcome: settlement.outcome })
+                ...(settlement.kind === 'attempt-settled' && {
+                    outcome: settlement.outcome,
+                    ...(settlement.outcome !== 'sent' && { detail: settlement.detail })
+                })
             };
         }
         case 'acknowledgement':

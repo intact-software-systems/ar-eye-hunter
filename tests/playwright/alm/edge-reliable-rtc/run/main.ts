@@ -37,6 +37,8 @@ const { values } = parseArgs({
         'tab-and-crash': { type: 'boolean', default: false },
         /** Notes the rows that the server's database inserts, changes and deletes. */
         'count-rows': { type: 'boolean', default: false },
+        /** What a copy waits, in ms, before it asks a full channel again; left out, the product's own wait. */
+        'full-channel-retry': { type: 'string' },
         /** Notes the layouts, links and frames of each page. */
         observe: { type: 'boolean', default: false },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
@@ -96,6 +98,9 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             rowsPath: values['count-rows'] ? join(values.out, `${name}.rows.jsonl`) : undefined,
             closedLink,
             observesLinks: values.observe,
+            fullChannelRetryMs: values['full-channel-retry'] === undefined
+                ? undefined
+                : Number(values['full-channel-retry']),
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,

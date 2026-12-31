@@ -43,6 +43,7 @@ export function createTrialParticipant(
         longestLedgerDelayMs: 0,
         errors: [],
         settlements: [],
+        fullChannels: [],
         linkObservation: undefined,
         ...observed
     };
@@ -89,6 +90,7 @@ export function createTrialRun(
             meshMinSize: 16,
             closedLink: undefined,
             observesLinks: false,
+            fullChannelRetryMs: undefined,
             degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
