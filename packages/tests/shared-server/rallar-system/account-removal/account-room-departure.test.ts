@@ -102,7 +102,13 @@ function createRooms(input: RoomsInput) {
         return Either.ofLeft(refusal.failure);
     };
     const departure = createDeparture();
-    const entry = { key: 'session', value: '', revision: 1, expireAtTimestamp: departure.session.expiresAtEpochMs };
+    const entry = {
+        key: 'session',
+        value: '',
+        revision: 1,
+        expireAtTimestamp: departure.session.expiresAtEpochMs,
+        updatedTimestamp: new Date(NOW).toISOString()
+    };
     const rooms = new AccountRoomDeparture({
         nowEpochMs: () => NOW,
         sessions: {
