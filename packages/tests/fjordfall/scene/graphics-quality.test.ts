@@ -58,3 +58,12 @@ it('keeps its level when the page was hidden, also twice within a second', () =>
     }
     expect(graphics.level).toBe(1);
 });
+it('keeps its level at uneven frames that come fast enough on average', () => {
+    const graphics = new GraphicsQuality();
+    for (let i = 0; i < 120; i++) {
+        graphics.frame(.05);
+        graphics.frame(.017);
+        graphics.frame(.017);
+    }
+    expect(graphics.level).toBe(1);
+});
