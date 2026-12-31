@@ -729,7 +729,24 @@ who moved, links that closed and full queues, not from single packets, which the
 | EQ, ask fast, confirm slowly               |                                46 (41 to 58) | under it in all five    |                           93 of 450 |
 
 - **O and EB are close** by the mark set beforehand: EB is lighter in three rounds and O in two. E is heavier than O in all five.
-- No verdict on the ways yet: 100 pages with all sending, and EB at 30 and 50, are still to run. Above 30 pages nothing was compared with a browser.
+
+**All six cells at the typical pace are in (2026-12-31)**, 141 runs, no void round, recounted by the coordinating session. In 724,975 pairs nothing was missed, given twice or wrongly told `acknowledged`. Busiest page in kB a second, mean of five rounds (EQ with all sending: two), limit 94:
+
+| Pages, who sends |   T |  O |  E | EB | EQ | EB against O           |
+| ---------------- | --: | -: | -: | -: | -: | ---------------------- |
+| 30, one          |  51 | 25 | 31 | 23 | 19 | close                  |
+| 50, one          |  78 | 34 | 46 | 33 | 27 | close                  |
+| 100, one         | 139 | 56 | 83 | 55 | 46 | close                  |
+| 30, all          |  31 | 21 | 18 | 16 | 21 | EB lighter in all five |
+| 50, all          |  44 | 27 | 25 | 22 | 30 | EB lighter in all five |
+| 100, all         |  76 | 41 | 42 | 32 | 50 | EB lighter in all five |
+
+- **EB is ahead of O by load:** 19 to 26 % lighter where all send, level where one page sends, which is where a page comes nearest to the limit. Both stay far under it, 64 and 62 at most. So "close everywhere, the simpler wins" does not settle it.
+- **All four are lighter than today's way in every round.** E alone does not beat O; the joining makes the difference.
+- EQ told 194 of 1,877 messages undelivered since someone had left, the others none.
+- **What the figures do not hold:** the two ends on a bad network in their finished form, a browser above 30 pages, an overloaded page, the other paces. An unfinished form of the two ends missed 21 pairs on the poor network. And EB's joining exists in the harness only, so its lines in a shipped form are not known.
+- Lateness favours neither: O with shorter waits had none on the small rounds.
+- No verdict yet. The other paces and one round at 200 pages follow.
 
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
