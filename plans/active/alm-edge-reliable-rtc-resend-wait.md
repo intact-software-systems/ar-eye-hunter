@@ -197,6 +197,22 @@ Poor, 7 pages, settings as before, `main` at 8d7f955d3, numbers 62000 to 62002, 
 2. It **explains lateness** if the share of pairs later than 3 s falls by 10 points or more in all three rounds. Less is reported and called not shown.
 3. **The price** is told for all three: pairs missed and given twice, messages lost when a sender leaves, hand-overs, pairs later than 8 s, the slowest pair, the most bytes unsent. Three rounds do not decide it.
 
+**Added while the first rounds ran and before any figure of them was read,** at the wish of the coordinating session:
+
+- **Eight pairs, 62000 to 62007.** The three rules above stay for the first three. Over all eight, 256 KiB is **less late** or **later** if chance would show such a difference of the share later than 3 s in at most one case of twenty (signs flipped, two-sided). **"No difference"** is said only if the whole range that holds 95 % of 4,000 redraws of the rounds lies within 5 points either way. Anything else is **undecided**.
+- **What is lost at a leave:** message copies that a page had written to a channel and that never came out there, for each player who closed the tab or crashed, and of their own messages those that somebody who stayed never got.
+
+### What the wrong number costs: how it is read, set before the runs
+
+The bench of two bare pages again, 60 s, seeds 11 to 15. The sender offers a `live` value every 125 ms and a `command` every second over one ordered, reliable channel, as the product does. While the channel counts as full, only the newest `live` value waits, 1 s at most, and commands wait in order; both ask again every 50 ms. A message has 1,400 bytes, on narrow 5,000. **Networks:** good, poor and narrow (30 kB a second a link) of the profile, through our relay.
+
+**Four signs for "full":** what the page is told, from 64 KiB, as today; the same from 256 KiB; what the other page has not confirmed, from 64 KiB, with the number of bytes received sent back every 100 ms; and the bytes that the transport had not sent by `getStats`, from 64 KiB, read every 100 ms.
+
+1. **Called full although bytes leave:** the share of the time in which the sign says full while the other page went on receiving within the last second. Told for each sign and network.
+2. **`live` values:** the share that came within 1 s of being made. A sign **does harm** against another if it is lower in all five seeds.
+3. **`command`s:** the share that came within 3 s, and the longest. Read in the same way.
+4. **The good network:** if today's sign never says full there, the wrong number does nothing on it.
+
 ### Confirmation times
 
 From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.
