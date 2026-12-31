@@ -281,7 +281,7 @@ previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
 `purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
-`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
+`description` 4,096, and a `groupId` or a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.
@@ -300,7 +300,8 @@ membership defaults to player. Failed promotion preserves the active spectator m
 
 `maxSpectators` is an integer from 0 through 64 on room creation and update. Zero or absent policy
 disables spectator admission; the reserved metadata field is `rallarSpectatorCapacity`.
-`maxMembers` bounds active players, while canonical membership counts include all active roles.
+`maxMembers` bounds active players, while canonical membership counts include all active roles. Room
+creation and update cap `maxMembers` at 1,024; a scheduled room keeps its stricter cap of 64.
 Directory entries expose `playerCount`, `onlinePlayerCount`, `spectatorCount`, and `maxSpectators`;
 `isFull` describes player capacity. Owners and admins cannot use Watch to silently drop governance.
 

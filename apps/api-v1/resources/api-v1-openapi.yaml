@@ -2268,7 +2268,11 @@ paths:
     post:
       tags: [Group State]
       summary: Start a private game with a temporary identity
-      description: Retain the guest secret, invitation secret and request ID to recover a lost response.
+      description: >-
+        Retain the guest secret, invitation secret and request ID to recover a lost response. New-room creation is
+        rate limited per application and, where a trusted reverse-proxy header names the caller, per client address;
+        a request the per-address cap refuses never consumes an application place, and without such a header only the
+        per-application cap applies. A refused creation answers 429 with Retry-After.
       security: []
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
@@ -12462,6 +12466,7 @@ components:
             - { type: 'null' }
         groupId:
           type: string
+          maxLength: 128
         slug:
           type: string
           maxLength: 128
@@ -12498,6 +12503,9 @@ components:
         maxMembers:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 1024
+          description: Player capacity. Create and update bound it to 1024; a scheduled room keeps its stricter cap of 64.
         maxSpectators:
           type: integer
           minimum: 0
@@ -12754,6 +12762,9 @@ components:
         maxMembers:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 1024
+          description: Player capacity. Create and update bound it to 1024; a scheduled room keeps its stricter cap of 64.
         maxSpectators:
           type: integer
           minimum: 0
