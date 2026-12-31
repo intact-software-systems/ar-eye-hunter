@@ -4,11 +4,13 @@ import { Grab } from './grab.ts';
 import type { Outing } from './outing.ts';
 import type { Play } from './play.ts';
 import { shortcuts } from './shortcuts.ts';
+import { PageStroke } from './sketch/page-stroke.ts';
 
 interface Stroke {
     id: number;
     points: Point[];
     intent: ReturnType<Outing['intent']> | 'lift';
+    page?: PageStroke;
     grab?: Grab;
     yaw: number;
 }
@@ -62,6 +64,7 @@ export class Hand {
         if (!this.stroke) {
             return;
         }
+        this.stroke.page?.cancel();
         this.play.view.yaw = this.stroke.yaw;
         this.clear();
         this.play.update();
@@ -87,6 +90,10 @@ export class Hand {
         const stroke: Stroke = { id: e.pointerId, points: [p], intent, yaw: view.yaw };
         view.held = true;
         this.stroke = stroke;
+        if (game.sheets) {
+            stroke.page = new PageStroke(this.play, p);
+            return;
+        }
         if (intent === 'shape' && hit) {
             const contact = game.friend!.volume.contact(hit);
             if (!contact) {
@@ -135,6 +142,10 @@ export class Hand {
             }
             s.points.push(p);
         }
+        if (s.page) {
+            s.page.sample(s.points, p);
+            return;
+        }
         const dx = p.x - first.x, dy = p.y - first.y;
 
         if (s.intent === 'turn') {
@@ -175,6 +186,10 @@ export class Hand {
         }
         const edit = this.sample(s, e);
         this.clear();
+        if (s.page) {
+            s.page.finish(s.points);
+            return;
+        }
         this.finish(s, edit);
     };
     private finish(s: Stroke, edit: Edit | undefined) {
@@ -207,13 +222,7 @@ export class Hand {
             play.walk(play.view.land(p));
         }
         if (tap && s.intent === 'greet') {
-            if (play.game.awake) {
-                play.view.celebrate();
-                play.say('Tap the ground to walk together.');
-            }
-            else {
-                play.toggleBook();
-            }
+            play.greet();
         }
     }
 }

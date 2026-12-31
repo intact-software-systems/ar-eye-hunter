@@ -1,31 +1,8 @@
 import { idea } from '../living-clay/assist/inspiration.ts';
 import type { Play } from './play.ts';
+import { button, pageControls, sketch } from './sketch/page-controls.ts';
 
 const nav = document.querySelector('nav')!;
-function button(label: string, run: () => void, style: { primary?: boolean; icon?: string; compact?: boolean; } = {}) {
-    const node = document.createElement('button');
-    node.ariaLabel = label;
-    node.title = label;
-    if (style.icon) {
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        const use = document.createElementNS(icon.namespaceURI, 'use');
-        use.setAttribute('href', '#' + style.icon);
-        icon.append(use);
-        icon.setAttribute('aria-hidden', 'true');
-        node.append(icon);
-    }
-    if (style.compact) {
-        node.classList.add('tool');
-    }
-    else {
-        node.append(label);
-    }
-    if (style.primary) {
-        node.classList.add('primary');
-    }
-    node.onclick = run;
-    nav.append(node);
-}
 export function controls(play: Play) {
     nav.replaceChildren();
     const game = play.game;
@@ -44,6 +21,10 @@ export function controls(play: Play) {
         play.say(game.islandPreview ? 'Pull up or tap Raise island.' : 'Keep this shape or cancel to redraw.');
         button('Cancel', () => play.cancel());
         button(label, () => play.accept(), { primary: true });
+        return;
+    }
+    if (game.sheets) {
+        pageControls(play);
         return;
     }
     if (game.canUndo) {
@@ -84,6 +65,10 @@ function creating(play: Play) {
     const { game } = play;
     if (game.book) {
         button('Done', () => play.toggleBook());
+        button('Pages', () => {
+            game.sheets = true;
+            play.update();
+        }, { icon: 'book', compact: true });
     }
     else {
         button('Put away', () => play.togglePencil());
@@ -118,31 +103,4 @@ function creating(play: Play) {
     guide.setAttribute('cy', '50%');
     guide.setAttribute('rx', island ? '21vmin' : '16vmin');
     guide.setAttribute('ry', island ? '14vmin' : '17vmin');
-}
-function sketch() {
-    return [
-        [-91, -91],
-        [-58, -66],
-        [-35, -44],
-        [0, -49],
-        [35, -44],
-        [58, -66],
-        [91, -91],
-        [82, -39],
-        [72, -22],
-        [89, 4],
-        [70, 6],
-        [76, 22],
-        [47, 30],
-        [23, 59],
-        [0, 71],
-        [-23, 59],
-        [-47, 30],
-        [-76, 22],
-        [-70, 6],
-        [-89, 4],
-        [-72, -22],
-        [-82, -39],
-        [-91, -91]
-    ].map(([x, y]) => ({ x, y }));
 }

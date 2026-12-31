@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { Point } from '../creature/clay.ts';
+import type { Point } from '../../creature/clay.ts';
 
 export function solid(points: readonly Point[], depth: number): THREE.BufferGeometry {
     const outline = points.map(({ x, y }) => new THREE.Vector2(x, y));

@@ -8,7 +8,7 @@
   </head>
   <body>
     <main>
-      <div id="paper"><span>Sketchbook</span></div>
+      <div id="paper"><span>Sketchbook</span><span id="page"></span></div>
       <canvas aria-label="Fjordfall bay" tabindex="0"></canvas>
       <svg id="trace" aria-hidden="true">
         <ellipse />
@@ -26,6 +26,11 @@
       <div id="cue" role="status"></div>
       <nav aria-label="Play"></nav>
       <svg hidden aria-hidden="true" width="0" height="0">
+        <symbol id="previous" viewBox="0 0 32 32">
+          <path d="m20 6-10 10 10 10" fill="none" />
+        </symbol>
+        <symbol id="next" viewBox="0 0 32 32"><path d="m12 6 10 10-10 10" fill="none" /></symbol>
+        <symbol id="new" viewBox="0 0 32 32"><path d="M16 6v20M6 16h20" fill="none" /></symbol>
         <symbol id="pencil" viewBox="0 0 32 32">
           <path d="m4 28 2-9L22 3q2-2 4 0l3 3q2 2-1 5L13 26Z" fill="none" />
           <path d="m4 28 2-9 7 7Z" fill="none" />

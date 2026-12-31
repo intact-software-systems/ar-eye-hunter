@@ -1,5 +1,8 @@
 import type { Shore, Spot } from './shore.ts';
 export const jetty: Spot = { x: 0, z: 3.95 };
+export function atJetty(point: Spot) {
+    return point.x === jetty.x && point.z === jetty.z;
+}
 function distance(a: Spot, b: Spot) {
     return Math.hypot(b.x - a.x, b.z - a.z);
 }

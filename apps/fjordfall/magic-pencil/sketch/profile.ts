@@ -4,7 +4,7 @@ import {
     Vector2
 } from 'three';
 
-import { crosses, type Point } from '../creature/clay.ts';
+import { crosses, type Point } from '../../creature/clay.ts';
 
 export function profile(points: readonly Point[]): Point[] | undefined {
     const path: Vector2[] = [];

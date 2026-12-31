@@ -159,3 +159,49 @@ test('close work follows the pencil and tolerates a shaky hold before bending', 
     await click(page, 'Undo');
     await expect(page.getByRole('button', { name: 'Bring to life' })).toBeVisible();
 });
+
+test('draw a house and an animal in parts, lift a wall and reopen both offline', async ({ page, context }) => {
+    await page.goto(island);
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    await click(page, 'Sketchbook');
+    const { width, height } = page.viewportSize()!;
+    const unit = Math.min(width, height) * .18;
+    const x = width / 2, y = height / 2;
+    async function line(coords: number[][]) {
+        for (const [i, [u, v]] of coords.entries()) {
+            await page.mouse.move(x + u * unit, y + v * unit);
+            if (!i) {
+                await page.mouse.down();
+            }
+        }
+        await page.mouse.up();
+    }
+    await line([[-1, -.45], [1, -.45], [1, .9], [-1, .9], [-1, -.45]]);
+    await line([[-1.2, -.45], [0, -1.3], [1.2, -.45], [-1.2, -.45]]);
+    await line([[.55, -.74], [.55, -1.42], [.8, -1.42], [.8, -.69], [.55, -.74]]);
+    await shot(page, 'plan');
+    await click(page, 'Make 3D');
+    await page.mouse.move(x, y + .25 * unit);
+    await page.mouse.down();
+    await page.mouse.move(x, y - .58 * unit, { steps: 4 });
+    await expect(page.getByRole('status')).toContainText('Depth');
+    await page.mouse.up();
+    await shot(page, 'house');
+    await click(page, 'New page');
+    await loop(page);
+    await line([[-.84, -.42], [-.88, -1.26], [-.22, -.64], [-.84, -.42]]);
+    await line([[.84, -.42], [.88, -1.26], [.22, -.64], [.84, -.42]]);
+    await click(page, 'Make 3D');
+    await shot(page, 'animal');
+    await click(page, 'Bring to life');
+    await click(page, 'Done');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await click(page, 'Sketchbook');
+    await expect(page.getByRole('button', { name: 'Rest' })).toBeVisible();
+    await click(page, 'Previous page');
+    await click(page, 'Edit lines');
+    await click(page, 'Make 3D');
+    await click(page, 'Done');
+});

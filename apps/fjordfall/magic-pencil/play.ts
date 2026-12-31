@@ -29,6 +29,8 @@ export class Play {
     }
     update(write = false) {
         const main = document.querySelector('main')!;
+        main.toggleAttribute('data-sheet', this.game.sheets);
+        main.toggleAttribute('data-flat', this.game.sheets && !this.game.sketchbook.page.solid);
         main.toggleAttribute('data-book', this.game.book);
         main.toggleAttribute('data-pencil', this.game.pencil || this.game.book);
         this.view.refresh();
@@ -55,6 +57,7 @@ export class Play {
     };
     toggleBook() {
         this.game.book = !this.game.book;
+        this.game.sheets = this.game.book && (!this.game.friend || !!this.game.sketchbook.page.parts.length);
         this.view.yaw = 0;
         this.update();
     }
@@ -142,8 +145,21 @@ export class Play {
             this.cancel();
             return;
         }
-        this.game.undo();
+        if (this.game.sheets) {
+            this.game.sketchbook.undo();
+        }
+        else {
+            this.game.undo();
+        }
         this.update(true);
+    }
+    greet() {
+        if (!this.game.awake) {
+            this.toggleBook();
+            return;
+        }
+        this.view.celebrate();
+        this.say('Tap the ground to walk together.');
     }
     wake() {
         this.game.wake();

@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 
 import type { Point } from '../../../../apps/fjordfall/creature/clay.ts';
-import { profile } from '../../../../apps/fjordfall/magic-pencil/profile.ts';
+import { profile } from '../../../../apps/fjordfall/magic-pencil/sketch/profile.ts';
 
 function polygon(points: Point[]): Point[] {
     const shape = profile(points);

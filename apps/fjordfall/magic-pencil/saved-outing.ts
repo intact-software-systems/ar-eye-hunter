@@ -1,8 +1,10 @@
 import type { Drawing } from '../living-clay/creation.ts';
 import type { Spot } from './shore.ts';
+import type { Pages } from './sketch/sketchbook.ts';
 
 export interface SavedOuting {
     version: 1;
+    book?: Pages;
     shore: readonly Spot[] | null;
     position: Spot;
     friend: Drawing | null;

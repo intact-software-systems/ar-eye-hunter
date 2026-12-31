@@ -1,11 +1,14 @@
 import type { Point } from '../creature/clay.ts';
 import { Creation } from '../living-clay/creation.ts';
 import { Shore, type Spot } from './shore.ts';
-import { jetty, walk } from './walk.ts';
+import { Sketchbook } from './sketch/sketchbook.ts';
+import { atJetty, jetty, walk } from './walk.ts';
 
 import { validRecord, type SavedOuting } from './saved-outing.ts';
 
 export class Outing {
+    readonly sketchbook = new Sketchbook();
+    sheets = false;
     shore?: Shore;
     friend?: Creation;
     islandPreview?: Shore;
@@ -29,6 +32,7 @@ export class Outing {
     get record(): SavedOuting {
         return {
             version: 1,
+            book: this.sketchbook.record,
             shore: this.shore?.rim ?? null,
             position: this.moving ? this.departure : this.position,
             friend: this.friend?.record ?? null,
@@ -42,6 +46,9 @@ export class Outing {
             return;
         }
         const game = new Outing();
+        if (!game.sketchbook.restore(save.book)) {
+            return;
+        }
         if (save.shore !== null) {
             game.shore = Shore.draw(save.shore);
             if (!game.shore) {
@@ -62,7 +69,7 @@ export class Outing {
         game.islandAt = save.islandAt;
         const { x, z } = save.position;
         game.position = { x, z };
-        if (!game.onIsland && (x !== jetty.x || z !== jetty.z)) {
+        if (!game.onIsland && !atJetty(game.position)) {
             return;
         }
         return game;

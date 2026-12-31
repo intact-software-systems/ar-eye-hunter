@@ -6,6 +6,7 @@ import { Fjord } from './fjord.ts';
 import { Island } from './island.ts';
 import { Lagoon } from './lagoon.ts';
 import type { Outing } from './outing.ts';
+import { PaperModel } from './sketch/paper-model.ts';
 
 function shadow() {
     const blob = new T.Mesh(
@@ -18,6 +19,22 @@ function shadow() {
 }
 
 export class View {
+    readonly paper: PaperModel;
+    private readonly pageCamera = new T.OrthographicCamera(-2, 2, 2, -2, .1, 50);
+    get sheetUnit() {
+        return Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / 4.3;
+    }
+    onPaper(p: Point): Point {
+        return {
+            x: (p.x - this.canvas.clientWidth / 2) / this.sheetUnit,
+            y: (this.canvas.clientHeight / 2 - p.y) / this.sheetUnit
+        };
+    }
+    pickPart(p: Point) {
+        const { clientWidth: w, clientHeight: h } = this.canvas;
+        this.ray.setFromCamera(new T.Vector2(2 * p.x / w - 1, 1 - 2 * p.y / h), this.pageCamera);
+        return this.paper.hit(this.ray);
+    }
     readonly canvas = document.querySelector('canvas')!;
     readonly pet = new Carving();
     readonly island = new Island();
@@ -52,6 +69,9 @@ export class View {
     held = false;
     constructor(game: Outing) {
         this.game = game;
+        this.paper = new PaperModel(game.sketchbook);
+        this.pageCamera.position.z = 10;
+        this.scene.add(this.paper.group);
         this.friend.add(this.pet.model);
         const sun = new T.DirectionalLight(0xffefca, 2);
         sun.position.set(-5, 9, 5);
@@ -72,6 +92,12 @@ export class View {
     }
     resize() {
         const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+        const page = this.pageCamera;
+        page.right = w / (2 * this.sheetUnit);
+        page.left = -page.right;
+        page.top = h / (2 * this.sheetUnit);
+        page.bottom = -page.top;
+        page.updateProjectionMatrix();
         this.scale = Math.min(w, h) / 10.5;
         const width = w / this.scale, height = h / this.scale;
         this.camera.right = width / 2;
@@ -110,8 +136,9 @@ export class View {
     refresh() {
         const game = this.game;
         this.island.show(game);
+        this.paper.build();
         const clay = game.clayPreview ?? game.friend;
-        this.friend.visible = !!clay;
+        this.friend.visible = !!clay && !game.sheets;
         if (clay) {
             this.flying = game.awake && clay.canFly;
             this.pet.show(clay.volume, clay.ink, { awake: game.awake });
@@ -172,7 +199,8 @@ export class View {
         this.shade.visible = world && this.friend.visible;
         this.fjord.pose(clock);
         this.posePair(clock);
-        this.renderer.render(this.scene, this.camera);
+        this.paper.pose(game, clock);
+        this.renderer.render(this.scene, game.sheets ? this.pageCamera : this.camera);
     }
     private posePair(clock: number) {
         const { moving, awake, position, book, pencil } = this.game;

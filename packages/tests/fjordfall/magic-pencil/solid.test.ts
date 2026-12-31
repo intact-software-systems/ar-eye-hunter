@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { solid } from '../../../../apps/fjordfall/magic-pencil/solid.ts';
+import { solid } from '../../../../apps/fjordfall/magic-pencil/sketch/solid.ts';
 
 it('keeps the drawn sides of a box pickable and centres its flat faces on the requested depth', () => {
     const box = new THREE.Mesh(solid([{ x: 1, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 4 }, { x: 1, y: 4 }], .6));
