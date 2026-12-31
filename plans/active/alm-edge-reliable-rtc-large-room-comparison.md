@@ -689,3 +689,18 @@ Written and committed before its first run. A full run at 200 pages does not fit
 
 - Those figures carry the words "short form, one round, judges nothing". No figure above 30 pages was ever compared with a browser.
 - A run that does not fit is reported as that, with the memory it held and what it would need by its growth.
+
+### The short form at 100 pages
+
+Eight runs on 2026-12-31. Nothing missed, given twice or wrongly `acknowledged`.
+
+| Busiest page, kB a second | 40200, short | Long |   Gap | 40201, short | Long |  Gap | Near, by the rule |
+| ------------------------- | -----------: | ---: | ----: | -----------: | ---: | ---: | ----------------- |
+| T                         |          163 |  129 | +27 % |          114 |  107 | +7 % | **no**            |
+| O                         |           66 |   58 | +14 % |           49 |   46 | +7 % | yes               |
+| EB                        |           58 |   54 |  +7 % |           50 |   49 | +3 % | yes               |
+| EQ                        |           52 |   46 | +15 % |           43 |   41 | +4 % | yes, just (14.9)  |
+
+- **The short form gives more in all eight**, so a figure at 200 pages is more likely too high than too low. Over 25 messages one page stays the busiest, and over 90 the load moves with the layout.
+- **The order of the ways is the same** in both forms in both rounds.
+- **All RTC bytes of EB and EQ do not carry over.** In round 40200 the short form has 40 and 43 % more, by [confirmations that find no path](#why-e-needs-twice-the-confirmation-frames-in-some-rounds) in all likelihood: one such event weighs more in 25 messages than in 90. The other six are within 1 %.
