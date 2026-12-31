@@ -34,7 +34,7 @@ export async function installFleetObservation(
     await sql.end();
     if (capture) {
         await installLivenessObservation(directory, storage);
-        installHeartbeatObservation(directory, heartbeatDelay?.wait.bind(heartbeatDelay));
+        installHeartbeatObservation(directory, Number(PORT), heartbeatDelay?.wait.bind(heartbeatDelay));
     }
     enableQueueObservation(reserve);
 }

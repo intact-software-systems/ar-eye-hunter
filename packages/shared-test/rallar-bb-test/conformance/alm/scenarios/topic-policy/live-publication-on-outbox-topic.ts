@@ -9,10 +9,10 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../alm-conformance-step-identities.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 import {
     PUBLICATION_CADENCE_MS,
     PUBLICATION_DRAIN_BYTES,
