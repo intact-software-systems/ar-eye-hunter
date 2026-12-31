@@ -2,9 +2,44 @@ import { expect, test } from '@playwright/test';
 
 import {
     button,
+    drawSquare,
     picture,
     worldFile
 } from './studio-controls.ts';
+
+test('a solid fill stays uniform up to a contrasting pencil mark', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 600 });
+    await drawSquare(page);
+    await button(page, 'Pencil').click();
+    await button(page, 'Colour #fff0d6').click();
+    const paper = page.getByLabel('Drawing canvas');
+    const bounds = (await paper.boundingBox())!;
+    const halfCell = Math.min(bounds.width, bounds.height) / 128;
+    await paper.click({ position: { x: bounds.width / 2 + halfCell, y: bounds.height / 2 + halfCell } });
+
+    const mismatches = await paper.evaluate((canvas: HTMLCanvasElement) => {
+        const step = Math.min(canvas.width, canvas.height) / 64;
+        const left = Math.round(canvas.width / 2);
+        const top = Math.round(canvas.height / 2);
+        const right = Math.round(canvas.width / 2 + step);
+        const bottom = Math.round(canvas.height / 2 + step);
+        const radius = Math.floor(8 * step);
+        const pixels = canvas.getContext('2d')!.getImageData(left - radius, top - radius, radius * 2, radius * 2);
+        let errors = 0;
+        for (let y = 0; y < pixels.height; y++) {
+            for (let x = 0; x < pixels.width; x++) {
+                const mark = x >= radius && x < radius + right - left && y >= radius && y < radius + bottom - top;
+                const offset = 4 * (y * pixels.width + x);
+                const [red, green, blue, alpha] = pixels.data.subarray(offset, offset + 4);
+                if (alpha !== 255 || (red << 16 | green << 8 | blue) !== (mark ? 0xfff0d6 : 0xab74ce)) {
+                    errors++;
+                }
+            }
+        }
+        return errors;
+    });
+    expect(mismatches).toBe(0);
+});
 
 test('Tab reaches the paper and keyboard strokes share Undo and Make 3D', async ({ page }) => {
     await page.goto('/');
