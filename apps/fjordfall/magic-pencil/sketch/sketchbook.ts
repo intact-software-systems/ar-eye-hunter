@@ -20,12 +20,24 @@ function blank(): Page {
     return { parts: [], solid: false, alive: false };
 }
 
+function upright(points: Point[]) {
+    let area = 0;
+    for (const [i, a] of points.entries()) {
+        const b = points[(i + 1) % points.length];
+        if (Math.hypot(b.x - a.x, b.y - a.y) < .0001) {
+            return false;
+        }
+        area += a.x * b.y - a.y * b.x;
+    }
+    return area >= .006 && !crosses(points);
+}
+
 function validPart(part: Part) {
     return part && Number.isFinite(part.depth) && part.depth >= .05 && part.depth <= 3 &&
         Array.isArray(part.points) && part.points.length >= 3 && part.points.length <= 96 &&
         part.points.every((p) =>
             p && Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) <= 2 && Math.abs(p.y) <= 2
-        );
+        ) && upright(part.points);
 }
 
 function validPage(page: Page) {
@@ -123,7 +135,7 @@ export class Sketchbook {
         return { ...part, points };
     }
     fits(part: Part) {
-        return validPart(part) && !crosses(part.points);
+        return validPart(part);
     }
     replace(index: number, part: Part) {
         if (!this.fits(part)) {

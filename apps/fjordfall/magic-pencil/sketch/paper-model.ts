@@ -122,7 +122,13 @@ export class PaperModel {
         const index = this.meshes.indexOf(hit.object as T.Mesh);
         const contact = this.group.worldToLocal(hit.point);
         const points = this.book.page.parts[index].points;
-        let distance = .125;
+        const xs = points.map((p) => p.x);
+        const ys = points.map((p) => p.y);
+        let distance = Math.min(
+            .125,
+            (Math.max(...xs) - Math.min(...xs)) * .22,
+            (Math.max(...ys) - Math.min(...ys)) * .22
+        );
         let corner: Point | undefined;
         for (const p of points) {
             const d = Math.hypot(contact.x - p.x, contact.y - p.y);

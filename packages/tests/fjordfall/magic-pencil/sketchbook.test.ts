@@ -52,3 +52,16 @@ it('deforms an ear without moving the opposite edge, preview is reversible', () 
     expect(ear.points[0]).toEqual(roof[0]);
     expect(book.page.parts[0].points).toEqual(roof);
 });
+it('keeps roof faces upright when a corner crosses the floor', () => {
+    const book = new Sketchbook();
+    book.add(roof);
+    for (const dy of [-.8, -1.2]) {
+        const bad = book.reshape(0, roof[2], { x: 0, y: dy });
+        expect(book.fits(bad)).toBe(false);
+        book.replace(0, bad);
+        expect(book.page.parts[0].points).toEqual(roof);
+        const saved = structuredClone(book.record);
+        saved.pages[0].parts[0] = bad;
+        expect(book.restore(saved)).toBe(false);
+    }
+});
