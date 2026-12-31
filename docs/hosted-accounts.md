@@ -101,6 +101,43 @@ An administrator can do both from a phone, in the browser console:
 
 An administrator's own account cannot be blocked. To remove a guest, close the room.
 
+## Delete a player's data
+
+When a player asks for it, an administrator removes the account and what is stored about the person. It works from a
+phone and needs no step on a server. **Nothing brings the account back.**
+
+1. In the console, open **Advanced** and then **Block or unblock an account**.
+2. Type the username. Type it once more below, in **Type the username again to remove the account**.
+3. Choose **Remove account for good**. If the connection breaks, choose **Continue the removal**. Until it is finished
+   the account is blocked.
+
+What happens at once:
+
+- The player is signed out everywhere and cannot sign in.
+- The account, its devices, its friends and its personal documents are deleted, also its entry in the friends of others.
+- The player leaves the party and every room. A room the player owns goes to another member, first to one who helps to
+  run it. When nobody can take it, it closes.
+- If a room's own rules let nobody leave now, the console names the room. Close it as described above.
+
+What goes later, by itself:
+
+- The queue and its results, which hold the username too: after about a day.
+- The history of rooms and players, which names the account id: after 90 days
+  ([D1472](decisions/alm/d1472.md)). The console shows the date.
+- Database copies, where they are set up: after 14 days ([D1471](decisions/alm/d1471.md)).
+
+What stays:
+
+- The player's edits in documents shared with others, with the username and the account id on them.
+- The account id in tournament results, and in the stored rows of rooms the player was in. It looks like `user-…` and
+  leads to no name.
+
+Afterwards the username is free. Whoever registers it gets a new account with a new id, and nothing of the old one. An
+administrator's own account is refused: take it out of the secret `RALLAR_API_ADMIN_CLIENT_IDS` first and let a rollout
+finish. A guest has no account to remove; close the room.
+
+Accounts of Relic Hunters are kept on its own game server, and this does not reach them.
+
 ## Replace the code
 
 Change the GitHub secret and start **Deploy Hetzner Controller** with the action `rollout`. The old code stops working

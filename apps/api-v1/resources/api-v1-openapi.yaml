@@ -5787,6 +5787,44 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/remove/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Remove an account and what is stored about the person
+      description: >-
+        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted. History events name the account id until `historyKeptUntilEpochMs`; edits in shared documents and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountRemovalRequest'
+      responses:
+        '200':
+          description: The removed account. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountRemovalResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/close/requests/{requestId}:
     post:
       tags: [Admin Operations]
@@ -9286,6 +9324,44 @@ components:
           type: integer
           minimum: 0
           description: How many sessions this request ended.
+    AdminAccountRemovalRequest:
+      description: The account, named twice because a removal cannot be undone.
+      type: object
+      additionalProperties: false
+      required: [username, confirmUsername]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        confirmUsername:
+          type: string
+          minLength: 1
+          description: The same username again.
+    AdminAccountRemovalResponse:
+      type: object
+      additionalProperties: false
+      required: [clientId, username, endedSessionCount, removedAtEpochMs, historyKeptUntilEpochMs, keptRooms]
+      properties:
+        clientId:
+          type: string
+        username:
+          type: string
+        endedSessionCount:
+          type: integer
+          minimum: 0
+          description: How many sessions this request ended.
+        removedAtEpochMs:
+          type: integer
+          minimum: 0
+        historyKeptUntilEpochMs:
+          type: integer
+          minimum: 0
+          description: When the last history event that names the account id is past its kept time.
+        keptRooms:
+          type: array
+          description: Rooms whose own rules let nobody leave now. The account id stays in their member list.
+          items:
+            $ref: '#/components/schemas/GroupRef'
     AdminRoomCloseResponse:
       type: object
       additionalProperties: false

@@ -36,6 +36,8 @@ If a response is lost, **Retry same request** recovers that command instead of c
 
 **Close room** closes this room only, after a confirmation: everyone leaves it and nobody can join it again.
 **Block or unblock an account**, the panel below, takes a username. A block ends every session of the account.
+**Remove account for good** in the same panel deletes the account and what is stored about the person, after the username
+is typed a second time ([hosted accounts](../../../docs/hosted-accounts.md#delete-a-players-data)).
 **Copy account id** copies the id of the signed-in account, which names an administrator on a hosted server
 ([hosted accounts](../../../docs/hosted-accounts.md#name-the-administrator)).
 

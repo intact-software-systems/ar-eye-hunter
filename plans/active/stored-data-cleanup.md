@@ -1,6 +1,6 @@
 # Cleaning up old stored data
 
-Status: slices 1 and 2 are built. The maintainer chose 90 days, and 2 days for renewals
+Status: slices 1, 2 and 4 are built. The maintainer chose 90 days, and 2 days for renewals
 ([D1472](../../docs/decisions/alm/d1472.md)). Next is slice 3, planned after slice 1 has run for a while.
 
 ## Problem
@@ -158,16 +158,31 @@ of a room that has been removed, and a document that an administrator erased. Sl
 
 ### A request to delete a person's data
 
-One AppInbox command for one account, in this order:
+Built as slice 4; the choices are in [D-NEXT](../../docs/decisions/alm/d-next.md), the steps for an administrator in
+[hosted accounts](../../docs/hosted-accounts.md#delete-a-players-data). One request runs these steps, each an AppInbox command of its own:
 
-1. End the sessions and disable the account.
-2. Remove the account, principal, devices, friends profile and party rows. Leave or hand over rooms with the existing commands.
-3. After R, remove the person's `client_state_events`. The key starts with application, workspace and player, so this needs no new index.
-4. Room events hold the person's id inside the text, for the others' history. They leave with the kept time. A kept time "for ever" would need a rewrite of these rows instead.
-5. Remove the person's own shared documents. In a document shared with others, the edits stay and the ids are the open point.
-6. Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+1. Block the account and end its sessions.
+2. Leave the party and the rooms with the existing commands. An owned room goes to another member, or closes.
+3. Remove the entry in the friends of others, 50 lists a transaction, and the personal documents, 5 a transaction.
+4. Remove the friends profile, principal, devices and the account, 100 rows a transaction.
 
-Tournament results name a person too. Whether they are kept without a name needs its own question, asked with slice 4.
+A search of every table on PostgreSQL, before and after, for a player with a friend, a party, two owned rooms, a joined room, a personal and a
+shared document:
+
+| Where                                                                                         | Holds                | Goes                                                 |
+| --------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
+| account, principal, devices, friends profile, friends of others, party, personal documents    | name and id          | with the command                                     |
+| `resource_inbox`, `resource_inbox_results`, expiring rows of `runtime_state_store`            | name and id          | by their own expiry, commands and results in about R |
+| `client_state_events`, `group_state_events`                                                   | id                   | after the kept time                                  |
+| room, member, presence-admission and layout rows of `runtime_state_store`                     | id                   | with the room; a lasting room's rows stay            |
+| `crdt_updates` of documents shared with others                                                | name, id and content | **stays**, question 2                                |
+| tournaments and results (read in code, not run)                                               | id                   | **stays**, question 1                                |
+| device consents of room events: in the event's rows and its seat reservations (read, not run) | id                   | with the seat or the end of the event                |
+
+The player events are not removed early after R: that would need a second command a day later, and they go after 90 days anyway.
+Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+
+`npm run test:api-v1:black-box:postgres:account-removal` repeats the search on three processes. No CI lane runs it yet.
 
 ## Slices
 
@@ -176,9 +191,9 @@ Tournament results name a person too. Whether they are kept without a name needs
 | 1. Room and player events (built)  | both tables stop growing past their kept time, on three processes, and a repeated command inside R still gets its first answer                      | pure compute and validate at each limit's edge; PostgreSQL: a page, a second run, two runs at once, a rollback; start-up refusal; a black-box recipe on three processes with one short kept time; the medium-scale gate; query plan of the page |
 | 2. The page says it is cut (built) | a cursor older than the kept time gets a named answer                                                                                               | route test, OpenAPI contract, the cursor-paging recipe                                                                                                                                                                                          |
 | 3. Whole documents and idle guests | a removed room's document, layout rows and guests without a room are gone; an erased document's content is gone; a late edit does not bring it back | erase and retirement on PostgreSQL, late append, catch-up of a removed document                                                                                                                                                                 |
-| 4. Delete a person's data          | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
+| 4. Delete a person's data (built)  | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
 
-Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
+Slice 3 is an outline. It is planned after slice 1 has run for a while.
 
 ### What slices 1 and 2 built
 
@@ -211,7 +226,37 @@ while the API writes, and leaves an invalid index when it fails. The statement t
 
 The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog and in 0.1 ms with nothing due, and 1,000 rows are removed in 16 ms.
 
-## Question for the maintainer
+## Questions for the maintainer about a removed person
+
+Open. Nothing below is built; until an answer comes, both stay as they are.
+
+### 1. Tournament results
+
+"When a player's data is deleted, what happens to that player in finished tournaments?" The rows hold the account id and no name (read).
+
+| Option                                  | Cost to players                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1. **Keep the id (recommended)**        | none: brackets and winners stay right. The id leads to no name once the account is gone     |
+| 2. Put "removed player" in its place    | brackets stay readable. Two removed players must stay apart, so each needs a new made-up id |
+| 3. Delete the tournaments of the player | the other players lose their results                                                        |
+
+Recommended: 1. It needs no work and costs the others nothing. Option 2 is a new command that rewrites finished results.
+
+### 2. Edits in documents shared with others
+
+"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Each edit is stored with the username, the
+account id and its content (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
+
+| Option                                                 | Cost to players                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                         |
+| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. An administrator can no longer look up who made the edit |
+| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                               |
+
+Recommended: 2. It would replace the username and the account id in the stored edits, a page at a time, as one more step of the removal. What the
+person wrote stays; if that itself names the person, an administrator erases the document. The size of this work is not measured.
+
+## Answered: how long history is kept
 
 Asked on a decision card and answered on 2026-12-30: **90 days**. The options as the plan put them:
 

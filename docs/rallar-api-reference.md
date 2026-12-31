@@ -4848,6 +4848,10 @@ Write routes are intentionally narrow:
 - `POST /api/admin/operations/accounts/block/requests/:requestId` and
   `/api/admin/operations/accounts/unblock/requests/:requestId` take an account's username or client id. A block ends all
   its sessions and refuses its sign-in; an administrator's account is refused with 409.
+- `POST /api/admin/operations/accounts/remove/requests/:requestId` takes `username` and the same name again as
+  `confirmUsername`. It removes the account and what is stored about the person, and cannot be undone. The answer names
+  the account id, until when history events name it (`historyKeptUntilEpochMs`), and the rooms it could not leave
+  (`keptRooms`). Repeat the same request after an interruption: it continues, or gives the first answer.
 - `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
   archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`
