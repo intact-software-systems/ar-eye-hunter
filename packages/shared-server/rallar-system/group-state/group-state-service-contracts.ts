@@ -65,6 +65,7 @@ import type {
 } from './mutation/group-mutation-contracts.ts';
 import type { GroupSessionCleanupInput } from './presence/group-session-cleanup.ts';
 import type { GroupQuickJoinService } from './quick-join/group-quick-join-service.ts';
+import type { GroupClosureService } from './closure/group-closure-service.ts';
 import type { GroupRetentionService } from './retention/group-retention-service.ts';
 
 import type {
@@ -233,6 +234,7 @@ export type GroupStateService =
         quickJoin: GroupQuickJoinService;
         move: GroupMoveService;
         retention: GroupRetentionService;
+        closure: GroupClosureService;
         authorizeMutation(
             descriptor: GroupMutationDescriptor,
             authority: IssuedAuthSession
@@ -314,6 +316,8 @@ export interface GroupStateServiceDependencies {
      */
     readonly capacity?: GroupPolicyCapacityConfig;
     readonly groupStateEventStore: GroupStateEventStore;
+    /** Clients that may close any room; absent when there is none. */
+    readonly adminClientIds?: readonly string[];
     readonly now?: () => number;
     readonly randomId?: () => string;
     readonly serviceId: string;

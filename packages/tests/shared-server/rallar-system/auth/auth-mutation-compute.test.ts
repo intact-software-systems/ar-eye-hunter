@@ -103,6 +103,7 @@ const operationMatrix: readonly Readonly<{
         },
         read: {
             kind: 'issue-session',
+            sessionFence: null,
             userByUsername: null,
             userByClientId: null,
             ...emptySessionEntries
@@ -160,6 +161,7 @@ const operationMatrix: readonly Readonly<{
         },
         read: {
             kind: 'issue-agent-tickets',
+            sessionFence: null,
             authority: emptySessionEntries,
             sessions: [emptySessionEntries],
             tickets: [null],
@@ -301,6 +303,7 @@ function replayRead(command: AuthMutationCommand): AuthMutationRead {
         case 'issue-session':
             return {
                 kind: command.kind,
+                sessionFence: null,
                 userByUsername: null,
                 userByClientId: null,
                 byToken: entry(command.session, 'token-digest=access-token-digest'),
@@ -326,6 +329,7 @@ function replayRead(command: AuthMutationCommand): AuthMutationRead {
             };
             return {
                 kind: command.kind,
+                sessionFence: null,
                 authority: emptySessionEntries,
                 sessions: [
                     {

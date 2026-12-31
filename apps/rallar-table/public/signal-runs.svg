@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+<defs><radialGradient id="night"><stop stop-color="#286270"/><stop offset="1" stop-color="#0a2237"/></radialGradient></defs>
+<path fill="url(#night)" d="M0 0H600V420H0Z"/>
+<g stroke-width="19" stroke-linejoin="round" fill="none">
+<path stroke="#ec7f60" d="M-20 300H96L300 96H620"/>
+<path stroke="#67ceac" d="M-20 57H218L482 321H620"/>
+<path stroke="#f8cc74" d="M96 440V300L356 40V-20"/>
+</g>
+<g fill="#ffebbc" stroke="#163141" stroke-width="9">
+<circle cx="96" cy="300" r="19"/><circle cx="356" cy="96" r="19"/><circle cx="482" cy="321" r="19"/><circle cx="133" cy="57" r="19"/>
+</g>
+<g transform="rotate(-12 300 210)">
+<rect x="142" y="153" width="316" height="138" rx="21" fill="#001823" opacity=".6"/>
+<path d="M158 152H442V268H158Z" fill="#b64242"/>
+<g fill="none" stroke="#ffe9b7" stroke-width="11">
+<rect x="151" y="149" width="94" height="122" rx="13"/><rect x="253" y="149" width="94" height="122" rx="13"/><rect x="355" y="149" width="94" height="122" rx="13"/>
+</g>
+<g fill="#fff7da" font-family="sans-serif" font-weight="bold" font-size="66" text-anchor="middle"><text x="198" y="233">3</text><text x="300" y="233">4</text><text x="402" y="233">5</text></g></g>
+</svg>

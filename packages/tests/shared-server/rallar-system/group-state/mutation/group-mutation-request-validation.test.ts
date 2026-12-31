@@ -128,6 +128,32 @@ describe('group mutation request validation', () => {
         expect(unexpectedKey().map((issue) => issue.message)).toContain('Group updateGroup request has unexpected key: unexpected');
     });
 
+    it('bounds room capacity at 1024 for create and update and the body group id at 128 characters', () => {
+        const actor = { createdByPrincipalId: 'owner-1', actorPrincipalId: 'owner-1', actorSessionId: 'owner-session' };
+        const createWith = (fields: object) =>
+            validateGroupMutationRequest('createGroup', {
+                ...actor,
+                groupId: 'room-1',
+                displayName: 'Created group',
+                kind: 'room',
+                requestId: 'create-request',
+                ...fields
+            }).map((issue) => issue.message);
+        const updateWith = (fields: object) =>
+            validateGroupMutationRequest('updateGroup', { ...actor, requestId: 'update-request', ...fields })
+                .map((issue) => issue.message);
+
+        expect(createWith({ maxMembers: 1024 })).not.toContain('Group createGroup maxMembers must be at most 1024');
+        expect(createWith({ maxMembers: 1025 })).toContain('Group createGroup maxMembers must be at most 1024');
+        expect(updateWith({ maxMembers: 1024 })).not.toContain('Group updateGroup maxMembers must be at most 1024');
+        expect(updateWith({ maxMembers: 1025 })).toContain('Group updateGroup maxMembers must be at most 1024');
+
+        expect(createWith({ groupId: 'g'.repeat(128) }))
+            .not.toContain('Group createGroup groupId must be at most 128 characters');
+        expect(createWith({ groupId: 'g'.repeat(129) }))
+            .toContain('Group createGroup groupId must be at most 128 characters');
+    });
+
     // The lifecycle request rows exclude the criterion fence keys entirely, so
     // a principal request arrives without them and must validate cleanly.
     it.each([

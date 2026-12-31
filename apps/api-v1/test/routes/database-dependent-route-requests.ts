@@ -158,6 +158,8 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
     ['POST /api/crdt/admin/documents/compact/requests/:requestId', { document: DOCUMENT }],
     ['POST /api/crdt/admin/documents/lifecycle/requests/:requestId', ARCHIVE],
     ['POST /api/crdt/admin/documents/erase/requests/:requestId', ERASE],
+    ['POST /api/admin/operations/accounts/block/requests/:requestId', { username: 'player' }],
+    ['POST /api/admin/operations/accounts/unblock/requests/:requestId', { username: 'player' }],
     ['POST /api/admin/operations/crdt/integrity', DOCUMENT],
     ['POST /api/admin/operations/crdt/debug-export', { document: DOCUMENT }],
     ['POST /api/admin/operations/crdt/compact/requests/:requestId', { document: DOCUMENT }],

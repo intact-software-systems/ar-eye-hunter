@@ -724,6 +724,7 @@ function toSyntheticActionsContext(mode: string | undefined): Readonly<Record<st
         'secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN': 'synthetic-control-token',
         'secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN': '',
         'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': 'summer-party-2027',
+        'secrets.RALLAR_API_ADMIN_CLIENT_IDS': 'user-7',
         'vars.RALLAR_BLACK_BOX_AGENT_START_INDEX': '8',
         'needs.plan.outputs.run_id': 'actions-run',
         'needs.plan.outputs.distributed_run_id': 'dist-actions-run',

@@ -2,7 +2,6 @@ import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.t
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '../../../packages/shared/resilience/timing/schedule-at-deadline.ts';
-import { socketOpen, type TableSocket } from './table-socket.ts';
 
 import {
     turnSeconds,
@@ -10,17 +9,18 @@ import {
     type RoundView
 } from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
+import { completedTurn, computeRoundAction } from './compute-round-action.ts';
 import type { EveningScores } from './evening-scores.ts';
 import { playComputerTurns } from './play-computer-turns.ts';
 import {
     compareSeats,
-    computeRoundAction,
     createRoundMatch,
     isRoundPaused,
     resolveSeat,
     toVisibleMatch,
     type RoundMatch
 } from './round-match.ts';
+import { socketOpen, type TableSocket } from './table-socket.ts';
 import { verifyRound, type RoundAccess } from './verify-round.ts';
 
 export namespace TableRound {
@@ -144,7 +144,7 @@ export class TableRound {
         if (!this.play || this.interrupted || this.play.match.result) {
             return;
         }
-        const previous = this.play.match;
+        const previous = this.play;
         const next = computeRoundAction(this.play, {
             seat,
             paused: isRoundPaused(this.play, connected, this.config.timed),
@@ -154,7 +154,8 @@ export class TableRound {
         });
         this.play = this.config.capacity === 1 ? playComputerTurns(next.play, this.config.random) : next.play;
         this.interrupted = next.interrupted;
-        if (this.interrupted || this.play.match !== previous) {
+        const turnPassed = completedTurn(previous, next.play);
+        if (this.interrupted || this.play.match.result || turnPassed) {
             this.updateTurn(this.play);
         }
     }

@@ -564,7 +564,8 @@ describe('hosted controller workflow restoration', () => {
             RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE_INPUT: '',
             RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE_INPUT: '',
             RALLAR_RTC_TOPOLOGY_MESH_PARAM_K_INPUT: '',
-            RALLAR_BLACK_BOX_INVITATION_CODE: 'summer-party-2027'
+            RALLAR_BLACK_BOX_INVITATION_CODE: 'summer-party-2027',
+            RALLAR_API_ADMIN_CLIENT_IDS: 'user-7'
         };
         async function execute(applyTopology: string, values: Record<string, string> = {}) {
             await runOwnedTestProcess(context, {
@@ -580,10 +581,12 @@ describe('hosted controller workflow restoration', () => {
         const normal = await execute('false', { RALLAR_REPO_REF: 'main' });
         expect(normal).toContain('RALLAR_API_SERVER_TIMING=0');
         expect(normal).toContain('RALLAR_BLACK_BOX_INVITATION_CODE=summer-party-2027\n');
+        expect(normal).toContain('RALLAR_API_ADMIN_CLIENT_IDS=user-7\n');
         expect(normal).not.toContain('RALLAR_RTC_TOPOLOGY_');
         const preserved = await execute('false', { RALLAR_PRESERVE_PUBLIC_SETTINGS: 'true' });
         expect(preserved).toContain('RALLAR_PRESERVE_PUBLIC_SETTINGS=1\n');
         expect(preserved).toContain('RALLAR_BLACK_BOX_INVITATION_CODE=summer-party-2027\n');
+        expect(preserved).toContain('RALLAR_API_ADMIN_CLIENT_IDS=user-7\n');
         expect(preserved).not.toMatch(
             /^(RALLAR_BLACK_BOX_(?:SPA_URL|CONTROL_URL|ALLOWED_ORIGINS|ROOM_ID|AGENT_PREFIX|AGENT_COUNT|APPLICATION_ID|WORKSPACE_ID)|RALLAR_API_(?:BASE_URL|CORS_ORIGINS))=/mu
         );

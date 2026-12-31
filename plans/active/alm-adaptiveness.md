@@ -720,6 +720,8 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
        is sent again, because the server refuses the copy instead of answering it from the receipt it holds.
   3. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
      2026-12-26.
+- Found by the live pace trial (D1483) and repaired: a `command` sent shortly before its connection ended never read an outcome, also after the page was back (D1489).
+- Found by a review of that repair and repaired: a stored `rtc-with-ws-fallback` send lost its way over the server when its connection ended and the page connected again (D1493).
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.
@@ -772,13 +774,15 @@ not show. The weaknesses it looks for:
 - **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
   players and only the director's uplink weak, two runs each; the server path never lost packets. Judging `live` alone, by a fixed limit or by a
   measured rate, was not shown to help. The report judges that one plain
-  correction comes first: once an uplink is full, what has a fallback goes over the server and stays there, 60 s at first. It changes what `rtc` with fallback means, can hold a server path that carries almost nothing, and can be tripped by a page that stalls, so it is the maintainer's to decide. The room record in every message is repaired (#1407). The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
+  correction comes first: once an uplink is full, what has a fallback goes over the server and stays there, 60 s at first. It changes what `rtc` with fallback means, can hold a server path that carries almost nothing, and can be tripped by a page that stalls, so it is the maintainer's to decide. It was tried in three forms and none passed (D1378, D1448). The room record in every message is repaired (#1407). The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
   back by itself.
 - **What three trials found.** All three are finished, and none of their code is on `main`.
   - **The first switch to the server while an upload is full** (D1378, [comparison](../../playground/alm/alm-server-path-hold-comparison.md)). It brings `live` in time from 35 % to 96 % with three
-    players, but it starts on a good network and misses more `command` copies while the weak player's connection to the server is silent, so it broke its rules. With 7 players it shows no clear gain for the weak player.
+    players, but it starts on a good network and misses more `command` copies while the weak player's connection to the server is silent, so it broke its rules. With 7 players it shows no clear gain for the weak player at 384 kbit/s; at 1,000 kbit/s it does, measured in the trial of the later forms.
     Always using the server broke a rule too. AR Eye Hunter reaches 100 % on 1.25 Mbit/s by sending less, without a platform change, at the price of about 4 positions a second and not 8.
-    On 1.0 Mbit/s it fitted only on a busy machine that sent below the full rate (96 %): at the full rate it needs about 127 of 125 kB a second (calculated), and five runs of another session without painting gave 51 to 87 %. A second form, for `live` alone, is on trial in [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514).
+    On 1.0 Mbit/s it fitted only on a busy machine that sent below the full rate (96 %): at the full rate it needs about 127 of 125 kB a second (calculated), and five runs of another session without painting gave 51 to 87 %.
+    **Two later forms were tried and none is proposed** (D1448, [report](../../playground/alm/alm-server-path-later-forms.md)). `live` alone over the server made AR Eye Hunter's other messages arrive far less often in time at 625 kbit/s and started falsely there in a page that stalls. `live` and `notification` together lost more
+    `notification` copies when the server fell silent, 1.3 of 100 more than today, though `live` in time rose by 25 points and fewer `command` copies were lost.
   - **A `live` lifetime that stretches to the app's limit** (D1383, [report](../../playground/alm/alm-live-lifetime-trial.md)). The scenario is real, and today's default of 1,000 ms repairs it over `ws`. The stretching rule
     does too, but is worse than that fixed lifetime with a full uplink. Over `rtc` at 350 ms no lifetime repairs it. The report also argues against ending a doomed `live` send early (section 5.3).
   - **Sending less when every route is bad** (D1379, [report](../../playground/alm/alm-shed-trial.md)). Nothing adaptive was shown to help, as in D262: every part that won is a fixed figure. In a room of 3 a later resend and refusing by waiting time

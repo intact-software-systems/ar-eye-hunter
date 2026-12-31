@@ -33,7 +33,7 @@ export interface RegisterBrowserTransportLifecycleInput {
 
 export interface RegisterBrowserDeliveryLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
-    readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll'>;
+    readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll' | 'rescheduleDeadlines'>;
     readonly resumedSends: Pick<BrowserRallarMessagesController, 'watchResumedSends'>;
 }
 
@@ -119,8 +119,8 @@ export function registerBrowserTransportLifecycle(
 /**
  * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
  * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. Every other end leaves the handles as
- * they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its page owns the
- * session's durable work.
+ * they are, and the next connect schedules their waits' deadlines on its own server clock. Each connect watches the RTC
+ * sends with a WS fallback a reload resumed (P4), once its page owns the session's durable work.
  */
 export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
     input.lifecycle.register({
@@ -136,6 +136,11 @@ export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryL
         id: 'resumed-fallback-sends',
         order: 46,
         attach: (context) => input.resumedSends.watchResumedSends(context)
+    });
+    input.lifecycle.register({
+        id: 'delivery-deadlines',
+        order: 47,
+        attach: () => input.deliveries.rescheduleDeadlines()
     });
 }
 

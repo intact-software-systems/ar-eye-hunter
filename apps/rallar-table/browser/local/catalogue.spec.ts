@@ -5,6 +5,7 @@ import { checkersTitle } from '../players.ts';
 
 const games = {
     Checkers: [2],
+    'Black Hole': [2],
     'Nine Men’s Morris': [2],
     Reversi: [2],
     'Four in a Row': [2],
@@ -13,6 +14,12 @@ const games = {
     Backgammon: [2],
     Mancala: [2],
     Ludo: [2, 3, 4],
+    'Stigespill Classic': [2, 3, 4],
+    'Stigespill Tactical': [2, 3, 4],
+    Sugoroku: [2, 3, 4],
+    'Harbor Tiles': [2, 3, 4],
+    'Signal Runs': [2, 3, 4],
+    'Mist Patrol': [2],
     'Chinese Checkers': [2, 3, 4, 6],
     Battleship: [2],
     Dominoes: [2],
@@ -49,7 +56,9 @@ for (const [game, counts] of Object.entries(games)) {
                     await page.getByRole('button', { name: layout, exact: true }).tap();
                     await page.getByRole('button', { name: /Start game/ }).tap();
 
-                    if (game === 'Battleship' || game === 'Dominoes') {
+                    if (
+                        game === 'Mist Patrol' || game === 'Signal Runs' || game === 'Battleship' || game === 'Dominoes'
+                    ) {
                         await page.getByRole('button', { name: /^Ready/ }).tap();
                     }
                     await expect(page.getByRole('status')).toContainText(/Player [12]’s turn/);

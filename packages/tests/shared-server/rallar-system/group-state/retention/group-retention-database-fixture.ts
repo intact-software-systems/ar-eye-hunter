@@ -35,7 +35,7 @@ export interface RetentionDatabaseFixture {
     nowEpochMs: number;
 }
 
-export async function createRetentionDatabaseFixture(options?: Pick<GroupStateServiceDependencies, 'capacity'>): Promise<RetentionDatabaseFixture> {
+export async function createRetentionDatabaseFixture(options?: Pick<GroupStateServiceDependencies, 'capacity' | 'adminClientIds'>): Promise<RetentionDatabaseFixture> {
     const storage = await createResourceInboxTestStorage('group_retention', 4);
     const runtime = new PSqlRuntimeStateRepository(storage.sql);
     const events = new PSqlGroupStateEventRepository(storage.sql);

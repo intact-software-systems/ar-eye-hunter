@@ -31,7 +31,7 @@ describe('auth logout outbox', () => {
             },
             facts: { kind: command.kind, serviceId: 'auth-service', traceId: 'trace-auth-logout-outbox' }
         });
-        const outbox = computed.logoutOutbox;
+        const [outbox] = computed.logoutOutboxes;
         if (!outbox) {
             throw new Error('Expected logout outbox');
         }
@@ -73,7 +73,7 @@ describe('auth logout outbox', () => {
         });
 
         expect(noOp.outcome).toBe('no-op');
-        expect(noOp.logoutOutbox).toBeNull();
+        expect(noOp.logoutOutboxes).toEqual([]);
     });
 });
 

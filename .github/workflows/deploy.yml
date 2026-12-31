@@ -71,7 +71,6 @@ jobs:
           - app: rallar-game-night
             worker: rallar-game-night
             prebuilt: true
-            release_variable: RALLAR_GAME_NIGHT_DEPLOY
             api_variable: GAME_NIGHT_API_TARGET
             api_base_url: https://api.rallar.intactss.com
           - app: relic-hunters-v1
@@ -81,7 +80,6 @@ jobs:
           - app: rallar-cards
             worker: rallar-cards
             prebuilt: true
-            release_variable: RALLAR_CARDS_DEPLOY
             api_variable: CARDS_API_TARGET
             api_base_url: https://api.rallar.intactss.com
           - app: grumpy-town
@@ -96,7 +94,6 @@ jobs:
           - app: rallar-party
             worker: rallar-party
             prebuilt: true
-            release_variable: RALLAR_PARTY_DEPLOY
             api_variable: PARTY_API_TARGET
             api_base_url: https://api.rallar.intactss.com
           - app: fjordfall
@@ -111,7 +108,6 @@ jobs:
             api_base_url: https://api.rallar.intactss.com
     env:
       CF_SEND_TELEMETRY: 'false'
-      RELEASE_ENABLED: ${{ !matrix.release_variable || vars[matrix.release_variable] == 'true' }}
 
     steps:
       - name: Checkout repo
@@ -126,16 +122,11 @@ jobs:
         if: inputs.worker
         env:
           REQUESTED_WORKER: ${{ inputs.worker }}
-          CURRENT_WORKER: ${{ matrix.worker }}
         run: |
           node --input-type=module <<'NODE'
           import { readWebTargets } from './scripts/public-apps/read-web-targets.ts';
-          const { REQUESTED_WORKER, CURRENT_WORKER, RELEASE_ENABLED } = process.env;
-          if (!readWebTargets().some(({ worker }) => worker === REQUESTED_WORKER)) {
+          if (!readWebTargets().some(({ worker }) => worker === process.env.REQUESTED_WORKER)) {
             throw new Error('Unknown production Worker');
-          }
-          if (CURRENT_WORKER === REQUESTED_WORKER && RELEASE_ENABLED !== 'true') {
-            throw new Error('Enable the selected Worker after verifying its game API');
           }
           NODE
 
@@ -176,7 +167,7 @@ jobs:
         run: node ../../scripts/game-worker/build.ts
 
       - name: Deploy
-        if: env.RELEASE_ENABLED == 'true' && (!inputs.worker || inputs.worker == matrix.worker)
+        if: ${{ !inputs.worker || inputs.worker == matrix.worker }}
         working-directory: apps/${{ matrix.app }}
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

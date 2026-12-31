@@ -1,0 +1,22 @@
+@import "../board/race.css";
+
+.journey {
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: auto;
+    border: 4px solid #894733;
+    border-radius: 12px;
+    box-shadow: 0 4px #522f21;
+    user-select: none;
+}
+
+.journey svg {
+    display: block;
+    width: 100%;
+    background: url('/sugoroku.svg') center / cover;
+}
+
+.journey.zoom svg {
+    width: 180%;
+    cursor: grab;
+}

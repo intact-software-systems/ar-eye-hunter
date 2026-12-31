@@ -1,5 +1,6 @@
 import { toParticipantCode } from '../../../../packages/shared/api/room-events/to-participant-code.ts';
 import type { NightGame } from '../../src/game-night/round.ts';
+import type { CupAttempt } from '../../src/tournament/cup.ts';
 import { entrantLabel } from '../../src/tournament/entrant-label.ts';
 import type { TournamentView } from '../../src/tournament/roster.ts';
 import type { ScreenMode } from '../../src/tournament/screen.ts';
@@ -46,13 +47,17 @@ export function toTournamentView(
 
 export function toStationView(
     view: TournamentView | null,
-    station: 1 | 2,
+    { station, call }: { readonly station: 1 | 2; readonly call: CupAttempt | null | undefined; },
     error: string | null
 ): LiveStation | undefined {
     if (!view) {
         return;
     }
-    const assignment = view.cup?.assignments.find((entry) => entry.station === station) ?? null;
+    const active = view.cup?.assignments.find((entry) => entry.station === station);
+    const assignment = active ??
+        view.cup?.finishes.find((entry) =>
+            entry.station === station && entry.slot === call?.slot && entry.attempt === call.attempt
+        ) ?? null;
     const labels = assignment?.players.map((id) => entrantLabel(view, id)) ?? [];
     return { status: 'live', station, title: view.title, assignment, labels, error };
 }

@@ -2268,7 +2268,11 @@ paths:
     post:
       tags: [Group State]
       summary: Start a private game with a temporary identity
-      description: Retain the guest secret, invitation secret and request ID to recover a lost response.
+      description: >-
+        Retain the guest secret, invitation secret and request ID to recover a lost response. New-room creation is
+        rate limited per application and, where a trusted reverse-proxy header names the caller, per client address;
+        a request the per-address cap refuses never consumes an application place, and without such a header only the
+        per-application cap applies. A refused creation answers 429 with Retry-After.
       security: []
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
@@ -5707,6 +5711,123 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/block/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Block an account
+      description: >-
+        The account cannot sign in, all its sessions end and its open connections close. The account of an administrator is refused with 409, and a caller who is no administrator with 403. To remove a guest, close the room. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The account and whether it is blocked. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/unblock/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Unblock an account
+      description: >-
+        The account can sign in again. Its earlier sessions stay ended. The account of an administrator is refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The account and whether it is blocked. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/close/requests/{requestId}:
+    post:
+      tags: [Admin Operations]
+      summary: Close one room
+      description: >-
+        Archives this room only, temporary or lasting. Every presence in it ends and nobody can join it again.
+        Its members stay listed. A temporary room is deleted 7 days later, and then answers 404. The other rooms
+        of an event, and a tournament with a match in the room, go on.
+        Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+        - in: path
+          name: groupId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$' }
+      responses:
+        '200':
+          description: The room is closed. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoomCloseResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/admin/operations/maintenance/prune-expired/requests/{requestId}:
     post:
       parameters:
@@ -9133,6 +9254,48 @@ components:
         reason:
           type: string
 
+    AdminAccountTargetRequest:
+      description: The account, named by its username or by its client id.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [username]
+          properties:
+            username:
+              type: string
+              minLength: 1
+        - type: object
+          additionalProperties: false
+          required: [clientId]
+          properties:
+            clientId:
+              type: string
+              minLength: 1
+    AdminAccountAccessResponse:
+      type: object
+      additionalProperties: false
+      required: [clientId, username, blocked, endedSessionCount]
+      properties:
+        clientId:
+          type: string
+        username:
+          type: string
+        blocked:
+          type: boolean
+        endedSessionCount:
+          type: integer
+          minimum: 0
+          description: How many sessions this request ended.
+    AdminRoomCloseResponse:
+      type: object
+      additionalProperties: false
+      required: [groupRef, alreadyClosed]
+      properties:
+        groupRef:
+          $ref: '#/components/schemas/GroupRef'
+        alreadyClosed:
+          type: boolean
+          description: Whether the room had closed before this request, which then changed nothing.
     AdminPruneExpiredRequest:
       type: object
       properties:
@@ -12303,6 +12466,7 @@ components:
             - { type: 'null' }
         groupId:
           type: string
+          maxLength: 128
         slug:
           type: string
           maxLength: 128
@@ -12339,6 +12503,9 @@ components:
         maxMembers:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 1024
+          description: Player capacity. Create and update bound it to 1024; a scheduled room keeps its stricter cap of 64.
         maxSpectators:
           type: integer
           minimum: 0
@@ -12595,6 +12762,9 @@ components:
         maxMembers:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 1024
+          description: Player capacity. Create and update bound it to 1024; a scheduled room keeps its stricter cap of 64.
         maxSpectators:
           type: integer
           minimum: 0

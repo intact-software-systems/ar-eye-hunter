@@ -115,8 +115,8 @@ function validateLogoutOutbox(
     computed: AuthMutationComputed,
     facts: AuthMutationFacts
 ): readonly AuthMutationValidationIssue[] {
-    const candidate = computed.persistence.logoutOutbox;
-    if (candidate === null) {
+    const candidate = computed.persistence.logoutOutboxes[0];
+    if (candidate === undefined) {
         return [];
     }
     const entry = toAuthLogoutOutbox(command, facts);
