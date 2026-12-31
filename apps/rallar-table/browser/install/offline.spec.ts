@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { build } from 'vite';
 
 import { checkersTitle } from '../players.ts';
@@ -104,6 +104,17 @@ test(
     }
 );
 
+test('an install downloads each file once and an update only what changed', async ({ installedPhone, library }) => {
+    test.setTimeout(90000);
+    const { downloads, outDir } = library;
+    const firstVisit = downloads.splice(0);
+    expect(firstVisit.filter((path, index) => firstVisit.indexOf(path) !== index)).toEqual([]);
+
+    await buildNextRelease(outDir);
+    expect(await installUpdate(installedPhone)).toBe('installed');
+    expect(downloads.sort()).toEqual(['/', '/table-worker.js']);
+});
+
 test('a damaged release keeps the previous library playable offline', async ({ page, context, library }) => {
     test.setTimeout(90000);
     const { launch, outDir } = library;
@@ -113,28 +124,9 @@ test('a damaged release keeps the previous library playable offline', async ({ p
     });
     await expect.poll(() => page.evaluate(async () => !!await caches.match('/'))).toBe(true);
 
-    await build({
-        root: appRoot,
-        build: { outDir },
-        logLevel: 'error',
-        plugins: [{ name: 'next-release', transformIndexHtml: (html) => html + '<!-- updated -->' }]
-    });
+    await buildNextRelease(outDir);
     await writeFile(join(outDir, 'chess.webp'), 'incomplete');
-    await page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.ready;
-        const update = new Promise<void>((resolve) => {
-            registration.addEventListener('updatefound', () => {
-                const worker = registration.installing;
-                worker?.addEventListener('statechange', () => {
-                    if (worker.state === 'installed' || worker.state === 'redundant') {
-                        resolve();
-                    }
-                });
-            }, { once: true });
-        });
-        await registration.update();
-        await update;
-    });
+    expect(await installUpdate(page)).toBe('redundant');
     await page.close();
     await context.setOffline(true);
     const reopened = await context.newPage();
@@ -157,3 +149,30 @@ test('a damaged release keeps the previous library playable offline', async ({ p
         });
     }
 });
+
+async function buildNextRelease(outDir: string) {
+    await build({
+        root: appRoot,
+        build: { outDir },
+        logLevel: 'error',
+        plugins: [{ name: 'next-release', transformIndexHtml: (html) => html + '<!-- updated -->' }]
+    });
+}
+
+async function installUpdate(page: Page) {
+    return page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        const update = new Promise<ServiceWorkerState>((resolve) => {
+            registration.addEventListener('updatefound', () => {
+                const worker = registration.installing;
+                worker?.addEventListener('statechange', () => {
+                    if (worker.state === 'installed' || worker.state === 'redundant') {
+                        resolve(worker.state);
+                    }
+                });
+            }, { once: true });
+        });
+        await registration.update();
+        return update;
+    });
+}
