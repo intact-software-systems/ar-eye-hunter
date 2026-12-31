@@ -1,3 +1,4 @@
+import { idea } from './inspiration.ts';
 import type { Journey } from './journey.ts';
 export function action(label: string, run: () => void, style: boolean | string = false) {
     const node = document.createElement('button');
@@ -36,7 +37,8 @@ export function controls(game: Journey) {
 }
 
 export function shapeControls(game: Journey) {
-    game.say('Pull out an ear. Hold to bend it.');
+    game.say('Pull an edge. Hold to bend.');
+    const suggestion = idea(game.friend!);
     const label = game.awake ? 'Back together' : 'Wake up';
     game.actions.append(
         action('Undo', () => game.undo(), '↶'),
@@ -48,7 +50,7 @@ export function shapeControls(game: Journey) {
             },
             '⟳'
         ),
-        action('Suggest wings', () => game.suggest(), '✦'),
+        ...suggestion.edits.length ? [action('Suggest ' + suggestion.name, () => game.suggest(suggestion), '✦')] : [],
         action(label, () => {
             game.awake = true;
             game.trip.reconcile(!!game.friend?.canFly);
@@ -71,7 +73,7 @@ export function playControls(game: Journey) {
             ? 'Tap the meadow to explore.'
             : route || fly
             ? 'Tap the flower across the water.'
-            : 'Can you reach the flower?'
+            : 'Draw across the water to make a bridge.'
     );
     if (game.trip.bridge || game.trip.stones) {
         game.actions.append(action('Undo', () => game.undo(), '↶'));

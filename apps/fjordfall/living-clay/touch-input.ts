@@ -86,6 +86,9 @@ export class TouchInput {
             return;
         }
         const p = { x: event.clientX, y: event.clientY };
+        if (this.view.transitioning && (this.view.mode === 'shape' || this.view.mode === 'play')) {
+            this.view.settle();
+        }
         const contact = this.view.hit(p);
         const anchor = contact && this.game.friend?.volume.contact(contact);
         this.clear();

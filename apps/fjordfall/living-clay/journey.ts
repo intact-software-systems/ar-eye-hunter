@@ -8,6 +8,7 @@ import type { Voyage } from './voyage.ts';
 import { action, controls } from './controls.ts';
 import { pigment } from './features.ts';
 import { guide } from './guide.ts';
+import type { Idea } from './inspiration.ts';
 interface Start {
     trip: Voyage;
     friend?: Creation;
@@ -58,7 +59,7 @@ export class Journey {
     readonly tick = (now: number) => {
         requestAnimationFrame(this.tick);
         const dt = (now - this.previous) / 1000;
-        if (dt < (this.view.held || this.trip.moving || this.following ? .014 : .085)) {
+        if (dt < (this.view.transitioning || this.view.held || this.trip.moving || this.following ? .014 : .085)) {
             return;
         }
         this.previous = now;
@@ -80,7 +81,9 @@ export class Journey {
 
     show(mode: Mode) {
         document.querySelector('polyline')!.removeAttribute('points');
+        this.previous = performance.now();
         this.view.mode = mode;
+        document.querySelector('circle')!.style.visibility = 'hidden';
         this.suggestion = [];
         this.view.yaw = 0;
         this.view.resize();
@@ -172,6 +175,7 @@ export class Journey {
     }
 
     apply(edits: Edit[]) {
+        document.querySelector('circle')!.style.visibility = 'hidden';
         const changed = this.friend?.commit(edits);
         this.suggestion = [];
         this.refresh();
@@ -191,20 +195,22 @@ export class Journey {
         }
     }
 
-    suggest() {
-        const wings = this.friend!.wings();
-        const preview = this.friend!.preview(wings);
+    suggest({ name, edits }: Idea, hint?: string) {
+        const body = this.friend!;
+        const preview = body.preview(edits);
         if (!preview) {
-            this.say('Pull a wing out from each side.');
+            controls(this);
+            this.say('Try pulling from a wider part of the clay.');
             return;
         }
+        this.choices.hidden = true;
         this.view.yaw = 0;
-        this.suggestion = wings;
-        this.view.pet.show(preview, this.friend!.ink, false);
-        this.say('Try these wings?');
+        this.suggestion = edits;
+        this.view.pet.show(preview, pigment([...body.record.edits, edits]), false);
+        this.say(hint ?? 'How does that look?');
         this.actions.replaceChildren(
             action('Go back', () => this.show('shape')),
-            action('Keep wings', () => this.apply(wings), true)
+            action('Keep ' + name, () => this.apply(edits), true)
         );
     }
 

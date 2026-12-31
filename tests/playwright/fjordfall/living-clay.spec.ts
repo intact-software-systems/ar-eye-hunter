@@ -190,3 +190,23 @@ test('undo closes initial help without inventing a friend', async ({ page }) => 
     await expect(page.getByRole('button', { name: 'Start with a blob' })).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole('button', { name: 'Wake up' })).toHaveCount(0);
 });
+
+test('learn by watching an ear grow, then mirror it and change your mind', async ({ page }) => {
+    await page.goto(island);
+    await click(page, 'Draw a friend');
+    await click(page, 'Start with a blob');
+    await click(page, 'Show me');
+    await click(page, 'Grow an ear');
+    await click(page, 'Go back');
+    await expect(page.getByRole('button', { name: 'Suggest wings' })).toBeVisible();
+    await click(page, 'Show me');
+    await click(page, 'Grow an ear');
+    await expect(page.getByRole('button', { name: 'Keep ear' })).toBeEnabled();
+    await click(page, 'Keep ear');
+    await click(page, 'Suggest another ear');
+    await page.reload();
+    await click(page, 'Suggest another ear');
+    await click(page, 'Keep another ear');
+    await click(page, 'Undo');
+    await expect(page.getByRole('button', { name: 'Suggest another ear' })).toBeVisible();
+});

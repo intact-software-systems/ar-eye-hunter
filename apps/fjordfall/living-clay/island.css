@@ -290,6 +290,7 @@ main[data-mode=play] {
 main[data-mode=draw]:before {
     content: "";
     position: absolute;
+    z-index: 1;
     width: 41vmin;
     aspect-ratio: 1;
     top: 50%;
@@ -325,3 +326,5 @@ main[data-mode=shape]:before {
         font-size: 13px;
     }
 }
+
+#trace,header,nav,h1,#cue,#heart { z-index: 2; }

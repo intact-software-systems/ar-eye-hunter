@@ -15,7 +15,7 @@ export function guide(game: Journey) {
             action('Lift a stone', () => game.build('stone')),
             action('Add wings', () => {
                 game.show('shape');
-                game.suggest();
+                game.suggest({ name: 'wings', edits: game.friend!.wings() });
             })
         );
     }
@@ -81,9 +81,59 @@ function example(game: Journey, kind: Edit['kind']) {
         if (kind === 'press') {
             to.z -= .16;
         }
-        game.apply([kind === 'paint' ? { kind, points: [from] } : { kind, from, to }]);
+        const edit: Edit = kind === 'paint' ? { kind, points: [from] } : { kind, from, to };
+        const hints = {
+            pull: 'Drag out from the edge.',
+            bend: 'Hold, then drag sideways.',
+            press: 'Hold still, then lift.',
+            paint: 'Tap to paint a spot.'
+        };
+        const edits = [edit];
+        game.suggest({ name: kind === 'pull' ? 'ear' : kind === 'paint' ? 'spot' : kind, edits }, hints[kind]);
+        if (game.suggestion === edits && !game.view.reduced.matches) {
+            animateExample(game, edits);
+        }
         return;
     }
     controls(game);
     game.say('Touch the clay where you want to start.');
+}
+
+function animateExample(game: Journey, edits: Edit[]) {
+    const halo = document.querySelector('circle')!;
+    const edit = edits[0];
+    const from = edit.kind === 'paint' ? edit.points[0] : edit.from;
+    const to = edit.kind === 'paint' ? from : edit.to;
+    const start = performance.now();
+    game.view.settle();
+    game.refresh();
+    let step = -1;
+    function show(now: number) {
+        if (game.suggestion !== edits) {
+            return;
+        }
+        const elapsed = now - start;
+        const hold = edit.kind === 'bend' || edit.kind === 'press' ? 420 : 140;
+        const amount = Math.min(1, Math.max(0, (elapsed - hold) / 600));
+        const p = {
+            x: from.x + (to.x - from.x) * amount,
+            y: from.y + (to.y - from.y) * amount,
+            z: from.z + (to.z - from.z) * amount
+        };
+        halo.style.visibility = 'visible';
+        halo.setAttribute('cx', String(innerWidth / 2 + p.x * game.view.scale));
+        halo.setAttribute('cy', String(innerHeight / 2 - p.y * game.view.scale));
+        halo.setAttribute('r', String(14 + 10 * Math.min(1, elapsed / hold)));
+        if (amount > 0 && Math.floor(amount * 10) !== step) {
+            step = Math.floor(amount * 10);
+            game.preview(edit.kind === 'paint' ? edit : { ...edit, to: p });
+        }
+        if (amount < 1) {
+            requestAnimationFrame(show);
+        }
+        else {
+            halo.style.visibility = 'hidden';
+        }
+    }
+    requestAnimationFrame(show);
 }
