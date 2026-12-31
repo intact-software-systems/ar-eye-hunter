@@ -38,3 +38,20 @@ it('holds manual settings, caps auto under power constraints and falls back afte
     graphics.recover();
     expect(graphics.level).toBe(0);
 });
+it('steps down when pictures take over a second, also with a short frame between two of them', () => {
+    const graphics = new GraphicsQuality();
+    graphics.frame(2.6);
+    graphics.frame(.017);
+    graphics.frame(2.1);
+    expect(graphics.level).toBe(0);
+});
+it('keeps its level after a long gap, as when the page was hidden', () => {
+    const graphics = new GraphicsQuality();
+    for (let i = 0; i < 20; i++) {
+        graphics.frame(30);
+        for (let j = 0; j < 60; j++) {
+            graphics.frame(.022);
+        }
+    }
+    expect(graphics.level).toBe(1);
+});

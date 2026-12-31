@@ -32,13 +32,6 @@ const CHROMIUM_ARGUMENTS = [
     '--disable-backgrounding-occluded-windows'
 ];
 
-/**
- * Keeps the emulated graphics card from putting the whole page together too, where the blur behind "Round complete"
- * left pages of Grumpy Town without a new picture for up to a minute. Not for every game: Fjordfall plays several times
- * slower with this option.
- */
-const GRUMPY_TOWN_ARGUMENTS = [...CHROMIUM_ARGUMENTS, '--disable-gpu-compositing'];
-
 const WINDOW = { width: 1024, height: 700 };
 
 /** Smaller, since a runner without a graphics card takes seconds to draw one large picture of Fjordfall. */
@@ -82,9 +75,7 @@ export async function gatherRoom(
     const seats: PlayerSeat[] = [];
     try {
         for (let player = 0; player < room.players; player++) {
-            const browser = await chromium.launch({
-                args: room.game === 'grumpy-town' ? GRUMPY_TOWN_ARGUMENTS : CHROMIUM_ARGUMENTS
-            });
+            const browser = await chromium.launch({ args: CHROMIUM_ARGUMENTS });
             const page = await browser.newPage({
                 baseURL: origins[room.game],
                 viewport: room.game === 'fjordfall' ? FJORDFALL_WINDOW : WINDOW

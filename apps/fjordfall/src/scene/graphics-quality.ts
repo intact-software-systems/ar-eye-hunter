@@ -9,6 +9,7 @@ export class GraphicsQuality {
     private slow = 0;
     private fast = 0;
     private cooldown = 0;
+    private sinceGap = Infinity;
     get level() {
         if (this.choice === 'Automatic') {
             return this.limited ? 0 : this.automatic;
@@ -18,6 +19,7 @@ export class GraphicsQuality {
     choose(choice: Quality) {
         this.choice = choice;
         this.fast = this.slow = this.cooldown = 0;
+        this.sinceGap = Infinity;
     }
     recover() {
         this.fineCurves = false;
@@ -26,7 +28,13 @@ export class GraphicsQuality {
         this.cooldown = 5;
     }
     frame(seconds: number) {
-        if (this.choice !== 'Automatic' || this.limited || seconds <= 0 || seconds > 1) {
+        if (this.choice !== 'Automatic' || this.limited || seconds <= 0) {
+            return;
+        }
+        // One gap of over a second can be a hidden page. Another within a second of ordinary frames is a slow device.
+        const alone = seconds > 1 && this.sinceGap >= 1;
+        this.sinceGap = seconds > 1 ? 0 : this.sinceGap + seconds;
+        if (alone) {
             return;
         }
         if (this.cooldown > 0) {

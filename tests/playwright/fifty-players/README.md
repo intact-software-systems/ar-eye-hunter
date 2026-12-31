@@ -103,12 +103,9 @@ of Fjordfall), their sessions and those of the guests, and 16 rooms with what wa
 What it does not show:
 
 - The players of one room share a runner and its network.
-- A runner has no graphics card, and live it draws the full picture of Grumpy Town. One room of four such pages was tried,
-  and played for five minutes. A rehearsal draws the small test picture instead.
-- Grumpy Town plays with a browser option that keeps its pages from standing still when a round ends. A player whose
-  browser has no graphics card may meet that standstill.
-- Fjordfall plays with its low graphics setting in a small window. In a larger one, the host's page drew about one picture
-  a second.
+- A runner has no graphics card, and live it draws the full picture of Grumpy Town. Whether it carries four such pages is
+  not measured, since a rehearsal draws the small test picture.
+- Fjordfall plays in a small window. In a larger one, the host's page drew about one picture a second.
 - The clocks of the runners are trusted: they decide when all start, and whether all played at once.
 
 ## What a local run does not show
