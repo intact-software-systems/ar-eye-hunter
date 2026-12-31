@@ -220,6 +220,47 @@ test('a guest says and hears that a live channel of its own room gets nothing th
     }
 });
 
+// A room command asks the room's leader for its receipt. A guest who leads the room has only this socket to confirm it on
+// while no peer connection is open, so refusing the receipt would leave every command of the room unconfirmed.
+test('a guest who leads the room confirms a command that reached it on this socket', async () => {
+    const { newALAckControlMessage } = await import('@shared/al-contracts/al-control.ts');
+    const { RoomGuestSocket } = await import('../src/runtime/room-guest-socket.ts');
+    const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
+    configureGroupStateSnapshotRepository({ ttlMs: 100_000 });
+    const socket = new RoomGuestSocket({ guest: MARKET_GUEST, readSnapshot: async () => createLeasedGuestRoom(1), now: () => 100, serverPeerId: 'server' });
+    const own = MARKET_GUEST.sessionId;
+    const command = newALMulticastMessage({
+        createdAtEpochMs: 100,
+        senderId: 'player',
+        groupRef: MARKET_GUEST.roomRef,
+        route: { topicId: 'commands', resourceId: 'command', contextId: 'market' },
+        typeId: 'command',
+        resource: {},
+        options: { reliability: 'at-least-once', ack: 'group-leader' }
+    });
+    const receipt = newALAckControlMessage({ ...command.id, senderId: own, msgId: 'receipt' }, {
+        ackedMsgId: command.id.msgId,
+        fromPeerId: own,
+        toPeerId: 'server',
+        logicalRecipientPeerId: own,
+        originPeerId: 'player',
+        carrier: 'ws',
+        status: 'delivered',
+        observedAtEpochMs: 100,
+        proof: null
+    });
+    assert.equal(await socket.authorizeUpgrade(), true);
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    try {
+        assert.equal(await socket.allowsInbound(receipt), false, 'before the command arrived');
+        assert.equal(transport.send(JSON.stringify(command)), 1);
+        assert.equal(await socket.allowsInbound(receipt), true, 'after the command arrived');
+    }
+    finally {
+        socket.close();
+    }
+});
+
 interface ScriptedGuestRoomReads {
     readonly reads: PromiseWithResolvers<GroupSnapshot | undefined>[];
     readonly readSnapshot: () => Promise<GroupSnapshot | undefined>;
