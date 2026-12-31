@@ -24,6 +24,7 @@ import {
     decodeEraseAccountPageCommand,
     type AccountClosed,
     type AccountPageErased,
+    type AccountRemovalCommandBase,
     type CloseAccountCommand,
     type EraseAccountPageCommand
 } from './account-removal-command.ts';
@@ -234,7 +235,7 @@ function assertNoIssue(issues: readonly Error[]): void {
     }
 }
 
-function toCommandBase({ administrator, requestId }: AccountRemovalService.Input) {
+function toCommandBase({ administrator, requestId }: AccountRemovalService.Input): AccountRemovalCommandBase {
     return {
         administrator: {
             clientId: administrator.clientId,

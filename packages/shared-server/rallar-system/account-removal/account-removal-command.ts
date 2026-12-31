@@ -16,7 +16,7 @@ export interface AccountRemovalAdministrator {
     readonly expiresAtEpochMs: number;
 }
 
-interface AccountRemovalCommandBase {
+export interface AccountRemovalCommandBase {
     readonly administrator: AccountRemovalAdministrator;
     readonly requestId: string;
     /** Null until the reservation winner captures it. */
@@ -119,7 +119,8 @@ function decodeKeptRooms(value: unknown, label: string): readonly GroupRef[] {
     return value.map((room) => decodeExactGroupRef(room, `${label} room`));
 }
 
-function decodeCommandBase(command: Readonly<Record<string, unknown>>, label: string): AccountRemovalCommandBase {
+function decodeCommandBase(value: unknown, label: string): AccountRemovalCommandBase {
+    const command = requireRecord(value, label);
     requireString(command.requestId, `${label} requestId`);
     if (command.capturedAtEpochMs !== null) {
         requireEpoch(command.capturedAtEpochMs, `${label} capturedAtEpochMs`);

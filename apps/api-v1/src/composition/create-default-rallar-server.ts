@@ -27,6 +27,7 @@ import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { resolveExposedGarbageCollector } from '@shared/runtime-health/resolve-exposed-garbage-collector.ts';
 
+import { createApiV1AccountRemoval } from '../admin-operations/create-api-v1-account-removal.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
 import { toApiV1PublicConfiguration } from '../configuration/to-api-v1-public-configuration.ts';
 import { createCrdtAdminMutations, type CrdtAdminMutations } from '../crdt/create-crdt-admin-mutations.ts';
@@ -57,7 +58,6 @@ import {
     type ApiV1BackgroundTaskLifecycle
 } from './api-v1-background-task-lifecycle.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
-import { createApiV1AccountRemoval } from './create-api-v1-account-removal.ts';
 import {
     createApiV1AdminServices,
     readApiV1WebSocketStatus,

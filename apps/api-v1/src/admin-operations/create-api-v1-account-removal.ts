@@ -8,8 +8,8 @@ import type { PartyService } from '@shared-server/rallar-system/parties/party-se
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 
+import type { ApiV1Runtime } from '../composition/api-v1-runtime.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
-import type { ApiV1Runtime } from './api-v1-runtime.ts';
 
 export interface ApiV1AccountRemovalInput {
     readonly configuration: ApiV1Configuration;

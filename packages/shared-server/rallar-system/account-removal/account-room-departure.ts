@@ -14,8 +14,8 @@ import {
     groupStateMemberStorageKeySuffix
 } from '../group-state/persistence/membership/group-membership-storage-key.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import { isFinalRefusal } from './account-removal-failure.ts';
 import { toAccountRemovalAuthority } from './account-removal-session.ts';
+import { isFinalRefusal } from './is-final-refusal.ts';
 
 /** A closed account on its way out, and the administrator who removes it. */
 export interface AccountDeparture {
@@ -24,6 +24,14 @@ export interface AccountDeparture {
     readonly requestId: string;
     readonly traceId: string;
 }
+
+interface RoomActor {
+    readonly requestId: string;
+    readonly actorPrincipalId: string;
+    readonly actorSessionId: string;
+}
+
+type RoomEnvelope = Pick<AuthenticatedGroupMutationEnqueue, 'resourceId' | 'contextId' | 'senderId' | 'traceId'>;
 
 export namespace AccountRoomDeparture {
     export interface Dependencies {
@@ -167,7 +175,7 @@ function toRoomRequestId(departure: AccountDeparture, ref: GroupRef, action: str
     return `account-removal-${computeSha256CanonicalJson({ requestId: departure.requestId, ref, action })}`;
 }
 
-function toRoomActor(departure: AccountDeparture, ref: GroupRef, action: string) {
+function toRoomActor(departure: AccountDeparture, ref: GroupRef, action: string): RoomActor {
     return {
         requestId: toRoomRequestId(departure, ref, action),
         actorPrincipalId: departure.session.clientId,
@@ -175,7 +183,7 @@ function toRoomActor(departure: AccountDeparture, ref: GroupRef, action: string)
     };
 }
 
-function toRoomEnvelope(departure: AccountDeparture, ref: GroupRef, action: string) {
+function toRoomEnvelope(departure: AccountDeparture, ref: GroupRef, action: string): RoomEnvelope {
     return {
         resourceId: toRoomRequestId(departure, ref, action),
         contextId: `account-removal:${computeSha256CanonicalJson({ ref, clientId: departure.session.clientId })}`,

@@ -182,7 +182,12 @@ shared document:
 The player events are not removed early after R: that would need a second command a day later, and they go after 90 days anyway.
 Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
 
-`npm run test:api-v1:black-box:postgres:account-removal` repeats the search on three processes. No CI lane runs it yet.
+The search is repeated on three processes by a proof that no CI lane runs yet. From `packages/shared-test`, with a test database:
+
+```sh
+bun run black-box-runner/cluster-proofs/account-removal/api-v1-account-removal-proof.mts --backend=postgres \
+  --port=19880 --secondary-port=19881 --tertiary-port=19882 --artifact-dir=../../tmp/api-v1-black-box/account-removal
+```
 
 ## Slices
 

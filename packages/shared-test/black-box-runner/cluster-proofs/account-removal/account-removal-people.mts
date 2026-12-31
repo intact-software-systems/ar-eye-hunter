@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import type { JsonWireObject } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     RALLAR_CRDT_APP_TOPIC_ID,
@@ -26,7 +27,7 @@ export interface ConnectedPerson extends ProofPerson {
 
 export interface ProofAnswer {
     readonly status: number;
-    readonly body: Readonly<Record<string, unknown>>;
+    readonly body: JsonWireObject;
 }
 
 /** Sends the requests of a few people to one API process, each under a request id of its own. */
@@ -43,7 +44,7 @@ export class AccountRemovalPeople {
         return `account-removal-proof-request-${this.requestCount}`;
     }
 
-    async post(person: ProofPerson | null, path: string, body: unknown): Promise<ProofAnswer> {
+    async post(person: ProofPerson | null, path: string, body: JsonWireObject): Promise<ProofAnswer> {
         const response = await fetch(`${this.baseUrl}${path}/requests/${this.nextRequestId()}`, {
             method: 'POST',
             headers: toHeaders(person),
@@ -52,7 +53,7 @@ export class AccountRemovalPeople {
         return { status: response.status, body: await response.json() };
     }
 
-    async change(person: ProofPerson | null, path: string, body: unknown): Promise<ProofAnswer['body']> {
+    async change(person: ProofPerson | null, path: string, body: JsonWireObject): Promise<ProofAnswer['body']> {
         const answer = await this.post(person, path, body);
         assert.ok(answer.status < 300, `${path} answered ${answer.status}: ${JSON.stringify(answer.body)}`);
         return answer.body;
