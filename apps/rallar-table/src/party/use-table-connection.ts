@@ -6,6 +6,10 @@ import {
     useState
 } from 'react';
 
+import {
+    startRejoinAfterSuspension,
+    type RejoinAfterSuspension
+} from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { catalogue } from '../catalogue.ts';
@@ -37,6 +41,7 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
     const classic = !('counts' in game);
     const [offline, setOffline] = useState(false);
     const [attempt, setAttempt] = useState(0);
+    const [failed, setFailed] = useState(false);
     const [pending, setPending] = useState(false);
     const socket = useRef<WebSocket>(null);
     const seriesKey = state?.series ?? '';
@@ -49,36 +54,43 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
                 : 'The table has closed.'
         })
     );
-    const disconnect = useEffectEvent(() => {
-        socket.current?.close();
-        setOffline(true);
-    });
     const waiting = !classic && !state?.match && !offline && !table.creator;
-    useEffect(() => {
-        if (waiting) {
-            return watchWaitingRoom(table.room, end, disconnect);
-        }
-    }, [waiting, table]);
-    useFriendSocket({
+    const wayBack = useFriendSocket({
         table,
-        attempt,
         socket,
         end,
-        disconnect,
+        disconnected: () => setOffline(true),
+        returning: () => setFailed(false),
+        failed: () => setFailed(true),
         update(view) {
             setState(view);
             setPending(false);
             setOffline(false);
         }
     });
+    const reconnect = () => {
+        setAttempt((n) => n + 1);
+        wayBack.current?.resume();
+    };
+    const lose = useEffectEvent(() => {
+        closeSocket(socket.current);
+        setOffline(true);
+        reconnect();
+    });
+    useEffect(() => {
+        if (waiting) {
+            return watchWaitingRoom(table.room, end, lose);
+        }
+    }, [waiting, table]);
     return {
         state,
         offline,
+        failed,
         pending,
         diagnostics,
         seriesKey,
         game,
-        reconnect: () => setAttempt((n) => n + 1),
+        reconnect,
         ...createTableCommands({ socket, pending, state, setPending })
     };
 }
@@ -148,99 +160,147 @@ function createTableCommands({ socket, pending, state, setPending }: TableComman
     };
 }
 
-interface FriendSocket extends Pick<TableConnection, 'table' | 'end' | 'disconnect' | 'update'> {
+interface FriendSocket extends Pick<TableConnection, 'table' | 'end' | 'update'> {
     readonly socket: React.RefObject<WebSocket | null>;
-    readonly attempt: number;
+    disconnected(): void;
+    /** A way back starts. */
+    returning(): void;
+    failed(): void;
 }
 
-function useFriendSocket({ table, attempt, socket, end, disconnect, update }: FriendSocket) {
+/** Keeps the page at its table. The way back ends when the table has closed or the server refuses the player. */
+function useFriendSocket({ table, socket, end, disconnected, returning, failed, update }: FriendSocket) {
     const admitted = useRef(false);
+    const wayBack = useRef<RejoinAfterSuspension>(null);
     const receive = useEffectEvent(update);
+    const showDisconnected = useEffectEvent(disconnected);
+    const showReturning = useEffectEvent(returning);
+    const showFailed = useEffectEvent(failed);
     useEffect(() => {
-        const abort = new AbortController();
-        const { signal } = abort;
-        window.addEventListener('offline', disconnect, { signal });
-        void openTable({
-            table,
-            signal,
-            reconnect: attempt > 0,
-            admitted: admitted.current || !!table.resuming,
-            end,
-            disconnect,
-            connect(ws) {
-                socket.current = ws;
+        const lifetime = new AbortController();
+        const connect = (signal: AbortSignal) =>
+            openTable({
+                table,
+                signal,
+                admitted: admitted.current || !!table.resuming,
+                end,
+                lost: disconnect,
+                connect: (ws) => replaceSocket(socket, ws),
+                update(view: GroupUpdate) {
+                    if (!admitted.current && table.resuming && table.resuming.series !== view.series) {
+                        end();
+                        return;
+                    }
+                    rememberTable(table, view.series);
+                    admitted.current = true;
+                    receive(view);
+                }
+            });
+        const rejoin = startRejoinAfterSuspension({
+            ws: rallar.ws,
+            suspended: showReturning,
+            rejoin: async (signal) => {
+                await reconnectTable(table.room, signal);
+                if (socket.current?.readyState !== WebSocket.OPEN) {
+                    await connect(signal);
+                }
             },
-            update(view: GroupUpdate) {
-                if (!admitted.current && table.resuming && table.resuming.series !== view.series) {
-                    end();
-                    return;
-                }
-                const principalId = rallar.session()?.clientId;
-                if (principalId) {
-                    gameNightNavigation.rememberFriendTable({
-                        groupId: table.room.roomRef.groupId,
-                        principalId,
-                        series: view.series,
-                        ...(table.temporary && { privateSeat: 'playing' })
-                    });
-                }
-                admitted.current = true;
-                receive(view);
+            failed: showFailed
+        });
+        wayBack.current = rejoin;
+        function disconnect() {
+            closeSocket(socket.current);
+            showDisconnected();
+            rejoin.resume();
+        }
+        window.addEventListener('offline', disconnect, { signal: lifetime.signal });
+        void connect(lifetime.signal).catch(() => {
+            if (!lifetime.signal.aborted) {
+                disconnect();
             }
         });
         return () => {
-            abort.abort();
-            socket.current?.close();
+            lifetime.abort();
+            rejoin.stop();
+            closeSocket(socket.current);
         };
-    }, [table, attempt]);
+    }, [table]);
+    return wayBack;
+}
+
+function rememberTable({ room, temporary }: TableRoom, series: string) {
+    const principalId = rallar.session()?.clientId;
+    if (principalId) {
+        gameNightNavigation.rememberFriendTable({
+            groupId: room.roomRef.groupId,
+            principalId,
+            series,
+            ...(temporary && { privateSeat: 'playing' })
+        });
+    }
+}
+
+/** Closes without `lost`: the page ends this connection itself. */
+function closeSocket(ws: WebSocket | null) {
+    if (ws) {
+        ws.onmessage = ws.onclose = null;
+        ws.close();
+    }
+}
+
+/** The server ends the older of two connections of a page, and that end would close the table here. */
+function replaceSocket(socket: React.RefObject<WebSocket | null>, ws: WebSocket) {
+    closeSocket(socket.current);
+    socket.current = ws;
 }
 
 interface TableConnection {
     readonly admitted: boolean;
     readonly table: TableRoom;
     readonly signal: AbortSignal;
-    readonly reconnect: boolean;
     connect(socket: WebSocket): void;
     end(): void;
-    disconnect(): void;
+    /** An open connection closed. */
+    lost(): void;
     update(view: GroupUpdate): void;
 }
 
-async function openTable(
-    { table, signal, reconnect, connect, end, disconnect, update, admitted }: TableConnection
-) {
-    try {
-        if (reconnect) {
-            await reconnectTable(table.room, signal);
-        }
+/** Resolves with the table's first view and rejects when there is none. */
+function openTable({ table, signal, connect, end, lost, update, admitted }: TableConnection): Promise<void> {
+    signal.throwIfAborted();
+    const url = new URL('/table-play', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(url);
+    const opening = Promise.withResolvers<void>();
+    let opened = false;
+    connect(ws);
+    signal.addEventListener('abort', () => {
+        ws.close();
+        opening.reject(signal.reason);
+    }, { once: true });
+    ws.onopen = () => ws.send(JSON.stringify({ ...credentials(table), reconnect: admitted }));
+    ws.onmessage = (event) => {
         if (signal.aborted) {
             return;
         }
-        const url = new URL('/table-play', location.href);
-        url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const ws = new WebSocket(url);
-        connect(ws);
-        ws.onopen = () => ws.send(JSON.stringify({ ...credentials(table), reconnect: admitted }));
-        ws.onmessage = (event) => {
-            if (!signal.aborted) {
-                update(JSON.parse(event.data));
-            }
-        };
-        ws.onclose = (event) => {
-            if (signal.aborted) {
-                return;
-            }
-            if (event.code === 4004 || event.code === 4003) {
-                end();
-            }
-            else {
-                disconnect();
-            }
-        };
-    }
-    catch {
-        if (!signal.aborted) {
-            disconnect();
+        opened = true;
+        opening.resolve();
+        update(JSON.parse(event.data));
+    };
+    ws.onclose = (event) => {
+        if (signal.aborted) {
+            return;
         }
-    }
+        if (event.code === 4004 || event.code === 4003) {
+            opening.resolve();
+            end();
+        }
+        else if (opened) {
+            lost();
+        }
+        else {
+            opening.reject(new Error('The table did not answer.'));
+        }
+    };
+    return opening.promise;
 }

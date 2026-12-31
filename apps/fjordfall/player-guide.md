@@ -1493,8 +1493,11 @@ A gift grants no permission to edit the original or join a room.
    The saved version stays independent of private library links, drafts
    and later room edits. A newer version can be saved as another project.
    **Worlds → Export** downloads a file instead.
-   **Leave room** restores the private studio. Rejoin with the same account and code
-   after a disconnect while the original host is present. If the host leaves,
+   After a lost connection the page returns to the room by itself. Building waits
+   until then, and an edit that was still being saved can be lost. The host's round
+   goes on in the host's tab, and guests come back into it.
+   **Leave room** restores the private studio. If the page says to leave, rejoin with
+   the same account and code while the original host is present. If the host leaves,
    export the last copy and share it again as a new room.
    On reload the most recently saved project opens. Find both projects in
    **My worlds**.

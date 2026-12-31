@@ -4,7 +4,8 @@ import type {
 } from './room-protocol.ts';
 
 export function receiveSignal(room: RoomSession, sender: string, data: Signal) {
-    if (room.closed || room.offline) {
+    // The host's heartbeat is how a guest that lost the room returns to it.
+    if (room.closed || room.offline && !(room.returning && data.kind === 'pulse')) {
         return;
     }
     if (data.kind === 'announcement') {
@@ -30,7 +31,7 @@ export function receiveSignal(room: RoomSession, sender: string, data: Signal) {
     }
     if (data.kind === 'refused') {
         if (sender === room.identity.director) {
-            room.pause();
+            room.lose();
         }
         return;
     }

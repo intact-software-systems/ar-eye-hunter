@@ -227,8 +227,8 @@ export class InboxOutboxEngine {
 
     /**
      * The announcement that a writer this engine does not own put rows of `typeIds` in a queue: a server
-     * AppInbox transaction or a pub/sub requeue; no browser code makes it. Such a writer cannot say
-     * which owner a row belongs to, so every owner of those types drops its remembered readiness and
+     * AppInbox transaction or a pub/sub requeue, or in a browser another tab's inbound commit. Such a writer
+     * cannot say which owner a row belongs to, so every owner of those types drops its remembered readiness and
      * re-reads storage once; an owner of other types keeps its answer.
      */
     wakeAfterExternalWrite(typeIds: ReadonlySet<string>): void {

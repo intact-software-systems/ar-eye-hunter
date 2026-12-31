@@ -33,6 +33,7 @@ import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import {
     recordPGliteStatements,
     type RecordedPGliteStatement,
@@ -171,6 +172,7 @@ describe('the WS server relay lane', () => {
         const room = new LiveRoom(['sender', 'receiver']);
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: Date.now,
             livePublication: publication.livePublication,
             authorizeRoomMessage: (authorization) => room.authorize(authorization)
@@ -230,6 +232,7 @@ describe('the WS server relay lane', () => {
         const room = new LiveRoom(['sender', 'receiver']);
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: Date.now,
             livePublication: createRecordingLiveWsPublication().livePublication,
             authorizeRoomMessage: (authorization) => room.authorize(authorization)

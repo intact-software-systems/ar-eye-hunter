@@ -1,9 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '../../../al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { toALSendStreamKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
@@ -105,7 +102,7 @@ function computeDataAdmission(
     deadlineAtMs: number
 ): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
     const { message } = input;
-    const envelopeBytes = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+    const envelopeBytes = toALMessageEnvelopeBytes(message);
     const proven = { ...message, id: { ...message.id, senderId: input.connectionPeerId } };
     const trackKey = toALOrderingTrackKey(proven);
     const streamKey = toALSendStreamKey(message);

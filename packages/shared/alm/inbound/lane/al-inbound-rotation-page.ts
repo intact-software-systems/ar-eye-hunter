@@ -21,6 +21,8 @@ export interface ALInboundRotationRead {
     readonly scan: ALInboundWorkScan;
     /** Due rows the page held back. */
     readonly deferred: readonly ALInboundDeferredEffect[];
+    /** The page read any row, one held back or not due among them. */
+    readonly holdsRow: boolean;
     /** The page holds work a batch can claim. */
     readonly readyNow: boolean;
     /** The earliest readiness this page, and the rotation's pages before it, scanned. */
@@ -121,6 +123,7 @@ export class ALInboundRotationPage<TRead extends ALInboundRotationRead> {
     private headRead: 'none' | 'pending' | 'deferred' = 'none';
     /** A head read ran, and no rotation read has moved the position since. */
     private headSinceRotation = false;
+    private walkedRow = false;
 
     constructor(dependencies: ALInboundRotationPage.Dependencies<TRead>) {
         this.dependencies = dependencies;
@@ -136,6 +139,7 @@ export class ALInboundRotationPage<TRead extends ALInboundRotationRead> {
      */
     async walkToReadyPage(port: ALWorkQueuePort, pageSize: number): Promise<ALInboundRotationPage.Walk> {
         let progress = AL_INBOUND_WALK_UNSTARTED;
+        this.walkedRow = false;
         for (;;) {
             const read = this.readHeld(port, pageSize);
             let timed: ALInboundTimedRead<TRead>;
@@ -146,12 +150,18 @@ export class ALInboundRotationPage<TRead extends ALInboundRotationRead> {
                 this.dropSelection(read);
                 throw error;
             }
+            this.walkedRow ||= timed.read.holdsRow;
             const step = this.passWalkedRead(read, timed, progress);
             if (step.kind === 'ended') {
                 return step.walk;
             }
             progress = step.progress;
         }
+    }
+
+    /** Whether a page the last walk read held any row. */
+    hasWalkedRow(): boolean {
+        return this.walkedRow;
     }
 
     async takeSelection(port: ALWorkQueuePort, pageSize: number): Promise<TRead> {
