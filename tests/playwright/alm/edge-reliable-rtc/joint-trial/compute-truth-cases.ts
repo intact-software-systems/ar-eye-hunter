@@ -6,7 +6,10 @@ import {
 } from '../run/compute-edge-trial-message-outcomes.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
 
-/** The last two are counted apart from the others: somebody on the list had left (D1406). */
+/**
+ * The last two are counted apart from the others (D1406): everybody unconfirmed at the end had left, or the leaver may
+ * have got the message after its record was read.
+ */
 export type TruthCaseKind =
     | 'missed'
     | 'given-twice'
@@ -49,6 +52,12 @@ export interface TruthCaseCopy {
     readonly arrivedAfterMs: number | undefined;
 }
 
+export interface UndeliveredOnlyLeaversLack {
+    readonly count: number;
+    /** Of those: a player who stayed was unconfirmed too, so the sender would have been told it without the leaver. */
+    readonly withAStayerUnconfirmed: number;
+}
+
 interface FoundCase {
     readonly kind: TruthCaseKind;
     readonly sender: EdgeTrialParticipant;
@@ -88,13 +97,16 @@ export function computeTruthCases(run: EdgeTrialRun): readonly TruthCase[] {
 }
 
 function findWrongOutcomes(run: EdgeTrialRun): readonly FoundCase[] {
+    return toJudgedMessages(run).flatMap((message) => [...findLosses(message), ...findWrongFailure(message)]);
+}
+
+function toJudgedMessages(run: EdgeTrialRun): readonly JudgedMessage[] {
     const participantBySession = new Map(run.participants.map((participant) => [participant.sessionId, participant]));
-    return computeEdgeTrialMessageOutcomes(run).flatMap((outcome) => {
+    return computeEdgeTrialMessageOutcomes(run).map((outcome) => {
         const sender = participantBySession.get(outcome.senderId)!;
         const send = sender.sends.find(({ key }) => key === outcome.key)!;
         const audience = send.audience.flatMap((sessionId) => participantBySession.get(sessionId) ?? []);
-        const message = { outcome, sender, send, audience };
-        return [...findLosses(message), ...findWrongFailure(message)];
+        return { outcome, sender, send, audience };
     });
 }
 
@@ -122,25 +134,50 @@ function findWrongFailure({ outcome, sender, send, audience }: JudgedMessage): r
         return [];
     }
     const unconfirmed = toUnconfirmed(sender, send);
-    const kind = outcome.falseFailure === 'one-left'
-        ? 'undelivered-though-all-had-it-one-left'
-        : 'undelivered-though-all-had-it-and-stayed';
-    const isConcerned = ({ sessionId, leftAtMs }: EdgeTrialParticipant) =>
-        unconfirmed.has(sessionId) || (leftAtMs ?? Infinity) < send.endedAtMs!;
-    return [{ kind, sender, send, players: audience.filter(isConcerned) }];
+    const hasLeft = createLeftCheck(send);
+    const isApart = unconfirmed.size > 0 &&
+        audience.filter(({ sessionId }) => unconfirmed.has(sessionId)).every(hasLeft);
+    const kind = isApart ? 'undelivered-though-all-had-it-one-left' : 'undelivered-though-all-had-it-and-stayed';
+    const players = audience.filter((player) => unconfirmed.has(player.sessionId) || hasLeft(player));
+    return [{ kind, sender, send, players }];
 }
 
-/** The ledger of the two ends names them itself; it has no message id. Today's receipts tell who confirmed. */
+/** Messages told undelivered that only players who had left by then lack, so the sender was not told wrong. */
+export function countUndeliveredOnlyLeaversLack(run: EdgeTrialRun): UndeliveredOnlyLeaversLack {
+    const undelivered = toJudgedMessages(run).flatMap(({ outcome: { state }, sender, send, audience }) => {
+        const lacking = audience.filter(({ receipts }) => !receipts.some(({ key }) => key === send.key));
+        const hasLeft = createLeftCheck(send);
+        const unconfirmed = toUnconfirmed(sender, send);
+        const isOnlyLeavers = (state === 'failed' || state === 'expired') && lacking.length > 0 &&
+            lacking.every(hasLeft);
+        return isOnlyLeavers
+            ? [audience.some((player) => unconfirmed.has(player.sessionId) && !hasLeft(player))]
+            : [];
+    });
+    return {
+        count: undelivered.length,
+        withAStayerUnconfirmed: undelivered.filter((isStayerUnconfirmed) => isStayerUnconfirmed).length
+    };
+}
+
+function createLeftCheck(send: EdgeTrialSendRecord): (player: EdgeTrialParticipant) => boolean {
+    return ({ leftAtMs }) => (leftAtMs ?? Infinity) < send.endedAtMs!;
+}
+
+/**
+ * At the message's end. The ledger of the two ends names them itself; for today's arms the receipts tell who had
+ * confirmed. The server states a receipt once, and while a leaver owes it that is only as the message runs out, so its last
+ * word on who confirmed to it counts for every way, though the sender hears it just after the end.
+ */
 function toUnconfirmed(
     { settlements }: EdgeTrialParticipant,
-    { msgId, audience, missing }: EdgeTrialSendRecord
+    { msgId, serverMsgId, audience, missing, endedAtMs }: EdgeTrialSendRecord
 ): ReadonlySet<string> {
-    if (msgId === undefined) {
-        return new Set(missing);
-    }
-    const confirmed = settlements.filter((settlement) => settlement.msgId === msgId)
-        .flatMap((settlement) => settlement.confirmed ?? []);
-    return new Set(audience).difference(new Set(confirmed));
+    const confirmed = settlements.filter((settlement) =>
+        (settlement.msgId === msgId || settlement.msgId === serverMsgId) &&
+        (settlement.carrier === 'ws' || settlement.atMs <= endedAtMs!)
+    ).flatMap((settlement) => settlement.confirmed ?? []);
+    return new Set(msgId === undefined ? missing : audience).difference(new Set(confirmed));
 }
 
 /** Of all pages, those of a leaver too. */

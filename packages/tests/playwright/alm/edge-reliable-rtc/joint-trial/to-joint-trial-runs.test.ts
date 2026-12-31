@@ -41,7 +41,7 @@ describe('the runs of the joint trial', () => {
         expect(today!.options.join(' ')).toBe(
             '--arms today-fallback --first-round 65000 --condition poor --pages 7 --interval 4000 --pair-stay 31000 ' +
                 '--rounds 1 --seconds 90 --drain 32 --payload 200 --degree 5 --mesh 16 --tab-and-crash --count-rows ' +
-                '--churn 6500 --chromium /chromium --out /out/poor/T'
+                '--churn 6500 --port 18091 --chromium /chromium --out /out/poor/T'
         );
         expect(ends!.options.join(' ')).toContain(
             '--ack-timeout 500 --min-wait 500 --max-wait 8000 --resends 1 --refused-retry 250 --hand-over 8000 ' +

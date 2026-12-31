@@ -11,6 +11,7 @@ import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
 import { runEdgeTrial } from './run-edge-trial.ts';
 import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from './to-edge-trial-repair.ts';
+import { writeWholeFile } from './write-whole-file.ts';
 
 const { values } = parseArgs({
     options: {
@@ -130,7 +131,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
                 forMs: Number(values['slow-seconds']) * 1_000
             }
         }, scriptByArm.get(arm)!);
-        await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
+        await writeWholeFile(join(values.out, `${name}.json`), JSON.stringify(run));
         console.log(name, JSON.stringify(computeEdgeTrialFigures(run)));
     }
 }

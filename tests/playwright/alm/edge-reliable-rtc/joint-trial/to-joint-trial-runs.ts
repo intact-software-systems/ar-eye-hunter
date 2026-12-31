@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { EDGE_TRIAL_PAGE_PORT, type EdgeTrialArm } from '../edge-trial-contract.ts';
 
 /** T: today. O: today with bundled confirmations. F: today handing over after 2 s. EB: the two ends, joining. */
 export const JOINT_TRIAL_WAYS = ['T', 'O', 'F', 'EB'] as const;
@@ -63,12 +63,17 @@ export const JOINT_TRIAL_ROOMS: readonly JointTrialRoom[] = [
     }
 ];
 
-const ARM_BY_WAY: Readonly<Record<JointTrialWay, EdgeTrialArm | 'today-server-early'>> = {
+const ARM_BY_WAY: Readonly<Record<JointTrialWay, EdgeTrialArm>> = {
     T: 'today-fallback',
     O: 'today-fallback',
     F: 'today-server-early',
     EB: 'ends-joining'
 };
+
+/** The pages reach the API here, through the relay; the API itself listens on the next one. */
+const ADVERTISED_PORT = 18_091;
+/** Every port that a run listens on by number. Its datagram relays take free ones. */
+export const JOINT_TRIAL_PORTS: readonly number[] = [EDGE_TRIAL_PAGE_PORT, ADVERTISED_PORT, ADVERTISED_PORT + 1];
 
 const COMMON_OPTIONS =
     '--rounds 1 --seconds 90 --drain 32 --payload 200 --degree 5 --mesh 16 --tab-and-crash --count-rows'.split(' ');
@@ -108,7 +113,7 @@ function toRun(
             ...COMMON_OPTIONS,
             ...(isSlowed ? SLOWED_OPTIONS : CHURN_OPTIONS),
             ...(way === 'EB' ? EB_OPTIONS : []),
-            ...['--chromium', chromiumPath, '--out', directory]
+            ...['--port', String(ADVERTISED_PORT), '--chromium', chromiumPath, '--out', directory]
         ]
     };
 }
