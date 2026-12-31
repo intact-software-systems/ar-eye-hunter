@@ -59,7 +59,7 @@ async function changeInput(context: Context, dependencies: ArenaTournamentRouteD
             command: {
                 kind: 'input',
                 roomRef: roomRef(context),
-                requestId: assertApiMutationRequestId(context.req.param('requestId')),
+                requestId: assertApiMutationRequestId(context.req.param('requestId')!),
                 actor: {
                     principalId: session.clientId,
                     sessionId: session.sessionId,
