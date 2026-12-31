@@ -136,7 +136,7 @@ Two ways, as many runs each, one-sided Fisher test, p at most 0.05. All calculat
 | **Together**           |                    |                         |                  |                            |   **11.3 to 13.3** |
 
 - **A run takes 2.4 minutes** with forming the room, so a round of four 9.4 (measured from the times of the files of this branch's 40 runs in turn: 39 steps in 92 minutes). For 10 pages it is assumed to be the same.
-- **Void rounds come on top.** At 15 pages a third of the rounds were void in the first trial of bundling, nearly all in the second one at this pace, and none of ten runs on this container. A third would add up to 1 hour (calculated). **If more than half of the first ten rounds are void, the 15 pages stop there:** this machine is then too small for the room. Marks 1 and 4 are then undecided at 15 pages. Mark 2 reads the rounds that ran: p at most 0.05 is harm, else it is undecided. Which way was too busy is told, and the other rooms stand.
+- **Void rounds come on top.** At 15 pages a third of the rounds were void in the first trial of bundling, nearly all in the second one at this pace, and none of ten runs on this container. A third would add up to 1 hour (calculated). **If more than half of the first ten rounds are void, the 15 pages stop there:** this machine is then too small for the room. Truth can then fail there but not pass, and lateness is undecided. Mark 2 reads the rounds that ran: p at most 0.05 is harm, else it is undecided. Which way was too busy is told, and the other rooms stand.
 - **Two equal machines halve the wait** and not the work. A round never splits over two.
 - **Alike in all runs:** 200 bytes, 90 s of sending, 32 s after it, over `rtc-with-ws-fallback`, the API on PGlite, rows counted. But for the slowed room somebody leaves or joins every 6.5 s, half of the leavers close the tab and half crash. The slowed page: 8 times, from second 15, for 30 s.
 - **The ways of a round share the seed and run directly after one another. Their order turns** by one from round to round, so each way is first, second, third and last equally often. In the 25 rounds T and F take turns.
@@ -145,65 +145,69 @@ Two ways, as many runs each, one-sided Fisher test, p at most 0.05. All calculat
 
 **Void,** with all ways of its round: the machine more than 90 % busy in one of the runs, a rate refusal, traffic beside the relays, or on the good network a refusal for a full channel.
 
-- **It is replaced once,** from a block of its own: 65400 on for poor, 65420 on for mobile-like, 65440 on at 15 pages. If the replacement is void too, the round stays empty. The slowed page has no replacements, since every round there counts for its one mark.
-- **A replacement counts for marks 1 and 4 to 7,** not for marks 2 and 3. If it collapses, it is named in the verdict and not replaced again.
-- **Under 14 rounds left on poor or at 15 pages, or 8 on mobile-like,** mark 4 is undecided there.
-- **A failed run** ends with an error, or its room does not form. It is told by way with its cause, and its round is run again for all ways, from 65470 on. That one takes the place of the first in every count. If a way has three failed runs or more in a room and T none, that counts as missing mark 1. If T has one too, the two are compared as in mark 3.
+- **It is replaced once,** from a block of its own: 65400 on for poor, 65420 on for mobile-like, 65440 on at 15 pages. If the replacement is void too, the round stays empty. The slowed page has no replacements, since truth is its only mark and counts void rounds too.
+- **A replacement counts for truth and for marks 3 to 6,** not for collapses. If it collapses, it is named in the verdict and not replaced again.
+- **Under 14 rounds left on poor or at 15 pages, or 8 on mobile-like,** mark 3 is undecided there.
+- **A failed run** ends with an error, or its room does not form. It is told by way with its cause, and its round is run again for all ways, from 65470 on. That one takes the place of the first in every count. Failed runs are judged as a kind of truth case: more than T has is no pass, clearly more often is a fail.
 
 ## What decides
 
 Read in this order. Against T, by round. "Beyond chance" is p at most 0.05, one-sided, by flipping the signs of the differences between rounds. "Not worse" needs the worse end of the range that holds 95 % of 4,000 redraws to lie inside the margin; on the margin is not inside. If the whole range lies beyond the margin the mark is missed, else it is **undecided**.
 
-| No. | Mark                                                                                                                                                                                                                                     | Limit                                                                                  |
-| --: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-|   1 | **Truth in a way's calm runs** on poor, on mobile-like and at 15 pages: misses no pair, gives nothing twice, tells no wrong `acknowledged`, where T has no such case in the room                                                         | One case fails                                                                         |
-|     | Told undelivered though everybody had it and stayed: the difference to T, by round and by room, read as mark 4 is                                                                                                                        | 1 point of the messages                                                                |
-|   2 | **Collapses,** at 15 pages only, void rounds in                                                                                                                                                                                          | The table above for F, its first line for O and EB                                     |
-|   3 | **Rounds with a case:** a pair missed, something given twice, or a wrong `acknowledged`. In every room, void and collapsed rounds in, each kind by itself. In the slowed room pairs with the slowed page are told apart and do not count | More often than T, Fisher, p at most 0.05                                              |
-|   4 | **Not later:** share later than 8 s on poor and on mobile-like, 3 s at 15 pages                                                                                                                                                          | 5 points, 1 point, 0.3 point                                                           |
-|     | 99th percentile of each run, mean over the rounds, on poor only                                                                                                                                                                          | A quarter above T's                                                                    |
-|   5 | **Sooner on a bad network:** share later than 3 s                                                                                                                                                                                        | Beyond chance                                                                          |
-|   6 | **The server's price:** copies sent on, and rows inserted for a message by table                                                                                                                                                         | A quarter above T's. Under two copies half a copy more, under five rows two and a half |
-|   7 | **The busiest page:** its bytes for a message, and its processor share                                                                                                                                                                   | A quarter above T's                                                                    |
+| No. | Mark                                                                                                                               | Limit                                                                                  |
+| --: | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+|   1 | **Truth,** in every room: no pair missed, nothing given twice, no wrong `acknowledged`, nobody told undelivered what everybody had | Not beyond T. Passes, fails or is undecided, as below                                  |
+|   2 | **Collapses,** at 15 pages only, void rounds in                                                                                    | The table above for F, its first line for O and EB                                     |
+|   3 | **Not later:** share later than 8 s on poor and on mobile-like, 3 s at 15 pages                                                    | 5 points, 1 point, 0.3 point                                                           |
+|     | 99th percentile of each run, mean over the rounds, on poor only                                                                    | A quarter above T's                                                                    |
+|   4 | **Sooner on a bad network:** share later than 3 s                                                                                  | Beyond chance                                                                          |
+|   5 | **The server's price:** copies sent on, and rows inserted for a message by table                                                   | A quarter above T's. Under two copies half a copy more, under five rows two and a half |
+|   6 | **The busiest page:** its bytes for a message, and its processor share                                                             | A quarter above T's                                                                    |
 
-- **A calm run** is one that is neither void nor collapsed itself. Another way's void or collapsed run in the same round does not take it out of mark 1.
-- **Marks 1 and 3 read all rounds that ran,** so 45 for F and T if it comes to that, and mark 1 the replacements as well. Mark 4 to 7 read the first 20, so all ways are measured alike.
-- **Mark 1 is strict and can hit a way that is no worse than T.** How often depends on how many of T's own calm runs have a case. None of the 20 stored ones has, so the true share may be 0 or as high as 14 %. If it is 0.5, 1 or 2 %, an equal way fails mark 1 in at least one of the three rooms in 21, 35 or 50 of 100 trials (calculated).
-- **So each case is traced before the verdict.** It is taken back only if the cause is shown to lie in the trial itself, its harness, its bench server or its count, and not in the way. If T has a case in the same room, mark 3 decides there, once without and once with the replacements; if the two disagree, it is undecided.
-- **Pairs missed in a collapse are judged by marks 2 and 3,** since T's collapses lose pairs too. A way that is cleared there although it lost some is reported with their number. Whether that is good enough is for the maintainer.
 - **Why these limits:** later than 15 s hardly happens on poor, so it would test nothing. 0.3 point is today's whole share at 15 pages and was the margin for 16 KiB. The 99th percentile is told without a mark on mobile-like and at 15 pages, since its range there is about ± 28 and ± 43 %, wider than any margin of a quarter (calculated).
 - **Lost to a leaver,** the players who stayed and never got a message of somebody who left, is counted for each way and has no mark.
-- **A round with a collapsed run** is left out of marks 4 to 7 for all ways and told by mark 2.
+- **A round with a collapsed run** is left out of marks 3 to 6 for all ways and told by mark 2. Marks 3 to 6 read the first 20 rounds, so all ways are measured alike.
 - **Told besides:** hand-overs by reason and how many were needless, refusals, resends, the time to `acknowledged`, how busy the machine was.
 
-**What the rounds can see on the bad networks** (calculated from the spread of today's eight and four rounds of 2026-12-31):
+### Truth: passes, fails or undecided
+
+The marks were agreed: a way never loses a pair that today delivers, and tells no wrong outcome. They are not softened here. Where the rounds cannot settle it, the answer is "undecided".
+
+| Truth         | When                                                                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Passes**    | In every room and for each kind of case, the way has no more of them than T in the same rounds, neither in rounds with a case nor in cases                            |
+| **Fails**     | It has rounds with a case clearly more often than T (Fisher, one-sided, p at most 0.05, by room and kind), or a traced case shows that the way's own design causes it |
+| **Undecided** | Everything between. Each case is traced and named with its cause, as far as it is found. The session that owns the plan judges from those with the maintainer         |
+
+- **Void and collapsed rounds count, and so does the slowed page.** All rounds that ran for both are read, so 45 for F and T if it comes to that. In the slowed room pairs with the slowed page itself are told apart and do not count, since nothing here helps it.
+- **So 4 of 20 slowed rounds with a loss against none is no pass.** It is undecided, and failed if the trace leads to the design. 5 against none is a fail.
+- **A player who left at almost the same moment** is counted apart, as the large-room page does: "told undelivered though all had it" where somebody on the list had left, and `acknowledged` where the record of a player who left lacks the message. Both are told by way and room and looked at one by one.
+- **A way as good as today will often end undecided and not failed.** If 0.5, 1 or 2 % of all runs have a case, that happens in at least 21, 35 or 50 of 100 trials (calculated for three of the four rooms). None of today's 20 stored rounds has one, so the true share may be 0 or as high as 14 %.
+
+### What the rounds can see
+
+**On the bad networks** (calculated from the spread of today's eight and four rounds of 2026-12-31):
 
 | Room            | Later than 3 s today | Found in 8 of 10 trials, if this many points apart | 99th percentile: the range is about |
 | --------------- | -------------------: | -------------------------------------------------: | ----------------------------------: |
 | Poor, 20        |           33 to 50 % |                                                4.8 |                               ± 7 % |
 | Mobile-like, 12 |             3 to 9 % |                                                2.7 |                              ± 28 % |
 
-- F's old gain on poor was 32 points, so 20 rounds are far more than that needs. **They are there for EB's truth:** no miss in 20 rounds leaves at most 14 % of the rounds with one, in 12 rounds 22 %.
-- **Two equal ways pass mark 4** in about 8 of 10 trials on poor and nearly always in the other rooms (calculated from few rounds, so roughly).
+- F's old gain on poor was 32 points, so 20 rounds are far more than that needs. **They are there for truth:** no miss in 20 rounds leaves at most 14 % of the rounds with one, in 12 rounds 22 %.
+- **Two equal ways pass mark 3** in about 8 of 10 trials on poor and nearly always in the other rooms (calculated from few rounds, so roughly).
 
 ### The verdict
 
-**First each way alone.** It **fails** if it clearly misses mark 1, 2, 3 or 4 in any room. It is **undecided** if one of these cannot be judged; F's mark 2 counts as held where it is "cleared". Else it **holds**. Marks 6 and 7 do not end a way here: they are told as its price, and the plan's own limit of a quarter is named beside them. **Then the questions:**
+**First each way alone.** It **fails** if truth fails, or if it clearly misses mark 2 or 3 in any room. It **holds** if truth passes and it holds marks 2 and 3; F's mark 2 counts as held where it is "cleared". Else it is **undecided**. Marks 5 and 6 do not end a way here: they are told as its price, and the plan's own limit of a quarter is named beside them. **Then the questions:**
 
 | Question                             | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **F's collapses**                    | **Out** if F misses mark 1, 2 or 3. **Cleared up to a stated rate** if the table for 15 pages says so and marks 1 and 3 hold. Else undecided, and F does not ship on that. "Cleared" speaks of collapses only; F's own result, mark 4 included, stands beside it                                                                                                                                                                                          |
-| **The two ends on a bad network**    | **Good enough there** if EB holds marks 1, 3 and 4 on both bad networks, and **better there** if it holds mark 5 on one of them as well. **Not good enough** if it misses one of 1, 3 and 4 on either. Else undecided. If it misses a pair, the cause is named, as was done for the 21                                                                                                                                                                    |
-| **O against EB on the bad networks** | Only if neither failed. Mark 5 between the two, in both directions. The plan lets a clear gain on poor come before simplicity, not before the other network: **if they point opposite ways, neither wins and both are told.** A gain of EB is one of its times and its design together and does not rule O's design out: O with shorter waits would have to run first. Without a gain they are close there, and the bench's figures and simplicity decide |
+| **F's collapses**                    | **Out** if truth fails or mark 2 shows harm. **Cleared up to a stated rate** if the table for 15 pages says so and truth passes. Else undecided, and F does not ship on that. So one collapse in which F lost pairs and T none is undecided, whatever the table says. "Cleared" speaks of collapses only; F's own result, mark 3 included, stands beside it                                                                                               |
+| **The two ends on a bad network**    | **Good enough there** if EB passes truth and holds mark 3 on both bad networks, and **better there** if it holds mark 4 on one of them as well. **Not good enough** if it fails truth or misses mark 3 on either. Else undecided. If it misses a pair, the cause is named, as was done for the 21                                                                                                                                                         |
+| **O against EB on the bad networks** | Only if neither failed. Mark 4 between the two, in both directions. The plan lets a clear gain on poor come before simplicity, not before the other network: **if they point opposite ways, neither wins and both are told.** A gain of EB is one of its times and its design together and does not rule O's design out: O with shorter waits would have to run first. Without a gain they are close there, and the bench's figures and simplicity decide |
 | **F against the winner of O and EB** | Told, not judged: F could go on top of O, which is a way of its own and is not run                                                                                                                                                                                                                                                                                                                                                                        |
 
 **"Better there" is less than the plan's "beats today".** The plan's mark 2 asks for a better 99th percentile and slowest delivery on the good and the mobile-like network, and for 99.9 % within 3 s on the good one. Both are told for each way; with these rounds the first will mostly stay undecided. So this trial can take a way out or keep it in, and crowns none.
-
-**Where these marks are softer than the plan's.** The plan says a way "tells no wrong outcome" where today manages that. **These three are for the maintainer to accept or refuse with the trial:**
-
-1. One point of messages told undelivered though everybody had them is allowed. T had none in the 20 stored rounds.
-2. A case in a void or collapsed run does not fail a way by itself, since T has such cases too. It has to come more often than with T.
-3. So a way can lose messages in 4 of the 20 slowed rounds where T loses none and still pass, as chance could explain it (p 0.053).
 
 This page decides nothing about rooms above 15, phones, `live`, ordered or stored messages, or a server that goes silent. **A silent server is what F leans on most;** its own room stays in [the trial of the wait](alm-edge-reliable-rtc-resend-wait.md#the-runs) and comes before F could ship.
 
@@ -220,11 +224,11 @@ This page decides nothing about rooms above 15, phones, `live`, ordered or store
 
 ## Before the first run
 
-1. The maintainer's answers on the writes of F and of EB, a yes for this trial, and a word on the three softer marks.
+1. The maintainer's answers on the writes of F and of EB, and a yes for this trial.
 2. The large-room comparison's verdict may take O or EB out. Then that way is not run.
 3. O, EB and F on one `main`, each with its tests, and the harness in one piece.
 4. EB's joining with the product's limit.
 5. The pilot, and the commit of the code.
 6. Afterwards somebody who does not know which way is which counts the figures again.
 
-**Read by an agent that did not write it,** against the code, the stored runs and with calculations of its own. The figures held. It found that the marks contradicted the table for F, that two marks could hardly be passed by an equal way, that F could not be cleared after 45 rounds, and that EB's writes had been left to a session. All are corrected above; A second agent, new to the page, then walked through the corrected rules case by case and calculated them again. The figures held. It found cases with no rule: collapses of O and EB, one way's void run hiding another's loss, replacements, rounds 21 to 45, an early stop, and opposite signs for O and EB. These are corrected above, and that last correction has been read by nobody else.
+**Read by an agent that did not write it,** against the code, the stored runs and with calculations of its own. The figures held. It found that the marks contradicted the table for F, that two marks could hardly be passed by an equal way, that F could not be cleared after 45 rounds, and that EB's writes had been left to a session. All are corrected above; A second agent, new to the page, then walked through the corrected rules case by case and calculated them again. The figures held. It found cases with no rule: collapses of O and EB, one way's void run hiding another's loss, replacements, rounds 21 to 45, an early stop, and opposite signs for O and EB. These are corrected above. After that the session that owns the plan set the three outcomes of truth, in place of three limits here that were softer than the agreed marks.
