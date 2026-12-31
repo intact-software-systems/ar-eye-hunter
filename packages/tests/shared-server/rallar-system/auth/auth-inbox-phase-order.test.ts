@@ -49,6 +49,7 @@ describe('auth inbox mutation phase order', () => {
         const intent = createIssueSessionIntent();
         const read: AuthMutationRead = {
             kind: 'issue-session',
+            sessionFence: null,
             userByUsername: null,
             userByClientId: null,
             byToken: null,
@@ -77,9 +78,9 @@ describe('auth inbox mutation phase order', () => {
             result,
             sessions: [{ session: command.session }],
             agentTickets: [],
-            logoutOutbox: null,
+            logoutOutboxes: [],
             outcome: 'write',
-            persistence: { operations: [], logoutOutbox: null }
+            persistence: { operations: [], logoutOutboxes: [] }
         };
         const written: Array<readonly [PSqlSql, AuthMutationComputed]> = [];
         const handler = new AuthInboxHandler({
@@ -118,6 +119,7 @@ describe('auth inbox mutation phase order', () => {
         const actions: string[] = [];
         const read: AuthMutationRead = {
             kind: 'issue-session',
+            sessionFence: null,
             userByUsername: null,
             userByClientId: null,
             byToken: null,
@@ -132,9 +134,9 @@ describe('auth inbox mutation phase order', () => {
             result,
             sessions: [],
             agentTickets: [],
-            logoutOutbox: null,
+            logoutOutboxes: [],
             outcome: 'write',
-            persistence: { operations: [], logoutOutbox: null }
+            persistence: { operations: [], logoutOutboxes: [] }
         } as const;
         const rejection = new AuthMutationRejectedError('Auth policy rejected', 403);
         const handler = new AuthInboxHandler({

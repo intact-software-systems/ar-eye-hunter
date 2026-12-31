@@ -88,8 +88,8 @@ cat >/fixture/bin/record-command <<'EOF'
 set -Eeuo pipefail
 name="$(basename "$0")"
 printf '%s %s\n' "${name}" "$*" >>/fixture/commands.log
-if [[ -n "${RALLAR_BLACK_BOX_INVITATION_CODE:-}" ]]; then
-	echo "The rollout gave ${name} the invitation code." >&2
+if [[ -n "${RALLAR_BLACK_BOX_INVITATION_CODE:-}${RALLAR_API_ADMIN_CLIENT_IDS:-}" ]]; then
+	echo "The rollout gave ${name} the invitation code or the administrators." >&2
 	exit 1
 fi
 case "${name}" in
@@ -331,10 +331,11 @@ rollout-success)
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
-	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 bash "${script}" >>/fixture/output.log 2>&1
+	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 RALLAR_API_ADMIN_CLIENT_IDS=user-8,user-9 bash "${script}" >>/fixture/output.log 2>&1
 	[[ "$(grep '^AUTH_REGISTRATION_INVITATION_CODE=' /etc/rallar/api-v1.env)" == AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028 ]]
-	if grep -Fq winter-party-2028 /fixture/output.log /fixture/commands.log; then
-		echo 'The rollout printed the invitation code.' >&2
+	[[ "$(grep '^AUTH_ADMIN_CLIENT_IDS=' /etc/rallar/api-v1.env)" == AUTH_ADMIN_CLIENT_IDS=user-8,user-9 ]]
+	if grep -Fq -e winter-party-2028 -e user-8 /fixture/output.log /fixture/commands.log; then
+		echo 'The rollout printed the invitation code or an administrator.' >&2
 		exit 1
 	fi
 	;;

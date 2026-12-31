@@ -19,6 +19,7 @@ describe('auth agent-ticket compute order', () => {
             command,
             read: {
                 kind: 'issue-agent-tickets',
+                sessionFence: null,
                 authority: emptySessionEntries,
                 sessions: [emptySessionEntries, emptySessionEntries],
                 tickets: [null, null],

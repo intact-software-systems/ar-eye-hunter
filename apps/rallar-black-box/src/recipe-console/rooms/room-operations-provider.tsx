@@ -7,6 +7,7 @@ export interface RoomOperatorContext {
     readonly apiBaseUrl: string;
     readonly auth: OperatorApiSession;
     readonly sessionKey: string | null;
+    readonly clientId: string | null;
     readonly issue: string | null;
 }
 
@@ -35,6 +36,7 @@ export function RoomOperationsProvider(
         apiBaseUrl,
         auth,
         sessionKey: session === null ? null : toAuthSessionKey(session),
+        clientId: session?.clientId ?? null,
         issue: endpointFromLocation
             ? 'Use the configured API endpoint. Operator credentials cannot be sent to an endpoint supplied by a link.'
             : session === null

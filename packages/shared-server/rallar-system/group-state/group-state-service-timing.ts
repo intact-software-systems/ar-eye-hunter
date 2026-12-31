@@ -51,6 +51,7 @@ export function createTimedGroupStateService(
         sessionDirectory: service.sessionDirectory,
         move: service.move,
         retention: service.retention,
+        closure: service.closure,
         ...createTimedIngressCaptureOperations(service, timedInput),
         ...createTimedSnapshotOperations(service, timedInput),
         ...createTimedEventOperations(service, timedInput),
