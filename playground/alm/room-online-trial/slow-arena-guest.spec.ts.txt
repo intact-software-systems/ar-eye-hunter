@@ -39,6 +39,7 @@ roomBrowserTest('slow arena guest', async ({ page: host, guest }) => {
 
     link.delayMs = SLOW_MS;
     const from = Date.now();
+    await Promise.all([host, guest].map(watchNotices));
     const seconds: [number, string, string][] = [];
     while (Date.now() - matchSeenAt < MATCH_MS + 20_000) {
         const [ofHost, ofGuest] = await Promise.all([readShown(host), readShown(guest)]);
@@ -61,10 +62,34 @@ roomBrowserTest('slow arena guest', async ({ page: host, guest }) => {
         matchSeenAtS: (matchSeenAt - from) / 1000,
         watchedS: (Date.now() - from) / 1000,
         seconds,
+        hostNotices: await readNotices(host, from),
+        guestNotices: await readNotices(guest, from),
         host: sinceSlow(observed.host),
         guest: sinceSlow(observed.guest)
     })}\n`);
 });
+
+/** Every "lost signal" and "entered the arena" the page draws from now on, wherever it draws it. */
+async function watchNotices(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        const notices: [number, string][] = [];
+        Object.assign(window, { __notices: notices });
+        new MutationObserver((changes) => {
+            const added = changes.flatMap((change) => [...change.addedNodes]);
+            for (const text of added.map((node) => node.textContent ?? '')) {
+                const said = /\S+ (?:lost signal|entered the arena)/.exec(text)?.[0];
+                if (said) {
+                    notices.push([Date.now(), said]);
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+}
+
+async function readNotices(page: Page, from: number): Promise<readonly (readonly [number, string])[]> {
+    const notices = await page.evaluate(() => (window as unknown as { __notices: [number, string][]; }).__notices);
+    return notices.map(([at, said]) => [(at - from) / 1000, said]);
+}
 
 async function slowDown(page: Page, link: { readonly delayMs: number; }): Promise<void> {
     const later = (run: () => void) => link.delayMs === 0 ? run() : void setTimeout(run, link.delayMs / 2);

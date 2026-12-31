@@ -223,12 +223,11 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 ## The answer so far
 
-- **A player whose network is bad for a while stays in the room with K2:** 100 % of the bad time over `ws` and with fallback, against 58 to 76 % on `main`. The server's own list says the same.
-- **A slow guest stays too, and plays.** In AR Eye Hunter, the case D1199 names, every mark holds at 1.5 and at 2.5 s. In Dropworks at 1.5 s the host's page now counts it all the time, and a round of both ends for the host about 0.8 s later than its round alone. The first K2 failed rule 2c there; the cause was a fault in the presence renewal and is repaired.
-- **By 2c's own words that is a cost for the maintainer to weigh:** `main` rids the host of such a guest after about 55 s, K2 does not.
-- **A slow host is replaced as today,** within the marks.
+- **K2 is not proposed any more.** It passed every mark for 2 bad minutes. Over 10 bad minutes the player is in the room and gets almost nothing of what the others send, less than on `main`; see "Ten minutes". The last form on trial is K4.
+- **For 2 bad minutes K2 kept the player in the room:** 100 % of that time over `ws` and with fallback, against 58 to 76 % on `main`. The server's own list says the same.
+- **A slow guest stayed too, and played,** in AR Eye Hunter at 1.5 and at 2.5 s and in Dropworks at 1.5 s, there after a repair of the presence renewal.
+- **A slow host was replaced as today,** within the marks.
 - **Rule 3 is broken by its letter, on both builds.** The clock's claim was never untrue. But a few messages reach the app shortly after their lifetime: under K2 `notification`s up to 73 ms late, and in one run with a weak host `live` up to 0.54 s late; on `main` `live` up to 1.7 s late.
-- **What stays bad:** what the others send a weak player over `ws` arrives late, and in the 10-minute run and in rooms of 5 and 8 less of it in time than on `main`.
 - **Not decided here:** D1199's rule is the maintainer's.
 
 ## The comparison: K2 against `main`
@@ -394,3 +393,24 @@ The K2 of 2026-12-29, on that day's `main`, was run twice over `ws` in the judge
 - **No loss of the final build against the earlier K2 is shown.** In turn they are level; over all runs the final build is 5.5 ± 6.3 points lower. Why its first five runs lie lower is not known, and a loss of some points is not ruled out.
 
 **What K2 does not repair:** the weak player is in the room, but over `ws` most of what the others send still reaches it late. That needs less traffic, which is another slice.
+
+## Ten minutes: why K2 alone is not enough
+
+Runs of 2026-12-30, `main` 3f783e11e and the final build of K2, read and not judged; with them the first pair over `ws` of 2026-12-28. The share of `command`s in time in the whole ten minutes, one figure for each run:
+
+| Carrier       | Build  | The weak player receives | It sends               | In the room, by its app  | Connection lost     |
+| ------------- | ------ | ------------------------ | ---------------------- | ------------------------ | ------------------- |
+| `ws`          | `main` | 11.9, 11.6, 14.4, 12.4 % | 64.0, 63.0, 62.5, 62.2 | 70.8, 70.1, 70.9, 69.6 % | 8 times in each run |
+| `ws`          | K2     | 4.2, 6.0, 5.2, 4.3 %     | 95.5, 96.7, 96.5, 95.3 | 100 %                    | never               |
+| With fallback | `main` | 71.3, 75.6 %             | 33.4, 33.8             | 55.4, 59.1 %             | 7 times in each run |
+| With fallback | K2     | 37.8, 35.1 %             | 38.3, 52.3             | 90.9, 91.0 %             | once in each run    |
+| `rtc` alone   | `main` | 70.0 %                   | 72.8                   | 100 %                    | never               |
+| `rtc` alone   | K2     | 66.1 %                   | 76.0                   | 100 %                    | never               |
+
+- **By minute, over `ws`:** under K2 the player receives none of the `command`s in time in 6 to 8 of the 10 minutes. On `main` something arrives in time in every minute, 2 to 29 %.
+- **With fallback under K2** it receives 100 % in the first minute, 6 to 48 % in the second to eighth and 68 % or more in the last two, after its socket was new.
+- **The cause, measured:** the age of each message as it comes down the WebSocket. With fallback under K2 its median grows from 1 s to 225 s in 7.5 minutes and is 2 to 18 s once the socket is new. On `main` it stays at 1 to 13 s, as each lost connection throws the server's queue away. One run of each build; the run over `ws` meant for this had an instrument that recorded no ages.
+- **So the queue is on the server.** It writes every message to the socket and the path takes fewer than arrive. Over `ws` the server closes such a socket itself when its queue is full (`closeOnBackpressureLimit`, `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`), about every 295 s in these runs. Until then nearly everything that arrives is older than its lifetime of 30 s and is dropped.
+- **What the 50 s rule does on `main` without meaning to:** it empties that queue about every 72 s. K4 keeps that and leaves the session in place.
+
+**A signed-in player with slow answers.** The suspicion of the review is refuted for this case. Answers 1.5 s slower and Grumpy Town's presence policy, three runs of each build, 150 s. Under K2 two rounds of renewal are cut about every 22 s and the third passes, 14 cut in each run; the player never leaves the server's list. On `main` its connection ends after 66 s and it leaves the list. The margin is thin: 4.5 s of the 11 s lease go by before the third round, so with answers only a little slower it may not hold. That was not run.
