@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 
 import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
+import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
@@ -68,13 +69,17 @@ const closedLink = values.fault === undefined ? undefined : toClosedLinkPlan({
     closeForSeconds: values['close-for'],
     probeIntervalMs: values.probe
 });
-const script = await bundleEdgeTrialPage();
 await mkdir(values.out, { recursive: true });
-if (values.profile) {
-    // The profiles name functions by their line in this file.
-    await writeFile(join(values.out, 'page.js'), script);
-}
 const arms = values.arms.split(',').map((name) => resolveEdgeTrialArm('--arms', name));
+const scriptByArm = new Map<EdgeTrialArm, string>();
+for (const arm of arms) {
+    const script = await bundleEdgeTrialPage(arm);
+    scriptByArm.set(arm, script);
+    if (values.profile) {
+        // The profiles name functions by their line in this file.
+        await writeFile(join(values.out, `page-${arm}.js`), script);
+    }
+}
 const firstRound = Number(values['first-round']);
 for (let round = firstRound; round < firstRound + Number(values.rounds); round += 1) {
     // The order turns from round to round, so no arm always runs first.
@@ -115,7 +120,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,
             chromiumPath: values.chromium
-        }, script);
+        }, scriptByArm.get(arm)!);
         await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
         console.log(name, JSON.stringify(computeEdgeTrialFigures(run)));
     }

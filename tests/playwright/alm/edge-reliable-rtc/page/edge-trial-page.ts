@@ -141,6 +141,8 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'today':
             return createTodaySend(input, 'rtc');
         case 'today-fallback':
+        // Its page is bundled with another product value, `../run/server-early-arm-plugin.ts`; it sends alike.
+        case 'today-server-early':
             return createTodaySend(input, 'rtc-with-ws-fallback');
         case 'ends-only':
         case 'ends-and-cache':

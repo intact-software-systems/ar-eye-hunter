@@ -1,7 +1,7 @@
 import { compileFunction } from 'node:vm';
 
-import { EDGE_TRIAL_GLOBAL, type EdgeTrialPage } from '../edge-trial-contract.ts';
-import { bundleBrowserScript, EDGE_TRIAL_PAGE_ENTRY } from '../run/bundle-edge-trial-page.ts';
+import { EDGE_TRIAL_GLOBAL, type EdgeTrialArm, type EdgeTrialPage } from '../edge-trial-contract.ts';
+import { bundleBrowserScript, toEdgeTrialPageEntry } from '../run/bundle-edge-trial-page.ts';
 import { SimulatedEventTarget } from './simulated-event-target.ts';
 import type { SimulatedNetwork, SimulatedTcpConnection } from './simulated-network.ts';
 import {
@@ -95,10 +95,10 @@ export interface SimulatedPage {
     close(afterMs: number): void;
 }
 
-export async function compileSimulatedPagePrograms(): Promise<SimulatedPagePrograms> {
+export async function compileSimulatedPagePrograms(arm: EdgeTrialArm): Promise<SimulatedPagePrograms> {
     const [page, database] = await Promise.all([
         bundleBrowserScript({
-            ...EDGE_TRIAL_PAGE_ENTRY,
+            ...toEdgeTrialPageEntry(arm),
             format: 'iife',
             // The page puts counting classes in place of these, and all its code must then find those.
             define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
