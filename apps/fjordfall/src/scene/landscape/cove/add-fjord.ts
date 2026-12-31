@@ -1,5 +1,8 @@
+import type * as THREE from 'three';
+
 import { COVE_GROUND, coveWaterLevel } from '../../../world/cove.ts';
 import type { LandscapeBlocks } from '../landscape-blocks.ts';
+import { createRidge, type Summit } from './create-ridge.ts';
 
 interface Pine {
     readonly x: number;
@@ -11,7 +14,7 @@ interface Pine {
 const needles = [0x144444, 0x1d5142, 0x326442, 0x567c44];
 const stone = [0x686878, 0x827b7c, 0x5e6574, 0x6d747f];
 
-export function addFjord(blocks: LandscapeBlocks, random: () => number): void {
+export function addFjord(blocks: LandscapeBlocks, random: () => number): THREE.Mesh {
     // Sink the old opaque surface below the playable depth, keeping the banks grounded from below.
     blocks.add([0, coveWaterLevel - 8.2, 0], [220, .4, 220], 0x238399);
     const [near, , far] = COVE_GROUND;
@@ -26,7 +29,7 @@ export function addFjord(blocks: LandscapeBlocks, random: () => number): void {
             blocks.add([x, -3.45, z], [width, 0.06, depth], i % 9 ? 0x429da7 : 0xa1d7d8);
         }
     }
-    addMountains(blocks, random);
+    const mountains = addMountains(blocks, random);
     for (const side of [-1, 1]) {
         for (let z = -49; z < 27; z += 2.3) {
             const x = side * (22 + random() * 3);
@@ -45,9 +48,11 @@ export function addFjord(blocks: LandscapeBlocks, random: () => number): void {
         }
     }
     addFalls(blocks, random);
+    return mountains;
 }
 
-function addMountains(blocks: LandscapeBlocks, random: () => number): void {
+function addMountains(blocks: LandscapeBlocks, random: () => number): THREE.Mesh {
+    const summits: Summit[] = [];
     for (let i = 0; i < 138; i++) {
         const angle = i * Math.PI / 69;
         const ridge = 0.5 + 0.5 * Math.sin(angle * 7);
@@ -55,14 +60,7 @@ function addMountains(blocks: LandscapeBlocks, random: () => number): void {
         const radius = 77 + random() * 7;
         const x = radius * Math.cos(angle);
         const z = radius * Math.sin(angle) - 10;
-        for (let tier = 0; tier < 5; tier++) {
-            const size = 17 - tier * 3;
-            const top = height * (0.64 + tier * 0.09);
-            blocks.add([x, top / 2 - 2, z], [size, top + 4, size], stone[(i + tier) % 4]);
-            if (top > 29) {
-                blocks.add([x, top, z], [size + 0.2, 1.6, size + 0.2], 0xf1f6ff);
-            }
-        }
+        summits.push({ height, radius });
         const ledge = 3 + Math.floor(4 + 4 * Math.sin(angle * 11)) + random() * 7;
         const edgeX = x * 0.68;
         const edgeZ = z * 0.68;
@@ -70,6 +68,7 @@ function addMountains(blocks: LandscapeBlocks, random: () => number): void {
         blocks.add([edgeX, ledge, edgeZ], [6.1, 0.71, 6.1], 0x536b44);
         addPine(blocks, { x: edgeX, y: ledge, z: edgeZ, height: 3 + random() * 7 });
     }
+    return createRidge(summits, 0x686878, 0xf1f6ff);
 }
 
 function addPine(blocks: LandscapeBlocks, pine: Pine): void {
