@@ -134,7 +134,6 @@ const existingWorkerValues = {
     PLAYWRIGHT_BROWSERS_PATH: '/synthetic/browser-cache',
     RALLAR_BLACK_BOX_USERNAME: 'synthetic-global-user',
     RALLAR_BLACK_BOX_PASSWORD: 'synthetic-global-password',
-    RALLAR_BLACK_BOX_CONTROL_TOKEN: 'synthetic-control-token',
     RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: 'synthetic-read-token',
     RALLAR_BLACK_BOX_REPORT_UPLOAD_URL: 'https://report.synthetic.invalid',
     RALLAR_BLACK_BOX_ENVIRONMENT: 'synthetic-environment',
@@ -145,7 +144,6 @@ const existingWorkerValues = {
     RALLAR_BLACK_BOX_APPLICATION_ID: 'worker-application',
     RALLAR_WORKSPACE_ID: 'base-workspace',
     RALLAR_BLACK_BOX_WORKSPACE_ID: 'worker-workspace',
-    RALLAR_BLACK_BOX_REGISTER: 'false',
     RALLAR_BLACK_BOX_RESTORE_SESSION: 'false',
     RALLAR_BLACK_BOX_LOGOUT_ON_CLOSE: 'true',
     RALLAR_BLACK_BOX_LEAVE_ROOM_ON_CLOSE: 'true',
@@ -207,9 +205,10 @@ describe('headless worker EnvironmentFile', () => {
         expect(values).toMatchObject({ ...existingWorkerValues, RALLAR_BLACK_BOX_PASSWORD: escaped });
         expect(values.RALLAR_BLACK_BOX_AGENT_1_USERNAME).toBe('synthetic-local-user-1');
         expect(values.RALLAR_BLACK_BOX_AGENT_1_PASSWORD).toBe('synthetic-local-password-1');
-        expect(values.RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN).toBe('synthetic-local-token-2');
         for (
             const key of [
+                // Only the control server issues run tokens, after this file is written.
+                'RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN',
                 'RALLAR_BLACK_BOX_AGENT_3_PASSWORD',
                 'RALLAR_BLACK_BOX_AGENT_4_USERNAME',
                 'RALLAR_BLACK_BOX_AGENT_wrong_USERNAME',
@@ -222,8 +221,7 @@ describe('headless worker EnvironmentFile', () => {
         const lines = (await readFile(fixture.destination, 'utf8')).split('\n');
         expect(lines.filter((line) => line.startsWith('RALLAR_BLACK_BOX_AGENT_1_') || line.startsWith('RALLAR_BLACK_BOX_AGENT_2_'))).toEqual([
             'RALLAR_BLACK_BOX_AGENT_1_PASSWORD="synthetic-local-password-1"',
-            'RALLAR_BLACK_BOX_AGENT_1_USERNAME="synthetic-local-user-1"',
-            'RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN="synthetic-local-token-2"'
+            'RALLAR_BLACK_BOX_AGENT_1_USERNAME="synthetic-local-user-1"'
         ]);
         expect((await stat(path.dirname(fixture.destination))).mode & 0o777).toBe(0o700);
         expect((await stat(fixture.destination)).mode & 0o777).toBe(0o600);
@@ -500,6 +498,9 @@ describe('Hetzner runner headless agent principals', () => {
         });
         expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_USERNAME');
         expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_PASSWORD');
+        // The host registers the users before the worker starts, so no page registers or holds the invitation code.
+        expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_REGISTER');
+        expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_INVITATION_CODE');
     });
 
     it('signs every agent in as the shared operator user when registration is off', async (context) => {
@@ -722,6 +723,8 @@ function toSyntheticActionsContext(mode: string | undefined): Readonly<Record<st
         'steps.manifest_defaults.outputs.rtc_topology_mesh_param_k': '2',
         'secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN': 'synthetic-control-token',
         'secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN': '',
+        'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': 'summer-party-2027',
+        'secrets.RALLAR_API_ADMIN_CLIENT_IDS': 'user-7',
         'vars.RALLAR_BLACK_BOX_AGENT_START_INDEX': '8',
         'needs.plan.outputs.run_id': 'actions-run',
         'needs.plan.outputs.distributed_run_id': 'dist-actions-run',

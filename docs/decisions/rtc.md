@@ -1,5 +1,7 @@
 # WebRTC decisions
 
+This list is closed. A new decision has a file of its own in `docs/decisions/rtc/`, as [the record's README](README.md#the-rule) says.
+
 | Id            | Decision                                                                                | Status                    |
 | ------------- | --------------------------------------------------------------------------------------- | ------------------------- |
 | [RTC1](#rtc1) | Renew establishment once when answering a replacement offer                             | In force                  |
@@ -20,7 +22,8 @@
 ### RTC2
 
 - Date: 2026-12-19
-- Status: In force; amended by [RTC3](#rtc3): an offer the transport rejected is sent again and no longer waits for the establishment timeout.
+- Status: In force; amended by [RTC3](#rtc3): an offer the transport rejected is sent again and no longer waits for the establishment timeout. Amended by
+  [D1427](alm/d1427.md#d1427): the transport retries no signal any more; a rejection is final when `send` returns.
 - Question: Who restarts a setup whose own offer failed, and how bounded? Chromium refused the offering page's
   `setLocalDescription` ("Fingerprint provided but no identity available"), or the transport never took the offer or
   refused to admit it; the peer then has no offer outstanding and `onnegotiationneeded` does not fire again, so it
@@ -57,12 +60,12 @@
   `packages/tests/shared/services/web-rtc-connection-service-failed-offer-release.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`
 - Source: [PR #1204](https://github.com/intact-software-systems/ar-eye-hunter/pull/1204);
-  `plans/active/alm-v1-production-readiness.md`, the refused local offer note.
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), the refused local offer note.
 
 ### RTC3
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by [D1427](alm/d1427.md#d1427): a closed socket keeps one offer in memory and no copies in an outbox.
 - Other entries: amends RTC2 (an offer the transport rejected) and [D1310](alm/d962-onwards.md#d1310) (its limit)
 - Decided by the orchestrating session under delegation, and open to being overturned by the maintainer.
 - Question: who repairs an offer or an answer that is lost on its way, and how fast? The browser fires
@@ -144,9 +147,9 @@
     the next copy repairs it.
   - Not chosen: to spread the copies of many connections, or to wait longer after the first ones. Both help only from
     about 40 large offers on, four times the connections a page has.
-  - While the socket is closed, copies wait in the page's outbox: at most four per offer, because a signal expires after
-    30 s. All are written when the socket is open again. With 10 offers of 9 KB that is 40 messages at once, and 5 of 12
-    other messages of that moment were refused.
+  - While the socket is closed, no copy waits: the page keeps the first of an offer and sends that one when the socket is
+    open again ([D1427](alm/d1427.md#d1427)). Before D1427 copies waited in the page's outbox, at most four per offer. With
+    10 offers of 9 KB that was 40 messages at once, and 5 of 12 other messages of that moment were refused.
   - Not chosen: to let a newer copy replace the unwritten one in the outbox (`latest-wins`). It works, but it compares the
     page's clock times. After the clock was set back by 10 s the outbox refused the copy, and the loss stayed unrepaired.
 - Limits:

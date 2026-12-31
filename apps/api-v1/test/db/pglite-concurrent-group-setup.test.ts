@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import type { Hono } from 'hono';
 import assert from 'node:assert/strict';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import {
     createDefaultPSqlALInboundRuntimeStores,
@@ -150,7 +151,6 @@ function createGroupSetupMutation(sql: PGliteSql): ApiV1MutationRuntime {
     const completion = defaults.appInbox.completionWait;
     return createApiV1MutationRuntime({
         database: sql,
-        endingReadDatabase: sql,
         serviceId: 'pglite-ordinary-setup',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'group-setup-test-secret'.repeat(2),
@@ -175,6 +175,7 @@ function createGroupSetupMutation(sql: PGliteSql): ApiV1MutationRuntime {
         groupFormationRecomputeDebounceMs: defaults.topology.recompute.formationDebounceMs,
         groupFormationRecomputeMaxWaitMs: defaults.topology.recompute.formationMaxWaitMs,
         adminClientIds: [],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() },
         appInboxCompletionNotices: undefined
@@ -259,6 +260,7 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         writeQuickJoin: (input, authority) => groupInbox.writeQuickJoinUntilCompletion(input, authority),
         groupAdmissionQuota: createGroupAdmissionQuota(defaults.group.admission),
         strictReadAuthorization: true,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         groupDefaultMaxMembers: defaults.group.defaultMaxMembers,
         nowEpochMs: () => Date.now(),
         hydrateStateSyncSnapshotCaches: () => Promise.resolve({ clientSnapshotCount: 0, groupSnapshotCount: 0 }),

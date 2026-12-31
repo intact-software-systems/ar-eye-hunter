@@ -86,7 +86,7 @@ function computeIssueAuthSession(
         read,
         sessions: [{ session }],
         agentTickets: [],
-        logoutOutbox: null,
+        logoutOutboxes: [],
         result: toSessionReceipt(session, command.requestId),
         outcome: isMatchingSessionRead(read, session) ? 'replay' : 'write'
     };
@@ -99,13 +99,13 @@ function computeLogoutAuthSession(
 ): AuthMutationDomainComputed {
     const result = { requestId: command.requestId, loggedOut: true };
     const outcome = read.bySession === null && read.byToken === null ? 'no-op' : 'write';
-    const logoutOutbox = read.bySession ? toAuthLogoutOutbox(command, facts) : null;
+    const logoutOutboxes = read.bySession ? [toAuthLogoutOutbox(command, facts)] : [];
     return {
         command,
         read,
         sessions: [],
         agentTickets: [],
-        logoutOutbox,
+        logoutOutboxes,
         result,
         outcome
     };

@@ -418,6 +418,7 @@ function registerBlackBoxBrowserRallarLifecycle(
     registerBrowserTransportLifecycle({
         lifecycle: input.foundation.lifecycle,
         messageSubscriptions: input.messaging.messagesController.subscriptions,
+        noneKeptLosses: input.messaging.messagesController.noneKeptLosses,
         wsInbox: input.stateEvents.wsInbox,
         topicSubscriptions: input.messaging.topicSubscriptions,
         wsController: input.realtime.wsController,

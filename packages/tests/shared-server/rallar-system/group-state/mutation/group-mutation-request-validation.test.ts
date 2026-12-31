@@ -5,6 +5,12 @@ import {
 import { GroupMutationRejectedError } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { describe, expect, it } from 'vitest';
 
+const JOIN_CODE_REQUEST = {
+    requestId: 'join-code-request',
+    actorPrincipalId: 'owner-1',
+    actorSessionId: 'owner-session'
+};
+
 describe('group mutation request validation', () => {
     it('reports uninspectable values and sparse arrays as input issues without throwing', () => {
         const request = { requestId: 'request', actorPrincipalId: 'actor', actorSessionId: 'session' };
@@ -122,6 +128,32 @@ describe('group mutation request validation', () => {
         expect(unexpectedKey().map((issue) => issue.message)).toContain('Group updateGroup request has unexpected key: unexpected');
     });
 
+    it('bounds room capacity at 1024 for create and update and the body group id at 128 characters', () => {
+        const actor = { createdByPrincipalId: 'owner-1', actorPrincipalId: 'owner-1', actorSessionId: 'owner-session' };
+        const createWith = (fields: object) =>
+            validateGroupMutationRequest('createGroup', {
+                ...actor,
+                groupId: 'room-1',
+                displayName: 'Created group',
+                kind: 'room',
+                requestId: 'create-request',
+                ...fields
+            }).map((issue) => issue.message);
+        const updateWith = (fields: object) =>
+            validateGroupMutationRequest('updateGroup', { ...actor, requestId: 'update-request', ...fields })
+                .map((issue) => issue.message);
+
+        expect(createWith({ maxMembers: 1024 })).not.toContain('Group createGroup maxMembers must be at most 1024');
+        expect(createWith({ maxMembers: 1025 })).toContain('Group createGroup maxMembers must be at most 1024');
+        expect(updateWith({ maxMembers: 1024 })).not.toContain('Group updateGroup maxMembers must be at most 1024');
+        expect(updateWith({ maxMembers: 1025 })).toContain('Group updateGroup maxMembers must be at most 1024');
+
+        expect(createWith({ groupId: 'g'.repeat(128) }))
+            .not.toContain('Group createGroup groupId must be at most 128 characters');
+        expect(createWith({ groupId: 'g'.repeat(129) }))
+            .toContain('Group createGroup groupId must be at most 128 characters');
+    });
+
     // The lifecycle request rows exclude the criterion fence keys entirely, so
     // a principal request arrives without them and must validate cleanly.
     it.each([
@@ -224,6 +256,30 @@ describe('group mutation request validation', () => {
         });
         expect(Object.hasOwn(request, 'reason')).toBe(false);
         expect(Object.hasOwn(request, 'traceId')).toBe(false);
+    });
+
+    it.each(
+        [
+            ['eleven letters and digits', 'ABCDEFGHIJ1'],
+            ['spaces around eleven', '  abcdefghij1  '],
+            ['separators that the stored code drops', 'ab-cd-ef-gh-1'],
+            ['no letter or digit', '-'.repeat(24)]
+        ] as const
+    )('refuses a custom join code with fewer than 12 letters or digits: %s', (_case, joinCode) => {
+        expect(validateGroupMutationRequest('rotateGroupJoinCode', { ...JOIN_CODE_REQUEST, joinCode })).toEqual([
+            new TypeError('Group rotateGroupJoinCode joinCode must have at least 12 letters A-Z or digits')
+        ]);
+    });
+
+    it.each(
+        [
+            ['a rotation to 12 letters and digits', 'rotateGroupJoinCode', { joinCode: 'ABCDEFGHIJ12' }],
+            ['a rotation to 12 with separators', 'rotateGroupJoinCode', { joinCode: ' abcd-efgh-ij12 ' }],
+            ['a rotation that lets the server generate the code', 'rotateGroupJoinCode', {}],
+            ['a join with a shorter code set earlier', 'joinGroup', { joinCode: 'OLD1' }]
+        ] as const
+    )('accepts %s', (_case, operation, input) => {
+        expect(validateGroupMutationRequest(operation, { ...JOIN_CODE_REQUEST, ...input })).toEqual([]);
     });
 
     it('requires presence generation identity while preserving optional omission', () => {

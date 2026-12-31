@@ -80,7 +80,10 @@ import {
 } from '../../websocket/json-web-socket-server.ts';
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
-import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
+import type {
+    OnDirectWebSocketServerMessageCallback,
+    OnWebSocketServerMessageCallback
+} from '../queue-message-callbacks.ts';
 import {
     createDefaultWsQueueBoxServerCapacityCounts,
     type WsQueueBoxServerCapacityCounts
@@ -89,14 +92,20 @@ import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-serv
 import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerCapacityNack } from './ingress/ws-queue-box-server-capacity-nack.ts';
+import { WsQueueBoxServerDirectCallbacks } from './ingress/ws-queue-box-server-direct-callbacks.ts';
+import { WsQueueBoxServerNoneKeptReports } from './ingress/ws-queue-box-server-none-kept-reports.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
+import type { WsQueueBoxServerUnreachableListRefusal } from './ingress/ws-queue-box-server-unreachable-list-refusal.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
 import { toWsQueueBoxServerOrderingReport } from './ordering-report/to-ws-queue-box-server-ordering-report.ts';
-import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
-import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
+import {
+    createWsQueueBoxServerReceiptRouting,
+    type WsQueueBoxServerReceiptRouting
+} from './receipt/create-ws-queue-box-server-receipt-routing.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
+import { computeWsQueueBoxServerUnopenedRecipientResult } from './scope/compute-ws-queue-box-server-unopened-recipient-result.ts';
 import {
     toWsQueueBoxServerCapturedSendInput,
     toWsQueueBoxServerHeldSessionPolicy
@@ -114,7 +123,7 @@ import {
     type WsServerLiveSendResult,
     type WsServerTargetResolver
 } from './ws-queue-box-server-contracts.ts';
-import { WsQueueBoxServerControlDelivery } from './ws-queue-box-server-control-delivery.ts';
+import type { WsQueueBoxServerControlDelivery } from './ws-queue-box-server-control-delivery.ts';
 import { WsQueueBoxServerDeliveryReporting } from './ws-queue-box-server-delivery-reporting.ts';
 import {
     assertWsQueueBoxServerCapturedPolicyAuthorizesRow,
@@ -131,7 +140,7 @@ import {
 } from './ws-queue-box-server-outbound-planning.ts';
 import {
     toWsQueueBoxServerReplayedAdmittedMessage,
-    WsQueueBoxServerReceiptAggregation
+    type WsQueueBoxServerReceiptAggregation
 } from './ws-queue-box-server-receipt-aggregation.ts';
 import { WsQueueBoxServerReceiptLosses } from './ws-queue-box-server-receipt-losses.ts';
 import {
@@ -158,11 +167,6 @@ interface WsQueueBoxServerLiveDeliveryOwners {
     readonly liveDelivery: WsQueueBoxServerLiveDelivery;
 }
 
-interface WsQueueBoxServerReceiptRouting {
-    readonly receipts: WsQueueBoxServerReceiptAggregation;
-    readonly controlDelivery: WsQueueBoxServerControlDelivery;
-}
-
 export namespace WsQueueBoxServerService {
     export interface Input {
         readonly creationNow?: QueueBoxUtilities.CreationClock;
@@ -183,8 +187,6 @@ export namespace WsQueueBoxServerService {
         readonly inboundStores?: ALInboundRuntimeStores;
         /** The memory pair a volatile message is admitted and delivered from; `undefined`, every message takes `inboundStores`. */
         readonly inboundVolatileStores: ALVolatileInboundRuntimeStores | undefined;
-        /** Absent on a single instance: every volatile message then stays in `inboundVolatileStores`. */
-        readonly keepsVolatileMessageInMemory?: (message: ALMessage) => boolean;
         /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
         readonly clusterPublisher?: WsQueueBoxServerClusterPublication.Publisher;
         readonly outboundStores?: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
@@ -252,8 +254,6 @@ export namespace WsQueueBoxServerService {
         readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
         readonly timers: Timers;
         readonly inboundRuntime: ALInboundMessageRuntime.Resources;
-        /** Absent on a single instance: every volatile message then stays in the volatile inbound stores. */
-        readonly keepsVolatileMessageInMemory: ((message: ALMessage) => boolean) | undefined;
         /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
         readonly clusterPublisher: WsQueueBoxServerClusterPublication.Publisher | undefined;
         readonly outboundRuntime: ALOutboundMessageRuntime.Resources<WsQueueBoxServerPreparedMessage>;
@@ -281,7 +281,6 @@ export namespace WsQueueBoxServerService {
 
 export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublication.LocalDelivery {
     readonly sessionViewObservers = new SessionViewObservers();
-    private static readonly READINESS_RETRY_AFTER_MS = 50;
 
     public static readonly OUTBOX_ENQUEUE_TYPE = EnqueuedType.WS_OUTBOX;
     public static readonly OUTBOX_DEQUEUE_TYPES = new Set<string>([
@@ -303,8 +302,10 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     /** Sends a receipted live-path room send again to the recipients its receipt has not counted. */
     private readonly liveResend: WsQueueBoxServerLiveResend;
     private readonly trackOrder: WsQueueBoxServerTrackOrder;
+    private readonly unreachableLists: WsQueueBoxServerUnreachableListRefusal;
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
+    private readonly directCallbacks = new WsQueueBoxServerDirectCallbacks();
     private readonly socketIngress: WsQueueBoxServerSocketIngress;
     private readonly readAuthenticatedConnectionScope:
         WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
@@ -340,6 +341,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         const receiptRouting = this.createReceiptRouting(dependencies);
         this.receipts = receiptRouting.receipts;
         this.controlDelivery = receiptRouting.controlDelivery;
+        this.unreachableLists = receiptRouting.unreachableLists;
         this.liveResend = this.createLiveResend(dependencies);
         this.trackOrder = this.createTrackOrder(dependencies);
         this.inboundAuthority = this.createInboundAuthority(dependencies);
@@ -403,45 +405,23 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     private createReceiptRouting(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerReceiptRouting {
-        const { inboundRuntime } = dependencies;
-        const receipts = new WsQueueBoxServerReceiptAggregation({
+        return createWsQueueBoxServerReceiptRouting({
             serverPeerId: dependencies.name,
             receiptObserver: this.receiptObserver,
             receiptLosses: dependencies.receiptLosses,
             clock: this.clock,
             random: dependencies.outboundRuntime.random,
-            newControlId: inboundRuntime.effectPreparation.newControlId,
             qosProvider: dependencies.qosProvider,
-            queueEngine: inboundRuntime.queueEngine,
             recordStores: dependencies.receiptRecordStores,
-            readIngressAdmission: async (msgId, originPeerId) =>
-                await readWsQueueBoxServerIngressAdmission({
-                    stores: [inboundRuntime.volatileStores?.admissionStore, inboundRuntime.admissionStore]
-                        .filter((store) => store !== undefined),
-                    reference: { senderId: originPeerId, msgId },
-                    nowMs: this.clock.nowMs(),
-                    asksReceipt: (message, senderId) =>
-                        resolveWsQueueBoxServerReceiptTerms({
-                            message,
-                            originPeerId: senderId,
-                            serverPeerId: dependencies.name,
-                            qosProvider: dependencies.qosProvider
-                        }) !== undefined
-                }),
-            enqueueOutbox: (message, plan) => this.outboundRuntime.enqueueIfAbsent(message, plan),
+            inboundRuntime: dependencies.inboundRuntime,
+            inboundLosses: dependencies.parkLosses,
+            outboundRuntime: this.outboundRuntime,
             liveDelivery: this.liveDelivery,
-            acceptServerControl: (message) => this.outboundRuntime.acceptControlMessage(message, 'peer'),
-            acceptServerReceipt: (control) => this.outboundRuntime.acceptServerControl(control),
+            clusterPublication: this.clusterPublication,
+            reportSentToNobody: (message) => this.sendOrderingReport(message, [], []),
             readOwnPendingReceipt: (msgId) => this.readOwnPendingReceipt(msgId),
             readOwnPendingAck: (msgId) => this.readOwnPendingAck(msgId)
         });
-        const controlDelivery = new WsQueueBoxServerControlDelivery({
-            liveDelivery: this.liveDelivery,
-            clusterPublication: this.clusterPublication,
-            outbound: this.outboundRuntime,
-            inboundLosses: dependencies.parkLosses
-        });
-        return { receipts, controlDelivery };
     }
 
     private createLiveResend(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerLiveResend {
@@ -501,6 +481,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             targetResolution: this.targetResolution,
             controlDelivery: this.controlDelivery,
             receipts: this.receipts,
+            unreachableLists: this.unreachableLists,
             readRelayedRepairRequestRejection: (request, requesterPeerId) =>
                 this.readRelayedRepairRequestRejection(request, requesterPeerId),
             authorizeInboundMessage: dependencies.authorizeInboundMessage,
@@ -611,8 +592,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
 
     /**
      * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (ruling 2):
-     * after the row's dequeue published it, after a live-only room publication, and from a cluster notice on an
-     * instance that holds the origin's socket. It never throws: a report that cannot be built or sent is lost, which the
+     * after the row's dequeue published it, after a live-only room publication, from a cluster notice on an instance
+     * that holds the origin's socket, and when a list that names nobody there is refused (D1433). It never throws: a report that cannot be built or sent is lost, which the
      * origin's bounded wait covers, and the publication it follows stands.
      */
     sendOrderingReport(
@@ -737,12 +718,11 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             // Its `every-track` lanes never look at a conversation, so none tells a skip.
             onOrderingSkip: () => undefined,
             receiptProofs: { kind: 'carrier-authenticated' },
-            readPendingAdmissionAuthority: (message, source) =>
-                this.inboundAuthority.readPendingAdmissionAuthority(message, source),
+            readPendingAdmissionAuthority: (message, source, waitedMs) =>
+                this.inboundAuthority.readPendingAdmissionAuthority(message, source, waitedMs),
             planIncomingMessage: (message, fromPeerId, runtime) =>
                 this.inboundDelivery.planIncomingMessage(message, fromPeerId, runtime),
             canDispatchMessage: (message) => this.inboundDelivery.hasInboxConsumer(message),
-            keepsVolatileMessageInMemory: dependencies.keepsVolatileMessageInMemory,
             dispatchInboxEntry: (entry, plan, source) => this.inboundDelivery.dispatchInboxEntry(entry, plan, source),
             sendControlMessages: (messages) => this.controlDelivery.sendControlMessages(messages),
             onControlMessage: async (message) => {
@@ -832,7 +812,14 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 targetResolution: this.targetResolution,
                 connectionCapacity,
                 counts: capacityCounts
-            })
+            }),
+            noneKeptReports: new WsQueueBoxServerNoneKeptReports({
+                clock: inboundRuntime.clock,
+                connectionCapacity,
+                targetResolution: this.targetResolution,
+                liveDelivery: this.liveDelivery
+            }),
+            directCallbacks: this.directCallbacks
         });
     }
 
@@ -908,6 +895,18 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         callback: OnWebSocketServerMessageCallback<ALMessage>
     ): WsQueueBoxServerService {
         this.inboundDelivery.onInboxMessageDo(id, callback);
+        return this;
+    }
+
+    /** Gives the authorized messages of a topic to `callback` in place of the inbox: none is stored or handed again. */
+    onDirectMessageDo(topicId: string, callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
+        this.directCallbacks.setTopic(topicId, callback);
+        return this;
+    }
+
+    /** Gives what a client sends as fast to `callback`, not to the inbox (D1425); while there is none, it is refused. */
+    onFastMessageDo(callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
+        this.directCallbacks.setFast(callback);
         return this;
     }
 
@@ -1173,7 +1172,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'expired', submissionAttempted: false };
         }
         try {
-            return this.writeRecipientFrame({ prepared, message, transport });
+            return this.writeRecipientFrame({ prepared, lifecycle, message, transport });
         }
         catch (error) {
             const runtimeError = toError(error);
@@ -1192,22 +1191,21 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     /**
-     * A socket that is not open may yet open, so its copy waits; a logged-out session's socket is closed after this
-     * attempt whatever it did (D1141), so its frame has nothing to wait for and is no target instead.
+     * A logged-out session's socket is closed after this attempt whatever it did (D1141), so its frame has nothing to
+     * wait for and is no target instead.
      */
     private writeRecipientFrame(
-        { prepared, message, transport }: Omit<WsQueueBoxServerPreparedRecipientInput, 'lifecycle'>
+        { prepared, lifecycle, message, transport }: WsQueueBoxServerPreparedRecipientInput
     ): ALOutboundSettledSendResult {
         const encoded = this.socket.encode(message);
         if (
             prepared.kind !== 'invalidated-session' && !this.socket.connections.get(prepared.connectionId)?.isOpen
         ) {
-            return {
-                status: 'not-ready',
-                submissionAttempted: false,
-                retryAfterMs: WsQueueBoxServerService.READINESS_RETRY_AFTER_MS,
-                reason: 'WS connection is not open before native submission'
-            };
+            return computeWsQueueBoxServerUnopenedRecipientResult({
+                awaited: this.socket.expectedConnections.isAwaiting(prepared.connectionId),
+                plannedAtMs: lifecycle.plannedAtMs,
+                nowMs: this.clock.nowMs()
+            });
         }
         if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
             return { status: 'no-targets', submissionAttempted: false };
@@ -1291,7 +1289,6 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
             toInboxEntry: (message) =>
                 QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_INBOX, creationNow())
         }),
-        keepsVolatileMessageInMemory: input.keepsVolatileMessageInMemory,
         clusterPublisher: input.clusterPublisher,
         outboundRuntime,
         receiptRecordStores: input.receiptRecordStores ??

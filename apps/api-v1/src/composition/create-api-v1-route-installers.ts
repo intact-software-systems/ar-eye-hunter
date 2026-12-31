@@ -1,5 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
+import { toUnmappedRouteErrorResponse } from '@shared-server/http/to-unmapped-route-error-response.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
@@ -32,7 +33,15 @@ import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocke
 import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
 import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
+import {
+    registerAdminAccountRoutes,
+    type AdminAccountRouteDependencies
+} from '../admin-operations/register-admin-account-routes.ts';
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
+import {
+    registerAdminRoomCloseRoute,
+    type AdminRoomCloseRouteDependencies
+} from '../admin-operations/register-admin-room-close-route.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
 import type {
     ApiV1GroupAdmissionConfiguration,
@@ -51,7 +60,13 @@ import {
     registerMatchmakingRoutes,
     type MatchmakingRouteDependencies
 } from '../matchmaking/register-matchmaking-routes.ts';
+import { registerNearbyAdmissions, type NearbyAdmissionRoutes } from '../nearby/register-nearby-admissions.ts';
+import { registerNearbyRoutes } from '../nearby/register-nearby-routes.ts';
 import { registerPartyRoutes, type PartyRouteDependencies } from '../parties/register-party-routes.ts';
+import {
+    registerEventInvitationRoutes,
+    type EventInvitationRoutes
+} from '../room-events/register-event-invitation-routes.ts';
 import * as adminSupportRoutes from '../routes/admin-support-routes.ts';
 import * as configRoutes from '../routes/config-route.ts';
 import * as graphTopologyRoutes from '../routes/graph-topology-routes.ts';
@@ -59,6 +74,7 @@ import * as iceRoutes from '../routes/ice-route.ts';
 import * as spaStatisticsRoutes from '../routes/spa-statistics-routes.ts';
 import {
     createStateSnapshotReadRouteRegistrars,
+    type ApiV1StateSnapshotRoutePolicy,
     type ApiV1StateSnapshotRouteRuntime
 } from '../routes/state-snapshot-read/create-state-snapshot-read-route-registrars.ts';
 import * as swaggerRoutes from '../routes/swagger-routes.ts';
@@ -78,7 +94,12 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly sessionRoutes: wsRoutes.RegisterWsRoutesInput['sessionRoutes'];
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
-    readonly appAuthInboxService: configRoutes.ConfigRouteDependencies['appAuthInbox'];
+    readonly appAuthInboxService:
+        & configRoutes.ConfigRouteDependencies['appAuthInbox']
+        & AdminAccountRouteDependencies['accounts'];
+    readonly groupStateInboxService:
+        & ApiV1StateSnapshotRouteRuntime['groupStateInboxService']
+        & AdminRoomCloseRouteDependencies['rooms'];
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly appClientInboxService: Pick<
         ApiV1Runtime['appClientInboxService'],
@@ -148,6 +169,8 @@ export interface CreateApiV1RouteInstallersInput<
         >
         & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent']; };
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
+    readonly nearby: NearbyAdmissionRoutes | null;
+    readonly eventInvitations: Omit<EventInvitationRoutes, 'requireSession'> | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
@@ -162,6 +185,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
     readonly groupDefaultMaxMembers: number | null;
     readonly strictReadAuthorization: boolean;
+    readonly stateEventRetention: ApiV1StateSnapshotRoutePolicy['stateEventRetention'];
     readonly nowEpochMs: () => number;
     readonly createTokenId: () => string;
 }
@@ -219,6 +243,8 @@ export function constructApiV1RouteInstallers<
 ): ApiV1RouteInstallers {
     const construction = createApiV1RouteConstruction(input, operations);
     function installApiV1RestRoutes(app: Hono, ws: Pick<RallarServerWsRouter, 'getTopicPolicy'>): void {
+        // The handler belongs to the application, so it answers for the WebSocket route as well.
+        app.onError(toUnmappedRouteErrorResponse);
         registerApiV1StateRoutes(app, construction, ws);
         registerViewWatchRoutes(app, {
             mutation: input.runtime.viewWatches.mutate,
@@ -234,7 +260,17 @@ export function constructApiV1RouteInstallers<
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
         registerApiV1RoomEventRoutes(app, construction);
+        if (input.eventInvitations) {
+            registerEventInvitationRoutes(app, {
+                ...input.eventInvitations,
+                requireSession: construction.requireSession
+            });
+        }
         registerTournamentRoutes(app, { ...input.tournaments, requireSession: construction.requireSession });
+        if (input.nearby) {
+            registerNearbyRoutes(app, input.nearby);
+            registerNearbyAdmissions(app, input.nearby);
+        }
         registerPartyRoutes(app, { ...input.parties, requireSession: construction.requireSession });
         registerApiV1AdministrationRoutes(app, construction);
     }
@@ -331,6 +367,7 @@ function createApiV1SnapshotReadRouteRegistrars<
         groupAdmission: input.groupAdmission,
         strictReadAuthorization: input.strictReadAuthorization,
         groupDefaultMaxMembers: input.groupDefaultMaxMembers,
+        stateEventRetention: input.stateEventRetention,
         nowEpochMs: input.nowEpochMs
     });
 }
@@ -475,6 +512,16 @@ function registerApiV1AdministrationRoutes<
     registerAdminOperationsRoutes(app, {
         adminClientIds: input.topology.adminClientIds,
         operations: input.admin.operations,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminAccountRoutes(app, {
+        accounts: input.runtime.appAuthInboxService,
+        adminClientIds: input.topology.adminClientIds,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminRoomCloseRoute(app, {
+        rooms: input.runtime.groupStateInboxService,
+        adminClientIds: input.topology.adminClientIds,
         requireApiAuthSession: requireSession
     });
     adminSupportRoutes.registerAdminSupportRoutes(app, {

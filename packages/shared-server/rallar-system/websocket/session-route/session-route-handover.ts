@@ -1,4 +1,3 @@
-import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -15,12 +14,8 @@ import type {
     WsSessionHolderRecord
 } from '../../client-state/connection-holder/ws-session-holder-reader.ts';
 import type { DecideSessionRouteDelivery, SessionRouteDelivery } from './session-route-delivery.ts';
-import {
-    encodeSessionRouteNotice,
-    type SessionRouteClaim,
-    type SessionRouteNotice,
-    type SessionRouteWireNotice
-} from './session-route-notice.ts';
+import { SessionRouteNoticeWay } from './session-route-notice-way.ts';
+import type { SessionRouteClaim, SessionRouteNotice, SessionRouteWireNotice } from './session-route-notice.ts';
 import type { SessionRouteView } from './session-route-view.ts';
 import { startNewerWsConnectionReconciliation } from './start-newer-ws-connection-reconciliation.ts';
 
@@ -29,12 +24,6 @@ const SESSION_ROUTE_REPEAT_INTERVAL_MS = 1_000;
 
 /** With the run interval, awaited holders' leases and records are read at most 5 s apart, also where a read fails. */
 const SESSION_ROUTE_HOLDER_READ_INTERVAL_MS = 4_000;
-
-/**
- * An unanswered claim is repeated after 1 s, then 2, 4, 8 and every 16 s: a lost notice costs a second, and a dead
- * process's many sessions cost eleven notices each, not 120, until its lease lapses.
- */
-const CLAIM_REPEAT_BACKOFF: FailureBackoff.Config = { baseMs: SESSION_ROUTE_REPEAT_INTERVAL_MS, maxMs: 16_000 };
 
 const AWAITED_RECORD_PAGE_LIMIT = 500;
 
@@ -46,7 +35,10 @@ export namespace SessionRouteHandover {
 
     /** The API processes that share the database, this one included. */
     export interface Cluster {
-        readonly transport: NoticeTransport;
+        /** Over the links to the other processes: a claim comes to a process over them also while its database is silent. */
+        readonly links: NoticeTransport;
+        /** As PostgreSQL NOTIFYs, which reach every process that listens, one without a link to this one included. */
+        readonly notify: NoticeTransport;
         readonly channel: string;
         readonly sessionHolders: WsSessionHolderReader;
         readonly leases: WsConnectionHolderLeaseReader;
@@ -67,48 +59,53 @@ export namespace SessionRouteHandover {
         /** Told of each unicast not written to a connection held here because this process's own lease is not valid. */
         readonly onDeliveryRefused: () => void;
         readonly onFailure: (error: Error) => void;
+        /** Told once a notice is published by NOTIFY after `failedCount` were not; the first of those was a failure. */
+        readonly onPublishedAgain: (failedCount: number) => void;
     }
-}
-
-interface ClaimRepeats {
-    readonly generationVersion: number;
-    readonly backoff: FailureBackoff;
 }
 
 /**
  * Moves a session's connection between API processes: a new connection claims the session, and the process of an older
  * one closes that socket and answers with a release. It writes no row; a lost notice is made good by repeating the claim.
+ * Every claim goes over the replica links and as a NOTIFY (D1420), and is answered the way it came.
  * Where no notice comes at all the database decides: the claimant stops awaiting a connection whose record is gone, and
  * each process closes a socket whose session names a newer connection.
  */
 export class SessionRouteHandover {
     readonly #dependencies: SessionRouteHandover.Dependencies;
-    readonly #claimRepeats = new Map<string, ClaimRepeats>();
+    /** None where this process is the only one. */
+    readonly #ways: { readonly links: SessionRouteNoticeWay; readonly notify: SessionRouteNoticeWay; } | undefined;
     #nextHolderReadAtMs = Number.NEGATIVE_INFINITY;
     #receiving = true;
 
     constructor(dependencies: SessionRouteHandover.Dependencies) {
         this.#dependencies = dependencies;
+        const { cluster } = dependencies;
+        this.#ways = cluster && {
+            links: new SessionRouteNoticeWay({ ...dependencies, transport: cluster.links, channel: cluster.channel }),
+            notify: new SessionRouteNoticeWay({ ...dependencies, transport: cluster.notify, channel: cluster.channel })
+        };
     }
 
     /** Before the first socket opens. The stop resolves once the run in flight settles. */
     start(): () => Promise<void> {
         const { view, socketServer, cluster, timers, onFailure } = this.#dependencies;
+        const ways = this.#ways;
         socketServer.onWebsocketCallbacksDo('session-route-handover', {
             onClose: (connection) => view.closeGeneration(connection.id, connection.generationId)
         });
-        if (cluster === undefined) {
+        if (cluster === undefined || ways === undefined) {
             return () => Promise.resolve();
         }
-        cluster.transport.subscribe(cluster.channel, (notice) => this.#applyNotice(notice))
-            .catch((error) => onFailure(toFailure('Session route notice subscription failed', toError(error))));
-        const stopRepeating = startDrainableRepeating({
-            timers,
-            intervalMs: SESSION_ROUTE_REPEAT_INTERVAL_MS,
-            firstRun: 'after-interval',
-            retryBackoff: { baseMs: SESSION_ROUTE_REPEAT_INTERVAL_MS, maxMs: SESSION_ROUTE_HOLDER_READ_INTERVAL_MS },
-            onFailure: (error) => onFailure(toFailure('Session route claim repeat failed', error)),
-            run: async (stopping) => await this.#repeatUnansweredClaims(cluster, stopping)
+        for (const way of [ways.links, ways.notify]) {
+            way.subscribe((notice) => this.#applyNotice(notice, way))
+                .catch((error) => onFailure(toFailure('Session route notice subscription failed', toError(error))));
+        }
+        // Apart from the other, which a silent database holds up for as long as it is silent.
+        const stopRepeatingOverLinks = this.#startRepeating((stopping) => ways.links.repeatUnansweredClaims(stopping));
+        const stopRepeatingByNotify = this.#startRepeating(async (stopping) => {
+            await this.#removeClosedHolders(cluster);
+            await ways.notify.repeatUnansweredClaims(stopping);
         });
         const stopReconciling = startNewerWsConnectionReconciliation({
             newerConnections: cluster.newerConnections,
@@ -119,7 +116,7 @@ export class SessionRouteHandover {
         });
         return async () => {
             this.stopReceivingNotices();
-            await Promise.all([stopRepeating(), stopReconciling()]);
+            await Promise.all([stopRepeatingOverLinks(), stopRepeatingByNotify(), stopReconciling()]);
         };
     }
 
@@ -168,10 +165,10 @@ export class SessionRouteHandover {
         return 'write';
     };
 
-    /** Once the socket is open. A claim that is not published is repeated as an unanswered one is. */
+    /** Once the socket is open. */
     publishClaim(claim: SessionRouteClaim): void {
-        this.#scheduleRepeat(claim);
-        this.#publishOrReport(claim);
+        this.#ways?.links.publishClaim(claim);
+        this.#ways?.notify.publishClaim(claim);
     }
 
     /**
@@ -188,7 +185,7 @@ export class SessionRouteHandover {
      * One synchronous turn: the release says that no older socket of the session is open here, so it follows the close
      * of whichever is, known to the view or not. Where the close fails the claim stays unanswered and is repeated.
      */
-    #applyNotice(notice: SessionRouteNotice): void {
+    #applyNotice(notice: SessionRouteNotice, way: SessionRouteNoticeWay): void {
         const { view } = this.#dependencies;
         if (!this.#receiving) {
             return;
@@ -202,7 +199,7 @@ export class SessionRouteHandover {
         }
         const release = view.applyClaim(notice);
         if (release !== undefined) {
-            this.#publishOrReport(release);
+            void way.publish(release);
         }
     }
 
@@ -237,23 +234,16 @@ export class SessionRouteHandover {
         }
     }
 
-    /** One notice at a time, so that many unanswered claims never take more than one database connection. */
-    async #repeatUnansweredClaims(cluster: SessionRouteHandover.Cluster, stopping: AbortSignal): Promise<void> {
-        await this.#removeClosedHolders(cluster);
-        const { view } = this.#dependencies;
-        const unanswered = view.getUnansweredClaims();
-        this.#forgetAnsweredClaims(unanswered);
-        for (const { sessionId } of unanswered) {
-            if (stopping.aborted) {
-                return;
-            }
-            // Read again at its turn: an earlier publish may have taken long, and this claim's socket closed meanwhile.
-            const claim = view.getUnansweredClaim(sessionId);
-            if (claim !== undefined && this.#isRepeatDue(claim)) {
-                await this.#publish(claim);
-                this.#scheduleRepeat(claim);
-            }
-        }
+    #startRepeating(run: (stopping: AbortSignal) => Promise<void>): () => Promise<void> {
+        const { timers, onFailure } = this.#dependencies;
+        return startDrainableRepeating({
+            timers,
+            intervalMs: SESSION_ROUTE_REPEAT_INTERVAL_MS,
+            firstRun: 'after-interval',
+            retryBackoff: { baseMs: SESSION_ROUTE_REPEAT_INTERVAL_MS, maxMs: SESSION_ROUTE_HOLDER_READ_INTERVAL_MS },
+            onFailure: (error) => onFailure(toFailure('Session route claim repeat failed', error)),
+            run
+        });
     }
 
     /** Stops awaiting what the database shows to be over. A read that fails shows nothing: the claims go on. */
@@ -293,52 +283,6 @@ export class SessionRouteHandover {
             const page = recordKeys.slice(from, from + AWAITED_RECORD_PAGE_LIMIT);
             view.removeDeletedRecords(await cluster.sessionHolders.readDeletedRecordKeys(page));
         }
-    }
-
-    #forgetAnsweredClaims(unanswered: readonly SessionRouteClaim[]): void {
-        const sessionIds = new Set(unanswered.map((claim) => claim.sessionId));
-        for (const sessionId of this.#claimRepeats.keys()) {
-            if (!sessionIds.has(sessionId)) {
-                this.#claimRepeats.delete(sessionId);
-            }
-        }
-    }
-
-    #isRepeatDue(claim: SessionRouteClaim): boolean {
-        return this.#getRepeats(claim)?.backoff.getRetryAtMs(this.#dependencies.nowMs()) === undefined;
-    }
-
-    #scheduleRepeat(claim: SessionRouteClaim): void {
-        const repeats = this.#getRepeats(claim) ?? {
-            generationVersion: claim.generationVersion,
-            backoff: new FailureBackoff(CLAIM_REPEAT_BACKOFF)
-        };
-        repeats.backoff.recordFailure(this.#dependencies.nowMs());
-        this.#claimRepeats.set(claim.sessionId, repeats);
-    }
-
-    #getRepeats(claim: SessionRouteClaim): ClaimRepeats | undefined {
-        const repeats = this.#claimRepeats.get(claim.sessionId);
-        return repeats?.generationVersion === claim.generationVersion ? repeats : undefined;
-    }
-
-    #publishOrReport(notice: SessionRouteNotice): void {
-        this.#publish(notice).catch((error) =>
-            this.#dependencies.onFailure(toFailure(`${notice.kind} notice was not published`, toError(error)))
-        );
-    }
-
-    async #publish(notice: SessionRouteNotice): Promise<void> {
-        const { cluster, onFailure } = this.#dependencies;
-        if (cluster === undefined) {
-            return;
-        }
-        const encoded = encodeSessionRouteNotice(notice, cluster.channel);
-        if (encoded.right === undefined) {
-            onFailure(new Error(`${notice.kind} notice is too large to publish: ${encoded.left?.bytes} bytes`));
-            return;
-        }
-        await cluster.transport.publish(encoded.right);
     }
 }
 

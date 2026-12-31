@@ -1,0 +1,47 @@
+dialog.workspace-settings[open] {
+    width: min(94vw, 490px);
+    max-height: 92dvh;
+    padding: 14px;
+    gap: 10px;
+    font-size: 14px;
+}
+.workspace-settings > * { flex: none; }
+.workspace-settings fieldset { margin: 0; padding: 6px; min-width: 0; }
+.workspace-settings legend { color: var(--mint); font-weight: 700; }
+.workspace-settings select { min-width: 0; padding-inline: 4px; }
+.workspace-settings fieldset label { flex-direction: column; gap: 2px; }
+.workspace-settings fieldset select { width: 100%; }
+.layout-options, .pinned-tools {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0,1fr);
+    gap: 6px;
+}
+.workspace-settings .layout-options button { padding-inline: 4px; }
+.layout-confirm { position: sticky; bottom: -14px; padding-block: 8px; background: var(--panel); }
+.pinned-tools { flex: none; min-width: 0; }
+.pinned-tools button, .inspector .pinned-tools button {
+    padding: 3px;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.1;
+}
+.pinned-tools span { color: var(--mint); font-size: 12px; border: 1px solid var(--line); padding: 2px 4px; border-radius: 5px; }
+.draw > .pinned-tools { width: min(420px, 100%); align-self: center; padding: 4px 8px 0; }
+@media (max-width: 420px) {
+    .workspace-settings fieldset select { font-size: 12px; }
+    .workspace-settings fieldset { padding-inline: 2px; }
+    .workspace-settings .layout-options { gap: 3px; }
+}
+.workspace-settings select, .device-settings select {
+    appearance: none;
+    height: 44px;
+    padding-right: 16px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-size: 5px 5px;
+    background-position: right 9px center, right 4px center;
+    background-repeat: no-repeat;
+}
+.workspace-settings fieldset { border: 1px solid var(--line); border-radius: 10px; }
+.workspace-settings { scroll-padding-bottom: 68px; }

@@ -51,6 +51,10 @@ export namespace TownMatchSession {
         readonly available: boolean;
         readonly recovering: boolean;
         readonly waitingForLobbyPeers: boolean;
+        /** The host's page has started the round, and the others have not confirmed it yet. */
+        readonly isStartPending: boolean;
+        /** The players this page counts as present, before the others confirm that. */
+        readonly presentIds: readonly string[];
         readonly observing: boolean;
         readonly interruption: string | undefined;
         readonly inputGeneration: number;
@@ -323,7 +327,8 @@ export class TownMatchSession {
         isDirector: boolean
     ): boolean {
         return match?.phase === 'lobby' && !checkpoint.pending && !checkpoint.recoveryRequired &&
-            !this.round.intent && (!isDirector || this.round.simulation?.getState() === match);
+            !this.round.intent && !this.round.isReadyForgotten() &&
+            (!isDirector || this.round.simulation?.getState() === match);
     }
 
     /**

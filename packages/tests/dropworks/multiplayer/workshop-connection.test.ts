@@ -5,6 +5,7 @@ import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/wo
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { FakeWorkshopRoom, settleWorkshop } from './fake-workshop-room.ts';
 import { openSeat, openWorkshop, readSavedDrawing, RecordedEvents } from './open-workshop-seats.ts';
+import { passTime } from './play-workshop-seats.ts';
 
 /** A board this build cannot activate: postcard variants end before twelve. */
 const UNKNOWN_BOARD = 'postcard1-orchard-12';
@@ -121,11 +122,9 @@ describe('Dropworks workshop connection', () => {
         await settleWorkshop();
         expect(host.connection.getState()?.ready).toEqual(['guest']);
         // The guest hears nothing past the silence limit, pauses, and its next heartbeat joins again.
-        await guest.seat.timers.advance(7500);
-        await settleWorkshop();
+        await passTime([host, guest], 7500);
         room.delivers = () => true;
-        await guest.seat.timers.advance(1500);
-        await settleWorkshop();
+        await passTime([host, guest], 1500);
         expect(findLastHello(room, 'guest').join).toBeGreaterThan(firstJoin);
         for (const seat of [host, guest, other]) {
             expect(seat.connection.getState()?.ready).toEqual(['guest']);

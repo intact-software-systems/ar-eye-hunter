@@ -105,7 +105,7 @@ async function createManagedSide(sessionId: string, remoteSessionId: string): Pr
             groupCache: new LatestRepository<string, GroupSnapshot>(),
             acceptedOverlayCache
         }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     managers.push(manager);
     manager.startReconcileWakes();
@@ -477,4 +477,29 @@ describe('WebRtcGroupManager retained peer redial', () => {
         expect(answerer.connection.service.readyPeerIdsForLane('reliable')).toEqual(['z-peer']);
         expect(runtime.createdConnections).toHaveLength(3);
     });
+});
+
+describe('WebRtcGroupManager and a peer whose first set-up failed', () => {
+    // The first set-up ends without a connection soon after the layout drops the peer; the budget of a peer lasts 180 s
+    // from its first attempt.
+    it.each([{ wantedAgainAfterMs: 100_000 }, { wantedAgainAfterMs: 200_000 }])(
+        'dials it at once when a layout wants it again after $wantedAgainAfterMs ms',
+        async ({ wantedAgainAfterMs }) => {
+            const side = await createManagedSide('z-self', 'a-peer');
+            const [overlayKey] = side.acceptedOverlayCache.keys();
+            const wanted = side.acceptedOverlayCache.get(overlayKey);
+            await negotiate(side.connection.nativePeer('a-peer'));
+
+            await vi.advanceTimersByTimeAsync(10_000);
+            side.acceptedOverlayCache.set(overlayKey, { ...wanted, nextHopSessionIds: [], overlayVersion: 2 });
+            await side.manager.notifyOverlayTopologyChanged();
+            await vi.advanceTimersByTimeAsync(wantedAgainAfterMs - 10_000);
+            expect(side.connection.service.knownPeerIds()).toEqual([]);
+
+            side.acceptedOverlayCache.set(overlayKey, { ...wanted, overlayVersion: 3 });
+            await side.manager.notifyOverlayTopologyChanged();
+
+            expect(side.connection.service.inFlightPeerIds()).toEqual(['a-peer']);
+        }
+    );
 });

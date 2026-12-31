@@ -1,11 +1,16 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { isRoomGuestAccess, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import {
+    isRoomGuestAccess,
+    type RoomGuestAccess,
+    type RoomGuestRedemption
+} from '@shared/api/room-guests/invitation.ts';
+
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
-import { redeemRoomGuestInvitation } from '../entry/redeem-guest-invitation.ts';
-import { saveEventGuestAccess } from './guest-event-access.ts';
 import { GuestRoomRequests } from '../entry/guest-room-requests.ts';
+import { redeemRoomGuestInvitation } from '../entry/redeem-guest-invitation.ts';
+import { readGuestEventAccess, saveEventGuestAccess } from './guest-event-access.ts';
 
 export class GuestEventTransfer {
     private readonly guest: GuestRoomRequests;
@@ -20,7 +25,9 @@ export class GuestEventTransfer {
 
     async transferred(signal?: AbortSignal): Promise<boolean> {
         const view = await this.guest.post(this.path + '/status', {}, signal);
-        if (!isApiJsonObject(view) || typeof view.transferred !== 'boolean') throw new TypeError('Invalid guest transfer status.');
+        if (!isApiJsonObject(view) || typeof view.transferred !== 'boolean') {
+            throw new TypeError('Invalid guest transfer status.');
+        }
         return view.transferred;
     }
 
@@ -36,30 +43,50 @@ export class GuestEventTransfer {
         await this.change('redeem-transfer', code, signal);
     }
 
-    async savedAccess(): Promise<RoomGuestAccess | null> {
-        const saved = await browserCredentialStore.read(this.guest.key + '.event-access');
-        if (!saved) return null;
-        const access = JSON.parse(saved);
-        if (!isRoomGuestAccess(access)) throw new TypeError('Invalid saved guest event admission.');
-        return access;
+    savedAccess(): Promise<RoomGuestAccess | null> {
+        return readGuestEventAccess(this.guest.key);
     }
 
-    async join(invitationSecret: string, signal?: AbortSignal): Promise<RoomGuestAccess> {
+    async join(
+        invitationSecret: string,
+        signal?: AbortSignal,
+        expectedParticipation?: RoomGuestRedemption['expectedParticipation']
+    ): Promise<RoomGuestAccess> {
         const saved = await this.savedAccess();
-        if (saved) return saved;
+        if (saved) {
+            return saved;
+        }
         const guestSecret = await this.guest.proof();
         const requestId = await browserCredentialStore.readOrCreate(this.guest.key + '.invite', crypto.randomUUID());
-        const access = await redeemRoomGuestInvitation(this.lobby, { invitationSecret, guestSecret }, { requestId, signal });
+        const access = await redeemRoomGuestInvitation(this.lobby, {
+            invitationSecret,
+            guestSecret,
+            expectedParticipation
+        }, {
+            requestId,
+            signal
+        });
         await saveEventGuestAccess(this.guest.key, access);
         return access;
     }
 
-    private async change(action: 'issue-transfer' | 'cancel-transfer' | 'redeem-transfer', code: string, signal?: AbortSignal): Promise<string> {
+    private async change(
+        action: 'issue-transfer' | 'cancel-transfer' | 'redeem-transfer',
+        code: string,
+        signal?: AbortSignal
+    ): Promise<string> {
         const { key, attempt, requestId, transferCode } = await this.guest.decide('.event-decision', action, code);
-        const result = await this.guest.request(this.path, key, attempt, requestId, { action, ...(transferCode && { transferCode }) }, signal);
-        if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision)) throw new TypeError('Invalid guest event acknowledgement.');
+        const result = await this.guest.request(this.path, key, attempt, requestId, {
+            action,
+            ...(transferCode && { transferCode })
+        }, signal);
+        if (!isApiJsonObject(result) || !Number.isSafeInteger(result.revision)) {
+            throw new TypeError('Invalid guest event acknowledgement.');
+        }
         if (action === 'redeem-transfer') {
-            if (!isRoomGuestAccess(result.access)) throw new TypeError('Invalid transferred event admission.');
+            if (!isRoomGuestAccess(result.access)) {
+                throw new TypeError('Invalid transferred event admission.');
+            }
             await saveEventGuestAccess(this.guest.key, result.access);
         }
         await browserCredentialStore.removeIfEqual(key, attempt);

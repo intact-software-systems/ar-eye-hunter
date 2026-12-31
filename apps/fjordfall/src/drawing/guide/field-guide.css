@@ -1,0 +1,75 @@
+.field-guide[open]{width:min(92vw,510px);max-height:88dvh;text-align:left;padding:18px;gap:14px;color:var(--ui-text, #ecf6fa)}
+.field-guide h2{margin:0 auto 0 0}
+.field-guide input{width:100%;min-height:44px}
+.field-guide article,.field-guide section{padding:14px;background:var(--ui-surface, #1c3143);border:1px solid #385569;border-radius:12px}
+.field-guide article{display:flex;align-items:center;gap:16px}
+.field-guide article svg{width:80px;height:74px;flex:none;background:#122431;border-radius:10px}
+.field-guide strong{color:var(--mint)}
+.field-guide p{margin:6px 0 10px;line-height:1.45}
+header nav button.challenge{flex:1 0 100%;background:var(--ui-surface, #173448);color:var(--mint);font-size:13px;min-height:30px;padding:3px;white-space:normal}
+.pinch-demo{display:flex;justify-content:center;gap:20px;padding:14px}
+.pinch-demo i{width:18px;height:18px;border:3px solid var(--mint);border-radius:50%;animation:pinch-left 1.7s ease-in-out infinite alternate}
+.pinch-demo i+i{animation-name:pinch-right}
+@keyframes pinch-left{to{transform:translateX(-42px)}}
+@keyframes pinch-right{to{transform:translateX(42px)}}
+@media(prefers-reduced-motion:reduce){.pinch-demo i{animation:none}}
+@media(max-width:960px){header nav .help-button svg{display:block}}
+
+.field-guide [data-ability="Follow"] {transform:translate(0,10px) scale(.69)}
+@media (prefers-reduced-motion:no-preference) {
+    .field-guide [data-ability="Drive"] {animation:drive-demo 3s ease-in-out infinite}
+    .field-guide [data-ability="Light up"] {animation:cabin-demo 3s steps(1) infinite}
+    .field-guide .guide-walker {animation:follow-demo 3s ease-in-out infinite}
+    .field-guide [data-ability="Follow"] {animation:follow-demo 3s .45s ease-in-out infinite}
+    .field-guide [data-ability="Fly"] {animation:flight-demo 3s linear infinite}
+    .field-guide [data-ability="Float"] {animation:float-demo 2s ease-in-out infinite alternate}
+    .field-guide [data-ability="Open and close"] {animation:door-demo 3s ease-in-out infinite;transform-origin:12px center}
+}
+@keyframes drive-demo {from{translate:-64px}40%,60%{translate:0}to{translate:64px}}
+@keyframes cabin-demo {0%{filter:brightness(.5)}50%{filter:brightness(1.4)}}
+@keyframes follow-demo {0%,100%{translate:-5px}50%,65%{translate:2px}}
+@keyframes flight-demo {from{translate:0 55px}to{translate:0 -55px}}
+@keyframes float-demo {to{translate:0 -6px}}
+@keyframes door-demo {40%,60%{transform:scaleX(.15)}}
+@media (max-width:360px) {
+    .field-guide article {flex-direction:column;gap:6px;text-align:center}
+}
+@media (prefers-reduced-motion:no-preference) {
+    .guide-swimmer {animation:swim-demo 2s ease-in-out infinite alternate}
+    .guide-rise {animation:rise-demo 3s ease-in-out infinite}
+    .guide-run {animation:run-demo 2s linear infinite}
+    .guide-key {animation:key-demo 3s ease-in-out infinite}
+}
+@keyframes swim-demo {from{translate:-8px 6px}to{translate:13px -4px}}
+@keyframes rise-demo {0%,100%{translate:0 18px}35%,80%{translate:0 0}}
+@keyframes run-demo {from{translate:-20px}to{translate:70px}}
+@keyframes key-demo {40%,70%{translate:21px}}
+
+.studio button[aria-current="step"] {
+    color: #082921;
+    background: var(--ui-primary, var(--mint));
+    border-color: var(--ui-primary, var(--mint));
+}
+.studio button[aria-current="step"] svg { color: inherit; }
+.studio.workshop:has(button[aria-current="step"]) .workshop-actions > button.primary:not([aria-current]) {
+    background: var(--ui-surface, #1c3143);
+    color: var(--ui-text, #ecf6fa);
+    border: 1px solid #385569;
+}
+header nav button.challenge:has(span) {
+    justify-content: space-between;
+    padding: 4px 12px;
+}
+header nav button.challenge span:last-child { color: var(--ui-text, #ecf6fa); }
+
+@media (orientation: landscape) and (max-height: 380px) {
+    .workshop-panel .ability-grid:has([aria-current="step"]) button {
+        min-height: 48px;
+        padding-block: 4px;
+        flex-direction: row;
+    }
+}
+
+.orbit-practice { position: relative; height: clamp(86px, 18dvh, 160px); touch-action: pan-y; cursor: grab; }
+.orbit-practice canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.orbit-practice + .row { margin-block: 6px; }

@@ -453,6 +453,8 @@ it('keeps a manual small fleet independent of qualification', () => {
     expect(result.events).toContain('deleted3-1');
 });
 
+const controlServerDouble = join(import.meta.dirname, 'mixed-rtc-control-server-double.ts');
+
 function simulate(scenario: string, args: string[], evidenceDirectory?: string) {
     const root = mkdtempSync(join(tmpdir(), 'qualification-'));
     try {
@@ -475,10 +477,18 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
             }
         }
         const preload = scenario === 'readTimeout' ? writeReadTimeoutClock(root) : writeCampaignClock(root);
-        const result = spawnSync(process.execPath, [...preload, 'scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', ...args], {
+        const result = spawnSync(process.execPath, [
+            '--import',
+            controlServerDouble,
+            ...preload,
+            'scripts/hosted-rallar/mixed-rtc/dispatch.ts',
+            'trial',
+            ...args
+        ], {
             encoding: 'utf8',
             env: {
                 CLOUDFLARE_ACCOUNT_ID: 'test',
+                RALLAR_CONTROL_READ_TOKEN: 'operator',
                 PATH: root,
                 SCENARIO: scenario,
                 RALLAR_MIXED_RTC_EVIDENCE_DIR: evidenceDirectory
@@ -817,10 +827,7 @@ it('installs the real observer on the new ticket document and reads that page fr
         location,
         URL,
         URLSearchParams,
-        crypto,
-        AbortSignal,
-        setInterval: (tick: () => Promise<void>) => ticks.push(tick),
-        fetch: async () => Response.json({ accessToken: 'private', clientId: 'private', tickets: [{ agentId: 'cloudflare-02', ticket: 'private' }] })
+        setInterval: (tick: () => Promise<void>) => ticks.push(tick)
     };
     const evaluate = (callback: (arg: object) => object, arg: object) => callback(arg);
     const page = {

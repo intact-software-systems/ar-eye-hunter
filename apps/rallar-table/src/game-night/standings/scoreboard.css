@@ -1,0 +1,47 @@
+.television-tables,.score-tables {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr));
+    gap: 1.2rem;
+}
+.television-tables > section {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+}
+.television h1 {
+    font-size: clamp(2rem,4vw,3.4rem);
+}
+.television h2 {
+    margin: 0;
+}
+.television .play {
+    margin: 0 auto;
+    max-width: min(100%,56vh);
+}
+.evening-scores {
+    margin: 1.5rem 0;
+}
+.score-tables {
+    margin: 1rem 0;
+    align-items: start;
+}
+.score-tables table {
+    text-align: right;
+    border-collapse: collapse;
+    font-size: clamp(.8rem,2vw,1rem);
+}
+.score-tables caption {
+    text-align: left;
+    font-weight: bold;
+    background: var(--ink);
+    color: #fcf7ed;
+    padding: .55rem;
+}
+.score-tables td,.score-tables th {
+    border-bottom: 1px solid var(--line);
+    padding: .4rem;
+}
+.score-tables th:first-child,.score-tables td[colspan] {
+    text-align: left;
+}

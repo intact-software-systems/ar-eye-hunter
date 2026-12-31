@@ -1,4 +1,5 @@
 import type { LoginClientData } from '@shared-server/rallar-system/auth/login/authenticate-auth-user.ts';
+import type { InvalidSourceValue } from './decode-api-v1-configuration-values.ts';
 
 import type { ApiV1ConfigurationIssue, ApiV1ConfigurationIssueSource } from './api-v1-configuration-error.ts';
 import type { ApiV1AuthenticationConfiguration } from './api-v1-configuration.ts';
@@ -12,12 +13,7 @@ export interface ApiV1ConfigurationStructuredValueAccess {
     addIssue(issue: ApiV1ConfigurationIssue): void;
     readResolvedSourceValue(path: string): ApiV1ConfigurationResolvedSourceValue;
     reportMissingValue(path: string): void;
-    reportInvalidSourceValue(
-        sourceValue: ApiV1ConfigurationResolvedSourceValue,
-        path: string,
-        code: string,
-        message: string
-    ): void;
+    reportInvalidSourceValue(input: InvalidSourceValue): void;
 }
 
 export class ApiV1ConfigurationStructuredValueDecoder {
@@ -37,34 +33,34 @@ export class ApiV1ConfigurationStructuredValueDecoder {
             return [];
         }
         if (!Array.isArray(sourceValue.value)) {
-            this.#values.reportInvalidSourceValue(
+            this.#values.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-origin-set',
-                'Value must be an array of exact HTTP origins.'
-            );
+                code: 'invalid-origin-set',
+                message: 'Value must be an array of exact HTTP origins.'
+            });
             return [];
         }
         const origins: string[] = [];
         for (const [index, originValue] of sourceValue.value.entries()) {
             if (typeof originValue !== 'string' || !isExactHttpOrigin(originValue)) {
-                this.#values.reportInvalidSourceValue(
+                this.#values.reportInvalidSourceValue({
                     sourceValue,
-                    `${path}.${index}`,
-                    'invalid-origin',
-                    'Origin must be * or an exact HTTP or HTTPS origin.'
-                );
+                    path: `${path}.${index}`,
+                    code: 'invalid-origin',
+                    message: 'Origin must be * or an exact HTTP or HTTPS origin.'
+                });
                 continue;
             }
             origins.push(originValue);
         }
         if (new Set(origins).size !== origins.length) {
-            this.#values.reportInvalidSourceValue(
+            this.#values.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'duplicate-origin',
-                'Origins must not contain duplicates.'
-            );
+                code: 'duplicate-origin',
+                message: 'Origins must not contain duplicates.'
+            });
         }
         return [...origins].sort();
     }
@@ -90,12 +86,12 @@ export class ApiV1ConfigurationStructuredValueDecoder {
             return [];
         }
         if (!Array.isArray(sourceValue.value)) {
-            this.#values.reportInvalidSourceValue(
+            this.#values.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-string-set',
-                'Value must be an array of non-empty strings.'
-            );
+                code: 'invalid-string-set',
+                message: 'Value must be an array of non-empty strings.'
+            });
             return [];
         }
         const values: string[] = [];
@@ -105,34 +101,30 @@ export class ApiV1ConfigurationStructuredValueDecoder {
                 value.length === 0 ||
                 value.trim() !== value
             ) {
-                this.#values.reportInvalidSourceValue(
+                this.#values.reportInvalidSourceValue({
                     sourceValue,
-                    `${path}.${index}`,
-                    'invalid-string',
-                    'Set entries must be non-empty strings without surrounding whitespace.'
-                );
+                    path: `${path}.${index}`,
+                    code: 'invalid-string',
+                    message: 'Set entries must be non-empty strings without surrounding whitespace.'
+                });
                 continue;
             }
             values.push(value);
         }
         if (new Set(values).size !== values.length) {
-            this.#values.reportInvalidSourceValue(
+            this.#values.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'duplicate-value',
-                'Set-like values must not contain duplicates.'
-            );
+                code: 'duplicate-value',
+                message: 'Set-like values must not contain duplicates.'
+            });
         }
         return [...values].sort();
     }
 
     staticClients(
-        source: ApiV1ConfigurationSourceValue | undefined,
-        enabled: boolean
+        source: ApiV1ConfigurationSourceValue | undefined
     ): ApiV1AuthenticationConfiguration['staticClients'] {
-        if (!enabled) {
-            return [];
-        }
         if (!Array.isArray(source)) {
             this.#values.addIssue({
                 source: 'defaults',

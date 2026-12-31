@@ -1,7 +1,7 @@
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RallarWaitForOpenOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
-import type { ALAckMode, ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALAckMode, ALMessage, ALReliability } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo, ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALChannelPurpose } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
@@ -65,6 +65,17 @@ export interface RallarMessageOrderGap {
     readonly reason: RallarMessageOrderGapReason;
 }
 
+/** A player that keeps none of a live channel's values, because each arrives past its lifetime. */
+export interface RallarLiveNoneKept {
+    /** The player's session, as `RallarMessage.senderId` gives a sender's. */
+    readonly peerId: string;
+    /**
+     * How far past its deadline the newest value it refused came: a `ttlMs` longer by more than this would have kept
+     * that value, and says nothing of the next one. The player measured it, and nobody checks it.
+     */
+    readonly lateByMs: number;
+}
+
 export interface RallarMessage<T = never> {
     readonly transport: RallarMessageTransport;
     readonly typeId: string;
@@ -112,7 +123,11 @@ export interface RallarMessageSendBase<T> extends Pick<RallarOperationOptions, '
     readonly resourceId?: string;
     readonly ttlHops?: number;
     readonly ttlMs?: number;
-    readonly reliability?: 'best-effort' | 'at-least-once';
+    /**
+     * `fast` sends one attempt over WS straight to the recipients, stored nowhere and possibly lost, on a topic the server
+     * allows it on; it is refused beside a receipt, an order or storage (D1425).
+     */
+    readonly reliability?: ALReliability;
     readonly ack?: ALAckMode;
     readonly ownership?: 'shared' | 'exclusive';
     /**
@@ -208,7 +223,10 @@ export interface RallarMessageHandle {
     readonly replyToMsgId: string | undefined;
     /** Immutable receipt of the connection acquired for this send; unassociated internal handles report absent. */
     rtcCapture(): RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
-    /** The current lifecycle; the deadline is applied lazily, so a read after `expiresAtMs` says `expired`. */
+    /**
+     * The current lifecycle; the deadline is applied lazily, so a read after `expiresAtMs` while the page is connected says
+     * `expired`. A stored message sent on an earlier connection says it 30 s later: its receipt can arrive until then.
+     */
     lifecycle(): ALDeliveryLifecycle;
     onEvent(listener: RallarMessageDeliveryListener): RallarUnsubscribe;
     wait(options?: RallarMessageWaitOptions): Promise<RallarMessageDeliveryOutcome>;
@@ -276,6 +294,16 @@ export interface RallarTypedMessageChannelDefinition {
      * the drain budget its sends are paced by before admission. There is no default for any field.
      */
     readonly publication?: ALPublicationPolicy;
+    /**
+     * On a `live` channel: called when a player tells this page that for 3 s it has kept none of the channel's values
+     * and refused at least three as expired, and again after 30 s to 60 s, or later, while that lasts. It tells of losses only and
+     * never of a recovery, and silence means nothing: over RTC a player behind a relay that drops the expired copies has
+     * nothing to report, a player reports one channel a second, the server passes a sender ten reports at
+     * once and ten a second after that, a report can be lost, and one connected to another server instance than this page
+     * is not heard. Values sent without a room are not reported. The latest declaration for a topic and type stands, for
+     * every room. What it throws is logged.
+     */
+    readonly onNoneKept?: (loss: RallarLiveNoneKept) => void;
     /**
      * `edge`, on a room channel: one sender page's messages reach this page's listeners in the order that page called
      * `send`, whichever carrier each came over. Rallar Web numbers each send, wraps the payload with the number and

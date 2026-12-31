@@ -1,14 +1,21 @@
-import { canUseGroupAdmissionCredentials } from './can-use-group-admission-credentials.ts';
-import { denyGroupParticipationCapacity } from './deny-group-participation-capacity.ts';
-import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
-import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { GroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupPolicyResult } from '@shared/api/group-policy-types.ts';
 import { readGroupSessionSchedule, toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
+import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
+import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { GroupSessionReservations } from '../schedule/reservations/group-session-reservations.ts';
+import { canUseGroupAdmissionCredentials } from './can-use-group-admission-credentials.ts';
+import { denyGroupParticipationCapacity } from './deny-group-participation-capacity.ts';
 import { denyUnlessGroupLifecycleManager } from './group-lifecycle-manager-policy.ts';
-import { denyForBlockedGroupMember, denyUnlessActiveGroupMember, findActorGroupMember, findGroupMember, isLiveGroupPresenceSession, requireActiveGroup } from './group-policy-primitives.ts';
+import {
+    denyForBlockedGroupMember,
+    denyUnlessActiveGroupMember,
+    findActorGroupMember,
+    findGroupMember,
+    isLiveGroupPresenceSession,
+    requireActiveGroup
+} from './group-policy-primitives.ts';
 import { denyGroupPolicy, GROUP_POLICY_ALLOWED, type GroupPolicyActor } from './group-policy-result.ts';
 
 export interface GroupPolicyCapacityConfig {
@@ -29,6 +36,7 @@ export interface CanJoinGroupInput {
     readonly joinCodeVerifier?: string;
     readonly expectedJoinCodeVerifier?: string;
     readonly guestInvitationVerifier?: string;
+    readonly verifiedEventInvitation?: true;
     readonly guestBooking?: boolean;
     readonly joinCodeExpiresAtEpochMs?: number;
 }
@@ -57,6 +65,19 @@ export interface CanDecideGroupAdmissionInput {
     readonly nowEpochMs?: number;
 }
 
+export function groupJoinRole(
+    member: GroupMember | null | undefined,
+    participation: CanJoinGroupInput['participation'] | null
+): GroupMember['role'] {
+    if (participation === 'spectator') {
+        return 'spectator';
+    }
+    if (participation === 'player' && member?.role === 'spectator') {
+        return 'member';
+    }
+    return member?.status === 'active' ? member.role : 'member';
+}
+
 export function canJoinGroup(input: CanJoinGroupInput): GroupPolicyResult {
     const lifecycleDenial = requireActiveGroup(input.snapshot.group, input.nowEpochMs) ??
         denyClosedScheduledLobby(input.snapshot, input.nowEpochMs);
@@ -72,13 +93,16 @@ export function canJoinGroup(input: CanJoinGroupInput): GroupPolicyResult {
     if (memberDenial) {
         return memberDenial;
     }
-    const role = input.participation === 'spectator'
-        ? 'spectator'
-        : input.participation === 'player' && member?.role === 'spectator'
-        ? 'member'
-        : member?.status === 'active'
-        ? member.role
-        : 'member';
+    const role = groupJoinRole(member, input.participation);
+    if (input.verifiedEventInvitation) {
+        const group = input.snapshot.group;
+        if (
+            group.eventRoom?.lobbyGroupId !== group.groupId || group.eventRoom.guestHosted ||
+            input.participation !== 'player'
+        ) {
+            return denyGroupPolicy('group-policy-denied', 'This event invitation cannot be used here.');
+        }
+    }
     const capacityDenial = denyGroupParticipationCapacity({
         snapshot: input.snapshot,
         member,
@@ -98,7 +122,7 @@ export function canJoinGroup(input: CanJoinGroupInput): GroupPolicyResult {
             ? GROUP_POLICY_ALLOWED
             : denyGroupPolicy('group-policy-denied', 'The room guest invitation is unavailable.');
     }
-    return canUseGroupAdmissionCredentials(input);
+    return input.verifiedEventInvitation ? GROUP_POLICY_ALLOWED : canUseGroupAdmissionCredentials(input);
 }
 
 export function canConnectGroupPresenceSession(

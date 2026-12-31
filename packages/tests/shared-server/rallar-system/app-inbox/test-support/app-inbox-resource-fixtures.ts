@@ -98,15 +98,8 @@ export class TestResourceInbox extends InMemoryQueueBox {
         return written;
     }
 
-    async findAllByTopicAndResourceId(
-        topicId: string,
-        resourceId: string
-    ): Promise<readonly ResourceEntry[]> {
-        return (await this.readEntries()).filter(
-            (entry) =>
-                entry.key.topicId === topicId &&
-                entry.key.resourceId === resourceId
-        );
+    async findByKey(key: Key): Promise<ResourceEntry | null> {
+        return await this.getItem(key) ?? null;
     }
 
     async readEntries(): Promise<ResourceEntry[]> {
@@ -199,7 +192,8 @@ export function createAppInboxTestResilience(firstRetryDelayMs?: number): Resour
             jitterRatio: 0,
             staleDueThresholdMs: 30_000
         },
-        reservationLeaseMs: APP_INBOX_RESERVATION_LEASE_MS
+        reservationLeaseMs: APP_INBOX_RESERVATION_LEASE_MS,
+        isServerFailure: () => true
     });
 }
 

@@ -1,10 +1,10 @@
-import { expect, test } from 'bun:test';
+import { expect, onTestFinished, spyOn, test } from 'bun:test';
 
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { SessionOwnershipMessageBatch } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-message-batch.mts';
 import { SessionOwnershipProofSocket } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-proof-socket.mts';
-import { SessionOwnershipSignalBatch } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-signal-batch.mts';
 import { waitForOutcome } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/wait-for-outcome.mts';
 import {
     ApiV1RtcTopologyProofApi,
@@ -21,6 +21,8 @@ const ROOM: GroupRef = { ...SCOPE, groupId: 'signal-room' };
 const PROOF_ROOM = { proofId: 'rtc-signal-room-members', ...ROOM };
 /** How long a signal the server does deliver may take. */
 const DELIVERY_TIMEOUT_MS = 20_000;
+/** How long the server may still go by the room it read before a departure (D1278). */
+const ROOM_MEMORY_MS = 1_000;
 const TEST_TIMEOUT_MS = 120_000;
 
 interface RoomClient {
@@ -42,7 +44,7 @@ const proofApi = new ApiV1RtcTopologyProofApi({
 });
 
 test.each(['left', 'removed', 'banned'] as const)(
-    'the composed API relays a signal between the members the store holds now, after one was stored as %s',
+    'the composed API delivers a signal between the members the store held a second ago or later, after one was stored as %s',
     async (status) => {
         const fixture = await createNativeSessionTestFixture();
         const sockets: SessionOwnershipProofSocket[] = [];
@@ -54,9 +56,10 @@ test.each(['left', 'removed', 'banned'] as const)(
             await expectDelivered(sendSignal(departing, owner), owner);
 
             await storeDeparture(fixture, departing.session.clientId, status);
+            await waitOutRoomMemory();
             const toDeparted = sendSignal(owner, departing);
             const fromDeparted = sendSignal(departing, owner);
-            // One lane relays the process's signals: a second round is sent once the first arrived, after both above.
+            // The room's signals wait for one read together and are judged in turn: after these two, the ones above were.
             for (let round = 0; round < 2; round += 1) {
                 await expectDelivered(sendSignal(owner, staying), staying);
                 await expectDelivered(sendSignal(staying, owner), owner);
@@ -78,6 +81,14 @@ test.each(['left', 'removed', 'banned'] as const)(
     },
     TEST_TIMEOUT_MS
 );
+
+/** The second counts elapsed time: it ends on time also when the machine's clock of the day is set back meanwhile. */
+async function waitOutRoomMemory(): Promise<void> {
+    const readTimeOfDay = Date.now;
+    const setBack = spyOn(Date, 'now').mockImplementation(() => readTimeOfDay() - 5 * ROOM_MEMORY_MS);
+    onTestFinished(() => setBack.mockRestore());
+    await Bun.sleep(ROOM_MEMORY_MS);
+}
 
 /** Stores the member's departure as another API process does: it is in the store, and this process is told nothing. */
 async function storeDeparture(
@@ -158,10 +169,10 @@ async function issueSession(
 }
 
 /** One signal over the sender's socket, naming the room. */
-function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnershipSignalBatch {
-    return SessionOwnershipSignalBatch.send({
+function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnershipMessageBatch {
+    return SessionOwnershipMessageBatch.send({
         phase: 'settled',
-        signalCount: 1,
+        kinds: ['signal'],
         sender: sender.socket,
         senderSessionId: sender.session.sessionId,
         recipientSessionId: recipient.session.sessionId,
@@ -169,7 +180,7 @@ function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnership
     });
 }
 
-async function expectDelivered(signal: SessionOwnershipSignalBatch, recipient: RoomClient): Promise<void> {
+async function expectDelivered(signal: SessionOwnershipMessageBatch, recipient: RoomClient): Promise<void> {
     expect(await waitForOutcome(() => signal.isWholeOn(recipient.socket), DELIVERY_TIMEOUT_MS)).toBe(true);
 }
 

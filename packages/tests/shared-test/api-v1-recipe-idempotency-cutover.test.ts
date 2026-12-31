@@ -129,6 +129,16 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'bb-login-disposable-user-002-{runId}'
     },
     {
+        actionNames: [
+            'logoutDefaultUser',
+            'replayLogoutDefaultUserWithSessionId',
+            'replayLogoutDefaultUserWithoutSessionId'
+        ],
+        file: `${apiV1RecipeDirectory}/api-v1-auth-session.json`,
+        kind: 'sequential-replay',
+        requestId: 'bb-logout-default-user-000-{runId}'
+    },
+    {
         actionNames: ['bannedConnectReplayAnswersTheReadRefusal', 'offenderConnects'],
         file: `${apiV1RecipeDirectory}/api-v1-group-ban-governance.json`,
         kind: 'sequential-replay',
@@ -167,6 +177,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         file: `${apiV1RecipeDirectory}/api-v1-group-governance-authority.json`,
         kind: 'sequential-replay',
         requestId: 'govauth-guest-leave-{runId}'
+    },
+    {
+        actionNames: ['commandTooLargeForTheQueueIsRejected', 'refusedCommandLeavesItsRequestIdFree'],
+        file: `${apiV1RecipeDirectory}/api-v1-group-lifecycle-policy.json`,
+        kind: 'sequential-replay',
+        requestId: 'bb-group-policy-command-size-{runId}'
     },
     {
         actionNames: [
@@ -234,7 +250,7 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'pubgrantcl-grant-bob-feed-{runId}'
     },
     {
-        actionNames: ['firstLogout', 'replayLogout'],
+        actionNames: ['firstLogout', 'replayLogout', 'replayLogoutWithoutSessionId'],
         file: `${apiV1RecipeDirectory}/api-v1-idempotency-contract.json`,
         kind: 'sequential-replay',
         requestId: 'idem-contract-logout-replay-{runId}'

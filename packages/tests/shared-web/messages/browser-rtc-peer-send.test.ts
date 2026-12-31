@@ -148,7 +148,8 @@ describe('a typed send addressed to one peer over RTC (Q11, C7)', () => {
                     throw new Error('No channel in this test subscribes.');
                 }
             },
-            edgeOrder: { declareEdgeOrder: () => {} }
+            edgeOrder: { declareEdgeOrder: () => {} },
+            noneKeptLosses: { declare: () => {} }
         });
         const intents = channels.room<{ intent: string; }>({
             topicId: 'room.director.intent',
@@ -638,14 +639,14 @@ function createPeerFallbackFixture(
             createUnicast: newALUnicastMessage,
             createMulticast: newALMulticastMessage,
             createBroadcast: newALBroadcastMessage,
-            createPrincipalBroadcast: newALPrincipalBroadcastMessage,
-            newResourceId: crypto.randomUUID.bind(crypto)
+            createPrincipalBroadcast: newALPrincipalBroadcastMessage
         },
         deliveries,
         dispatch: new BrowserRallarMessageDispatch({
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
+            readRoomSessions: () => [],
             readPublicationPermissions: () => undefined
         }),
         inputValidator: new BrowserMessageInputValidator({ readMaxPayloadBytes: () => 64 * 1024 }),

@@ -1,6 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 
-import { hasApiErrorStatus } from '../api/http-error.ts';
+import { hasApiErrorStatus, readRateLimitedMessage } from '../api/http-error.ts';
 import { isUnrequestedSessionEnd } from '../session/is-guest-seat-end.ts';
 import type { RallarAuthState } from '../session/rallar-auth-facade.ts';
 
@@ -19,9 +19,10 @@ export function toSessionEndNotice(previous: AuthSession | undefined, state: Ral
  * for accounts answer every guest with it.
  */
 export function toRequestFailureMessage(error: Error, session: AuthSession | undefined): string {
-    return session !== undefined && session.guestRoom === undefined && hasApiErrorStatus(error, 401)
-        ? SESSION_ENDED
-        : error.message;
+    if (session !== undefined && session.guestRoom === undefined && hasApiErrorStatus(error, 401)) {
+        return SESSION_ENDED;
+    }
+    return readRateLimitedMessage(error) ?? error.message;
 }
 
 export function toSessionEndMessage(session: AuthSession): string {

@@ -80,7 +80,9 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { computeRtcUnreachableListRefusal } from './compute-rtc-unreachable-list-refusal.ts';
 import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
+import { RtcHeldRouteForwards } from './dispatch-plan/rtc-held-route-forwards.ts';
 import {
     NO_RTC_LATE_CHILDREN,
     RtcLateChildCopies,
@@ -89,6 +91,7 @@ import {
 } from './dispatch-plan/rtc-late-child-copies.ts';
 import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
 import {
+    isRtcFallbackLegStage,
     RTC_STORED_SEND_STAGES,
     toRtcMintingStage,
     toRtcOutgoingPlanStage,
@@ -169,12 +172,16 @@ type RtcOutboundMessageHooks = Pick<
     | 'planRepairMessage'
 >;
 
-/** An origin plan's message as carried and as its sender gave it, its policy, and whether it re-sends a stored copy. */
+/**
+ * An origin plan's message as carried and as its sender gave it, its policy, whether it re-sends a stored copy, and
+ * whether a fallback carrier can take it.
+ */
 interface RtcOriginRefusalInput {
     readonly msg: ALMessage;
     readonly original: ALMessage;
     readonly policy: ALQosNormalizationResult;
     readonly storedSend: boolean;
+    readonly fallbackLeg: boolean;
 }
 
 /** What one incoming plan reads beside its room admission. */
@@ -274,6 +281,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly submission: RtcOutboundSubmission;
     private readonly lateChildCopies: RtcLateChildCopies;
     readonly #ownLateChildren: RtcOwnLateChildren;
+    readonly #heldRouteForwards: RtcHeldRouteForwards;
     readonly #repairs: RtcRepairPlanner;
     readonly #originDispatches: RtcOriginDispatchPlanner;
     readonly #dispatchAuthority: RtcDispatchAuthority;
@@ -320,6 +328,7 @@ export class WebRtcOverlayMulticastManager {
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
         });
+        this.#heldRouteForwards = new RtcHeldRouteForwards(dependencies.outboundRuntime.workClock);
         this.#ownLateChildren = new RtcOwnLateChildren({
             selfPeerId: dependencies.connectionService.input.sessionId,
             clock: dependencies.outboundRuntime.workClock,
@@ -714,6 +723,11 @@ export class WebRtcOverlayMulticastManager {
         return await this.#publications.verifyPublicationProof(msg);
     }
 
+    /** Whether its origin signed a frame that is past its deadline, which no plan judges. */
+    async isSignedByItsOrigin(msg: ALMessage): Promise<boolean> {
+        return await this.#publications.isSignedByItsOrigin(msg);
+    }
+
     /** A forward its store could not persist throws into the inbound claim, which retries it. */
     async forwardIfRequired(
         msg: ALMessage,
@@ -724,6 +738,7 @@ export class WebRtcOverlayMulticastManager {
         if (forwarding === undefined) {
             return [];
         }
+        this.#heldRouteForwards.acceptForward(msg, this.readRoutedOverlayContext(msg), forwarding);
         const result = await this.lateChildCopies.admitForward(
             { plan: forwarding, readyPeerIds: this.connectionService.readyPeerIdsForLane() },
             async () => await this.outboundRuntime.enqueueIfAbsent(forwarding.msg, forwarding)
@@ -735,9 +750,18 @@ export class WebRtcOverlayMulticastManager {
         return result.entries;
     }
 
-    /** A copy that found no route when it was admitted was never forwarded: this is its first forward. */
+    /**
+     * A copy that found no route when it was admitted was never forwarded: this is its first forward. One that went over
+     * a layout the session has replaced since is owed only to the sessions the new one adds.
+     */
     async forwardRetriedCopy(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
         await this.verifyPublicationProof(copy.msg);
+        const servedPeerIds = this.readHeldRouteServedPeerIds(copy.msg) ?? [];
+        if (servedPeerIds.length > 0) {
+            const toPeerIds = copy.toPeerIds.filter((peerId) => !servedPeerIds.includes(peerId));
+            await this.forwardToAddedChildren({ ...copy, toPeerIds });
+            return;
+        }
         const forwarding = this.planForwarding(copy.msg, copy.fromPeerId, 'left-out');
         if (forwarding && !await this.outboundRuntime.hasAdmitted(copy.msg.id.msgId, forwarding)) {
             await this.forwardIfRequired(copy.msg, copy.fromPeerId);
@@ -747,6 +771,36 @@ export class WebRtcOverlayMulticastManager {
             toRtcRetriedCopyRetransmission(copy, forwarding)
         );
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, retried.verdict);
+    }
+
+    /** Whom the message went to over a layout replaced since; undefined when it waited for none (D1439). */
+    readHeldRouteServedPeerIds(msg: ALMessage): readonly string[] | undefined {
+        const context = this.readRoutedOverlayContext(msg);
+        return context && this.#heldRouteForwards.readServedPeerIds(msg, context.overlay);
+    }
+
+    /** The room and layout a message arrives in; `acceptAdmission` takes it, as another can arrive meanwhile. */
+    readArrivalContext(msg: ALMessage): OverlayMulticasterContext | undefined {
+        return this.readRoutedOverlayContext(msg);
+    }
+
+    /** This session took the message in; if it held a layout then, whom the coming one adds is owed it (D1439). */
+    acceptAdmission(msg: ALMessage, context: OverlayMulticasterContext | undefined): void {
+        this.#heldRouteForwards.acceptAdmission(msg, context);
+    }
+
+    private async forwardToAddedChildren(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
+        const forwarding = this.planForwarding(copy.msg, copy.fromPeerId, 'awaited');
+        const retransmission = toRtcRetriedCopyRetransmission(copy, forwarding);
+        const { plan } = retransmission;
+        this.#heldRouteForwards.acceptForward(copy.msg, this.readRoutedOverlayContext(copy.msg), plan);
+        if (plan.preparedMessages.length > 0) {
+            const result = await this.lateChildCopies.admitForward(
+                { plan, readyPeerIds: this.connectionService.readyPeerIdsForLane() },
+                async () => await this.outboundRuntime.retransmitAdmittedMessage(retransmission)
+            );
+            writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, result.verdict);
+        }
     }
 
     /** A peer is present while it is a member of the room of the message and ready on this lane. */
@@ -916,7 +970,7 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private readRoutedOverlayContext(msg: ALMessage): OverlayMulticasterContext | undefined {
-        return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
+        return toRoutedOverlayContext(this.readOutboundObservation(msg));
     }
 
     private readCarrierAvailability(
@@ -975,7 +1029,13 @@ export class WebRtcOverlayMulticastManager {
         stage: RtcOutgoingPlanStage
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
         const { availability, policy, message: msg } = this.toRtcOriginAdmittedMessage(original);
-        const plan = this.computeOriginRefusal({ msg, original, policy, storedSend: RTC_STORED_SEND_STAGES.has(stage) })
+        const plan = this.computeOriginRefusal({
+            msg,
+            original,
+            policy,
+            storedSend: RTC_STORED_SEND_STAGES.has(stage),
+            fallbackLeg: isRtcFallbackLegStage(stage)
+        })
             .fold((refusal) => refusal, () => this.planOriginatingDispatch(msg, availability, stage));
         const selfPeerId = this.connectionService.input.sessionId;
         const frozen = toRtcReceiptProofDispatchPlan(
@@ -1006,7 +1066,7 @@ export class WebRtcOverlayMulticastManager {
     private computeOriginRefusal(
         input: RtcOriginRefusalInput
     ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
-        const { original, policy } = input;
+        const { original, policy, fallbackLeg } = input;
         return this.computeOriginCarriageRefusal(input)
             .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
                 (refusal) => Either.ofLeft(refusal),
@@ -1025,9 +1085,13 @@ export class WebRtcOverlayMulticastManager {
                 (refusal) => Either.ofLeft(refusal),
                 (frozen) => this.computeOriginReceiptKeyRefusal(frozen, input)
             )
-            .flatMap(
+            .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
                 (refusal) => Either.ofLeft(refusal),
                 (carried) => computeRtcLeaderRefusal(carried, original)
+            )
+            .flatMap(
+                (refusal) => Either.ofLeft(refusal),
+                (carried) => computeRtcUnreachableListRefusal(carried, original, fallbackLeg)
             );
     }
 

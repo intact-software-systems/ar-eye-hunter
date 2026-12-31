@@ -1,0 +1,76 @@
+import { expect, it } from 'vitest';
+
+import { verifyRound } from '../../server/verify-round.ts';
+import { openTable } from './round-table.ts';
+
+it.each(['checkers', 'black-hole', 'stigespill', 'stigespill-tactical', 'sugoroku', 'mist-patrol', 'signal-runs', 'harbor-tiles'])(
+    'opens the agreed game %s even when a host names another game in the lobby title',
+    async (activity) => {
+        const table = await openTable('battleship');
+        table.event.matchedActivity = activity;
+        const organizer = await table.lobby('organizer');
+        expect(await organizer.read()).toEqual({ game: activity });
+    }
+);
+
+it('rejects an unsupported match instead of starting the private game named in the title', async () => {
+    const table = await openTable('checkers');
+    table.event.matchedActivity = 'hex';
+    const organizer = await table.lobby('organizer');
+    expect(await organizer.read()).toEqual({ closed: 4001 });
+});
+
+it.each([true, false])('verifies the requested game against the matched activity for watch=%s', async (watch) => {
+    const table = await openTable('checkers');
+    table.event.matchedActivity = 'checkers';
+    table.event.availableSeats = 0;
+    const principalId = watch ? 'visitor' : 'player-a';
+    const ticket = {
+        principalId,
+        authorization: 'Bearer fixture-' + principalId,
+        sessionId: 'session-' + principalId,
+        lobbyId: 'night',
+        groupId: 'court',
+        occurrence: 1,
+        watch
+    };
+    const target = 'https://rallar.test';
+    expect(await verifyRound(target, { ...ticket, game: 'hex' })).toBe(4001);
+    expect(await verifyRound(target, { ...ticket, game: 'checkers' })).toMatchObject({ kind: 'court', game: 'checkers' });
+});
+
+it('pins the selected game through rename, reconnect and rotation even if the ticket requests the other game', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'hex';
+    table.event.title = 'Friday friends';
+    expect(await (await table.lobby('organizer')).read()).toMatchObject({ game: 'checkers' });
+    table.event.availableSeats = 0;
+    expect(await (await table.connect('visitor', true)).read()).toEqual({ closed: 4001 });
+    expect(await (await table.connect('player-a', false)).read()).toEqual({ closed: 4001 });
+    const player = await table.connect('player-a', false, { game: 'hex' });
+    expect(await player.read()).toMatchObject({ game: 'hex', ready: 1 });
+    table.event.title = 'Battleship · Renamed';
+    expect(await (await table.lobby('visitor')).read()).toMatchObject({ game: 'checkers' });
+    expect(await (await table.connect('visitor', true, { game: 'hex' })).read()).toMatchObject({ game: 'hex' });
+    table.event.occurrence++;
+    table.event.courtActivity = 'checkers';
+    expect(await (await table.connect('visitor', true, { game: 'hex' })).read()).toEqual({ closed: 4001 });
+    expect(await (await table.connect('player-b', false)).read()).toMatchObject({ game: 'checkers' });
+});
+
+it('rejects unsupported court variants even with a recognized title', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'hex-blitz';
+    expect(await (await table.lobby('organizer')).read()).toEqual({ closed: 4001 });
+});
+
+it('recognizes a four-seat Hearts court but refuses a Table board or spectator for it', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'hearts';
+    expect(await (await table.lobby('organizer')).read()).toEqual({ closed: 4001 });
+    table.event.courtCapacity = 4;
+    expect(await (await table.lobby('organizer')).read()).toMatchObject({ game: 'checkers' });
+    table.event.availableSeats = 0;
+    expect(await (await table.connect('visitor', true)).read()).toEqual({ closed: 4001 });
+    expect(await (await table.connect('player-a', false)).read()).toEqual({ closed: 4001 });
+});

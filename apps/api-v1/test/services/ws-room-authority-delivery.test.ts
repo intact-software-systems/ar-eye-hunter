@@ -31,6 +31,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
@@ -358,7 +359,11 @@ test('generic custom authorization retains its explicit resolver-owned audience'
         let bodyFailed = false;
         try {
             const frames = addRecordingConnection(harness.server, 'bob');
-            const router = new RallarServerWsRouter(harness.service, { grantedTopics: new WsGrantedTopicSet(), authorizeRoomMessage: () => decision });
+            const router = new RallarServerWsRouter(harness.service, {
+                grantedTopics: new WsGrantedTopicSet(),
+                fastMessages: NO_FAST_MESSAGES,
+                authorizeRoomMessage: () => decision
+            });
             const message = roomMessage();
 
             await router.route(message);
@@ -1029,7 +1034,12 @@ function createRoomDeliveryHarness(nowEpochMs?: () => number, receiptObserver?: 
             return Promise.resolve(state.current);
         }
     }, { readLifecyclePolicy: () => Promise.resolve(state.policy) });
-    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), authorizeRoomMessage, nowEpochMs });
+    const router = new RallarServerWsRouter(service, {
+        grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
+        authorizeRoomMessage,
+        nowEpochMs
+    });
     return { state, connectionScopes, server, service, router, outbox };
 }
 

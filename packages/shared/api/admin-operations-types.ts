@@ -177,6 +177,8 @@ export interface AdminOperationsAlmInboundLosses {
     readonly lostParks: number;
     /** `identity-conflict` NACKs dropped because the refused control's socket was not on this instance. */
     readonly droppedIdentityConflictNacks: number;
+    /** NACKs of a list that names nobody in its room (D1433), dropped because its sender's socket was not on this instance. */
+    readonly droppedUnreachableListNacks: number;
 }
 
 /** Entries this process's in-memory caches hold, counted when read. */
@@ -207,7 +209,9 @@ export type AdminOperationsReplicaLink = Readonly<{
  * This process's links to the other API processes. `mode` is `disabled` when the deployment configured no links;
  * `links` is then empty. `refusals` counts the inbound connections this process closed without making them a
  * link, by cause, since it started; a connection TLS refused is not seen and not counted. `proofRefusals` splits
- * the `proof-refused` count by what was wrong with the certificate or the signature.
+ * the `proof-refused` count by what was wrong with the certificate or the signature. `notices` counts what became of
+ * the notices that a session has moved, one for each link: a claim also goes as a PostgreSQL NOTIFY, a release only back
+ * the way its claim came. A claim that nobody answers is repeated, which makes good a dropped one of either kind.
  */
 export type AdminOperationsReplicaLinks = Readonly<{
     mode: 'disabled' | 'mutual-tls';
@@ -228,8 +232,71 @@ export type AdminOperationsReplicaLinks = Readonly<{
     proofRefusals: Readonly<
         Record<'not-a-certificate' | 'wrong-authority' | 'not-yet-valid' | 'expired' | 'bad-signature', number>
     >;
+    notices: Readonly<{
+        sent: number;
+        dropped: Readonly<Record<'link-down' | 'link-full', number>>;
+    }>;
     processLocal: boolean;
 }>;
+
+/**
+ * Why this process dropped a direct message (an RTC signal or a fast message) for one recipient, or a copy of one on
+ * its way to another process. What is dropped is not kept.
+ */
+export type AdminOperationsDirectMessageDropReason =
+    /** Its deadline had passed when its turn came, before a read of its room answered, or on arrival over a link. */
+    | 'expired'
+    /**
+     * The room it names does not let it pass: its sender or its one recipient is no current member, or, for a fast
+     * message, the room takes no application data from this sender now. Counted once a message.
+     */
+    | 'not-members'
+    /** The recipient's connection is here, but this process's own lease is not valid. */
+    | 'lease-not-valid'
+    /**
+     * The recipient's connection is here and did not get it: its socket is closing or over its byte bound, its login
+     * expired, or it belongs to another scope.
+     */
+    | 'not-written'
+    /** The recipient's connection is not here, and this process has a link to no other. */
+    | 'recipient-not-here'
+    /** One copy for each link that is not up. */
+    | 'link-down'
+    /** One copy for each link whose peer has not answered for too many bytes. */
+    | 'link-full'
+    /** One copy for each link, for a message over the link's frame bound. */
+    | 'too-large'
+    /** Too many signals of its sender and recipient were waiting for their turn. Fast messages take no turns. */
+    | 'pair-full'
+    /** The messages of its kind waiting in this process, for a room read above all, took all the memory they may. */
+    | 'process-full'
+    /** It came over a link and is no message of its kind that this process's build takes. */
+    | 'invalid'
+    /** Its delivery threw. */
+    | 'failed';
+
+/**
+ * What this process did with the direct messages of one kind since it started. `accepted` came from its own clients and
+ * `received` over a link, each counted once a message. `written` counts the sockets here that took one, `forwarded` the
+ * copies sent over links, and `notHere` the recipients of received ones that have no connection here, which every
+ * process but one says of a recipient. `waiting` is no count since the start: it is what waits at the moment of the
+ * read, for a room read or behind another signal of its pair, and the memory that takes.
+ */
+export type AdminOperationsDirectMessageCounts = Readonly<{
+    accepted: number;
+    received: number;
+    written: number;
+    forwarded: number;
+    notHere: number;
+    dropped: Readonly<Record<AdminOperationsDirectMessageDropReason, number>>;
+    waiting: Readonly<{ messages: number; bytes: number; }>;
+}>;
+
+/**
+ * `lateRoomReads` counts the room reads, which signals and fast messages share, whose answer came a second or more after
+ * they were sent to the database, so that it let no message pass.
+ */
+export type AdminOperationsRtcSignalCounts = AdminOperationsDirectMessageCounts & Readonly<{ lateRoomReads: number; }>;
 
 export type AdminOperationsRealtimeResponse =
     & AdminOperationBaseResponse
@@ -269,6 +336,9 @@ export type AdminOperationsRealtimeResponse =
          */
         appOutbox: Readonly<{ exhaustedRowsByType: Readonly<Record<string, number>>; processLocal: boolean; }>;
         replicaLinks: AdminOperationsReplicaLinks;
+        rtcSignals: Readonly<{ counts: AdminOperationsRtcSignalCounts; processLocal: boolean; }>;
+        /** The messages applications sent as fast (D1425). */
+        fastMessages: Readonly<{ counts: AdminOperationsDirectMessageCounts; processLocal: boolean; }>;
         /**
          * `deliveredMarkers`: the unexpired delivered markers the WS server's shared inbound store holds, read from the
          * store when asked; uncapped, each marker leaves at its expiry.

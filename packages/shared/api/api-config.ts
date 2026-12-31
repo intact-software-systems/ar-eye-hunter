@@ -1,5 +1,10 @@
 import type { GroupRef, GroupStateCausalRevision } from '@shared/api/group-types.ts';
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
+
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from './api-json-value.ts';
 import type { RallarValidationIssue } from './rallar-validation.ts';
 import type { RallarServerWsTopicPolicy } from './ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
@@ -167,8 +172,6 @@ export const AppTopics = {
 
 export type AppTopics = (typeof AppTopics)[keyof typeof AppTopics];
 
-// TODO: Conflict free replicated data types, how to model?
-
 export type PeerId = string;
 
 export interface ClientInfo {
@@ -177,8 +180,15 @@ export interface ClientInfo {
     readonly isOnline: boolean;
 }
 
+// The ICE response also crosses runtimes without the window-only RTCIceServer type.
+interface IceServer {
+    urls: string | string[];
+    username?: string;
+    credential?: string;
+}
+
 export interface IceConfig {
-    readonly iceServers: readonly RTCIceServer[];
+    readonly iceServers: readonly IceServer[];
     readonly expiresAtEpochMs: number;
 }
 
@@ -191,7 +201,15 @@ export interface RegisterRequest {
     readonly username: string;
     readonly password: string;
     readonly displayName?: string;
+    /** Needed when the server makes accounts by invitation; every other server ignores it. */
+    readonly invitationCode?: string;
 }
+
+/** The code of the 403 that refuses a new account. */
+export type RegistrationRefusalCode =
+    | 'invitation-code-required'
+    | 'invitation-code-refused'
+    | 'registration-closed';
 
 export interface LoginResponse {
     readonly clientId: PeerId;
@@ -206,6 +224,14 @@ export interface RegisterResponse {
     readonly username: string;
     readonly displayName: string | null;
     readonly registeredAtEpochMs: number;
+}
+
+/**
+ * The session the logout names. Absent when the caller holds no session, or is an older client that does not send it;
+ * the server needs it only to answer a retry whose session no longer authenticates, by reading the recorded logout.
+ */
+export interface LogoutRequest {
+    readonly sessionId?: string;
 }
 
 export interface LogoutResponse {

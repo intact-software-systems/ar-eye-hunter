@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { BrowserTournamentPanel } from '@shared-react/browser-tournament-panel.tsx';
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { MatchmakingPanel } from '@shared-react/matchmaking-panel.tsx';
+import { PartyOfferPanel } from '@shared-react/party-offers/party-offer-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
 import { ScheduledSessionsPanel } from '@shared-react/scheduled-sessions-panel.tsx';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
+import { createPartyOfferSettings } from '@shared-web/browser/parties/party-offer-resource.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
@@ -109,6 +111,12 @@ function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game'
         })
     );
     const [party] = useState(() => RallarParty.createBrowser(rallar, { scope: RELIC_ROOM_SCOPE }));
+    const [offers] = useState(() =>
+        import.meta.env.DEV && import.meta.env.VITE_TEST_PARTY_OFFERS === 'true' &&
+            ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+            ? createPartyOfferSettings(rallar, RELIC_ROOM_SCOPE)
+            : undefined
+    );
     const [matchmaking] = useState(() =>
         RallarMatchmaking.createBrowser(rallar, game.roomEntry, { scope: RELIC_ROOM_SCOPE })
     );
@@ -125,6 +133,7 @@ function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game'
                 />
             )}
             {account && <PartyPanel owner={party} friends={friends} />}
+            {account && offers && <PartyOfferPanel owner={offers} party={party} />}
             {account && <MatchmakingPanel party={party} owner={matchmaking} findLabel="Find an expedition" />}
             {account && (
                 <ScheduledSessionsPanel

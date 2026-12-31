@@ -23,10 +23,10 @@ const TRACK_TASK_MAX_HOLD_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.
 
 /**
  * The admitted RTC leg of an `rtc-with-ws-fallback` send: what a hand-over needs, and the dispatch's own
- * admission of the same envelope on WS, so the dispatch stays the one place that admits (Q2).
+ * admission of the message on WS, so the dispatch stays the one place that admits (Q2).
  */
 export interface BrowserMessageFallbackCandidate {
-    /** The envelope the RTC admission returned: its frozen audience and its deadline travel to WS unchanged. */
+    /** The envelope the RTC admission returned: its deadline travels to WS unchanged, its audience whole or in part (D1440). */
     readonly message: ALMessage;
     /** The middleware whose RTC owner hands the message over. */
     readonly context: ApiMiddleware;
@@ -38,13 +38,13 @@ export interface BrowserMessageFallbackCandidate {
 }
 
 /**
- * One watched RTC leg. `watching` counts the consecutive `not-ready` attempts on it; `handing-over` has had its
- * `carrier-fallback` recorded and waits in its track's order for its hand-over, and any WS first admission of the
- * track that runs before that hand-over takes it.
+ * One watched RTC leg. `watching` counts the consecutive `not-ready` attempts on it; `handing-over` waits in its track's
+ * order for its hand-over, and any WS first admission of the track that runs before that hand-over takes it. Its
+ * `fallback` is recorded once it is taken: until then a receipt over RTC still settles the message.
  */
 type BrowserMessageFallbackWatch =
     | Readonly<{ state: 'watching'; candidate: BrowserMessageFallbackCandidate; notReadyRun: number; }>
-    | Readonly<{ state: 'handing-over'; candidate: BrowserMessageFallbackCandidate; }>;
+    | Readonly<{ state: 'handing-over'; candidate: BrowserMessageFallbackCandidate; fallback: ALDeliverySettlement; }>;
 
 /** Why a watched leg was handed to WS, as its `carrier-fallback` states it. */
 interface BrowserMessageFallbackCause {
@@ -62,7 +62,7 @@ const TRACK_ORDER_FALLBACK: BrowserMessageFallbackCause = {
 };
 
 export namespace BrowserMessageFallbackController {
-    /** What the registry records for one settlement, and the leg whose hand-over it then runs in its track's order. */
+    /** What the registry records for one settlement, and the leg, if any, whose hand-over it then runs in its track's order. */
     export interface Recorded {
         readonly settlements: readonly ALDeliverySettlement[];
         readonly handOver: BrowserMessageFallbackCandidate | undefined;
@@ -79,8 +79,8 @@ export namespace BrowserMessageFallbackController {
  * Post-admission fallback for `rtc-with-ws-fallback` (D56). The registry hands it every settlement it
  * records; on a declared retryable outcome of a watched RTC leg inside the unchanged deadline it hands the
  * message to WS once: the RTC owner ends its own work without a `cancelled`, and the dispatch admits the
- * same envelope on WS. A durable message resumed after a reload is watched once its page owns the session's durable
- * work, with a WS re-admission rebuilt from its stored envelope (P4).
+ * message on WS. A stored message a reload or a reconnect resumed is watched once its page owns the session's durable
+ * work, with a WS re-admission rebuilt from its stored envelope (P4, D1493).
  *
  * The WS pair admits an ordering track's sequences in ascending order (ruling 9): the WS server reads a sequence
  * that overtook a lower one as that one's omission and drops the lower one as stale. So the track's WS work runs one
@@ -100,12 +100,26 @@ export class BrowserMessageFallbackController {
         this.trackRuns = new KeyedSerialRuns({ timers, maxHoldMs: TRACK_TASK_MAX_HOLD_MS });
     }
 
-    /** The first registration of a msgId wins: a fallback re-sends the same envelope. */
+    /** The first registration of a msgId wins: a fallback re-sends the same message. */
     watch(candidate: BrowserMessageFallbackCandidate): void {
         const msgId = candidate.message.id.msgId;
         if (!this.watches.has(msgId)) {
             this.watches.set(msgId, { state: 'watching', candidate, notReadyRun: 0 });
         }
+    }
+
+    /**
+     * Moves a watch an ended connection left behind to `candidate`, whose connection took the send over, and answers the
+     * leg to hand over when its hand-over was still waiting at the end. A send without such a watch is left alone.
+     */
+    resume(candidate: BrowserMessageFallbackCandidate): BrowserMessageFallbackCandidate | undefined {
+        const msgId = candidate.message.id.msgId;
+        const watch = this.watches.get(msgId);
+        if (watch === undefined || watch.candidate.context === candidate.context) {
+            return undefined;
+        }
+        this.watches.set(msgId, { ...watch, candidate });
+        return watch.state === 'handing-over' ? candidate : undefined;
     }
 
     release(msgId: string): void {
@@ -121,11 +135,12 @@ export class BrowserMessageFallbackController {
     }
 
     /**
-     * Takes the legs of the track up to `throughSeq`, ascending: every one handing over, and every one watched inside
-     * its deadline, which gets a `carrier-fallback` (`track-order`). A watched leg past its deadline, or one no clock
+     * Takes the legs of the track up to `throughSeq`, ascending, each with its `carrier-fallback`: every one handing
+     * over, and every one watched inside its deadline (`track-order`). A watched leg past its deadline, or one no clock
      * reading can judge, leaves the watches: it stays on RTC to its own end and never reaches WS behind a later
-     * sequence, while a hand-over without a judged deadline would fail its WS admission anyway. The caller runs in
-     * the track's order and hands the taken legs over (`writeHandOvers`).
+     * sequence, while a hand-over without a judged deadline would fail its WS admission anyway. So does a leg of an
+     * ended connection that this one has not taken over (`resume`): its hand-over could write nothing. The caller runs
+     * in the track's order and hands the taken legs over (`writeHandOvers`).
      */
     takeTrack(trackKey: string, throughSeq: number, context: ApiMiddleware): BrowserMessageFallbackController.Take {
         const atMs = readFallbackAtMs(context);
@@ -134,36 +149,59 @@ export class BrowserMessageFallbackController {
                 toALOrderingTrackKey(candidate.message) === trackKey && toLegSeq(candidate) <= throughSeq
             )
             .toSorted((left, right) => toLegSeq(left.candidate) - toLegSeq(right.candidate));
-        const taken = legs.filter((watch) => watch.state === 'handing-over' || isInsideDeadline(watch.candidate, atMs));
+        const taken = legs.filter((watch) =>
+            watch.candidate.context === context &&
+            (watch.state === 'handing-over' || isInsideDeadline(watch.candidate, atMs))
+        );
         for (const { candidate } of legs) {
             this.watches.delete(candidate.message.id.msgId);
         }
         return {
             candidates: taken.map(({ candidate }) => candidate),
             settlements: taken.flatMap((watch) =>
-                watch.state === 'watching' && atMs !== undefined
-                    ? [toCarrierFallback(watch.candidate, atMs, TRACK_ORDER_FALLBACK)]
-                    : []
+                watch.state === 'handing-over'
+                    ? [watch.fallback]
+                    : atMs === undefined
+                    ? []
+                    : [toCarrierFallback(watch.candidate, atMs, TRACK_ORDER_FALLBACK)]
             )
         };
+    }
+
+    /** Runs the hand-over of a leg a settlement or a reconnect named, if any, in its track's order: `write` gets what it takes. */
+    async runHandOver(
+        candidate: BrowserMessageFallbackCandidate | undefined,
+        write: (taken: BrowserMessageFallbackController.Take, turn: KeyedSerialRuns.Turn) => Promise<void>
+    ): Promise<void> {
+        if (candidate !== undefined) {
+            await this.runInTrackOrder(
+                toALOrderingTrackKey(candidate.message),
+                async (turn) => await write(this.takeHandOver(candidate), turn)
+            );
+        }
     }
 
     /**
      * What the hand-over a settlement started takes once its turn comes: on a track, the leg with every lower one of
      * its track; on none, the leg alone. A leg a WS first admission of its track already took, or whose handle ended
-     * first, is not taken again.
+     * first, is not taken again. Nor is one whose connection ended meanwhile: it waits for `resume`.
      */
-    takeHandOver(candidate: BrowserMessageFallbackCandidate): BrowserMessageFallbackController.Take {
+    private takeHandOver(candidate: BrowserMessageFallbackCandidate): BrowserMessageFallbackController.Take {
+        const nothing = { candidates: [], settlements: [] };
+        if (readFallbackAtMs(candidate.context) === undefined) {
+            return nothing;
+        }
         const trackKey = toALOrderingTrackKey(candidate.message);
         if (trackKey !== undefined) {
             return this.takeTrack(trackKey, toLegSeq(candidate), candidate.context);
         }
         const msgId = candidate.message.id.msgId;
-        if (this.watches.get(msgId)?.state !== 'handing-over') {
-            return { candidates: [], settlements: [] };
+        const watch = this.watches.get(msgId);
+        if (watch?.state !== 'handing-over') {
+            return nothing;
         }
         this.watches.delete(msgId);
-        return { candidates: [candidate], settlements: [] };
+        return { candidates: [candidate], settlements: [watch.fallback] };
     }
 
     /**
@@ -181,14 +219,15 @@ export class BrowserMessageFallbackController {
 
     /**
      * Marks a watched RTC leg handing over when this settlement ends it inside the deadline, and names it for the
-     * registry to hand over in its track's order. The registry records the settlement itself, or the
-     * `carrier-fallback` beside it -- instead of it for a `receipt-exhausted`, which would otherwise end a message the
-     * WS leg now owns. A leg already handing over drops a later `receipt-exhausted` for the same reason.
+     * registry to hand over in its track's order. The registry records the settlement itself, but no
+     * `receipt-exhausted`, which would otherwise end a message the WS leg is to own. A leg already handing over drops a
+     * later `receipt-exhausted` or `relay-rejected` for the same reason.
      */
     recordSettlement(settlement: ALDeliverySettlement): BrowserMessageFallbackController.Recorded {
         const watch = this.watches.get(settlement.msgId);
         if (watch?.state === 'handing-over') {
-            return { settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement], handOver: undefined };
+            const isRtcEnd = settlement.kind === 'receipt-exhausted' || settlement.kind === 'relay-rejected';
+            return { settlements: isRtcEnd ? [] : [settlement], handOver: undefined };
         }
         if (watch === undefined) {
             return { settlements: [settlement], handOver: undefined };
@@ -208,10 +247,10 @@ export class BrowserMessageFallbackController {
             this.watches.delete(settlement.msgId);
             return { settlements: [settlement], handOver: undefined };
         }
-        this.watches.set(settlement.msgId, { state: 'handing-over', candidate });
         const fallback = toCarrierFallback(candidate, atMs, trigger);
+        this.watches.set(settlement.msgId, { state: 'handing-over', candidate, fallback });
         return {
-            settlements: settlement.kind === 'receipt-exhausted' ? [fallback] : [settlement, fallback],
+            settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement],
             handOver: candidate
         };
     }

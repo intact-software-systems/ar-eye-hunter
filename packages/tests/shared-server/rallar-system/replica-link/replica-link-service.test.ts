@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { encodeReplicaLinkFrame, REPLICA_LINK_CLOSE } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import {
+    encodeReplicaLinkFrame,
+    REPLICA_LINK_CLOSE,
+    REPLICA_LINK_PROTOCOL_VERSION
+} from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import { createRtcSignalingMessage } from '../communication/rtc-signaling-fixture.ts';
 import {
     A,
     addProcess,
@@ -84,7 +89,7 @@ describe('the round trip a replica link reports', () => {
         a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
         await cluster.sockets.settle();
         const raw = accepted[0]!;
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 2, streamId: B, peerStreamId: A }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: B, peerStreamId: A }));
         await cluster.sockets.settle();
         const roundTripMs = () => {
             const state = a.service.getLinkStates()[0]!;
@@ -111,7 +116,7 @@ describe('the round trip a replica link reports', () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
         await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
         await cluster.sockets.settle();
-        const [ping] = pingsSeen();
+        const ping = pingsSeen().at(-1);
         await a.timers.advance(100);
 
         raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: ping.sentAtMs }));
@@ -128,9 +133,9 @@ describe('the round trip a replica link reports', () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
         await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
         await cluster.sockets.settle();
-        const [first] = pingsSeen();
+        const answered = pingsSeen().at(-2);
 
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: first.sentAtMs }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: answered.sentAtMs }));
         await cluster.sockets.settle();
 
         expect(roundTripMs()).toBe(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
@@ -190,9 +195,14 @@ describe('the identity a replica link accepts', () => {
 
     it.each(
         [
-            ['names another process as its target', { kind: 'hello', protocolVersion: 2, streamId: A, peerStreamId: C }],
-            ['comes from a process the accepting end was not told about', { kind: 'hello', protocolVersion: 2, streamId: '0', peerStreamId: B }],
-            ['speaks another protocol version', { kind: 'hello', protocolVersion: 3, streamId: A, peerStreamId: B }],
+            ['names another process as its target', { kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: A, peerStreamId: C }],
+            ['comes from a process the accepting end was not told about', {
+                kind: 'hello',
+                protocolVersion: REPLICA_LINK_PROTOCOL_VERSION,
+                streamId: '0',
+                peerStreamId: B
+            }],
+            ['speaks another protocol version', { kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION + 1, streamId: A, peerStreamId: B }],
             ['is not a hello', { kind: 'ping', sentAtMs: 0 }]
         ] as const
     )('refuses a first frame that %s', async (_name, frame) => {
@@ -219,7 +229,7 @@ describe('the identity a replica link accepts', () => {
 
         const raw = cluster.sockets.dialRaw(addressOf(A));
         await cluster.sockets.settle();
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 2, streamId: B, peerStreamId: A }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: B, peerStreamId: A }));
         await cluster.sockets.settle();
 
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);
@@ -260,6 +270,53 @@ describe('a replica link whose peer goes silent', () => {
         await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs);
         expect(linkTo(watcher, silent.streamId)).toEqual({ status: 'up' });
         expect(linkTo(silent, watcher.streamId)).toEqual({ status: 'up' });
+    });
+
+    it.each([
+        ['the accepting end', (pair: { a: TestProcess; b: TestProcess; }) => ({ still: pair.b, sender: pair.a })],
+        ['the dialing end', (pair: { a: TestProcess; b: TestProcess; }) => ({ still: pair.a, sender: pair.b })]
+    ])('hands on nothing that waited while %s stood still for the timeout, whether or not its timer ran first', async (_name, pick) => {
+        const pair = await startPair();
+        const { cluster } = pair;
+        const { still, sender } = pick(pair);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
+        freeze(cluster, still);
+        for (const kind of ['signal', 'fast'] as const) {
+            sender.service.sendDirectMessage({
+                kind,
+                recipientSessionIds: ['receiver'],
+                scope: { applicationId: 'app', workspaceId: 'workspace' },
+                message: createRtcSignalingMessage('waited', { senderId: 'sender' })
+            });
+        }
+        sender.service.sendNotice({ number: 1 });
+
+        // The socket is read before the timers run; the other end has noticed nothing yet and has the connection open.
+        still.timers.standStill(REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs);
+        cluster.sockets.resume(addressOf(still.streamId));
+        await cluster.sockets.settle();
+
+        expect([still.signals, still.fastMessages, still.notices]).toEqual([[], [], []]);
+        expect(linkTo(still, sender.streamId)).toEqual({ status: 'down', reason: 'heartbeat-timeout' });
+        expect(linkTo(sender, still.streamId)).toEqual({ status: 'down', reason: 'closed-by-peer' });
+
+        cluster.frozen.delete(still);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs);
+        expect(linkTo(still, sender.streamId)).toEqual({ status: 'up' });
+        expect([still.signals, still.fastMessages, still.notices]).toEqual([[], [], []]);
+    });
+
+    it('hands on what waited while the process stood still for less than the timeout', async () => {
+        const { cluster, a, b } = await startPair();
+        freeze(cluster, b);
+        a.service.sendNotice({ number: 1 });
+
+        b.timers.standStill(REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - 1);
+        cluster.sockets.resume(addressOf(B));
+        await cluster.sockets.settle();
+
+        expect(b.notices).toHaveLength(1);
+        expect(linkTo(b, A)).toEqual({ status: 'up' });
     });
 
     it('stays up while heartbeats arrive, however long', async () => {

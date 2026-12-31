@@ -2,6 +2,7 @@ import type { ClientEvent, ClientPrincipalRef } from '@shared/api/client-types.t
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import { clientStateWorkspaceStorageKey } from '../../client-state/persistence/client-state-workspace-storage-key.ts';
+import { STATE_EVENT_HEARTBEAT_TYPE } from '../retention/state-event-retention.ts';
 import type { StateEventListQuery } from '../state-event-listing.ts';
 import type { ClientStateEventCollisionRow, ClientStateEventRow } from './client-state-event-row-codec.ts';
 
@@ -168,6 +169,9 @@ async function readClientPageRows(
         where application_id = ${input.ref.applicationId}
           and workspace_key = ${clientStateWorkspaceStorageKey(input.ref.workspaceId)}
           and principal_id = ${input.ref.principalId}
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;
@@ -189,6 +193,9 @@ async function readClientPageRowsAfter(
           and principal_id = ${input.ref.principalId}
           and (snapshot_version, occurred_at_epoch_ms, event_id) >
               (${after.snapshotVersion}, ${after.occurredAtEpochMs}, ${after.eventId})
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;
@@ -206,6 +213,9 @@ async function readClientPageRowsForTypes(
           and workspace_key = ${clientStateWorkspaceStorageKey(input.ref.workspaceId)}
           and principal_id = ${input.ref.principalId}
           and event_type = any(${eventTypes}::text[])
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;
@@ -229,6 +239,9 @@ async function readClientPageRowsForTypesAfter(
           and event_type = any(${eventTypes}::text[])
           and (snapshot_version, occurred_at_epoch_ms, event_id) >
               (${after.snapshotVersion}, ${after.occurredAtEpochMs}, ${after.eventId})
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;

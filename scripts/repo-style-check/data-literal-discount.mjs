@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 
 // ts-morph loads lazily via require so this discount is only paid by files
-// already over the navigation backstop; every other checker run never loads it.
+// already over the navigation backstop.
 const require = createRequire(import.meta.url);
 
 let memoizedTsMorph;

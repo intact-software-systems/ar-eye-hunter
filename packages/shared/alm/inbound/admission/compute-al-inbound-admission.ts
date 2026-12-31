@@ -3,6 +3,7 @@ import type { ALAckStatus } from '../../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import {
@@ -42,6 +43,7 @@ import {
     prepareALInboundCommitBundle,
     type ALInboundEffectFacts
 } from '../prepare-al-inbound-commit-bundle.ts';
+import { computeALInboundCopyChanges } from '../retried-copy/compute-al-inbound-copy-changes.ts';
 import { isALOrderingRecordLive } from '../session-conversation/is-al-ordering-record-live.ts';
 import { toALInboundArmedSessionRead } from '../session-conversation/to-al-inbound-armed-session-read.ts';
 import {
@@ -63,10 +65,7 @@ import {
     isALInboundNotSubscribedPlan,
     toALInboundHopCompletionStatus
 } from './al-inbound-not-subscribed-plan.ts';
-import {
-    computeALInboundDuplicateChanges,
-    resolveALInboundBoundedRetriedEffects
-} from './compute-al-inbound-duplicate-changes.ts';
+import { resolveALInboundBoundedRetriedEffects } from './compute-al-inbound-duplicate-changes.ts';
 import type { ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
 interface ALInboundAdmissionChanges {
@@ -112,7 +111,7 @@ function computeALInboundMessageRead(
             msgId: read.msg.id.msgId,
             replacesMsgId: plan.supersedence.replacesMsgId,
             seq: read.msg.ordering?.seq,
-            ts: read.msg.audit?.createdTs ?? read.msg.id.ts
+            ts: toALMessageCreatedAtMs(read.msg)
         }
         : undefined;
     return {
@@ -192,7 +191,7 @@ function computeALInboundAdmissionChanges(
         fromPeerId: read.fromPeerId
     };
     if (read.plan.dropReason) {
-        const duplicate = computeALInboundDuplicateChanges(read, {
+        const duplicate = computeALInboundCopyChanges(read, {
             selfPeerId: input.facts.selfPeerId,
             recordedParentPresent: input.recordedParentPresent
         });

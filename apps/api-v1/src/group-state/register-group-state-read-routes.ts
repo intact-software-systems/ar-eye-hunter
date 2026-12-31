@@ -1,6 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
-import { readRoomGuestRequest, assertRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
+import { readRoomGuestRequest, requireRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import {
     Hono,
@@ -9,11 +9,20 @@ import {
 } from 'hono';
 import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 
-import { computeGroupDirectoryPage, matchesGroupDirectoryQuery } from '@shared-server/rallar-system/group-state/directory/compute-group-directory-page.ts';
+import { isPostgresServerFailure } from '@shared-server/postgres/postgres-failure.ts';
+import {
+    computeGroupDirectoryPage,
+    matchesGroupDirectoryQuery
+} from '@shared-server/rallar-system/group-state/directory/compute-group-directory-page.ts';
 import {
     decodeGroupDirectoryQuery,
     type GroupDirectoryQuery
 } from '@shared-server/rallar-system/group-state/directory/decode-group-directory-query.ts';
+import {
+    isStateEventCursorExpired,
+    toKeptStateEventPageQuery
+} from '@shared-server/rallar-system/state-events/retention/kept-state-event-page.ts';
+import { computeStateEventCutoffs } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { readStateEventListQuery } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
@@ -24,12 +33,15 @@ import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.
 import type { GroupStateSnapshotReadOptions, StateSnapshotReadResult } from '@shared/api/state-snapshot-read.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isGroupSnapshotCausalRevisionCovered } from '@shared/repository/group-state-snapshot-revision.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { readGroupSnapshotPointQuery } from '../routes/state-snapshot-read/state-snapshot-read-query.ts';
 import { writeGroupSnapshotHeaders } from '../routes/state-snapshot-read/state-snapshot-read-response.ts';
+import { toExpiredStateEventCursorResponse } from '../state-event-retention/to-expired-state-event-cursor-response.ts';
 import {
     isGroupStateRouteSnapshotDirectoryListed,
     isGroupStateRouteSnapshotReadable,
+    requireRoomRouteSession,
     type GroupStateRouteAuthorization
 } from './group-state-route-authorization.ts';
 import {
@@ -140,7 +152,7 @@ async function readGroupTopicSubscriptionList(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const authSession = await dependencies.requireApiAuthSession(context.req);
+        const authSession = await requireRoomRouteSession(context, dependencies, 'temporary-room');
         const sessionId = context.req.param('sessionId');
         authorization.assertSelfSession(authSession, sessionId);
         const subscriptions = await dependencies.groupStateService.readGroupSessionTopicSubscriptions(
@@ -194,7 +206,9 @@ async function readGroupDirectoryPage(
     const measurements = request.query.order === 'peer-rtt' && request.requesterSessionId !== null && listed.length > 0
         ? await readGroupDirectoryRttMeasurements(dependencies.rtcRttRepository, request.requesterSessionId)
         : [];
-    const managed = listed.filter(snapshot => matchesGroupDirectoryQuery(snapshot, request.query) && readRoomLobbyPolicy(snapshot.group.metadata));
+    const managed = listed.filter((snapshot) =>
+        matchesGroupDirectoryQuery(snapshot, request.query) && readRoomLobbyPolicy(snapshot.group.metadata)
+    );
     const lobbyOccupancy = managed.length ? await dependencies.readLobbyOccupancy(managed, nowEpochMs) : undefined;
     return computeGroupDirectoryPage(listed, {
         lobbyOccupancy,
@@ -214,8 +228,9 @@ async function readGroupDirectoryRttMeasurements(
         const entries = await repository.listMeasurementEntriesForEndpoints([requesterSessionId]);
         return entries.map((entry) => entry.value);
     }
-    catch (cause) {
-        throw new GroupDirectoryLatencyReadError(cause instanceof Error ? cause : new Error(String(cause)));
+    catch (caught) {
+        const cause = toError(caught);
+        throw isPostgresServerFailure(cause) ? cause : new GroupDirectoryLatencyReadError(cause);
     }
 }
 
@@ -226,11 +241,15 @@ async function readGroupSnapshot(
 ): Promise<Response> {
     try {
         const groupId = context.req.param('groupId');
-        const result = await readAuthorizedGroupSnapshot({
-            context,
-            roomRef: { ...toGroupStateRouteScope(context), groupId },
-            query: readGroupSnapshotPointQuery(new URL(context.req.raw.url).searchParams)
-        }, dependencies, authorization);
+        const result = await readAuthorizedGroupSnapshot(
+            {
+                context,
+                roomRef: { ...toGroupStateRouteScope(context), groupId },
+                query: readGroupSnapshotPointQuery(new URL(context.req.raw.url).searchParams)
+            },
+            dependencies,
+            authorization
+        );
         if (result.status === 'not-found') {
             return context.json({ error: `Group not found: ${groupId}` }, 404);
         }
@@ -287,10 +306,21 @@ async function readAuthorizedGroupSnapshot(
         return result;
     }
     if (guest) {
-        if (!await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable)) {
+        if (
+            !await availableGuestSnapshot(
+                result.snapshot,
+                dependencies.nowEpochMs(),
+                dependencies.isTemporaryGroupAvailable
+            )
+        ) {
             throw authorizationDenied('Event access has ended.');
         }
-        assertRoomGuestSeat(guest, result.snapshot, dependencies.nowEpochMs());
+        requireRoomGuestSeat({
+            request: context.req,
+            guest,
+            snapshot: result.snapshot,
+            nowEpochMs: dependencies.nowEpochMs()
+        });
     }
     else {
         authorization.assertAuthenticatedCanReadGroupState(authSession, result.snapshot);
@@ -336,13 +366,15 @@ async function readGroupEventPage(
             groupId
         });
 
+        const query = readStateEventListQuery(new URL(context.req.raw.url).searchParams);
+        const cutoffs = computeStateEventCutoffs(dependencies.stateEventRetention, dependencies.nowEpochMs());
+        if (isStateEventCursorExpired(query, cutoffs)) {
+            return toExpiredStateEventCursorResponse(context);
+        }
         return context.json(
             await dependencies.groupStateService.listEventPage(
-                {
-                    ...toGroupStateRouteScope(context),
-                    groupId
-                },
-                readStateEventListQuery(new URL(context.req.raw.url).searchParams)
+                { ...toGroupStateRouteScope(context), groupId },
+                toKeptStateEventPageQuery(query, cutoffs)
             )
         );
     }

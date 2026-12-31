@@ -2,10 +2,13 @@ import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { ApiV1RtcTopologyProofApi } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { ManagedAdminRealtimeReader } from '../replica-link/managed-admin-realtime-reader.mts';
 import type { ManagedClusterProof } from '../run-managed-cluster-proof.mts';
-import { ProofDatabaseRelay } from './proof-database-relay.mts';
 import { readWsConnectionHolderLossBoundMs } from './read-ws-connection-holder-loss-bound-ms.mts';
+import { ProofDatabaseRelay } from './relays/proof-database-relay.mts';
+import { ProofLinkRelay } from './relays/proof-link-relay.mts';
 import { SESSION_HANDOVER_SCENARIOS } from './session-handover-scenarios.mts';
+import { SESSION_LINKED_NOTICE_SCENARIOS } from './session-linked-notice-scenarios.mts';
 import { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES } from './session-ownership-proof-socket.mts';
 import type { SessionOwnershipScenario } from './session-ownership-scenario.mts';
@@ -19,7 +22,8 @@ const SCENARIOS: readonly SessionOwnershipScenario[] = [
     ...SESSION_HANDOVER_SCENARIOS,
     ...SESSION_REVOCATION_SCENARIOS,
     ...SESSION_PROCESS_FAULT_SCENARIOS,
-    ...SESSION_RECOVERY_SCENARIOS
+    ...SESSION_RECOVERY_SCENARIOS,
+    ...SESSION_LINKED_NOTICE_SCENARIOS
 ];
 
 /**
@@ -43,9 +47,9 @@ export namespace SessionOwnershipClusterScenario {
 
 /**
  * States what a session's single connection owner must provide across three API processes: the server closes a
- * socket the session left, a signal never arrives twice, after a handover the session's one current socket takes
- * each signal once, a process that was paused or partitioned past its lease sends nothing more to the socket it
- * held, and a logged-out session's sockets are closed. A signal sent while a route is uncertain may be dropped.
+ * socket the session left, a message never arrives twice, after a handover the session's one current socket takes
+ * each message once, a process that was paused or partitioned past its lease sends nothing more to the socket it
+ * held, and a logged-out session's sockets are closed. A message sent while a route is uncertain may be dropped.
  * A socket the session left that stays open untold takes no client-state frame of its newer connection (D1154).
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
  * each property that did not hold and each scenario that could not be carried out or is missing from the results.
@@ -56,8 +60,10 @@ export namespace SessionOwnershipClusterScenario {
  * lease stops within milliseconds and writes nothing, which hides what it writes when it holds work.
  *
  * Lost and late ownership notices are the relay's doing too: it knows the connection a process listens on, and refuses
- * it or holds it back while the process's queries go on. A notice delivered twice is stated by the unit tests of the
- * session route view and of its handover wiring only.
+ * it or holds it back while the process's queries go on. The notices go over the replica links as well (D1420), so a
+ * second relay breaks those of B with them, and only the scenarios of the linked notices have the links up while the
+ * database's notices fail. Copies of a notice that come late, twice, in another order or never are stated by the unit
+ * tests of the session route.
  *
  * The partition is not the managed `cut-database-sessions` fault, which terminates the sessions once and does
  * not stop the pool reconnecting; it is a relay of the proof's own between B and PostgreSQL that refuses B until restored.
@@ -77,7 +83,14 @@ export class SessionOwnershipClusterScenario {
     async run(): Promise<void> {
         const scenarios = resolveScenarios(process.env[SCENARIO_FILTER_VARIABLE]);
         const results: SessionOwnershipClusterScenario.Result[] = [];
-        const databaseRelay = await ProofDatabaseRelay.open(this.#input.databaseUrl);
+        const linkRelay = await ProofLinkRelay.open(
+            this.#input.plans.map((plan) => plan.env.RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS!)
+        );
+        const databaseRelay = await ProofDatabaseRelay.open(
+            this.#input.databaseUrl,
+            () => linkRelay.createAddressRewrite()
+        );
+        const realtime = new ManagedAdminRealtimeReader();
         const database = new SessionOwnershipProofPostgres(this.#input.databaseUrl);
         const claims = await SessionRouteClaimLog.open(this.#input.databaseUrl);
         try {
@@ -92,6 +105,8 @@ export class SessionOwnershipClusterScenario {
                     plans,
                     controls,
                     databaseRelay,
+                    linkRelay,
+                    realtime,
                     holderLossBoundMs
                 });
                 const result = await judgeScenario(scenario, trial);
@@ -101,7 +116,9 @@ export class SessionOwnershipClusterScenario {
         }
         finally {
             await this.#writeEvidence(scenarios, results)
-                .finally(() => Promise.all([databaseRelay.close(), database.close(), claims.close()]));
+                .finally(() =>
+                    Promise.all([databaseRelay.close(), linkRelay.close(), database.close(), claims.close()])
+                );
         }
         const whole = scenarios.length === SCENARIOS.length;
         const filterNotice = `FILTERED RUN: ${scenarios.length} of ${SCENARIOS.length} scenarios; not the whole proof.`;

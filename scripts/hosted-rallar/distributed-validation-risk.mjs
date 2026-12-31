@@ -3,7 +3,10 @@
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { validateDistributedValidationResult } from './distributed-validation-risk/distributed-validation-result.mjs';
+import {
+    toDistributedValidationOutcomeText,
+    validateDistributedValidationResult
+} from './distributed-validation-risk/distributed-validation-result.mjs';
 import { classifyDistributedValidationRisk } from './distributed-validation-risk/distributed-validation-risk.mjs';
 import { readChangedPathRecords } from './distributed-validation-risk/read-distributed-validation-input.mjs';
 
@@ -60,17 +63,21 @@ function runSelection(options) {
 }
 
 function runConclusion(options) {
-    const issues = validateDistributedValidationResult({
+    const result = {
         selected: requiredOption(options, '--selected'),
+        compareOutcome: requiredOption(options, '--compare-outcome'),
+        rolloutOnly: requiredOption(options, '--rollout-only'),
+        rolloutReason: requiredOption(options, '--rollout-reason'),
         selectionResult: requiredOption(options, '--selection-result'),
         preflightResult: requiredOption(options, '--preflight-result'),
         prepareResult: requiredOption(options, '--prepare-result'),
         runResult: requiredOption(options, '--run-result')
-    });
+    };
+    const issues = validateDistributedValidationResult(result);
     if (issues.length > 0) {
         throw new Error(issues.join('; '));
     }
-    console.log('PASS: Run Hetzner Supported Distributed Manifests result');
+    console.log(toDistributedValidationOutcomeText(result));
 }
 
 function toOutput(result) {

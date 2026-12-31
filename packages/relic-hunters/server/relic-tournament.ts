@@ -65,19 +65,6 @@ export function relicTournamentMutationRefusal(
             httpStatus: 403
         };
     }
-    if (
-        tournament.binding.principalIds.some((principalId) =>
-            !read.group?.snapshot.members.some((member) =>
-                member.principalId === principalId && member.status === 'active' && member.role !== 'spectator'
-            )
-        )
-    ) {
-        return {
-            code: 'tournament-competitor-unavailable',
-            message: 'Both tournament competitors must remain eligible.',
-            httpStatus: 409
-        };
-    }
     return null;
 }
 
@@ -111,7 +98,7 @@ function relicTournamentCommandRefusal(
     if (command.move?.kind === 'leave-expedition') {
         return {
             code: 'tournament-withdrawal-required',
-            message: 'Withdraw from the tournament to leave this match.',
+            message: 'Withdraw from the tournament to give up this match.',
             httpStatus: 409
         };
     }

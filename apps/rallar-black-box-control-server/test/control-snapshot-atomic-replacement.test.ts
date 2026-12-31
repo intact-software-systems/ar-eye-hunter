@@ -65,6 +65,7 @@ test('a failed snapshot rename preserves the prior file and a retry replaces it 
             flushIntervalMs: 0,
             controlService: {
                 applyCompletedRunRetention: () => [],
+                removeUnendedRuns: () => [],
                 snapshotLifecycleRevision: () => '',
                 snapshotRevision: () => ({ content: 'replacement', lifecycle: '' }),
                 snapshotForPersistence: () => replacementSnapshot,

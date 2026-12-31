@@ -365,6 +365,8 @@ export async function broadcastLocalPosition(
         seq
     };
     const kinematics = runtime.motion.kinematics.push(localSample);
+    // The send can wait for a peer, and one that is open has it at once, so the frames meanwhile must not send it again.
+    runtime.motion.sendGate.recordSent(sampleForGate, nowEpochMs);
     try {
         const result = await writeRelicLocalMotion({
             runtime,
@@ -380,11 +382,12 @@ export async function broadcastLocalPosition(
         runtime.motion.diagnostics.lastReadyWaitStatus = result.readiness?.status ?? result.transportStatus?.rtc.state;
         runtime.motion.diagnostics.lastSendStatus = result.status;
         runtime.motion.diagnostics.lastSendReason = result.reason ?? decision.reason;
-        if (sent) {
-            runtime.motion.sendGate.recordSent(sampleForGate, nowEpochMs);
+        if (!sent) {
+            runtime.motion.sendGate.reset();
         }
     }
     catch (error) {
+        runtime.motion.sendGate.reset();
         runtime.motion.laneReady.value = false;
         runtime.motion.diagnostics.laneReady = false;
         runtime.motion.diagnostics.readyPeerCount = 0;

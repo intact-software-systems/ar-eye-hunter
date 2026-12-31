@@ -4,6 +4,7 @@ import {
     createCachedGroupStateService,
     type CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
+import type { StateEventListQuery } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 import type { StateSyncCacheHydrationInput } from '@shared-server/rallar-system/state-sync/state-sync-cache-hydration.ts';
 import { createTestPrincipalGroupList } from '@shared-test/shared-server/create-test-principal-group-list.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -11,6 +12,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import { FakeRuntimeStateRepository } from '../../../../packages/tests/shared-server/runtime-state/test-support/fake-runtime-state-repository.ts';
 import {
@@ -297,6 +299,32 @@ test(
         assert.equal(listPageCalls, 1);
     }
 );
+
+test('group event page names a cursor older than the kept time instead of hiding the gap', async () => {
+    const queries: StateEventListQuery[] = [];
+    const nowEpochMs = 1_800_000_000_000;
+    const { app } = createRejectingGroupStateRouteTestRuntime({
+        session: createLiveGroupStateRouteAuthSession('alice'),
+        nowEpochMs: () => nowEpochMs,
+        groupService: {
+            listEventPage: (_ref: GroupRef, query: StateEventListQuery) => {
+                queries.push(query);
+                return Promise.resolve({ events: [], hasMore: false });
+            }
+        }
+    });
+    const keptSinceEpochMs = nowEpochMs - TEST_STATE_EVENT_RETENTION_LIMITS.historyMs;
+    const cursorPath = (occurredAtEpochMs: number) =>
+        `${API_BASE}/events/page?afterSnapshotVersion=1&afterOccurredAtEpochMs=${occurredAtEpochMs}&afterEventId=event-1`;
+
+    const kept = await app.request(cursorPath(keptSinceEpochMs));
+    const expired = await app.request(cursorPath(keptSinceEpochMs - 1));
+
+    assert.equal(kept.status, 200);
+    assert.equal(expired.status, 410);
+    assert.equal((await expired.json()).code, 'state-event-cursor-expired');
+    assert.equal(queries.length, 1);
+});
 
 test(
     'strict state read routes allow active group members and reject non-members',

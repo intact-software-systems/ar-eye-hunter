@@ -1,6 +1,8 @@
 import type { GroupTopologyValidationIssue } from '@shared/api/graph-topology-management-types.ts';
+import { RallarValidationError } from '@shared/api/rallar-validation.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 
+import { isPostgresValueRefusal } from '../../postgres/postgres-failure.ts';
 import { AdminPruneValidationError } from '../admin-operations/inbox/admin-prune-inbox-validation.ts';
 import { AuthMutationRejectedError } from '../auth/mutation/auth-mutation-rejected-error.ts';
 import { CrdtHttpAdminRejectionError } from '../crdt/inbox/crdt-http-admin-rejection-error.ts';
@@ -59,6 +61,7 @@ const RETRYABLE_CODES = new Set([
 
 const TERMINAL_POLICY_BY_CODE = new Map<string, TerminalAppInboxErrorPolicy>([
     ['app-inbox-malformed-command', { status: 400, queueFailure: 'operational' }],
+    ['app-inbox-command-too-large', { status: 400, queueFailure: 'command-rejected' }],
     ['app-inbox-idempotency-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['app-inbox-lifecycle-rejected', { status: 409, queueFailure: 'command-rejected' }],
     ['client-mutation-idempotency-conflict', { status: 409, queueFailure: 'command-rejected' }],
@@ -76,6 +79,7 @@ const TERMINAL_POLICY_BY_CODE = new Map<string, TerminalAppInboxErrorPolicy>([
     ['room-checkpoint-revision-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['room-clock-revision-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['room-deadline-revision-conflict', { status: 409, queueFailure: 'command-rejected' }],
+    ['group-not-found', { status: 404, queueFailure: 'command-rejected' }],
     ['group-retired', { status: 410, queueFailure: 'command-rejected' }],
     ['group-mutation-idempotency-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['group-mutation-rejected', { status: 400, queueFailure: 'command-rejected' }],
@@ -112,8 +116,14 @@ export function classifyAppInboxError(error: unknown): AppInboxErrorClassificati
     if (error instanceof AuthMutationRejectedError || error instanceof GroupConnectDeniedError) {
         return toTerminalClassification(toExplicitStatusFailure(error, error.code, error.status), 'command-rejected');
     }
-    if (error instanceof SyntaxError || error instanceof TypeError) {
-        return toMalformedCommandClassification();
+    if (error instanceof Error && isPostgresValueRefusal(error)) {
+        return toValueRefusedClassification();
+    }
+    if (error instanceof RallarValidationError) {
+        return toMalformedCommandClassification(error.message);
+    }
+    if (error instanceof Error && isInvalidValueError(error)) {
+        return toMalformedCommandClassification('App inbox command is malformed');
     }
     if (error instanceof NonRetryableException) {
         return toTerminalClassification(
@@ -176,13 +186,36 @@ function toTerminalClassification(
     };
 }
 
-function toMalformedCommandClassification(): AppInboxErrorClassification {
+/**
+ * What the language throws for a value it cannot use: the same command fails the same way on every attempt. A failed
+ * allocation is a RangeError too, but the server's.
+ */
+function isInvalidValueError(error: Error): boolean {
+    if (error instanceof RangeError) {
+        return error.message !== 'Out of memory';
+    }
+    return error instanceof SyntaxError || error instanceof TypeError || error instanceof URIError;
+}
+
+function toMalformedCommandClassification(message: string): AppInboxErrorClassification {
     const code = 'app-inbox-malformed-command';
     return toTerminalClassification(
         toTerminalAppInboxFailure({
             code,
             status: 400,
-            message: 'App inbox command is malformed'
+            message
+        }),
+        'operational'
+    );
+}
+
+/** Operational, so the queue logs it: a value the server computed may be the refused one. */
+function toValueRefusedClassification(): AppInboxErrorClassification {
+    return toTerminalClassification(
+        toTerminalAppInboxFailure({
+            code: 'app-inbox-value-refused',
+            status: 400,
+            message: 'The command holds a value that cannot be stored'
         }),
         'operational'
     );

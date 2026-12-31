@@ -27,13 +27,15 @@ function toWindow(compression: string, run: number, frameCount: number): Promise
                 text: index % 2 === 0 ? TEXT : OTHER_TOPIC_TEXT
             })),
             exchanges: [],
-            connectionBytes: { received: frameCount * (TEXT.length + HEADER_BYTES), sent: 0 }
+            connectionBytes: { received: frameCount * (TEXT.length + HEADER_BYTES), sent: 0 },
+            httpConnectionBytes: null
         }, {
             role: 'guest',
             earlierFrames: [],
             frames: [{ atMs: 1, direction: 'received', text: TEXT }],
             exchanges: [],
-            connectionBytes: { received: TEXT.length + HEADER_BYTES, sent: 0 }
+            connectionBytes: { received: TEXT.length + HEADER_BYTES, sent: 0 },
+            httpConnectionBytes: null
         }]
     });
 }

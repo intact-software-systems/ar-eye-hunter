@@ -1,4 +1,4 @@
-import { assertRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
+import { requireRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { Hono, type Context } from 'hono';
@@ -54,7 +54,12 @@ async function readClientStatePoint(
             }
             const snapshot = await dependencies.readGuestRoom?.(guest.roomRef);
             if (!snapshot) throw authorizationDenied('Guest room is unavailable.');
-            assertRoomGuestSeat(guest, snapshot, (dependencies.nowEpochMs ?? Date.now)());
+            requireRoomGuestSeat({
+                request: context.req,
+                guest,
+                snapshot,
+                nowEpochMs: (dependencies.nowEpochMs ?? Date.now)()
+            });
             strictMode = true;
         } else {
             strictMode = await assertSelfWhenStrict(context, dependencies, principalId);

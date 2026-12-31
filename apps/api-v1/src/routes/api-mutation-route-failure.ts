@@ -1,3 +1,4 @@
+import { toDatabaseRouteFailure } from '@shared-server/http/database-failure-response.ts';
 import { RequestAuthFailure } from '@shared-server/http/request-auth-service.ts';
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import type {
@@ -109,26 +110,6 @@ export function toApiMutationRateLimitResponse(
     return result;
 }
 
-export function toApiMutationUnavailableResponse(
-    response: ApiMutationFailureResponseWriter,
-    message: string
-): Response {
-    const failure = createApiMutationFailure({
-        code: 'api-mutation-unavailable',
-        status: 503,
-        message,
-        retry: {
-            kind: 'unavailable',
-            retryAfterMs: null,
-            attempts: null,
-            lane: null,
-            queueAgeMs: null,
-            dueAgeMs: null
-        }
-    });
-    return response.json(failure, failure.status);
-}
-
 function readApiMutationFailure(error: Error): ApiMutationFailure {
     if (error instanceof ApiMutationRouteFailure) {
         return error.failure;
@@ -147,6 +128,13 @@ function readApiMutationFailure(error: Error): ApiMutationFailure {
             }
         });
     }
+    const databaseFailure = toDatabaseRouteFailure(error);
+    if (databaseFailure?.status === 503) {
+        return unavailableFailure('api-mutation-unavailable', databaseFailure.error);
+    }
+    if (databaseFailure?.status === 400) {
+        return validationFailure(databaseFailure.code, databaseFailure.error);
+    }
     const status = readStatus(error);
     const code = readCode(error);
     if (error instanceof SyntaxError) {
@@ -162,19 +150,7 @@ function readApiMutationFailure(error: Error): ApiMutationFailure {
         return validationFailure(code ?? 'api-mutation-request-invalid', message);
     }
     if (status === 503) {
-        return createApiMutationFailure({
-            code: code ?? 'api-mutation-unavailable',
-            status,
-            message,
-            retry: {
-                kind: 'unavailable',
-                retryAfterMs: null,
-                attempts: null,
-                lane: null,
-                queueAgeMs: null,
-                dueAgeMs: null
-            }
-        });
+        return unavailableFailure(code ?? 'api-mutation-unavailable', message);
     }
     if (status !== undefined) {
         return createApiMutationFailure({
@@ -188,6 +164,22 @@ function readApiMutationFailure(error: Error): ApiMutationFailure {
         code: 'api-mutation-unexpected',
         status: 500,
         message: 'API mutation failed unexpectedly'
+    });
+}
+
+function unavailableFailure(code: string, message: string): ApiMutationFailure {
+    return createApiMutationFailure({
+        code,
+        status: 503,
+        message,
+        retry: {
+            kind: 'unavailable',
+            retryAfterMs: null,
+            attempts: null,
+            lane: null,
+            queueAgeMs: null,
+            dueAgeMs: null
+        }
     });
 }
 

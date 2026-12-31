@@ -1,5 +1,4 @@
-import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
-import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';
+import { GROUP_TEXT_LIMITS } from '@shared/api/group-directory/group-text-limits.ts';
 import {
     GROUP_LAYOUT_IDENTITY_KEYS,
     GROUP_LAYOUT_IDENTITY_STATES
@@ -10,8 +9,15 @@ import {
     assertGroupSessionChange,
     GROUP_SESSION_SCHEDULE_METADATA_KEY
 } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { formatRallarValidation, validateRallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
+import {
+    formatRallarValidation,
+    RALLAR_ROUTE_ID_MAX_LENGTH,
+    validateRallarWsUserTopicId
+} from '@shared/api/rallar-validation.ts';
+import { decodeRoomDirectorSuccessionCommand } from '@shared/api/room-directors/room-director-succession-record.ts';
+import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
 import type { JsonWireObject, JsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { validateCustomJoinCode } from '../../policy/group-join-code.ts';
 import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 import {
     isGroupInputRecord,
@@ -19,15 +25,35 @@ import {
     validateGroupInputKeys,
     type GroupInputFieldRule
 } from './group-input-validation-issues.ts';
+import { validateGroupLifecyclePolicyInputShape } from './validate-group-lifecycle-policy-input-shape.ts';
 import { validateGroupLobbyInput } from './validate-group-lobby-input.ts';
 import { validateGroupMetadataInput } from './validate-group-metadata-input.ts';
-import { validateGroupLifecyclePolicyInputShape } from './validate-group-lifecycle-policy-input-shape.ts';
+
+/** A refused grant's text names its first problem in at most this many characters. */
+const MAX_GRANT_ISSUE_LENGTH = 512;
+
+/**
+ * The largest player capacity a room may be created or updated with. Scheduled rooms keep their own stricter cap of 64;
+ * this is the outer bound every other room shares, well above any configured default (256) or capacity in use.
+ */
+const GROUP_MAX_MEMBERS_LIMIT = 1024;
 
 interface GroupMutationOperationInput {
     readonly operation: GroupMutationCommand['operation'];
     readonly input: JsonWireObject;
 }
 
+const GROUP_SLUG: GroupInputFieldRule = { key: 'slug', kind: 'string', maxLength: GROUP_TEXT_LIMITS.slug };
+const GROUP_DISPLAY_NAME: GroupInputFieldRule = {
+    key: 'displayName',
+    kind: 'string',
+    maxLength: GROUP_TEXT_LIMITS.displayName
+};
+const GROUP_DESCRIPTION: GroupInputFieldRule = {
+    key: 'description',
+    kind: 'string',
+    maxLength: GROUP_TEXT_LIMITS.description
+};
 const GROUP_KIND: GroupInputFieldRule = {
     key: 'kind',
     kind: 'enum',
@@ -58,30 +84,30 @@ const TOPIC_SUBSCRIPTION_FIELDS: readonly GroupInputFieldRule[] = [
 ];
 const INPUT_FIELDS: Partial<Record<GroupMutationCommand['operation'], readonly GroupInputFieldRule[]>> = {
     createGroup: [
-        { key: 'groupId', kind: 'string', required: true },
-        { key: 'slug', kind: 'string' },
-        { key: 'displayName', kind: 'string', required: true },
-        { key: 'description', kind: 'string' },
+        { key: 'groupId', kind: 'string', required: true, maxLength: RALLAR_ROUTE_ID_MAX_LENGTH },
+        GROUP_SLUG,
+        { ...GROUP_DISPLAY_NAME, required: true },
+        GROUP_DESCRIPTION,
         { ...GROUP_KIND, required: true },
         GROUP_JOIN_MODE,
         { key: 'directoryListing', kind: 'enum', allowed: ['listed', 'unlisted'] },
         { key: 'scheduledStartAtEpochMs', kind: 'positive-integer' },
         { key: 'guestBooking', kind: 'boolean' },
         { key: 'liveStandby', kind: 'boolean' },
-        { key: 'maxMembers', kind: 'positive-integer' },
+        { key: 'maxMembers', kind: 'positive-integer', max: GROUP_MAX_MEMBERS_LIMIT },
         { key: 'maxSpectators', kind: 'nonnegative-integer' },
         { key: 'maxSessionsPerMember', kind: 'positive-integer' },
         GROUP_METADATA
     ],
     updateGroup: [
-        { key: 'slug', kind: 'string' },
-        { key: 'displayName', kind: 'string' },
-        { key: 'description', kind: 'string' },
+        GROUP_SLUG,
+        GROUP_DISPLAY_NAME,
+        GROUP_DESCRIPTION,
         GROUP_KIND,
         { key: 'status', kind: 'enum', allowed: ['active', 'archived', 'deleted'], label: 'Group status' },
         GROUP_JOIN_MODE,
         { key: 'directoryListing', kind: 'enum', allowed: ['listed', 'unlisted'] },
-        { key: 'maxMembers', kind: 'positive-integer' },
+        { key: 'maxMembers', kind: 'positive-integer', max: GROUP_MAX_MEMBERS_LIMIT },
         { key: 'maxSpectators', kind: 'nonnegative-integer' },
         { key: 'maxSessionsPerMember', kind: 'positive-integer' },
         GROUP_METADATA,
@@ -122,14 +148,20 @@ const INPUT_FIELDS: Partial<Record<GroupMutationCommand['operation'], readonly G
 export function validateGroupMutationOperationInput(
     { operation, input }: GroupMutationOperationInput
 ): readonly TypeError[] {
-    if (operation === 'updateGroup' && input.guestInvitationVerifier !== undefined && !isGuestInvitationVerifier(input.guestInvitationVerifier)) {
+    if (
+        operation === 'updateGroup' && input.guestInvitationVerifier !== undefined &&
+        !isGuestInvitationVerifier(input.guestInvitationVerifier)
+    ) {
         return [new TypeError('Guest invitation verifier must be a SHA-256 digest in lowercase hexadecimal.')];
     }
     const writesGroup = operation === 'createGroup' || operation === 'updateGroup';
     const issues = [
         ...validateGroupInputFields(input, INPUT_FIELDS[operation] ?? [], `Group ${operation}`),
         ...(writesGroup
-            ? [...validateGroupMetadataInput(input.metadata, input.roomDeadline, input.roomClock), ...validateGroupLobbyInput(operation, input.roomLobby)]
+            ? [
+                ...validateGroupMetadataInput(input.metadata, input.roomDeadline, input.roomClock),
+                ...validateGroupLobbyInput(operation, input.roomLobby)
+            ]
             : [])
     ];
     if (
@@ -145,25 +177,40 @@ export function validateGroupMutationOperationInput(
         issues.push(new TypeError('Group session schedule metadata is server-owned; use the scheduling commands'));
     }
     try {
-        if (operation === 'appointDirector' && input.succession !== undefined) decodeRoomDirectorSuccessionCommand(input.succession);
-        if (operation === 'changeGroupSession') assertGroupSessionChange(input);
+        if (operation === 'appointDirector' && input.succession !== undefined) {
+            decodeRoomDirectorSuccessionCommand(input.succession);
+        }
+        if (operation === 'changeGroupSession') {
+            assertGroupSessionChange(input);
+        }
     }
     catch (error) {
-        if (!(error instanceof TypeError)) throw error;
+        if (!(error instanceof TypeError)) {
+            throw error;
+        }
         issues.push(error);
     }
+    return [...issues, ...validateOperationSpecificInput(operation, input)];
+}
+
+function validateOperationSpecificInput(
+    operation: GroupMutationOperationInput['operation'],
+    input: JsonWireObject
+): readonly TypeError[] {
+    if (operation === 'rotateGroupJoinCode') {
+        return validateCustomJoinCode(input.joinCode);
+    }
     if (operation === 'connectGroup') {
-        return [...issues, ...validateExpectedLayout(input.expectedLayout)];
+        return validateExpectedLayout(input.expectedLayout);
     }
     if (operation === 'grantGroupPublication' || operation === 'revokeGroupPublication') {
-        return [...issues, ...validatePublicationGrantIntent(operation, input)];
+        return validatePublicationGrantIntent(operation, input);
     }
     if (operation === 'subscribeGroupTopic' || operation === 'unsubscribeGroupTopic') {
-        return [...issues, ...validateUserTopicIdInput(operation, input)];
+        return validateUserTopicIdInput(operation, input);
     }
     if (operation === 'createGroup') {
         return [
-            ...issues,
             ...validateRetentionCreationInput(input),
             ...validateScheduledCreationInput(input),
             ...(input.lifecyclePolicy === undefined
@@ -179,7 +226,7 @@ export function validateGroupMutationOperationInput(
             ], 'Group createGroup')
         ];
     }
-    return issues;
+    return [];
 }
 
 /** D492: the topic is one exact user topic, and the command names at least one permission. */
@@ -214,16 +261,32 @@ function validateUserTopicIdInput(
 /** D494: the creator's declared grant, each key one exact user topic naming publish, subscribe or both, at most 64. */
 export function validateCreationPublicationGrants(value: JsonWireValue | undefined): readonly TypeError[] {
     return decodeGroupPublicationTopicGrants(value).fold(
-        (
-            issues
-        ) => [new TypeError(`Group createGroup publicationGrants is invalid: ${formatRallarValidation(issues)}`)],
+        (issues) => {
+            const issue = formatRallarValidation(issues.slice(0, 1)).slice(0, MAX_GRANT_ISSUE_LENGTH);
+            return [new TypeError(`Group createGroup publicationGrants is invalid: ${issue}`)];
+        },
         () => []
+    );
+}
+
+/** The slug, name and description of a command, where null leaves one out. */
+export function validateGroupCommandTexts(input: JsonWireObject): readonly TypeError[] {
+    return validateGroupInputFields(
+        input,
+        [GROUP_SLUG, GROUP_DISPLAY_NAME, GROUP_DESCRIPTION].map((rule) => ({
+            ...rule,
+            nullable: true,
+            required: true
+        })),
+        'Group'
     );
 }
 
 function validateScheduledCreationInput(input: JsonWireObject): readonly TypeError[] {
     if (input.scheduledStartAtEpochMs === undefined) {
-        if (input.liveStandby !== undefined) return [new TypeError('Live standby requires a scheduled room.')];
+        if (input.liveStandby !== undefined) {
+            return [new TypeError('Live standby requires a scheduled room.')];
+        }
         return input.guestBooking === undefined ? [] : [new TypeError('Guest booking requires a scheduled room.')];
     }
     return input.kind === 'room' && typeof input.maxMembers === 'number' &&

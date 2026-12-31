@@ -1,7 +1,9 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { activateRallarBlackBoxAgentSession } from './app/activate-rallar-black-box-agent-session.ts';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
+import { LinkAddressNotice } from './app/link-address-notice.tsx';
 import { logoutRallarBlackBoxSession } from './app/logout-rallar-black-box-session.ts';
 import {
     captureInitialRecipeConsoleControlCredentialPolicy,
@@ -35,6 +37,15 @@ const RecipeConsoleApp = lazy(() => {
 const LegacyExperience = lazy(() => import('./legacy/shell/legacy-experience.tsx'));
 
 export default function App() {
+    return (
+        <>
+            <LinkAddressNotice />
+            <AppExperience />
+        </>
+    );
+}
+
+function AppExperience() {
     const runtime = useRallarBlackBoxRuntimeStore();
     const { bootstrap } = runtime;
     const canConsumeBootstrapAgentTicket = initialRecipeConsoleControlCredentialPolicy.allowBootstrapAgentTicket;
@@ -152,7 +163,7 @@ export default function App() {
         })()
             .catch((error) => {
                 if (!cancelled) {
-                    setAuthError(authErrorMessage(error));
+                    setAuthError(authErrorMessage(toError(error)));
                 }
             })
             .finally(() => {
@@ -183,7 +194,7 @@ export default function App() {
             });
         }
         catch (error) {
-            setAuthError(authErrorMessage(error));
+            setAuthError(authErrorMessage(toError(error)));
         }
         finally {
             setAuthBusy(false);
@@ -238,7 +249,8 @@ export default function App() {
         authBusy,
         authError,
         setAuthSession,
-        logout
+        logout,
+        controlCredentialPolicy: initialRecipeConsoleControlCredentialPolicy
     };
 
     return (

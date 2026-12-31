@@ -39,6 +39,8 @@ import { SessionChangeReview } from './session-change-review.ts';
 export namespace RallarScheduledSessions {
     export interface State {
         readonly sessions: readonly GroupSessionPreview[];
+        /** False while the list was not read: `sessions` is then empty whatever the account has saved. */
+        readonly sessionsRead: boolean;
         readonly selected: GroupSessionPreview | null;
         /** Directory attendance may be displayed while clock acquisition blocks a watched selection. */
         readonly reconnectingRoom?: GroupRef;
@@ -124,6 +126,7 @@ export class RallarScheduledSessions {
     private pageCount = 1;
     private state: RallarScheduledSessions.State = {
         sessions: [],
+        sessionsRead: false,
         selected: null,
         hasMore: false,
         busy: false,
@@ -451,6 +454,7 @@ export class RallarScheduledSessions {
         const reconnectingRoom = selection?.previewError?.recovery === 'connection' ? selection.selectedRef : null;
         this.state = {
             sessions: view?.sessions ?? [],
+            sessionsRead: view !== null,
             selected: selection?.selected ?? null,
             ...(reconnectingRoom && { reconnectingRoom }),
             hasMore: view?.hasMore ?? false,

@@ -19,6 +19,7 @@ import { computeAppInboxCompletion, validateAppInboxCompletion } from '@shared-s
 import { AppInboxTransactionWriter } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-transaction-writer.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { Reservator } from '@shared/queuebox/dequeue/dequeue-controller.ts';
+import { ResourceInboxLostReservationError } from '@shared/queuebox/queue-box-types.ts';
 import { computeResourceInboxAttempt } from '@shared/queuebox/resource-inbox/resource-inbox-attempt-telemetry.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -125,6 +126,13 @@ for (const owner of ['handler', 'retry-finalizer'] as const) {
                     });
             await assert.rejects(operation, (error) => {
                 assert.equal(serializedKeys, 0, 'Reached strict conflict branch must not serialize the caller key');
+                if (owner === 'retry-finalizer') {
+                    assert.ok(error instanceof ResourceInboxLostReservationError);
+                    assert.equal(error.code, 'resource-inbox-lost-reservation');
+                    assert.deepEqual(error.key, entry.key);
+                    assert.equal(error.expectedAttempts, 2);
+                    return true;
+                }
                 assert.ok(error instanceof AppInboxReservationConflictError);
                 assert.equal(error.name, 'AppInboxReservationConflictError');
                 assert.equal(error.code, 'app-inbox-reservation-conflict');

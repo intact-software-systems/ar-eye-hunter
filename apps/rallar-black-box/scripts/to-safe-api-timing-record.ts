@@ -1,8 +1,7 @@
 import { decodeGroupLayoutLabel } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-group-layout-label.ts';
 import {
     decodeEventLoopLagSample,
-    decodeRtcTiming,
-    decodeVolatileDrain
+    decodeRtcTiming
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
 import { decodeRtcTopologyWork } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-topology-work.ts';
 import { LOGIN_PHASES } from '../../../packages/shared-test/rallar-bb-test/distributed-run-performance/compute-login-timing.ts';
@@ -107,9 +106,6 @@ export function toSafeApiTimingRecord(
     }
     if (!isApiJsonObject(record)) {
         return undefined;
-    }
-    if (record.component === 'ws-volatile-worker') {
-        return decodeVolatileDrain(record);
     }
     if (typeof record.component === 'string' && record.component.startsWith('rtc-signaling-')) {
         return decodeRtcTiming(record);

@@ -26,7 +26,12 @@ const cloudflareWorkerOrigins = [
     'https://ar-eye-hunter.intact-software-systems.workers.dev',
     'https://relic-hunters-v1.intact-software-systems.workers.dev',
     'https://grumpy-town.intact-software-systems.workers.dev',
-    'https://dropworks.intact-software-systems.workers.dev'
+    'https://dropworks.intact-software-systems.workers.dev',
+    'https://fjordfall.intact-software-systems.workers.dev',
+    'https://rallar-table.intact-software-systems.workers.dev',
+    'https://rallar-game-night.intact-software-systems.workers.dev',
+    'https://rallar-cards.intact-software-systems.workers.dev',
+    'https://rallar-party.intact-software-systems.workers.dev'
 ];
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
@@ -142,6 +147,11 @@ describe('Hetzner SPA public env wiring', () => {
         });
         expect(await readFile(destination, 'utf8')).toBe(
             prefix + `api.example.test {
+\t@heartbeats {
+\t\tmethod POST
+\t\tvars_regexp {uri} ^/api/state/apps/[^/?]+/workspaces/[^/?]+/(groups/[^/?]+|clients/[^/?]+/instances/[^/?]+)/sessions/[^/?]+/heartbeat/requests/[^/?]+$
+\t}
+\tencode @heartbeats zstd gzip
 \treverse_proxy 127.0.0.1:8080 127.0.0.1:8081 127.0.0.1:8082 {
 \t\tlb_policy round_robin
 \t\tlb_try_duration 5s
@@ -242,6 +252,7 @@ ar-eye.example.test {
             `DATABASE_URL=${databaseUrl}`,
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
         expect((await stat(envFile)).mode & 0o777).toBe(0o600);
@@ -262,22 +273,114 @@ ar-eye.example.test {
             'RALLAR_LOGIN_IP_RATE_LIMIT=200',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });
 
-    it('keeps an operator\'s compression setting while normalizing the API environment', async (context) => {
+    it('keeps what an operator set by hand while normalizing the API environment', async (context) => {
         const fixture = await createEnvironmentFixture(context);
         const envFile = path.join(fixture, 'api-v1.env');
-        await writeFile(envFile, 'RALLAR_WS_COMPRESSION=shared\nPORT=8080\n');
+        await writeFile(
+            envFile,
+            'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7,client-8\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\nPORT=8080\n'
+        );
 
         await runRolloutEnvironmentOperation('normalize-api-environment', envFile);
         expect(await readFile(envFile, 'utf8')).toBe([
             'RALLAR_WS_COMPRESSION=shared',
+            'AUTH_ADMIN_CLIENT_IDS=client-7,client-8',
+            'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
+    });
+
+    it('gives the API the invitation code of the hosted runs, and keeps the server\'s own code when they have none', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        const secretFile = path.join(fixture, 'api-v1.secrets.env');
+        await writeFile(envFile, 'PORT=8080\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n');
+        const writeInvitationCode = (code: string) =>
+            runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+                RALLAR_API_SECRET_FILE: secretFile,
+                RALLAR_BLACK_BOX_INVITATION_CODE: code
+            });
+
+        await writeInvitationCode('');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n');
+
+        const replaced = await writeInvitationCode('winter-party-2028');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_REGISTRATION_INVITATION_CODE=winter-party-2028\n');
+        expect((await stat(envFile)).mode & 0o777).toBe(0o600);
+        expect(replaced.stdout + replaced.stderr).not.toContain('winter-party-2028');
+
+        await writeFile(secretFile, 'AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028\n');
+        await writeInvitationCode('winter-party-2028');
+    });
+
+    it.for(['winter-party-2028\n', 'winter-party-2028\nPORT=1', 'winter party 2028', 'winter\\144party2028'])(
+        'names the GitHub secret when its invitation code is not one plain value: %j',
+        async (code, context) => {
+            const fixture = await createEnvironmentFixture(context);
+            const envFile = path.join(fixture, 'api-v1.env');
+            await writeFile(envFile, 'PORT=8080\n');
+
+            const refusal = runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+                RALLAR_API_SECRET_FILE: path.join(fixture, 'api-v1.secrets.env'),
+                RALLAR_BLACK_BOX_INVITATION_CODE: code
+            });
+            await expect(refusal).rejects.toMatchObject({
+                stderr: 'The GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE must be one line without spaces, quotes or backslashes. Save it again.\n'
+            });
+            expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\n');
+        }
+    );
+
+    it('refuses a rollout whose invitation code the secret file would override, without showing either code', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        const secretFile = path.join(fixture, 'api-v1.secrets.env');
+        await writeFile(envFile, 'PORT=8080\n');
+        await writeFile(secretFile, 'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n');
+
+        const refusal = runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+            RALLAR_API_SECRET_FILE: secretFile,
+            RALLAR_BLACK_BOX_INVITATION_CODE: 'winter-party-2028'
+        });
+        await expect(refusal).rejects.toMatchObject({
+            stderr: expect.stringContaining('Remove AUTH_REGISTRATION_INVITATION_CODE from')
+        });
+        await expect(refusal).rejects.toMatchObject({ stderr: expect.not.stringMatching(/party-20/u) });
+    });
+
+    it('makes the administrators of the GitHub secret the server\'s whole list, and keeps the server\'s own without one', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        const secretFile = path.join(fixture, 'api-v1.secrets.env');
+        await writeFile(envFile, 'PORT=8080\nAUTH_ADMIN_CLIENT_IDS=user-7\n');
+        const writeAdministrators = (clientIds: string) =>
+            runRolloutEnvironmentOperation('write-api-admin-client-ids', envFile, {
+                RALLAR_API_SECRET_FILE: secretFile,
+                RALLAR_API_ADMIN_CLIENT_IDS: clientIds
+            });
+
+        await writeAdministrators('');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_ADMIN_CLIENT_IDS=user-7\n');
+
+        const replaced = await writeAdministrators('user-8,user-9');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_ADMIN_CLIENT_IDS=user-8,user-9\n');
+        expect(replaced.stdout + replaced.stderr).not.toContain('user-8');
+
+        await writeFile(secretFile, 'AUTH_ADMIN_CLIENT_IDS=user-7\n');
+        await expect(writeAdministrators('user-8')).rejects.toMatchObject({
+            stderr: expect.stringMatching(/^Remove AUTH_ADMIN_CLIENT_IDS from .+ RALLAR_API_ADMIN_CLIENT_IDS\.\n$/u)
+        });
+        await expect(writeAdministrators('user-8, user-9')).rejects.toMatchObject({
+            stderr: 'The GitHub secret RALLAR_API_ADMIN_CLIENT_IDS must be one line without spaces, quotes or backslashes. Save it again.\n'
+        });
     });
 
     it('writes non-empty optional API overrides and removes them when rollout inputs are blank', async (context) => {

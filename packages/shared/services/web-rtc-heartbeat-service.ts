@@ -2,6 +2,15 @@ import { QRtcDataChannel } from '../webrtc/qrtc-data-channel.ts';
 
 export const defaultMaxMissedPings = 5;
 export const defaultPingFrequencyMsecs = 5000;
+/** The server refuses a report of 0 ms. */
+const MIN_ACCEPTED_RTT_MS = 1;
+/** A forming room waits for the first report of each connection, and that one can be lost. */
+const FIRST_ANSWERS_REPORTED = 3;
+/** The server counts a report for 60 s, so with a ping every 5 s two regular ones in a row may be lost. */
+const REGULAR_REPORT_EVERY_PINGS = 3;
+/** The server keeps a tree, too, unless another is better by 10 ms and a quarter. */
+const MIN_REPORTED_CHANGE_MS = 10;
+const MIN_REPORTED_CHANGE_RATIO = 0.25;
 
 const pingMessageType = 'ping';
 
@@ -35,6 +44,14 @@ export namespace WebRtcHeartbeatService {
         pingInterval: ReturnType<typeof setInterval> | undefined;
         missedPings: number;
     }
+
+    export interface LastReport {
+        /** Its place among the reports since reporting started, from 1. */
+        readonly ordinal: number;
+        readonly rttMsecs: number;
+        pingsSince: number;
+        isLastAnswerChanged: boolean;
+    }
 }
 
 export class WebRtcHeartbeatService {
@@ -43,6 +60,7 @@ export class WebRtcHeartbeatService {
     private messageCallbackId: string | undefined;
     private reportingCallbacks: WebRtcHeartbeatService.Callbacks | undefined;
     private versionCounter = 1;
+    private lastReport: WebRtcHeartbeatService.LastReport | undefined;
 
     public readonly input: WebRtcHeartbeatService.InputDto;
 
@@ -96,6 +114,7 @@ export class WebRtcHeartbeatService {
         }
         this.reportingCallbacks = undefined;
         this.status.missedPings = 0;
+        this.lastReport = undefined;
     }
 
     stop(): void {
@@ -122,7 +141,16 @@ export class WebRtcHeartbeatService {
             }
             else if (this.reportingCallbacks) {
                 this.status.missedPings = 0;
-                const rttMsecs = Math.round(performance.now() - message.ts);
+                const rttMsecs = Math.max(MIN_ACCEPTED_RTT_MS, Math.round(performance.now() - message.ts));
+                if (!this.isReportDue(rttMsecs)) {
+                    return;
+                }
+                this.lastReport = {
+                    ordinal: (this.lastReport?.ordinal ?? 0) + 1,
+                    rttMsecs,
+                    pingsSince: 0,
+                    isLastAnswerChanged: false
+                };
                 await this.reportingCallbacks.onHeartbeat({
                     peerSessionId: this.input.peerSessionId,
                     rttMsecs,
@@ -135,17 +163,31 @@ export class WebRtcHeartbeatService {
         }
     }
 
+    private isReportDue(rttMsecs: number): boolean {
+        const last = this.lastReport;
+        if (
+            last === undefined || last.ordinal < FIRST_ANSWERS_REPORTED || last.pingsSince >= REGULAR_REPORT_EVERY_PINGS
+        ) {
+            return true;
+        }
+        const changeMs = Math.abs(rttMsecs - last.rttMsecs);
+        const isChanged = changeMs >= MIN_REPORTED_CHANGE_MS && changeMs >= last.rttMsecs * MIN_REPORTED_CHANGE_RATIO;
+        const isConfirmed = isChanged && last.isLastAnswerChanged;
+        last.isLastAnswerChanged = isChanged;
+        return isConfirmed;
+    }
+
     private async writeHeartbeatPing(callbacks: WebRtcHeartbeatService.Callbacks): Promise<void> {
         if (!this.input.channel.isOpen()) {
             this.stop();
             return;
         }
-        if (this.status.missedPings >= this.input.maxMissedPings) {
-            await callbacks.onMissedHeartbeat(this.input.peerSessionId);
-            return;
-        }
-
+        const isSilenceDue = this.status.missedPings === this.input.maxMissedPings;
+        // A full channel drops pings, so a silent peer is still pinged: only an answer ends the silence.
         this.status.missedPings++;
+        if (this.lastReport !== undefined) {
+            this.lastReport.pingsSince++;
+        }
         this.input.channel.sendJson(
             {
                 type: pingMessageType,
@@ -153,6 +195,9 @@ export class WebRtcHeartbeatService {
                 ts: performance.now()
             } satisfies PingPayload
         );
+        if (isSilenceDue) {
+            await callbacks.onMissedHeartbeat(this.input.peerSessionId);
+        }
     }
 }
 

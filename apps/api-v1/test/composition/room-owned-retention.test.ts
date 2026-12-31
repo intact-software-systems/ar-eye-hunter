@@ -130,7 +130,6 @@ async function createArchivedRoom(database: PSqlSql): Promise<ArchivedRoom> {
 function createRetentionRuntime(database: PSqlSql, now: () => number): ApiV1MutationRuntime {
     return createApiV1MutationRuntime({
         database,
-        endingReadDatabase: database,
         serviceId: 'api-only-retention',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'retention-test-secret-at-least-32-characters',
@@ -148,6 +147,7 @@ function createRetentionRuntime(database: PSqlSql, now: () => number): ApiV1Muta
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1000,
         adminClientIds: [],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() },
         appInboxCompletionNotices: undefined

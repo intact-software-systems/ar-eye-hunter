@@ -1,10 +1,10 @@
-import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { AL_DELIVERY_CARRIERS } from '../../../al-contracts/al-control-value-codec.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
@@ -17,7 +17,6 @@ import {
     type ALDurableWorkOwnership
 } from '../../work/al-durable-work-ownership.ts';
 import {
-    AL_WORK_PROBE_EVERY_ROUND,
     ALWorkLoop,
     toALWorkOutcome,
     type ALWorkBatchDiagnostics,
@@ -37,7 +36,6 @@ import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import { retryALInboundLostWrite } from '../admission/retry-al-inbound-lost-write.ts';
 import type { ALInboundGapRenewalEffect, ALInboundPlanner } from '../al-inbound-admission-store.ts';
 import { ALInboundAdmittedDelivery } from '../al-inbound-admitted-delivery.ts';
-import { toALInboundLocalDeliveryEffectId } from '../al-inbound-effect-intent.ts';
 import { ALInboundMessageAdmission } from '../al-inbound-message-admission.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '../al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
@@ -54,7 +52,6 @@ import {
     AL_INBOUND_WORK_LEASE_MS,
     assertALInboundWorkCarrier,
     decodeALInboundWorkEntry,
-    toALInboundWorkKey,
     toALInboundWorkType,
     type ALPersistedInboundEffect
 } from '../al-inbound-work-entry.ts';
@@ -67,6 +64,8 @@ import {
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from '../control/to-al-control-hand-over-acceptance.ts';
+import { toALControlReplayOutcome } from '../control/to-al-control-replay-outcome.ts';
 import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -81,6 +80,7 @@ import {
     createALInboundConversationLook,
     type ALInboundConversationLook
 } from '../session-conversation/al-session-conversation-look.ts';
+import { mayALInboundProbeAnswerStand, resolveALInboundReadinessMemoryMs } from './al-inbound-empty-lane-memory.ts';
 import type { ALInboundRotationPage } from './al-inbound-rotation-page.ts';
 import { toALInboundSuccessionResult } from './claim-al-inbound-ordered-successor.ts';
 import {
@@ -145,6 +145,7 @@ export class ALInboundStoreLane {
     private readonly work: ALWorkLoop<ALInboundOrderedDelivery.Position>;
     private readonly storageRecovery: ALStorageRecoveryReporter | undefined;
     private readonly removeForeignCommitListener: (() => void) | undefined;
+    private readonly storeCommits: Unsubscribe;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
     private rotationWindow: ALInboundRotationWindow = AL_INBOUND_ROTATION_WINDOW_UNOPENED;
     /** The effects the running batch has started, in run order: only this owner holds them decoded. */
@@ -193,6 +194,9 @@ export class ALInboundStoreLane {
             workType,
             () => this.applyForeignCommit()
         );
+        // The page's lanes share the store object: a commit of either carrier's may write this lane's rows or move its
+        // next look, and the committing lane wakes the engine they share.
+        this.storeCommits = input.stores.admissionStore.onConversationsChanged(() => this.work.forgetReadiness());
         this.readiness = new ALStorageReadiness({
             openStores: () => input.stores.admissionStore.ready(),
             startWork: () => this.work.ready(),
@@ -220,6 +224,7 @@ export class ALInboundStoreLane {
     async dispose(): Promise<void> {
         this.disposed = true;
         this.removeForeignCommitListener?.();
+        this.storeCommits.unsubscribe();
         this.conversationLook.dispose();
         this.admission.dispose();
         const workDisposed = this.work.dispose();
@@ -231,9 +236,16 @@ export class ALInboundStoreLane {
         }
     }
 
-    /** Another runtime of the session admitted to this lane's work type; inbound commits name no rows. */
+    /**
+     * Another runtime of the session admitted over this lane's carrier; inbound commits name no rows. Its commit may
+     * have written the other carrier's rows too, so every inbound lane of the page reads its store again.
+     */
     applyForeignCommit(): void {
         this.conversationLook.forget();
+        const { namespace } = this.input.stores.admissionStore;
+        this.dependencies.queueEngine.wakeAfterExternalWrite(
+            new Set(AL_DELIVERY_CARRIERS.map((carrier) => toALInboundWorkType(namespace, carrier)))
+        );
         this.commitWork();
     }
 
@@ -300,46 +312,6 @@ export class ALInboundStoreLane {
     }
 
     /**
-     * Brings each message's local delivery that waits out a retry delay due now. The row keeps its status,
-     * attempts and deadline, so the retry schedule and its exhaustion are unchanged; a row claimed, settled
-     * or brought due meanwhile is left as it is. Answers the messages whose row it brought due.
-     */
-    async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.disposed) {
-            return [];
-        }
-        const broughtDue = await this.readiness.runStoreOperation(
-            () => this.writeRetainedDeliveriesDueNowInStore(msgs),
-            (): readonly ALMessage[] => []
-        );
-        if (broughtDue.length > 0) {
-            this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
-        }
-        return broughtDue;
-    }
-
-    private async writeRetainedDeliveriesDueNowInStore(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        const { admissionStore } = this.input.stores;
-        const workType = toALInboundWorkType(admissionStore.namespace, this.input.runtime.carrier);
-        const nowMs = this.readNowMs();
-        const broughtDue: ALMessage[] = [];
-        for (const msg of msgs) {
-            if (await this.writeRetainedDeliveryDueNow(toALInboundLocalDeliveryEffectId(msg), workType, nowMs)) {
-                broughtDue.push(msg);
-            }
-        }
-        return broughtDue;
-    }
-
-    /** One retained delivery row of this lane's carrier, brought due now when it waits out a retry delay. */
-    private async writeRetainedDeliveryDueNow(effectId: string, workType: string, nowMs: number): Promise<boolean> {
-        const { workQueue, admissionStore } = this.input.stores;
-        const observed = await workQueue.getItem(toALInboundWorkKey(admissionStore.namespace, effectId));
-        return observed?.typeId === workType && isALInboundRetryDueAfter(observed, nowMs) &&
-            await workQueue.replaceIfObserved(observed, toALInboundRetryDueAt(observed, nowMs)) !== null;
-    }
-
-    /**
      * A control the lane does not handle or rejects has nothing for the worker to claim; retained work
      * and a commit, which always relays at least the recipient the acknowledgement names, announce one.
      */
@@ -389,16 +361,20 @@ export class ALInboundStoreLane {
     }
 
     /**
-     * Every engine pass probes, so an idle lane still sweeps its memory pair on its own round. A session's lane answers
-     * the earlier of its next work row and its next look.
+     * Every engine pass probes the volatile lane, so an idle one still sweeps its memory pair on its own round. A
+     * session's lane answers the earlier of its next work row and its next look.
      */
     private async readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined> {
         this.evictWhenDue();
-        return await this.readiness.readOpenedStore(
+        const readyAtMs = await this.readiness.readOpenedStore(
             () =>
                 this.conversationLook.readNextReadyAtMs(() => this.workSelector.readNextReadyAtMs(port, nowMs), nowMs),
             undefined
         );
+        if (!mayALInboundProbeAnswerStand(this.workSelector.hasWalkedRow(), this.input.durableWorkOwnership)) {
+            this.work.forgetReadiness();
+        }
+        return readyAtMs;
     }
 
     /** The memory pair has no eviction loop of its own: its round sweeps it, at most once per interval. */
@@ -414,7 +390,7 @@ export class ALInboundStoreLane {
     /**
      * A drained batch is relayed when it touched work; a batch's start, a batch that disposal or a
      * failure ended, and a probe are not relayed at all, and only a drained batch reports the store's
-     * recovery. Every engine pass probes every inbound lane, and in the conformance lane every relayed
+     * recovery. Every engine pass may probe every inbound lane, and in the conformance lane every relayed
      * event is a round trip out of the page, so one event per pass roughly doubled that page's
      * traffic and with it its measured per-operation cost -- 8.2 to 20.9 ms/op -- which delayed RTC
      * signaling far enough that the delivery baseline received nothing and the lane failed.
@@ -593,7 +569,10 @@ export class ALInboundStoreLane {
     ): Promise<ALWorkClaimResult<ALInboundOrderedDelivery.Position>> {
         const payload = effect.payload;
         if (payload.kind === 'admit-message') {
-            const replayed = await this.admission.replay(payload);
+            const replayed = await this.admission.replay(
+                payload,
+                effect.entry.audit.createdTs.toZonedDateTime('UTC').epochMilliseconds
+            );
             this.recordReplayedAdmission(payload, replayed.admission);
             if (replayed.wroteWork) {
                 this.commitWork();
@@ -678,8 +657,8 @@ export class ALInboundStoreLane {
     }
 
     /**
-     * A storage failure retries this claim once; the inbound admission is already committed, so the retry completes
-     * without a second hand-over, and the receipt timeout and the peer's re-ACK heal it.
+     * A hand-over that failed or was cut off, by this lane's end too, retries this claim. Its admission is committed by
+     * then, so the retry is refused as admitted before and hands the control over all the same, as an arrival does.
      */
     private async replayControl(
         payload: ALInboundPendingControl,
@@ -701,17 +680,16 @@ export class ALInboundStoreLane {
             this.commitWork();
         }
         if (this.disposed) {
-            return replayed.outcome;
+            return { status: 'retry' };
         }
-        const handedOver = replayed.admitted.kind === 'committed'
-            ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
-            : undefined;
+        const acceptance = toALControlHandOverAcceptance(replayed.admitted);
+        const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
             payload,
             Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
         );
-        return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+        return toALControlReplayOutcome({ replayed, handedOver, isLaneEnded: this.disposed });
     }
 
     /** The row keeps only the carrier the control arrived on, so a replay names no hop. */
@@ -743,9 +721,7 @@ export class ALInboundStoreLane {
             pageSize: AL_INBOUND_WORK_PAGE_SIZE,
             // The rotation answers readiness: work the eligibility rules defer must not report as due.
             readNextReadyAtMs: (port, nowMs) => this.readNextReadyAtMs(port, nowMs),
-            // A held row turns eligible without a commit of this lane -- a consumer registers, a snapshot
-            // refreshes -- so every engine pass walks the rotation again: no answer stands.
-            readinessMemoryMs: AL_WORK_PROBE_EVERY_ROUND,
+            readinessMemoryMs: resolveALInboundReadinessMemoryMs(input.lane, dependencies.orderingObserver),
             selectReady: (port, pageSize) => this.selectInboundWork(port, pageSize),
             claimSuccessor: {
                 claim: (port, position) => {
@@ -812,17 +788,6 @@ function createALInboundLaneControlAdmission(
         readGapNackRelayHops: dependencies.readGapNackRelayHops,
         isLayoutChildPeer: dependencies.isLayoutChildPeer
     });
-}
-
-function isALInboundRetryDueAfter(entry: ResourceEntry, nowMs: number): boolean {
-    return entry.status === EntityStatus.RETRY && resolveALWorkEntryDueAtMs(entry) > nowMs;
-}
-
-function toALInboundRetryDueAt(entry: ResourceEntry, nowMs: number): ResourceEntry {
-    return {
-        ...entry,
-        dequeueAudit: { ...entry.dequeueAudit, nextTs: Temporal.Instant.fromEpochMilliseconds(nowMs) }
-    };
 }
 
 function toALInboundReplayOutcome(

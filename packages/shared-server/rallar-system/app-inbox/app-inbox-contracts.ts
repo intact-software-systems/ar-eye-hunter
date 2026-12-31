@@ -12,6 +12,7 @@ export const AppInboxType = {
     AUTH_WS_TICKET_ISSUE: 'AUTH_WS_TICKET_ISSUE',
     AUTH_AGENT_SESSION_TICKETS_ISSUE: 'AUTH_AGENT_SESSION_TICKETS_ISSUE',
     AUTH_AGENT_SESSION_TICKET_CONSUME: 'AUTH_AGENT_SESSION_TICKET_CONSUME',
+    AUTH_ACCOUNT_ACCESS_SET: 'AUTH_ACCOUNT_ACCESS_SET',
     CLIENT_PRINCIPAL_UPSERT: 'CLIENT_PRINCIPAL_UPSERT',
     CLIENT_INSTANCE_UPSERT: 'CLIENT_INSTANCE_UPSERT',
     CLIENT_SESSION_CONNECT: 'CLIENT_SESSION_CONNECT',
@@ -33,6 +34,7 @@ export const AppInboxType = {
     GROUP_MOVE: 'GROUP_MOVE',
     GROUP_MOVE_EXPIRE: 'GROUP_MOVE_EXPIRE',
     GROUP_RETENTION_RECONCILE: 'GROUP_RETENTION_RECONCILE',
+    GROUP_CLOSE: 'GROUP_CLOSE',
     GROUP_INVITE_CREATE: 'GROUP_INVITE_CREATE',
     GROUP_INVITE_REVOKE: 'GROUP_INVITE_REVOKE',
     GROUP_INVITE_ACCEPT: 'GROUP_INVITE_ACCEPT',
@@ -80,7 +82,8 @@ export const AppInboxType = {
     CRDT_SNAPSHOT_COMPACT: 'CRDT_SNAPSHOT_COMPACT',
     CRDT_LIFECYCLE_UPDATE: 'CRDT_LIFECYCLE_UPDATE',
     CRDT_ERASE: 'CRDT_ERASE',
-    ADMIN_PRUNE_EXPIRED: 'ADMIN_PRUNE_EXPIRED'
+    ADMIN_PRUNE_EXPIRED: 'ADMIN_PRUNE_EXPIRED',
+    STATE_EVENT_RETENTION: 'STATE_EVENT_RETENTION'
 } as const;
 
 /** App-owned operations use their own namespace and an exact operation-named topic. */
@@ -109,7 +112,8 @@ const FIRE_AND_FORGET_APP_INBOX_TYPES: ReadonlySet<AppInboxType> = new Set([
     AppInboxType.GROUP_GUEST_EXPIRE,
     AppInboxType.GROUP_ACTIVATION_STATUS,
     AppInboxType.RTC_RTT_SUBMIT,
-    AppInboxType.RTC_DEAD_LINK_REPORT
+    AppInboxType.RTC_DEAD_LINK_REPORT,
+    AppInboxType.STATE_EVENT_RETENTION
 ]);
 
 export function toAppInboxCompletionAwaitability(
@@ -178,6 +182,17 @@ export class AppInboxIdempotencyConflictError extends Error {
         this.existingCommandHash = existingCommandHash;
         this.receivedCommandHash = receivedCommandHash;
         this.name = 'AppInboxIdempotencyConflictError';
+    }
+}
+
+/** The command does not fit one queue message, so it is refused before any row of it is stored. */
+export class AppInboxCommandTooLargeError extends Error {
+    readonly code = 'app-inbox-command-too-large';
+    readonly status = 400;
+
+    constructor(limit: string) {
+        super(`App inbox command is too large for the queue: ${limit}`);
+        this.name = 'AppInboxCommandTooLargeError';
     }
 }
 

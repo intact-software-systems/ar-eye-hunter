@@ -8,8 +8,7 @@ how it can over- or under-count, is in the
 can rely on is in the [limits page](rallar-alm-limits.md), and what a deploy must do is in the
 [upgrade rule](rallar-alm-upgrade-rule.md#the-rule).
 
-No alert level is set yet for any counter in this runbook; latency and memory levels come from the
-first hosted rung (not run). Until then, watch the rate of change of each counter, not its value.
+No alert level is set yet for any counter in this runbook; the two levels set from the first hosted rung on 2026-12-27 (95 % of the messages within 1 second, 450 MiB for an API process) are for later hosted test runs with 15 players in one room, not alarms for a deployment ([D1414](decisions/alm/d1414.md#d1414)). Until then, watch the rate of change of each counter, not its value.
 
 ## Where to read
 
@@ -28,6 +27,9 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
 - `almInbound.losses.droppedIdentityConflictNacks`: `identity-conflict` NACKs dropped because the refused control's
   socket was not on the instance, or because the carrier refused the hand-off. Each answers a control refused because a parked control of other content holds its
   identity; it is sent live only and no row is written for it. A count that rises names a sender reusing control ids.
+- `almInbound.losses.droppedUnreachableListNacks`: refusals of a receipted send whose list names nobody in the room
+  (D1433), dropped because the sender's socket was not on the instance. They are sent live only and no row is written.
+  Such a send reads `rejected` if the sender retries it, else `expired` at its deadline.
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit refused, and what became of each refusal's
   `overloaded` NACK ([Capacity counters](#capacity-counters)).
@@ -263,7 +265,8 @@ The WS server's capacity limits are ruled: per connection, 200 frames a second (
 1 MiB a second of frames (burst 2 MiB), 400 frames and 4 MiB in flight; per sender session,
 20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), shared by its streams behind a floor
 per stream (topic and message type) of 2 sends a second (burst 4) and 16 KiB a second (burst 32 KiB)
-for at most 16 streams, 1,000 live messages, 4 MiB live,
+for at most 16 streams, 1,000 live messages, of which at most 4 wait for their room (a constant, whose
+refusals count as `refused.liveMessages` too), 4 MiB live,
 256 tracks, 128-character ids, and deadlines at most 30 minutes 30 s ahead for data and 60 s for a
 signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
 [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts),
@@ -304,7 +307,7 @@ defaults and validated; an unknown key, a half-given rate or a figure that
 `validateWsQueueBoxServerCapacityLimits` refuses fails configuration decoding, so the instance does
 not start. Figures are read at start only: to raise one, change it and restart each instance. They
 are not divided among replicas: each instance judges the sockets it holds. There is no switch that
-only counts; to stop refusals, raise the figures and restart, or deploy a revert.
+only counts; to stop refusals, raise the figures (all but the 4 waiting messages) and restart, or deploy a revert.
 
 The admin realtime read reports the counts as `almCapacity.counts`, process-local, since the
 process started; nothing resets them:
@@ -467,8 +470,10 @@ A sender reads `timed-out`, naming recipients that did not confirm.
   - No live publication on this API, so nothing is resent (limit 5).
   - A receipted send that names no deadline is never resent (limit 9).
   - A recipient lost with a crashed server stays expected (limit 6).
-  - A session whose presence lease lapsed stays present, and expected, until the presence sweep
-    removes it; the sweep runs every 60 s and its interval is not configurable
+  - A session whose presence lease lapsed stays present, and expected, until one of the first
+    eight other members the room's presence summary lists renews its lease, up to about 20 s at the
+    default renewal interval; where none of them does, until the presence sweep removes it, which
+    runs every 60 s at an interval that is not configurable
     ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats)).
 - What to do: compare `unconfirmedPeerIds` with who is connected; check instance restarts and
   `droppedCounts`. A `timed-out` receipt can name a recipient that has the message, so an
@@ -563,6 +568,42 @@ On the server:
   none. The process closes its sockets as it finds its lease lost, so the
   count is expected to stay 0; a non-zero value means a unicast was read between a lapse and that
   close and was dropped.
+- **RTC signals.** When peers do not connect, read `rtcSignals.counts` of each API process. The public
+  address reaches any one of them, so on the host ask each: `http://127.0.0.1:8080`, `8081` and `8082`
+  `/api/admin/operations/realtime`, with an administrator's access token and `x-client-id`. Good:
+  `replicaLinks.links` has one entry for each other process, all `up`. No
+  signal is stored or tried again, so a lost one is only counted there. `dropped['link-down']`
+  that rises means that a process has no link to another: `replicaLinks.links` names the peer and the
+  reason. After a process died or was stopped it rises until the process's lease expires, at most 120 s, or a
+  process registers with its address. With the reason `refused-by-peer` that stays, look for two processes with the
+  same `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`: the newer one hides the older. An API process that starts while
+  such a lease is valid may wait the whole 2 s for that link before it says it is ready, and then logs
+  `started-without-every-link`; processes that start together wait about 1 s. `link-full` means that a peer has not answered for the 8 MiB it was sent: it is
+  frozen, or its clients get more in a round trip than a link holds. `waiting` that stays above 0 means that
+  signals wait for the database: `waiting.messages` and `waiting.bytes` say how many now and the memory they take, of at
+  most 64 MiB. It is 0 at most reads of a healthy process. `lateRoomReads` that rises says why: the database took more
+  than a second to answer a read it was sent, and such an answer lets no signal pass
+  ([D1279](decisions/alm/d1279.md#d1279)). When `waiting` rises and `lateRoomReads` does not, the reads wait for a
+  free connection, fail, or get no answer at all. A signal waits 30 s at most: then `expired` rises on
+  the sender's process, with `process-full` beside it at worst. Look at the database's load, and for
+  the line `The room a direct message names cannot be read`: one for each outage of a room's read, with the name and code of
+  its first error. `not-members` means that one of the two was not live in the room the signal names; a few
+  are normal while members come and go. `not-written` means that a recipient is
+  connected here and its socket is closing or takes no more, its login expired, or it belongs to
+  another scope, and `recipient-not-here` that this process has no link at
+  all. `replicaLinks.notices.dropped` counts the notices of a session's move that a link did not take: claims,
+  which also go as a NOTIFY, and releases, which go only back the way their claim came. A few do no harm, as a claim
+  that nobody answers is repeated. They matter beside the line `session-route-claim notice was not published`, or the same
+  line of a release: the database refused a NOTIFY. The process logs that line for the first one only. The next notice that
+  gets through logs `Session route notices are published by NOTIFY again`, with the number that failed. That can be much
+  later, when no session moves, and what fails until then counts as the same outage and is not logged. `notHere` is normal: of the processes a signal is sent to, all but the recipient's count it; a
+  signal to a session connected nowhere shows only there.
+- **Fast messages.** What applications sent with `reliability: 'fast'` is counted in `fastMessages.counts`, beside `rtcSignals`
+  and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
+  `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second, or
+  within the messages' own shorter `ttlMs`.
+  `link-full` starts at 4 MiB, half of what signals have, so it rises first when a peer is slow. A sender on a topic without
+  `allowsFast` is refused and counted in none of these.
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
   notification listeners makes its `LISTEN` again after a lost database session, with
   `{ channel, subscriptions }`
@@ -578,9 +619,6 @@ On the server:
   lines, one per listener, after a database restart or failover are expected; lines that keep
   coming mean the instance keeps losing its database sessions: check the database's availability
   and its connection limits.
-- The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
-  [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
-  but api-v1 wires none, and no setting turns it on.
 
 In the browser, an application passes diagnostics ports with
 `rallar.setDefaults({ diagnosticsPorts })` (`RallarDiagnosticsPortsInput` in

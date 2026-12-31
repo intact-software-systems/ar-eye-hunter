@@ -8,6 +8,7 @@
 .online #lobby-panels[hidden] { display: none; }
 .online form { display: grid; gap: 12px; margin: 18px 0; }
 .online label { display: grid; gap: 7px; font-weight: 700; font-size: 14px; }
+.online label[hidden] { display: none; }
 .online input { width: 100%; min-height: 44px; font: inherit; font-size: 16px; padding: 10px; border: 2px solid #777c65; background: #fffbed; border-radius: 3px; }
 .online #account { max-width: 420px; margin-left: auto; margin-right: auto; }
 .online .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -25,3 +26,10 @@
 #town-management { max-width: min(90vw, 420px); max-height: 80dvh; overflow: auto; background: #eee8d4; color: #30382d; }
 #town-management input { max-width: 100%; }
 #town-management img { display: block; margin: 10px auto; }
+
+#town-connection { position: fixed; z-index: 4; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(94vw, 460px); min-height: 48px; padding: 10px 14px; border: 2px solid #505746; background: #eee8d4; color: #30382d; box-shadow: 4px 5px 0 #85846d; }
+#town-connection[data-kind='steady'] { min-height: 0; padding: 0; border: 0; box-shadow: none; }
+#town-connection p { margin: 0; font-size: 14px; font-weight: 700; }
+#town-connection button { flex: none; }
+#town-connection button[hidden] { display: none; }
+#lost-start:empty { margin: 0; }

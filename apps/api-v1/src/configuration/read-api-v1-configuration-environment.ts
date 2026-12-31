@@ -25,8 +25,11 @@ interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
     database: MutableSourceObject;
     authentication: MutableSourceObject & { rateLimits: MutableSourceObject; };
     clientSessions: MutableSourceObject;
+    stateEventRetention: MutableSourceObject;
     stateApi: MutableSourceObject;
+    parties: MutableSourceObject;
     group: MutableSourceObject & { admission: MutableSourceObject; };
+    matchmaking: MutableSourceObject;
     topology: MutableSourceObject & {
         planning: MutableSourceObject;
         recompute: MutableSourceObject;
@@ -56,7 +59,9 @@ interface EnvironmentSetting {
 
 const SECRET_SETTING_KEYS = [
     ['DATABASE_URL', 'databaseUrl'],
+    ['RALLAR_NEARBY_JSON', 'nearby'],
     ['RALLAR_AUTH_CREDENTIAL_SECRET', 'authenticationCredentialSecret'],
+    ['AUTH_REGISTRATION_INVITATION_CODE', 'registrationInvitationCode'],
     ['RALLAR_WEB_PUSH_VAPID_JSON', 'webPushVapid'],
     ['METERED_API_KEY', 'meteredApiKey'],
     ['RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET', 'blackBoxOperatorTokenSecret']
@@ -123,8 +128,11 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
         database: {},
         authentication: { rateLimits: {} },
         clientSessions: {},
+        stateEventRetention: {},
         stateApi: {},
+        parties: {},
         group: { admission: {} },
+        matchmaking: {},
         topology: {
             planning: {},
             recompute: {},
@@ -175,6 +183,21 @@ function decodeJson(raw: string): ApiV1ConfigurationSourceValue {
 }
 
 const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
+    {
+        name: 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.matchmaking.policiesByApplication = value
+    },
+    {
+        name: 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.guestEventPoliciesByApplication = value
+    },
+    {
+        name: 'RALLAR_EVENT_INVITATION_SCOPES_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.eventInvitationScopes = value
+    },
     {
         name: 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,
@@ -304,6 +327,21 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
         decode: decodeNumber,
         apply: (source, value) => source.clientSessions.disconnectedRetentionMs = value
+    },
+    {
+        name: 'RALLAR_STATE_EVENT_HISTORY_RETENTION_MS',
+        decode: decodeNumber,
+        apply: (source, value) => source.stateEventRetention.historyMs = value
+    },
+    {
+        name: 'RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS',
+        decode: decodeNumber,
+        apply: (source, value) => source.stateEventRetention.heartbeatMs = value
+    },
+    {
+        name: 'RALLAR_TEST_PARTY_OFFERS',
+        decode: decodeBoolean,
+        apply: (source, value) => source.parties.testOffers = value
     },
     {
         name: 'RALLAR_STATE_STRICT_READ_AUTH',

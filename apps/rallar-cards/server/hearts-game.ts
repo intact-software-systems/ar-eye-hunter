@@ -1,0 +1,177 @@
+import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
+import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import {
+    createRallarGameRematch,
+    evaluateRallarGameRematchStart,
+    setRallarGameRematchReady,
+    type RallarGameParticipant
+} from '@shared/rallar-game/rematch.ts';
+import { Either } from '@shared/resilience/Either.ts';
+
+import { publicDescription } from '../public-description.ts';
+import { isCard } from '../src/card-deck.ts';
+import { seats } from '../src/card-seats.ts';
+import type { HeartsHand } from '../src/hearts/hearts-hand.ts';
+import { computeScores } from '../src/hearts/hearts-scores.ts';
+import { scope } from '../src/hearts/hearts-view.ts';
+import { computeCardResult, interrupted, interruptionDeadline, materializeDeal, onlineCount } from './card-table.ts';
+import {
+    applyMove,
+    canDeal,
+    decodeMatch,
+    protocol,
+    readHeartsDestination,
+    replay,
+    type Match
+} from './hearts-match.ts';
+import { toHeartsPublication, toHeartsView } from './hearts-projection.ts';
+
+export const heartsGame: TemporaryGame<Match> = {
+    binding: { ...scope, namespace: 'rallar-cards', storeName: publicDescription.id },
+    materialize: materializeDeal,
+    decode: decodeMatch,
+    compute: computeTurn,
+    view: toHeartsView,
+    publication: toHeartsPublication,
+    acceptConcurrent: (action) => isApiJsonObject(action) && (action.kind === 'pass' || action.kind === 'vote')
+};
+
+function computeTurn(
+    turn: TemporaryGameTurn<Match>,
+    action: JsonWireValue,
+    facts: JsonWireValue
+): Either<string, Match> {
+    const { snapshot, sessionId, state, now } = turn;
+    const destination = readHeartsDestination(snapshot.group, state);
+    const active = readRallarGameParticipants(snapshot, now);
+    const roster = state?.roster ?? active.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId));
+    if (
+        destination && state?.results.length || interrupted(state, now) || !isApiJsonObject(action) ||
+        action.match !== (state?.id ?? '') ||
+        action.number !== (state?.number ?? 0)
+    ) {
+        return Either.ofLeft('That hand has ended.');
+    }
+    const seat = seats.find((index) => roster[index]?.sessionId === sessionId);
+    if (seat === undefined || onlineCount(roster, active) !== 4) {
+        return Either.ofLeft('All four players must be present.');
+    }
+    if (action.kind === 'deal') {
+        return dealNext(turn, roster, facts);
+    }
+    if (!state) {
+        return Either.ofLeft('Wait for a deal.');
+    }
+    if (action.kind === 'vote' && state.rematch) {
+        const vote = setRallarGameRematchReady({
+            preparation: state.rematch,
+            participants: active,
+            capacity: publicDescription.capacity,
+            assignment: {
+                completedGameId: state.id,
+                settingsKey: protocol,
+                ready: true,
+                sessionId,
+                participationKey: roster[seat].participationKey
+            }
+        });
+        return vote.right ? Either.ofRight({ ...state, rematch: vote.right }) : Either.ofLeft('Cannot confirm.');
+    }
+    if (
+        !Array.isArray(action.cards) || !action.cards.every(isCard) ||
+        !(action.kind === 'play' && action.cards.length === 1 || action.kind === 'pass' && action.cards.length === 3)
+    ) {
+        return Either.ofLeft('Invalid selection.');
+    }
+    const move = { seat, cards: action.cards };
+    const next = applyMove(replay(state), move);
+    if (!next.right) {
+        return Either.ofLeft(next.left!);
+    }
+    const updated = { ...state, moves: [...state.moves, move] };
+    return Either.ofRight(next.right.table.tricksPlayed === 13 ? finishHand(turn, updated, next.right) : updated);
+}
+
+function dealNext(
+    turn: TemporaryGameTurn<Match>,
+    roster: readonly RallarGameParticipant[],
+    facts: JsonWireValue
+): Either<string, Match> {
+    const { state, snapshot, sessionId, now } = turn;
+    if (!canDeal(snapshot, sessionId, now)) {
+        return Either.ofLeft('Only the host can deal.');
+    }
+    if (
+        !isApiJsonObject(facts) || typeof facts.id !== 'string' || !Array.isArray(facts.order) ||
+        !facts.order.every(isCard)
+    ) {
+        throw new TypeError('Missing deal');
+    }
+    const order = facts.order;
+    if (state) {
+        const { table } = replay(state);
+        if (table.tricksPlayed !== 13) {
+            return Either.ofLeft('Complete the current hand first.');
+        }
+        if (!state.rematch) {
+            return Either.ofRight({
+                ...state,
+                order,
+                scores: computeScores(table.penalties, state.scores).total,
+                moves: [],
+                number: state.number + 1
+            });
+        }
+        if (
+            evaluateRallarGameRematchStart(state.rematch, {
+                completedGameId: state.id,
+                settingsKey: protocol,
+                actorSessionId: sessionId,
+                leaderSessionId: sessionId,
+                participants: roster
+            }).right?.length !== 4
+        ) {
+            return Either.ofLeft('Waiting for everyone to agree.');
+        }
+    }
+    return Either.ofRight({
+        groupId: snapshot.group.groupId,
+        id: snapshot.group.eventRoom?.destination?.matchId ?? facts.id,
+        started: now,
+        interruptAtEpochMs: interruptionDeadline(snapshot),
+        roster,
+        order,
+        scores: [0, 0, 0, 0],
+        moves: [],
+        number: 1,
+        rematch: null,
+        results: state?.results ?? []
+    });
+}
+
+function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHand): Match {
+    const scores = computeScores(hand.table.penalties, state.scores);
+    if (scores.winner === undefined) {
+        return state;
+    }
+    const result = computeCardResult({ ...turn, state, scope, protocol, points: scores.total, hands: state.number });
+    const completed = { ...state, interruptAtEpochMs: null, results: [...state.results, result] };
+    if (turn.snapshot.group.eventRoom?.destination) {
+        return completed;
+    }
+    const rematch = createRallarGameRematch({
+        completedGameId: state.id,
+        settingsKey: protocol,
+        participantSessionIds: state.roster.map((player) => player.sessionId),
+        capacity: publicDescription.capacity
+    });
+    if (!rematch.right) {
+        throw new TypeError('Invalid rematch');
+    }
+    return {
+        ...completed,
+        rematch: rematch.right
+    };
+}

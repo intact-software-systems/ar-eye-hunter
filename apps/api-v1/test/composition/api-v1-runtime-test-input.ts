@@ -4,8 +4,10 @@ import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws
 import assert from 'node:assert/strict';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 import type { CreateApiV1RuntimeInput } from '../../src/composition/create-api-v1-runtime.ts';
 import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
+import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 
@@ -54,7 +56,8 @@ export function createApiV1RuntimeTestInput(
     const identity = crypto.randomUUID();
     return {
         database,
-        endingReadDatabase: database,
+        readDated: (read) => readDatedWith(database, read),
+        isDatabaseReachable: undefined,
         backgroundTasks,
         serviceId: `api-${identity}`,
         publisherStreamId: crypto.randomUUID(),
@@ -71,16 +74,19 @@ export function createApiV1RuntimeTestInput(
         appInboxNewLaneHeldRows: 4,
         appInboxFinishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
         disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         roomOwnedAppDataBindings: [],
         groupCapacity: { defaultMaxMembers: 10 },
         groupCurrentSnapshotCacheMaxEntries: 512,
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1000,
         databasePubSubMode: 'postgres',
+        databaseConnections: 5,
         databaseNotification: notification,
         topologyReplay: { mode: 'disabled', queueWorkers: 'disabled' },
         topologyDelivery: TEST_TOPOLOGY_DELIVERY,
         adminClientIds: ['admin'],
+        refusedClientIds: [],
         rtcTopologyOptions: { rttReplanMinimumLayoutAgeMs: 15000 },
         rttRefinementGateConfig: { minIntervalMs: 0, vivaldiDeltaThresholdMs: 0 },
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],

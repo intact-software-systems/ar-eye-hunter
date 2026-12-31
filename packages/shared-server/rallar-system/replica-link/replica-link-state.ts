@@ -1,4 +1,5 @@
 import type { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
+import { REPLICA_LINK_CLOSE } from './replica-link-frame.ts';
 
 export type ReplicaLinkDownReason =
     /** No connection has been up yet: this end is dialing, or waiting to be dialed. */
@@ -52,4 +53,14 @@ export interface ReplicaLinkTiming {
     readonly neverUpMaxWaitMs: number;
     /** How long a link must stay up before the wait starts over; a link that is lost sooner lengthens it. */
     readonly stableAfterMs: number;
+}
+
+/** Whether two states of one link agree on its status and, when it is down, on the reason. */
+export function isSameReplicaLinkCondition(one: ReplicaLinkState, other: ReplicaLinkState): boolean {
+    return one.status === 'up' || other.status === 'up' ? one.status === other.status : one.reason === other.reason;
+}
+
+/** Why an open connection is over that its peer, or the transport, closed with the code. */
+export function resolveReplicaLinkCloseReason(code: number): ReplicaLinkDownReason {
+    return code === REPLICA_LINK_CLOSE.refused ? 'refused-by-peer' : 'closed-by-peer';
 }

@@ -298,7 +298,8 @@ describe('shared rallar black-box control client', () => {
             search:
                 '?mode=control&provider=browser-rallar&apiBaseUrl=http%3A%2F%2F127.0.0.1%3A9999&rallarRestoreSession=1&autoConnect=1&runId=run-1&agentId=agent-1',
             env: {},
-            hash: ''
+            hash: '',
+            hostname: 'localhost'
         });
         try {
             expect(await agent.start()).toMatchObject({ right: 'connecting' });

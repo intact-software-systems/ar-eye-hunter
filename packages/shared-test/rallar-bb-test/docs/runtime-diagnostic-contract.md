@@ -160,7 +160,8 @@ attempt was still in flight when another read found the expiry. A throwing sink 
 `lane-error`, or `signaling-failed`.
 
 `signaling-failed` is the only kind that carries `signaling`, the handshake
-signal this browser could not hand to the transport:
+signal this browser could not send. One that is kept until the WebSocket opens is
+no failure (D1427):
 
 - `peerId` and `signalKind` (`offer`, `answer` or `candidate`) name the hop
 - `admission` is the transport's verdict: `{ "outcome": "rejected", "verdict",
@@ -356,7 +357,8 @@ that window ends. So each settle role then runs `replaced-layout-forwarding`, an
 long as that half (7 500 ms by default, 0 when the server states 0). The lane reads the overlap from
 `/api/config` with the browser's own decoder before it creates its cells and passes it as the
 settle's `rtcReplacedLayoutOverlapMs`. So no role's
-body sends on a layout the reshape replaced. The cell's own body resets the config at its end. In an unsettled cell the reshape leads
+body sends on a layout the reshape replaced, unless a page of the room still lacked a connection of the new one 4 s after
+it and asked for the old one (D1439); the lane does not wait for that. The cell's own body resets the config at its end. In an unsettled cell the reshape leads
 the `receiver`'s body after its cue subscription, as the start grants do, and no page polls its
 overlay or waits out the forwarding window: nothing orders its first send after every page accepted
 the reshaped layout, so its relay and ordering claims hold only by timing. No runner runs one: the
@@ -735,9 +737,11 @@ every session the page opens. The event's `data` is the event itself:
     "commitConflicts": [{ "write": "control-admission", "fence": "message-version", "count": 6 }]
   }
   ```
-- `commit-phases` also carries `msgId` and `typeId`, so one message -- an RTC
-  offer, say -- can be followed from the commit that admitted it to the drain
-  that sent it, and a lane's commits can be counted apart from the rest
+- `commit-phases` also carries `msgId` and `typeId`, so one message
+  can be followed from the commit that admitted it to the drain that sent it, and
+  a lane's commits can be counted apart from the rest. An RTC signal has none: it
+  is written to the socket at once, and `rallar.browser.rtc.signaling_diagnostics`
+  records it (`signal-transport`, `disposition: 'admission'`)
 - `commit-phases` splits one commit in two: `readDurationMs` and
   `readOperationCount` for the admission read chain.
   `readDurationMs` covers the whole decision read (`readOutgoingMessage` plus
@@ -1056,8 +1060,8 @@ publication succeed. The event's `data` is the event itself:
 - `kind`: `admission-outcome`, `ordering-position`, `effect-drain`,
   `claim-settled`, `receipt-sign` or `rotation-alive`, plus explicitly enabled
   `acknowledgement-association` and `acknowledgement-handoff`. There is no
-  `readiness-probe` on this topic: the inbound rotation probes storage on every
-  engine pass by construction, and relaying one event per pass doubled the
+  `readiness-probe` on this topic: an inbound lane that holds a row probes
+  storage on every engine pass, and relaying one event per pass doubled the
   page's measured per-operation cost in the conformance lane (8.2 → 20.9 ms/op)
   and delayed RTC signaling until the cell failed, so the inbound owner does not
   relay probes and `rotation-alive` below is its liveness witness instead
@@ -1115,7 +1119,13 @@ publication succeed. The event's `data` is the event itself:
   call returns and guarded projection/publication succeeds. Disposed ingress, a
   value that never decodes, or a thrown business path can emit none; disabled or
   failed diagnostics can also lose this event. Its absence does not establish an
-  admission outcome. A retained data admission's replay states one more event
+  admission outcome. At a WS client an RTC signal is a direct message: it is
+  handed on in the socket's turn and never stored (D1424). It reads `committed` /
+  `admitted` all the same, a copy reads `not-handled` / `duplicate`, and one past
+  the bound of what may be in flight reads `rejected` / `overloaded`. It has no
+  claim, so no `claim-settled` follows; its `consumer-invocation` reads
+  `returned`, also when the page holds the signal for a peer it does not take
+  yet, or `threw`. A retained data admission's replay states one more event
   per replay that reaches a verdict, under the same `msgId`, trace, carrier
   and runtime `workerId` (never `…/volatile`):
   - the acceptance its commit reached, mapped as an ingress's is;
@@ -1333,9 +1343,11 @@ publication succeed. The event's `data` is the event itself:
   rotation's own page reads, summed, each timed from before its read to its
   settlement, so the engine's time between reads is not in it and one crawling
   scan is not averaged away by the rest. An idle engine passes 2.4 to 3.6 s apart
-  at its jittered ceiling and every pass walks the rotation, so a live idle owner
-  states one on every idle pass, and silence well beyond 3.6 s means its rotation
-  stopped. It is the liveness witness the suppression above costs: without it a
+  at its jittered ceiling, and each of those passes walks the rotation (a
+  session's durable lane that holds no row skips only a pass within 1.2 s of its
+  last walk), so a live idle owner states one on every idle pass, and silence
+  well beyond 3.6 s means its rotation stopped. On such a lane `rotationCount`
+  therefore no longer counts engine passes. It is the liveness witness the suppression above costs: without it a
   rotation that keeps finding nothing and a rotation that stopped running both
   report nothing at all
 - `rotation-alive` also carries `deferredRotationCount`, how many of the

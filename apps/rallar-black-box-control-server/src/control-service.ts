@@ -52,7 +52,12 @@ import { snapshotExecutableCommand } from '@shared-test/rallar-bb-test/recipe/sn
 import { Either } from '@shared/resilience/Either.ts';
 
 import { markControlAgentHeartbeat, markControlAgentRegistered } from './agent-session/control-agent-presence.ts';
-import { hasActiveControlRunToken, isValidControlRunToken } from './agent-session/control-run-tokens.ts';
+import {
+    hasActiveControlRunToken,
+    issueControlRunToken,
+    isValidControlRunToken,
+    type ControlRunTokenRequest
+} from './agent-session/control-run-tokens.ts';
 import { toDuplicateAgentSocketDiagnostic } from './control-agent-sockets.ts';
 import {
     computeControlCommandQueueWrite,
@@ -99,8 +104,7 @@ import {
     type ControlAgentState,
     type ControlCommandState,
     type ControlDistributedRunState,
-    type ControlRunState,
-    type ControlTokenState
+    type ControlRunState
 } from './control-service-state.ts';
 import {
     bindDistributedAlmReloadCommands,
@@ -116,7 +120,9 @@ import type { DistributedRunEvaluationInput } from './distributed/distributed-ru
 import {
     resolveDistributedRunAdvance,
     resolveDistributedRunStartStep,
+    toEvaluatedDistributedRunFields,
     toQueuedDistributedPhaseFields,
+    toUnresolvedDistributedTargetFields,
     type DistributedRunLifecycleInput,
     type DistributedRunNextStep
 } from './distributed/distributed-run-lifecycle.ts';
@@ -125,7 +131,6 @@ import {
     isResolvedTargetPolicy,
     toControlAgentCandidates,
     toDistributedTargetAgentIds,
-    toDistributedTargetFailure,
     toExplicitDistributedTargetResolution,
     toNormalizedDistributedRunManifest
 } from './distributed/distributed-run-targeting.ts';
@@ -176,11 +181,13 @@ import {
     type ArchiveCompletedRunInput,
     type ControlRunCompletionSnapshot
 } from './run-completion/control-run-completion.ts';
+import { resolveUnendedControlRunIds } from './unended-runs/resolve-unended-control-run-ids.ts';
 
 export interface RallarBlackBoxControlServiceDependencies {
     readonly now: () => number;
     readonly createCommandId: () => string;
-    readonly createRunToken: () => string;
+    /** Tells apart two run tokens issued to one agent at the same time. */
+    readonly createRunTokenId: () => string;
     readonly toDistributedRunRollup: (input: DistributedRunEvaluationInput) => RallarBlackBoxDistributedRunRollup;
     /** Absent when barrier resolutions are not timed. */
     readonly timingSink: RallarTimingSink | undefined;
@@ -192,6 +199,8 @@ export interface RallarBlackBoxControlServiceConfig {
     readonly commandRateLimitMax: number;
     readonly commandRateLimitWindowMs: number;
     readonly runtimeRetentionBounds: ControlRunSnapshotBounds;
+    /** Signs the run tokens, and is all a restarted server needs to accept them. */
+    readonly runTokenSecret: string;
 }
 
 export interface CreateRallarBlackBoxControlServiceInput {
@@ -205,12 +214,6 @@ export interface EnqueueControlCommandInput {
     readonly commandId?: string;
     readonly command: RallarBlackBoxTestCommand;
     readonly deadlineEpochMs?: number;
-}
-
-export interface IssueControlRunTokenInput {
-    readonly runId: string;
-    readonly agentId: string;
-    readonly ttlMs: number;
 }
 
 export interface RallarBlackBoxControlServiceReceiveResult {
@@ -327,21 +330,21 @@ export class RallarBlackBoxControlService {
         return write.result;
     }
 
-    issueRunToken(input: IssueControlRunTokenInput): ControlRunToken {
-        const run = this.ensureRun(input.runId);
-        this.ensureAgent(run, input.agentId);
-        const issuedAtEpochMs = this.dependencies.now();
-        const token: ControlTokenState = {
-            runId: input.runId,
-            agentId: input.agentId,
-            token: this.dependencies.createRunToken(),
-            issuedAtEpochMs,
-            expiresAtEpochMs: issuedAtEpochMs + Math.max(1, input.ttlMs)
-        };
-        run.tokens.set(token.token, token);
-        run.issuedRunTokenStateRevision += 1;
+    issueRunToken(request: ControlRunTokenRequest): ControlRunToken {
+        const run = this.ensureRun(request.runId);
+        this.ensureAgent(run, request.agentId);
         this.touch(run);
-        return token;
+        return issueControlRunToken({
+            run,
+            request,
+            secret: this.config.runTokenSecret,
+            tokenId: this.dependencies.createRunTokenId(),
+            nowEpochMs: this.dependencies.now()
+        });
+    }
+
+    readRunCreatedAtEpochMs(runId: string): number | undefined {
+        return this.runs.get(runId)?.createdAtEpochMs;
     }
 
     hasActiveRunToken(runId: string, agentId: string): boolean {
@@ -353,6 +356,7 @@ export class RallarBlackBoxControlService {
             run: this.runs.get(runId),
             agentId,
             token,
+            secret: this.config.runTokenSecret,
             nowEpochMs: this.dependencies.now()
         });
     }
@@ -579,6 +583,14 @@ export class RallarBlackBoxControlService {
         return this.deleteControlRunRecords(resolveRemovedControlRunIds(this.runs.values(), maxRuns, 'completed'));
     }
 
+    removeUnendedRuns(): readonly string[] {
+        return this.deleteControlRunRecords(resolveUnendedControlRunIds({
+            runs: this.runs.values(),
+            distributedRuns: this.distributedRuns.values(),
+            nowEpochMs: this.dependencies.now()
+        }));
+    }
+
     createRetentionPlan(maxRuns: number | undefined): ControlRetentionPlan {
         return planControlRunRetention({
             maxRuns,
@@ -735,7 +747,7 @@ export class RallarBlackBoxControlService {
         }
         const owner = resolveControlRecipeReloadOwner(run, envelope.commandId);
         const queued = run.commands.get(envelope.commandId);
-        if (!queued && envelope.ok) {
+        if (queued?.envelope.agentId !== envelope.agentId) {
             return false;
         }
         const evidence = toControlRunEvidenceView(run);
@@ -1089,19 +1101,13 @@ export class RallarBlackBoxControlService {
         Object.assign(distributedRun, toReconciledDistributedRunFields(distributedRun, run, this.dependencies.now()));
         this.advanceDistributedRun(distributedRun);
         const evaluated = this.dependencies.toDistributedRunRollup({
-            distributedRun,
-            run: this.runs.get(distributedRun.controlRunId),
-            redaction: this.config.redaction,
-            nowEpochMs: this.dependencies.now()
+            ...this.toLifecycleInput(distributedRun),
+            redaction: this.config.redaction
         });
-        if (evaluated.state !== distributedRun.state) {
-            distributedRun.state = evaluated.state;
-            distributedRun.updatedAtEpochMs = this.dependencies.now();
-            if (isDistributedRunTerminalState(evaluated.state)) {
-                distributedRun.completedAtEpochMs ??= this.dependencies.now();
-            }
-        }
-        distributedRun.rollup = evaluated;
+        Object.assign(
+            distributedRun,
+            toEvaluatedDistributedRunFields(distributedRun, evaluated, this.dependencies.now())
+        );
         this.compactSettledAssessmentResults(distributedRun);
         return evaluated;
     }
@@ -1135,14 +1141,9 @@ export class RallarBlackBoxControlService {
     }
 
     private failUnresolvedDistributedTargets(distributedRun: ControlDistributedRunState): boolean {
-        const error = toDistributedTargetFailure(distributedRun, this.runs.get(distributedRun.controlRunId));
-        if (!error) {
-            return false;
-        }
-        distributedRun.state = 'failed';
-        distributedRun.completedAtEpochMs = this.dependencies.now();
-        distributedRun.error = error;
-        return true;
+        const failed = toUnresolvedDistributedTargetFields(this.toLifecycleInput(distributedRun));
+        Object.assign(distributedRun, failed);
+        return failed !== undefined;
     }
 
     private ensureRun(runId: string): ControlRunState {

@@ -5,16 +5,19 @@ import { readFile } from 'node:fs/promises';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
 
 import { ApiV1ConfigurationError } from '../../src/configuration/api-v1-configuration-error.ts';
+import type { ApiV1Configuration } from '../../src/configuration/api-v1-configuration.ts';
 import type { ApiV1ConfigurationSourceValue } from '../../src/configuration/decode-api-v1-configuration-source.ts';
 import {
     readApiV1Configuration,
     toApiV1ConfigurationStartupSummary,
     type ReadApiV1ConfigurationInput
 } from '../../src/configuration/read-api-v1-configuration.ts';
+import { reportApiV1Configuration } from '../../src/configuration/report-api-v1-configuration.ts';
 import { toApiV1PublicConfiguration } from '../../src/configuration/to-api-v1-public-configuration.ts';
 import { toApiAppInboxServiceOptions } from '../../src/services/timing-service.ts';
 import {
     CONFIGURATION_SECRET_SENTINELS,
+    REPLICA_LINK_ENVIRONMENT,
     validConfigurationDefaultsSource,
     validConfigurationEnvironment,
     validConfigurationProfileSource,
@@ -227,7 +230,7 @@ test('configuration reader applies exact leaf precedence and ignores unrelated e
     );
 });
 
-test('configuration reader loads static clients for convenient production and disables them for hardening', async () => {
+test('configuration reader loads the bundled logins for local work and accepts none in production', async () => {
     let staticClientReads = 0;
     const devInput = readerInput(validConfigurationEnvironment());
     const configuration = await readApiV1Configuration({
@@ -249,12 +252,9 @@ test('configuration reader loads static clients for convenient production and di
         readerInput(validConfigurationEnvironment('prod'))
     );
     assert.equal(prodConfiguration.profile.productionHardening, false);
-    assert.equal(prodConfiguration.authentication.registrationMode, 'public');
-    assert.equal(prodConfiguration.authentication.staticClientsMode, 'demo');
-    assert.deepEqual(
-        prodConfiguration.authentication.staticClients.map((client) => client.clientId),
-        ['admin', 'user', 'guest', 'test', 'test2', 'alice', 'bob', 'charlie']
-    );
+    assert.equal(prodConfiguration.authentication.registrationMode, 'invitation');
+    assert.equal(prodConfiguration.authentication.staticClientsMode, 'disabled');
+    assert.deepEqual(prodConfiguration.authentication.staticClients, []);
 
     const hardenedConfiguration = await readApiV1Configuration(
         readerInput(validConfigurationEnvironment('prod-hardened'))
@@ -263,6 +263,45 @@ test('configuration reader loads static clients for convenient production and di
     assert.equal(hardenedConfiguration.authentication.registrationMode, 'admin');
     assert.equal(hardenedConfiguration.authentication.staticClientsMode, 'disabled');
     assert.deepEqual(hardenedConfiguration.authentication.staticClients, []);
+});
+
+test('production starts without an administrator and takes the one the environment names', async () => {
+    const { AUTH_ADMIN_CLIENT_IDS: _named, ...unnamed } = validConfigurationEnvironment('prod');
+    assert.deepEqual((await readApiV1Configuration(readerInput(unnamed))).authentication.adminClientIds, []);
+
+    const configuration = await readApiV1Configuration(readerInput({ ...unnamed, AUTH_ADMIN_CLIENT_IDS: 'client-7' }));
+    assert.deepEqual(configuration.authentication.adminClientIds, ['client-7']);
+});
+
+test('production is closed to new accounts until the environment holds a usable invitation code', async () => {
+    const environment = validConfigurationEnvironment('prod');
+    const read = (code: string) => readerInput({ ...environment, AUTH_REGISTRATION_INVITATION_CODE: code });
+    const report = (configuration: ApiV1Configuration) => {
+        const lines: string[] = [];
+        reportApiV1Configuration(configuration, {
+            log: (line: string) => lines.push(line),
+            warn: (line: string) => lines.push(line)
+        });
+        return lines.join('\n');
+    };
+    const closed = await readApiV1Configuration(readerInput(environment));
+    assert.equal(closed.authentication.registrationInvitationCode, null);
+    assert.equal(report(closed).includes('"registration-closed"'), true);
+
+    const configured = await readApiV1Configuration(read('summer-party-2027'));
+    assert.equal(configured.authentication.registrationInvitationCode, 'summer-party-2027');
+    assert.equal(report(configured).includes('registration-closed'), false);
+    assert.equal(report(configured).includes('summer-party-2027'), false);
+
+    for (const unusable of ['', 'short-code', 'summer party 2027', 'summer#party&2027']) {
+        const error = await captureConfigurationError(read(unusable));
+        assert.deepEqual(
+            error.issues.map((issue) => issue.environmentName),
+            ['AUTH_REGISTRATION_INVITATION_CODE'],
+            unusable
+        );
+        assert.equal(unusable !== '' && JSON.stringify([error.message, error.issues]).includes(unusable), false);
+    }
 });
 
 test('convenient production keeps bundled users outside privileged identity lists', async () => {
@@ -368,6 +407,7 @@ test('configuration startup summary is useful and contains no secret-derived dat
             'METERED_APP_NAME',
             'METERED_REGION',
             'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS',
+            ...Object.keys(REPLICA_LINK_ENVIRONMENT).sort(),
             'RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON'
         ]
     });
@@ -565,6 +605,20 @@ test('every committed profile keeps finished AppInbox commands one day unless th
     }
 });
 
+test('every committed profile keeps history 90 days and heartbeats two days unless the environment selects other limits', async () => {
+    const DAY_MS = 24 * 60 * 60 * 1_000;
+    for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
+        const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
+        assert.deepEqual(configuration.stateEventRetention, { historyMs: 90 * DAY_MS, heartbeatMs: 2 * DAY_MS }, profile);
+    }
+    const selected = await readApiV1Configuration(readerInput({
+        ...validConfigurationEnvironment('prod-in-memory'),
+        RALLAR_STATE_EVENT_HISTORY_RETENTION_MS: String(30 * DAY_MS),
+        RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS: String(3 * DAY_MS)
+    }));
+    assert.deepEqual(selected.stateEventRetention, { historyMs: 30 * DAY_MS, heartbeatMs: 3 * DAY_MS });
+});
+
 test('every committed profile keeps disconnected client sessions seven days unless the environment selects another retention', async () => {
     for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
         const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
@@ -629,15 +683,6 @@ function assertRecursivelyFrozen(value: object): void {
     }
 }
 
-const REPLICA_LINK_ENVIRONMENT = {
-    RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '10.0.0.2',
-    RALLAR_REPLICA_LINK_LISTEN_PORT: '8443',
-    RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: 'wss://10.0.0.2:8443',
-    RALLAR_REPLICA_LINK_CERTIFICATE_PATH: '/etc/rallar/link.crt',
-    RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: '/etc/rallar/link.key',
-    RALLAR_REPLICA_LINK_CA_PATH: '/etc/rallar/link-ca.crt'
-};
-
 test('configuration reader leaves the replica links off when none of their settings is given', async () => {
     const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment()));
 
@@ -658,6 +703,30 @@ test('configuration reader turns the replica links on when all six of their sett
         privateKeyPath: '/etc/rallar/link.key',
         certificateAuthorityPath: '/etc/rallar/link-ca.crt'
     });
+});
+
+/** A production environment, on PostgreSQL pub/sub, whose deployment gave no replica link setting. */
+const PRODUCTION_WITHOUT_LINKS = Object.fromEntries(
+    Object.entries(validConfigurationEnvironment('prod')).filter(([name]) => !(name in REPLICA_LINK_ENVIRONMENT))
+);
+
+test('configuration reader refuses PostgreSQL pub/sub without the replica links, naming each of their settings', async () => {
+    const error = await captureConfigurationError(
+        readerInput(PRODUCTION_WITHOUT_LINKS)
+    );
+
+    assert.deepEqual(
+        error.issues.map((issue) => issue.environmentName).sort(),
+        Object.keys(REPLICA_LINK_ENVIRONMENT).sort()
+    );
+});
+
+test('configuration reader needs no replica link where no other process is reached through PostgreSQL', async () => {
+    const configuration = await readApiV1Configuration(
+        readerInput({ ...PRODUCTION_WITHOUT_LINKS, RALLAR_DB_PUBSUB: 'disabled' })
+    );
+
+    assert.deepEqual(configuration.replicaLink, { mode: 'disabled' });
 });
 
 for (const missing of Object.keys(REPLICA_LINK_ENVIRONMENT)) {

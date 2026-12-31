@@ -1,0 +1,79 @@
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
+
+import {
+    supportsTurnClock,
+    timeExpired,
+    type NightGame
+} from '../src/game-night/round.ts';
+import type { Outcome, Seat } from '../src/table-match.ts';
+import { computeRoundTurn, type RoundMatch } from './round-match.ts';
+
+interface RoundAction {
+    readonly seat: Seat | null;
+    readonly paused: boolean;
+    readonly action: ApiJsonValue | undefined;
+    readonly turnDeadline: number | undefined;
+    readonly now: number;
+}
+
+interface RoundDecision {
+    readonly play: RoundMatch;
+    readonly interrupted: boolean;
+}
+
+const strictTurnGames: readonly NightGame[] = [
+    'mist-patrol',
+    'signal-runs',
+    'harbor-tiles',
+    'sugoroku',
+    'stigespill',
+    'stigespill-tactical'
+];
+
+export function computeRoundAction(
+    play: RoundMatch,
+    { seat, paused, action, turnDeadline, now }: RoundAction
+): RoundDecision {
+    if (supportsTurnClock(play.game) && turnDeadline !== undefined && now >= turnDeadline) {
+        return { play: expireTurn(play), interrupted: false };
+    }
+    const unchanged = { play, interrupted: false };
+    if (seat === null || !isApiJsonObject(action)) {
+        return unchanged;
+    }
+    const { id, revision, kind } = action;
+    if (kind === 'interrupt') {
+        return { play, interrupted: id === play.match.id && revision === play.match.revision };
+    }
+    if (paused || kind !== 'turn' || typeof id !== 'string' || typeof revision !== 'number') {
+        return unchanged;
+    }
+    if (
+        strictTurnGames.includes(play.game) &&
+        !hasExactKeys(action, ['kind', 'id', 'revision', 'action'])
+    ) {
+        return unchanged;
+    }
+    return { play: computeRoundTurn(play, { id, revision, seat, action: action.action }), interrupted: false };
+}
+
+function expireTurn<Play extends RoundMatch>(play: Play): Play {
+    const { match } = play;
+    const result: Outcome = { winner: match.position.side === 0 ? 1 : 0, reason: timeExpired };
+    return { ...play, match: { ...match, revision: match.revision + 1, result } };
+}
+
+export function completedTurn(previous: RoundMatch, next: RoundMatch) {
+    if (next.match.revision === previous.match.revision) {
+        return false;
+    }
+    switch (next.game) {
+        case 'sugoroku':
+            return !next.match.position.choosing;
+        case 'harbor-tiles':
+            return true;
+        default:
+            return next.match.position.side !== previous.match.position.side;
+    }
+}

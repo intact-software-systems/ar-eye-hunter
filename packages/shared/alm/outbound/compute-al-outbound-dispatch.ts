@@ -427,6 +427,8 @@ export function toALOutboundAdmissionVerdict<TPrepared>(
         case 'no-publish-grant':
         case 'congested':
             return { kind: 'refused', reason: plan.dropReasonCode, detail };
+        case 'unreachable-list':
+            return { kind: 'refused', reason: 'unauthorized', detail };
         case 'capacity':
             return toALCapacityRefusedVerdict(plan.capacityLimit, detail);
         case 'not-yet-in-sync':
@@ -501,7 +503,7 @@ export function toALOutboundCommitSettlements<TPrepared>(
         : undefined;
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
-        toALOutboundAdmissionVerdict(input.read.plan),
+        { verdict: toALOutboundAdmissionVerdict(input.read.plan), dropReasonCode: input.read.plan.dropReasonCode },
         resolveALOutboundDispatchReplanSite(input.intent, input.read)
     );
     return [...superseded, ...toALOutboundEndedSendSettlements(input.bundle.endedSends), completion, refusal]

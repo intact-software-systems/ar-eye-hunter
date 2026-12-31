@@ -16,6 +16,10 @@ RALLAR_ROLLOUT_CONTROL_STATE_DIR="${RALLAR_ROLLOUT_CONTROL_STATE_DIR:-/var/lib/r
 RALLAR_ROLLOUT_TMP_DIR="${RALLAR_ROLLOUT_TMP_DIR:-/tmp}"
 RALLAR_API_ENV_FILE="${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}"
 RALLAR_API_SERVER_TIMING="${RALLAR_API_SERVER_TIMING:-0}"
+# Only this script writes these; npm's install scripts and the page builds do not get them.
+RALLAR_BLACK_BOX_INVITATION_CODE="${RALLAR_BLACK_BOX_INVITATION_CODE:-}"
+RALLAR_API_ADMIN_CLIENT_IDS="${RALLAR_API_ADMIN_CLIENT_IDS:-}"
+export -n RALLAR_BLACK_BOX_INVITATION_CODE RALLAR_API_ADMIN_CLIENT_IDS
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
@@ -24,6 +28,8 @@ source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
 source "${SCRIPT_DIR}/rallar-build-folders.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
+source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
+source "${SCRIPT_DIR}/rallar-alerts.sh"
 apply_rallar_controller_role
 
 rallar_user_home() {
@@ -138,20 +144,23 @@ cleanup_rollout_disk_pressure() {
 
 sanitize_api_environment_file() {
 	local env_file="$1"
-	local tmp_file key line
+	local tmp_file key line hosted_games
 	local allowed_names="|CORS_ORIGINS|RALLAR_API_BASE_URL|RALLAR_WS_BASE_URL|DATABASE_URL|"
+	allowed_names+="RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON|"
 	allowed_names+="RALLAR_LOGIN_USER_RATE_LIMIT|RALLAR_TIMING_LOGS|RALLAR_APP_INBOX_PHASE_TIMING|"
 	allowed_names+="RALLAR_REGISTRATION_IP_RATE_LIMIT|RALLAR_LOGIN_IP_RATE_LIMIT|RALLAR_GRANTED_WS_TOPICS_JSON|"
 	allowed_names+="RALLAR_AUTH_CREDENTIAL_SECRET|RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET|"
 	allowed_names+="RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS|RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT|RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE|RALLAR_RTC_TOPOLOGY_MESH_PARAM_K|RALLAR_WS_COMPRESSION|"
+	allowed_names+="AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE|"
 
 	if [[ ! -f "${env_file}" ]]; then
 		echo "Missing ${env_file}. Run 02-deploy-controller.sh first." >&2
 		return 1
 	fi
 
+	hosted_games="$(read_rallar_hosted_games "${env_file}")" || return 1
 	tmp_file="$(mktemp)"
 	while IFS= read -r line; do
 		key="${line%%=*}"
@@ -159,7 +168,7 @@ sanitize_api_environment_file() {
 			printf '%s\n' "${line}" >>"${tmp_file}"
 		fi
 	done <"${env_file}"
-	printf 'RALLAR_API_CONFIGURATION_PROFILE=prod\nRALLAR_ICE_MODE=local\n' >>"${tmp_file}"
+	printf 'RALLAR_API_CONFIGURATION_PROFILE=prod\nRALLAR_ICE_MODE=local\nRALLAR_HOSTED_GAMES=%s\n' "${hosted_games}" >>"${tmp_file}"
 	install -m 0600 "${tmp_file}" "${env_file}"
 	rm -f "${tmp_file}"
 }
@@ -220,6 +229,10 @@ write_api_prod_profile_environment() {
 	update_env_value "${RALLAR_API_ENV_FILE}" "DATABASE_URL" "${database_url}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS" "${operator_client_ids}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_GRANTED_WS_TOPICS_JSON" "${RALLAR_API_GRANTED_WS_TOPICS_JSON}"
+	# Only initialize an absent setting. An operator may have disabled or restricted a document type.
+	if ! grep -q '^RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON=' "${RALLAR_API_ENV_FILE}"; then
+		update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON" "${RALLAR_API_CRDT_DEFAULTS}"
+	fi
 }
 
 # An older build refuses to start on runs that only a newer one can read, so the way back needs the file from before.
@@ -276,6 +289,34 @@ update_api_rtc_topology_env() {
 			update_env_value "${RALLAR_API_ENV_FILE}" "${key}" "${!key}"
 		fi
 	done
+}
+
+# Hosted test runs register their users with the code in the GitHub secret, so a rollout from GitHub gives the server the
+# same one.
+write_api_invitation_code() {
+	write_api_github_secret RALLAR_BLACK_BOX_INVITATION_CODE AUTH_REGISTRATION_INVITATION_CODE
+}
+
+# The secret is the whole list, so an administrator that it no longer names is one no more.
+write_api_admin_client_ids() {
+	write_api_github_secret RALLAR_API_ADMIN_CLIENT_IDS AUTH_ADMIN_CLIENT_IDS
+}
+
+# Without the secret the server keeps what it has. The new build checks what the value says before anything stops.
+write_api_github_secret() {
+	local secret_name="$1" key="$2"
+	local value="${!secret_name}" effective_value
+	[[ -n "${value}" ]] || return 0
+	if [[ "${value}" == *[\'\"\\]* || "${value}" =~ [[:space:]] ]]; then
+		echo "The GitHub secret ${secret_name} must be one line without spaces, quotes or backslashes. Save it again." >&2
+		return 1
+	fi
+	update_env_value "${RALLAR_API_ENV_FILE}" "${key}" "${value}"
+	effective_value="$(read_rallar_api_effective_env_value "${RALLAR_API_ENV_FILE}" "${key}")" || return $?
+	if [[ "${effective_value}" != "${value}" ]]; then
+		echo "Remove ${key} from ${RALLAR_API_SECRET_FILE}: it overrides the GitHub secret ${secret_name}." >&2
+		return 1
+	fi
 }
 
 require_writable_api_diagnostic_configuration() {
@@ -347,6 +388,14 @@ run_rollout_self_test() {
 	write-api-optional-environment)
 		update_api_rtc_topology_env
 		echo "wroteApiOptionalEnvironment=true"
+		;;
+	write-api-invitation-code)
+		write_api_invitation_code
+		echo "wroteApiInvitationCode=true"
+		;;
+	write-api-admin-client-ids)
+		write_api_admin_client_ids
+		echo "wroteApiAdminClientIds=true"
 		;;
 	write-role-units)
 		write_rallar_role_units
@@ -483,6 +532,12 @@ update_api_environment() {
 	echo "==> Updating API RTC topology env"
 	update_api_rtc_topology_env
 
+	echo "==> Writing the invitation code of the GitHub secret, when there is one"
+	write_api_invitation_code
+
+	echo "==> Writing the administrators of the GitHub secret, when there is one"
+	write_api_admin_client_ids
+
 	echo "==> Writing API timing env"
 	write_api_timing_environment
 
@@ -590,6 +645,7 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	echo "==> Ensuring the PostgreSQL server"
 	rallar_playwright_operation_stage "rollout-postgres-server"
 	install_rallar_api_postgres_server
+	prepare_rallar_database_backup
 fi
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
@@ -634,6 +690,12 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 
 	echo "==> Writing SPA public env audit"
 	write_rallar_black_box_spa_env_file
+fi
+
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
+	echo "==> Applying the database backup settings"
+	rallar_playwright_operation_stage "rollout-database-backup"
+	apply_rallar_database_backup
 fi
 
 # The units change after the stop: until then a server that ends is started again as the build it was. Each game's unit
@@ -724,6 +786,8 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 fi
+
+refresh_rallar_alerts "${SCRIPT_DIR}"
 
 echo
 "${SCRIPT_DIR}/07-status-controller.sh"

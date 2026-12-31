@@ -1,49 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
-import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { withGroupStatus } from '../websocket/ws-topic-room-authorizer-fixture.ts';
-import {
-    connectRtcSignalingReceiver,
-    createLiveWsNoticeBus,
-    createRtcSignalingMessage,
-    createRtcSignalingRoom,
-    createRtcSignalingServer,
-    installLiveWsNoticeBusSubscriber,
-    RTC_SIGNALING_NOTICE_CHANNEL,
-    RTC_SIGNALING_ROOM
-} from './rtc-signaling-relay-fixture.ts';
+import { createRoomProcess } from './rtc-signal-room-fixture.ts';
+import { createRtcSignalingMessage, createRtcSignalingRoom, NO_DIRECT_MESSAGE_COUNTS, RTC_SIGNALING_ROOM } from './rtc-signaling-fixture.ts';
 
-type RoomRead = (room: GroupRef) => Promise<GroupSnapshot | undefined>;
+/** One process whose store answers each room read with `room`, after it was handed one signal. */
+async function deliverWithRoom(room: GroupSnapshot | undefined, message = createRtcSignalingMessage('offer-1')) {
+    const process = await createRoomProcess(room === undefined ? [] : [room]);
+    const accepted = await process.hand(message);
+    return { ...process, accepted, message };
+}
 
-/** One process holding the sender and the recipient, with a publication that would carry the signal further. */
-async function relayWithRoom(readRoom: RoomRead, message = createRtcSignalingMessage('offer-1')) {
-    const fixture = await createRtcSignalingServer('sender');
-    const receiver = await connectRtcSignalingReceiver(fixture);
-    const bus = createLiveWsNoticeBus();
-    const timing: RallarTimingEvent[] = [];
-    const reads: GroupRef[] = [];
-    installRtcSignalingWsTopic({
-        service: fixture.service,
-        publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
-        decideDelivery: deliverToOpenSocket,
-        readRoom: async (room) => {
-            reads.push(room);
-            return await readRoom(room);
-        },
-        nowEpochMs: Date.now,
-        timers: createDefaultTimers(),
-        timing: (event) => timing.push(event)
+/** Neither written nor sent over a link, and counted once under its one reason. */
+function expectRefused({ receiver, linked, delivery, timing }: Awaited<ReturnType<typeof deliverWithRoom>>): void {
+    expect([receiver.sent, linked]).toEqual([[], []]);
+    expect(delivery.getCounts()).toEqual({
+        ...NO_DIRECT_MESSAGE_COUNTS,
+        accepted: 1,
+        dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'not-members': 1 }
     });
-    const accepted = await fixture.service.acceptIncomingMessage(message, 'sender');
-    if (accepted.right?.kind === 'admitted') {
-        await expect.poll(() => timing.length, { timeout: 2_000 }).toBe(1);
-    }
-    return { accepted, receiver, bus, timing, reads, message };
+    expect(timing).toMatchObject([{ operation: 'undelivered', status: 'ok' }]);
 }
 
 function withMember(snapshot: GroupSnapshot, principalId: string, change: (member: GroupMember) => GroupMember): GroupSnapshot {
@@ -89,82 +67,55 @@ function notCurrent(sessionId: string): readonly (readonly [string, GroupSnapsho
     ];
 }
 
-describe('the RTC signaling relay and the room a signal names', () => {
-    it('relays a signal between two current members of the room it names, with one room read', async () => {
-        const { receiver, bus, reads, message, timing } = await relayWithRoom(async () => createRtcSignalingRoom());
+describe('an RTC signal and the room it names', () => {
+    it('is delivered between two current members of that room, with one room read', async () => {
+        const { receiver, linked, reads, message, timing } = await deliverWithRoom(createRtcSignalingRoom());
 
         expect(receiver.sent).toEqual([JSON.stringify(message)]);
-        expect(bus.published).toEqual([]);
-        expect(reads).toEqual([RTC_SIGNALING_ROOM]);
-        expect(timing[0]).toMatchObject({ operation: 'local-send', status: 'ok' });
+        expect(linked).toEqual([]);
+        expect(reads).toEqual(['workspace/signal-room']);
+        expect(timing).toMatchObject([{ operation: 'local-send', status: 'ok' }]);
     });
 
-    it.each(notCurrent('sender'))(
-        'neither writes nor publishes a signal whose sender %s',
-        async (_state, room) => {
-            const { receiver, bus, reads, timing } = await relayWithRoom(async () => room);
+    it.each(notCurrent('sender'))('is refused when its sender %s', async (_state, room) => {
+        const process = await deliverWithRoom(room);
 
-            expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-            expect(receiver.sent).toEqual([]);
-            expect(bus.published).toEqual([]);
-            expect(reads).toHaveLength(1);
-        }
-    );
-
-    it.each(notCurrent('receiver'))(
-        'neither writes nor publishes a signal whose recipient %s',
-        async (_state, room) => {
-            const { receiver, bus, reads, timing } = await relayWithRoom(async () => room);
-
-            expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-            expect(receiver.sent).toEqual([]);
-            expect(bus.published).toEqual([]);
-            expect(reads).toHaveLength(1);
-        }
-    );
-
-    it('refuses a signal that names a room the store does not hold', async () => {
-        const { receiver, bus, timing } = await relayWithRoom(async () => undefined);
-
-        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-        expect(receiver.sent).toEqual([]);
-        expect(bus.published).toEqual([]);
+        expectRefused(process);
+        expect(process.reads).toHaveLength(1);
     });
 
-    it('refuses a signal when the room read answers another room than the one it names', async () => {
-        const other = { ...RTC_SIGNALING_ROOM, groupId: 'another-room' };
-        const { receiver, bus, timing } = await relayWithRoom(async () => {
-            const room = createRtcSignalingRoom();
-            return { ...room, group: { ...room.group, groupId: other.groupId } };
-        });
+    it.each(notCurrent('receiver'))('is refused when its recipient %s', async (_state, room) => {
+        const process = await deliverWithRoom(room);
 
-        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-        expect(receiver.sent).toEqual([]);
-        expect(bus.published).toEqual([]);
+        expectRefused(process);
+        expect(process.reads).toHaveLength(1);
     });
 
-    it.each(['archived', 'deleted'] as const)('refuses a signal that names an %s room', async (status) => {
+    it('is refused when the store holds no such room', async () => {
+        expectRefused(await deliverWithRoom(undefined));
+    });
+
+    it('is refused when the room read answers another room than the one it names', async () => {
+        const process = await createRoomProcess([]);
+        process.answers.push(async () => createRtcSignalingRoom(undefined, { ...RTC_SIGNALING_ROOM, groupId: 'another-room' }));
+
+        expect(await process.send()).toBe('refused');
+        expect(process.delivery.getCounts().dropped['not-members']).toBe(1);
+    });
+
+    it.each(['archived', 'deleted'] as const)('is refused when that room is %s', async (status) => {
         const room = createRtcSignalingRoom();
-        const { receiver, bus, timing } = await relayWithRoom(async () => ({ ...room, group: withGroupStatus(room.group, status) }));
 
-        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-        expect(receiver.sent).toEqual([]);
-        expect(bus.published).toEqual([]);
+        expectRefused(await deliverWithRoom({ ...room, group: withGroupStatus(room.group, status) }));
     });
 
-    it('refuses a signal that names a room past its expiry', async () => {
+    it('is refused when that room is past its expiry', async () => {
         const room = createRtcSignalingRoom();
-        const { receiver, bus, timing } = await relayWithRoom(async () => ({
-            ...room,
-            group: { ...room.group, expiresAtEpochMs: Date.now() - 1 }
-        }));
 
-        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-        expect(receiver.sent).toEqual([]);
-        expect(bus.published).toEqual([]);
+        expectRefused(await deliverWithRoom({ ...room, group: { ...room.group, expiresAtEpochMs: Date.now() - 1 } }));
     });
 
-    it('relays a guest\'s signal while the guest\'s access lasts, and refuses it once that access has ended', async () => {
+    it('is delivered for a guest while the guest\'s access lasts, and refused once that access has ended', async () => {
         const now = Date.now();
         const asGuest = (expiresAtEpochMs: number) => (member: GroupMember): GroupMember => ({
             ...member,
@@ -172,135 +123,86 @@ describe('the RTC signaling relay and the room a signal names', () => {
         });
         const room = createRtcSignalingRoom(['receiver', 'sender']);
 
-        const admitted = await relayWithRoom(async () => withMember(room, 'sender', asGuest(now + 60_000)));
-        const ended = await relayWithRoom(async () => withMember(room, 'sender', asGuest(now - 1)));
+        const admitted = await deliverWithRoom(withMember(room, 'sender', asGuest(now + 60_000)));
 
         expect(admitted.receiver.sent).toEqual([JSON.stringify(admitted.message)]);
-        expect(ended.timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
-        expect(ended.receiver.sent).toEqual([]);
-        expect(ended.bus.published).toEqual([]);
+        expectRefused(await deliverWithRoom(withMember(room, 'sender', asGuest(now - 1))));
     });
 
-    it('neither writes nor publishes a signal while its room read fails, on each hand-over of the copy', async () => {
-        const fixture = await createRtcSignalingServer('sender');
-        const receiver = await connectRtcSignalingReceiver(fixture);
-        const bus = createLiveWsNoticeBus();
-        const timing: RallarTimingEvent[] = [];
-        installRtcSignalingWsTopic({
-            service: fixture.service,
-            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
-            decideDelivery: deliverToOpenSocket,
-            readRoom: async () => {
-                throw new Error('the room store is not reachable');
-            },
-            nowEpochMs: Date.now,
-            timers: createDefaultTimers(),
-            timing: (event) => timing.push(event)
-        });
-
-        await fixture.service.acceptIncomingMessage(createRtcSignalingMessage('offer-1'), 'sender');
-
-        await expect.poll(() => timing.length, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
-        expect(timing.map(({ operation, status }) => ({ operation, status })))
-            .toEqual(timing.map(() => ({ operation: 'undelivered', status: 'error' })));
-        expect(receiver.sent).toEqual([]);
-        expect(bus.published).toEqual([]);
-    });
-
-    it('relays a spectator\'s signal: a spectator is a current member, though it sends no application data', async () => {
-        const room = withMember(createRtcSignalingRoom(['receiver', 'sender']), 'sender', (member) => ({
-            ...member,
-            role: 'spectator'
-        }));
-        const { receiver, message } = await relayWithRoom(async () => room);
+    it('is delivered for a spectator: a spectator is a current member, though it sends no application data', async () => {
+        const room = createRtcSignalingRoom(['receiver', 'sender']);
+        const { receiver, message } = await deliverWithRoom(
+            withMember(room, 'sender', (member) => ({ ...member, role: 'spectator' }))
+        );
 
         expect(receiver.sent).toEqual([JSON.stringify(message)]);
     });
 
     it.each(['forming', 'planned', 'connecting', 'reconnecting'] as const)(
-        'relays a signal in a room that is %s: signals are how its connections come up',
+        'is delivered in a room that is %s: signals are how its connections come up',
         async (lifecycleState) => {
             const room = createRtcSignalingRoom();
-            const { receiver, message } = await relayWithRoom(async () => ({
-                ...room,
-                group: { ...room.group, lifecycleState }
-            }));
+            const { receiver, message } = await deliverWithRoom({ ...room, group: { ...room.group, lifecycleState } });
 
             expect(receiver.sent).toEqual([JSON.stringify(message)]);
         }
     );
 
-    it('refuses at ingress a signal that names a room of another workspace, and reads no room', async () => {
-        const message = createRtcSignalingMessage('offer-1', {
-            room: { ...RTC_SIGNALING_ROOM, workspaceId: 'another-workspace' }
-        });
-        const { accepted, receiver, reads } = await relayWithRoom(async () => createRtcSignalingRoom(), message);
+    it.each([{ workspaceId: 'another-workspace' }, { applicationId: 'another-application' }])(
+        'is refused at its arrival when that room is outside the scope its sender authenticated in, and no room is read: %o',
+        async (scope) => {
+            const { accepted, delivery, receiver, reads } = await deliverWithRoom(
+                createRtcSignalingRoom(),
+                createRtcSignalingMessage('offer-1', { room: { ...RTC_SIGNALING_ROOM, ...scope } })
+            );
 
-        expect(accepted.left).toMatchObject({ code: 'unauthorized' });
-        expect(receiver.sent).toEqual([]);
-        expect(reads).toEqual([]);
+            expect(accepted.left).toMatchObject({ code: 'unauthorized' });
+            expect(receiver.sent).toEqual([]);
+            expect(reads).toEqual([]);
+            expect(delivery.getCounts()).toEqual(NO_DIRECT_MESSAGE_COUNTS);
+        }
+    );
+
+    it('leaves over the links for a member connected to another process, which writes it without a room read of its own', async () => {
+        const senderProcess = await createRoomProcess([createRtcSignalingRoom(['sender', 'elsewhere'])]);
+        const message = createRtcSignalingMessage('offer-1', { toId: 'elsewhere' });
+        await senderProcess.hand(message);
+        expect(senderProcess.linked).toEqual([JSON.stringify(message)]);
+        expect(senderProcess.reads).toHaveLength(1);
+
+        const recipientProcess = await createRoomProcess([]);
+        const toReceiver = createRtcSignalingMessage('offer-2');
+        await recipientProcess.delivery.receive({
+            peerStreamId: 'server-b',
+            scope: { ...recipientProcess.scope },
+            recipientSessionIds: ['receiver'],
+            message: JSON.parse(JSON.stringify(toReceiver))
+        });
+        expect(recipientProcess.receiver.sent).toEqual([JSON.stringify(toReceiver)]);
+        expect(recipientProcess.reads).toEqual([]);
     });
 
-    it('refuses at ingress a signal that names a room of another application, and reads no room', async () => {
-        const message = createRtcSignalingMessage('offer-1', {
-            room: { ...RTC_SIGNALING_ROOM, applicationId: 'another-application' }
-        });
-        const { accepted, receiver, reads } = await relayWithRoom(async () => createRtcSignalingRoom(), message);
+    it('leaves over no link for a recipient on another process once its sender was removed from the room', async () => {
+        const room = createRtcSignalingRoom(['elsewhere', 'sender']);
 
-        expect(accepted.left).toMatchObject({ code: 'unauthorized' });
-        expect(receiver.sent).toEqual([]);
-        expect(reads).toEqual([]);
+        expectRefused(
+            await deliverWithRoom(
+                withMember(room, 'sender', departed('removed')),
+                createRtcSignalingMessage('offer-1', { toId: 'elsewhere' })
+            )
+        );
     });
 
-    it('publishes a signal for a member connected to another process, which writes it without a second room read', async () => {
-        const bus = createLiveWsNoticeBus();
-        const serverA = await createRtcSignalingServer('sender');
-        const serverB = await createRtcSignalingServer('peer-b');
-        const receiver = await connectRtcSignalingReceiver(serverB);
-        await installLiveWsNoticeBusSubscriber(serverA, bus, 'publisher-a');
-        await installLiveWsNoticeBusSubscriber(serverB, bus, 'publisher-b');
-        let reads = 0;
-        installRtcSignalingWsTopic({
-            service: serverA.service,
-            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
-            decideDelivery: deliverToOpenSocket,
-            readRoom: async () => {
-                reads++;
-                return createRtcSignalingRoom();
-            },
-            nowEpochMs: Date.now,
-            timers: createDefaultTimers(),
-            timing: undefined
-        });
+    it('is dropped when it names no room, as a message no ingress lets through', async () => {
+        const { delivery, receiver, reads } = await createRoomProcess([createRtcSignalingRoom()]);
         const message = createRtcSignalingMessage('offer-1');
 
-        await serverA.service.acceptIncomingMessage(message, 'sender');
+        await delivery.accept(
+            { ...message, targets: { mode: 'unicast', toPeerId: 'receiver' } },
+            { applicationId: RTC_SIGNALING_ROOM.applicationId, workspaceId: RTC_SIGNALING_ROOM.workspaceId }
+        );
 
-        await expect.poll(() => receiver.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
-        expect(reads).toBe(1);
-    });
-
-    it('publishes nothing for a recipient on another process once the sender was removed from the room', async () => {
-        const bus = createLiveWsNoticeBus();
-        const serverA = await createRtcSignalingServer('sender');
-        const serverB = await createRtcSignalingServer('peer-b');
-        const receiver = await connectRtcSignalingReceiver(serverB);
-        await installLiveWsNoticeBusSubscriber(serverB, bus, 'publisher-b');
-        const timing: RallarTimingEvent[] = [];
-        installRtcSignalingWsTopic({
-            service: serverA.service,
-            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
-            decideDelivery: deliverToOpenSocket,
-            readRoom: async () => withMember(createRtcSignalingRoom(['receiver', 'sender']), 'sender', departed('removed')),
-            nowEpochMs: Date.now,
-            timers: createDefaultTimers(),
-            timing: (event) => timing.push(event)
-        });
-
-        await serverA.service.acceptIncomingMessage(createRtcSignalingMessage('offer-1'), 'sender');
-
-        await expect.poll(() => timing.length, { timeout: 2_000 }).toBe(1);
-        expect(bus.published).toEqual([]);
-        expect(receiver.sent).toEqual([]);
+        expect(delivery.getCounts().dropped.invalid).toBe(1);
+        expect([receiver.sent, reads]).toEqual([[], []]);
     });
 });

@@ -1,9 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '../../../al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { toALSendStreamKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
@@ -43,7 +40,7 @@ export interface WsQueueBoxServerSendAdmissionInput {
     readonly connectionPeerId: string;
     readonly nowEpochMs: number;
     readonly durableEffectTtlMs: number;
-    /** The injected judgement of a relay-only signal: best-effort, acknowledged by no one, small. */
+    /** The injected judgement of an RTC signal, of any size: it is in no store, and the connection gate bounds it. */
     readonly isExemptSignal: (message: ALMessage) => boolean;
     readonly reading: WsQueueBoxServerSendCapacityReading;
 }
@@ -105,7 +102,7 @@ function computeDataAdmission(
     deadlineAtMs: number
 ): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
     const { message } = input;
-    const envelopeBytes = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+    const envelopeBytes = toALMessageEnvelopeBytes(message);
     const proven = { ...message, id: { ...message.id, senderId: input.connectionPeerId } };
     const trackKey = toALOrderingTrackKey(proven);
     const streamKey = toALSendStreamKey(message);

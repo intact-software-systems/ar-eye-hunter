@@ -1,4 +1,9 @@
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
+import {
+    REPLICA_LINK_PROTOCOL_VERSION,
+    type ReplicaLinkReceivedDirectMessage,
+    type ReplicaLinkReceivedNotice
+} from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type {
     ReplicaLinkIdentityPort,
     ReplicaLinkProofRefusal,
@@ -26,6 +31,12 @@ export interface TestProcess {
     readonly service: ReplicaLinkService;
     readonly timers: ManualTimers;
     readonly changes: ReplicaLinkState[];
+    /** Every signal this process received over a link. */
+    readonly signals: ReplicaLinkReceivedDirectMessage[];
+    /** Every fast message this process received over a link. */
+    readonly fastMessages: ReplicaLinkReceivedDirectMessage[];
+    /** Every notice this process received over a link. */
+    readonly notices: ReplicaLinkReceivedNotice[];
     /** The stream ids this process's verifier refuses. */
     readonly refused: Set<string>;
     /** Every claim this process's verifier was asked about. */
@@ -56,6 +67,9 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
         streamId,
         timers,
         changes: [],
+        signals: [],
+        fastMessages: [],
+        notices: [],
         refused: new Set<string>(),
         claims: [],
         proofRefusals: [],
@@ -81,6 +95,15 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
             }
         )
     };
+    process.service.onDirectMessageDo('signal', (signal) => {
+        process.signals.push(signal);
+    });
+    process.service.onDirectMessageDo('fast', (message) => {
+        process.fastMessages.push(message);
+    });
+    process.service.onNoticeDo((notice) => {
+        process.notices.push(notice);
+    });
     cluster.processes.push(process);
     return process;
 }
@@ -154,7 +177,7 @@ export async function startAloneIn(cluster: TestCluster, streamId: string, peerS
     return { process };
 }
 
-export function hello(streamId: string, peerStreamId: string, protocolVersion = 2): string {
+export function hello(streamId: string, peerStreamId: string, protocolVersion = REPLICA_LINK_PROTOCOL_VERSION): string {
     return JSON.stringify({ kind: 'hello', protocolVersion, streamId, peerStreamId });
 }
 
@@ -209,7 +232,7 @@ export function challengeOf(raw: RawReplicaLinkEnd): string {
 export async function claim(cluster: TestCluster, raw: RawReplicaLinkEnd, streamId: string, peerStreamId: string): Promise<void> {
     raw.socket.send(hello(streamId, peerStreamId));
     await cluster.sockets.settle();
-    const subject = { protocolVersion: 2, dialerStreamId: streamId, acceptorStreamId: peerStreamId, nonce: challengeOf(raw) };
+    const subject = { protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, dialerStreamId: streamId, acceptorStreamId: peerStreamId, nonce: challengeOf(raw) };
     raw.socket.send(certificateFrame(certificateOf(streamId)));
     raw.socket.send(proofFrame(signatureOf(subject, streamId)));
 }

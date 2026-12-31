@@ -252,7 +252,7 @@ describe('rallar-black-box headless worker script', () => {
             RALLAR_BLACK_BOX_AGENT_COUNT: '1',
             RALLAR_BLACK_BOX_USERNAME: 'operator',
             RALLAR_BLACK_BOX_PASSWORD: 'startup-password',
-            RALLAR_BLACK_BOX_CONTROL_TOKEN: 'startup-token',
+            RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN: 'startup-token',
             RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: 'startup-read-token'
         };
         delete env.RALLAR_CONTROL_HTTP_URL;

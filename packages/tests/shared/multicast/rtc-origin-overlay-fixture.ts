@@ -34,7 +34,7 @@ import {
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
-import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { AuditStamp, GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -46,7 +46,8 @@ import {
     didOverlayAdoptionChange,
     readableLayoutTransitionsCache,
     readablePlannedOverlayCache,
-    setCurrentAcceptedServerOverlayById
+    setCurrentAcceptedServerOverlayById,
+    setReplacedLayoutNeeded
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker, type CircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter, type RateLimiter } from '@shared/resilience/rate-limiter.ts';
@@ -73,6 +74,7 @@ import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { signTestALReceiptControl, toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
@@ -92,6 +94,8 @@ export interface RtcOriginOverlayFixture {
     readonly layoutTransitions: ReadableKeyedValues<string, readonly OverlayLayoutTransition[]>;
     /** Accepts a layout as the overlay repository does, which records the transition it replaces. */
     acceptOverlay(overlay: OverlayInfo): void;
+    /** A page of the room needs the layout replaced last for that long. */
+    keepReplacedLayout(neededForMs: number): void;
     readonly channels: Readonly<Record<string, CapturedChannel>>;
     readonly ready: { peerIds: readonly string[]; };
     readonly settlements: readonly ALDeliverySettlement[];
@@ -124,6 +128,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
     /** Which page of the session runs its stored work; absent, this one alone. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
+    /** Whether the stored lanes wait for the first watch of the resumed sends, as a browser page's do. */
+    readonly holdsResumedFallbacks?: boolean;
     /** How far the page's device clock runs ahead of the server's; absent, they agree. */
     readonly deviceAheadMs?: number;
     /** The session's provider the composition hands the manager; absent, the carrier's capabilities alone. */
@@ -185,6 +191,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         volatileStores: input.volatileStores,
         checkpointStores: input.checkpointStores,
         durableWorkOwnership: input.durableWorkOwnership,
+        holdsResumedFallbacks: input.holdsResumedFallbacks,
         orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];
@@ -229,6 +236,11 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         overlays,
         layoutTransitions,
         acceptOverlay,
+        keepReplacedLayout: (neededForMs) => {
+            layoutTransitions.read('room')?.slice(0, 1).forEach((transition) =>
+                setReplacedLayoutNeeded({ overlayId: 'room', transition, neededForMs, manager: repositories })
+            );
+        },
         channels,
         ready,
         settlements,
@@ -377,7 +389,7 @@ export async function acknowledgeAtOrigin(
 export function toOriginTrackFrames(message: ALMessage): readonly [ALMessage, ALMessage] {
     const toFrame = (seq: number): ALMessage => ({
         ...message,
-        id: { ...message.id, msgId: `${message.id.msgId}-${seq}` },
+        id: { ...message.id, msgId: newALMessageId(message.id.senderId) },
         ordering: { orderingKey: 'feed', epoch: 1, seq }
     });
     return [toFrame(1), toFrame(2)];
@@ -427,7 +439,10 @@ export function createOriginSnapshot(sessionIds: readonly string[], snapshotVers
  */
 export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: string): GroupSnapshot {
     const principalId = snapshot.activeSessions.find((session) => session.sessionId === sessionId)?.principalId ?? sessionId;
-    const leftAtEpochMs = Date.now();
+    const left: AuditStamp = {
+        ...createAuditStampFixture(Date.now(), principalId),
+        actor: { kind: 'session', sessionId, principalId }
+    };
     return {
         ...snapshot,
         causalRevision: {
@@ -445,7 +460,6 @@ export function toOriginSnapshotAfterLeave(snapshot: GroupSnapshot, sessionId: s
             if (member.principalId !== principalId) {
                 return member;
             }
-            const left = createAuditStampFixture(leftAtEpochMs, principalId);
             return { ...member, status: 'left', left, updated: left, removed: null, banned: null };
         }),
         activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId)
@@ -556,7 +570,6 @@ function createConnectionService(
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
     vi.spyOn(connection, 'readyPeerIdsForLane').mockImplementation(() => ready.peerIds);

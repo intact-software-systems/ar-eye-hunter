@@ -2,7 +2,8 @@ import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
-import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
+import type { GroupPreActivationAppData } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
+import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type {
     RallarServerWsFanout,
@@ -18,6 +19,8 @@ import type {
     WsServerResolvedRecipient
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import type { DirectMessageDelivery } from '../../communication/direct-message-delivery.ts';
+import type { GroupPublicationAuthority } from '../../group-state/group-state-service-contracts.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { LiveWsNoticeTransport } from '../../queue-pubsub/live-ws-notice.ts';
 import type { RoomPublicationAdmission } from '../room-publication/compute-room-publication-admission.ts';
@@ -137,6 +140,19 @@ export interface RallarServerWsRoomAuthorizationInput {
      * sender is then judged as that room member, whether or not its session is still live in the room (D1).
      */
     readonly resendSenderPrincipalId?: string;
+    /** Absent, the judgement reads the room and computes its audience itself. */
+    readonly sharedRoom?: RallarServerWsSharedRoom;
+}
+
+/**
+ * What the judgements of one frame have in common: they are about one room and topic, and about messages that differ in
+ * nothing but who publishes them. The first judgement that needs a part makes it, and the others take it.
+ */
+export interface RallarServerWsSharedRoom {
+    snapshot?: Promise<GroupSnapshot | undefined>;
+    authority?: Promise<GroupPublicationAuthority | undefined>;
+    preActivationAppData?: Promise<GroupPreActivationAppData>;
+    audience?: RallarServerWsRoomAudience;
 }
 
 export interface RallarServerWsRoomAudience {
@@ -201,6 +217,12 @@ export type RallarServerWsTopicDefinition<T extends RallarServerWsPayload> =
     & Readonly<{
         validate?: RallarServerWsValidator;
         authorize?: RallarServerWsAuthorizer<T>;
+        /**
+         * Lets a page send with `reliability: 'fast'` on the topic (D1425). Only on a `members` topic scoped to a room,
+         * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule. A topic with listeners
+         * may allow it: they run after the message went to its recipients (D1251).
+         */
+        allowsFast?: boolean;
     }>;
 
 export interface RallarServerWsProxyRule<T extends RallarServerWsPayload> {
@@ -234,6 +256,8 @@ export interface RallarServerWsRouterOptions {
     readonly grantedTopics: WsGrantedTopicSet;
     readonly wakeOutbox?: () => void;
     readonly nowEpochMs?: () => number;
+    /** Delivers what pages send as fast. */
+    readonly fastMessages: Pick<DirectMessageDelivery, 'accept'>;
     readonly livePublication?: {
         readonly transport: LiveWsNoticeTransport;
         readonly channel: string;

@@ -71,14 +71,14 @@ export function createBrowserMessageSenderFixture(
             createUnicast: newALUnicastMessage,
             createMulticast: newALMulticastMessage,
             createBroadcast: newALBroadcastMessage,
-            createPrincipalBroadcast: newALPrincipalBroadcastMessage,
-            newResourceId: crypto.randomUUID.bind(crypto)
+            createPrincipalBroadcast: newALPrincipalBroadcastMessage
         },
         deliveries: registry,
         dispatch: new BrowserRallarMessageDispatch({
             deliveries: registry,
             sessionDeliveries,
             publicationStages,
+            readRoomSessions: () => [],
             readPublicationPermissions: () => undefined
         }),
         inputValidator: new BrowserMessageInputValidator({ readMaxPayloadBytes: () => maxPayloadBytes }),

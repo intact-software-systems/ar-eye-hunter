@@ -1,5 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { NO_DIRECT_MESSAGE_COUNTS, NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/in-memory-crdt-log-repository.ts';
@@ -139,10 +140,12 @@ function createInput(
             failedCounts: 0
         }),
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
-        readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0 }),
+        readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0, droppedUnreachableListNacks: 0 }),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
         readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
+        readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
+        readFastMessageCounts: () => NO_DIRECT_MESSAGE_COUNTS,
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],
@@ -163,6 +166,7 @@ function createInput(
                 expired: 0,
                 'bad-signature': 0
             },
+            notices: { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } },
             processLocal: true
         }),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({

@@ -1,11 +1,14 @@
 import type { StateEventCursor, StateEventPage } from '@shared/api/state-event-types.ts';
 
+import { STATE_EVENT_HEARTBEAT_TYPE, type StateEventRetention } from './retention/state-event-retention.ts';
 import { compareStateEventOrder, toStateEventCursor } from './state-event-ordering.ts';
 
 export interface StateEventListQuery {
     readonly eventTypes?: readonly string[];
     readonly limit?: number;
     readonly after?: StateEventCursor;
+    /** A page leaves out what occurred before; without it a page holds every stored event. */
+    readonly keptFrom?: StateEventRetention.Cutoffs;
 }
 
 export interface StateEventListable {
@@ -59,10 +62,17 @@ export function listStateEventsPage<TEvent extends StateEventListable>(
     const filtered = eventTypes
         ? events.filter((event) => eventTypes.has(event.eventType))
         : [...events];
-    const after = query.after;
-    const eventsAfterCursor = after
-        ? filtered.filter((event) => compareStateEventOrder(event, after) > 0)
+    const { after, keptFrom } = query;
+    const kept = keptFrom
+        ? filtered.filter((event) =>
+            event.occurredAtEpochMs >= (event.eventType === STATE_EVENT_HEARTBEAT_TYPE
+                ? keptFrom.heartbeatEpochMs
+                : keptFrom.historyEpochMs)
+        )
         : filtered;
+    const eventsAfterCursor = after
+        ? kept.filter((event) => compareStateEventOrder(event, after) > 0)
+        : kept;
     const limit = query.limit ?? DEFAULT_STATE_EVENT_LIST_LIMIT;
     const eventsPlusOne = eventsAfterCursor.slice(0, limit + 1);
     const pageEvents = eventsPlusOne.slice(0, limit);

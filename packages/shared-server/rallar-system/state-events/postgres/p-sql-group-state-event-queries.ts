@@ -1,6 +1,7 @@
 import type { GroupEvent, GroupRef } from '@shared/api/group-types.ts';
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
+import { STATE_EVENT_HEARTBEAT_TYPE } from '../retention/state-event-retention.ts';
 import type { StateEventListQuery } from '../state-event-listing.ts';
 import type { GroupStateEventCollisionRow, GroupStateEventRow } from './group-state-event-row-codec.ts';
 import { groupStateEventWorkspaceKey } from './group-state-event-workspace-key.ts';
@@ -171,6 +172,9 @@ async function readGroupPageRows(
         where application_id = ${input.ref.applicationId}
           and workspace_key = ${groupStateEventWorkspaceKey(input.ref.workspaceId)}
           and group_id = ${input.ref.groupId}
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;
@@ -191,6 +195,9 @@ async function readGroupPageRowsAfter(
           and group_id = ${input.ref.groupId}
           and (snapshot_version, occurred_at_epoch_ms, event_id) >
               (${after.snapshotVersion}, ${after.occurredAtEpochMs}, ${after.eventId})
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;
@@ -207,6 +214,9 @@ async function readGroupPageRowsForTypes(
           and workspace_key = ${groupStateEventWorkspaceKey(input.ref.workspaceId)}
           and group_id = ${input.ref.groupId}
           and event_type = any(${eventTypes}::text[])
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;
@@ -229,6 +239,9 @@ async function readGroupPageRowsForTypesAfter(
           and event_type = any(${eventTypes}::text[])
           and (snapshot_version, occurred_at_epoch_ms, event_id) >
               (${after.snapshotVersion}, ${after.occurredAtEpochMs}, ${after.eventId})
+          and occurred_at_epoch_ms >= case when event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+                                           then ${input.query.keptFrom?.heartbeatEpochMs ?? 0}::bigint
+                                           else ${input.query.keptFrom?.historyEpochMs ?? 0}::bigint end
         order by snapshot_version, occurred_at_epoch_ms, event_id
         limit ${input.limit}
     `;

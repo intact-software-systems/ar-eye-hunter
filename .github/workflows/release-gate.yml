@@ -12,11 +12,11 @@ on:
         required: false
         default: ''
         type: string
-      alm_full_scope:
-        description: 'Run the ALM conformance lane full scope over every carrier'
+      lanes:
+        description: 'JSON array of the lanes to run beside those that always run; empty runs every lane'
         required: false
-        default: false
-        type: boolean
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +29,8 @@ env:
 
 jobs:
   # Every lane runs in parallel on its own runner. A caller waits for all lanes, and any failed lane
-  # fails this reusable workflow.
+  # fails this reusable workflow. A lane that `lanes` does not name is skipped, which counts as success; a lane
+  # without a condition always runs. scripts/lane-selection knows every lane here (TOOL9).
   checks:
     name: Static checks
     runs-on: ubuntu-latest
@@ -92,6 +93,7 @@ jobs:
 
   unit:
     name: Unit tests (${{ matrix.shard }})
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"unit"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -139,11 +141,41 @@ jobs:
         with:
           bun: 'true'
 
+      # Else the first test that starts a container downloads the image within its own limit.
+      - name: Fetch the images of the container tests
+        run: |
+          docker pull --quiet postgres:16
+          docker pull --quiet caddy:2.11.9-alpine
+
       - name: Run tooling unit tests
         run: npm run test:unit:tooling
 
+  docs:
+    name: Documentation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+
+      - name: Run documentation tests
+        run: npm run test:unit:docs
+
   bun:
     name: Bun tests
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"bun"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -167,6 +199,7 @@ jobs:
 
   e2e-app:
     name: Browser tests (app)
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"e2e-app"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
@@ -207,6 +240,7 @@ jobs:
   # One runner per carrier: the three carriers in one lane exhausted the hosted runner's memory.
   alm-smoke:
     name: ALM conformance smoke (${{ matrix.carrier }})
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"alm-smoke"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -243,13 +277,13 @@ jobs:
           scope: smoke
 
   # The full scope over every carrier (D794, D1236), against the PostgreSQL API with a fresh database per leg. It runs
-  # only when the caller asks: the Branch Release Gate does for a pull request whose changes can change the lane; the
-  # main-push deploy does not, so no deployment waits for it, and alm-conformance-observation.yml runs the same legs on
-  # main pushes instead. Each carrier runs as two legs split by family: as one job ws took 31.6 minutes (run
-  # 45055329614), rtc 36.5 (run 45009025510) and rtc-with-ws-fallback about 34 (runs 51319012272 and 51320319546).
+  # only for a pull request whose changes can change the lane; no deployment waits for it, and
+  # alm-conformance-observation.yml runs the same legs on main pushes instead. Each carrier runs as two legs split by
+  # family: as one job ws took 31.6 minutes (run 45055329614), rtc 36.5 (run 45009025510) and rtc-with-ws-fallback
+  # about 34 (runs 51319012272 and 51320319546).
   alm-full:
     name: ALM conformance full scope (${{ matrix.carrier }}, ${{ matrix.families }})
-    if: ${{ inputs.alm_full_scope }}
+    if: ${{ github.event_name == 'pull_request' && (inputs.lanes == '' || contains(inputs.lanes, '"alm-full"')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -319,6 +353,7 @@ jobs:
 
   e2e-recipe-console:
     name: Browser tests (Recipe Console ${{ matrix.shard }})
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"e2e-recipe-console"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -350,6 +385,7 @@ jobs:
   # admission limiter cuts its keys at 160 characters, so a longer run id merges principals into one limiter.
   black-box:
     name: API black-box recipes (${{ matrix.name }})
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"black-box"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -422,6 +458,7 @@ jobs:
 
   e2e-live-recipes:
     name: Browser tests (live distributed recipes and Console)
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"e2e-live-recipes"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 115
     services:
@@ -504,6 +541,7 @@ jobs:
 
   postgres-integration:
     name: Postgres integration
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"postgres-integration"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -572,6 +610,7 @@ jobs:
 
   postgres-proofs:
     name: Postgres proofs
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"postgres-proofs"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 28
     services:
@@ -720,6 +759,22 @@ jobs:
         with:
           name: api-v1-auth-logout-${{ github.sha }}
           path: .artifacts/api-v1-black-box/auth-logout
+          if-no-files-found: error
+
+      - name: Run RTC signal cluster proof
+        id: rtc_signals
+        run: |
+          mkdir -p .artifacts/api-v1-black-box/rtc-signals
+          git rev-parse HEAD > .artifacts/api-v1-black-box/rtc-signals/validated-sha.txt
+          git write-tree > .artifacts/api-v1-black-box/rtc-signals/validated-tree.txt
+          npm run test:api-v1:black-box:postgres:rtc-signals -- --artifact-dir=../../.artifacts/api-v1-black-box/rtc-signals --run-id=${{ github.run_id }}-${{ github.run_attempt }}-rtc-signals
+
+      - name: Upload RTC signal proof artifacts
+        if: ${{ !cancelled() && steps.rtc_signals.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-v1-rtc-signals-${{ github.sha }}
+          path: .artifacts/api-v1-black-box/rtc-signals
           if-no-files-found: error
 
       - name: Run session ownership proof without the scenarios that wait out a lease

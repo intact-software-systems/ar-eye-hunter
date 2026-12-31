@@ -253,7 +253,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
 
         for (const dedup of dedups) {
             const state = createState();
-            const message: ALMessage = { ...toSend({ senderId: claimed, deadlineAtMs: T0 + 30_000 }), qos: { dedup } };
+            const message: ALMessage = { ...toSend({ msgId: 'm-1', senderId: claimed, deadlineAtMs: T0 + 30_000 }), qos: { dedup } };
 
             expect(admit({ message, state }).right?.kind).toBe('data');
             expect(state.ledger.readReport(T0).usage.admissions).toBe(1);
@@ -500,6 +500,7 @@ function admit(input: AdmitInput): ReturnType<typeof admitWsQueueBoxServerSend> 
         nowEpochMs: input.nowEpochMs ?? T0,
         durableEffectTtlMs: THIRTY_MINUTES_MS,
         isExemptSignal: (message) => message.route.topicId === SIGNAL_TOPIC,
+        waitsForRoom: false,
         state: input.state
     });
 }

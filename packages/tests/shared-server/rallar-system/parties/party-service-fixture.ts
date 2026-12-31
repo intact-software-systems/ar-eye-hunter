@@ -1,3 +1,5 @@
+import { expect } from 'vitest';
+
 import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
@@ -19,7 +21,7 @@ import type { MatchmakingRequest } from '@shared/api/matchmaking/matchmaking-req
 import type { PartyRequest } from '@shared/api/parties/party-request.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
-import { expect } from 'vitest';
+
 import type { ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
@@ -28,8 +30,10 @@ import { createTestInboxRowNumbers } from '../app-inbox/test-support/create-test
 export const ref = { applicationId: 'game', workspaceId: 'default', partyId: 'party-one' };
 export const policy = { maxMembers: 2, maxInvitations: 16, invitationLifetimeMs: 600000 };
 
-export async function createRuntime(storage: ResourceInboxTestStorage, players: number = 2) {
-    const fixture = new PartyServiceFixture(storage, players);
+const friends = new Map([['alice', 'bob'], ['bob', 'alice'], ['carol', 'dan'], ['dan', 'carol']]);
+
+export async function createRuntime(storage: ResourceInboxTestStorage, players: number = 2, partyOffersEnabled = true) {
+    const fixture = new PartyServiceFixture(storage, players, partyOffersEnabled);
     await fixture.seedAccounts();
     fixture.queue.inbox.start();
     return fixture;
@@ -51,8 +55,12 @@ export class PartyServiceFixture {
     readonly sessions: readonly IssuedAuthSession[];
     readonly service: PartyService;
     readonly matchService: MatchmakingService;
+    private readonly players: number;
+    private readonly partyOffersEnabled: boolean;
 
-    constructor(storage: ResourceInboxTestStorage, players: number) {
+    constructor(storage: ResourceInboxTestStorage, players: number, partyOffersEnabled = true) {
+        this.players = players;
+        this.partyOffersEnabled = partyOffersEnabled;
         this.runtime = new PSqlRuntimeStateRepository(storage.sql);
         this.queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => this.clock.now });
         this.auth = new AuthSessionRepository(this.runtime);
@@ -69,13 +77,13 @@ export class PartyServiceFixture {
             issuedAtEpochMs: this.clock.now - 1000,
             expiresAtEpochMs: this.clock.now + 60000
         }));
-        this.service = this.createPartyService(players);
-        this.matchService = this.createMatchmakingService(players);
+        this.service = this.createPartyService(this.queue.inbox);
+        this.matchService = this.createMatchmakingService(this.queue.inbox);
     }
 
-    private createPartyService(players: number): PartyService {
+    createPartyService(appInbox: RallarServerAppInbox): PartyService {
         return new PartyService({
-            appInbox: this.queue.inbox,
+            appInbox,
             parties: this.parties,
             matchmaking: this.matchmaking,
             profiles: this.profiles,
@@ -83,12 +91,18 @@ export class PartyServiceFixture {
             clients: this.clients,
             nowEpochMs: () => this.clock.now,
             timing: (event) => this.timing.push(event)
-        }, { serviceId: 'party-test', defaultPolicy: { ...policy, maxMembers: players }, policiesByApplication: {}, finishedRetentionMs: 60000 });
+        }, {
+            offersEnabled: this.partyOffersEnabled,
+            serviceId: 'party-test',
+            defaultPolicy: { ...policy, maxMembers: this.players },
+            policiesByApplication: {},
+            finishedRetentionMs: 60000
+        });
     }
 
-    private createMatchmakingService(players: number): MatchmakingService {
+    createMatchmakingService(appInbox: RallarServerAppInbox): MatchmakingService {
         return new MatchmakingService({
-            appInbox: this.queue.inbox,
+            appInbox,
             repository: this.matchmaking,
             parties: this.parties,
             clients: this.clients,
@@ -97,10 +111,11 @@ export class PartyServiceFixture {
             nowEpochMs: () => this.clock.now,
             timing: undefined
         }, {
+            partyOffersEnabled: this.partyOffersEnabled,
             serviceId: 'party-test',
             finishedRetentionMs: 60000,
             policiesByApplication: {},
-            defaultPolicy: { players, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 }
+            defaultPolicy: { players: this.players, opposingPartySizes: [2], searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 }
         });
     }
 
@@ -108,6 +123,7 @@ export class PartyServiceFixture {
         for (const session of this.sessions) {
             await this.auth.putSession(session);
             const principalId = session.clientId;
+            const friend = this.sessions.find((candidate) => candidate.clientId === friends.get(principalId));
             await this.seedClientIdentity(principalId);
             await this.seedClientSession(session);
             await this.runtime.upsert(
@@ -117,7 +133,7 @@ export class PartyServiceFixture {
                     value: JSON.stringify({
                         principalId,
                         shareOnline: false,
-                        contacts: ['alice', 'bob'].includes(principalId) ? [{ principalId: principalId === 'alice' ? 'bob' : 'alice', status: 'friend' }] : [],
+                        contacts: friend ? [{ principalId: friend.clientId, status: 'friend' }] : [],
                         invitations: []
                     }),
                     expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
@@ -210,6 +226,7 @@ export class PartyServiceFixture {
             policy: null
         };
     }
+
     matchCommand(principalId: string, requestId: string, request: MatchmakingRequest): MatchmakingCommand {
         const session = this.sessions.find((candidate) => candidate.clientId === principalId)!;
         return {

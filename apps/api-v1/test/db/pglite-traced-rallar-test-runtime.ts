@@ -4,6 +4,7 @@ import type { DecodeApiV1ConfigurationInput } from '../../src/configuration/deco
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type {
     ConnectGroupPresenceSessionRequest,
@@ -20,8 +21,14 @@ import {
     createDefaultApiV1DatabaseLifecycle,
     type ApiV1DatabaseLifecycle
 } from '../../src/db/api-v1-database-lifecycle.ts';
+import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
+import {
+    createTestCertificateAuthority,
+    toReplicaLinkEnvironmentSource,
+    writeTestTlsFiles
+} from '../runtime/replica-link-test-certificates.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
 
@@ -45,9 +52,10 @@ export interface TracedRequest {
 }
 
 export async function createPGliteTracedRallarServer(
-    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'] = {}
+    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'] = {},
+    toServerDatabase: (database: PGliteSql) => PGliteSql = (database) => database
 ): Promise<PGliteTracedRallarServer> {
-    const server = await preparePGliteTracedRallarServer(environmentSource);
+    const server = await preparePGliteTracedRallarServer(environmentSource, toServerDatabase);
     server.rallar.mountRest(server.app);
     server.rallar.start();
     return server;
@@ -55,11 +63,23 @@ export async function createPGliteTracedRallarServer(
 
 /** Embedders install their own handlers after shared setup and before sealing the app inbox. */
 export async function preparePGliteTracedRallarServer(
-    environmentSource: DecodeApiV1ConfigurationInput['environmentSource']
+    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'],
+    toServerDatabase: (database: PGliteSql) => PGliteSql = (database) => database,
+    featureSecrets: Readonly<Record<string, string>> = {}
 ): Promise<PGliteTracedRallarServer> {
     const databaseLifecycle = await createApiV1TestPGliteDatabaseLifecycle();
-    const configuration = decodeTracedTestConfiguration({ environmentSource });
-    return { ...await prepareTracedRallarServer(configuration, databaseLifecycle), sql: databaseLifecycle.database };
+    const { secretsSource } = validDecodeApiV1ConfigurationInput();
+    const configuration = decodeTracedTestConfiguration({
+        environmentSource,
+        secretsSource: { ...Object(secretsSource), ...featureSecrets }
+    });
+    const database = toServerDatabase(databaseLifecycle.database);
+    const server = await prepareTracedRallarServer(configuration, {
+        ...databaseLifecycle,
+        database,
+        readDated: (read) => readDatedWith(database, read)
+    });
+    return { ...server, sql: databaseLifecycle.database };
 }
 
 /** The same server on the PostgreSQL that `DATABASE_URL` names when `RALLAR_POSTGRES_INTEGRATION=1`, else on PGlite. */
@@ -70,19 +90,29 @@ export async function prepareIntegrationRallarServer(
         return await preparePGliteTracedRallarServer(environmentSource);
     }
     const { secretsSource } = validDecodeApiV1ConfigurationInput();
-    const configuration = decodeTracedTestConfiguration({
-        environmentSource: {
-            ...environmentSource,
-            database: { mode: 'postgres', schemaInitialization: 'disabled', pubSub: 'postgres' }
-        },
-        secretsSource: { ...Object(secretsSource), databaseUrl: process.env['DATABASE_URL'] }
-    });
-    const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
-        database: configuration.database,
-        pgliteEvidence: configuration.blackBox.pgliteEvidence,
-        statementCensus: undefined
-    });
-    return await prepareTracedRallarServer(configuration, databaseLifecycle);
+    const authority = createTestCertificateAuthority();
+    const linkFiles = writeTestTlsFiles(authority.issue(['127.0.0.1']));
+    authority.remove();
+    try {
+        const configuration = decodeTracedTestConfiguration({
+            environmentSource: {
+                ...toReplicaLinkEnvironmentSource(linkFiles, readFreePort()),
+                ...environmentSource,
+                database: { mode: 'postgres', schemaInitialization: 'disabled', pubSub: 'postgres' }
+            },
+            secretsSource: { ...Object(secretsSource), databaseUrl: process.env['DATABASE_URL'] }
+        });
+        const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
+            database: configuration.database,
+            pgliteEvidence: configuration.blackBox.pgliteEvidence,
+            statementCensus: undefined
+        });
+        return await prepareTracedRallarServer(configuration, databaseLifecycle);
+    }
+    finally {
+        // The server read them when it was composed.
+        linkFiles.remove();
+    }
 }
 
 function decodeTracedTestConfiguration(

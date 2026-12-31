@@ -26,6 +26,7 @@ import type { GroupTopologyManagementView } from '@shared/api/graph-topology-man
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
+import { isRtcRouteNeed, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
@@ -90,10 +91,15 @@ export interface ConnectedRtcPage {
     receiveLayout(topology: RallarOverlayTopologySnapshot): Promise<void>;
     /** Every message written to the native data channel to `peerId`. */
     readSent(peerId: string): readonly ALMessage[];
+    /** What the page asked `peerId` for while a room's newer route does not work here. */
+    readSentRouteNeeds(peerId: string): readonly RtcRouteNeed[];
+    receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void>;
     /** Every message the page had written to its data channels when its app was handed `message`. */
     readSentBeforeDelivery(message: ALMessage): readonly ALMessage[];
     /** The reason of every admission outcome of `message`, in order. */
     readAdmissionReasons(message: ALMessage): readonly string[];
+    /** Runs `onAdmitted` the moment the page has taken `message` in, before the page goes on with it. */
+    onAdmittedDo(message: ALMessage, onAdmitted: () => void): void;
     /** Has the page's WebCrypto end the checks of `message` last, after those it began later, until the returned call. */
     holdBackProof(message: ALMessage): () => void;
     /** How often the page read the room by HTTP since it connected. */
@@ -119,11 +125,18 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
     vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockImplementation(async () => ({ clients: [], groups: [server.state.snapshot] }));
 
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
+    const admittedCallbacks = new Map<string, () => void>();
+    const observeInbound = (event: ALInboundRuntimeDiagnosticsEvent): void => {
+        diagnostics.push(event);
+        if (event.kind === 'admission-outcome' && event.reason === 'admitted') {
+            admittedCallbacks.get(event.msgId)?.();
+        }
+    };
     const heldBackProofs: HeldBackProofs = new Map();
     const connected = await initialiseMiddleware(
         session,
         'rtc',
-        createConnectOptions(input, createPageSubtle(ROOM_PUBLICATION_CRYPTO.subtle, heldBackProofs), (event) => diagnostics.push(event))
+        createConnectOptions(input, createPageSubtle(ROOM_PUBLICATION_CRYPTO.subtle, heldBackProofs), observeInbound)
     );
     onTestFinished(async () => {
         await closeBrowserTransportResources({ ...connected.middleware, serverClock: connected.serverClock });
@@ -159,7 +172,10 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
         receiveRoom: async (snapshot) => await receiveFromServer(toRoomSnapshotMessages(snapshot)),
         receiveLayout: async (topology) => await receiveFromServer(toLayoutHydration(topology, input.sessionId)),
         readSent: (peerId) => channels.get(peerId)!.sent.flatMap(toSentMessage),
+        readSentRouteNeeds: (peerId) => channels.get(peerId)!.sent.map((frame) => JSON.parse(String(frame))).filter(isRtcRouteNeed),
+        receiveRouteNeed: async (need, fromPeerId) => await channels.get(fromPeerId)!.receive(JSON.stringify(need)),
         readSentBeforeDelivery: (message) => sentBeforeDelivery.get(message.id.msgId)!.flatMap(toSentMessage),
+        onAdmittedDo: (message, onAdmitted) => void admittedCallbacks.set(message.id.msgId, onAdmitted),
         readAdmissionReasons: (message) =>
             diagnostics.flatMap((event) => event.kind === 'admission-outcome' && event.msgId === message.id.msgId ? [event.reason] : []),
         holdBackProof: (message) => {
@@ -325,7 +341,8 @@ async function openPeerChannel(
 
 function toSentMessage(frame: string | Blob | ArrayBuffer | ArrayBufferView<ArrayBuffer>): readonly ALMessage[] {
     const text = String(frame);
-    return JSON.parse(text).type === 'ping' ? [] : [decodePersistedALMessage(text)];
+    const value = JSON.parse(text);
+    return value.type === 'ping' || isRtcRouteNeed(value) ? [] : [decodePersistedALMessage(text)];
 }
 
 function toTopologyView({ snapshot, planned, accepted }: RoomServerState): GroupTopologyManagementView {

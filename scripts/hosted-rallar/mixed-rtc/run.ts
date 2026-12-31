@@ -17,6 +17,7 @@ const {
     CLOUDFLARE_ACCOUNT_ID: accountId,
     CLOUDFLARE_API_TOKEN: apiToken,
     RALLAR_CONTROL_READ_TOKEN: readToken,
+    RALLAR_BLACK_BOX_INVITATION_CODE: invitationCode,
     HETZNER_HOST: host,
     HETZNER_USER: user,
     PILOT_MODE: mode
@@ -51,7 +52,13 @@ const outcome = await startMixedRtcFleet(assignment, {
         ? () => launchCloudflare({ accountId, apiToken, signal, request: fetch })
         : undefined,
     join: async (session, provider, agentId) =>
-        joinMixedRtcAgent(await session.connect(), provider, { runId, agentId, signal }),
+        joinMixedRtcAgent(await session.connect(), provider, {
+            runId,
+            agentId,
+            signal,
+            operatorToken: readToken,
+            invitationCode: invitationCode || undefined
+        }),
     run: (agents) =>
         controller ? runHostedRecipe({ ...config, ...controller }, agents) : runGithubWorker(config, agents)
 }, signal);

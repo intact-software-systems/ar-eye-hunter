@@ -1,4 +1,5 @@
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
+import { BrowserMessageFallbackController } from '@shared-web/browser/messages/browser-message-fallback-controller.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
@@ -73,6 +74,7 @@ function createFallbackFixture(
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return {
@@ -408,6 +410,27 @@ describe('post-admission fallback within the deadline (D56)', () => {
         expect(handle.lifecycle().state).toBe('cancelled');
         expect(fixture.handedOver).toEqual([]);
         expect(fixture.admissions.map((admission) => admission.carrier)).toEqual(['rtc']);
+    });
+
+    it('keeps the leg\'s own WS admission when the list of resumed sends names it on the connection it left on', () => {
+        const { context } = createFallbackCarrierDoubles(ADMITTED, undefined);
+        const fallback = new BrowserMessageFallbackController(createDefaultTimers());
+        const message = newALMulticastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: context.session.sessionId,
+            route: { topicId: 'room.command', resourceId: 'resource-1', contextId: 'room-1' },
+            groupRef: ROOM,
+            typeId: 'room.command.v1',
+            resource: { action: 'ready' },
+            options: { reliability: 'at-least-once', ack: 'receiver', ttlMs: 30_000 }
+        });
+        const own = { message, context, readmit: async () => {} };
+        fallback.watch(own);
+        fallback.resume({ message, context, readmit: async () => {} });
+
+        const recorded = fallback.recordSettlement(toExhausted(message.id.msgId, 'rtc'));
+
+        expect(recorded.handOver).toBe(own);
     });
 
     it('lets a track\'s next task start once the registry\'s timers count 10.5 s of a task holding it without settling', async () => {

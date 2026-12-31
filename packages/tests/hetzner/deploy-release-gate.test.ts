@@ -11,6 +11,7 @@ import { runOwnedTestProcess } from './owned-test-process.ts';
 interface DeployWorkflowStep {
     readonly name?: string;
     readonly run?: string;
+    readonly if?: string;
     readonly 'continue-on-error'?: boolean;
     readonly 'timeout-minutes'?: number;
     readonly env?: Readonly<Record<string, string>>;
@@ -19,13 +20,18 @@ interface DeployWorkflowStep {
 interface CloudflareWebTarget {
     readonly app: string;
     readonly worker: string;
+    readonly prebuilt?: boolean;
     readonly api_variable?: string;
     readonly api_base_url?: string;
 }
 
 /** The part of an app's `cloudflare.config.ts` that names the Worker it deploys to. */
 interface CloudflareConfig {
-    readonly worker: { readonly name: string; };
+    readonly worker: {
+        readonly name: string;
+        readonly entrypoint?: string;
+        readonly assets?: { readonly notFoundHandling: string; };
+    };
 }
 
 interface DeployWorkflowJob {
@@ -101,12 +107,23 @@ describe('Deploy workflow release gate', () => {
         expect(workflow.jobs['games-server']).toEqual({
             name: 'Games server',
             needs: 'cloudflare-web',
-            if: '${{ !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
+            if: '${{ !inputs.worker && !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
             uses: './.github/workflows/deploy-hetzner-games.yml',
             with: { commit: '${{ github.sha }}', only_when_server_changed: true },
             // Without it, a called workflow's job does not get the secrets of its environment.
             secrets: 'inherit'
         });
+    });
+
+    it('packages every game Worker with its server entry and the shared API', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        for (const target of web.strategy?.matrix.include ?? []) {
+            const config = await readCloudflareConfig(target.app);
+            expect(!!target.prebuilt).toBe(!!config?.worker.entrypoint);
+            if (target.prebuilt) {
+                expect(target.api_base_url).toBe('https://api.rallar.intactss.com');
+            }
+        }
     });
 
     it('deploys every app that carries a Cloudflare configuration to its configured Worker', async () => {
@@ -123,6 +140,27 @@ describe('Deploy workflow release gate', () => {
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
     });
 
+    it('deploys Fjordfall once with the hosted API and SPA navigation fallback', async () => {
+        const workflow = await readDeployWorkflow();
+        const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
+        expect(targets.filter((target) => target.app === 'fjordfall')).toEqual([{
+            app: 'fjordfall',
+            worker: 'fjordfall',
+            api_variable: 'VITE_RALLAR_API_BASE_URL',
+            api_base_url: 'https://api.rallar.intactss.com'
+        }]);
+        const config = await readCloudflareConfig('fjordfall');
+        expect(config?.worker.assets?.notFoundHandling).toBe('single-page-application');
+    });
+
+    it('passes app withdrawal and launch suspension only to the Arena build', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const build = web.steps?.find((step) => step.name === 'Build for production');
+        for (const key of ['ARENA_WITHDRAWN_APPS', 'ARENA_UNAVAILABLE_APPS']) {
+            expect(build?.env?.[key]).toBe('${{ matrix.app == \'rallar-arena\' && vars.' + key + ' || \'\' }}');
+        }
+    });
+
     // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.
     it('builds every web app with the checkout\'s build baked in', async (context) => {
         const workflow = await readDeployWorkflow();
@@ -136,7 +174,7 @@ describe('Deploy workflow release gate', () => {
         for (const target of job.strategy?.matrix.include ?? []) {
             const script = (build?.run ?? '').replace(
                 /\$\{\{ matrix\.([a-z_]+) \}\}/gu,
-                (_match, key: keyof CloudflareWebTarget) => target[key] ?? ''
+                (_match, key: keyof CloudflareWebTarget) => String(target[key] ?? '')
             );
             const { stdout } = await runOwnedTestProcess(context, {
                 executable: 'bash',
@@ -153,10 +191,36 @@ describe('Deploy workflow release gate', () => {
         const names = steps.map((step) => step.name);
         const keep = steps[names.indexOf('Keep the files of older builds')];
 
-        expect(names.slice(-3)).toEqual(['Build for production', 'Keep the files of older builds', 'Deploy']);
+        expect(names.slice(-4)).toEqual(['Build for production', 'Keep the files of older builds', 'Package game Worker', 'Deploy']);
         expect(keep['continue-on-error']).toBe(true);
         // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
         expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
+    });
+
+    it('deploys every Worker by default and only the selected Worker on targeted runs', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const deploy = web.steps?.find((step) => step.name === 'Deploy');
+        expect(deploy?.if).toBe('${{ !inputs.worker || inputs.worker == matrix.worker }}');
+    });
+
+    it('rejects unknown manual targets before passing credentials', async (context) => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const check = web.steps?.find((step) => step.name === 'Check manual Worker selection');
+        expect(check?.if).toBe('inputs.worker');
+        const select = (requested: string) =>
+            runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: ['-e', '-c', check?.run ?? ''],
+                options: {
+                    cwd: repoRoot,
+                    env: {
+                        PATH: process.env.PATH,
+                        REQUESTED_WORKER: requested
+                    }
+                }
+            });
+        await expect(select('missing-worker')).rejects.toThrow('Unknown production Worker');
+        await select('rallar-game-night');
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {
@@ -169,7 +233,8 @@ describe('Deploy workflow release gate', () => {
             CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
             CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}'
         });
-        expect(credentialedSteps[0].run).toMatch(/^npx --yes cf@\d+\.\d+\.\d+ deploy \.\/dist /u);
+        expect(credentialedSteps[0].run).toContain('matrix.prebuilt && \'--prebuilt\' || \'./dist\'');
+        expect(steps.find((step) => step.name === 'Package game Worker')?.run).toBe('node ../../scripts/game-worker/build.ts');
     });
 
     it('defaults manual release-gate skipping off while keeping push-to-main deploys gated', async () => {

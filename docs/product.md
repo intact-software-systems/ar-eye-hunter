@@ -105,7 +105,10 @@ Deploy clock-aware writers before creating clocks and before permitting raw room
 A room owner or admin can enable director succession, designate a deputy, or appoint a specific
 present session through `rooms.changeDirector`. An explicitly appointed or designated spectator
 can direct the room. `rooms.readDirector` and `rooms.watchDirector` expose the current appointment
-and succession state to a room client. The observer recovers over the existing room WebSocket.
+and succession state to a room client. The observer recovers over the existing room WebSocket. It
+reports an appointment, a policy change, a loss, a recovery and a takeover, not the renewals of the
+director's lease: a renewal that only moves the lease end is stored without a new room revision and
+without publishing an event.
 
 By default the director has 30 seconds to reconnect, followed by 30 seconds for the designated
 deputy to claim. The organizer can change either duration. Each claim checks server time, current
@@ -280,7 +283,8 @@ archives them after observing ten minutes of uninterrupted inactivity. Current m
 during that grace period under normal admission rules. Activity between observations restarts grace.
 Existing rooms and other applications stay persistent unless creation explicitly selects temporary
 retention. After seven archived days, maintenance permanently removes the room, memberships,
-presence, and its Relic expedition save. Audit and replay evidence retain their existing lifetime.
+presence, and its Relic expedition save. The events of rooms and players are kept 90 days, also after
+the room is gone, and the presence renewals among them 2 days.
 A deleted room cannot be recreated by returning to it or replaying an old game command.
 
 Room admission is separate from gameplay participation. Relic still requires
@@ -290,9 +294,11 @@ browser entry owner and a host-sharing example are documented in
 
 ## Watching games
 
-AR Eye Hunter and Relic Hunters offer Watch alongside player entry. New rooms allow 16 spectators
-in addition to player capacity. Existing rooms enable watching only when their owner configures
-spectator capacity. Code protection, invitations, bans, room expiry, and removal apply to watchers.
+AR Eye Hunter and Relic Hunters offer Watch alongside player entry. A new AR Eye arena takes at
+most 16 players. New Arena, a new Relic room and a scheduled session also allow 16 spectators, who do not
+take a player's place. The dates of a weekly series allow none.
+Existing rooms enable watching only when their owner configures spectator capacity. Code protection,
+invitations, bans, room expiry, and removal apply to watchers.
 Directory counts distinguish players and spectators, so a full player room can still be watched.
 
 Watching creates an active spectator membership and live presence, without a gameplay participant.
@@ -324,7 +330,7 @@ remain visible until accepted start. Reset and the old start controls cannot byp
 Both games offer four-account tournaments with two registration-order semifinals and a final.
 The organizer creates and shares the bracket; each player registers explicitly. The organizer
 schedules each match, both competitors check in, and the organizer starts at or after its scheduled
-time. Enter match opens the admitted room without removing earlier room memberships. The bracket
+time. Enter tournament match opens the admitted room without removing earlier room memberships. The bracket
 and accepted results survive reload and account sessions.
 
 The game server decides native scores: AR Eye runs a one-minute arena match; Relic runs ten rounds.
@@ -338,7 +344,11 @@ settings controls cannot change an active tournament or rewrite its accepted res
 The no-show grace defaults to ten minutes and is configurable per game. After the deadline, only a
 checked-in opponent may advance, including when the other entrant withdrew. Neither checking in
 leaves the match unresolved for organizer rescheduling or cancellation. A disconnected player is not
-an explicit withdrawal. Cancellation stops unfinished play and keeps completed evidence available.
+an explicit withdrawal. While a match is played, its room keeps both seats for the two competitors
+and stays open. A match also runs on to its result, a tie included, when a competitor leaves its
+room or chooses to watch; that competitor can do nothing in it until they join again as a player,
+which "Enter tournament match" in the bracket does while the match runs. Leaving is no withdrawal.
+Cancellation stops unfinished play and keeps completed evidence available.
 
 ## Guest-hosted events
 
@@ -464,13 +474,40 @@ party capacity follows the game's configured match size.
 The party leader searches for everyone while all members are present. A party stays indivisible;
 other searching parties or solo players fill remaining seats. A full party proceeds directly to
 confirmation. Every member confirms separately. A roster change cancels a pending search or
-confirmation, and nobody enters unless the whole matched group can be admitted.
+confirmation. Every party member still needs a live connection at admission. If anyone in a party
+loses their last connection before the match is committed, nobody enters.
+
+Games can also offer **Find another party**. In that search a pair waits for another pair,
+and a trio waits for another trio. If the game does not support the group's size the leader can
+choose an ordinary search or change the roster. Waiting never switches formats automatically.
+Only the original players can enter this match. A player who leaves can return to their own side.
+The vacancy stays with that player.
 
 Party membership survives reload, gameplay, Play again and Move together. The leader can transfer
 leadership or disband; leaving transfers leadership to the earliest remaining member. When the
 leader's server presence expires, a present member can explicitly take leadership. Reconnecting
 does not reclaim it. Party leadership grants no director or Keeper authority. Leaving the party
 keeps existing room memberships and game participation.
+
+### Find another gathering
+
+A temporary party can look for another group to play a rotating activity. Both hosts choose
+**Find another party**. They can be on different networks, with nearby discovery turned off.
+A group of three can meet a group of two when all five fit in the lobby. The hosts see how many
+people would come from each group and which host can start the event. Nobody joins by searching.
+
+Either host can cancel. A changed roster or a competing private invitation means the hosts need
+to search again. Groups that already know each other can still use a private invitation.
+
+The earlier host chooses whether to create the event. The other host can accept or decline.
+Only the organizer enters automatically. Everyone else can join, stay in their own gathering,
+or join later while the invitation is active. A private gathering name stays with its members.
+A matched lobby admits people through these choices and lets an existing guest move their place
+to another device. A general link or a nearby listing cannot admit extra players.
+
+Choose **Play next** individually. On a two-seat table your opponent comes from the other
+gathering. If both tables need someone from their side, the oldest waiting player gets the next
+opponent. Moving your place to another device keeps your side and your remaining seat time.
 
 ## Friends and invitations
 
@@ -549,8 +586,8 @@ Shared packages are the reusable surface. Apps are consumers.
   `playground/alm/alm-improvement-plan.md`) is delivered; from Release 9 it
   followed the publication QoS and pub/sub addendum,
   `playground/alm/alm-publication-qos-addendum.md`. The product contract is
-  `playground/alm/alm-complete-product-description.md`. What remains before
-  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. An application
+  `playground/alm/alm-complete-product-description.md`. ALM is 1.0 since 2026-12-29
+  ([D1463](./decisions/alm/d1463.md)); what may follow is in `plans/backlog.md`. An application
   developer starts at the [ALM Developer Guide](./rallar-alm-guide.md) and the
   [ALM Limits](./rallar-alm-limits.md); an operator at the
   [ALM Operations Runbook](./rallar-alm-operations-runbook.md) and the

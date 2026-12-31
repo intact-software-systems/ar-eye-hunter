@@ -62,10 +62,8 @@ the same composition root creates once
 namespace `browser:<name>:volatile`) and hands to both carriers beside it. So a
 volatile duplicate over the other carrier still meets its first admission. A WS
 server carries both lanes too, with an unbudgeted memory pair beside its shared
-PostgreSQL store, so a best-effort message such as an RTC signal is admitted and
-delivered in memory. A WS server beside other instances keeps only what
-`keepsVolatileMessageInMemory` accepts in its memory pair: an instance-local RTC signal
-(best-effort, unacknowledged, small enough for an inline live notice). Every other
+PostgreSQL store, so a best-effort message is admitted and
+delivered in memory. A WS server beside other instances is given no memory pair: every
 message takes the shared store, since another instance proves an acknowledgement's sender
 against its admission there, and reads an oversized live notice's message there. No server
 relays an acknowledgement to another instance: each counts the ones it receives in the
@@ -165,7 +163,9 @@ as well. Before S3c-ii the owner row stayed for an hour and the history row
 An inbound data admission on the volatile pair is recorded in the session's volatile budget
 ([`admitALInboundVolatileBudget`](./lane/admit-al-inbound-volatile-budget.ts)) and released at the earlier of the
 message deadline and 30 s after its arrival (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6); it is
-never refused for capacity (D74, D78). It counts in the ledger's inbound pool (D189) and raises the totals (R-S3c-ii-3):
+never refused for capacity (D74, D78); over RTC a message can be given up before that, while it waits for its turn
+to be judged ([`rtc-neighbour-turns.ts`](../../services/rtc-neighbour-turns.ts), D1481). It counts in the ledger's
+inbound pool (D189) and raises the totals (R-S3c-ii-3):
 its count, its bytes and the age of the oldest counted admission, but never the track count, since the ledger records
 it with no ordering track (D179). The session's own send is refused, and `overloaded` read, only once the totals are at
 the limit and the own pool at its share as well, so arrivals alone refuse no own send. A duplicate, a rejected arrival and a message whose sender named no
@@ -175,11 +175,14 @@ arrival, whatever its replay decides. The platform's own state sync admitted on 
 inbound plan never reads `overloaded` (R-S3c-ii-8), nor `backpressured` (D184): at its bound a session still delivers a best-effort arrival at
 once, still forwards it to the children it owns and still sends its ACKs and NACKs.
 
+A message id names its sender, `<uuid>.<senderId>`: the decoder refuses a message whose id names another sender than the
+message does as `malformed`, and over RTC a page takes a data message only under an id of the form pages make (D1475).
+
 A message handed from RTC to WS (D66) reaches a receiver twice when its RTC copy was delivered but not
 receipted: the WS copy meets the first admission in the shared session store, is refused
 `not-handled`/`duplicate`, and, since the message-owner row records the RTC admission, the receiver sends
 its own ACK again over WS, a relay as well as a leaf (R-S3b-1, R-S3b-21, see the duplicate answers below)
--- the receipt the WS leg needs from every member of the frozen audience.
+-- the receipt the WS leg needs from every member its copy names (D1440).
 The first admission of a message id owns it, whichever carrier brought it, so no member can admit a copy under
 another session's id first: every RTC room send carries its origin's verified publisher proof, and any other RTC copy,
 a unicast included, must name its channel peer as its sender
@@ -519,8 +522,8 @@ withholds the server's own ACK
 the receipt speaks for the audience, and a relay row would forward the
 receivers' ACKs as well. A `receiver` message whose logical
 recipient is the server keeps its ACK. The server receives an authorized room unicast to another
-session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience is
-refused before admission. A receiver's ACK for a room message
+session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience, and a
+receipted list that names no session of it (D1433), are refused before admission. A receiver's ACK for a room message
 is addressed to the origin, not to the server; the server admits it as the
 hop that relayed the message, on whichever instance it arrives, and counts it in the
 [receipt record](../receipt-record/README.md) every instance shares. At ingress the
@@ -542,6 +545,16 @@ unicast holds no scope, so an ACK its validator admits is proven against the row
 is counted as a no-op, not refused (outbound README, "Server receipts on WS"). The
 inbound authority does not keep a control message for admission while its room view
 is behind; the production authorizer authorizes every control.
+
+**A `none-kept` NACK** is no control this runtime admits. A receiver sends it over WS alone about the unreceipted live
+values it keeps none of; the WS server hands each origin's socket its part at its ingress, and the WS client gives it to its
+listener (`onNoneKeptDo`) before admission, so neither side stores anything of it. A copy that arrives over RTC is
+refused `unauthorized`. Each carrier's runtime tells what it decided about a data message to `onDataAdmission`; in a
+browser both tell the WS client's one [`ALNoneKeptReporter`](./none-kept/al-none-kept-reporter.ts), whose rule is
+[`ALNoneKeptStreams`](./none-kept/al-none-kept-streams.ts). An expired copy (`not-admitted` with the reason
+`expired`) counts as refused, a second copy of a kept value too, and each kept value ends the count. An expired RTC copy
+that could count, a live value without a receipt that names this page, counts only once the RTC receiver has checked its
+origin's signature.
 
 **A parked control (R1b, ruled 2026-11-29).** A control whose commit lost is retained as `admit-control` work under
 `toALInboundPendingControlId` (sender and control id), which holds one control. A repeat of the parked control,
@@ -635,7 +648,7 @@ hop-end and refuses the later NACK: the origin records the recipient outside in 
 reaches it only when the NACK comes first. A row stored before `outsideAudiencePeerIds` existed reads none. The row
 stays until it expires, so a child ACK that arrives after completion is still relayed, and a retried copy of the
 message is answered from it
-([`computeALInboundDuplicateChanges`](./admission/compute-al-inbound-duplicate-changes.ts)):
+([`computeALInboundCopyChanges`](./retried-copy/compute-al-inbound-copy-changes.ts)):
 
 - from the relay's recorded parent, the relay forwards again each child
   control it already forwarded (per recipient the first of each distinct
@@ -655,7 +668,9 @@ message is answered from it
   current layout names for the copy that the row never waited on, and indexes
   their controls under the message's sender, so the copy goes on to a session
   a newer layout placed below it and its answers reach the row (D1126,
-  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts));
+  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). Under a `hop` or `subtree` receipt no row
+  waits for such a hop. The copy goes there once without one when the relay had passed the message on over a layout it
+  still held (D1439), and the relay answers as before;
 - from the origin, or from any sender that is not one of its child hops once
   the recorded parent left (no longer a member of the room, or no longer
   reachable), the relay writes that sender as the parent of its row and
@@ -843,9 +858,13 @@ keeps every child too, so one
 disagreement floods that whole subtree at the cost of the flood before the
 adjacency was kept, still at least once. A receiver admits a replaced layout's
 authorized neighbours for the session's whole overlap after a layout promotion,
-but a sender forwards over that layout only for the first half of it, rounded
+but a sender forwards over each such layout only for the first half of it, rounded
 down to a whole millisecond, so an overlap of 1 ms forwards never
 ([`resolveRtcRoomRoutingEdges`](../../multicast/room-authority/resolve-rtc-room-routing-edges.ts)).
+Both last longer while no later layout works at some page of the room: a layout or a connection that is missing there
+for 4 s makes that page ask its neighbours in the newest layout that works there to keep that one, every 2 s or so, and
+each of them passes that on ([`RtcRouteNeeds`](../../multicast/route-need/rtc-route-needs.ts), D1439). The forwarding then ends
+within 5 s of the last such message.
 A copy is then not refused when two browsers applied the promotion up to that
 half apart. In that first half a relay and an origin also own that layout's
 authorized neighbours, after the accepted layout's children and without
@@ -866,11 +885,15 @@ expected set. A targeted repair copy inherits the repaired dispatch's own copy
 for its peer, so a requester owns no sibling but the hops that copy carries
 (D1126). Unicast copies carry no visited list.
 
-A group snapshot can name the new layout before it arrives: the session then
-drops the layout it holds and records it as replaced from that instant. The
-record stays, from the same instant, when a newer layout of the room arrives in
-the named one's place; an older or incomparable layout, another room's, a removal
-and a tombstone clear it
+A group snapshot can name the new layout before it arrives. The session then keeps
+the layout it holds and goes on admitting, forwarding and sending its live updates
+over it until the new one is there (D1439,
+[`isHeldUntilNamedLayoutArrives`](../../repository/is-accepted-room-layout-overlay.ts)):
+the news of a layout carries no route. It gives its layout up without a new one only
+when it leaves the room or is removed from it, or when the room names no layout, a
+removed one or an older one. The layout that arrives records the held one as replaced
+from that instant; an older layout, another room's, a removal and a tombstone clear
+the record
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
 A layout that arrives with the number and the adjacency of the one it takes over
 from is that layout stated again, not a replacement: the layout replaced before
@@ -1569,14 +1592,19 @@ edge were judged when it arrived. The sender's verdict, the room topology's own 
 audience, expiry and supersedence are judged again (the planner is told which copy it plans,
 `ALInboundPlanningObservations.copy`, and every other plan states `arriving`). So a copy a relay handed
 over while it was an authorized neighbour is delivered after that relay left the room or was removed or
-expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over. The
-WS server applies the same two floors and fences a sender with no
+expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over.
+The sender's verdict stands from the admission too when the sender has since left the room itself, which its
+member row states: `left`, by the sender's own session (`hasRtcRoomSessionLeft`). A room send taken in before
+such a leave is delivered; a frame on a granted topic is not, since a member that left holds no grant (D1482).
+The WS server applies the same two floors and fences a sender with no
 live session or no active member at its admission and its dispatch-time re-authorization
 ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts)); the
 receiving WS client trusts it. Behind either floor at its admission the WS server retains the
 message as a pending admission ([`retainPending`](./al-inbound-message-admission.ts)) instead of
 refusing it, answers the advisory NACK only once that pending admission is saved, and its replay
-re-authorizes the message every 50 ms until the floor is met or the deadline passes. The NACK ends the sending WS
+re-authorizes the message until the floor is met or the deadline passes, each time after a fiftieth of the time it has
+waited, at least 50 ms. A sender session has at most 4 messages waiting so on a server; a further one is refused `overloaded`, and a message
+holds its place until its deadline. The NACK ends the sending WS
 client's first-hop wait and nothing else, so the client writes the send no more. A park whose write fails is answered
 nothing, so a client whose send is receipted keeps retrying it and a later retry parks it (an unreceipted send has no
 first-hop wait, so its lost park loses it); `retainPending` counts each failed park
@@ -1591,14 +1619,17 @@ judges it again in full after a change of its room, however the change arrives
 ([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). Every accepted
 layout lets the room's copies in, also one newer than the layout the page's snapshot names. A changed snapshot lets them
 in when it names no accepted layout or exactly the one the page holds; one that names a layout the page does not hold
-lets no copy in, and that layout does when it is accepted.
+judges them over the layout it still holds, where that one has the copy's relay, and that layout lets the rest in when it
+is accepted.
 
 The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
-that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
-the copies refused while it ran too, if they ask for no higher version; when copies are left that no read served or was
-begun for, one more read follows, up to the highest version they ask for. A copy that no longer waits causes no read. A
-read can bring the layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes
-it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+that read succeeds, whatever the read left missing. It runs one read of a room at a time, at the lowest version its
+waiting copies ask for (D1476). A read that succeeds serves every copy that asks for no more than the version it
+brought, also one refused while it ran; when copies are left that no read served or was begun for, one more read
+follows, at the lowest version among them. After a read that failed the room is not read again for 250 ms, and then
+only for copies that came after that read began. A copy that no longer waits causes no read. A read can bring the
+layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes it. Only a copy
+whose relay a planned layout names causes no read; the promotion is on its way.
 
 A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
 no read that failed. A change that comes while a copy is being judged is not missed: the receiver compares the snapshot
@@ -1613,14 +1644,18 @@ waits; once the room's copies are being let in, a further one is dropped unanswe
 acknowledged once. Another neighbour's copy waits beside it. An ordered lane delivers its messages in the order of their
 sequence, those that waited before those that came after the layout.
 
-A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
-delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
-judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
-for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
-its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
-own presence drains still routes over the layout it holds and keeps nothing.
-Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
-only acknowledged again and never passed on.
+While a page holds one layout and its room names another that has not arrived, the page delivers a copy and passes it on
+over the layout it holds, and keeps the copy as well. Once the named layout is accepted the copy is judged again: the app
+gets it once, and it goes only to the neighbours that layout adds and the page has not served
+([`RtcHeldRouteForwards`](../../multicast/dispatch-plan/rtc-held-route-forwards.ts), D1439), also to one whose channel opens
+late. A copy from a relay that only the named layout gives the page waits for that layout.
+
+A copy that comes straight from its author needs no layout to be admitted, so a page that holds none at all delivers it at
+once, keeps it, and gives it its first forward when a layout is accepted. The copy waits again while the room names yet
+another layout, and it stays when its author's connection ends, to be judged once more. When its author has left the room
+it is not passed on. A page whose own presence drains never receives the layout planned without it, so it keeps nothing.
+Under a `hop` or `subtree` receipt that copy waits undelivered instead, as a relayed one does: admitted without a layout
+it would only be acknowledged again and never passed on.
 
 The copies are let in in the order they were first refused, at most eight in each browser task, so the page draws and
 takes input between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before
@@ -1650,11 +1685,14 @@ publishers at two frames a second of up to 12 KiB each make 48 copies and 576 Ki
 page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
 longer than that loses the copies past it.
 
-A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
-ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
-that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
-is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
-dropped.
+Places are shared fairly between neighbours (D1476). When a copy arrives past a bound, the neighbour that holds the
+most of what ran out, copies or bytes, gives way. First goes its oldest copy that the app has already, which waits
+only for the neighbours a coming layout adds: such a neighbour then gets the newest (D1439). If it has none, the one
+that came last goes, so an ordered lane keeps the unbroken run it already holds. If the arriving copy's own neighbour
+holds the most, only a copy the app has makes room for it; otherwise the arriving copy is dropped and causes no read.
+A copy that is judged again gives up its share of the bounds, though not its place in the order, and takes a share
+anew if it is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is
+then the one dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin
@@ -1856,7 +1894,8 @@ since the last rotation read); it never waits for the rotation to come round to 
 Pending replay uses the currently configured planner. The WS server additionally supplies
 `readPendingAdmissionAuthority`, which calls its existing asynchronous authority owner before
 admission and applies the addressee check ingress applies, so a kept unicast whose addressee has
-left the audience is refused, not admitted to nobody. Current authorized recipients intersect the
+left the audience, or a kept receipted list all of whose sessions have, is refused, not admitted to nobody (a list whose
+receipt or admission row a store holds is not). Current authorized recipients intersect the
 captured recipients, and the answer states the room snapshot version they were read at. An admitted
 room multicast counts the server among its group members, so the server delivers it locally to the
 topic router, which owns the room's fanout; the server never forwards it. A refusal answers the
@@ -1899,12 +1938,12 @@ failed transaction wrote nothing, so the sender's receipt retries it. A control 
 or the outbound owner it is handed to, cannot persist answers its carrier as an unhandled control, and
 its `admission-outcome` reads `not-handled` with reason `storage-unavailable: <cause>`; inside an
 `admit-control` replay claim the outbound failure retries the claim instead. That retry finds the
-inbound admission already committed and completes without handing the control over again; the receipt
-timeout and the peer's re-ACK heal it. The
-failure is recorded on the pair's health, as is a work batch that fails for its storage; every
-admission that wrote work and every flushed batch is a recovery point. `ready()` answers a pair that
-cannot open as a value, and the next call opens again; until then the lane starts no work and its
-idle readiness probe answers no work without touching storage.
+inbound admission already committed and hands the control over again, as an arrival does with one it
+refuses; a replay that its lane's end cut off is left for that retry too. The failure is recorded on
+the pair's health, as is a work batch that fails for its storage; every admission that wrote work
+and every flushed batch is a recovery point. `ready()` answers a pair that cannot open as a value,
+and the next call opens again; until then the lane starts no work and its idle readiness probe
+answers no work without touching storage.
 
 The worker holds one 16-entry observation page. It reads through QueueBox's
 `readWorkPage` port and
@@ -1972,16 +2011,33 @@ doubling to the 3 s idle ceiling, paces an idle lane
 ([`al-inbound-idle-engine-pass-rate.test.ts`](../../../tests/shared/alm/inbound/al-inbound-idle-engine-pass-rate.test.ts)).
 
 A held row — one eligibility defers, for a missing predecessor or consumer, a group snapshot not
-yet in sync, or a congestion defer — adds no readiness and no timer of its own. The worker is
-constructed with `AL_WORK_PROBE_EVERY_ROUND` rather than the remembered readiness the outbound
-owners use, so every engine pass walks the rotation again and re-reads it: at once after any wake
+yet in sync, or a congestion defer — adds no readiness and no timer of its own. Every engine pass
+walks the rotation of a lane that holds any row again and re-reads it: at once after any wake
 (a commit, a batch's progress, a consumer registration through `onInboxMessageDo`, a group snapshot
 refresh), and otherwise on the engine's idle backoff, within the idle ceiling plus its jitter.
-Measured over a hundred engine passes of an idle owner — `al-indexeddb-operation-counts.test.ts`,
-both an empty queue and one holding a row no consumer claims — each pass walks NEW, RETRY and
-RESERVED once, 302 page reads in all (the first pass also finishes, at RETRY and RESERVED, the
-rotation the bootstrap batch began), and no batch runs. Over a held backlog an idle pass reads one
-rotation's pages and makes one eligibility read per held row.
+Measured over a hundred engine passes of an idle owner holding a row no consumer claims
+(`al-indexeddb-operation-counts.test.ts`), each pass walks NEW, RETRY and RESERVED once, 302 page
+reads in all (the first pass also finishes, at RETRY and RESERVED, the rotation the bootstrap batch
+began), and no batch runs. Over a held backlog an idle pass reads one rotation's pages and makes one
+eligibility read per held row.
+
+A session's durable lane whose walk read no row at all remembers that answer, with its next look's
+time, in the work loop's readiness memory, which the outbound owners use too. Until something may have
+written to it, engine passes read nothing for it: a live frame costs no IndexedDB operation, and an
+empty queue costs 5 page reads over a hundred passes within the memory's bound. These empty the memory,
+and keep a walk still running from storing its answer: the lane's own commits and batches; every commit
+on the inbound store object the page's two carriers share, since one carrier's commit can write the
+other's rows or move its next look; and another tab's announced commit, which every inbound lane of the
+page hears. The bound, `AL_INBOUND_EMPTY_LANE_MEMORY_MS`, is 1.2 s, half the shortest idle gap, so a busy
+page still walks about once every 1.2 s a lane. It matters only for a write nobody announced: every pass
+at the engine's idle ceiling still walks, and a page going idle walks again within the longest idle gap,
+plus this bound where another task's timed pass started nothing. In a browser with the Locks API two
+writers are not heard: a tab that is closing or disconnecting can store a frame after it gave up the
+lock, and a tab of another build speaks another version of the session channel. The owner finds such a row within the bound, where a lane walked on every pass would find it at
+its next pass. The WS server's lane, whose rows other processes write,
+and the volatile lane, which reads memory only, pass `AL_WORK_PROBE_EVERY_ROUND`; a lane whose work
+another tab may own beside it (`isALDurableWorkShared`, no Locks API) lets no answer stand
+([`al-inbound-empty-store-memory.test.ts`](../../../tests/shared/alm/inbound/al-inbound-empty-store-memory.test.ts)).
 
 The runtime relays no `readiness-probe` for it. One event per engine round is cheap in
 storage and expensive in the conformance lane, where every relayed diagnostic is a round
@@ -2078,8 +2134,7 @@ The outbound canonical storage cutover does not establish the roadmap's
 zero-IndexedDB volatile path for inbound work.
 
 Semantic evidence starts with
-[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts),
-[`ws-rtc-signaling-admission-recovery.test.ts`](../../../tests/shared/webrtc/ws-rtc-signaling-admission-recovery.test.ts),
+[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts)
 and [`ws-queue-box-server-ingress.test.ts`](../../../tests/shared/services/ws-queue-box-server-ingress.test.ts).
 These entry and persistence tests complement the real browser workflow; passing
 them does not by itself prove native RTC connection readiness.

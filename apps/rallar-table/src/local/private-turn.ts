@@ -1,0 +1,59 @@
+import {
+    createContext,
+    useContext,
+    useLayoutEffect,
+    useState,
+    type Dispatch,
+    type SetStateAction
+} from 'react';
+import { flushSync } from 'react-dom';
+
+import type { Tile } from '../dominoes/dominoes.ts';
+import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
+import { battleshipGame, dominoesGame } from '../party/games.ts';
+import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
+
+export interface PrivateDraft {
+    readonly deployment?: { readonly fleet: readonly number[]; readonly ship: number; readonly vertical: boolean; };
+    readonly home?: boolean;
+    readonly tile?: Tile;
+}
+
+export const PrivateChoice = createContext<readonly [PrivateDraft, Dispatch<SetStateAction<PrivateDraft>>] | undefined>(
+    undefined
+);
+
+// LocalBoard keeps the current seat’s draft while the projected board is unmounted.
+export function usePrivateDraft() {
+    const shared = useContext(PrivateChoice);
+    const own = useState<PrivateDraft>({});
+    return shared ?? own;
+}
+
+export function isPrivateGame(id: string) {
+    return id === mistPatrolMetadata.id || id === signalRunsMetadata.id || id === battleshipGame.id ||
+        id === dominoesGame.id;
+}
+
+export function usePrivateCover(privateTurn: boolean, cover: () => void) {
+    useLayoutEffect(() => {
+        if (!privateTurn) {
+            return;
+        }
+        function hide() {
+            // The page can freeze before a scheduled React update commits.
+            flushSync(cover);
+        }
+        function visibility() {
+            if (document.hidden) {
+                hide();
+            }
+        }
+        window.addEventListener('pagehide', hide);
+        document.addEventListener('visibilitychange', visibility);
+        return () => {
+            window.removeEventListener('pagehide', hide);
+            document.removeEventListener('visibilitychange', visibility);
+        };
+    }, [privateTurn, cover]);
+}

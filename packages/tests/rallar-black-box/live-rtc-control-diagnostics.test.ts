@@ -116,9 +116,9 @@ describe('live RTC control client', () => {
     it('captures literal selected-consumer and pre-dispatch facts once without inventing a claim receipt', async () => {
         httpFixture.state.recorderJsonl = [
             '{"name":"bypass","agentId":"agent-a","atEpochMs":110,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":109,"data":{"kind":"dispatch-decision","workerId":"worker","effectId":"effect","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","lane":"durable","attempts":1,"atEpochMs":10,"disposition":"local-disabled","reason":"private-consumer-sentinel"}}}}',
-            '{"name":"consumer","agentId":"agent-b","atEpochMs":120,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","selection":"exact-type","outcome":"returned","beganAtMs":0,"settledAtMs":5,"error":"private-consumer-sentinel","workerId":"not-an-owned-claim"}}}}',
-            '{"name":"wildcard","agentId":"agent-c","atEpochMs":130,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","selection":"absent","outcome":"not-invoked","beganAtMs":0,"settledAtMs":0}}}}',
-            '{"name":"wrong-type","agentId":"agent-b","atEpochMs":121,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":null,"selection":"exact-type","outcome":"returned"}}}}'
+            '{"name":"consumer","agentId":"agent-b","atEpochMs":120,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","outcome":"returned","beganAtMs":0,"settledAtMs":5,"error":"private-consumer-sentinel","workerId":"not-an-owned-claim"}}}}',
+            '{"name":"failed-consumer","agentId":"agent-c","atEpochMs":130,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","outcome":"threw","beganAtMs":0,"settledAtMs":0}}}}',
+            '{"name":"wrong-type","agentId":"agent-b","atEpochMs":121,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":null,"outcome":"returned"}}}}'
         ].join('\n');
         const captured = await httpFixture.control.captureDiagnostics({
             testInfo: {
@@ -148,7 +148,6 @@ describe('live RTC control client', () => {
                     kind: 'consumer-invocation',
                     msgId: 'signal',
                     typeId: 'rtc-signaling',
-                    selection: 'exact-type',
                     outcome: 'returned',
                     beganAtMs: 0,
                     settledAtMs: 5,
@@ -159,24 +158,22 @@ describe('live RTC control client', () => {
                 }]
             }
         });
-        expect(captured.checkpoint.agents[2].details).toMatchObject({ lifecycleHistory: { events: [{ selection: 'absent', outcome: 'not-invoked' }] } });
+        expect(captured.checkpoint.agents[2].details).toMatchObject({ lifecycleHistory: { events: [{ outcome: 'threw' }] } });
         expect(JSON.stringify(captured)).not.toContain('private-consumer-sentinel');
         expect(JSON.stringify(captured)).not.toContain('not-an-owned-claim');
         expect(httpFixture.state.recorderReads).toBe(1);
         expect(httpFixture.state.captureEffects).toEqual(['health:agent-a', 'health:agent-b', 'health:agent-c', 'history', 'output']);
     });
 
-    it('preserves existing RTC commit admission and owned dispatch facts at capture HTTP without implying native application', async () => {
+    it('preserves existing RTC admission and owned dispatch facts at capture HTTP without implying native application', async () => {
         httpFixture.state.rtcDiagnosticPeers = [{ peerId: 'session-b', connection: { state: 'Closed', reconnecting: false }, lanes: [] }];
         httpFixture.state.recorderJsonl = [
-            '{"name":"commit","agentId":"agent-a","atEpochMs":100,"value":{"topic":"rallar.browser.alm.outbound_diagnostics","payload":{"atEpochMs":99,"data":{"kind":"commit-phases","senderId":"session-a","msgId":"signal-1","typeId":"rtc-signaling","lane":"durable","origin":"send","readDurationMs":2,"readOperationCount":3,"commitDurationMs":4,"commitOutcome":"committed","payload":{"sdp":"secret-signal-sentinel"}}}}}',
             '{"name":"admission","agentId":"agent-b","atEpochMs":110,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":109,"data":{"kind":"admission-outcome","workerId":"worker-b","msgId":"signal-1","typeId":"rtc-signaling","carrier":"ws","outcome":"committed","reason":"secret-signal-sentinel"}}}}',
             '{"name":"dispatch","agentId":"agent-b","atEpochMs":120,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"claim-settled","workerId":"worker-b","effectId":"dispatch-1","msgId":"signal-1","subjectMsgId":"signal-1","typeId":null,"payloadKind":"dispatch-local","lane":"durable","outcome":"completed","attempts":1,"queueWaitMs":7,"durationMs":5,"dueAtMs":1000,"batchStartedAtMs":1007,"startedAtMs":1010,"error":"secret-signal-sentinel"}}}}',
             '{"name":"app","agentId":"agent-b","atEpochMs":121,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"admission-outcome","workerId":"worker-b","msgId":"app-1","typeId":"app-message","carrier":"ws","outcome":"committed"}}}}',
             '{"name":"unqualified","agentId":"agent-b","atEpochMs":122,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"claim-settled","workerId":"worker-b","msgId":"missing","subjectMsgId":"missing","typeId":null,"payloadKind":"dispatch-local","lane":"durable"}}}}',
             '{"name":"wrong-worker","agentId":"agent-b","atEpochMs":123,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"claim-settled","workerId":"worker-other","msgId":"signal-1","subjectMsgId":"signal-1","typeId":null,"payloadKind":"dispatch-local","lane":"durable"}}}}',
             '{"name":"wrong-agent","agentId":"agent-c","atEpochMs":124,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"claim-settled","workerId":"worker-b","msgId":"signal-1","subjectMsgId":"signal-1","typeId":null,"payloadKind":"dispatch-local","lane":"durable"}}}}',
-            '{"name":"native-kind","agentId":"agent-a","atEpochMs":125,"value":{"topic":"rallar.browser.alm.outbound_diagnostics","payload":{"data":{"kind":"commit-phases","msgId":"offer-1","typeId":"Offer"}}}}',
             '{"name":"without-dispatch","agentId":"agent-c","atEpochMs":130,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"admission-outcome","workerId":"worker-c","msgId":"signal-2","typeId":"rtc-signaling","carrier":"ws","outcome":"committed"}}}}',
             '{"name":"conflicting-rtc","agentId":"agent-c","atEpochMs":131,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"admission-outcome","workerId":"worker-c","msgId":"collision","typeId":"rtc-signaling","carrier":"ws","outcome":"committed"}}}}',
             '{"name":"conflicting-app","agentId":"agent-c","atEpochMs":132,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"admission-outcome","workerId":"worker-c","msgId":"collision","typeId":"app-message","carrier":"ws","outcome":"committed"}}}}',
@@ -190,26 +187,6 @@ describe('live RTC control client', () => {
             label: 'attempt-failure',
             cycle: 8,
             failureInterval: { caseId: 'retention-100', startedAtEpochMs: 100, failedAtEpochMs: 150, precision: 'current-cycle-before-close' }
-        });
-        expect(captured.checkpoint.agents[0].details).toMatchObject({
-            lifecycleHistory: {
-                events: [{
-                    eventId: 'commit',
-                    kind: 'commit-phases',
-                    controlAtEpochMs: 100,
-                    runtimeAtEpochMs: 99,
-                    senderId: 'session-a',
-                    msgId: 'signal-1',
-                    typeId: 'rtc-signaling',
-                    lane: 'durable',
-                    origin: 'send',
-                    readDurationMs: 2,
-                    readOperationCount: 3,
-                    commitDurationMs: 4,
-                    commitOutcome: 'committed',
-                    observation: 'local-admission-store-commit-not-network-delivery'
-                }]
-            }
         });
         expect(captured.checkpoint.agents[1].details).toMatchObject({
             diagnostics: { peers: [{ connection: { state: 'Closed' } }] },
@@ -424,7 +401,7 @@ describe('live RTC control client', () => {
 
     it('performs no supplemental recorder read for ordinary checkpoints', async () => {
         httpFixture.state.recorderJsonl =
-            '{"name":"ordinary-commit","agentId":"agent-a","atEpochMs":100,"value":{"topic":"rallar.browser.alm.outbound_diagnostics","payload":{"data":{"kind":"commit-phases","msgId":"ordinary-signal","typeId":"rtc-signaling"}}}}';
+            '{"name":"ordinary-admission","agentId":"agent-a","atEpochMs":100,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"admission-outcome","msgId":"ordinary-signal","typeId":"rtc-signaling"}}}}';
         const captured = await httpFixture.control.captureDiagnostics({
             testInfo: { attach: async () => {} },
             runId: 'ordinary-capture',

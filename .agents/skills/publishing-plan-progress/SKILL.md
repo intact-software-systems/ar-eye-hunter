@@ -34,7 +34,9 @@ conversations, mergeability, and merged state are authoritative.
 
 Run `npm run pr:delivery -- status` before broad final validation. If it reports
 `REPAIR_CONFLICT`, repair the conflicting source first and restart from status. Do not spend time on
-governance or broad validation before resolving the real conflict.
+governance or broad validation before resolving the real conflict. Resolve it with a merge of `main`,
+not a rebase, and change nothing else in that merge: when a person resolved only documents, the
+earlier green run still counts (TOOL7).
 
 When GitHub reports `BEHIND` but still reports the PR mergeable, continue the current state. Do not
 update the branch, merge `main`, or rebase merely to follow base movement. Re-review compatibility
@@ -80,6 +82,19 @@ request's own regression is fixed, not re-run.
   running `npm run pr:delivery -- ready`.
 - `DONE` permits no post-merge governance work. Do not archive a plan, write a receipt, refresh
   evidence, or create a closure commit. Do not return after merge to delete the plan file.
+
+## Sharing the runners and `main`
+
+Several sessions work in this repository at once and share its runners.
+
+- At most six broad gates run at a time. If six ready pull requests have a gate queued or running,
+  stay in draft until one ends.
+- Before a merge, test-merge the head with each ready pull request whose gate is running. If one
+  would get a conflict, wait, or agree on the order with its session.
+- Merge one pull request at a time, or a group of at most three green ones that were tested
+  together. Check `main` before the next merge.
+- Re-run the failed jobs of a red gate at most once, and only after the cause is written in the pull
+  request's description.
 
 ## Follow-up issue handoff
 

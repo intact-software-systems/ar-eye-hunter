@@ -166,6 +166,7 @@ function baseRead(lifecycleState: GroupLifecycleState): GroupMutationRead {
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,
@@ -179,6 +180,7 @@ function baseRead(lifecycleState: GroupLifecycleState): GroupMutationRead {
         activeMembers: null,
         plannedLayoutRow: null,
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null

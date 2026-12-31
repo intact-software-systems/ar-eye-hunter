@@ -70,7 +70,7 @@ const INBOUND_NAMESPACE = 'al-inbound-counts';
 const INBOUND_WORKER_ID = 'al-inbound:counts';
 /** Rounds a drain needs at worst: the rotation walks three statuses before it scans NEW again. */
 const INBOUND_ROTATION_ROUND_LIMIT = 16;
-/** A hundred engine passes over a rotation with nothing to claim: each one walks the rotation once. */
+/** A hundred engine passes over a rotation with nothing to claim: each one walks the rotation once while it holds a row. */
 const INBOUND_IDLE_ROUNDS = 100;
 /** The pages of one idle rotation: one each of NEW, RETRY and RESERVED. */
 const INBOUND_ROTATION_PAGES = 3;
@@ -486,14 +486,17 @@ describe('inbound work owner IndexedDB scan volume', () => {
         ).toBe(8);
     });
 
-    it('admits and delivers one volatile message beside a durable pair in 0 admission and 0 non-probe work operations', async () => {
+    it('admits and delivers one volatile message beside an empty durable pair in 0 IndexedDB operations', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
         const admitted = await readAdmittedInboundDelivery({ volatile: true, durability: undefined });
 
         expect(admitted.acceptance).toEqual({ kind: 'admitted' });
         expect(admitted.delivered).toEqual(['dispatched']);
-        // The volatile default admits to the memory pair.
-        expect(admitted.admissionOperations).toBe(0);
-        expect(admitted.nonProbeWorkOperations).toBe(0);
+        // The volatile default admits to the memory pair, and the durable lane remembers that it holds no row.
+        expect(admitted.operations).toBe(0);
         expect(admitted.budgetAdmissions, 'the bounded arrival is counted in memory').toBe(1);
     });
 
@@ -545,21 +548,27 @@ describe('inbound work owner IndexedDB scan volume', () => {
         expect(observer.getCounts().byOwner['al-admission']).toBe(0);
     });
 
-    it.each(['empty-queue', 'deferred-row'] as const)(
-        'walks the whole rotation on every idle round and relays nothing for it, scanning an %s',
-        async (scanned) => {
-            const idle = await readIdleInboundRotation(scanned);
+    // The first round first finishes, at RETRY and RESERVED, the rotation the bootstrap batch began at NEW.
+    // A held row turns eligible without a commit of this lane, so every round walks NEW, RETRY and RESERVED once.
+    // An empty queue is walked once, and again only at the answer's age bound, which this clock never reaches.
+    it.each(
+        [
+            ['deferred-row', INBOUND_IDLE_ROUNDS * INBOUND_ROTATION_PAGES + 2],
+            ['empty-queue', INBOUND_ROTATION_PAGES + 2]
+        ] as const
+    )('scans the %s in %i page reads over the idle rounds and relays nothing for it', async (scanned, workPages) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const idle = await readIdleInboundRotation(scanned);
 
-            // A held row turns eligible without a commit of this lane, so no answer can stand: every
-            // round walks NEW, RETRY and RESERVED once. The first round first finishes, at RETRY and
-            // RESERVED, the rotation the bootstrap batch began at NEW. That is also why the runtime
-            // relays no `readiness-probe`: one event per engine round is a round trip out of the page in
-            // the conformance lane, which doubled its per-operation cost and failed the RTC cell.
-            expect(idle.workPages).toBe(INBOUND_IDLE_ROUNDS * INBOUND_ROTATION_PAGES + 2);
-            // `rotation-alive` is the one thing an idle rotation may say, at most once per window.
-            expect(idle.relayedKinds.filter((kind) => kind !== 'rotation-alive')).toEqual([]);
-        }
-    );
+        expect(idle.workPages).toBe(workPages);
+        // The runtime relays no `readiness-probe`: one event per engine round is a round trip out of the page in the
+        // conformance lane, which doubled its per-operation cost and failed the RTC cell. `rotation-alive` is the one
+        // thing an idle rotation may say, at most once per window.
+        expect(idle.relayedKinds.filter((kind) => kind !== 'rotation-alive')).toEqual([]);
+    });
 
     it('spends only page reads on an idle rotation over an empty queue', async () => {
         const idle = await readIdleInboundRotation('empty-queue');
@@ -663,9 +672,7 @@ async function readIdleInboundRotation(scanned: 'empty-queue' | 'deferred-row'):
     const eventsBefore = fixture.diagnostics.length;
 
     for (let round = 0; round < INBOUND_IDLE_ROUNDS; round += 1) {
-        await fixture.queueEngine.runOnce();
-        // This fixture never starts its engine; stop joins the pass without starting another one.
-        await fixture.queueEngine.stop();
+        await runInboundPass(fixture);
     }
 
     const counts = observer.getCounts();
@@ -675,6 +682,12 @@ async function readIdleInboundRotation(scanned: 'empty-queue' | 'deferred-row'):
         nonProbeWorkOperations: computeNonProbeWorkOperations(counts),
         relayedKinds: fixture.diagnostics.slice(eventsBefore).map((event) => event.kind)
     };
+}
+
+/** One engine pass and the batches it started: a fixture never starts its engine, and stop joins them. */
+async function runInboundPass(fixture: InboundTestRuntime): Promise<void> {
+    await fixture.queueEngine.runOnce();
+    await fixture.queueEngine.stop();
 }
 
 interface DrainedInboundRotation {
@@ -714,8 +727,8 @@ interface AdmittedInboundDelivery {
     readonly acceptance: ALInboundMessageRuntime.Acceptance | undefined;
     readonly delivered: readonly string[];
     readonly admissionOperations: number;
-    /** Every `al-work` operation but the idle owners' probes (`work-page`, `work-probe`). */
-    readonly nonProbeWorkOperations: number;
+    /** Every IndexedDB operation, the idle durable lane's probes among them. */
+    readonly operations: number;
     /** What the session budget over the memory pair counted: zero when no memory pair admitted it. */
     readonly budgetAdmissions: number;
 }
@@ -736,6 +749,10 @@ async function readAdmittedInboundDelivery(
         effectWorkerId: INBOUND_WORKER_ID
     });
     await fixture.runtime.ready();
+    if (volatileStores !== undefined) {
+        // The durable lane's first walk, which finds no row.
+        await runInboundPass(fixture);
+    }
     observer.reset();
 
     const admitted = await fixture.runtime.admitIncomingMessage(
@@ -746,10 +763,9 @@ async function readAdmittedInboundDelivery(
         await runInboundRotationUntilSettled(fixture, fixture.stores.workQueue);
     }
     else {
-        // The memory lane's own commit runs the batch that delivers. An engine round would also run
-        // the idle IndexedDB rotation's batch -- 1 work-page and 1 work-probe per batch, measured
-        // with no message at all -- which is that idle owner's cost, not this message's.
+        // The memory lane's own commit runs the batch that delivers, and wakes the engine: its pass asks both lanes.
         await vi.waitFor(async () => expect(await readSettledInboundWork(volatileStores.workQueue)).toBe(true));
+        await runInboundPass(fixture);
     }
 
     const counts = observer.getCounts();
@@ -757,7 +773,7 @@ async function readAdmittedInboundDelivery(
         acceptance: admitted.right,
         delivered: fixture.delivered,
         admissionOperations: counts.byOwner['al-admission'],
-        nonProbeWorkOperations: computeNonProbeWorkOperations(counts),
+        operations: counts.total,
         budgetAdmissions: budget.readReport(Date.now()).usage.admissions
     };
 }

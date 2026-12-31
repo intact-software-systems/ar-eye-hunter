@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node", "emscripten"],
+    "lib": ["ES2024", "DOM"],
+    "paths": {
+      "@shared-react/*": ["../../packages/shared-react/*"],
+      "@shared/*": ["../../packages/shared/*"],
+      "@shared-server/*": ["../../packages/shared-server/*"],
+      "@shared-web/*": ["../../packages/shared-web/*"],
+      "@shared-graph/*": ["../../packages/shared-graph/*"]
+    }
+  },
+  "include": [
+    "src",
+    "edge",
+    "../../scripts/game-worker/cloudflare-workers.d.ts",
+    "browser",
+    "tests",
+    "*.ts",
+    "../../types/**/*.d.ts"
+  ],
+  "exclude": ["src/install/table-worker.ts"]
+}

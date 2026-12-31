@@ -5,17 +5,21 @@ import {
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { isALFastMessage } from '@shared/al-contracts/publication/is-al-fast-message.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
+import { isALLogicalReceiptMode } from '@shared/al-contracts/validate-al-ack-support.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliveryDurabilityDowngrade,
     ALDeliveryHopAcceptance,
     ALDeliverySettlement,
-    ALDeliverySettlementSink
+    ALDeliverySettlementSink,
+    ALDeliveryState
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import {
     isALDeliveryAdmissionFallbackVerdict,
@@ -28,11 +32,13 @@ import {
     type ALOutboundEnqueueResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavailable.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsLiveOnlyMessage } from '@shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
@@ -49,9 +55,12 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { BrowserOrderedTrackStorage } from './browser-ordered-track-storage.ts';
 import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-registry.ts';
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
+import {
+    resolveBrowserFastRefusal,
+    writeBrowserFastMessage
+} from './fast/write-browser-fast-message.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
-    RallarMessageHandle,
     RallarStorageUnavailablePolicy,
     RallarTypedMessageChannelDefinition
 } from './rallar-message-contracts.ts';
@@ -116,6 +125,8 @@ export namespace BrowserRallarMessageDispatch {
         readonly publicationStages: BrowserPublicationStages;
         /** The session principal's effective permissions on a topic in the room's cached snapshot; none cached, undefined. */
         readPublicationPermissions(roomRef: GroupRef, topicId: string): GroupPublicationTopicPermissions | undefined;
+        /** The active sessions of the room's cached snapshot; none cached, undefined. */
+        readRoomSessions(roomRef: GroupRef): readonly GroupPresenceSession[] | undefined;
     }
 }
 
@@ -142,6 +153,10 @@ export class BrowserRallarMessageDispatch {
         }
         const refusal = this.readAdmissionRefusal(delivery);
         const { publication } = delivery;
+        if (isALFastMessage(delivery.message)) {
+            writeBrowserFastMessage(delivery, epoch.settlements[delivery.carrier], refusal?.verdict);
+            return;
+        }
         if (refusal === undefined && publication !== undefined) {
             this.input.publicationStages.stage({
                 delivery: { ...delivery, publication },
@@ -154,8 +169,8 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), durable or restored by the
-     * checkpoint, once this page owns the session's durable work, in the connect's epoch: each hands over as a live leg
+     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload or a reconnect resumed (P4, D1493), durable or restored
+     * by the checkpoint, once this page owns the session's durable work, in the connect's epoch: each hands over as a live leg
      * does, its WS re-admission built from the stored envelope. The carrier's durable and checkpoint lanes claim none of
      * their work before these watches exist. No caller holds a resumed send's handle, so its end is stated as a
      * `resumed-send-outcome` diagnostic (ruling 4). A stored row the read refuses is skipped alone and stated as
@@ -173,8 +188,7 @@ export class BrowserRallarMessageDispatch {
         if (lifetime === undefined) {
             return;
         }
-        // A send this page already observes keeps its own entry and watch, and its caller holds its handle.
-        for (const message of resumed.filter(({ id }) => !this.input.deliveries.observes(id.msgId))) {
+        for (const message of resumed) {
             const wsLeg = toResumedWsLeg(context, message);
             const handle = this.input.deliveries.watchResumed({
                 message,
@@ -182,9 +196,22 @@ export class BrowserRallarMessageDispatch {
                 readmit: async (turn) => {
                     await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
                 }
-            }, () => context.serverTime.readWindow().right?.latestEpochMs);
-            void writeResumedSendOutcome(context, message, handle);
+            }, (lifecycle) => this.input.sessionDeliveries.readDeadlineEpochMs(context, lifecycle));
+            void handle?.wait().then(({ lifecycle }) =>
+                this.writeResumedSendOutcome(context, message, lifecycle.state)
+            );
         }
+    }
+
+    /** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
+    private writeResumedSendOutcome(context: ApiMiddleware, message: ALMessage, state: ALDeliveryState): void {
+        writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
+            kind: 'resumed-send-outcome',
+            msgId: message.id.msgId,
+            state,
+            atMs: this.input.sessionDeliveries.readWorkEpochMs(context),
+            ...toALMessageTrace(message)
+        });
     }
 
     /**
@@ -501,13 +528,55 @@ export class BrowserRallarMessageDispatch {
             canFallback: false,
             admittedCopy: true
         };
+        const sessionsAtSend = this.readTargetRoomSessions(result.message);
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
             readmit: async (turn) => {
-                await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
+                const missing = {
+                    ...wsLeg,
+                    message: this.readMissingRecipientsCopy(delivery.context, result.message, sessionsAtSend)
+                };
+                await this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
         });
+    }
+
+    /**
+     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender, and
+     * for those that confirmed and are in the room under another stay than at the send, whose page may be a new one.
+     *
+     * The whole audience is named of a message this page stores, since one that dies between the saves of its two carriers
+     * hands it over again whole and its WS store refuses a copy that differs; of one the server does not send live only,
+     * whose stored receipt completes only by a confirmation it saw itself; and while no room is cached to tell the stays.
+     */
+    private readMissingRecipientsCopy(
+        { middleware }: ApiMiddleware,
+        message: ALMessage,
+        sessionsAtSend: readonly GroupPresenceSession[] | undefined
+    ): ALMessage {
+        const { wsTopicPolicy, webSocketQueueBox } = middleware;
+        const isLiveOnly = toRequestedDurability(message) === 'volatile' &&
+            isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
+        const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
+        const sessions = this.readTargetRoomSessions(message);
+        if (
+            !isLiveOnly || sessions === undefined || evidence?.receiptMode === undefined ||
+            !isALLogicalReceiptMode(evidence.receiptMode)
+        ) {
+            return message;
+        }
+        const staysAtSend = toRoomStays(sessionsAtSend ?? []);
+        const stays = toRoomStays(sessions);
+        const confirmedPeerIds = evidence.confirmedRecipientPeerIds.filter((peerId) =>
+            !stays.has(peerId) || stays.get(peerId) === staysAtSend.get(peerId)
+        );
+        return toALMissingRecipientsMessage(message, confirmedPeerIds);
+    }
+
+    private readTargetRoomSessions(message: ALMessage): readonly GroupPresenceSession[] | undefined {
+        const roomRef = readALTargetGroupRef(message);
+        return roomRef && this.input.readRoomSessions(roomRef);
     }
 
     private readAdmissionRefusal(
@@ -567,6 +636,10 @@ export class BrowserRallarMessageDispatch {
         const { message, access } = delivery;
         const { wsTopicPolicy: policy, webSocketQueueBox } = delivery.context.middleware;
         const topicId = message.route.topicId;
+        const fastRefusal = resolveBrowserFastRefusal(delivery);
+        if (fastRefusal !== undefined) {
+            return toUnsupported(fastRefusal);
+        }
         const carried = isRallarServerWsCarriedTopic(policy, message);
         if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');
@@ -619,22 +692,6 @@ function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRall
         onStorageUnavailable: 'refuse',
         publication: undefined
     };
-}
-
-/** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
-async function writeResumedSendOutcome(
-    context: ApiMiddleware,
-    message: ALMessage,
-    handle: RallarMessageHandle
-): Promise<void> {
-    const { lifecycle } = await handle.wait();
-    writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
-        kind: 'resumed-send-outcome',
-        msgId: message.id.msgId,
-        state: lifecycle.state,
-        atMs: context.serverTime.readWorkEpochMs(),
-        ...toALMessageTrace(message)
-    });
 }
 
 /** An oversized payload's refusal names the limit it is over: its topic's declared one, else the WS server's own. */

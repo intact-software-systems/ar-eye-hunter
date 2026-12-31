@@ -768,7 +768,8 @@ settlement carries the `mode`, so `complete` under `receiver` is logical complet
 `leader` it is the confirmation of the one director session the carrier froze at admission (D164). A
 `receiver` room send frozen to an empty audience (an origin alone in its room) is admitted and
 states a complete `acknowledgement` settlement at its commit, with no receipt row, as the WS
-server answers an empty audience.
+server answers an empty audience. A receipted list that names nobody in the room is the exception: it is
+refused on every carrier (D1433, below).
 
 When an `ack-timeout` retries a `receiver` receipt, the repair request carries the hops whose
 subtree the ACK history shows complete (`completedHopPeerIds`). The RTC origin of a frozen
@@ -806,31 +807,29 @@ alone in its room is the empty frozen audience above, not this case.
 Only a selected overlay that is removed or belongs to another scope, or the room authority's own refusal (an
 inactive or expired room, session or member), refuses the send `unauthorized`, on every strategy. Every other
 missing or stale observation is a carrier gap: no room snapshot, a room whose transport is not `flowing`, no active accepted layout, or no
-cached overlay that is the exact accepted server layout (a missing, `bootstrap` or other-version overlay). The leg
+cached server layout to route over (a missing or `bootstrap` overlay). A layout the session holds while its room names
+another that has not arrived is no gap for a live send (below). The leg
 decides what a gap means at admission. A leg with a fallback carrier (`rtc-with-ws-fallback`) admits through
 `WebRtcOverlayMulticastManager.enqueueLegIfAbsent(msg, 'hand-over')` and reads a gap `unroutable`/`no-route` at
 once, so WS takes the send (D56). A leg without one (`rtc`, or the RTC leg of `ws-then-rtc`) passes `'hold'`: a
-volatile send reads `no-route` unless it goes out over the replaced layout (below), and a durable one is admitted
+volatile send reads `no-route`, and a durable one is admitted
 with no prepared copy and waits as `dequeue-message` work. Its claim states one `not-ready`
 attempt when the gap begins and stays reserved while it re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
 the authority returns, at its 10 s lease end (the next claim states the attempt again, on the same attempt row), or
 at the deadline. When the exact accepted overlay returns inside the deadline the dequeue plans the copies to the
 audience frozen at admission, and the receipt starts with them; otherwise the row's deadline ends the message
 `expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on
-every attempt (a volatile one only while it cannot go out over the replaced layout), so `rtc-with-ws-fallback`
+every attempt, so `rtc-with-ws-fallback`
 hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
 states no `ackTracking` keeps the captured `receiver` set, so a durable RTC send whose provider defaults
 change during a gap keeps its receipt (D96).
 
-**A volatile send over the replaced layout.** One gap has a layout to use: the room names a newer accepted layout
-that has not arrived, and the session holds the record of the layout that one replaced. On a `'hold'` leg this
-session's own volatile room fanout then goes out over the replaced layout
-([`resolve-rtc-replaced-layout-context.ts`](../../multicast/room-authority/resolve-rtc-replaced-layout-context.ts)),
-for the first half of the overlap (7.5 s of the default 15 s) from the instant it was replaced, once an authorized
-neighbour there is connected. Its audience is the newest room state's, so a member that left gets nothing; one that
-joined has no place in the replaced layout and misses an unreceipted send. A durable send waits for the layout that
-arrives, which places the joiner. Another session's copy and a unicast never use it, and a `'hand-over'`
-leg does not at admission, where WS takes the send.
+**A send while the named layout has not arrived.** A room can name a newer accepted layout before the session has it. The
+session keeps the one it holds until then, with no fixed end (D1439), and its own volatile room fanout on a `'hold'` leg
+and other sessions' copies go out over it. The audience is the newest room state's, so a member that left gets nothing. A
+member that joined has no place in the held layout: another session's copy reaches it once the named layout is there
+([the inbound README](../inbound/README.md)), and this session's own unreceipted volatile send misses it. A durable send
+therefore waits for the named layout, and on a `'hand-over'` leg WS takes the send.
 
 ### The frozen audience
 
@@ -867,7 +866,7 @@ both or neither (R-S2c-ii-1). Absence means "not yet frozen", a distinct state:
   translated into the one-entry listed room broadcast of its room
   ([`toRtcGrantedListedLeg`](../../multicast/publication/to-rtc-granted-listed-leg.ts)), so it rides as a frozen,
   signed multicast of one. A named session without `subscribe` is frozen out silently, and an audience frozen to
-  nobody owns no children: under `receiver` its receipt of zero recipients completes at once, and under `none` the
+  nobody owns no children (a receipted list frozen to nobody is refused instead, D1433): under `receiver` its receipt of zero recipients completes at once, and under `none` the
   plan drops `no-route`, a fallback trigger. A `receiver` unicast whose addressee holds no `subscribe`, is a holder
   its room's authority does not admit (`resolveRtcRoomPeerDenial`, the predicate the freeze draws its audience by:
   a session or member row in another scope, say), or is the origin itself, is not frozen: the leg refuses it
@@ -1096,6 +1095,8 @@ no hop, so its sender hears a peer's fence only through a tracked receipt (`rece
 a room send with `ack: 'none'` never hears it. The `unauthorized` refusals are a unicast to a session outside
 the room's admitted audience
 ([`toWsQueueBoxServerAddresseeAuthorization`](../../services/ws-queue-box-server/to-ws-queue-box-server-addressee-authorization.ts)),
+a receipted list that names no session of it (D1433,
+[`WsQueueBoxServerUnreachableListRefusal`](../../services/ws-queue-box-server/ingress/ws-queue-box-server-unreachable-list-refusal.ts)),
 a room send of any shape (unicast, multicast, room or principal broadcast) whose `route.contextId` names another room than its `groupRef` (D82; the browser refuses that send at the call first), a message whose room or principal names another application or workspace than its connection authenticated (D100, [`toWsQueueBoxServerScopeAuthorization`](../../services/ws-queue-box-server/scope/to-ws-queue-box-server-scope-authorization.ts)), a client's `all` broadcast (D158), and any room send the room
 authorizer ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts))
 refuses — a halted transport, a scope mismatch, data before activation; a sender without a live session or
@@ -1308,8 +1309,11 @@ leg from its RTC admission, while it can still hand over later, until its hand-o
 started its hand-over stays takeable while that hand-over waits its turn, so a WS first admission that runs before it
 takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, and records its own `carrier-fallback`
 (reason `track-order` for a leg taken with another). A watched leg whose deadline is past, or that no server-clock
-reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. A leg
-already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
+reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. So is
+a leg of an ended connection that the new one has not taken over yet (D1493). The `carrier-fallback` is stated when the
+leg is taken: a receipt that comes over RTC while the hand-over waits its turn still settles the send, and nothing goes
+to WS, while an exhausted receipt or a relay's refusal over RTC is dropped, since WS is to answer for the send. A leg
+already handing over is taken without a look at its deadline: its WS admission judges that
 again, and with no clock reading one that states a deadline fails there, so its handle reads `failed`. A fallback send's first RTC leg, with its admission-time
 fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
 mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver
@@ -1320,7 +1324,7 @@ admits nothing on WS, and each leg it still had to admit there settles `failed`.
 past that read when the bound passes, stalled in the WS pair's `ready()` or its commit: it cannot be called back, so it
 can commit behind a later sequence of its track, which the server then drops as stale with no answer (ruling 8's open
 item; slice 2 answers it). A recipient that already took a lower sequence
-over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
+over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (one let go above, or a
 plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
 **The ordered track rate (R1).** The browser sender charges an eligible ordered send before it waits for a
@@ -1475,7 +1479,7 @@ S1 and S2): one sign at its origin and one verify at each hop. A granted frame a
 (`targets.granted`), set where the origin freezes it to its topic's subscribe holders. The stored canonical carries the proof over
 the sequence and the record, and every re-plan, dequeue and repair resends it as stored (D519). A granted
 publication's refusals that `admitLeg` can know (shape, leader, a page that cannot sign, a `receiver` unicast's
-addressee its room does not admit holding `subscribe`) run before admission. A
+addressee its room does not admit holding `subscribe`, a receipted list that names none it does) run before admission. A
 room send's signer refusal is its first admission's (`key-not-registered`, a page without WebCrypto), and
 at a freezing dequeue it ends the held send `rejected`, as a keyless counted recipient does. A room broadcast that
 names only its exclusions is frozen like a listed one, to the room's authorized sessions less those exclusions. A signer that still cannot sign in
@@ -1575,14 +1579,19 @@ and `subtree` the hop lists are the classes, so a hop's completion alone states 
 `duplicate`, states nothing. A WS
 client names no hop; at the WS server each recipient session is its own hop, complete once confirmed.
 
-An RTT heartbeat is not one of these entries.
-[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes it
-straight to an open socket -- the same bytes `enqueueOutboxIfAbsent` sends today -- with no
-admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing; a lost
-heartbeat costs nothing because the next one, latest-value telemetry, simply replaces it.
+An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among these entries.
+[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes each
+straight to an open socket -- the message as its caller built it, without the expiry policy and the default 30 s deadline
+that the outbox adds; the RTC signaling transport sets that deadline itself -- with no
+admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
+that holds 256 KiB unsent (`AL_WS_SIGNAL_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
+case. What an application sends, through the outbox or as a fast message with `sendLive`, stops at 128 KiB
+(`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`), the size of the largest frame. The last one of it begins below 128 KiB and so ends
+below 256 KiB: an application's messages alone never bring a signal to be refused (D1429). What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
+tries its report again after a second, and an RTC connection keeps the signals that met a closed socket and sends them
+when it is open.
 `sendLive` also bypasses the WS submission-readiness fault port, so a harness `not-ready` hold
-never delays an RTT heartbeat; that is acceptable only because the heartbeat is latest-value
-telemetry that no conformance scenario holds or asserts on.
+delays none of the three; no conformance scenario holds or asserts on them.
 
 ### Addressed sends on RTC
 
@@ -1602,13 +1611,12 @@ refused at the sender.
 ### Copies for a late child
 
 A room frame goes to every child of the layout it goes out over, also to one whose channel is still closed: a relay's
-forward over its accepted layout (D1353), and a session's own send over the accepted layout or, while the named one has
-not arrived, the replaced one (D1352, D1359).
+forward (D1353) and a session's own send (D1359), over the layout it routes over: the accepted one, or the one it holds
+until that one arrives (D1439).
 [`RtcHeldChildCopies`](../../multicast/dispatch-plan/rtc-held-child-copies.ts) holds that copy with its row
 claimed, the retained attempt a queued native send uses too, so nothing is read or written while it waits. One hold
 lasts at most 4 s, below half the 10 s work lease; the row then runs again and its authority, deadline and
-supersedence are checked anew. While the room names a layout that has not arrived, a kept relayed copy waits for it, and
-for no longer than its deadline: the replaced layout carries this session's own sends only (D1352). Once the channel opens
+supersedence are checked anew. Once the channel opens
 (looked at in memory every 100 ms) the copies leave one after the other, in portions of about 8 ms with a new task
 between them, so the page can draw.
 
@@ -1628,7 +1636,7 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
 
 - It waits for every closed child of the layout it goes out over, also with no child's channel open, whatever other
   channels the page has. With no channel open at all, a stored or receipted one waits for the children of the replaced
-  layout too, in the first half of the overlap. Only a leg with a fallback carrier then hands it over at once, also when the last channel
+  layouts too, while those are still forwarded over. Only a leg with a fallback carrier then hands it over at once, also when the last channel
   closes between the leg's check and the admission's plan. It has no route without an accepted layout or in one that
   gives the page no child. With every child past the bound a volatile send without a receipt has none; a stored or
   receipted one is planned to every child while no channel is open at all, and its rows are tried again. With only a
@@ -1693,7 +1701,7 @@ its oldest admission and the ordering tracks of its own ordered sends. An outbou
 deadline; an inbound one at the earlier of its deadline and 30 s after its arrival
 (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6), because the inbound deadline is the sender's clock
 and choice. Controls, receipts, acknowledgements, repairs, retransmissions and relay forwards are not counted, and
-neither is a message whose sender named no deadline (RTC signalling). An outbound data admission is refused
+neither is a message whose sender named no deadline. An outbound data admission is refused
 `capacity` when it would pass one of four limits (D179): `AL_VOLATILE_SESSION_MAX_ADMISSIONS` (1 000) admissions,
 `AL_VOLATILE_SESSION_MAX_BYTES` (4 MiB) of envelopes, a deadline further than `AL_VOLATILE_SESSION_MAX_AGE_MS`
 (5 minutes) from now, or a new ordering track while `AL_VOLATILE_SESSION_MAX_TRACKS` (64) are counted. The count and
@@ -1745,7 +1753,7 @@ before the plan, so a refused send still spends one: a burst of refused sends ca
 Channel backpressure is the policy's second live input (D184). A carrier reads it only when it first plans one of the
 session's own new data admissions: the RTC overlay for a room send when the reliable channel of every ready next hop
 holds at least its `flowControl.highWatermarkBytes` buffered (`computeRtcBackpressure`), the WS client when the socket's
-`bufferedAmount` is at least `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (256 KiB). A control, a receipt, a relay forward,
+`bufferedAmount` is at least `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (128 KiB, D1429). A control, a receipt, a relay forward,
 a retransmission, a replan, an inbound plan, an RTC unicast and an unaddressed RTC send never read it, and a scripted
 transport fault's `backpressure` action holds a carrier backpressured for the frames it matches. The congestion policy
 applies when the live state is `overloaded` or `backpressured`, and the drop names its cause (D185): `overloaded` first,
@@ -2176,8 +2184,8 @@ Every `not-ready` either carrier returns names `retryAfterMs`
 `AL_SUBMISSION_NOT_READY_RETRY_MS` (50 ms). Backpressure is one of them: on RTC the
 channel's synchronous `dropped` result at or above its high watermark (a lane that
 queues on overflow keeps queueing), on WS a socket at or above
-`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message, controls
-included. Each such deferral states a `congestion` `defer` diagnostic.
+`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message of the outbox,
+controls included. Each such deferral states a `congestion` `defer` diagnostic.
 
 A readiness wait that falls due inside its batch runs again there, uncharged, with no queue write (D1146). Otherwise
 readiness uses the existing `RETRY` and future `nextTs`: release refunds only the
@@ -2317,6 +2325,16 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
   on, so renewals push the end later. A send whose carrier takes nothing is not charged and ends at its message's
   deadline, which the handle reads as `expired`. Downtime leaves unspent attempts available until the original message
   deadline.
+- **Whom a hand-over names.** Whatever ended the RTC leg, the browser's dispatch hands WS a copy for the recipients
+  the handle does not list as confirmed at that moment (`readMissingRecipientsCopy` in
+  [`browser-rallar-message-dispatch.ts`](../../../shared-web/browser/messages/browser-rallar-message-dispatch.ts),
+  [`toALMissingRecipientsMessage`](../../al-contracts/al-frozen-multicast-audience.ts), D1440), and for those that
+  confirmed and are in the room under another stay than at the send
+  ([`toRoomStays`](../../api/group-presence/to-room-stays.ts)): their page may be a new one. It carries no publisher
+  proof, which signed the whole audience. A message that the server or the page stores, a hop-ordered one, a granted one
+  and one under a next-hop receipt keep the whole audience, and so does every message while the page holds no state of the room.
+  [`computeALDeliveryLifecycle`](../delivery/compute-al-delivery-lifecycle.ts) joins both receipts: a recipient that RTC
+  confirmed and the server's receipt does not expect stays confirmed.
 - **A requester's repair budget.** `repair-exhausted` ends the open receipt at once with its message (`maxRepairs`,
   above), keeping its row, so the message's other receivers lose the receipt's remaining retries. The budget counts
   the receiver's requests, not the hops that report them: a request reported directly and through a relay is charged
@@ -2442,7 +2460,11 @@ the dequeue's own commit, and the fallback does not take it, since no fallback-c
 frozen before it was held ends so too when the dequeue that first has its room meets a keyless counted recipient. The
 site is the re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
 `unsupported` re-plan, so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an
-`unauthorized` re-plan keeps its silent drop at every site. A dequeue whose read holds the message's open receipt row
+`unauthorized` re-plan keeps its silent drop at every site. One refusal that reads `unauthorized` is settled at the
+dequeue all the same, by its own drop code `unreachable-list`: a receipted list held without its room that names nobody
+in it ([`computeRtcUnreachableListRefusal`](../../multicast/compute-rtc-unreachable-list-refusal.ts), D1433). Only the RTC
+origin gives that code, at the freeze alone: a first admission refuses it at once, and a leg with a fallback carrier
+answers `unroutable`/`no-route` with the list its sender stated. A dequeue whose read holds the message's open receipt row
 (`dequeue-open-receipt`,
 [`resolveALOutboundDispatchReplanSite`](./control/resolve-al-outbound-replan-refusal-settlement.ts)) also keeps its
 silent drop of an `unsupported` re-plan: only a dispatch that committed copies of the message (its commit holds their
@@ -2507,9 +2529,10 @@ keyed by the message.
 owner: it remembers the id for `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), aborts the live attempt (which still settles its own
 `attempt-settled`), completes every later effect of the message silently, ends the message on the carrier it
 leaves and deletes its receipt row there (below), and states no settlement -- the message is not cancelled.
-RTC reaches it through `WebRtcRxStreamerService.handOverOutbox` -> `WebRtcOverlayMulticastManager.handOver`. Only the page's live
-handles hand over: a durable RTC message resumed after a reload is not handed over (D64), and one that handed
-over before the reload stays ended on RTC, so the reloaded page sends nothing for it there.
+RTC reaches it through `WebRtcRxStreamerService.handOverOutbox` -> `WebRtcOverlayMulticastManager.handOver`. The page's live
+handles hand over, and so does a stored RTC message that a reload or a reconnect resumed, `local-checkpoint` included,
+once the page owns the session's stored work (D879, D1096, D1493). One that handed over before
+the reload stays ended on RTC, so the reloaded page sends nothing for it there.
 
 ### A cancel and a hand-over end the message
 
@@ -2598,7 +2621,7 @@ or `relay-rejected` -- from moving the handle again; the handle already reads th
 outcome, and the left carrier's own attempt rows still land as evidence. A receiver on the other carrier
 still answers its own ACK again over the arrival carrier, whether or not it holds a relay row (R-S3b-1,
 R-S3b-21); see [the inbound README](../inbound/README.md) for that duplicate-answer rule -- it is the
-receipt the WS leg needs from every member of the frozen audience to complete.
+receipt the WS leg needs from every recipient its copy names to complete.
 
 ## Atomic IndexedDB work storage
 

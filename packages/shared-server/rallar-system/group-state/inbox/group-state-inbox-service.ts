@@ -8,6 +8,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
 import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
 
+import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import {
     AppInboxType,
@@ -36,6 +37,11 @@ import type { GroupFormationGroupMutationSink } from '../../observability/format
 import type { RallarTimingSink } from '../../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
+import {
+    registerGroupClosureInbox,
+    submitGroupClosure,
+    type GroupClosureRequest
+} from '../closure/group-closure-inbox.ts';
 import { GroupMutationAuthorizationError } from '../group-mutation-authority.ts';
 import type {
     AuthorizedGroupMutation,
@@ -173,7 +179,8 @@ export class GroupStateInboxService {
             AppInboxType.GROUP_QUICK_JOIN,
             AppInboxType.GROUP_MOVE,
             AppInboxType.GROUP_MOVE_EXPIRE,
-            AppInboxType.GROUP_RETENTION_RECONCILE
+            AppInboxType.GROUP_RETENTION_RECONCILE,
+            AppInboxType.GROUP_CLOSE
         ]);
     }
 
@@ -269,12 +276,13 @@ export class GroupStateInboxService {
         enqueue: AuthenticatedGroupMutationEnqueue,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, GroupStateInboxDurableResult>> {
+        const data = encodeAppInboxCommand(enqueue.data, 'Group mutation AppInbox command');
         const authorized = await this.authorizeAuthenticatedGroupMutation(enqueue, authority);
         const { traceId, ...command } = enqueue;
         const received: AppInboxEnqueue = {
             ...command,
             authority: encodeAppInboxCommand(authorized, 'Group mutation AppInbox authority'),
-            data: encodeAppInboxCommand(enqueue.data, 'Group mutation AppInbox command')
+            data
         };
         const storedPlaceholder: AppInboxEnqueue = {
             type: received.type,
@@ -357,6 +365,20 @@ export class GroupStateInboxService {
             authority,
             service: this.groupStateService.move,
             client: this.commandClient
+        });
+    }
+
+    /** Closes a room for an administrator: everyone leaves it, and nobody can join it again. */
+    async closeGroupUntilCompletion(
+        request: GroupClosureRequest,
+        administrator: IssuedAuthSession
+    ): Promise<Either<AppInboxFailure, AdminRoomCloseResponse>> {
+        return await submitGroupClosure({
+            request,
+            administrator,
+            service: this.groupStateService.closure,
+            client: this.commandClient,
+            nowEpochMs: this.nowEpochMs
         });
     }
 
@@ -460,6 +482,11 @@ export class GroupStateInboxService {
             service: this.groupStateService.move,
             timing: this.timing,
             serviceId: this.serviceId,
+            transactionWriter: this.transactionWriter,
+            wakeQueue: this.wakeQueue
+        });
+        registerGroupClosureInbox(this.handlers, {
+            service: this.groupStateService.closure,
             transactionWriter: this.transactionWriter,
             wakeQueue: this.wakeQueue
         });

@@ -4,9 +4,26 @@ RALLAR_API_PROD_PROFILE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "${RALLAR_API_PROD_PROFILE_DIR}/rallar-apt-sources.sh"
 source "${RALLAR_API_PROD_PROFILE_DIR}/rallar-api-effective-env.sh"
 
+# A subset or off in the controller environment survives both provisioning and a rollout.
+read_rallar_hosted_games() {
+	local file="$1" games
+	if [[ -f "${file}" ]] && grep -q '^RALLAR_HOSTED_GAMES=' "${file}"; then
+		games="$(read_rallar_api_file_value "${file}" RALLAR_HOSTED_GAMES)" || return 1
+		[[ "${games}" =~ ^[a-z]+(,[a-z]+)*$ ]] || return 1
+		printf '%s' "${games}"
+	else
+		printf '%s' installed
+	fi
+}
+
 RALLAR_API_DATABASE_ROLE="rallar"
 RALLAR_API_DATABASE_NAME="rallar_api_v1"
 RALLAR_API_STORE_FAILURE_FILE="${RALLAR_API_STORE_FAILURE_FILE:-/etc/rallar/api-v1.store-failure}"
+# An environment override replaces the full policy list. Unmatched types must remain disabled.
+RALLAR_API_CRDT_DEFAULTS='[{"applicationId":"fjordfall","workspaceId":"default","documentType":"fjordfall","scope":"room","rollout":"production"},'
+RALLAR_API_CRDT_DEFAULTS+='{"applicationId":"fjordfall","workspaceId":"default","documentType":"fjordfall-library","scope":"principal","rollout":"production"},'
+RALLAR_API_CRDT_DEFAULTS+='{"applicationId":"fjordfall","workspaceId":"default","documentType":"fjordfall-copy","scope":"app","rollout":"production"},'
+RALLAR_API_CRDT_DEFAULTS+='{"documentType":"*","rollout":"disabled"}]'
 RALLAR_API_SECRET_FILE="${RALLAR_API_SECRET_FILE:-/etc/rallar/api-v1.secrets.env}"
 # The publication workload's topic, for hosted manifest 25. The declaration narrows this one topic: undeclared, any
 # member of a room can publish on it to the whole room; declared, only a principal the room's owner granted can.

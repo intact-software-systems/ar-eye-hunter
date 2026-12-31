@@ -1,4 +1,4 @@
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_MESSAGE_ENVELOPE_VERSION, newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { test } from 'bun:test';
@@ -169,6 +169,51 @@ test('a guest reads its own admitted', async () => {
         assert.equal(await socket.allowsInbound(submission), true);
         assert.equal(transport.acceptsOutbound?.(admitted(submission.id.msgId)), true);
         assert.equal(transport.acceptsOutbound?.(admitted('never-submitted')), false);
+    }
+    finally {
+        socket.close();
+    }
+});
+
+/** What `fromPeerId` says of a live channel of `toPeerId` of which it keeps nothing. */
+async function createNoneKeptReport(fromPeerId: string, toPeerId: string, groupId = MARKET_GUEST.roomRef.groupId): Promise<ALMessage> {
+    const { newALNackControlMessage } = await import('@shared/al-contracts/al-control.ts');
+    return newALNackControlMessage({ v: AL_MESSAGE_ENVELOPE_VERSION, msgId: 'none-kept-report', ts: 100, senderId: fromPeerId, traceId: 'live-value-trace' }, {
+        msgId: 'live-value',
+        fromPeerId,
+        toPeerId,
+        logicalRecipientPeerId: fromPeerId,
+        originPeerId: toPeerId,
+        reason: 'none-kept',
+        observedAtEpochMs: 100,
+        refusedChannel: {
+            groupRef: { ...MARKET_GUEST.roomRef, groupId },
+            topicId: 'player-pose',
+            typeId: 'player-pose',
+            origins: [{ peerId: toPeerId, lateByMs: 110 }]
+        },
+        proof: null
+    });
+}
+
+// Pins a guest that can neither say nor hear that a live channel gets nothing through: no live value is remembered on its socket.
+test('a guest says and hears that a live channel of its own room gets nothing through', async () => {
+    const { RoomGuestSocket } = await import('../src/runtime/room-guest-socket.ts');
+    const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
+    configureGroupStateSnapshotRepository({ ttlMs: 100_000 });
+    const socket = new RoomGuestSocket({ guest: MARKET_GUEST, readSnapshot: async () => createLeasedGuestRoom(1), now: () => 100, serverPeerId: 'server' });
+    const own = MARKET_GUEST.sessionId;
+    assert.equal(await socket.authorizeUpgrade(), true);
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    const isHeard = async (...report: Parameters<typeof createNoneKeptReport>) =>
+        transport.acceptsOutbound?.(JSON.stringify(await createNoneKeptReport(...report)));
+    try {
+        assert.equal(await socket.allowsInbound(await createNoneKeptReport(own, 'player')), true, 'the guest reports');
+        assert.equal(await isHeard('player', own), true, 'the guest hears');
+        assert.equal(await socket.allowsInbound(await createNoneKeptReport(own, 'player', 'other-room')), false, 'of another room');
+        assert.equal(await isHeard('player', own, 'other-room'), false, 'about another room');
+        assert.equal(await socket.allowsInbound(await createNoneKeptReport('player', 'other-player')), false, 'in another name');
+        assert.equal(await isHeard('player', 'other-player'), false, 'meant for another');
     }
     finally {
         socket.close();

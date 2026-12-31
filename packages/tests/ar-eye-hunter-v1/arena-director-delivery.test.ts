@@ -8,7 +8,7 @@ import {
 } from '../shared-web/messages/rallar-facade-test-runtime.ts';
 
 import {
-    answerDirectorOfferWithoutArena,
+    answerDirectorOffer,
     arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
@@ -931,7 +931,7 @@ async function renderDirector(arena: ArenaRuntimeTestHarness, initial: ArenaSnap
     await waitForState(() => arena.current?.connectionState === 'connected');
     // The new director asks its players for the room's arena before its scene publishes one.
     await act(async () => void arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot));
-    await answerDirectorOfferWithoutArena();
+    await answerDirectorOffer(null);
     await waitForState(() => arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot) === true);
     // The page takes a case's publish only after it rendered this arena, which one `act` does not promise on a busy machine.
     await waitForState(() => arena.current?.arenaSnapshot === initial);

@@ -3,6 +3,10 @@ import type { Browser, Page } from 'playwright';
 
 import { createRunnerAgentLaunchUrl } from '../../../apps/rallar-black-box/src/runner-agent-launch.ts';
 import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import {
+    decodeControlRunToken,
+    requestControlRunToken
+} from '../../../packages/shared-test/rallar-bb-test/control-client/issue-control-run-token.ts';
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
@@ -16,16 +20,24 @@ export interface MixedRtcAgent {
 /** Time for a ticket-bearing page to load its initial document. */
 export const MIXED_RTC_NAVIGATION_TIMEOUT_MS = 30_000;
 
+/** Longer than any mixed trial, so an agent whose connection broke can join again. */
+const MIXED_RTC_RUN_TOKEN_TTL_MS = 7_200_000;
+
 interface MixedRtcRun {
     readonly agentId: string;
     readonly runId: string;
     readonly signal: AbortSignal;
+    /** The operator's token, which issues the agent's own. Undefined for a control server without one. */
+    readonly operatorToken: string | undefined;
+    /** Undefined for a server whose registration is open. */
+    readonly invitationCode: string | undefined;
 }
 
 interface MixedRtcEndpoints {
     readonly origin: string;
     readonly apiBaseUrl: string;
     readonly controlWsUrl: string;
+    readonly controlHttpUrl: string;
 }
 
 interface MixedAgentLaunch {
@@ -33,18 +45,21 @@ interface MixedAgentLaunch {
     readonly runId: string;
     readonly agentId: string;
     readonly username: string;
+    readonly controlToken: string;
 }
 
 interface TicketRequest {
     readonly agentId: string;
     readonly username: string;
     readonly apiBaseUrl: string;
+    readonly invitationCode: string | undefined;
 }
 
 export const hostedEndpoints: MixedRtcEndpoints = {
     origin: 'https://blackbox.rallar.intactss.com',
     apiBaseUrl: 'https://api.rallar.intactss.com',
-    controlWsUrl: 'wss://control.rallar.intactss.com/control'
+    controlWsUrl: 'wss://control.rallar.intactss.com/control',
+    controlHttpUrl: 'https://control.rallar.intactss.com'
 };
 
 export async function joinMixedRtcAgent(
@@ -62,31 +77,42 @@ export async function joinMixedRtcPage(
     endpoints: MixedRtcEndpoints,
     run: MixedRtcRun & { readonly provider: keyof MixedRoster; }
 ): Promise<MixedRtcAgent> {
-    const { agentId, provider, runId } = run;
+    const { agentId, provider, runId, invitationCode } = run;
     await page.addInitScript(observeSelectedPairs);
     const username = 'rtc-' + randomUUID().slice(0, 16);
-    const ticket = await readAgentTicket({ agentId, username, apiBaseUrl: endpoints.apiBaseUrl }, run.signal);
-    const url = createMixedAgentUrl(endpoints, { runId, provider, username, agentId });
-    url.hash = new URLSearchParams({ agentSessionTicket: ticket }).toString();
+    const ticket = await readAgentTicket(
+        { agentId, username, apiBaseUrl: endpoints.apiBaseUrl, invitationCode },
+        run.signal
+    );
+    const controlToken = await issueMixedRunToken(endpoints, run);
+    const url = createMixedAgentUrl(endpoints, { runId, provider, username, agentId, controlToken });
+    url.hash += '&' + new URLSearchParams({ agentSessionTicket: ticket }).toString();
     run.signal.throwIfAborted();
     await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: MIXED_RTC_NAVIGATION_TIMEOUT_MS });
     return { agentId, page };
 }
 
-export function createCloudflareLaunchScript(runId: string, agentId: string): string {
+/** The page gets the agent's own run token and single-use ticket, never a credential that serves another agent. */
+export async function createCloudflareLaunchScript(
+    controlToken: string,
+    { runId, agentId, invitationCode, signal }: Omit<MixedRtcRun, 'operatorToken'>
+): Promise<string> {
     const username = 'rtc-' + randomUUID().slice(0, 16);
-    const url = createMixedAgentUrl(hostedEndpoints, { runId, provider: 'cloudflare', username, agentId });
-    const settings = { agentId, username, apiBaseUrl: hostedEndpoints.apiBaseUrl, launch: url.href };
-    // Serialize only public launch settings. Credentials and the ticket stay inside the disposable page.
+    const url = createMixedAgentUrl(hostedEndpoints, {
+        runId,
+        provider: 'cloudflare',
+        username,
+        agentId,
+        controlToken
+    });
+    const agentSessionTicket = await readAgentTicket(
+        { agentId, username, apiBaseUrl: hostedEndpoints.apiBaseUrl, invitationCode },
+        signal
+    );
+    url.hash += '&' + new URLSearchParams({ agentSessionTicket }).toString();
     return `async ({page})=>{
         await page.addInitScript(${observeSelectedPairs.toString()});
-        await page.goto(${JSON.stringify(url.origin)},{waitUntil:'domcontentloaded'});
-        await page.evaluate(async settings=>{
-            const ticket=await (${readAgentTicket.toString()})(settings,AbortSignal.timeout(25000));
-            const url=new URL(settings.launch);
-            url.hash=new URLSearchParams({agentSessionTicket:ticket}).toString();
-            location.replace(url.href);
-        },${JSON.stringify(settings)});
+        await page.goto(${JSON.stringify(url.href)},{waitUntil:'domcontentloaded'});
         await page.waitForFunction(expected=>{
             const query=new URLSearchParams(location.search);
             return query.get('runId')===expected.runId && query.get('agentId')===expected.agentId &&
@@ -96,9 +122,33 @@ export function createCloudflareLaunchScript(runId: string, agentId: string): st
     }`;
 }
 
+/** Asks the control server for the token this one agent joins the run with. */
+export async function issueMixedRunToken(
+    { controlHttpUrl }: Pick<MixedRtcEndpoints, 'controlHttpUrl'>,
+    { agentId, runId, operatorToken, signal }: Omit<MixedRtcRun, 'invitationCode'>
+): Promise<string> {
+    const response = await requestControlRunToken(
+        (url, init) =>
+            fetch(url, {
+                ...init,
+                redirect: 'error',
+                headers: {
+                    'content-type': 'application/json',
+                    ...(operatorToken === undefined ? {} : { authorization: 'Bearer ' + operatorToken })
+                }
+            }),
+        { baseUrl: controlHttpUrl, runId, agentId, ttlMs: MIXED_RTC_RUN_TOKEN_TTL_MS, signal }
+    );
+    const token = response.ok ? decodeControlRunToken(await response.json(), { runId, agentId }) : undefined;
+    if (token === undefined) {
+        throw new Error('Control server issued no run token, HTTP ' + response.status);
+    }
+    return token.token;
+}
+
 function createMixedAgentUrl(
     endpoints: MixedRtcEndpoints,
-    { runId, provider, username, agentId }: MixedAgentLaunch
+    { runId, provider, username, agentId, controlToken }: MixedAgentLaunch
 ): URL {
     const url = new URL(createRunnerAgentLaunchUrl({
         ...endpoints,
@@ -108,6 +158,7 @@ function createMixedAgentUrl(
         groupId: runId,
         ...mixedRtcRoomScope,
         authStorage: 'session',
+        controlToken,
         actor: username,
         restoreSession: true
     }));
@@ -122,7 +173,10 @@ export async function readSelectedPairs(agent: MixedRtcAgent, runId: string): Pr
     return samples.map((sample) => ({ ...sample, runId, agentId: agent.agentId }));
 }
 
-async function readAgentTicket({ agentId, username, apiBaseUrl }: TicketRequest, signal: AbortSignal): Promise<string> {
+async function readAgentTicket(
+    { agentId, username, apiBaseUrl, invitationCode }: TicketRequest,
+    signal: AbortSignal
+): Promise<string> {
     const credentials = { username, password: crypto.randomUUID() + crypto.randomUUID() };
     const request = async (path: string, body: object, headers: Record<string, string>) => {
         const response = await fetch(apiBaseUrl + '/api/auth/' + path + '/requests/' + crypto.randomUUID(), {
@@ -137,7 +191,7 @@ async function readAgentTicket({ agentId, username, apiBaseUrl }: TicketRequest,
         }
         return response.json();
     };
-    await request('register', credentials, {});
+    await request('register', { ...credentials, invitationCode }, {});
     const auth = await request('login', credentials, {});
     if (typeof auth?.accessToken !== 'string' || typeof auth.clientId !== 'string') {
         throw new Error('Invalid agent login');

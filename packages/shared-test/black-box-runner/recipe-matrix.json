@@ -1212,6 +1212,32 @@
       "description": "Drives the three lifecycle transition commands on a managed-preset group -- forming to connecting to active to reconfiguring and back -- with formation-epoch assertions, a non-manager denial, and an illegal-transition denial."
     },
     {
+      "id": "api-v1-group-optimistic-member-authority",
+      "recipe": "tests/api-v1/api-v1-group-optimistic-member-authority.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-group-optimistic-member-authority",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Under the optimistic (any-member) preset, a plain member is refused forbidden-role on lifecycle pause and reset while the room continues active and flowing, and the owner may pause and resume -- the owner/admin-only authority rule (D1466)."
+    },
+    {
       "id": "api-v1-group-status-lifecycle",
       "recipe": "tests/api-v1/api-v1-group-status-lifecycle.json",
       "category": "api-v1-black-box",
@@ -2374,7 +2400,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 admin operations auth denial, admin overview success, and OpenAPI contract coverage. The scoped admin reads are pinned against two scopes at once: one nothing has ever written, which must answer all-zero, and one this recipe populates with exactly one group, which must answer one -- the pair is what distinguishes a read that filters by scope from a read that ignores its scope, and the unscoped variants must omit the scope echo. CRDT integrity and debug export are driven over a document that was never written, which pins that redaction is opt-OUT: only an explicit redactPayloads false disables it. metrics/reset is exercised for the rtc-topology category only: the recipes run one after another and the formation burst and churn recipes read their metrics as deltas inside their own run, while the group-formation owner stays untouched so no recipe loses its baseline. The realtime and overview reads pin the RTC topology metrics wire shape and the formation metrics' live-resend counters by type, since other recipes may move them first, and the reset pins that the response carries only the requested category."
+      "description": "No-browser API-v1 admin operations auth denial, admin overview success, and OpenAPI contract coverage. The scoped admin reads are pinned against two scopes at once: one nothing has ever written, which must answer all-zero, and one this recipe populates with exactly one group, which must answer one -- the pair is what distinguishes a read that filters by scope from a read that ignores its scope, and the unscoped variants must omit the scope echo. CRDT integrity and debug export are driven over a document that was never written, which pins that redaction is opt-OUT: only an explicit redactPayloads false disables it. metrics/reset is exercised for the rtc-topology category only: the recipes run one after another and the formation burst and churn recipes read their metrics as deltas inside their own run, while the group-formation owner stays untouched so no recipe loses its baseline. The realtime and overview reads pin the RTC topology metrics wire shape and the formation metrics' live-resend counters by type, since other recipes may move them first, and the replica links' unknown-peer refusals by type, since a process that starts beside others refuses the ones it has not yet read of; their hello-refused stays pinned at zero, since only processes that start on the rows of earlier ones are refused so, and a managed run has a database of its own; the links' mode is the one the runner gave its servers (RALLAR_BB_REPLICA_LINK_MODE, disabled unless set). The reset pins that the response carries only the requested category."
     },
     {
       "id": "api-v1-admin-support",
@@ -2480,6 +2506,84 @@
         ]
       },
       "description": "An anonymous /api/config read states the WS topic policy: the defaults and the runner's granted outbox topic."
+    },
+    {
+      "id": "api-v1-registration-invitation-code",
+      "recipe": "tests/api-v1/api-v1-registration-invitation-code.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-registration-invitation-code",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "The open server registers an account that brings an invitation code it does not need, and refuses a code that is no text."
+    },
+    {
+      "id": "api-v1-admin-moderation",
+      "recipe": "tests/api-v1/api-v1-admin-moderation.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-admin-moderation",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "An administrator blocks an account, which ends its sessions, socket, tickets and room presence and refuses its login, and unblocks it again; then closes a lasting room, which takes nobody in. Repeats answer their first result, and other callers are refused."
+    },
+    {
+      "id": "api-v1-cluster-account-block",
+      "recipe": "tests/api-v1/api-v1-cluster-account-block.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box-cluster"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-cluster-account-block",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API primary",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          },
+          {
+            "name": "Rallar API secondary",
+            "env": "RALLAR_API_BASE_URL_SECONDARY",
+            "default": "http://127.0.0.1:18081"
+          },
+          {
+            "name": "Rallar API tertiary",
+            "env": "RALLAR_API_BASE_URL_TERTIARY",
+            "default": "http://127.0.0.1:18082"
+          }
+        ]
+      },
+      "description": "An administrator blocks an account on the primary while its two sessions hold sockets on the secondary and the tertiary. Each of the two servers closes its socket, and all three refuse the ended session and a new login."
     },
     {
       "id": "api-v1-ice-config",
@@ -2645,7 +2749,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 presence lease bounding: group and client sessions reject far-future connect/heartbeat timestamps while normal connects still succeed."
+      "description": "No-browser API-v1 presence lease bounding: group and client sessions reject far-future connect/heartbeat timestamps while normal connects still succeed, and a longer group lease is stored as 24 hours."
     },
     {
       "id": "api-v1-ws-ticket-replay",
@@ -2911,6 +3015,29 @@
       "description": "No-browser API-v1 join-admission limiting: one probe principal fires 70 rapid upsert-self join attempts at a single open group so the per-principal window (60/min) actually engages, then an over-limit request, resent until the drained per-principal bucket refuses it (the bucket refills continuously, so a single probe sent after the storm can be admitted), must answer 429 with Retry-After: 1, the real wait of a bucket that returns one join a second, while the founder still joins the same group successfully (per-principal isolation, no group-wide collateral)."
     },
     {
+      "id": "api-v1-state-quota",
+      "recipe": "tests/api-v1/api-v1-state-quota.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-state-quota",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 state quota: calls without a login are counted by the address they come from until that address is refused with 429, and two logins behind the same address are still served, each from its own quota."
+    },
+    {
       "id": "api-v1-group-ban-governance",
       "recipe": "tests/api-v1/api-v1-group-ban-governance.json",
       "category": "api-v1-black-box",
@@ -3099,7 +3226,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 code-protected admission: group-code-required and group-code-invalid are returned by no recipe in the corpus. A code group refuses a join carrying no code and a join carrying the wrong one, the current code admits, a rotation invalidates the old code while the new one admits, and an expired code refuses a new entrant while an active member can return after rotation or expiry. Rotation is refused for a non-member and again for an active regular member -- the server returns the same envelope for both, so only the second probe pins the owner/admin rule. Both sides normalise the code identically, so the typed form and the returned form are interchangeable."
+      "description": "No-browser API-v1 code-protected admission: group-code-required and group-code-invalid are returned by no recipe in the corpus. A code group refuses a join carrying no code and a join carrying the wrong one, the current code admits, a rotation invalidates the old code while the new one admits, a custom code with fewer than twelve characters is refused, and an expired code refuses a new entrant while an active member can return after rotation or expiry. Rotation is refused for a non-member and again for an active regular member -- the server returns the same envelope for both, so only the second probe pins the owner/admin rule. Both sides normalise the code identically, so the typed form and the returned form are interchangeable."
     },
     {
       "id": "api-v1-group-invite-admission",

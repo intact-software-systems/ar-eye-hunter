@@ -1,0 +1,210 @@
+[data-theme="Light"] {
+    color-scheme: light;
+    --ui-panel: #f7fbff;
+    --ui-surface: #deedf6;
+    --ui-control: #fff;
+    --ui-hover: #c4e8f7;
+    --ui-selected: #bfeee1;
+    --ui-primary: #58e6be;
+    --ui-text: #102639;
+    --ui-warning: #893300;
+    --ui-danger: #a22631;
+    --mint: #00604e;
+    --soft: #364f63;
+    --line: #617e91;
+    --focus: #6e29ba;
+}
+
+[data-theme="High contrast"] {
+    --ui-panel: #000;
+    --ui-surface: #000;
+    --ui-control: #000;
+    --ui-hover: #243849;
+    --ui-selected: #142f45;
+    --ui-primary: #ffef4c;
+    --ui-text: white;
+    --ui-warning: #ffbd86;
+    --ui-danger: #ffaea5;
+    --mint: #ffef4c;
+    --soft: white;
+    --line: white;
+    --focus: #5bffff;
+}
+
+[data-theme]:not([data-theme="Dark"]) {
+    --panel: var(--ui-panel);
+    --ui-accent: var(--mint);
+    color: var(--ui-text);
+}
+
+[data-theme]:not([data-theme="Dark"]) dialog {
+    color: var(--ui-text);
+    border: 1px solid var(--line);
+}
+
+[data-theme]:not([data-theme="Dark"]) :focus-visible {
+    outline: 4px solid var(--focus);
+    outline-offset: 1px;
+}
+
+[data-theme="High contrast"] button:disabled { opacity: .72; }
+[data-theme="High contrast"] button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--mint); }
+[data-theme="High contrast"] .home-screen .home-intro h1 {
+    -webkit-text-stroke: 2px black;
+    paint-order: stroke fill;
+    text-shadow: 0 4px black;
+}
+
+[data-theme="Light"] .guide .more-starters {
+    background: var(--ui-control);
+    color: var(--ui-text);
+}
+[data-theme="Light"] .awakening strong {
+    color: white;
+    text-shadow: 0 1px 4px #061322;
+}
+
+/* Scrollable tool strips clip focus rings drawn outside their first and last buttons. */
+[data-theme]:not([data-theme="Dark"]) :is(.tools, .colours, .ink-strip, .workshop-categories, .object-tabs, .view-tools) button:focus-visible {
+    outline-offset: -4px;
+}
+
+[data-theme="High contrast"] .play .stick {
+    background: var(--panel);
+    border-color: var(--line);
+}
+[data-theme="High contrast"] .play .stick span {
+    background: var(--mint);
+}
+
+:is(.part-colours, .object-tabs, .companion-menu:has(.home-preview) .companion-tools) button[aria-pressed=true] {
+    position: relative;
+    border-color: var(--mint);
+    background: var(--ui-selected, #163838);
+}
+
+:is(.object-tabs, .companion-menu:has(.home-preview) .companion-tools) button[aria-pressed=true]::after {
+    content: "✓" / "";
+}
+
+.choice-check,
+:is(.object-tabs, .companion-menu:has(.home-preview) .companion-tools) button[aria-pressed=true]::after {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    color: var(--ui-panel, #121c26);
+    background: var(--mint);
+    font: bold 13px/1 system-ui, sans-serif;
+    pointer-events: none;
+}
+
+.part-colours .choice-check { top: 2px; right: 2px; }
+.inspector .row.part-colours, .row.part-colours {
+    align-items: stretch;
+    gap: 8px;
+}
+.row.part-colours button {
+    flex-direction: column;
+    overflow-wrap: anywhere;
+    font-size: var(--editor-detail);
+    padding: 4px;
+}
+.travel-parts .recipe-fields > button.primary { min-height: 48px; }
+[data-theme] button:enabled:active {
+    box-shadow: inset 0 5px currentColor;
+    transition: none;
+}
+:is(.travel-parts, .companion-menu, .inspector, .release-actions) button:disabled {
+    border: 1px dashed currentColor;
+    cursor: not-allowed;
+}
+button[aria-busy=true]:disabled {
+    cursor: progress;
+    opacity: .85;
+    border-style: dotted;
+}
+button[aria-busy=true] svg { display: none; }
+button[aria-busy=true]::before {
+    content: "…" / "";
+    font-weight: bold;
+}
+
+.studio-bar .save[role] {
+    display: grid;
+    position: relative;
+    place-items: center;
+    padding: 0;
+}
+.studio-bar .save button {
+    width: 100%;
+    padding: 0;
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+    opacity: 1;
+    gap: 0;
+    flex-direction: column;
+}
+.save[role]::before { display: none; }
+.save[role] button::before, .file-save:not(:empty)::before { content: "✓ " / ""; }
+.save[role] button::before { font-weight: 900; }
+.save[role] > span {
+    position: absolute;
+    top: 8px;
+    pointer-events: none;
+}
+.save[role] button:enabled {
+    padding-top: 0;
+    border: 1px solid currentColor;
+}
+.save[role] button:enabled::before { display: none; }
+.save[role] > span + button:enabled { padding-top: 16px; }
+.save[role] > span::before, .save[role=alert] button::before { content: "! " / ""; }
+.file-save { color: var(--mint); font-weight: bold; }
+.save[role=status][data-saving=true] button::before, .file-save[data-saving=true]::before {
+    content: "… " / "";
+}
+.studio :is(.notice, .workshop-notice) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    padding: 4px 8px;
+    min-height: 48px;
+    background: var(--ui-panel, #121c26);
+    border: 1px solid currentColor;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+    color: var(--mint);
+}
+.studio :is(.notice, .workshop-notice) span { flex: 1; }
+.studio :is(.notice, .workshop-notice) button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    flex: none;
+}
+.studio :is(.notice, .workshop-notice) button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+.studio .workshop-notice {
+    flex: none;
+    grid-column: 1/-1;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+}
+.studio:has(.swim-workshop[open]) > .notice { display: none; }
+.studio :is(.notice, .workshop-notice, .save, .file-save)[data-saving=true] {
+    color: var(--ui-text, #eff6fa);
+}
+.studio :is(.notice, .workshop-notice, .save)[role=alert] {
+    color: var(--ui-danger);
+}

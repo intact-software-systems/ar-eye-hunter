@@ -20,7 +20,7 @@ defaults-config.json
 
 The selector is `RALLAR_API_CONFIGURATION_PROFILE`. Absence selects `dev`; the only accepted values
 are the exact, case-sensitive strings `dev`, `prod`, `prod-hardened`, and `prod-in-memory`. `prod`
-uses production infrastructure with public registration and bundled ordinary users.
+uses production infrastructure; a new account needs the invitation code or an administrator, and the bundled demo logins are off (D1469).
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 
@@ -36,7 +36,7 @@ setting has no effect on PGlite or separately run migrations.
 The limit applies to each read or write, including time spent waiting on
 database locks. It excludes waiting for a pool connection. Each statement in
 a transaction has its own limit. PostgreSQL enforces it, so a silent server
-does not. The client also ends the reads of a room's current state at this
+does not. The client also ends the room reads that RTC signals wait for at this
 limit, or after 20 seconds when it is disabled; a server that does not answer
 the cancel ends them 5 seconds later. Time spent waiting for a pool connection
 counts for these reads. A cancelled statement raises SQLSTATE `57014`. Roll
@@ -57,12 +57,14 @@ is rolled back, and the pool opens a new connection.
 
 The default `topology.delivery.leaseDurationMs` is 120,000 ms. The heartbeat runs
 every 10,000 ms by default. Only a successful renewal extends the lease.
-If PostgreSQL confirms a renewal statement timeout, the process logs a warning
-and tries again on the next scheduled heartbeat while the lease is still valid.
-SQLSTATE `57014` also covers manual cancellation, so the service requires
-severity `ERROR` and the message `canceling statement due to statement timeout`.
-Other errors, including unrecognized localized messages, explicit lease loss
-and local expiry fence the process.
+Which failed renewals keep the confirmed lease, and when a process with a slow
+or unreachable database stops, is described from "A timed-out heartbeat keeps
+its previous deadline" on in
+[`persistence-and-replay.md`](../../../../packages/shared-server/docs/persistence-and-replay.md).
+SQLSTATE `57014` also covers manual cancellation, so the service takes it for a
+statement timeout only with severity `ERROR` and the message
+`canceling statement due to statement timeout`; with any other message, a
+localized one included, it stops the process.
 Startup reports `holderLossDetectionMs` as lease + lapse margin + poll interval.
 The default is 126,000 ms. Database stalls can delay the first successful poll.
 
@@ -87,16 +89,20 @@ peer ID. Route both transports to the named node when using this setting.
 ## Replaced-layout overlap
 
 `publicApi.rtcReplacedLayoutOverlapMs` (default 15 000, range 0 to 15 000) is how long an RTC browser
-keeps admitting copies over the layout a promotion replaced. It forwards over that layout only for the
+at least keeps admitting copies over the layout a promotion replaced. It forwards over that layout for the
 first half of the bound, rounded down to a whole millisecond (so `1` forwards never), and two browsers
-that applied the promotion up to that half apart refuse no copy of each other's. It is one value per
+that applied the promotion up to that half apart refuse no copy of each other's. Both last longer while a
+page of the room says that no newer layout works there yet (D1439). It is one value per
 server, not per group, and it has no environment override: set it in a profile source. The ceiling is
-the browser's 15 s connection grace, because the overlap ends when the old connection closes. `0` keeps
+the browser's 15 s connection grace, because the overlap ends when the old connection closes; a page that needs the old layout prolongs both. `0` keeps
 routing on the accepted layout alone.
 
 ## Environment allowlist
 
-The configuration reader recognizes only these operational overrides:
+[The environment reader](./read-api-v1-configuration-environment.ts) defines the complete allowlist.
+`readProfileName` selects the profile, `ENVIRONMENT_SETTINGS` applies overrides, and `SECRET_SETTING_KEYS`
+maps server secrets. The notes below explain selected settings. See the
+[deployment guide](../../../../docs/environment-variables.md#appsapi-v1) for examples and requirements.
 
 - Profile: `RALLAR_API_CONFIGURATION_PROFILE`.
 - HTTP and public URLs: `RALLAR_HTTP_HOSTNAME`, `RALLAR_API_REPLICA_COUNT`, `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
@@ -123,7 +129,12 @@ The configuration reader recognizes only these operational overrides:
   from the checkout each rollout starts.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
-  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
+  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`. `RALLAR_DB_PUBSUB=postgres`, which `prod` and `prod-hardened` set,
+  requires the replica links below.
+- Replica links: `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`, `RALLAR_REPLICA_LINK_LISTEN_PORT`,
+  `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`, `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`,
+  `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`, `RALLAR_REPLICA_LINK_CA_PATH`. All six, or with `local` or `disabled`
+  pub/sub none (`decodeReplicaLink`); a missing one is the issue `incomplete-replica-link` and stops the start.
 - Authentication: `AUTH_REGISTRATION_MODE`, `AUTH_ADMIN_CLIENT_IDS`,
   `AUTH_STATIC_CLIENTS_MODE`, `RALLAR_LOGIN_IP_RATE_LIMIT`,
   `RALLAR_LOGIN_USER_RATE_LIMIT`, `RALLAR_REGISTRATION_IP_RATE_LIMIT`,
@@ -136,14 +147,26 @@ The configuration reader recognizes only these operational overrides:
   the host's logical cores minus one (at least one) from the core count every
   configuration reader supplies, and a profile or the environment variable
   overrides that.
+- The [controller game selection](../../../../docs/production-deployment.md#game-workers)
+  uses `RALLAR_HOSTED_GAMES`. An unset selector keeps the ordinary API entry point
+  unchanged. Explicit room, event and binding tables still replace their defaults.
+  Both the configuration check and startup reject incompatible selections.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
+- Party discovery tests only. Set `RALLAR_TEST_PARTY_OFFERS=true` with `RALLAR_STATE_STRICT_READ_AUTH=true` on
+  the dev profile to enable offer reads and publication. Production profiles reject this opt-in. Parties stay
+  private until their leader publishes. The first 24 published candidates are checked against current blocks.
+  A roster or leadership change withdraws the offer and clears its aliases.
+- Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
-- Group: `RALLAR_EVENT_HANDOVER_WINDOW_MS`, `RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON`, `RALLAR_GROUP_DEFAULT_MAX_MEMBERS`,
-  `RALLAR_GROUP_CURRENT_SNAPSHOT_CACHE_MAX_ENTRIES`,
-  `RALLAR_GROUP_JOIN_ADMISSION_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_JOIN_ADMISSION_GROUP_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_GROUP_RATE_LIMIT`.
+- Room and player events: `RALLAR_STATE_EVENT_HISTORY_RETENTION_MS`, `RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS`.
+- `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
+  Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  Both policy tables support an optional `workspaceId` per application. When set,
+  the API accepts creation requests only in that workspace. Event matching
+  requires a workspace allowed by both policies.
+  See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
+  for room limits, data bindings and tournament profiles.
+- [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
 - Topology: `RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT`,
   `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT`, `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE`,
   `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`, `RALLAR_RTC_TOPOLOGY_MESH_PARAM_K`,
@@ -173,10 +196,11 @@ The configuration reader recognizes only these operational overrides:
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
   startup.
 - Room-scoped WS topics: `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, overriding the top-level `roomScopedWsTopics` (empty by
-  default). Each entry is exactly `{ topicId, typeId?, fanout }`, decoded as a granted entry is. api-v1 installs each
-  with `scope: 'room'` and `participation: 'members'`: every member of the room publishes, and a send whose targets name
-  no room `GroupRef` is refused `unauthorized`. A topic id the granted list also names, or an invalid entry, rejects
-  startup.
+  default). Each entry is exactly `{ topicId, typeId?, fanout, allowsFast? }`, the first three decoded as a granted
+  entry's are. api-v1 installs each with `scope: 'room'` and `participation: 'members'`: every member of the room
+  publishes, and a send whose targets name no room `GroupRef` is refused `unauthorized`. `allowsFast: true` lets a page
+  send with `reliability: 'fast'` on the topic, straight to the recipients and stored nowhere (D1425), and is taken only
+  beside `fanout: 'live-only'`. A topic id the granted list also names, or an invalid entry, rejects startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
@@ -206,11 +230,64 @@ These secrets are read separately and never belong in committed JSON:
 - `DATABASE_URL`
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
 - `METERED_API_KEY`
+- [Nearby discovery secret](#event-invitations-and-nearby-discovery) (optional)
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
+- `RALLAR_WEB_PUSH_VAPID_JSON`
 
 Errors and startup summaries report only safe source names, paths, modes, URLs, origins, and applied
 override names. They never contain secret values, credential-bearing database URLs, secret lengths,
 or derived fingerprints.
+
+## Event invitations and nearby discovery
+
+The operational override `RALLAR_EVENT_INVITATION_SCOPES_JSON` enables guest pairing and
+friend delivery independently of nearby discovery. The default list is empty. Set the same
+array of distinct scope pairs on every replica, for example
+`[{"applicationId":"rallar-table","workspaceId":"default"}]`.
+
+Removing a scope disables new invitations, decisions and claims. It leaves existing event visits
+under ordinary room moderation. Temporary room creation and event hosting retain their own policies.
+
+To match two guest gatherings, set the same per-application matchmaking policy on every replica.
+For example, the following value enables an activity with six lobby places and two two-seat courts.
+
+```json
+{
+  "rallar-table": {
+    "players": 2,
+    "searchTimeoutMs": 120000,
+    "confirmationTimeoutMs": 60000,
+    "maxSearching": 256,
+    "eventFormats": [{ "activity": "rotation", "capacity": 6, "courtCapacities": [2, 2] }]
+  }
+}
+```
+
+The application must also enable temporary rooms in `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`
+and allow the event capacity and court count in `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON`.
+Only invitation scopes where the application can host guest events can use this search.
+Keep strict state reads enabled for the lifetime of matched rooms. Omit `eventFormats` to disable
+new guest searches independently of ordinary player matching and direct invitations.
+
+Nearby discovery defaults to disabled. Set the same `RALLAR_NEARBY_JSON` deployment secret
+on every participating replica so they agree on network matches. Its JSON object has two fields.
+
+- `scopes` is a nonempty array of distinct `applicationId` and `workspaceId` pairs.
+- `policy` requires a dedicated, randomly generated `secret` of at least 32 characters
+  without leading or trailing whitespace and a `mode` matching the deployment.
+
+Use `direct` only when the API accepts connections directly from visitors. Forwarding headers
+disable matching for that request. Behind a proxy, use `trusted-proxy` and include
+`trustedProxyAddresses` in `policy`, a nonempty list of distinct IP addresses of immediate
+peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observed client IP.
+Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
+address is uncertain.
+
+The network lookup rotates on the UTC hour. For one lease lifetime after that, searches and join requests
+also match the previous hour's key, so a host stays visible until its next renewal.
+A shared network address only helps find a gathering. Joining still requires admission.
+
+## Configuration ownership
 
 Import the specific owner directly. There is deliberately no configuration barrel, fallback
 reader, compatibility alias, or legacy profile selector.

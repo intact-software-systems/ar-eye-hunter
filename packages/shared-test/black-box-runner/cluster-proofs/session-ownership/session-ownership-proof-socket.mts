@@ -1,18 +1,14 @@
-import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
-import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 import {
     CLUSTER_PROOF_TIMEOUT_MS,
     ClusterProofSocket,
     writeClusterProofSocketTarget
 } from '../cluster-proof-socket.mts';
+import { isProofDirectMessage } from '../rtc-signals/create-proof-direct-message.mts';
 
 /** The run's API processes in plan order: A is the primary, B the secondary, C the tertiary. */
 export const SESSION_OWNERSHIP_PROCESSES = ['A', 'B', 'C'] as const;
@@ -44,12 +40,12 @@ export namespace SessionOwnershipProofSocket {
         readonly framesByTopic: Readonly<Record<string, number>>;
     }
 
-    /** What one socket took of one batch of signals. */
+    /** What one socket took of one batch of messages. */
     export interface Delivery {
         readonly process: Process;
-        /** Frames of the batch, a repeated signal counted each time. */
-        readonly signalFrames: number;
-        readonly distinctSignals: number;
+        /** Frames of the batch, a repeated message counted each time. */
+        readonly messageFrames: number;
+        readonly distinctMessages: number;
     }
 }
 
@@ -126,26 +122,6 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
         super.close(reason);
     }
 
-    /**
-     * Sends one signal as a browser does: the envelope its signaling transport builds, with the expiry its outbound
-     * planner stamps before the frame leaves. The server refuses a signal that names no deadline, and one that names no
-     * room (D1256).
-     */
-    sendSignal(signal: QRtcSignalingMessage, room: GroupRef): ALMessage {
-        const built = newALUnicastMessage({
-            createdAtEpochMs: this.policy.now(),
-            senderId: signal.fromId,
-            route: newALEventRoute(AppTopics.rtcSignaling, signal.toId),
-            toPeerId: signal.toId,
-            typeId: AppTopics.rtcSignaling,
-            resource: signal,
-            options: { groupRef: room }
-        });
-        const message = toALOutboundMessage(built, normalizeALQosPolicy(built).effective);
-        this.send(message);
-        return message;
-    }
-
     /** The ids of the messages this sender's server refused with a NACK. */
     getRefusedMessageIds(): readonly string[] {
         return this.frames
@@ -153,14 +129,12 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
             .map((frame) => decodeALNackPayload(JSON.parse(frame.payload.resource)).msgId);
     }
 
-    toDelivery(messageIds: ReadonlySet<string>): SessionOwnershipProofSocket.Delivery {
-        const signals = this.frames.filter((frame) =>
-            frame.route.topicId === AppTopics.rtcSignaling && messageIds.has(frame.id.msgId)
-        );
+    toDelivery(messageIds: Pick<ReadonlySet<string>, 'has'>): SessionOwnershipProofSocket.Delivery {
+        const messages = this.frames.filter((frame) => isProofDirectMessage(frame) && messageIds.has(frame.id.msgId));
         return {
             process: this.process,
-            signalFrames: signals.length,
-            distinctSignals: new Set(signals.map((frame) => frame.id.msgId)).size
+            messageFrames: messages.length,
+            distinctMessages: new Set(messages.map((frame) => frame.id.msgId)).size
         };
     }
 
@@ -172,6 +146,11 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     /** Where each frame of the topic stands in the order the socket received its frames. */
     getFramePositions(topicId: string): readonly number[] {
         return this.frames.flatMap((frame, position) => (frame.route.topicId === topicId ? [position] : []));
+    }
+
+    /** Where each direct message stands in that order, of whichever kind it is. */
+    getDirectMessagePositions(): readonly number[] {
+        return this.frames.flatMap((frame, position) => (isProofDirectMessage(frame) ? [position] : []));
     }
 
     /** When each frame of the topic arrived, in arrival order. */

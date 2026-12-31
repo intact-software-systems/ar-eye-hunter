@@ -171,17 +171,37 @@ authorised socket generation. Its owner is
   confirms it cancelled the renewal statement on timeout, the process warns
   and waits for the next scheduled heartbeat. Only a successful renewal
   grants more time. Repeated timeouts never postpone fencing.
-- **A server that misses its lease is fenced as a whole.** A process stops
-  when renewal is refused, the outcome is uncertain, another error occurs,
-  or its monotonic clock reaches the send time of the last confirmed
-  registration or renewal plus the lease, even with a renewal in flight.
-  A fenced server stops its queue workers, closes every socket with `1012`
-  `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
-  server. While the process's monotonic clock keeps pace with the database's,
-  as it does through a suspension of the process, the local deadline is never
-  later than the database's expiry, so a process fences itself before a
-  survivor closes its sockets; a renewal slower than the lease fences a live
-  process.
+- **A short outage of the database stops no server.** A renewal that fails
+  because the database cannot be reached leaves the confirmed lease and its
+  deadline as they are. At every heartbeat the process also asks the database a
+  small query, each time on a new connection. Without a connection within 4 s
+  and an answer within 5 s the database counts as unreachable; any answer, a
+  refusal included, counts as reachable, so a slow or locked database never
+  stops a server this way. A process whose database is still unreachable 40 to
+  55 s after it last answered, a confirmed renewal or the small query, stops,
+  and its players move to a server that reaches it. It asks once more before it
+  stops, which in a silent outage adds up to 5 s, so the stop can come 60 s
+  after the last answer. The limit is one heartbeat plus 30 s, so an outage of
+  up to 30 s stops none; its random part keeps the servers from stopping at one
+  moment (D1404).
+- **A database that answers with a full disk, no memory or an I/O error**
+  (SQLSTATE classes 53 and 58) also leaves the confirmed lease and its
+  deadline as they are, and the warning names the error's code. Such a
+  database answers the small query, so only the lease deadline stops the
+  server.
+- **A server that misses its lease is fenced as a whole.** A process stops when
+  renewal is refused, an error other than these occurs, its database stays
+  unreachable past that limit, or its monotonic clock reaches the send time of
+  the last confirmed registration or renewal plus the lease, even with a renewal
+  in flight. A fenced server stops its queue workers, closes every socket with
+  `1012` `rtc-topology-delivery-lease-lost`, stops its background tasks and its
+  HTTP server, closes the requests still open, and exits: 0, or 1 when a step
+  failed or its deadline passed: 5 s when the database cannot be reached, else
+  `RALLAR_SHUTDOWN_DEADLINE_MS`. While the process's monotonic clock keeps pace
+  with the database's, as it does through a suspension of the process, the local
+  deadline is never later than the database's expiry, so a process fences itself
+  before a survivor closes its sockets; a renewal slower than the lease fences a
+  live process.
 - **A false positive:** a server that was slow and not dead, suspended past its
   lease, is treated as lost: a survivor closes its sockets' presence as
   `server-lost`, dated at the lapse, and the server fences itself when it runs
@@ -203,8 +223,8 @@ authorised socket generation. Its owner is
   rooms from the pass until then and is present again once its page declares it.
   After an ordered stop the same holds for the delayed closes, 20 s after the stop
   or at the replacement's start, whichever is later.
-- **Stated limits:** presence declared without a socket ends by the lease its
-  client named, 24 h when it named none; a pushed change whose queued work the
+- **Stated limits:** room presence declared without a socket ends by the lease its
+  client named, 24 h when it named none and never later than that; a pushed change whose queued work the
   lost server had claimed can lag by the outbox lease, five minutes; once a
   socket's close is recorded, a delayed presence naming its generation that the
   generation policy admits is refused whatever its stamp (D793), and a replay of
@@ -233,7 +253,10 @@ authorised socket generation. Its owner is
 
 When a session connects while another API process still holds an older socket of
 it, the new process asks that process to close the socket and learns when it has
-(`rallar-system/websocket/session-route/`, D1149). It writes no row.
+(`rallar-system/websocket/session-route/`, D1149). It writes no row. The
+question, a claim, goes over the replica links and as a NOTIFY, and either is
+enough. The answer, a release, goes back the way its claim came. A lost one of
+either kind is made good by repeating the claim (D1420).
 
 - **Who is asked:** after the connect's AppInbox commit and before the upgrade,
   one read (`readRtcTopologyStreamHoldingRows`) answers every live record of the
@@ -343,7 +366,7 @@ it, the new process asks that process to close the socket and learns when it has
 - **Who writes a live unicast** (D1254): the four places that write a live
   unicast to a session's socket ask the handover
   (`SessionRouteHandover.decideDelivery`, `session-route-delivery.ts`), which
-  reads the view and nothing else: the RTC signal relay, a process's own unicast
+  reads the view and nothing else: the RTC signal delivery, for a signal of its own client and one a replica link brought, a process's own unicast
   (`publishUnicastLiveWsNotice`), the local copy of a client's unicast, which
   asks again once its notice is published, and the subscriber that receives a
   published unicast (`filterEligibleLiveWsSessionIds`). Four other writers of a
@@ -538,7 +561,9 @@ shape to `resource_inbox_results`.
 An AppInbox claim holds a 60 s reservation lease
 (`APP_INBOX_RESERVATION_LEASE_MS`); both outboxes keep the five-minute default.
 A claim that outlives its lease is reclaimed by the TIMEOUT lane for a new
-attempt. There is no heartbeat and no lease renewal. The abandoned attempt's
+attempt. A row whose release failed, as when the database goes out of reach
+while it runs, is released again once the database answers (D1431).
+There is no heartbeat and no lease renewal. The abandoned attempt's
 late finish fails its attempt guard and rolls back, so a transactional handler
 never commits twice, but a handler that writes its result outside its own
 transaction may run again and replace that result. The work of one delivery must
@@ -569,6 +594,15 @@ statements has its own: `idle_in_transaction_session_timeout` (10 s by
 default) ends the connection of a handler idle inside a transaction, a
 suspended server's included, so its locks do not outlast it. That attempt
 fails with SQLSTATE `25P03`, a retryable failure, and nothing it wrote remains.
+
+**Limit: a command does not outlive a long partial fault.** While a queue can claim rows but its commands fail, for
+example because a table they need is missing, each command uses its 20 attempts in about five and a half minutes and
+ends `FAILED`. None of its writes remain. Its caller reads 503 with the code `app-inbox-retry-exhausted`, and so does
+every repetition of the same request id for the finished retention (24 hours by default), also after the repair. A new
+request id runs the command again. An operator can read the row through the admin routes but has no action that runs it
+again. A database that cannot be reached at all costs a waiting row no attempts, since no row can be claimed; a row
+claimed before has used that one. Only such a failure of the server pauses a queue; a missing table does not (D1454).
+`APP_OUTBOX` rows have the same 20 attempts and no caller.
 
 ## Outbox and publication boundary
 
@@ -749,6 +783,10 @@ AppInbox reservation lease, as it does when the loss bound above is exceeded.
   message storage").
 - App-data stores may derive `expireAt` from a fixed TTL or current typed value;
   optimistic revision guards protect refreshes from stale expiry writes.
+- Room and player events are removed under `rallar-system/state-events/retention/` (D1472). Once a minute
+  each API process names one `STATE_EVENT_RETENTION` command for each event table, and the inbox keeps one. It
+  removes at most 1,000 events past their kept time in its AppInbox transaction. A receipt names its event, so
+  the kept time is at least a day longer than the finished AppInbox retention.
 - CRDT retention and quota policy are owned under `rallar-system/crdt/`, not by
   generic queue or runtime-state maintenance.
 - Topology delivery compaction and stream/cursor retirement use the replay

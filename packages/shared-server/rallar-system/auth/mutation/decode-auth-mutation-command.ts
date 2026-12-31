@@ -11,6 +11,7 @@ import {
 import { decodePersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 import { requireIssueSessionLifecycle } from '../sessions/require-issue-session-lifecycle.ts';
 import type { AuthMutationCommand } from './auth-mutation-contracts.ts';
+import { decodeAuthAccountAccess } from './decode-auth-account-access.ts';
 import {
     decodeAuthPasswordVerifier,
     decodeAuthUserVerifierUpgradeExpected
@@ -53,6 +54,18 @@ function validateAuthMutationCommand(command: JsonWireObject): void {
             return;
         case 'consume-agent-ticket':
             validateConsumeAuthAgentTicketCommand(command);
+            return;
+        case 'set-account-access':
+            requireExactKeys(command, [
+                'version',
+                'kind',
+                'requestId',
+                'capturedAtEpochMs',
+                'administrator',
+                'target',
+                'status'
+            ]);
+            decodeAuthAccountAccess(command);
             return;
         default:
             throw new TypeError('Auth mutation command kind is invalid');

@@ -14,6 +14,7 @@ import {
     toAuthMutationValidationIssue,
     type AuthMutationValidationIssue
 } from './auth-mutation-validation.ts';
+import { validateAuthAccountAccess } from './validate-auth-account-access.ts';
 import { validateAuthAgentTicketMutation } from './validate-auth-agent-ticket-mutation.ts';
 import { validateAuthSessionMutation } from './validate-auth-session-mutation.ts';
 import { validateAuthTicketMutation } from './validate-auth-ticket-mutation.ts';
@@ -37,20 +38,7 @@ export function validateAuthMutation(
     if (issues.length > 0) {
         return issues;
     }
-    if (command.capturedAtEpochMs < 0) {
-        issues.push(
-            toAuthMutationValidationIssue(
-                'command.capturedAtEpochMs',
-                'Auth command timestamp is invalid'
-            )
-        );
-    }
-    if (command.kind !== read.kind) {
-        issues.push(toAuthMutationTypeValidationIssue('read.kind', 'Auth command/read operation differs'));
-    }
-    if (command.kind !== facts.kind) {
-        issues.push(toAuthMutationTypeValidationIssue('facts.kind', 'Auth command/facts operation differs'));
-    }
+    issues.push(...validateAuthMutationInputKinds(input));
     if (command.kind !== read.kind || command.kind !== facts.kind) {
         return issues;
     }
@@ -83,10 +71,37 @@ export function validateAuthMutation(
         case 'consume-agent-ticket':
             issues.push(...validateAuthAgentTicketMutation({ kind: commandKind, command, read, computed }));
             break;
+        case 'set-account-access':
+            issues.push(...validateAuthAccountAccess(
+                command,
+                read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>
+            ));
+            break;
     }
     if (issues.length === 0) {
         const expected = computeAuthMutation({ command, read, facts });
         issues.push(...validateComputedProjection(expected, computed, 'computed'));
+    }
+    return issues;
+}
+
+function validateAuthMutationInputKinds(
+    { command, read, facts }: ValidateAuthMutationInput
+): readonly AuthMutationValidationIssue[] {
+    const issues: AuthMutationValidationIssue[] = [];
+    if (command.capturedAtEpochMs < 0) {
+        issues.push(
+            toAuthMutationValidationIssue(
+                'command.capturedAtEpochMs',
+                'Auth command timestamp is invalid'
+            )
+        );
+    }
+    if (command.kind !== read.kind) {
+        issues.push(toAuthMutationTypeValidationIssue('read.kind', 'Auth command/read operation differs'));
+    }
+    if (command.kind !== facts.kind) {
+        issues.push(toAuthMutationTypeValidationIssue('facts.kind', 'Auth command/facts operation differs'));
     }
     return issues;
 }

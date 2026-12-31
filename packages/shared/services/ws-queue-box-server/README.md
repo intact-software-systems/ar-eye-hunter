@@ -10,7 +10,8 @@ the inbound runtime, and the [socket ingress](./ingress/ws-queue-box-server-sock
 which takes each frame from the connection gate through the authority's decision to the inbound runtime
 and records the socket decision for an attached receipt observer; its two capacity
 gates refuse a frame or message past a limit, and the sender is answered with at
-most one `overloaded` NACK ("Capacity gates", below).
+most one `overloaded` NACK ("Capacity gates", below). A receiver's `none-kept`
+NACK leaves this path once the authority has decided it ("A none-kept report", below).
 It builds no ACK relay: every instance counts in the receipt record they share.
 The track order holds no diagnostics sink: a recipient the server sends nothing
 is an ACK the aggregation counts in the record, for every origin.
@@ -124,6 +125,14 @@ another row (a canonical row that won). With a cluster publisher the dequeue
 sends nobody itself and each instance's send re-checks, as before. A repair of a
 frozen-audience row whose audience no re-check judged resends to nobody, with or
 without a cluster publisher, and reports nothing.
+
+## A copy whose connection is not open
+
+A server without a cluster publisher stores one copy per socket at the dequeue, and any server stores one per
+recipient of a repair. When the copy's connection is not open at the send, a socket whose upgrade was admitted
+here is waited for 50 ms at a time. Any other connection ended, or another process of the same database holds it,
+and no process can tell which: the copy is tried again, uncharged, after a thirtieth of its age, and ends after about
+six minutes (D1453). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
 
 ## Private receipt evidence
 
@@ -396,6 +405,32 @@ one budget of the connection generation its refused message came in. On the dire
 path, which no frame started, the first refusal NACK starts the connection's
 state. A NACK the server writes is not a frame the connection gate judges.
 
+**A none-kept report.** A receiver that keeps none of some senders' unreceipted live values says so with a NACK of its own
+reason, `none-kept`, which names a room, topic and type and up to 256 of its origins, each with how late its newest value came
+(`refusedChannel`), and is addressed to the first of them in that room. The [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts)
+knows it by its envelope, the only NACK addressed in a room, and takes it off the way of every other control:
+
+1. Its connection's report rate is spent first, before anything reads the room: a bucket in the connection gate's state,
+   of the figure one stream's floor has (`sender.streamSendRate`, 2 a second, burst 4).
+2. The [inbound authority](./ws-queue-box-server-inbound-authority.ts) decides it as it decides every frame: the
+   connection's proven peer sends it and speaks for itself, and the room lies in the connection's proven scope.
+3. The installed authorizer says who it may be handed to. In a server with the topic router,
+   [`authorizeRallarServerWsNoneKeptReport`](../../../shared-server/rallar-system/websocket/router/authorize-rallar-server-ws-none-kept-report.ts)
+   names each origin of which a value on that topic in that room would reach the reporter now. Every origin is judged by
+   itself, all on the same reads and one audience: that is one read of the room's current snapshot (one version probe while the room is unchanged), and on a granted topic
+   the topic's subscription rows as well; it writes nothing.
+4. [`WsQueueBoxServerNoneKeptReports`](./ingress/ws-queue-box-server-none-kept-reports.ts) writes each of those origins
+   a report that names it alone with `liveDelivery.sendToResolvedPeer`, or drops it. Each origin's connection has a rate of its own, spent just
+   before the write, of the figure and limiter of the refusal NACKs written to a connection
+   (`connection.refusalNackRate`, 10 a second, burst 10). Each reporting session has a share of it, three at once and one
+   more every two seconds (`NONE_KEPT_REPORTER_SHARE`). It is judged first, and held with the origin's connection until
+   it is refilled, so a new connection of the reporter finds it as it was. The report never reaches the inbound runtime, a store, the
+   outbox or another instance, so it writes no row.
+
+The ingress's own answer says only whether it was handed on (`handled`). Nothing counts it and no one sends the answer to
+the reporter, who therefore cannot learn whether an origin exists or is connected. The rule by which a receiver reports is
+[`ALNoneKeptStreams`](../../alm/inbound/none-kept/al-none-kept-streams.ts).
+
 Where each gate sits, and the state it keeps:
 
 - **The connection gate**
@@ -405,7 +440,7 @@ Where each gate sits, and the state it keeps:
   event's `data`) before it asks the callback's `decode` to parse it. One state
   per connection, keyed by its generation, since a replaced connection keeps its
   id: the frame-rate and frame-bytes buckets, the frames and bytes in flight,
-  the read allowance for refused frames, and the refusal NACK budget. An admitted
+  the read allowance for refused frames, the refusal NACK budget, and the rates of the `none-kept` reports the connection sends and is written. An admitted
   frame is held in flight until its handling has resolved, or until the sender gate refuses its message; Bun fires message events without awaiting, so many frames of
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
@@ -423,8 +458,8 @@ Where each gate sits, and the state it keeps:
   and send-bytes buckets, the stream floors in front of them, the session ledger,
   the tracks and their rate buckets. It judges the
   message under the policy the admission plans it under (the receipt
-  aggregation's `resolveClientPolicy`), exempts a relay-only RTC signal
-  (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
+  aggregation's `resolveClientPolicy`), exempts an RTC signal
+  of any size (`isRtcSignalingMessage`, injected by the middleware as `isExemptSignal`;
   none when the service is built without one), and holds a track as long as
   either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
   default). The ledger counts each message id once: the inbound admission
@@ -613,8 +648,8 @@ budget (`createServerWsQBoxALVolatileInboundRuntimeStores` is given none in
 instance, it holds at most:
 
 - **Data messages, on a single instance only.** With memory pub/sub every
-  volatile message stays in the pair; with PostgreSQL pub/sub only an
-  instance-local RTC signal does (`keepsVolatileMessageInMemory`). A message's
+  volatile message stays in the pair; with PostgreSQL pub/sub the API has no
+  pair, and every message takes the shared store. A message's
   rows live until its deadline plus the 30 s receipt grace
   (`AL_RECEIPT_DEADLINE_GRACE_MS`; a named deadline is the value the gate
   charges), and the sweep reclaims them at most once a minute
@@ -627,17 +662,13 @@ instance, it holds at most:
   and 1 MiB + 512 KiB × 90 = 46 MiB. In all, **5,784 messages and 50 MiB of
   envelopes**. The track rate lowers this for ordered sends only; unordered
   sends reach it.
-- **Exempt RTC signals, on every instance.** The sender gate charges them
-  nothing; only the connection gate bounds them. A signal's deadline is at most
-  60 s ahead (`signalHorizonMs`), so with the grace and the sweep its rows go
-  within 150 s: 400 + 200 × 150 = **30,400 frames and 2 MiB + 1 MiB × 150 =
-  152 MiB a connection**, each signal at most 6,976 bytes
-  (`is-instance-local-rtc-signal.ts`). A session has one current connection
-  (`JsonWebSocketServer.registerConnection` closes the one it replaces), but a
-  reconnect starts a new connection gate, and nothing bounds how often a
-  session reconnects.
 - **Ordering tracks.** At most `tracks` (256) of the sender's tracks, each kept
   an hour after its last message.
+
+An RTC signal is in no store: it goes from the connection gate straight to its
+topic's direct handler (`onDirectMessageDo`), and that gate bounds it (200
+frames and 1 MiB a second, 400 frames and 4 MiB in flight, a deadline at most 60 s
+ahead). A signal is in flight until the handler has delivered or dropped it.
 
 The figures count messages and their envelope bytes, not the rows each keeps
 beside it (the inbound README's retention lists them). **Nothing bounds the
@@ -716,7 +747,11 @@ A data frame its room authority cannot judge yet (`not-yet-in-sync`) is parked:
 the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts) has the
 inbound runtime write one pending-admission work row through
 `ALInboundMessageAdmission.retainPending`, and its replay asks the authority
-again. The ingress sends the advisory NACK only when the park answers
+again. The replay asks after a fiftieth of the time since the park, at least 50 ms.
+A sender has at most 4 messages waiting for their room at once, each holding its
+place until its deadline; a further one is refused as `live-messages` and answered
+`overloaded`. This figure is a constant, not configuration.
+The ingress sends the advisory NACK only when the park answers
 `pending-admission`, which includes a row an earlier arrival of the same message
 saved. That NACK ends a receipted send's wait for its first hop, so a park that
 throws or answers anything else sends none and that sender keeps retrying; an
@@ -748,7 +783,14 @@ sends it live only, ruled 2026-11-29 ("Live only, no row"): with no socket of
 the sender on this instance it is dropped and counted, never handed to the
 cluster outbox, so it writes no row. A hand-off that fails is counted the same
 way, and the refusal stands. The admin realtime read reports it as
-`almInbound.losses.droppedIdentityConflictNacks`.
+`almInbound.losses.droppedIdentityConflictNacks`. The NACK of a receipted list
+that names nobody in the room is live only in the same way (D1433). The server
+refuses such a list after the sender gate and before it writes anything
+([`WsQueueBoxServerUnreachableListRefusal`](./ingress/ws-queue-box-server-unreachable-list-refusal.ts));
+only a list judged so reads the stores, to keep one it admitted before.
+A NACK that finds no socket is counted as
+`almInbound.losses.droppedUnreachableListNacks`; a unicast's refusal still goes to
+the cluster outbox.
 
 ## Two steps before a final outbox row
 
@@ -898,9 +940,8 @@ their full text.
     the room. A client's unicast of that size travels as a key too, and a receiving
     process writes it to its addressee alone: a room unicast, at its first
     publication and at each resend, when the stored send's admitted audience names
-    that session and the room's scope is the notice's; a unicast that names no room,
-    and an RTC signal, which names its room (D1256), when the notice's scope is the
-    one its sender authenticated in. A unicast on a room topic that names no room is refused
+    that session and the room's scope is the notice's; a unicast that names no room, when the notice's scope is the one its
+    sender authenticated in. A unicast on a room topic that names no room is refused
     at admission. A key a
     receiving process cannot resolve (no stored send, another sender or message id,
     a stored deadline before the notice's, an audience it cannot rebuild) is dropped

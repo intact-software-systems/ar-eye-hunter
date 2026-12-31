@@ -75,6 +75,66 @@ write_rallar_headless_worker_registered_agent_credentials() {
 	done
 }
 
+# Gives every agent an env file names an account, so that the agents' pages only log in and never hold the invitation
+# code (D1469). An account that exists is left as it is, and needs no code.
+register_rallar_headless_worker_agents() (
+	set -euo pipefail
+	# shellcheck disable=SC1090
+	source "$1"
+	response_file="$(mktemp)"
+	trap 'rm -f "${response_file}"' EXIT
+
+	for ((local_index = 1; local_index <= RALLAR_BLACK_BOX_AGENT_COUNT; local_index += 1)); do
+		username_key="RALLAR_BLACK_BOX_AGENT_${local_index}_USERNAME"
+		password_key="RALLAR_BLACK_BOX_AGENT_${local_index}_PASSWORD"
+		username="${!username_key-}"
+		if [[ -z "${username}" ]]; then
+			echo "The agents' env file has no ${username_key}." >&2
+			exit 1
+		fi
+		credentials="$(AGENT_USERNAME="${username}" AGENT_PASSWORD="${!password_key-}" jq -nc \
+			'{username: env.AGENT_USERNAME, password: env.AGENT_PASSWORD}')"
+		if ! status="$(INVITATION_CODE="${RALLAR_BLACK_BOX_INVITATION_CODE-}" jq -c \
+			'if env.INVITATION_CODE == "" then . else .invitationCode = env.INVITATION_CODE end' <<<"${credentials}" |
+			write_rallar_agent_auth_request register "${username}" "${response_file}")"; then
+			echo "Registering ${username} failed before an HTTP response." >&2
+			exit 1
+		fi
+		if [[ "${status}" == 201 ]]; then
+			echo "Registered ${username}."
+		elif [[ "${status}" == 409 ]] && is_rallar_existing_user_answer "${response_file}"; then
+			echo "${username} is already registered."
+		elif [[ "${status}" == 401 || "${status}" == 403 ]]; then
+			login_status="$(write_rallar_agent_auth_request login "${username}" /dev/null <<<"${credentials}")" || login_status=none
+			if [[ "${login_status}" != 200 ]]; then
+				echo "Registering ${username} returned HTTP ${status}, and it has no account with this password." >&2
+				echo "The secret RALLAR_BLACK_BOX_INVITATION_CODE must hold the server's current invitation code." >&2
+				exit 1
+			fi
+			echo "${username} has an account."
+		else
+			echo "Registering ${username} returned HTTP ${status}." >&2
+			exit 1
+		fi
+	done
+)
+
+# Sends the JSON body on standard input to the API's register or login route and prints the HTTP status.
+write_rallar_agent_auth_request() {
+	local operation="$1" username="$2" response_file="$3" request_id
+	request_id="$(printf '%s-%s-%s' "${operation}" "${username}" "${RALLAR_BLACK_BOX_RUN_ID}" | tr -c 'A-Za-z0-9_-' '-')"
+	curl -sS --max-time 60 -o "${response_file}" -w '%{http_code}' -X POST \
+		-H 'content-type: application/json' --data @- \
+		"${RALLAR_API_BASE_URL%/}/api/auth/${operation}/requests/${request_id:0:128}"
+}
+
+is_rallar_existing_user_answer() {
+	jq -e '.type == "api-mutation-failure" and .version == "canonical.v2" and .status == 409 and .retry == null and (
+		.code == "auth-user-exists" or
+		(.code == "auth-mutation-rejected" and .message == "Auth username already exists")
+	)' "$1" >/dev/null 2>&1
+}
+
 write_rallar_headless_worker_env_file() (
 	local destination="$1"
 	tmp_env_file="$(mktemp "$(dirname "${destination}")/.headless-worker.env.XXXXXX")" || exit $?
@@ -94,12 +154,11 @@ EOF_ENV
 		PLAYWRIGHT_BROWSERS_PATH
 	)
 	local optional_vars=(
-		RALLAR_BLACK_BOX_CONTROL_TOKEN RALLAR_BLACK_BOX_CONTROL_READ_TOKEN
-		RALLAR_BLACK_BOX_REPORT_UPLOAD_URL RALLAR_BLACK_BOX_ENVIRONMENT
+		RALLAR_BLACK_BOX_CONTROL_READ_TOKEN RALLAR_BLACK_BOX_REPORT_UPLOAD_URL RALLAR_BLACK_BOX_ENVIRONMENT
 		RALLAR_BLACK_BOX_TRANSPORT RALLAR_BLACK_BOX_STATS_INTERVAL_MS
 		RALLAR_BLACK_BOX_HEARTBEAT_INTERVAL_MS RALLAR_APPLICATION_ID
 		RALLAR_BLACK_BOX_APPLICATION_ID RALLAR_WORKSPACE_ID
-		RALLAR_BLACK_BOX_WORKSPACE_ID RALLAR_BLACK_BOX_REGISTER
+		RALLAR_BLACK_BOX_WORKSPACE_ID
 		RALLAR_BLACK_BOX_RESTORE_SESSION RALLAR_BLACK_BOX_LOGOUT_ON_CLOSE
 		RALLAR_BLACK_BOX_LEAVE_ROOM_ON_CLOSE RALLAR_BLACK_BOX_HEADLESS_ENTRY
 		RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL RALLAR_BLACK_BOX_BROWSER_ENGINE
@@ -114,22 +173,30 @@ EOF_ENV
 		write_rallar_headless_worker_env_var "${tmp_env_file}" "${key}" || exit $?
 	done
 
-	local per_agent_pattern
 	if rallar_headless_worker_registers_agents; then
 		write_rallar_headless_worker_registered_agent_credentials "${tmp_env_file}" || exit $?
-		per_agent_pattern='^RALLAR_BLACK_BOX_AGENT_[0-9]+_CONTROL_TOKEN$'
 	else
 		write_rallar_headless_worker_env_var "${tmp_env_file}" RALLAR_BLACK_BOX_USERNAME || exit $?
 		write_rallar_headless_worker_env_var "${tmp_env_file}" RALLAR_BLACK_BOX_PASSWORD || exit $?
-		per_agent_pattern='^RALLAR_BLACK_BOX_AGENT_[0-9]+_(USERNAME|PASSWORD|CONTROL_TOKEN)$'
+		while IFS= read -r key; do
+			write_rallar_headless_worker_env_var "${tmp_env_file}" "${key}" || exit $?
+		done < <(compgen -e | grep -E '^RALLAR_BLACK_BOX_AGENT_[0-9]+_(USERNAME|PASSWORD)$' | sort || true)
 	fi
-
-	while IFS= read -r key; do
-		write_rallar_headless_worker_env_var "${tmp_env_file}" "${key}" || exit $?
-	done < <(compgen -e | grep -E "${per_agent_pattern}" | sort || true)
 
 	mv "${tmp_env_file}" "${destination}" || exit $?
 	chmod 0600 "${destination}" || exit $?
+)
+
+# Gives every agent of a worker's env file a new run token, so a worker that is started again does not join with one that
+# ended. Needs rallar-control-server.sh, which the caller loads.
+replace_rallar_headless_worker_run_tokens() (
+	local destination="$1"
+	tmp_env_file="$(mktemp "$(dirname "${destination}")/.headless-worker.env.XXXXXX")" || exit $?
+	trap 'rm -f "${tmp_env_file}"' EXIT
+	chmod 0600 "${tmp_env_file}" || exit $?
+	sed -E '/^RALLAR_BLACK_BOX_(AGENT_[0-9]+_)?CONTROL_TOKEN=/d' "${destination}" >"${tmp_env_file}" || exit $?
+	issue_rallar_agent_run_tokens "${tmp_env_file}" "$(to_rallar_run_token_ttl_seconds)" || exit $?
+	mv "${tmp_env_file}" "${destination}" || exit $?
 )
 
 # Writes the headless worker systemd unit. The control-role deploy installs the unit so the host
@@ -147,6 +214,9 @@ write_rallar_headless_worker_unit() {
 Description=Rallar Black Box headless browser worker
 After=network-online.target rallar-black-box-control.service
 Wants=network-online.target
+# A worker whose run tokens ended cannot join again: it stops after five starts, until 09 issues new ones.
+StartLimitIntervalSec=3600
+StartLimitBurst=5
 
 [Service]
 Type=simple

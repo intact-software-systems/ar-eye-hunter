@@ -142,6 +142,17 @@ describe('API-v1 runner options and process plans', () => {
         expect(() => parseApiV1BlackBoxArgs(args)).toThrow(/secondary|tertiary/i);
     });
 
+    it.each([
+        ['mutual-tls', ['--backend=postgres']],
+        ['disabled', ['--backend=pglite-memory']],
+        ['disabled', ['--backend=pglite-file']],
+        [undefined, ['--backend=postgres', '--recipes-only']]
+    ])('tells the recipes that the servers it starts have the replica link mode %s with %j', (mode, args) => {
+        const env = toApiV1BlackBoxEnvironment(parseApiV1BlackBoxArgs(args), {});
+
+        expect(env.RALLAR_BB_REPLICA_LINK_MODE).toBe(mode);
+    });
+
     it('keeps recipes-only mode free of server and migration side effects', () => {
         expect(parseApiV1BlackBoxArgs(['--recipes-only'])).toMatchObject({
             backend: 'postgres',
@@ -197,6 +208,27 @@ describe('API-v1 runner options and process plans', () => {
         ]);
     });
 
+    it('applies the same matchmaking format and strict room reads on all three Postgres servers', () => {
+        const options = parseApiV1BlackBoxArgs(['--backend=postgres', '--secondary-port=18081', '--tertiary-port=18082']);
+        const policy = JSON.stringify({
+            games: {
+                players: 2,
+                maxSearching: 16,
+                searchTimeoutMs: 120000,
+                confirmationTimeoutMs: 30000,
+                eventFormats: [{ activity: 'evening', capacity: 6, courtCapacities: [2, 2] }]
+            }
+        });
+        const env = toApiV1BlackBoxEnvironment(options, {
+            RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON: policy,
+            RALLAR_STATE_STRICT_READ_AUTH: 'true'
+        });
+
+        const plans = toManagedApiServerPlans(options, env, '/tmp/api-v1-bb');
+        expect(plans.map(({ env }) => [env.RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON, env.RALLAR_STATE_STRICT_READ_AUTH]))
+            .toEqual([[policy, 'true'], [policy, 'true'], [policy, 'true']]);
+    });
+
     it('configures the black-box granted topic by default, preserves an explicit one and passes it to every managed server', () => {
         const options = parseApiV1BlackBoxArgs([
             '--backend=postgres',
@@ -210,6 +242,17 @@ describe('API-v1 runner options and process plans', () => {
         expect(env.RALLAR_GRANTED_WS_TOPICS_JSON).toBe(topics);
         expect(toManagedApiServerPlans(options, env, '/tmp/api-v1-bb').map((plan) => plan.env.RALLAR_GRANTED_WS_TOPICS_JSON))
             .toEqual([topics, topics, topics]);
+    });
+
+    it('passes the room topics a run declares to every managed server, and declares none by itself', () => {
+        const options = parseApiV1BlackBoxArgs(['--backend=postgres', '--secondary-port=18081', '--tertiary-port=18082']);
+        const topics = '[{"topicId":"app.game.jump","fanout":"live-only","allowsFast":true}]';
+        const toPassedTopics = (declared: Record<string, string>): readonly (string | undefined)[] =>
+            toManagedApiServerPlans(options, toApiV1BlackBoxEnvironment(options, declared), '/tmp/api-v1-bb')
+                .map((plan) => plan.env.RALLAR_ROOM_SCOPED_WS_TOPICS_JSON);
+
+        expect(toPassedTopics({ RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: topics })).toEqual([topics, topics, topics]);
+        expect(toPassedTopics({})).toEqual([undefined, undefined, undefined]);
     });
 
     it('gives every managed server one build by default, preserves an explicit one and lets the recipes read it', () => {

@@ -21,7 +21,7 @@ export namespace WsQueueBoxServerSenderCapacity {
         readonly counts: WsQueueBoxServerCapacityCounts;
         /** How long the server's stores keep an ordering track after its last message: the ordering TTL. */
         readonly trackHoldMs: number;
-        /** A relay-only signal: best-effort, acknowledged by no one, small. */
+        /** An RTC signal, of any size: it is in no store, and the connection gate bounds it. */
         readonly isExemptSignal: (message: ALMessage) => boolean;
     }
 
@@ -36,6 +36,8 @@ export namespace WsQueueBoxServerSenderCapacity {
         readonly nowEpochMs: number;
         /** The retention of the store the message's lane writes it to. */
         readonly durableEffectTtlMs: number;
+        /** Whether the message is kept until its room has caught up with it. */
+        readonly waitsForRoom: boolean;
     }
 }
 

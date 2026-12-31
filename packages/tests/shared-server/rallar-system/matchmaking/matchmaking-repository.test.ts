@@ -1,13 +1,13 @@
-import { computePartyStorage } from '@shared-server/rallar-system/parties/persistence/compute-party-storage.ts';
-import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
-import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import { describe, expect, it } from 'vitest';
 
 import { computeMatchmakingStorage } from '@shared-server/rallar-system/matchmaking/compute-matchmaking-storage.ts';
 import { computeMatchmaking, computeMatchmakingInvalidation } from '@shared-server/rallar-system/matchmaking/compute-matchmaking.ts';
 import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
+import { computePartyStorage } from '@shared-server/rallar-system/parties/persistence/compute-party-storage.ts';
+import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
@@ -200,6 +200,7 @@ describe('durable matchmaking reservations', () => {
             await storage.close();
         }
     });
+
     it('recovers the matched room for both accounts after all confirmations commit', async () => {
         const storage = await createResourceInboxTestStorage('matchmaking_matched_recovery');
         try {
@@ -242,6 +243,7 @@ describe('durable matchmaking reservations', () => {
             await storage.close();
         }
     });
+
     it('recovers an account search without a browser-local search identity', async () => {
         const storage = await createResourceInboxTestStorage('matchmaking_account_recovery');
         try {
@@ -263,6 +265,56 @@ describe('durable matchmaking reservations', () => {
             await storage.close();
         }
     });
+
+    it.each([
+        { elapsed: 1, firstReason: 'cancelled', secondReason: null },
+        { elapsed: policy.searchTimeoutMs + 1, firstReason: 'search-timeout', secondReason: 'search-timeout' }
+    ])('keeps reused search IDs separate across accounts after $firstReason', async ({ elapsed, firstReason, secondReason }) => {
+        const storage = await createResourceInboxTestStorage('matchmaking_reused_id');
+        try {
+            const repository = new MatchmakingRepository(new PSqlRuntimeStateRepository(storage.sql));
+            const now = Date.now();
+            const first = start(await repository.read(scope, ['alice']), 'alice', now);
+            await storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, first));
+
+            const read = await repository.read(scope, ['bob']);
+            const nowEpochMs = now + elapsed;
+            const searchId = 'search-alice';
+            const transition = computeMatchmaking({
+                partySearches: read.partySearches,
+                pool: read.pool,
+                policy,
+                nowEpochMs,
+                command: {
+                    action: 'start',
+                    principalId: 'bob',
+                    sessionId: 'bob',
+                    ...sessionLifetime,
+                    searchId,
+                    capturedAtEpochMs: now + 1
+                }
+            }, ['alice']);
+            expect(transition.rejection).toBeNull();
+            const write = computeMatchmakingStorage({ read, transition, finishedRetentionMs: 60000 });
+            await storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, write));
+
+            const alice = await repository.readCurrent({ scope, principalId: 'alice', nowEpochMs });
+            expect(alice.finished).toMatchObject({ principalId: 'alice', searchId, reason: firstReason });
+            const bob = await repository.readCurrent({ scope, principalId: 'bob', nowEpochMs });
+            expect(bob.searchId).toBe(searchId);
+            if (secondReason === null) {
+                expect(bob.finished).toBeNull();
+                expect(bob.pool.searching).toMatchObject([{ principalId: 'bob', searchId }]);
+            }
+            else {
+                expect(bob.finished).toMatchObject({ principalId: 'bob', searchId, reason: secondReason });
+            }
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
     it('keeps one recovery pointer when both an old search and a delayed replacement expire together', async () => {
         const storage = await createResourceInboxTestStorage('matchmaking_delayed_replacement');
         try {

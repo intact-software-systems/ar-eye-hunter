@@ -14,8 +14,8 @@ names and configuration paths without reporting secret values.
 ## API-v1 Production
 
 - Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened`.
-  The `prod` profile keeps public registration and bundled demo clients and
-  enforces none of the hardening invariants, so this step is a manual
+  The `prod` profile turns open registration and the bundled demo clients off
+  but enforces none of the hardening invariants, so this step is a manual
   responsibility, not a deploy gate.
 - Keep the profile-owned PostgreSQL, PostgreSQL pub/sub, strict read auth,
   admin-only registration, disabled static clients, Metered ICE, HTTPS/WSS
@@ -27,6 +27,10 @@ names and configuration paths without reporting secret values.
   `admin` is rejected). Administrator identities must be non-demo identities:
   `prod-hardened` rejects only `admin`, while `prod` rejects every
   bundled client ID in `apps/api-v1/resources/authorised-clients.json`.
+- Set the six `RALLAR_REPLICA_LINK_*` variables, also for one process: both
+  profiles use PostgreSQL pub/sub, and the server does not start without them
+  ([Replica Links](./environment-variables.md#replica-links)). The hosted deploy
+  scripts set them.
 - Keep the `DATABASE_URL` supplied by the host's local PostgreSQL database
   available at runtime. Store
   `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY`, and
@@ -37,6 +41,11 @@ names and configuration paths without reporting secret values.
   [Environment Variables](./environment-variables.md). Do not set
   `ENVIRONMENT`, unprefixed server `API_BASE_URL`, or removed formation and
   dissemination settings.
+- Keep IPv6 disabled on the hosts: limits per address count the whole address, so IPv6 needs counting by its first
+  64 bits first.
+- Terminate client traffic behind a trusted reverse proxy that sets the client address header (`Cf-Connecting-Ip`,
+  `X-Real-IP`, `X-Forwarded-For`, or `Forwarded`) from the connection and strips whatever the caller sent: the
+  per-address limits, temporary-room creation among them, count by the address the proxy states.
 
 ## Relic Server Production
 
@@ -66,10 +75,16 @@ in-memory sessions and runtime state.
   `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1`.
 - Store `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` as a platform secret equal to
   the API-v1 issuer secret. An optional admin token is break-glass only.
-- Restrict HTTP and WebSocket command destinations with their host or origin
-  allowlists.
+- Build the page with the API and the control server its commands may use
+  (`VITE_RALLAR_API_BASE_URL`, `VITE_RALLAR_CONTROL_URL`); it uses no others.
 - Set `RALLAR_BLACK_BOX_STORAGE_DIR` and a positive
   `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`.
+
+## Hosted Servers
+
+- Set up the [database backups](./database-backup-runbook.md) and practise one restore. The status output of each server
+  with a database says `healthy`.
+- Set up the [alerts](./hosted-server-alerts-runbook.md) on each server and prove one message on a phone.
 
 ## Secret Hygiene
 

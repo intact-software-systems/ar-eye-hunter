@@ -1,0 +1,103 @@
+name: Play this machine's part of the fifty players
+description: Set up one machine, play its rooms against one target, and keep the file it writes.
+inputs:
+  target:
+    description: local or live.
+    required: true
+  target-words:
+    description: More words for the command, such as the approval of a live run.
+    required: false
+    default: ''
+  players:
+    description: The players of all machines together.
+    required: true
+  play-seconds:
+    description: How long all of them play together.
+    required: true
+  start-at:
+    description: When every machine starts to play.
+    required: true
+  machine:
+    description: This machine, counted from 1.
+    required: true
+  machine-count:
+    description: The machines that play.
+    required: true
+  result-certificate:
+    description: For live, the certificate that the results are encrypted to.
+    required: false
+    default: ''
+  account-invitation-code:
+    description: What a new account needs, where the target asks for it.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Set up the lane
+      uses: ./.github/actions/release-gate-setup
+      with:
+        bun: 'true'
+        playwright: 'true'
+
+    - name: Play the rooms of this machine
+      shell: bash
+      env:
+        PLAY_TARGET: ${{ inputs.target }}
+        PLAY_TARGET_WORDS: ${{ inputs.target-words }}
+        PLAY_PLAYERS: ${{ inputs.players }}
+        PLAY_SECONDS: ${{ inputs.play-seconds }}
+        PLAY_START_AT: ${{ inputs.start-at }}
+        PLAY_MACHINE: ${{ inputs.machine }}/${{ inputs.machine-count }}
+        RALLAR_BLACK_BOX_INVITATION_CODE: ${{ inputs.account-invitation-code }}
+      # The target's words are none or one flag, and none must not become an empty word.
+      # Everyone can read this log and how long the step took, and how a live run went is for the maintainer alone. So a
+      # live step says nothing, and lasts until a minute after the window even when its room was lost at once.
+      run: |
+        if [ "$PLAY_TARGET" = live ]; then
+          mkdir -p tmp
+          exec >tmp/fifty-players-live.log 2>&1
+        fi
+        read -ra target_words <<<"$PLAY_TARGET_WORDS"
+        status=0
+        node tests/playwright/fifty-players/run-fifty-players.ts --target "$PLAY_TARGET" "${target_words[@]}" --players "$PLAY_PLAYERS" \
+          --play-seconds "$PLAY_SECONDS" --start-at "$PLAY_START_AT" --machine "$PLAY_MACHINE" || status=$?
+        if [ "$PLAY_TARGET" = live ]; then
+          remaining=$(($(date -d "$PLAY_START_AT" +%s) + PLAY_SECONDS + 60 - $(date +%s)))
+          if [ "$remaining" -gt 0 ]; then
+            sleep "$remaining"
+          fi
+        fi
+        exit "$status"
+
+    # The file holds times, counts and reasons, and no account, invitation, room code or address.
+    - name: Keep the file of this machine
+      if: ${{ always() && inputs.target == 'local' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: fifty-players-machine-${{ inputs.machine }}-${{ github.sha }}
+        path: tmp/perf/fifty-players
+        if-no-files-found: ignore
+        retention-days: 14
+        overwrite: true
+
+    - name: Encrypt the file and the log of a live machine
+      if: ${{ always() && inputs.target == 'live' }}
+      shell: bash
+      env:
+        PLAY_MACHINE: ${{ inputs.machine }}
+        RESULT_CERTIFICATE: ${{ inputs.result-certificate }}
+      run: |
+        mkdir -p tmp/perf/fifty-players tmp/fifty-players-encrypted
+        tar -c tmp/perf/fifty-players tmp/fifty-players-live.log |
+          tests/playwright/fifty-players/encrypt-result.sh "tmp/fifty-players-encrypted/machine-$PLAY_MACHINE.cms"
+
+    - name: Keep the encrypted file of a live machine
+      if: ${{ always() && inputs.target == 'live' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: fifty-players-machine-${{ inputs.machine }}-${{ github.sha }}
+        path: tmp/fifty-players-encrypted
+        if-no-files-found: ignore
+        retention-days: 14
+        overwrite: true

@@ -4,17 +4,17 @@ import {
     MIN_APP_INBOX_FINISHED_RETENTION_MS
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { MAX_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS } from '@shared-server/rallar-system/topology/planning/resolve-rtt-replan-promotion.ts';
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
-import { decodeApiV1Group } from './decode-api-v1-group.ts';
-import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
-import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
-import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
+import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
+import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
+import { collectPartyOfferIssues, decodeApiV1Parties } from '../parties/decode-api-v1-parties.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -30,7 +30,6 @@ import type {
     ApiV1IceConfiguration,
     ApiV1ObservabilityConfiguration,
     ApiV1OperatorTokenConfiguration,
-    ApiV1PartiesConfiguration,
     ApiV1PGliteEvidenceConfiguration,
     ApiV1PublicApiConfiguration,
     ApiV1ReplicaLinkConfiguration,
@@ -40,7 +39,6 @@ import type {
 import { computeApiReplicaLimitShare } from './compute-api-replica-limit-share.ts';
 import {
     readApiV1ConfigurationDecodedSources,
-    type ApiV1ConfigurationSourceValue,
     type DecodeApiV1ConfigurationInput
 } from './decode-api-v1-configuration-source.ts';
 import { ApiV1ConfigurationStructuredValueDecoder } from './decode-api-v1-configuration-structured-values.ts';
@@ -50,11 +48,17 @@ import {
     readApiV1ConfigurationSecrets,
     type ApiV1ConfigurationSecrets
 } from './decode-api-v1-configuration-values.ts';
+import { decodeApiV1Group } from './decode-api-v1-group.ts';
+import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
+import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1RoomWsTopics } from './decode-api-v1-room-ws-topics.ts';
+import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.ts';
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
+/** Only characters that a link's fragment carries unchanged. */
+const INVITATION_CODE_PATTERN = /^[A-Za-z0-9._-]{12,128}$/;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const REPLICA_LINK_SETTING_PATHS = [
     'replicaLink.listenHostname',
@@ -67,6 +71,19 @@ const REPLICA_LINK_SETTING_PATHS = [
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
+function readWebPush(raw: string | undefined, decoder: ApiV1ConfigurationValueDecoder) {
+    if (raw === undefined) {
+        return null;
+    }
+    try {
+        return decodeWebPushCredentials(raw);
+    }
+    catch {
+        decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
+        return null;
+    }
+}
+
 export function decodeApiV1Configuration(
     input: DecodeApiV1ConfigurationInput
 ): ApiV1Configuration {
@@ -78,37 +95,32 @@ export function decodeApiV1Configuration(
     const structuredValues = new ApiV1ConfigurationStructuredValueDecoder(decoder);
     const secrets = readApiV1ConfigurationSecrets(input.secretsSource, decoder);
 
+    const bundledClients = structuredValues.staticClients(input.staticClientsSource);
     const authentication = decodeAuthentication({
         values: decoder,
         structuredValues,
         secrets,
-        staticClientsSource: input.staticClientsSource,
+        bundledClients,
         hardwareConcurrency: input.hardwareConcurrency
     });
-    let webPush = null;
-    if (secrets.webPushVapid !== undefined) {
-        try {
-            webPush = decodeWebPushCredentials(secrets.webPushVapid);
-        }
-        catch {
-            decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
-        }
-    }
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
+    const database = decodeDatabase(decoder, secrets);
     const configuration: ApiV1Configuration = {
-        webPush,
+        nearby: decodeApiV1Nearby(secrets.nearby, decoder),
+        webPush: readWebPush(secrets.webPushVapid, decoder),
         profile: decodeProfile(decoder, structuredValues, input),
         http: decodeHttp(decoder, structuredValues),
         publicApi: decodePublicApi(decoder),
-        database: decodeDatabase(decoder, secrets),
+        database,
         authentication,
         clientSessions: decodeClientSessions(decoder, authentication),
+        stateEventRetention: decodeStateEventRetention(decoder),
         stateApi: decodeStateApi(decoder),
         group: decodeApiV1Group(decoder),
         friends: decodeFriends(decoder),
         matchmaking: decodeApiV1Matchmaking(decoder),
         tournaments: decodeApiV1Tournaments(decoder),
-        parties: decodeParties(decoder),
+        parties: decodeApiV1Parties(decoder),
         topology: decodeTopology(decoder),
         appInbox: decodeAppInbox(decoder),
         ice: decodeIce(decoder, secrets),
@@ -118,13 +130,15 @@ export function decodeApiV1Configuration(
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
         observability: decodeObservability(decoder),
-        replicaLink: decodeReplicaLink(decoder)
+        replicaLink: decodeReplicaLink(decoder, database.pubSub)
     };
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
         profileName: configuration.profile.name,
-        productionHardening: configuration.profile.productionHardening
+        productionHardening: configuration.profile.productionHardening,
+        bundledClientIds: bundledClients.map((client) => client.clientId)
     });
+    collectPartyOfferIssues(decoder, configuration);
     decoder.throwIfIssues();
     return configuration;
 }
@@ -379,7 +393,7 @@ interface DecodeAuthenticationInput {
     readonly values: ApiV1ConfigurationValueDecoder;
     readonly structuredValues: ApiV1ConfigurationStructuredValueDecoder;
     readonly secrets: ApiV1ConfigurationSecrets;
-    readonly staticClientsSource: ApiV1ConfigurationSourceValue | undefined;
+    readonly bundledClients: ApiV1AuthenticationConfiguration['staticClients'];
     readonly hardwareConcurrency: number;
 }
 
@@ -390,17 +404,15 @@ function decodeAuthentication(
         'authentication.staticClientsMode',
         ['demo', 'disabled'] as const
     );
-    const staticClients = input.structuredValues.staticClients(
-        input.staticClientsSource,
-        staticClientsMode === 'demo'
-    );
     return {
         registrationMode: input.values.enumeration(
             'authentication.registrationMode',
-            ['public', 'admin'] as const
+            ['public', 'invitation', 'admin'] as const
         ),
+        registrationInvitationCode: decodeRegistrationInvitationCode(input.values, input.secrets),
         staticClientsMode,
-        staticClients,
+        staticClients: staticClientsMode === 'demo' ? input.bundledClients : [],
+        refusedClientIds: staticClientsMode === 'demo' ? [] : input.bundledClients.map((client) => client.clientId),
         adminClientIds: input.structuredValues.stringSet('authentication.adminClientIds'),
         credentialSecret: input.values.requireSecret(
             'authenticationCredentialSecret',
@@ -424,6 +436,24 @@ function decodeAuthentication(
     };
 }
 
+function decodeRegistrationInvitationCode(
+    values: ApiV1ConfigurationValueDecoder,
+    { registrationInvitationCode }: ApiV1ConfigurationSecrets
+): string | null {
+    if (registrationInvitationCode === undefined) {
+        return null;
+    }
+    if (!INVITATION_CODE_PATTERN.test(registrationInvitationCode)) {
+        values.secretIssue(
+            'registrationInvitationCode',
+            'invalid-invitation-code',
+            'The invitation code must have 12 to 128 letters, digits, dots, dashes or underscores.'
+        );
+        return null;
+    }
+    return registrationInvitationCode;
+}
+
 function decodeClientSessions(
     decoder: ApiV1ConfigurationValueDecoder,
     authentication: Pick<ApiV1AuthenticationConfiguration, 'sessionTtlMs'>
@@ -440,6 +470,13 @@ function decodeClientSessions(
     return { disconnectedRetentionMs };
 }
 
+function decodeStateEventRetention(decoder: ApiV1ConfigurationValueDecoder): StateEventRetention.Limits {
+    return {
+        historyMs: decoder.integer('stateEventRetention.historyMs', 1),
+        heartbeatMs: decoder.integer('stateEventRetention.heartbeatMs', 1)
+    };
+}
+
 function decodeStateApi(
     decoder: ApiV1ConfigurationValueDecoder
 ): ApiV1StateApiConfiguration {
@@ -448,21 +485,20 @@ function decodeStateApi(
         rateLimits: {
             windowMs: decoder.integer('stateApi.rateLimits.windowMs', 1),
             request: decoder.replicaLimitShare('stateApi.rateLimits.request', 1),
-            eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1)
-        },
-        circuitBreaker: decodeCircuitBreaker(decoder, 'stateApi.circuitBreaker')
+            eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1),
+            refusedLogin: decoder.replicaLimitShare('stateApi.rateLimits.refusedLogin', 1)
+        }
     };
 }
 
-function decodeCircuitBreaker(
-    decoder: ApiV1ConfigurationValueDecoder,
-    path: 'stateApi.circuitBreaker' | 'topology.queueResilience'
+function decodeQueueResilience(
+    decoder: ApiV1ConfigurationValueDecoder
 ): ApiV1CircuitBreakerConfiguration {
     return {
-        failureThreshold: decoder.integer(`${path}.failureThreshold`, 1),
-        openDurationMs: decoder.integer(`${path}.openDurationMs`, 1),
-        resetDurationMs: decoder.integer(`${path}.resetDurationMs`, 1),
-        samplingDurationMs: decoder.integer(`${path}.samplingDurationMs`, 1)
+        failureThreshold: decoder.integer('topology.queueResilience.failureThreshold', 1),
+        openDurationMs: decoder.integer('topology.queueResilience.openDurationMs', 1),
+        resetDurationMs: decoder.integer('topology.queueResilience.resetDurationMs', 1),
+        samplingDurationMs: decoder.integer('topology.queueResilience.samplingDurationMs', 1)
     };
 }
 
@@ -495,7 +531,7 @@ function decodeTopology(
                 ['enabled', 'disabled'] as const
             )
         },
-        queueResilience: decodeCircuitBreaker(decoder, 'topology.queueResilience'),
+        queueResilience: decodeQueueResilience(decoder),
         delivery: decodeTopologyDelivery(decoder)
     };
 }
@@ -661,19 +697,16 @@ function decodeCrdt(
     const value = decoder.sourceValue('crdt.documentTypePolicies');
     try {
         const policies = decodeRallarCrdtDocumentTypePolicies(value);
-        const keys = policies.map(toCrdtPolicyKey);
-        if (new Set(keys).size !== keys.length) {
+        const documentTypePolicies = orderCrdtDocumentPolicies(policies);
+        if (!documentTypePolicies) {
             decoder.sourceIssue(
                 'crdt.documentTypePolicies',
                 'duplicate-policy',
                 'CRDT document type policies must not contain duplicate scopes.'
             );
+            return { documentTypePolicies: [] };
         }
-        return {
-            documentTypePolicies: [...policies].sort((left, right) =>
-                toCrdtPolicyKey(left).localeCompare(toCrdtPolicyKey(right))
-            )
-        };
+        return { documentTypePolicies };
     }
     catch {
         decoder.sourceIssue(
@@ -698,22 +731,6 @@ function decodeWsCapacityLimits(
         return WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
     }
     return decoded.right!;
-}
-
-function toCrdtPolicyKey(
-    policy: Readonly<{
-        applicationId?: string;
-        workspaceId?: string;
-        scope?: string;
-        documentType: string;
-    }>
-): string {
-    return [
-        policy.applicationId ?? '*',
-        policy.workspaceId ?? '*',
-        policy.scope ?? 'any',
-        policy.documentType
-    ].join('\u0000');
 }
 
 function decodeBlackBox(
@@ -791,28 +808,24 @@ function decodeFriends(decoder: ApiV1ConfigurationValueDecoder): ApiV1FriendsCon
     };
 }
 
-function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesConfiguration {
-    return {
-        maxInvitations: decoder.integer('parties.maxInvitations', 1, 256),
-        invitationLifetimeMs: decoder.integer('parties.invitationLifetimeMs', 1000, 86400000),
-        rateLimit: {
-            windowMs: decoder.integer('parties.rateLimit.windowMs', 1, 3600000),
-            requests: decoder.replicaLimitShare('parties.rateLimit.requests', 1, 10000)
-        }
-    };
-}
-
 /**
- * None of the six settings leaves the links off. Any of them asks for the links, and then each one missing is an
- * issue of its own: a process must not start half a link, and never one without its certificate.
+ * PostgreSQL pub/sub and any of the six settings ask for the links, and then each one missing is an issue of its own:
+ * a process that others run beside must not start without its links, which alone carry an RTC signal to them.
  */
-function decodeReplicaLink(decoder: ApiV1ConfigurationValueDecoder): ApiV1ReplicaLinkConfiguration {
+function decodeReplicaLink(
+    decoder: ApiV1ConfigurationValueDecoder,
+    pubSub: ApiV1DatabaseConfiguration['pubSub']
+): ApiV1ReplicaLinkConfiguration {
     const given = REPLICA_LINK_SETTING_PATHS.filter((path) => decoder.hasValue(path));
-    if (given.length === 0) {
+    if (given.length === 0 && pubSub !== 'postgres') {
         return { mode: 'disabled' };
     }
     for (const path of REPLICA_LINK_SETTING_PATHS.filter((candidate) => !given.includes(candidate))) {
-        decoder.invariant(path, 'incomplete-replica-link', 'Replica links need all six of their settings, or none.');
+        decoder.invariant(
+            path,
+            'incomplete-replica-link',
+            'Replica links need all six of their settings, which RALLAR_DB_PUBSUB=postgres requires.'
+        );
     }
     if (given.length < REPLICA_LINK_SETTING_PATHS.length) {
         return { mode: 'disabled' };

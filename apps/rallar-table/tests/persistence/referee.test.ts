@@ -1,0 +1,85 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    expect,
+    onTestFinished,
+    test
+} from 'vitest';
+
+import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
+import { openTable, startTable } from '../game-night/round-table.ts';
+
+test.each(
+    [
+        { game: 'four-in-a-row', actions: [0, 4, 1, 4, 2, 4, 3] },
+        { game: 'black-hole', actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19, 20] }
+    ] as const
+)('a restarted $game referee keeps the accepted result but clears grants and recalls an unfinished shared game', async ({ game, actions }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'table-recovery-'));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const closesAt = Date.now() + 120000;
+    const firstStore = await openTableSnapshots(directory);
+    const host = 'organizer';
+    const tablet = { kind: 'station', key: crypto.randomUUID() };
+    try {
+        const { tournament, station } = await startTable(game, { closesAt, snapshots: async () => firstStore });
+        await tournament(host, 0, { type: 'create', title: 'Recovery' });
+        for (const [index, name] of ['Ari', 'Bo', 'Cal', 'Dee'].entries()) {
+            await tournament(host, index + 1, { type: 'add', name, publicName: false });
+        }
+        expect(await tournament(host, 5, { type: 'lock' })).toMatchObject({ error: null });
+        const { code } = await station(tablet);
+        await station({ kind: 'pair', code, station: 1 }, host);
+        await tournament(host, 6, { type: 'call', slot: 1, attempt: 1, station: 1 });
+        const attempt = { slot: 1, attempt: 1 };
+        for (const seat of [0, 1]) {
+            await station({ ...tablet, command: { type: 'ready', ...attempt, seat } });
+        }
+        for (const [revision, action] of actions.entries()) {
+            const command = { ...attempt, type: 'turn', seat: revision % 2, id: '6/1/1', revision, action };
+            expect(await station({ ...tablet, command })).toMatchObject({ error: null });
+        }
+        expect(await tournament(host, 9 + actions.length, { type: 'call', slot: 2, attempt: 1, station: 1 })).toMatchObject({ error: null });
+    }
+    finally {
+        await firstStore.close();
+    }
+
+    const store = await openTableSnapshots(directory);
+    try {
+        const after = await openTable(game, { closesAt, snapshots: async () => store });
+        after.event.inactive = 'visitor';
+        expect(await after.tournament('visitor', 0, { type: 'read' })).toMatchObject({ view: null });
+        after.event.inactive = undefined;
+        const [recovered, concurrent] = await Promise.all([
+            after.tournament('visitor', 0, { type: 'read' }),
+            after.tournament(host, 0, { type: 'read' })
+        ]);
+        expect(concurrent).toMatchObject({ error: null, view: { title: 'Recovery' } });
+        expect(recovered).toMatchObject({
+            view: {
+                title: 'Recovery',
+                stations: [],
+                cup: {
+                    assignments: [],
+                    draw: {
+                        matches: [
+                            { winner: 1 },
+                            { attempt: 2 },
+                            { players: [1, null] }
+                        ]
+                    }
+                }
+            }
+        });
+        expect(JSON.stringify(recovered)).not.toContain('Ari');
+        expect(await after.station(tablet)).toMatchObject({ status: 'pending' });
+        const persisted = await store.read('night', closesAt);
+        expect(persisted?.value).not.toContain(tablet.key);
+        expect(persisted?.value).not.toContain('Bearer');
+    }
+    finally {
+        await store.close();
+    }
+}, 30000);

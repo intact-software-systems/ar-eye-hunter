@@ -1,0 +1,218 @@
+name: Fifty Players
+
+# Real pages of Grumpy Town, Dropworks, Rallar Table and Fjordfall, played by many players in the same moment. A
+# rehearsal loads only the runners: each starts servers of its own. A live run loads the deployed games, and starts only
+# when the maintainer approved that run. Nothing waits for this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What the players play against
+        required: true
+        default: local
+        type: choice
+        options:
+          - local
+          - live
+      maintainer_approved_live_run:
+        description: The maintainer approved this one run against the deployed games
+        required: true
+        default: false
+        type: boolean
+      players:
+        description: Players of all machines together, an even number
+        required: true
+        default: '50'
+        type: string
+      machines:
+        description: Runners to divide the rooms over; 50 players are 16 rooms, and a runner carries one
+        required: true
+        default: '16'
+        type: string
+      play_seconds:
+        description: Seconds that all players play together, at most 1800
+        required: true
+        default: '600'
+        type: string
+      result_certificate:
+        description: For a live run, the certificate its results are encrypted to (README of the test)
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+# A live run, the hosted recipes and the rollouts would disturb each other, so they wait for one another. Without
+# `queue: max` a run that joins the queue cancels the one that waits there.
+concurrency:
+  group: ${{ inputs.target == 'live' && 'hetzner-production-distributed-recipe' || 'fifty-players-rehearsal' }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  plan:
+    name: Plan the machines
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      machines: ${{ steps.plan.outputs.machines }}
+      start_at: ${{ steps.plan.outputs.start_at }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # Every machine has twelve minutes to be set up and to gather its rooms.
+      - name: Plan the machines
+        id: plan
+        shell: bash
+        env:
+          PLAY_TARGET: ${{ inputs.target }}
+          PLAY_APPROVED: ${{ inputs.maintainer_approved_live_run }}
+          PLAY_ATTEMPT: ${{ github.run_attempt }}
+          PLAY_PLAYERS: ${{ inputs.players }}
+          PLAY_MACHINES: ${{ inputs.machines }}
+          PLAY_SECONDS: ${{ inputs.play_seconds }}
+          RESULT_CERTIFICATE: ${{ inputs.result_certificate }}
+        run: |
+          words=()
+          if [ "$PLAY_TARGET" = live ]; then
+            if [ "$PLAY_ATTEMPT" != 1 ]; then
+              echo '::error::The approval was for one live run. Ask again, and start a new one.'
+              exit 1
+            fi
+            if ! tests/playwright/fifty-players/encrypt-result.sh /dev/null <<<trial; then
+              echo '::error::A live run needs a certificate to encrypt its results to.'
+              exit 1
+            fi
+            if [ "$PLAY_APPROVED" = true ]; then
+              words+=(--maintainer-approved-live-run)
+            fi
+          fi
+          start_at="$(date -u -d '+12 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+          node tests/playwright/fifty-players/check-plan.ts --target "$PLAY_TARGET" "${words[@]}" \
+            --players "$PLAY_PLAYERS" --play-seconds "$PLAY_SECONDS" --machine "1/$PLAY_MACHINES" --start-at "$start_at"
+          {
+            echo "machines=[$(seq -s, 1 "$PLAY_MACHINES")]"
+            echo "start_at=$start_at"
+          } >>"$GITHUB_OUTPUT"
+
+  rehearsal:
+    name: Rehearse on machine ${{ matrix.machine }}
+    needs: plan
+    if: ${{ inputs.target == 'local' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.plan.outputs.machines) }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: appdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d appdb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # The run creates, migrates and drops a database of its own on this server.
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Play
+        uses: ./.github/actions/play-fifty-players
+        with:
+          target: local
+          players: ${{ inputs.players }}
+          play-seconds: ${{ inputs.play_seconds }}
+          start-at: ${{ needs.plan.outputs.start_at }}
+          machine: ${{ matrix.machine }}
+          machine-count: ${{ inputs.machines }}
+
+  live:
+    name: Play live on machine ${{ matrix.machine }}
+    needs: plan
+    if: ${{ inputs.target == 'live' && inputs.maintainer_approved_live_run && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.plan.outputs.machines) }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Play
+        uses: ./.github/actions/play-fifty-players
+        with:
+          target: live
+          target-words: --maintainer-approved-live-run
+          players: ${{ inputs.players }}
+          play-seconds: ${{ inputs.play_seconds }}
+          start-at: ${{ needs.plan.outputs.start_at }}
+          machine: ${{ matrix.machine }}
+          machine-count: ${{ inputs.machines }}
+          result-certificate: ${{ inputs.result_certificate }}
+          account-invitation-code: ${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}
+
+  verdict:
+    name: Fifty players verdict
+    needs: [plan, rehearsal]
+    # Whatever became of the machines: one that left no file fails the verdict. A live run has no verdict here, since
+    # everyone can read this repository's runs: whoever started it decrypts the files and joins them.
+    if: ${{ always() && needs.plan.result == 'success' && inputs.target == 'local' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+
+      - name: Download the files of the machines
+        uses: actions/download-artifact@v7
+        with:
+          pattern: fifty-players-machine-*
+          path: tmp/perf/fifty-players
+          merge-multiple: true
+
+      - name: Join them into the verdict
+        run: node tests/playwright/fifty-players/run-fifty-players.ts --merge
+
+      - name: Publish the verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          report=tmp/perf/fifty-players/report.md
+          if [ -f "$report" ]; then
+            cat "$report" >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo '**NO VERDICT**: no machine left a file.' >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the verdict
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fifty-players-verdict-${{ github.sha }}
+          path: tmp/perf/fifty-players
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true

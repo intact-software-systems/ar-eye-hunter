@@ -22,14 +22,6 @@ type InvalidResultNumberReference =
 
 type ResolvedPayloadMinimums = Readonly<Record<string, number>>;
 
-/**
- * A wait's `timeoutFrom` as a recipe authors it: exactly one result reference, which a loop child may key by
- * `{loop.index}`, `{loop.iteration}`, `{loop.elapsedMs}` or `{loop.commandIndex}` and by no other placeholder; the
- * schema and the control validation hold a recipe to it when it is loaded.
- */
-export const WAIT_TIMEOUT_FROM_PATTERN_SOURCE =
-    '^\\{resultCache\\.(?:[^{}]|\\{loop\\.(?:index|iteration|elapsedMs|commandIndex)\\})+\\}$';
-
 const RESULT_REFERENCE_PATTERN = /\{(resultCache\.[^{}]+)\}/g;
 const SINGLE_RESULT_REFERENCE_PATTERN = /^\{(resultCache\.[^{}]+)\}$/;
 const RESULT_REFERENCE_ROOT = 'resultCache.';

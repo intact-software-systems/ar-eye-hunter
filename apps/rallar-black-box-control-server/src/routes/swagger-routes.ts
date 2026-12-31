@@ -14,7 +14,7 @@ const CONTROL_OPENAPI_SPEC: Record<string, unknown> = {
         title: 'Rallar Black Box Control Server',
         version: '0.1.0',
         description:
-            'Local orchestration API for browser-based Rallar black-box test agents. The server queues commands, dispatches them to SPA agents over WebSocket, stores results, events, stats, reports, and heartbeats, and exports redacted run artifacts.'
+            'Local orchestration API for browser-based Rallar black-box test agents. The server queues commands, dispatches them to SPA agents over WebSocket, stores results, events, stats, reports, and heartbeats, and exports redacted run artifacts. An answer shows a text under a secret name, such as password, as <redacted>.'
     },
     servers: [
         {
@@ -866,7 +866,7 @@ const CONTROL_OPENAPI_SPEC: Record<string, unknown> = {
                 tags: ['Tokens'],
                 summary: 'Issue a run token for one agent',
                 description:
-                    'Requires the admin token or a signed logged-in operator token when configured. The issued token can authorize REST commands and WebSocket registration for the target run/agent.',
+                    'Requires the admin token or a signed logged-in operator token when configured. The issued token can authorize REST commands and WebSocket registration for the target run/agent. It is valid until `expiresAtEpochMs`, a day at most, or until the run is deleted. Answers 503 when the run could not be saved.',
                 security: [{ bearerAuth: [] }, { queryToken: [] }],
                 parameters: [
                     { $ref: '#/components/parameters/RunId' },

@@ -1,9 +1,17 @@
+import { hasAtMostCharacters } from '@shared/api/group-directory/group-text-limits.ts';
+
+import { decodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
+
 export interface GroupInputFieldRule {
     readonly key: string;
     readonly kind: 'string' | 'boolean' | 'positive-integer' | 'nonnegative-integer' | 'object' | 'enum';
     readonly required?: boolean;
     readonly nullable?: boolean;
     readonly allowed?: readonly string[];
+    /** The most characters of a string. */
+    readonly maxLength?: number;
+    /** The largest value an integer field may carry. */
+    readonly max?: number;
     readonly label?: string;
 }
 
@@ -39,17 +47,24 @@ export function validateGroupInputKeys(value: object, allowed: readonly string[]
 function resolveGroupInputFieldIssue(value: unknown, rule: GroupInputFieldRule, label: string): string | undefined {
     switch (rule.kind) {
         case 'string':
-            return typeof value === 'string' && value.length > 0 ? undefined : `${label} must be a non-empty string`;
+            if (typeof value !== 'string' || value.length === 0) {
+                return `${label} must be a non-empty string`;
+            }
+            return rule.maxLength === undefined || hasAtMostCharacters(value, rule.maxLength)
+                ? undefined
+                : `${label} must be at most ${rule.maxLength} characters`;
         case 'boolean':
             return typeof value === 'boolean' ? undefined : `${label} must be a boolean`;
         case 'positive-integer':
-            return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-                ? undefined
-                : `${label} must be a positive safe integer`;
+            if (!(typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) {
+                return `${label} must be a positive safe integer`;
+            }
+            return rule.max === undefined || value <= rule.max ? undefined : `${label} must be at most ${rule.max}`;
         case 'nonnegative-integer':
-            return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-                ? undefined
-                : `${label} must be a non-negative safe integer`;
+            if (!(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)) {
+                return `${label} must be a non-negative safe integer`;
+            }
+            return rule.max === undefined || value <= rule.max ? undefined : `${label} must be at most ${rule.max}`;
         case 'object':
             return isGroupInputRecord(value) ? undefined : `${label} must be an object`;
         case 'enum':
@@ -59,47 +74,10 @@ function resolveGroupInputFieldIssue(value: unknown, rule: GroupInputFieldRule, 
 
 export function validateGroupInputJson(value: unknown, label: string): readonly TypeError[] {
     try {
-        return validateJsonValue({ value, label, ancestors: new Set<object>() });
-    }
-    catch {
-        return [new TypeError(`${label} must be JSON-safe`)];
-    }
-}
-
-interface JsonValueValidationInput {
-    readonly value: unknown;
-    readonly label: string;
-    readonly ancestors: ReadonlySet<object>;
-}
-
-function validateJsonValue({ value, label, ancestors }: JsonValueValidationInput): readonly TypeError[] {
-    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+        decodeJsonWireValue(value, label);
         return [];
     }
-    if (typeof value === 'number') {
-        return Number.isFinite(value) && !Object.is(value, -0)
-            ? []
-            : [new TypeError(`${label} must contain only JSON-safe numbers`)];
+    catch (error) {
+        return [error instanceof TypeError ? error : new TypeError(`${label} must be JSON-safe`)];
     }
-    if (typeof value !== 'object') {
-        return [new TypeError(`${label} must be JSON-safe`)];
-    }
-    if (ancestors.has(value)) {
-        return [new TypeError(`${label} must not be cyclic`)];
-    }
-    const nextAncestors = new Set([...ancestors, value]);
-    if (Array.isArray(value)) {
-        return Array.from(value).flatMap((entry) =>
-            validateJsonValue({ value: entry, label, ancestors: nextAncestors })
-        );
-    }
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-        return [new TypeError(`${label} must use plain objects`)];
-    }
-    return Object.entries(value).flatMap(([key, entry]) =>
-        entry === undefined
-            ? [new TypeError(`${label}.${key} must be present`)]
-            : validateJsonValue({ value: entry, label, ancestors: nextAncestors })
-    );
 }

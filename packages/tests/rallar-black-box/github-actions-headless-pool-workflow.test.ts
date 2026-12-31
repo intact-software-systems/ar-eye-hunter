@@ -58,6 +58,7 @@ interface ManualDispatch {
 }
 
 interface WorkflowJob {
+    readonly 'timeout-minutes'?: number;
     readonly if?: string;
     readonly uses?: string;
     readonly env?: Readonly<Record<string, string | number | boolean>>;
@@ -402,7 +403,7 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         expect(rehearsal.strategy).toEqual(agents.strategy);
         expect(rehearsal['runs-on']).toBe(agents['runs-on']);
         const steps = required(agents.steps, 'agent steps');
-        const mint = findStep(agents, 'Mint per-agent control run tokens');
+        const mint = findStep(agents, 'Issue the shard agents\' run tokens');
         const provision = steps.slice(0, steps.indexOf(mint));
         expect(rehearsal.steps).toEqual(provision);
         expect(provision.at(-1)?.run).toContain('probe-browser.ts');
@@ -886,14 +887,19 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
 
     it('writes private per-agent credentials consumed only by the external worker step', async () => {
         const githubAgents = required((await readWorkflow()).jobs?.['github-agents'], 'github-agents job');
-        const mint = findStep(githubAgents, 'Mint per-agent control run tokens');
+        const mint = findStep(githubAgents, 'Issue the shard agents\' run tokens');
         const worker = findStep(githubAgents, 'Run headless worker shard');
         // The Hetzner worker env writer owns the user naming rule; the mint step names its users through it.
+        expect(Number(mint.env?.RUN_TOKEN_TTL_SECONDS)).toBeGreaterThan(Number(githubAgents['timeout-minutes']) * 60);
         expect(mint.env?.RALLAR_BLACK_BOX_ROOM_ID).toBe('${{ inputs.room_id }}');
         expect(mint.run).toContain('source scripts/hosted-rallar/controller/rallar-headless-worker-env.sh');
         const directory = await mkdtemp(path.join(tmpdir(), 'rallar-github-free-credentials-'));
         try {
-            await writeFile(path.join(directory, 'curl'), `#!/bin/sh\nprintf '%s\\n' '{"token":"test-agent-token"}'\n`);
+            // As curl does: the answer goes to the file after `-o`, the status to standard output.
+            await writeFile(
+                path.join(directory, 'curl'),
+                `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\nprintf '{"token":"test-agent-token"}' > "$2"\nprintf 201\n`
+            );
             await chmod(path.join(directory, 'curl'), 0o700);
             const result = spawnSync('bash', ['-c', required(mint.run, 'mint command')], {
                 cwd: repoRoot,
@@ -906,7 +912,8 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
                     RALLAR_BLACK_BOX_AGENT_PREFIX: 'controller',
                     RALLAR_BLACK_BOX_AGENT_COUNT: '2',
                     RALLAR_BLACK_BOX_AGENT_START_INDEX: '4',
-                    RALLAR_BLACK_BOX_CONTROL_AUTH_TOKEN: 'test-admin-token',
+                    RALLAR_BLACK_BOX_ADMIN_TOKEN: 'test-admin-token',
+                    RUN_TOKEN_TTL_SECONDS: String(mint.env?.RUN_TOKEN_TTL_SECONDS),
                     RALLAR_BLACK_BOX_PASSWORD: 'test-password',
                     RALLAR_BLACK_BOX_ROOM_ID: 'test-room'
                 }
@@ -955,9 +962,10 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
             RALLAR_API_BASE_URL: '${{ inputs.api_base_url }}',
             RALLAR_BLACK_BOX_RUN_ID: '${{ needs.plan.outputs.run_id }}',
             RALLAR_BLACK_BOX_AGENT_COUNT: '${{ matrix.shard.agent_count }}',
-            RALLAR_BLACK_BOX_PASSWORD: '${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}'
+            RALLAR_BLACK_BOX_INVITATION_CODE: '${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}'
         });
         expect(worker.env).not.toHaveProperty('RALLAR_BLACK_BOX_REGISTER');
+        expect(worker.env).not.toHaveProperty('RALLAR_BLACK_BOX_INVITATION_CODE');
 
         const directory = await mkdtemp(path.join(tmpdir(), 'rallar-github-free-register-'));
         try {
@@ -973,6 +981,10 @@ case "$url" in
   *controller-05-*) cp "$RUNNER_TEMP/existing-user.json" "$out"; printf 409;;
   *controller-06-*) printf '{"code":"internal"}' > "$out"; printf 500;;
   *controller-07-*) echo 'curl: (7) Failed to connect' >&2; exit 7;;
+  */register/*controller-08-*) printf '{}' > "$out"; printf 401;;
+  */login/*controller-08-*) printf '{"accessToken":"never-kept"}' > "$out"; printf 200;;
+  */register/*controller-09-*) printf '{}' > "$out"; printf 403;;
+  */login/*controller-09-*) printf '{}' > "$out"; printf 401;;
   *) printf '{}' > "$out"; printf 201;;
 esac
 `
@@ -1003,7 +1015,7 @@ esac
                         RALLAR_API_BASE_URL: 'https://api.example.test/',
                         RALLAR_BLACK_BOX_RUN_ID: 'gh-free-7.1',
                         RALLAR_BLACK_BOX_AGENT_COUNT: agentCount,
-                        RALLAR_BLACK_BOX_PASSWORD: 'test-password'
+                        RALLAR_BLACK_BOX_INVITATION_CODE: 'summer-party-2027'
                     }
                 });
             };
@@ -1012,9 +1024,9 @@ esac
             expect(registered.status).toBe(0);
             expect((await readFile(path.join(directory, 'curl.log'), 'utf8')).trim().split('\n')).toEqual([
                 'https://api.example.test/api/auth/register/requests/register-controller-04-minted-gh-free-7-1 ' +
-                '{"username":"controller-04-minted","password":"test-password"}',
+                '{"username":"controller-04-minted","password":"test-password","invitationCode":"summer-party-2027"}',
                 'https://api.example.test/api/auth/register/requests/register-controller-05-minted-gh-free-7-1 ' +
-                '{"username":"controller-05-minted","password":"test-password"}'
+                '{"username":"controller-05-minted","password":"test-password","invitationCode":"summer-party-2027"}'
             ]);
             // A registration response can carry a session, so none is left behind on the runner.
             expect((await readdir(directory)).filter((name) => name.startsWith('rallar-register-'))).toEqual([]);
@@ -1050,6 +1062,18 @@ esac
 
             await writeFile(path.join(directory, 'existing-user.json'), existingUsernameResponse);
 
+            const signedIn = await runRegistration('1', '8');
+            expect(signedIn.stderr).toBe('');
+            expect(signedIn.stdout).toContain('controller-08-minted has an account.');
+            expect(await readFile(path.join(directory, 'curl.log'), 'utf8')).toContain(
+                '/login/requests/login-controller-08-minted-gh-free-7-1 {"username":"controller-08-minted","password":"test-password"}\n'
+            );
+            const uninvited = await runRegistration('1', '9');
+            expect(uninvited.status).toBe(1);
+            expect(uninvited.stderr).toContain('Registering controller-09-minted returned HTTP 403, and it has no account with this password.');
+            expect(uninvited.stderr).toContain('RALLAR_BLACK_BOX_INVITATION_CODE must hold');
+            expect(`${uninvited.stdout}${uninvited.stderr}`).not.toContain('summer-party-2027');
+
             const refused = await runRegistration('3');
             expect(refused.status).toBe(1);
             expect(refused.stderr).toContain('Registering controller-06-minted returned HTTP 500.');
@@ -1057,7 +1081,7 @@ esac
 
             const unreachable = await runRegistration('1', '7');
             expect(unreachable.status).toBe(1);
-            expect(unreachable.stderr).toContain('::error::Registering controller-07-minted failed before an HTTP response.');
+            expect(unreachable.stderr).toContain('Registering controller-07-minted failed before an HTTP response.');
         }
         finally {
             await rm(directory, { force: true, recursive: true });

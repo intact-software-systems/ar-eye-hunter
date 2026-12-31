@@ -9,7 +9,7 @@ import {
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
-import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
+import { isRtcSignalingMessage } from '@shared-server/rallar-system/communication/is-rtc-signaling-message.ts';
 import { createGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import {
     installLiveWsNoticeSubscriber,
@@ -27,6 +27,7 @@ import { createWsServerTargetResolver } from '@shared-server/rallar-system/webso
 import { writeViewResync } from '@shared-server/rallar-system/websocket/write-view-resync.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -256,8 +257,7 @@ function createRoomSendWsService(input: RoomSendWsServiceInput): WsQueueBoxServe
         targetResolver: input.targetResolver,
         readAuthenticatedConnectionScope: readAuthorisedWsConnectionEligibility,
         inboundStores: stores.inbound,
-        inboundVolatileStores: createVolatileALInboundRuntimeStores({ namespace: stores.volatileNamespace }, undefined),
-        keepsVolatileMessageInMemory: isInstanceLocalRtcSignal,
+        inboundVolatileStores: undefined,
         clusterPublisher: input.queueBoxPublisher.publish,
         outboundStores: stores.outbound,
         receiptRecordStores: stores.receiptRecord,
@@ -268,7 +268,7 @@ function createRoomSendWsService(input: RoomSendWsServiceInput): WsQueueBoxServe
         ),
         deliveryDiagnostics: input.deliveryDiagnostics,
         capacityCounts: input.capacityCounts,
-        isExemptSignal: isInstanceLocalRtcSignal,
+        isExemptSignal: isRtcSignalingMessage,
         forwardsRoomScopedMessages: false
     });
 }
@@ -281,6 +281,7 @@ function installRoomSendRouter(input: RoomSendRouterInput): void {
     const { server, queueEngine } = input;
     new RallarServerWsRouter(input.service, {
         grantedTopics: input.grantedTopics,
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: server.authorizeRoomMessage,
         livePublication: {
             transport: createPostgresLiveWsNoticeTransport(server.notification, server.nowEpochMs),

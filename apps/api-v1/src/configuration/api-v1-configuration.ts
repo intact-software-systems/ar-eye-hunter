@@ -2,15 +2,19 @@ import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-da
 import type { LoginClientData } from '@shared-server/rallar-system/auth/login/authenticate-auth-user.ts';
 import type { FriendsConfig } from '@shared-server/rallar-system/friends/friends-mutation-contracts.ts';
 import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import type { TournamentGameProfile } from '@shared-server/rallar-system/tournaments/tournament-game-profile.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
+import type { NearbyNetworkPolicy } from '../nearby/read-nearby-network.ts';
 
 export interface ApiV1ConfigurationProfile {
     readonly name: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory';
@@ -101,9 +105,14 @@ export interface ApiV1AuthenticationRateLimits {
 }
 
 export interface ApiV1AuthenticationConfiguration {
-    readonly registrationMode: 'public' | 'admin';
+    /** `invitation` takes a new account that brings the invitation code, or an administrator's session. */
+    readonly registrationMode: 'public' | 'invitation' | 'admin';
+    /** Null leaves `invitation` closed to everyone but an administrator. */
+    readonly registrationInvitationCode: string | null;
     readonly staticClientsMode: 'demo' | 'disabled';
     readonly staticClients: readonly LoginClientData[];
+    /** The bundled clients while their logins are disabled: a session that names one is not accepted. */
+    readonly refusedClientIds: readonly string[];
     readonly adminClientIds: readonly string[];
     readonly credentialSecret: string;
     readonly sessionTtlMs: number;
@@ -122,6 +131,8 @@ export interface ApiV1StateApiRateLimits {
     readonly windowMs: number;
     readonly request: number;
     readonly eventList: number;
+    /** Per address: calls that state a login no check has accepted. */
+    readonly refusedLogin: number;
 }
 
 export interface ApiV1CircuitBreakerConfiguration {
@@ -134,7 +145,6 @@ export interface ApiV1CircuitBreakerConfiguration {
 export interface ApiV1StateApiConfiguration {
     readonly strictReadAuthorization: boolean;
     readonly rateLimits: ApiV1StateApiRateLimits;
-    readonly circuitBreaker: ApiV1CircuitBreakerConfiguration;
 }
 
 export interface ApiV1GroupAdmissionConfiguration {
@@ -152,6 +162,7 @@ export interface ApiV1GroupConfiguration {
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPoliciesByApplication: Readonly<Record<string, GuestEventPolicy>>;
+    readonly eventInvitationScopes: readonly StateScope[];
     readonly temporaryRoomPoliciesByApplication: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly roomLobbyPoliciesByApplication: Readonly<Record<string, RoomLobby.Policy>>;
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -277,14 +288,20 @@ export interface ApiV1CrdtConfiguration {
 }
 
 /** A room topic api-v1 installs with `scope: 'room'`: a send on it names its room. */
-export interface ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1RoomWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
     readonly fanout: RallarServerWsFanout;
 }
 
+/** One installed with `participation: 'members'`. */
+export interface ApiV1RoomScopedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
+    /** Lets a page send with `reliability: 'fast'` on it (D1425); only beside the fan-out `live-only`. */
+    readonly allowsFast?: boolean;
+}
+
 /** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
-export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
     readonly serverProducerIds: readonly string[];
 }
 
@@ -357,6 +374,7 @@ export interface ApiV1FriendsConfiguration extends FriendsConfig {
 }
 
 export interface ApiV1PartiesConfiguration {
+    readonly testOffers: boolean;
     readonly maxInvitations: number;
     readonly invitationLifetimeMs: number;
     readonly rateLimit: ApiV1RateLimitConfiguration;
@@ -373,7 +391,13 @@ export interface ApiV1TournamentConfiguration {
     readonly rateLimit: ApiV1RateLimitConfiguration;
 }
 
+export interface ApiV1NearbyConfiguration {
+    readonly scopes: readonly StateScope[];
+    readonly policy: NearbyNetworkPolicy;
+}
+
 export interface ApiV1Configuration {
+    readonly nearby: ApiV1NearbyConfiguration | null;
     readonly webPush: EventWebPush.Credentials | null;
     readonly profile: ApiV1ConfigurationProfile;
     readonly http: ApiV1HttpConfiguration;
@@ -381,6 +405,8 @@ export interface ApiV1Configuration {
     readonly database: ApiV1DatabaseConfiguration;
     readonly authentication: ApiV1AuthenticationConfiguration;
     readonly clientSessions: ApiV1ClientSessionsConfiguration;
+    /** How long room and player events stay (D1472). Each limit outlasts `appInbox.finishedRetentionMs` by a day. */
+    readonly stateEventRetention: StateEventRetention.Limits;
     readonly stateApi: ApiV1StateApiConfiguration;
     readonly friends: ApiV1FriendsConfiguration;
     readonly matchmaking: ApiV1MatchmakingConfiguration;

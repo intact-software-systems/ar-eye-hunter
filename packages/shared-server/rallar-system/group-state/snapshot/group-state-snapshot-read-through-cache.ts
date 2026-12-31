@@ -138,7 +138,14 @@ export class GroupStateSnapshotReadThroughCache {
                 ? await this.snapshots.refresh(key)
                 : await this.snapshots.get(key);
             await this.snapshots.whenIdle();
-            return findGroupStateSnapshotByRef(ref, this.options.manager) ?? snapshot;
+            const latest = findGroupStateSnapshotByRef(ref, this.options.manager);
+            // A renewed lease raises no revision, so the held snapshot can outlive its leases while the loaded one is live.
+            const isOutlivedByLoaded = latest !== undefined && !this.isPresenceFresh(latest) &&
+                compareGroupCausalRevision(
+                        readGroupCausalRevision(latest),
+                        readGroupCausalRevision(snapshot)
+                    ) === 'equal';
+            return latest === undefined || isOutlivedByLoaded ? snapshot : latest;
         }
         catch (error) {
             if (error instanceof GroupStateSnapshotNotFoundError) {

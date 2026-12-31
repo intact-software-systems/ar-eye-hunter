@@ -1,7 +1,8 @@
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
+import { computeALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_PUBLICATION_POLICY_LIMITS, type ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { AL_LIVE_CHANNEL_TTL_MS } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -114,6 +115,27 @@ describe('a live channel send', () => {
         expect(message.delivery).toMatchObject({ reliability: 'best-effort', ack: 'none' });
         expect(message.qos?.durability).toEqual({ algo: 'volatile' });
         expect(message.constraints?.expiresAtMs).toBe(message.id.ts + AL_LIVE_CHANNEL_TTL_MS);
+    });
+
+    it('sends no envelope the smallest drain budget refuses: the smallest one, a world value with the shortest names, is larger', async () => {
+        const fixture = createLiveSendFixture();
+        const sent: ALMessage[] = [];
+        fixture.middleware.middleware.webSocketQueueBox.enqueueOutboxIfAbsent = async (message: ALMessage) => {
+            sent.push(message);
+            return await Promise.resolve(toQueuedMessageAdmission(message));
+        };
+
+        await fixture.sender.sendTyped(
+            { typeId: 't', topicId: 'app.t', resourceId: 'r', contextId: 'c', scope: 'world', strategy: 'ws', payload: 0, ttlMs: 1, traceId: 't' },
+            toLiveChannel(LIVE_POLICY)
+        );
+        await runEnginePass(fixture.engine);
+
+        expect(sent).toHaveLength(1);
+        const smallest = sent.map((message) =>
+            computeALMessageEnvelopeBytes({ ...message, id: { ...message.id, senderId: 's' }, audit: { ...message.audit, createdBy: 's' } }).right
+        );
+        expect(smallest[0]).toBeGreaterThan(AL_PUBLICATION_POLICY_LIMITS.minDrainBytes);
     });
 
     it('admits an envelope narrowed to 256 sessions whose stream key the WS server\'s id rule passes', async () => {

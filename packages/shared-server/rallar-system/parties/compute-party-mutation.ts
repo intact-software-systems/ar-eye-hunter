@@ -11,14 +11,17 @@ import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../auth/persistence/auth-sto
 import { CLIENT_STATE_PRINCIPALS_NAMESPACE } from '../client-state/persistence/client-state-runtime-namespaces.ts';
 import { validateComputedProjection, type ComputedDataValidationIssue } from '../computed-data-validation.ts';
 import { FRIENDS_PROFILE_NAMESPACE } from '../friends/friends-profile.ts';
-import { computeMatchmakingPublication } from '../matchmaking/compute-matchmaking-publication.ts';
-import { computeMatchmakingStorage } from '../matchmaking/compute-matchmaking-storage.ts';
+import {
+    computeMatchmakingSettlement,
+    type MatchmakingSettlement
+} from '../matchmaking/compute-matchmaking-mutation.ts';
 import { computeMatchmakingInvalidation } from '../matchmaking/compute-matchmaking.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import {
     computeViewInvalidationPublication,
     type ViewInvalidationPublication
 } from '../websocket/outbox/compute-view-invalidation-publication.ts';
+import { computePartyOffer, computePartyOfferDecision } from './compute-party-offer.ts';
 import { computePartyRoster, type PartyRosterComputed } from './compute-party-roster.ts';
 import type { PartyService } from './party-service.ts';
 import { computePartyStorage } from './persistence/compute-party-storage.ts';
@@ -43,15 +46,18 @@ export function computePartyMutation(read: PartyService.Read): PartyMutation {
     const storage = computePartyStorage({ read: read.party, party: computed.party });
     const authority = computePartyAuthority(read);
     const matchmaking = computed.rosterChanged ? computeRosterSearchInvalidation(read) : null;
-    const publication = computePartyPublication(read, computed.party);
+    const publication = 'expectedPartyRevision' in command.request.intent
+        ? { outbox: [], provenance: [] }
+        : computePartyPublication(read, computed.party);
+    const offer = computePartyOffer(read, computed);
     return {
         matchmaking: matchmaking?.storage ?? null,
-        outbox: [...publication.outbox, ...matchmaking?.outbox ?? []],
+        outbox: [...publication.outbox, ...offer.outbox, ...matchmaking?.outbox ?? []],
         storage: {
             ...storage,
             batch: computeRuntimeStateGuardedBatchWrite({
                 ...storage.batch,
-                effects: [...storage.batch.effects, ...authority, ...publication.provenance]
+                effects: [...storage.batch.effects, ...authority, ...publication.provenance, ...offer.effects]
             })
         },
         rosterChanged: computed.rosterChanged,
@@ -95,6 +101,9 @@ function computePartyRosterDecision(read: PartyService.Read): Either<PartyRefusa
         throw new TypeError('Party execution requires winning ingress facts');
     }
     const { intent, ref, expectedRosterRevision } = command.request;
+    if ('expectedPartyRevision' in intent) {
+        return computePartyOfferDecision(read, intent);
+    }
     const presentPrincipalIds = read.presence.filter((stored) =>
         stored.snapshot.principal.status === 'active' &&
         stored.snapshot.activeSessions.some((session) =>
@@ -191,12 +200,7 @@ function refused(read: PartyService.Read, code: PartyRefusal): PartyMutation {
     };
 }
 
-interface PartySearchInvalidation {
-    readonly storage: RuntimeStateConditionalBatch;
-    readonly outbox: readonly AppOutboxInsert[];
-}
-
-function computeRosterSearchInvalidation(read: PartyService.Read): PartySearchInvalidation {
+function computeRosterSearchInvalidation(read: PartyService.Read): MatchmakingSettlement {
     if (read.matchmaking === null) {
         throw new TypeError('Party roster changes require the current matchmaking pool');
     }
@@ -211,30 +215,11 @@ function computeRosterSearchInvalidation(read: PartyService.Read): PartySearchIn
             ])
         ]
     });
-    const storage = computeMatchmakingStorage({
-        read: read.matchmaking,
-        transition,
+    return computeMatchmakingSettlement({
+        pool: read.matchmaking,
+        serviceId: read.serviceId,
+        traceId: read.traceId,
+        nowEpochMs: read.nowEpochMs,
         finishedRetentionMs: read.finishedRetentionMs
-    });
-    const publication = computeMatchmakingPublication({
-        before: read.matchmaking.pool,
-        previousRevision: read.matchmaking.entry?.revision ?? 0,
-        transition,
-        publication: {
-            serviceId: read.serviceId,
-            traceId: read.traceId,
-            createdAtEpochMs: read.nowEpochMs,
-            retentionMs: read.finishedRetentionMs
-        }
-    });
-    return {
-        storage: {
-            ...storage,
-            batch: computeRuntimeStateGuardedBatchWrite({
-                ...storage.batch,
-                effects: [...storage.batch.effects, ...publication.provenance]
-            })
-        },
-        outbox: publication.outbox
-    };
+    }, transition);
 }

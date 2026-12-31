@@ -102,7 +102,7 @@ test for ICE RTT and reciprocal route coverage.
 
 ## One dispatch from a signed-in workstation
 
-Use Node 26, npm ci, authenticated gh and cf CLIs, and set CLOUDFLARE_ACCOUNT_ID for the pilot account. From the repository root run
+Use Node 26, npm ci, authenticated gh and cf CLIs, set CLOUDFLARE_ACCOUNT_ID for the pilot account and RALLAR_CONTROL_READ_TOKEN to an admin or operator token of the control server, with which the CLI asks for its agents' run tokens. From the repository root run
 
 ```sh
 node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc
@@ -140,7 +140,7 @@ The delivery matrix counts targeted sessions, successful sends, unique confirmed
 
 A qualification needs explicit funding and version pins. The manual dispatches above still launch the selected small cohort directly and give no credit toward a qualification. Numeric 15 15 and the standalone `--qualify-15` shortcut are rejected.
 
-Use Node 26, curl and authenticated gh and cf CLIs. Set CLOUDFLARE_ACCOUNT_ID for the intended account. Check its available [session capacity](https://developers.cloudflare.com/browser-run/limits/) and current [browser hours and daily peak pricing](https://developers.cloudflare.com/browser-run/pricing/). Obtain the approved 40-character lowercase workflow commit, the deployed API's 40-character lowercase build ID from `/api/time` and the deployed SPA's module filename (for example, `index-X_2.js`). Supply those as WORKFLOW_SHA, API_BUILD and SPA_ASSET below. The workflow commit must contain the run-aware artifact writers.
+Use Node 26, curl and authenticated gh and cf CLIs. Set CLOUDFLARE_ACCOUNT_ID for the intended account and RALLAR_CONTROL_READ_TOKEN as for one dispatch. Check its available [session capacity](https://developers.cloudflare.com/browser-run/limits/) and current [browser hours and daily peak pricing](https://developers.cloudflare.com/browser-run/pricing/). Obtain the approved 40-character lowercase workflow commit, the deployed API's 40-character lowercase build ID from `/api/time` and the deployed SPA's module filename (for example, `index-X_2.js`). Supply those as WORKFLOW_SHA, API_BUILD and SPA_ASSET below. The workflow commit must contain the run-aware artifact writers.
 
 To authorize one pair followed by one 5+5 if the pair passes, run
 
@@ -156,14 +156,14 @@ For each workflow that reaches evidence collection, the CLI writes `mixed-<runId
 
 Choose the whole progression before dispatch. The table lists GitHub browsers per stage. Each stage has an equal number of Cloudflare browsers, a new workflow ID and a fresh room. Job limits include the two-minute planning job, 15 minutes per browser job and three minutes for each multi-runner merge.
 
-| Target | Stages per provider | Peak | Cloudflare minutes | GitHub job minutes | Maximum directed sends |
-| --- | --- | ---: | ---: | ---: | ---: |
-| 1 | 1 | 1 | 15 | 17 | 2 |
-| 5 | 1, 5 | 5 | 90 | 34 | 92 |
-| 15 with `--allow-15` | 1, 5, 15 | 15 | 315 | 51 | 962 |
-| 15 with three trials | 1, 5, 15 × 3 | 15 | 765 | 85 | 2,702 |
-| 25 | 1, 5, 15 × 3, 25 | 25 | 1,140 | 135 | 5,152 |
-| 50 | 1, 5, 15 × 3, 25, 50 | 50 | 1,890 | 215 | 15,052 |
+| Target               | Stages per provider  | Peak | Cloudflare minutes | GitHub job minutes | Maximum directed sends |
+| -------------------- | -------------------- | ---: | -----------------: | -----------------: | ---------------------: |
+| 1                    | 1                    |    1 |                 15 |                 17 |                      2 |
+| 5                    | 1, 5                 |    5 |                 90 |                 34 |                     92 |
+| 15 with `--allow-15` | 1, 5, 15             |   15 |                315 |                 51 |                    962 |
+| 15 with three trials | 1, 5, 15 × 3         |   15 |                765 |                 85 |                  2,702 |
+| 25                   | 1, 5, 15 × 3, 25     |   25 |              1,140 |                135 |                  5,152 |
+| 50                   | 1, 5, 15 × 3, 25, 50 |   50 |              1,890 |                215 |                 15,052 |
 
 ### Repeatability and scale
 
@@ -259,9 +259,9 @@ gh workflow run github-free-distributed-recipe.yml --ref codex/mixed-provider-rt
 
 After merge, use main. The fixed pair mode ignores all other workflow inputs. It launches one GitHub Chromium and one fresh Browser Run session against the deployed Rallar services, using the existing TURN policy. It shares the production recipe queue. No rollout, VM changes or scheduling occur.
 
-Both modes use the production environment's pinned Hetzner SSH settings and control read access. Unattended mode additionally needs CLOUDFLARE_ACCOUNT_ID and a dedicated RALLAR_BROWSER_RUN_TOKEN secret with [Browser Rendering Edit](https://developers.cloudflare.com/browser-run/cdp/playwright/). Keep the deployment token separate. The controller must have its deployed recipe script and admin configuration. Both browsers need ticket login and registration on a new control run without separate agent control tokens.
+Both modes use the production environment's pinned Hetzner SSH settings and control read access. Unattended mode additionally needs CLOUDFLARE_ACCOUNT_ID and a dedicated RALLAR_BROWSER_RUN_TOKEN secret with [Browser Rendering Edit](https://developers.cloudflare.com/browser-run/cdp/playwright/). Keep the deployment token separate. The controller must have its deployed recipe script and admin configuration. Both browsers need ticket login and registration on a new control run, which each joins with a run token of its own.
 
-Each attempt gets a fresh room and one disposable account per browser. Only agent session tickets go in launch fragments. Browser Run acquisition is attempted once. Cancellation triggers cleanup, with a 60-second provider inactivity timeout as backup. The eight-minute pilot deadline excludes runner setup. The hosted controller keeps private artifacts in its temporary directory under normal host retention.
+Each attempt gets a fresh room and one disposable account per browser. Only the agent's session ticket and its run token go in launch fragments. Browser Run acquisition is attempted once. Cancellation triggers cleanup, with a 60-second provider inactivity timeout as backup. The eight-minute pilot deadline excludes runner setup. The hosted controller keeps private artifacts in its temporary directory under normal host retention.
 
 Inspect the job summary and the seven-day artifact named for the run. The outcome records the last stage and cleanup result. HTTP 429 at acquisition indicates throttling. Check account permissions for 401 or 403. A readiness failure means the exact roster could not be confirmed. A controller failure can still have partial receipts. Pair delivery requires two matching positive controls. The ICE check requires a known route and measured RTT from at least one endpoint. The workflow publishes sanitized observations and excludes credentials and raw control snapshots.
 
@@ -316,7 +316,7 @@ node --import tsx scripts/hosted-rallar/mixed-rtc/diagnose.ts \
 
 The [negotiation report](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/negotiation/compute-fleet-negotiation.ts) follows local runtime ordinals. Milestone offsets are milliseconds relative to that browser's readiness wait. A negative offset precedes the wait. Never subtract offsets from different browsers. The report identifies observers by roster label and masks native identities with ordinals. Unresolved peers remain anonymous. Readiness, historical lane openings, selected targets and received controls are distinct observations. An exit code of zero means scoped diagnostics were found. Use the fleet verifier to qualify delivery.
 
-[Signaling accounting](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/negotiation/compute-signal-transit.ts) matches recorded signaling commitments, receiver admissions and consumer returns using message, trace, correlation and session identity. Counts cover offers, answers and ICE candidates together. A consumer return does not prove an accepted description. Unmatched evidence does not locate a lost message. Keep the original recording and use its scope when investigating missing stages.
+[Signaling accounting](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/negotiation/compute-signal-transit.ts) matches the signals a page wrote to its socket, receiver admissions and consumer returns using message, trace and session identity. Counts cover offers, answers and ICE candidates together. A consumer return does not prove an accepted description. Unmatched evidence does not locate a lost message. Keep the original recording and use its scope when investigating missing stages.
 
 ### Diagnose a Recipe Console export
 

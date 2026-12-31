@@ -1,5 +1,6 @@
 import { DequeueController } from '../dequeue/dequeue-controller.ts';
 import type { DequeueLaneFlight } from '../dequeue/dequeue-lane-flight.ts';
+import type { FailedDequeueReleases } from '../dequeue/failed-dequeue-releases.ts';
 import type { QueueBoxResourceEntryRepository, ResourceInboxClaimOrder } from '../queue-box-types.ts';
 import type { Key, ResourceEntry } from '../ResourceEntry.ts';
 import {
@@ -43,6 +44,8 @@ export interface ResourceInboxDequeueInput {
     readonly handlerObserver?: ResourceInboxDequeueObserver;
     /** Absent, the pass drains what it claims before it resolves. */
     readonly standingFlight?: DequeueLaneFlight<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined>;
+    /** Absent, a row whose release failed waits until its claim lapses. */
+    readonly failedReleases?: FailedDequeueReleases<Key, ResourceInboxAttempt>;
 }
 
 /**
@@ -72,7 +75,8 @@ export async function dequeueResourceInbox(input: ResourceInboxDequeueInput): Pr
         workAdvertisement: input.workAdvertisement,
         resilience,
         options: input.options,
-        standingFlight: input.standingFlight
+        standingFlight: input.standingFlight,
+        failedReleases: input.failedReleases
     });
     await withDequeueOutcomeListeners(dequeuer, input, (claimed) => {
         claimedCount += claimed;
@@ -90,14 +94,14 @@ export async function dequeueResourceInbox(input: ResourceInboxDequeueInput): Pr
 
 /**
  * Counts each pass's claims and tells the observer of every claimed entry, and gives the breaker each released
- * batch's verdict: an operational failure fails it, and any entry completed as other than a conflict succeeds it.
+ * batch's verdict: a failure of the server fails it, and any entry completed as other than a conflict succeeds it.
  */
 function withDequeueOutcomeListeners(
     dequeuer: DequeueController<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined>,
     input: ResourceInboxDequeueInput,
     onClaimedCount: (claimed: number) => void
 ): DequeueController<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined> {
-    const { resilience, options, handlerObserver } = input;
+    const { resilience, handlerObserver } = input;
     return dequeuer
         .onClaimedEntries((claimed) => {
             onClaimedCount(claimed.size);
@@ -106,7 +110,7 @@ function withDequeueOutcomeListeners(
             }
         })
         .onFailedEntries((failures) => {
-            if ([...failures.values()].some((failure) => isOperationalDequeueFailure(failure.exception, options))) {
+            if ([...failures.values()].some((failure) => isServerDequeueFailure(failure.exception, input))) {
                 resilience.failure();
             }
         })
@@ -123,7 +127,12 @@ function withDequeueOutcomeListeners(
         });
 }
 
-/** A handler failure the queue cannot explain as not-ready or an expected conflict; a typed rejection is a value. */
-function isOperationalDequeueFailure(exception: Error, options: DequeueResourceEntryOptions): boolean {
-    return !isNotReadyException(exception) && !(options.isRetryableConflict?.(exception) ?? false);
+/** Not-ready and an expected conflict say nothing about the server; any other failure is the resilience's to judge. */
+function isServerDequeueFailure(
+    exception: Error,
+    { options, resilience }: Pick<ResourceInboxDequeueInput, 'options' | 'resilience'>
+): boolean {
+    return !isNotReadyException(exception) &&
+        !(options.isRetryableConflict?.(exception) ?? false) &&
+        resilience.isServerFailure(exception);
 }

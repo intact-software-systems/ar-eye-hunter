@@ -1,0 +1,21 @@
+dialog.preset-library[open] {
+    width: min(94vw, 410px);
+    max-height: 90dvh;
+    font-size: 14px;
+    gap: 10px;
+}
+.preset-library > * { flex-shrink: 0; }
+.preset-library > .preset-header { position: sticky; top: 0; background: var(--panel); z-index: 1; padding-block: 4px; }
+.preset-library .row { flex-wrap: wrap; }
+.preset-library button { font-size: 14px; padding: 4px 8px; }
+.preset-library small { color: var(--soft); }
+.preset-library input { min-width: 0; width: 52%; }
+.preset-card { padding: 10px; border-radius: 12px; background: var(--ui-surface, #213445); display: grid; gap: 10px; }
+.preset-card strong { overflow-wrap: anywhere; flex: 1; }
+.preset-card svg { width: 48px; height: 48px; background: #0e1820; }
+@media(max-width: 440px) {
+    .pattern-actions { gap: 2px; }
+    .pattern-actions > button { font-size: 13px; padding-inline: 4px; }
+}
+
+.preset-details { display: grid; gap: 6px; }

@@ -6,6 +6,7 @@ import type { MatchmakingCommand } from '@shared-server/rallar-system/matchmakin
 import { installMatchmakingDeadline } from '@shared-server/rallar-system/matchmaking/matchmaking-deadline.ts';
 import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
 import { MatchmakingService } from '@shared-server/rallar-system/matchmaking/matchmaking-service.ts';
+import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import { PSqlClientStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-repository.ts';
@@ -27,6 +28,43 @@ const scope = { applicationId: 'game', workspaceId: 'default' };
 const policy = { players: 2, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 };
 
 describe('matchmaking through authenticated AppInbox', () => {
+    it('measures anonymous waits and one start only after commit, despite a lost race and replay', async () => {
+        const storage = await createResourceInboxTestStorage('matchmaking_outcomes');
+        try {
+            const fixture = await testRuntime(storage);
+            const [alice, bob] = fixture.sessions;
+            await runCommand(fixture, testCommand(alice!, { action: 'start', searchId: 'first' }, 'start-alice'));
+            fixture.clock.now += 250;
+            const find = fixture.auth.findSessionBySessionIdEntry.bind(fixture.auth);
+            vi.spyOn(fixture.auth, 'findSessionBySessionIdEntry').mockImplementationOnce(async (id) => {
+                const stale = await find(id);
+                await fixture.auth.putSession({ ...bob!, username: 'robert' });
+                fixture.clock.now += 20;
+                return stale;
+            });
+            await runCommand(fixture, testCommand(bob!, { action: 'start', searchId: 'second' }, 'start-bob'));
+            await runCommand(fixture, testCommand(alice!, { action: 'confirm', searchId: 'first' }, 'confirm-alice'));
+            fixture.clock.now += 450;
+            const confirm = testCommand(bob!, { action: 'confirm', searchId: 'second' }, 'confirm-bob');
+            await runCommand(fixture, confirm);
+            expect((await fixture.service.mutate.submit({ command: confirm, traceId: 'replay' })).right?.status).toBe('applied');
+            const timing = {
+                type: 'rallar.timing',
+                component: 'matchmaking-outcome',
+                details: { format: 'seats' },
+                status: 'ok',
+                atEpochMs: expect.any(Number)
+            };
+            expect(fixture.outcomes).toEqual([
+                { ...timing, operation: 'wait', durationMs: 270 },
+                { ...timing, operation: 'wait', durationMs: 20 },
+                { ...timing, operation: 'started', durationMs: 450 }
+            ]);
+        }
+        finally {
+            await storage.close();
+        }
+    });
     it('replays a search without another mutation and rejects altered command reuse', async () => {
         const storage = await createResourceInboxTestStorage('matchmaking_inbox_replay');
         try {
@@ -100,6 +138,7 @@ describe('matchmaking through authenticated AppInbox', () => {
             await runCommand(fixture, testCommand(fixture.sessions[0]!, { action: 'confirm', searchId: 'alice-search' }, 'confirm-alice'));
             await fixture.auth.deleteSession(fixture.sessions[0]!);
             await runCommand(fixture, testCommand(fixture.sessions[1]!, { action: 'confirm', searchId: 'bob-search' }, 'confirm-bob'));
+            expect(fixture.outcomes.map((event) => event.operation)).toEqual(['wait', 'wait']);
             expect(await fixture.groups.readSnapshot({ ...scope, groupId: 'match-alice-search' })).toBeUndefined();
             expect((await fixture.repository.read(scope)).pool.proposals).toEqual([]);
             for (const principalId of ['alice', 'bob']) {
@@ -130,6 +169,8 @@ describe('matchmaking through authenticated AppInbox', () => {
             }
             await runCommand(fixture, testCommand(fixture.sessions[0]!, { action: 'start', searchId: 'alice-again' }, 'start-again'));
             expect((await fixture.service.expire.submit({ command, traceId: 'late-replay' })).right).toEqual(command);
+            expect(fixture.outcomes.map((event) => event.operation)).toEqual(['wait', 'wait', 'confirmation-timeout']);
+            expect(fixture.outcomes.at(-1)?.durationMs).toBe(30000);
             expect((await fixture.repository.read(scope)).pool.searching.map((search) => search.searchId)).toEqual(['alice-again']);
             expect(await fixture.groups.readSnapshot({ ...scope, groupId: 'match-alice-search' })).toBeUndefined();
         }
@@ -152,6 +193,7 @@ describe('matchmaking through authenticated AppInbox', () => {
             expect((await fixture.repository.readCurrent({ scope, principalId: 'alice', nowEpochMs: fixture.clock.now })).finished)
                 .toMatchObject({ reason: 'search-timeout' });
             expect((await fixture.repository.read(scope)).pool.searching).toEqual([]);
+            expect(fixture.outcomes).toMatchObject([{ operation: 'search-timeout', durationMs: 1000, details: { format: 'seats' } }]);
         }
         finally {
             await storage.close();
@@ -258,6 +300,7 @@ function testCommand(session: IssuedAuthSession, request: MatchmakingRequest, re
 }
 
 interface MatchmakingTestRuntime {
+    readonly outcomes: readonly RallarTimingEvent[];
     readonly queue: SqlServerAppInboxTestRuntime;
     readonly repository: MatchmakingRepository;
     readonly service: MatchmakingService;
@@ -270,6 +313,7 @@ interface MatchmakingTestRuntime {
 
 async function testRuntime(storage: ResourceInboxTestStorage, configuredPolicy: MatchmakingPolicy = policy): Promise<MatchmakingTestRuntime> {
     const runtime = new PSqlRuntimeStateRepository(storage.sql);
+    const outcomes: RallarTimingEvent[] = [];
     const now = Date.now();
     const clock = { now };
     const queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => clock.now });
@@ -289,9 +333,14 @@ async function testRuntime(storage: ResourceInboxTestStorage, configuredPolicy: 
             authSessions: auth,
             groups,
             nowEpochMs: () => clock.now,
-            timing: undefined
+            timing: (event) => {
+                if (event.component === 'matchmaking-outcome') {
+                    outcomes.push(event);
+                }
+            }
         },
         {
+            partyOffersEnabled: false,
             serviceId: 'match-test',
             finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
             defaultPolicy: configuredPolicy,
@@ -309,7 +358,7 @@ async function testRuntime(storage: ResourceInboxTestStorage, configuredPolicy: 
         }
     });
     queue.inbox.start();
-    return { queue, auth, repository, groups, now, clock, sessions, service };
+    return { queue, auth, repository, groups, now, clock, sessions, service, outcomes };
 }
 
 async function runCommand(fixture: MatchmakingTestRuntime, command: MatchmakingCommand): Promise<void> {

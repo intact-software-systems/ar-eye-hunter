@@ -5,6 +5,7 @@ import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import type { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
+import type { BrowserNoneKeptLosses } from '@shared-web/browser/messages/none-kept/browser-none-kept-losses.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
 import type { EnteredRoomRecovery } from '@shared-web/browser/rooms/entry/entered-room-recovery.ts';
@@ -22,6 +23,7 @@ export interface RegisterBrowserStateLifecycleInput {
 export interface RegisterBrowserTransportLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly messageSubscriptions: BrowserRallarMessageSubscriptions;
+    readonly noneKeptLosses: Pick<BrowserNoneKeptLosses, 'attach'>;
     readonly wsInbox: BrowserWebSocketInbox;
     readonly topicSubscriptions: BrowserTopicSubscriptions;
     readonly wsController: RallarWsController;
@@ -31,7 +33,7 @@ export interface RegisterBrowserTransportLifecycleInput {
 
 export interface RegisterBrowserDeliveryLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
-    readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll'>;
+    readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll' | 'rescheduleDeadlines'>;
     readonly resumedSends: Pick<BrowserRallarMessagesController, 'watchResumedSends'>;
 }
 
@@ -78,6 +80,11 @@ export function registerBrowserTransportLifecycle(
         attach: (context) => input.wsInbox.attach(context),
         detach: (context) => input.wsInbox.detach(context)
     });
+    input.lifecycle.register({
+        id: 'none-kept-losses',
+        order: 41,
+        attach: (context) => input.noneKeptLosses.attach(context)
+    });
     input.lifecycle.register(input.topicSubscriptions);
     input.lifecycle.register({
         id: 'ws-status',
@@ -112,8 +119,8 @@ export function registerBrowserTransportLifecycle(
 /**
  * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
  * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. Every other end leaves the handles as
- * they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its page owns the
- * session's durable work.
+ * they are, and the next connect schedules their waits' deadlines on its own server clock. Each connect watches the RTC
+ * sends with a WS fallback a reload resumed (P4), once its page owns the session's durable work.
  */
 export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
     input.lifecycle.register({
@@ -129,6 +136,11 @@ export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryL
         id: 'resumed-fallback-sends',
         order: 46,
         attach: (context) => input.resumedSends.watchResumedSends(context)
+    });
+    input.lifecycle.register({
+        id: 'delivery-deadlines',
+        order: 47,
+        attach: () => input.deliveries.rescheduleDeadlines()
     });
 }
 

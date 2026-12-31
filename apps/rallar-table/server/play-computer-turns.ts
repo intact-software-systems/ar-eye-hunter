@@ -1,0 +1,60 @@
+import { battleship } from '../src/battleship/battleship.ts';
+import * as Battleship from '../src/battleship/choose-turn.ts';
+import * as BlackHole from '../src/black-hole/choose-turn.ts';
+import * as Checkers from '../src/checkers/choose-turn.ts';
+import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
+import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
+import * as Hex from '../src/hex/choose-turn.ts';
+import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
+import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
+import * as Reversi from '../src/reversi/choose-turn.ts';
+import * as SignalRuns from '../src/signal-runs/choose-turn.ts';
+import { signalRuns } from '../src/signal-runs/signal-runs.ts';
+import * as Stigespill from '../src/stigespill/choose-turn.ts';
+import * as Sugoroku from '../src/sugoroku/choose-turn.ts';
+import { computeRoundTurn, type RoundMatch } from './round-match.ts';
+
+// A forced pass can give the computer consecutive turns.
+export function playComputerTurns(play: RoundMatch, random: () => number): RoundMatch {
+    let current = play;
+    while (!current.match.result && current.match.position.side === 1) {
+        const action = chooseTurn(current, random);
+        if (action === undefined) {
+            throw new Error('Computer has no move on its turn');
+        }
+        const { id, revision } = current.match;
+        current = computeRoundTurn(current, { id, revision, seat: 1, action });
+        if (current.match.revision === revision) {
+            throw new Error('Computer move was rejected by the referee');
+        }
+    }
+    return current;
+}
+
+function chooseTurn({ game, match }: RoundMatch, random: () => number) {
+    switch (game) {
+        case 'mist-patrol':
+            return MistPatrol.chooseTurn(mistPatrol.view(match.position, 1), 'Easy', random());
+        case 'signal-runs':
+            return SignalRuns.chooseTurn(signalRuns.view(match.position, 1), 'Easy', random());
+        case 'harbor-tiles':
+            return HarborTiles.chooseTurn(match.position, 'Easy', random());
+        case 'sugoroku':
+            return Sugoroku.chooseTurn(match.position, 'Easy', random());
+        case 'stigespill':
+        case 'stigespill-tactical':
+            return Stigespill.chooseTurn(match.position, 'Easy', random());
+        case 'black-hole':
+            return BlackHole.chooseTurn(match.position, 'Easy', random());
+        case 'checkers':
+            return Checkers.chooseTurn(match.position, 'Easy', random());
+        case 'hex':
+            return Hex.chooseTurn(match.position, 'Easy', random());
+        case 'reversi':
+            return Reversi.chooseTurn(match.position, 'Easy', random());
+        case 'four-in-a-row':
+            return FourInARow.chooseTurn(match.position, 'Easy', random());
+        case 'battleship':
+            return Battleship.chooseTurn(battleship.view(match.position, 1), 'Easy', random);
+    }
+}

@@ -2869,7 +2869,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
     {
       "id": "apps/api-v1/src/composition/create-api-v1-mutation-runtime.ts#createApiV1MutationResources",
       "class": "composition-root",
-      "count": 6,
+      "count": 5,
       "basis": "Constructs on the root handle AppInbox's queue repository (createPSqlResourceInboxRepository, wrapped by the PSqlQueueBox AppInbox uses), the results and runtime-state repositories, and the client and group state-event repositories that the domain repositories are given."
     },
     {
@@ -3215,18 +3215,6 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "retainIfAbsent"
       ],
       "basis": "Runs from a renew-gap work row the inbound worker claimed, and retains the next renewal's work row through the ALM work-queue port's retainIfAbsent."
-    },
-    {
-      "id": "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow",
-      "class": "transport-direct",
-      "stores": [
-        "alm-inbound-admission"
-      ],
-      "count": 1,
-      "methods": [
-        "replaceIfObserved"
-      ],
-      "basis": "The inbound store lane replaces a retained delivery row through the backend's own workQueue, outside PSqlAdmissionWorkBackend.write."
     },
     {
       "id": "packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts#claimALInboundOrderedSuccessor",

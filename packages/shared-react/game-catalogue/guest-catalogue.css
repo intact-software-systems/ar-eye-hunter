@@ -1,0 +1,69 @@
+.guest-invitation {
+    display: grid;
+    gap: 1rem;
+    max-width: min(32rem, 100%);
+    margin: 2rem auto;
+    line-height: 1.5;
+}
+
+.catalogue-rules {
+    width: min(90%, 32rem);
+    margin: auto;
+    padding: 1.5rem;
+    border: 1px solid;
+    border-radius: 1rem;
+    background: #fcf7ed;
+    color: #082f21;
+}
+
+.catalogue-rules::backdrop {
+    background: #082f2180;
+}
+
+.catalogue-rules h2 {
+    font: bold 2rem/1.1 Georgia, serif;
+    margin: 0;
+}
+
+.catalogue-rules p {
+    margin: 1rem 0;
+}
+
+.guest-invitation p {
+    margin: 0;
+}
+
+.guest-invitation label {
+    display: grid;
+    gap: .5rem;
+    font-weight: 600;
+}
+
+.guest-invitation input {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid #637c72;
+    border-radius: .6rem;
+    font: inherit;
+    padding: .75rem;
+}
+
+.guest-invitation button,
+.catalogue-rules button {
+    border: 0;
+    border-radius: .65rem;
+    background: #082f21;
+    color: #fcf7ed;
+    padding: .75rem 1rem;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.catalogue-page:has(.guest-invitation) {
+    max-width: 1100px;
+}
+
+.catalogue-page:has(.guest-invitation):has(.catalogue-card:only-child) {
+    max-width: 580px;
+}

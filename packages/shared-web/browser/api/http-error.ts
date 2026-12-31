@@ -58,6 +58,20 @@ export function readApiPolicyError<T>(
     return error instanceof ApiHttpError ? error.policyError : undefined;
 }
 
+/** The player-facing message a 429 rate-limit refusal carries, found anywhere in the error's cause chain. */
+export function readRateLimitedMessage(error: Error): string | undefined {
+    const seen = new Set<Error>();
+    let cause: Error | undefined = error;
+    while (cause !== undefined && !seen.has(cause)) {
+        if (cause instanceof ApiHttpError && cause.status === 429 && cause.mutationFailure !== undefined) {
+            return cause.mutationFailure.message;
+        }
+        seen.add(cause);
+        cause = cause.cause instanceof Error ? cause.cause : undefined;
+    }
+    return undefined;
+}
+
 function parseApiMutationFailure(bodyText: string): ApiMutationFailure | undefined {
     try {
         return decodeApiMutationFailure(JSON.parse(bodyText) as ApiMutationFailureJsonValue);

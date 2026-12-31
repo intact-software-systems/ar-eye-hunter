@@ -14,14 +14,26 @@ import type { IssuedAuthSession } from './auth-session-types.ts';
 import {
     AUTH_SESSIONS_BY_SESSION_NAMESPACE,
     AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
+    authClientIdKey,
     authSessionKey,
     authTokenDigestKey
 } from './auth-storage-keys.ts';
+import {
+    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE,
+    decodePersistedAccountSessionFence,
+    type PersistedAccountSessionFence
+} from './persisted-account-session-fence.ts';
 import { decodePersistedAuthSession, type PersistedAuthSession } from './persisted-auth-session.ts';
 
+const ACCOUNT_SESSION_SCAN_PAGE_SIZE = 500;
+
 export class AuthSessionPersistence extends RuntimeStateJsonStore {
-    constructor(repository: RuntimeStateRepositoryLike) {
+    readonly #refusedClientIds: ReadonlySet<string>;
+
+    /** A stored session of a refused client reads as absent, so nothing that asks for a session accepts it. */
+    constructor(repository: RuntimeStateRepositoryLike, refusedClientIds: readonly string[] = []) {
         super(repository);
+        this.#refusedClientIds = new Set(refusedClientIds);
     }
 
     async putSession(session: IssuedAuthSession): Promise<void> {
@@ -55,7 +67,9 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
         expectedRevision: number | null = null
     ): Promise<RuntimeStateConditionalWriteResult> {
         const persisted = decodePersistedAuthSession(session);
-        if (persisted.guestRoom) throw new TypeError('Guest transport cannot appear in the account token index.');
+        if (persisted.guestRoom) {
+            throw new TypeError('Guest transport cannot appear in the account token index.');
+        }
         return expectedRevision === null
             ? await this.putValueIfAbsent(
                 {
@@ -133,11 +147,13 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
             return { value: undefined, expiredEntry: read.expiredEntry };
         }
         const value = decodePersistedAuthSession(read.value.value);
-        if (value.guestRoom) throw new TypeError('Guest transport cannot appear in the account token index.');
+        if (value.guestRoom) {
+            throw new TypeError('Guest transport cannot appear in the account token index.');
+        }
         if (value.accessTokenDigest !== accessTokenDigest) {
             throw new TypeError('Persisted auth session token digest identity differs');
         }
-        return { value: { entry: read.value.entry, value }, expiredEntry: undefined };
+        return this.#toAcceptedRead({ entry: read.value.entry, value });
     }
 
     async findSessionBySessionIdEntry(
@@ -154,8 +170,47 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
             authSessionKey(sessionId)
         );
         return read.value
-            ? { value: decodeAuthSessionBySessionIdEntry(sessionId, read.value), expiredEntry: undefined }
+            ? this.#toAcceptedRead(decodeAuthSessionBySessionIdEntry(sessionId, read.value))
             : { value: undefined, expiredEntry: read.expiredEntry };
+    }
+
+    async findAccountSessionFenceEntry(
+        clientId: string
+    ): Promise<RuntimeStateEntryValue<PersistedAccountSessionFence> | undefined> {
+        const stored = await this.getJsonEntryValue(AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE, authClientIdKey(clientId));
+        return stored && { entry: stored.entry, value: decodePersistedAccountSessionFence(clientId, stored.value) };
+    }
+
+    /** Reads every stored session, because no index leads from an account to its sessions: for an administrator only. */
+    async listSessionEntriesForClient(
+        clientId: string
+    ): Promise<readonly RuntimeStateEntryValue<PersistedAuthSession>[]> {
+        const sessions: RuntimeStateEntryValue<PersistedAuthSession>[] = [];
+        const everySessionKeyPrefix = authSessionKey('');
+        let afterKey: string | undefined;
+        while (true) {
+            const page = await this.listEntriesPage(AUTH_SESSIONS_BY_SESSION_NAMESPACE, everySessionKeyPrefix, {
+                afterKey,
+                limit: ACCOUNT_SESSION_SCAN_PAGE_SIZE
+            });
+            for (const stored of await this.toLiveJsonEntryValues(AUTH_SESSIONS_BY_SESSION_NAMESPACE, page)) {
+                const value = decodePersistedAuthSession(stored.value);
+                if (value.clientId === clientId) {
+                    sessions.push({ entry: stored.entry, value });
+                }
+            }
+            if (page.length < ACCOUNT_SESSION_SCAN_PAGE_SIZE) {
+                return sessions;
+            }
+            afterKey = page.at(-1)?.key;
+        }
+    }
+
+    #toAcceptedRead(stored: RuntimeStateEntryValue<PersistedAuthSession>): RuntimeStateEntryRead<PersistedAuthSession> {
+        return {
+            value: this.#refusedClientIds.has(stored.value.clientId) ? undefined : stored,
+            expiredEntry: undefined
+        };
     }
 
     async deleteSession(session: IssuedAuthSession): Promise<void> {

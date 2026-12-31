@@ -52,18 +52,17 @@
   "clientSessions": {
     "disconnectedRetentionMs": 604800000
   },
+  "stateEventRetention": {
+    "historyMs": 7776000000,
+    "heartbeatMs": 172800000
+  },
   "stateApi": {
     "strictReadAuthorization": false,
     "rateLimits": {
       "windowMs": 60000,
       "request": 300,
-      "eventList": 60
-    },
-    "circuitBreaker": {
-      "failureThreshold": 10,
-      "openDurationMs": 10000,
-      "resetDurationMs": 10000,
-      "samplingDurationMs": 10000
+      "eventList": 60,
+      "refusedLogin": 6000
     }
   },
   "group": {
@@ -75,7 +74,17 @@
     "guestTransferWindowMsByApplication": {},
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
     "guestEventPoliciesByApplication": { "pickup-event": {} },
-    "temporaryRoomPoliciesByApplication": { "dropworks": {}, "grumpy-town": {} },
+    "eventInvitationScopes": [],
+    "temporaryRoomPoliciesByApplication": {
+      "dropworks": {},
+      "grumpy-town": {},
+      "rallar-table": {
+        "workspaceId": "default",
+        "defaultCapacity": 6,
+        "maximumCapacity": 6,
+        "emptyReturnWindowMs": 14400000
+      }
+    },
     "defaultMaxMembers": 256,
     "currentSnapshotCacheMaxEntries": 512,
     "admission": {
@@ -210,6 +219,7 @@
     }
   },
   "parties": {
+    "testOffers": false,
     "maxInvitations": 16,
     "invitationLifetimeMs": 600000,
     "rateLimit": {

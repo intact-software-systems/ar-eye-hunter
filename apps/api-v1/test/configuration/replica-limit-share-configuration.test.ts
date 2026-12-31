@@ -33,6 +33,7 @@ function readProcessLocalLimits(configuration: ApiV1Configuration): Readonly<Rec
         passwordDerivations: authentication.maxConcurrentPasswordDerivations,
         stateRequest: stateApi.rateLimits.request,
         stateEventList: stateApi.rateLimits.eventList,
+        stateRefusedLogin: stateApi.rateLimits.refusedLogin,
         joinPrincipal: group.admission.joinPrincipal,
         joinGroup: group.admission.joinGroup,
         presencePrincipal: group.admission.presencePrincipal,
@@ -73,4 +74,23 @@ test('RALLAR_API_REPLICA_COUNT gives each replica its share of every process-loc
     }
     assert.equal(replica.authentication.rateLimits.windowMs, fleet.authentication.rateLimits.windowMs);
     assert.equal(replica.group.admission.windowMs, fleet.group.admission.windowMs);
+});
+
+test('room creation divides its per-application cap across replicas but enforces the per-address cap whole', () => {
+    const environment = readApiV1ConfigurationEnvironment({ RALLAR_API_REPLICA_COUNT: '3' });
+    const configuration = decodeApiV1Configuration({
+        ...validDecodeApiV1ConfigurationInput(),
+        defaultsSource,
+        hardwareConcurrency: HOST_LOGICAL_CORES,
+        environmentSource: {
+            ...environment.environmentSource,
+            group: { roomOwnedAppDataBindings: [], temporaryRoomPoliciesByApplication: { casual: {} } }
+        }
+    });
+    const policy = configuration.group.temporaryRoomPoliciesByApplication.casual;
+    assert.equal(configuration.http.replicaCount, 3);
+    // The per-application cap is divided by the replicas; the per-address cap is not.
+    assert.equal(policy.creationLimit, Math.ceil(60 / 3));
+    assert.equal(policy.creationLimitPerAddress, 20);
+    assert.equal(policy.creationWindowMs, 60_000);
 });

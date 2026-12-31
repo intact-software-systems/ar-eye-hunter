@@ -248,8 +248,8 @@ export interface ALMessagePlanningContext extends ALMessagePlanningObservations 
     /** The accepted layout's whole adjacency; absent when the carrier holds no accepted layout. */
     readonly overlayNextHopsBySessionId?: Readonly<Record<string, readonly string[]>>;
     /**
-     * The layout the accepted one replaced, only for the first half of the overlap its receivers admit; absent
-     * otherwise, and always on the WS carrier.
+     * The replaced layouts still forwarded over, as one: each for the first half of the overlap its receivers admit, and
+     * longer while a page needs it; absent without any, and always on the WS carrier.
      */
     readonly previousOverlayLayout?: ALOverlayLayout;
     readonly overloaded?: boolean;
@@ -762,8 +762,8 @@ function resolveNextHopPeerIds(
 }
 
 /**
- * The ready and awaited children one copy may go to: the accepted layout's first, then a replaced layout's during the
- * first half of the overlap.
+ * The ready and awaited children one copy may go to: the accepted layout's first, then those of the replaced
+ * layouts still forwarded over.
  */
 interface ALFanoutCandidates {
     readonly msgId: string;

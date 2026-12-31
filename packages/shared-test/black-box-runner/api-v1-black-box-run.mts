@@ -13,6 +13,7 @@ import {
     withManagedPGliteRunStorage,
     type ManagedPGliteRunStorage
 } from './managed-api/api-v1-managed-process-lifecycle.mts';
+import { configureManagedReplicaLinks } from './managed-api/create-managed-replica-link-environment.mts';
 import {
     cutManagedApiDatabaseSessions,
     toManagedApiDatabaseUrl
@@ -57,16 +58,25 @@ export const API_V1_STATE_WRITE_EVIDENCE_OUTPUT = 'stateWriteEvidence';
 const DEFAULT_DATABASE_URL = 'postgres://app:app@localhost:5432/appdb';
 const MANAGED_API_CONFIGURATION_PROFILE = 'prod-in-memory';
 const MANAGED_API_PASSTHROUGH_NAMES = [
+    'RALLAR_APP_INBOX_FINISHED_RETENTION_MS',
+    'RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS',
+    'RALLAR_STATE_EVENT_HISTORY_RETENTION_MS',
     'CORS_ORIGINS',
     'RALLAR_AUTH_CREDENTIAL_SECRET',
     'RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET',
     'RALLAR_EVENT_HANDOVER_WINDOW_MS',
+    'RALLAR_NEARBY_JSON',
+    'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
+    'RALLAR_EVENT_INVITATION_SCOPES_JSON',
+    'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
+    'RALLAR_STATE_STRICT_READ_AUTH',
     'RALLAR_LOGIN_IP_RATE_LIMIT',
     'RALLAR_LOGIN_USER_RATE_LIMIT',
     'RALLAR_REGISTRATION_IP_RATE_LIMIT',
     'RALLAR_REGISTRATION_USER_RATE_LIMIT',
     'RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON',
     'RALLAR_GRANTED_WS_TOPICS_JSON',
+    'RALLAR_ROOM_SCOPED_WS_TOPICS_JSON',
     'RALLAR_TOURNAMENT_PROFILES_JSON',
     'RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR',
     'RALLAR_BUILD_ID',
@@ -122,6 +132,8 @@ export function toApiV1BlackBoxEnvironment(
         env.RALLAR_BUILD_ID = env.RALLAR_BUILD_ID ?? MANAGED_API_BUILD.id;
         env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS = env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS ??
             MANAGED_API_BUILD.committedAtEpochMs;
+        // A process on PostgreSQL pub/sub does not start without its links; the others are given none.
+        env.RALLAR_BB_REPLICA_LINK_MODE = options.backend === 'postgres' ? 'mutual-tls' : 'disabled';
     }
 
     if (options.backend === 'postgres') {
@@ -462,7 +474,10 @@ async function main(): Promise<void> {
         const runEnvironment = pgliteStorage
             ? toManagedPGliteRunEnvironment(options, env, pgliteStorage)
             : env;
-        const serverPlans = toManagedApiServerPlans(options, runEnvironment, artifactDir);
+        const configuredPlans = toManagedApiServerPlans(options, runEnvironment, artifactDir);
+        const serverPlans = options.recipesOnly
+            ? configuredPlans
+            : configureManagedReplicaLinks(configuredPlans, artifactDir, runEnvironment);
         if (options.runMigrations) {
             await runCommand(['npm', 'run', 'db:migrate'], runEnvironment);
         }

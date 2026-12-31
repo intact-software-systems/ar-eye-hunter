@@ -16,8 +16,8 @@ export async function writeAuthMutation(
     for (const operation of computed.persistence.operations) {
         await writeAuthPersistenceOperation(transaction, operation);
     }
-    if (computed.persistence.logoutOutbox) {
-        await writeAppOutboxInserts(transaction, [computed.persistence.logoutOutbox]);
+    if (computed.persistence.logoutOutboxes.length > 0) {
+        await writeAppOutboxInserts(transaction, computed.persistence.logoutOutboxes);
     }
     return computed.result;
 }

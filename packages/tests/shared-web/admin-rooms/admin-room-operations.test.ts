@@ -161,6 +161,34 @@ it('keeps a queued topology receipt distinct from completion and rereads room ev
     expect(test.owner.getState().view?.topology).toBeNull();
 });
 
+it('closes the selected room and shows the answer beside a fresh directory', async () => {
+    const closed: string[] = [];
+    const fetch: typeof globalThis.fetch = async (url) => {
+        const path = String(url);
+        if (path.includes('/close/')) {
+            closed.push(path.replace(/.*\/rooms\/(.*)\/requests\/.*/u, '$1'));
+        }
+        return Response.json(
+            path.includes('/close/')
+                ? { groupRef: roomRef, alreadyClosed: false }
+                : path.includes('/explain/')
+                ? explanation
+                : directory
+        );
+    };
+    vi.stubGlobal('fetch', fetch);
+    const test = inspection();
+    await test.owner.start();
+
+    await test.owner.act({ kind: 'close-room' });
+
+    expect(test.owner.getState()).toMatchObject({
+        view: { closure: { groupRef: roomRef, alreadyClosed: false } },
+        error: null
+    });
+    expect(closed).toEqual(['apps/ar-eye-hunter/workspaces/default/groups/room-1/close']);
+});
+
 it('retries a lost recovery response with the same command identity and no replacement command', async () => {
     const attemptedIds: string[] = [];
     vi.stubGlobal(

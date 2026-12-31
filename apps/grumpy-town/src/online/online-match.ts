@@ -1,18 +1,23 @@
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
+import { LostStart } from '../match/lost-start.ts';
 import { TownMatchGame } from '../match/presentation/town-match-game.ts';
 import { TownMatchSession } from '../match/town-match-session.ts';
 import type { TownMatchState } from '../match/town-match.ts';
 import type { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
+import { LostStartNotice } from './lost-start-notice.ts';
 
 /** Owns the current room's match lifetime independently of social-panel rerenders. */
 export namespace OnlineMatch {
     export interface Input {
         readonly root: HTMLElement;
         readonly browser: RallarFacade;
+        /** The town whose match the page shows. */
+        readonly selectedTown: () => GroupRef | undefined;
         /** Told at each change of the room's match whether the page is at a safe point to reload. */
         readonly pageReload: PageReloadAtSafePoint;
         readonly onLeave: () => void;
@@ -49,9 +54,12 @@ export class OnlineMatch {
     private session: TownMatchSession | undefined;
     private unsubscribe: (() => void) | undefined;
     private game: TownMatchGame | undefined;
+    private lostStart = new LostStart();
+    private readonly lostStartNotice = new LostStartNotice();
 
     private readonly root: HTMLElement;
     private readonly browser: RallarFacade;
+    private readonly selectedTown: OnlineMatch.Input['selectedTown'];
     private readonly pageReload: PageReloadAtSafePoint;
     private readonly onLeave: () => void;
     private readonly onSolo: () => void;
@@ -61,6 +69,7 @@ export class OnlineMatch {
         const { root, browser, onLeave, onSolo } = input;
         this.root = root;
         this.browser = browser;
+        this.selectedTown = input.selectedTown;
         this.pageReload = input.pageReload;
         this.onLeave = onLeave;
         this.onSolo = onSolo;
@@ -68,7 +77,7 @@ export class OnlineMatch {
     }
 
     reconcile(): void {
-        const room = this.browser.rooms.selected();
+        const room = this.selectedTown();
         if (this.session && (!room || !isSameGroupRef(this.session.roomRef, room))) {
             this.stop();
         }
@@ -94,6 +103,8 @@ export class OnlineMatch {
         this.unsubscribe = undefined;
         this.game = undefined;
         this.session = undefined;
+        this.lostStart = new LostStart();
+        this.lostStartNotice.remove();
         this.renderKey = '';
         this.root.querySelector('#online-game')?.remove();
         const lobby = this.root.querySelector<HTMLElement>('.online');
@@ -115,6 +126,8 @@ export class OnlineMatch {
             return;
         }
         const view = session.getView();
+        this.lostStart.observe(view);
+        this.lostStartNotice.show(controls, this.lostStart.toText());
         const match = view.match;
         this.completedRound = resolveCompletedRound(this.completedRound, match);
         this.renderGame(view);
@@ -180,7 +193,7 @@ export class OnlineMatch {
                 this.addButton(controls, {
                     label: 'Start round',
                     action: () => {
-                        void session.act({ kind: 'start' });
+                        void this.lostStart.press(match, () => session.act({ kind: 'start' }));
                     },
                     disabled: !this.game?.isReady() || match.members.length < 2 ||
                         !match.members.every((member) => member.ready)

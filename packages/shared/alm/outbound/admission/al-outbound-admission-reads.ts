@@ -7,6 +7,7 @@ import type {
 } from '../../../al-contracts/al-control.ts';
 import { toALOrderingTrackKey, toALSequenceTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { EnqueuedType } from '../../../api/api-config.ts';
 import {
     isKeysEqual,
@@ -428,7 +429,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
                 msgId: msg.id.msgId,
                 replacesMsgId: tracking.replacesMsgId,
                 seq: msg.ordering?.seq,
-                ts: msg.audit?.createdTs ?? msg.id.ts
+                ts: toALMessageCreatedAtMs(msg)
             },
             latest: read.latest,
             replacement: read.replacement,

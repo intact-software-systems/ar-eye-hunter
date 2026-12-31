@@ -74,7 +74,12 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             webSocketTicket: 30
         }
     },
-    parties: { maxInvitations: 16, invitationLifetimeMs: 600000, rateLimit: { windowMs: 60000, requests: 60 } },
+    parties: {
+        testOffers: false,
+        maxInvitations: 16,
+        invitationLifetimeMs: 600000,
+        rateLimit: { windowMs: 60000, requests: 60 }
+    },
     tournaments: { profiles: [], rateLimit: { windowMs: 60000, requests: 60 } },
     matchmaking: {
         defaultPolicy: { players: 2, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 },
@@ -90,18 +95,17 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
     clientSessions: {
         disconnectedRetentionMs: 604_800_000
     },
+    stateEventRetention: {
+        historyMs: 7_776_000_000,
+        heartbeatMs: 172_800_000
+    },
     stateApi: {
         strictReadAuthorization: false,
         rateLimits: {
             windowMs: 60_000,
             request: 300,
-            eventList: 60
-        },
-        circuitBreaker: {
-            failureThreshold: 10,
-            openDurationMs: 10_000,
-            resetDurationMs: 10_000,
-            samplingDurationMs: 10_000
+            eventList: 60,
+            refusedLogin: 6_000
         }
     },
     group: {
@@ -113,6 +117,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         guestEventPoliciesByApplication: {},
+        eventInvitationScopes: [],
         temporaryRoomPoliciesByApplication: {},
         defaultMaxMembers: 256,
         currentSnapshotCacheMaxEntries: 512,
@@ -251,6 +256,25 @@ export function validDecodeApiV1ConfigurationInput(): MutableDecodeApiV1Configur
     };
 }
 
+export const REPLICA_LINK_ENVIRONMENT = {
+    RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '10.0.0.2',
+    RALLAR_REPLICA_LINK_LISTEN_PORT: '8443',
+    RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: 'wss://10.0.0.2:8443',
+    RALLAR_REPLICA_LINK_CERTIFICATE_PATH: '/etc/rallar/link.crt',
+    RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: '/etc/rallar/link.key',
+    RALLAR_REPLICA_LINK_CA_PATH: '/etc/rallar/link-ca.crt'
+} as const;
+
+/** The same six settings as the decoder's environment source holds them. */
+export const REPLICA_LINK_SOURCE = {
+    listenHostname: '10.0.0.2',
+    listenPort: 8443,
+    advertisedAddress: 'wss://10.0.0.2:8443',
+    certificatePath: '/etc/rallar/link.crt',
+    privateKeyPath: '/etc/rallar/link.key',
+    certificateAuthorityPath: '/etc/rallar/link-ca.crt'
+} as const;
+
 export function validConfigurationEnvironment(
     profile: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory' = 'dev'
 ): Record<string, string> {
@@ -265,6 +289,7 @@ export function validConfigurationEnvironment(
     if (profile === 'prod' || profile === 'prod-hardened') {
         return {
             ...environment,
+            ...REPLICA_LINK_ENVIRONMENT,
             AUTH_ADMIN_CLIENT_IDS: 'production-operator',
             DATABASE_URL: CONFIGURATION_SECRET_SENTINELS.databaseUrl,
             METERED_API_KEY: CONFIGURATION_SECRET_SENTINELS.meteredApiKey,

@@ -42,6 +42,8 @@ export interface CreateApiV1AdminOperationUseCasesInput {
     readonly readCacheSizes: ReadAdminRealtime.Options['readCacheSizes'];
     readonly readAppOutboxExhaustedRows: ReadAdminRealtime.Options['readAppOutboxExhaustedRows'];
     readonly readReplicaLinks: ReadAdminRealtime.Options['readReplicaLinks'];
+    readonly readRtcSignalCounts: ReadAdminRealtime.Options['readRtcSignalCounts'];
+    readonly readFastMessageCounts: ReadAdminRealtime.Options['readFastMessageCounts'];
     readonly readAlmDeliveredMarkers: ReadAdminRealtime.Options['readAlmDeliveredMarkers'];
     readonly crdtAdminRepository: RallarCrdtAdminReadRepository;
     readonly appAdminInboxService: PruneApiAdminExpiredData.Options['appAdminInbox'];
@@ -99,6 +101,8 @@ function createAdminRealtimeRead(input: CreateApiV1AdminOperationUseCasesInput):
         readCacheSizes: input.readCacheSizes,
         readAppOutboxExhaustedRows: input.readAppOutboxExhaustedRows,
         readReplicaLinks: input.readReplicaLinks,
+        readRtcSignalCounts: input.readRtcSignalCounts,
+        readFastMessageCounts: input.readFastMessageCounts,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers
     });
 }

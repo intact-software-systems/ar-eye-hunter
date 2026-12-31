@@ -20,7 +20,7 @@ import {
     type NetworkPlacement
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/decode-network-placement.ts';
 
-import { createCloudflareLaunchScript, hostedEndpoints } from './join-mixed-rtc-agent.ts';
+import { createCloudflareLaunchScript, hostedEndpoints, issueMixedRunToken } from './join-mixed-rtc-agent.ts';
 import { NETWORK_TRACE_URL } from './read-network-placement.ts';
 
 interface ObserverRead {
@@ -71,12 +71,15 @@ export async function isCloudflareIdle(signal: AbortSignal): Promise<boolean> {
 export class CloudflareSessions {
     private readonly locations = new Map<string, NetworkPlacement>();
     private readonly sessions = new Map<string, string>();
+    private readonly runTokens = new Map<string, string>();
     private readonly runId: string;
     private readonly roster: MixedRoster;
+    private readonly operatorToken: string;
 
-    constructor(runId: string, roster: MixedRoster) {
+    constructor(runId: string, roster: MixedRoster, operatorToken: string) {
         this.runId = runId;
         this.roster = roster;
+        this.operatorToken = operatorToken;
     }
 
     get acquired(): number {
@@ -85,6 +88,15 @@ export class CloudflareSessions {
 
     get placement(): readonly NetworkPlacement[] {
         return this.roster.cloudflare.map((agent) => this.locations.get(agent) ?? toNetworkPlacement(''));
+    }
+
+    /** Before the first browser, since a browser costs its minutes also when its agent may not join. */
+    async issueRunTokens(signal: AbortSignal): Promise<void> {
+        const { runId, operatorToken } = this;
+        await Promise.all(this.roster.cloudflare.map(async (agentId) => {
+            const issued = await issueMixedRunToken(hostedEndpoints, { runId, agentId, operatorToken, signal });
+            this.runTokens.set(agentId, issued);
+        }));
     }
 
     async start(signal: AbortSignal): Promise<boolean> {
@@ -111,6 +123,10 @@ export class CloudflareSessions {
 
     private async launch(agentId: string, signal: AbortSignal): Promise<boolean> {
         signal.throwIfAborted();
+        const controlToken = this.runTokens.get(agentId);
+        if (controlToken === undefined) {
+            return false;
+        }
         // A create can finish after cancellation. Register its session before observing the abort.
         const acquired = await execute(
             'cf',
@@ -126,7 +142,12 @@ export class CloudflareSessions {
         }
         this.sessions.set(session, agentId);
         signal.throwIfAborted();
-        const script = createCloudflareLaunchScript(this.runId, agentId);
+        const script = await createCloudflareLaunchScript(controlToken, {
+            runId: this.runId,
+            agentId,
+            invitationCode: process.env.RALLAR_BLACK_BOX_INVITATION_CODE || undefined,
+            signal
+        });
         const launch = await runBrowserScript(session, script, signal);
         return isJsonObject(launch) && launch.launched === true;
     }

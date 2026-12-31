@@ -6,6 +6,8 @@ export interface ManualTimers extends Timers {
     advanceTo(atMs: number): Promise<void>;
     /** Moves the clock `byMs` ahead the same way. */
     advance(byMs: number): Promise<void>;
+    /** Moves the clock and runs nothing: a process that stood still until now, before it runs what fell due. */
+    standStill(byMs: number): void;
     pendingCount(): number;
 }
 
@@ -42,6 +44,9 @@ export function createManualTimers(startMs: number): ManualTimers {
         },
         advanceTo,
         advance: (byMs) => advanceTo(nowMs + byMs),
+        standStill: (byMs) => {
+            nowMs += byMs;
+        },
         pendingCount: () => pending.size
     };
 }

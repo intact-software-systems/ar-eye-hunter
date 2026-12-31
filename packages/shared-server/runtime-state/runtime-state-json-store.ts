@@ -241,7 +241,7 @@ export class RuntimeStateJsonStore {
         return selection.entries;
     }
 
-    private async toLiveJsonEntryValues(
+    protected async toLiveJsonEntryValues(
         namespace: string,
         entries: readonly RuntimeStateEntry[]
     ): Promise<readonly RuntimeStateEntryValue<JsonWireValue>[]> {

@@ -86,6 +86,7 @@ function mutationFamilyKindFixtures(): readonly Readonly<{
             },
             read: {
                 kind: 'issue-session',
+                sessionFence: null,
                 userByUsername: null,
                 userByClientId: null,
                 ...emptySessionEntries
@@ -119,6 +120,7 @@ function mutationFamilyKindFixtures(): readonly Readonly<{
             },
             read: {
                 kind: 'issue-agent-tickets',
+                sessionFence: null,
                 authority: emptySessionEntries,
                 sessions: [emptySessionEntries],
                 tickets: [null],

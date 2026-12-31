@@ -16,7 +16,8 @@ import {
     type ALMessagePlanningObservations,
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
-import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
+import { readALNoneKeptReport, type ALNoneKeptReport } from '../al-contracts/none-kept/read-al-none-kept-report.ts';
+import { isALFastMessage } from '../al-contracts/publication/is-al-fast-message.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
     ALDeliveryAdmissionVerdict,
@@ -29,12 +30,11 @@ import {
 } from '../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '../alm/inbound/al-inbound-resync-required.ts';
 import {
-    recordALInboundDiagnostic,
-    type ALInboundConsumerInvocation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import { ALNoneKeptReporter } from '../alm/inbound/none-kept/al-none-kept-reporter.ts';
 import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import {
     AL_SESSION_NO_APP_HAND_OVERS,
@@ -81,14 +81,23 @@ import { WsClientReconnect } from '../websocket/ws-client-reconnect.ts';
 import type { InboxOutboxEngine } from './inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from './queue-box-utilities.ts';
 import type {
+    OnDirectWebSocketClientMessageCallback,
     OnInboxMessageCallback,
     OnOutboxWebSocketMessageCallback
 } from './queue-message-callbacks.ts';
 import { toWsQueueBoxClientDispatchPlan } from './ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
+import { WsQueueBoxClientDirectMessages } from './ws-queue-box-client/ws-queue-box-client-direct-messages.ts';
 import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
 
-/** The bytes the browser socket may hold unsent before this session's own sends wait (D184). */
-export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = 256 * 1024;
+/** The bytes the browser socket may hold unsent before what an application sends waits or is refused (D184, D1429). */
+export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+
+/**
+ * The same for the page's own live messages: RTC signals, round-trip times, dead links and refused live values. One
+ * largest frame more, so an application's messages alone never bring one to be refused (D1429).
+ */
+export const AL_WS_SIGNAL_HIGH_WATERMARK_BYTES = AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES +
+    AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
 
 export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientService.ReconnectOptions = {
     maxAttempts: 55,
@@ -104,6 +113,8 @@ export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientServ
 };
 
 export namespace WsQueueBoxClientService {
+    export type LiveSendResult = 'sent' | 'socket-closed' | 'congested';
+
     export interface ReconnectOptions {
         /** Reconnecting stops at this many tries or at `maxElapsedMsecs`, whichever comes first. */
         readonly maxAttempts: number;
@@ -233,11 +244,14 @@ export class WsQueueBoxClientService {
         OnOutboxWebSocketMessageCallback
     >();
 
-    private readonly onInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
+    private onAllInboxMessagesCallback: OnInboxMessageCallback | undefined;
 
     private readonly onAnyInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
 
+    private readonly directMessages: WsQueueBoxClientDirectMessages;
     private readonly inboundRuntime: ALInboundMessageRuntime;
+    private readonly noneKeptReporter: ALNoneKeptReporter;
+    private onNoneKept: ((report: ALNoneKeptReport) => void) | undefined;
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
     /** The messages `enqueueHandedOverIfAbsent` is admitting now: each is planned at stage `hand-over`. */
     private readonly handedOverMsgIds = new Set<string>();
@@ -259,7 +273,15 @@ export class WsQueueBoxClientService {
         this.dependencies = dependencies;
         this.reconnectOwner = new WsClientReconnect(dependencies);
         this.outboundRuntime = this.createOutboundRuntime(dependencies.outboundRuntime);
+        this.noneKeptReporter = new ALNoneKeptReporter({
+            selfPeerId: this.sessionId,
+            clock: dependencies.inboundRuntime.workClock,
+            newControlId: dependencies.inboundRuntime.effectPreparation.newControlId,
+            random: dependencies.inboundRuntime.random,
+            send: (report) => this.sendLive(report) === 'sent'
+        });
         this.inboundRuntime = this.createInboundRuntime(dependencies.inboundRuntime);
+        this.directMessages = this.createDirectMessages(dependencies.inboundRuntime);
     }
 
     private createOutboundRuntime(
@@ -320,8 +342,8 @@ export class WsQueueBoxClientService {
                 orderingObserver: 'addressed',
                 receiptProofs: { kind: 'carrier-authenticated' },
                 planIncomingMessage: (msg, source, observations) => this.planIncomingMessage(msg, source, observations),
-                canDispatchMessage: (message) => this.hasInboxConsumer(message),
-                dispatchInboxEntry: async (entry, plan) => await this.dispatchInboxEntry(entry, plan),
+                canDispatchMessage: () => this.hasInboxConsumer(),
+                dispatchInboxEntry: async (entry) => await this.dispatchInboxEntry(entry),
                 sendControlMessages: async (msgs) => {
                     await this.handoffControlMessages(msgs);
                 },
@@ -334,6 +356,7 @@ export class WsQueueBoxClientService {
                 onResyncRequired: this.dependencies.onResyncRequired,
                 onOrderingSkip: this.dependencies.onOrderingSkip,
                 appHandOvers: this.dependencies.appHandOvers,
+                onDataAdmission: (msg, admission) => this.recordDataAdmission(msg, admission),
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 isRoutedPeerReady: () => false,
@@ -341,6 +364,19 @@ export class WsQueueBoxClientService {
                 diagnostics: this.dependencies.inboundDiagnostics
             }
         );
+    }
+
+    private createDirectMessages(resources: ALInboundMessageRuntime.Resources): WsQueueBoxClientDirectMessages {
+        return new WsQueueBoxClientDirectMessages({
+            planIncomingMessage: (message, source, observations) =>
+                this.planIncomingMessage(message, source, observations),
+            appHandOvers: this.dependencies.appHandOvers,
+            notifyAnyConsumers: async (message) => await this.notifyAnyInboxConsumers(message),
+            expiryClock: resources.clock,
+            workClock: resources.workClock,
+            workerId: resources.effectWorkerId,
+            diagnostics: this.dependencies.inboundDiagnostics
+        });
     }
 
     /** A control its store could not persist throws into the inbound claim, which retries it. */
@@ -368,7 +404,8 @@ export class WsQueueBoxClientService {
             serverPeerId: this.serverPeerId,
             socketOpen: this.isSocketOpen(),
             nowMs: this.dependencies.outboundRuntime.clock.nowMs(),
-            backpressured: readsBackpressure && this.decideBackpressure(msg),
+            backpressured: readsBackpressure &&
+                this.decideBackpressure(msg, AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES),
             qosProvider: this.dependencies.qosProvider
         });
         return toALOutboundMintingPlan(plan, stage, this.sessionId);
@@ -442,27 +479,15 @@ export class WsQueueBoxClientService {
         return this.onOutboxMessageCallbacks.delete(id);
     }
 
-    onInboxMessageDo(
-        id: string,
-        callback: OnInboxMessageCallback
-    ): WsQueueBoxClientService {
-        this.onInboxMessageCallbacks.set(id, callback);
-        this.dependencies.inboundRuntime.queueEngine.wake();
-        return this;
-    }
-
     onAllInboxMessagesDo(
         callback: OnInboxMessageCallback,
         forceUpdate: boolean = false
     ): WsQueueBoxClientService {
-        if (
-            !forceUpdate &&
-            this.onInboxMessageCallbacks.has(WsQueueBoxClientService.ALL_IN)
-        ) {
+        if (!forceUpdate && this.onAllInboxMessagesCallback !== undefined) {
             throw new Error('Cannot set multiple Ws inbox callbacks for ALL_IN');
         }
 
-        this.onInboxMessageCallbacks.set(WsQueueBoxClientService.ALL_IN, callback);
+        this.onAllInboxMessagesCallback = callback;
         this.dependencies.inboundRuntime.queueEngine.wake();
         return this;
     }
@@ -476,12 +501,31 @@ export class WsQueueBoxClientService {
         return this;
     }
 
-    removeInboxMessageCallback(id: string): boolean {
-        return this.onInboxMessageCallbacks.delete(id);
+    /**
+     * Gives the messages of a topic, whose payload type is the topic too, to `callback` in the turn each arrived, in
+     * place of the inbox: none is stored or handed on again.
+     */
+    onDirectMessageDo(topicId: string, callback: OnDirectWebSocketClientMessageCallback): WsQueueBoxClientService {
+        this.directMessages.onDirectMessageDo(topicId, callback);
+        return this;
     }
 
     removeAnyInboxMessageCallback(id: string): boolean {
         return this.onAnyInboxMessageCallbacks.delete(id);
+    }
+
+    /** The latest listener stands. It hears each receiver that says it keeps none of this session's live values. */
+    onNoneKeptDo(listener: (report: ALNoneKeptReport) => void): WsQueueBoxClientService {
+        this.onNoneKept = listener;
+        return this;
+    }
+
+    /**
+     * What another carrier's inbound runtime of this session decided about a data message: a copy may arrive over
+     * either, so one reporter judges both, and reports over this socket.
+     */
+    recordDataAdmission(msg: ALMessage, admission: ALInboundMessageRuntime.Admission): void {
+        this.noneKeptReporter.recordAdmission(msg, admission);
     }
 
     readHealth(): WsQueueBoxClientService.Health {
@@ -571,14 +615,17 @@ export class WsQueueBoxClientService {
         if (message.id.senderId === this.sessionId) {
             return Either.ofRight({ kind: 'duplicate', cause: 'own-echo' });
         }
-        return await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' });
-    }
-
-    async writeRetainedInboxMessagesDueNow(messages: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.closed || messages.length === 0) {
-            return [];
+        // Never admitted: it is no receipt's, and nothing about a live value is kept to count it in.
+        const noneKeptReport = readALNoneKeptReport(message);
+        if (noneKeptReport?.toPeerId === this.sessionId) {
+            this.onNoneKept?.(noneKeptReport);
+            return Either.ofRight({ kind: 'control', handled: this.onNoneKept !== undefined });
         }
-        return await this.inboundRuntime.writeRetainedDeliveriesDueNow(messages);
+        // No await may come before this: a direct message is handed on in the socket's turn.
+        const direct = this.directMessages.acceptIfDirect(message);
+        return direct === undefined
+            ? await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' })
+            : Either.ofRight(direct);
     }
 
     cancelOutbox(msgId: string, traceId: string): ALOutboundCancelOutcome {
@@ -625,12 +672,19 @@ export class WsQueueBoxClientService {
     }
 
     /**
-     * One message straight to an open socket: no admission, work row or retry. Only for latest-value
-     * telemetry a newer message replaces, so a dropped send costs nothing worth recovering.
+     * One message straight to an open socket in the calling turn: no admission, work row or retry. For messages whose
+     * sender can lose one: it repairs it, sends a newer one, or states the loss. An application's own, a fast one,
+     * stops where the outbox stops.
      */
-    sendLive(message: ALMessage): 'sent' | 'socket-closed' {
+    sendLive(message: ALMessage): WsQueueBoxClientService.LiveSendResult {
         if (!this.isSocketOpen()) {
             return 'socket-closed';
+        }
+        const highWatermarkBytes = isALFastMessage(message)
+            ? AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES
+            : AL_WS_SIGNAL_HIGH_WATERMARK_BYTES;
+        if (this.decideBackpressure(message, highWatermarkBytes)) {
+            return 'congested';
         }
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(
             message,
@@ -641,119 +695,36 @@ export class WsQueueBoxClientService {
         return 'sent';
     }
 
-    private hasInboxConsumer(message: ALMessage): boolean {
-        return this.onInboxMessageCallbacks.has(message.payload.typeId) ||
-            this.onInboxMessageCallbacks.has(WsQueueBoxClientService.ALL_IN) ||
-            this.onAnyInboxMessageCallbacks.size > 0;
+    private hasInboxConsumer(): boolean {
+        return this.onAllInboxMessagesCallback !== undefined || this.onAnyInboxMessageCallbacks.size > 0;
     }
 
-    private async dispatchInboxEntry(
-        entry: ResourceEntry,
-        plan: ALMessageHandlingPlan
-    ): Promise<void | 'retry'> {
+    /** The consumer of all messages, then every any-message consumer; one that throws ends the pass. */
+    private async dispatchInboxEntry(entry: ResourceEntry): Promise<void | 'retry'> {
         const message = decodePersistedALMessage(entry.resource);
         this.requireInboxDeliveryTime(entry, message);
-        const exact = this.onInboxMessageCallbacks.get(message.payload.typeId);
-        const selected = exact ??
-            (plan.ownership.exclusive ? this.onInboxMessageCallbacks.get(WsQueueBoxClientService.ALL_IN) : undefined);
-        const selectedResult = exact === undefined
-            ? await this.dispatchWithoutExactConsumer(message, entry, selected)
-            : await this.dispatchExactConsumer(message, entry, exact);
-        if (selectedResult === 'retry') {
-            return 'retry';
-        }
-        if (this.closed) {
-            return 'retry';
-        }
-        const wildcard = plan.ownership.exclusive
-            ? undefined
-            : this.onInboxMessageCallbacks.get(WsQueueBoxClientService.ALL_IN);
-        if (await this.dispatchSharedInboxConsumers(message, entry, wildcard) === 'retry') {
-            return 'retry';
-        }
-
-        if (
-            selected === undefined &&
-            wildcard === undefined &&
-            this.onAnyInboxMessageCallbacks.size === 0
-        ) {
-            return 'retry';
-        }
-    }
-
-    /** The wildcard consumer, then every any-message consumer; the first that asks for a retry ends the pass. */
-    private async dispatchSharedInboxConsumers(
-        message: ALMessage,
-        entry: ResourceEntry,
-        wildcard: OnInboxMessageCallback | undefined
-    ): Promise<'retry' | undefined> {
-        if (wildcard !== undefined) {
-            this.requireInboxDeliveryTime(entry, message);
-            const wildcardResult = await wildcard.onMessage(message, entry);
-            if (wildcardResult === 'retry') {
-                return 'retry';
-            }
-        }
-
+        await this.onAllInboxMessagesCallback?.onMessage(message, entry);
         for (const callback of this.onAnyInboxMessageCallbacks.values()) {
             if (this.closed) {
                 return 'retry';
             }
             this.requireInboxDeliveryTime(entry, message);
-            const callbackResult = await callback.onMessage(message, entry);
-            if (callbackResult === 'retry') {
-                return 'retry';
-            }
+            await callback.onMessage(message, entry);
         }
-        return undefined;
     }
 
-    private async dispatchWithoutExactConsumer(
-        message: ALMessage,
-        entry: ResourceEntry,
-        selected: OnInboxMessageCallback | undefined
-    ): Promise<void | 'retry'> {
-        const nowMs = this.dependencies.inboundRuntime.workClock.nowMs();
-        this.recordConsumerInvocation(message, nowMs, { selection: 'absent', outcome: 'not-invoked' });
-        return await selected?.onMessage(message, entry);
-    }
-
-    private async dispatchExactConsumer(
-        message: ALMessage,
-        entry: ResourceEntry,
-        selected: OnInboxMessageCallback
-    ): Promise<void | 'retry'> {
-        const beganAtMs = this.dependencies.inboundRuntime.workClock.nowMs();
-        let result: void | 'retry';
-        try {
-            result = await selected.onMessage(message, entry);
+    private async notifyAnyInboxConsumers(message: ALMessage): Promise<void> {
+        if (this.onAnyInboxMessageCallbacks.size === 0) {
+            return;
         }
-        catch (error) {
-            this.recordConsumerInvocation(message, beganAtMs, { selection: 'exact-type', outcome: 'threw' });
-            throw error;
+        const entry = QueueBoxUtilities.toResourceEntryFromMsg(
+            message,
+            EnqueuedType.WS_INBOX,
+            this.dependencies.creationNow()
+        );
+        for (const callback of this.onAnyInboxMessageCallbacks.values()) {
+            await callback.onMessage(message, entry);
         }
-        this.recordConsumerInvocation(message, beganAtMs, {
-            selection: 'exact-type',
-            outcome: result === 'retry' ? 'retry' : 'returned'
-        });
-        return result;
-    }
-
-    private recordConsumerInvocation(
-        message: ALMessage,
-        beganAtMs: number,
-        result: Pick<ALInboundConsumerInvocation, 'selection' | 'outcome'>
-    ): void {
-        recordALInboundDiagnostic(this.dependencies.inboundDiagnostics, {
-            kind: 'consumer-invocation',
-            msgId: message.id.msgId,
-            typeId: message.payload.typeId,
-            carrier: 'ws',
-            ...result,
-            beganAtMs,
-            settledAtMs: this.dependencies.inboundRuntime.workClock.nowMs(),
-            ...toALMessageTrace(message)
-        });
     }
 
     private requireInboxDeliveryTime(entry: ResourceEntry, message: ALMessage): void {
@@ -790,7 +761,7 @@ export class WsQueueBoxClientService {
         if (!this.socket.decideSubmissionReadiness(entry.resource, this.dependencies.submissionReadinessFaultPort)) {
             return { status: 'not-ready', submissionAttempted: false, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS };
         }
-        if (this.decideBackpressure(lifecycle.canonicalMessage)) {
+        if (this.decideBackpressure(lifecycle.canonicalMessage, AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES)) {
             return this.deferBackpressuredSend(lifecycle.canonicalMessage);
         }
         if (this.onOutboxMessageCallbacks.size === 0) {
@@ -808,10 +779,10 @@ export class WsQueueBoxClientService {
         return { status: 'sent', submissionAttempted: true };
     }
 
-    /** A scripted fault holds the socket backpressured, or it holds at or above its watermark (D184). */
-    private decideBackpressure(message: ALMessage): boolean {
+    /** A scripted fault holds the socket backpressured, or it holds at or above the sender's watermark (D184). */
+    private decideBackpressure(message: ALMessage, highWatermarkBytes: number): boolean {
         return this.socket.decideBackpressureFault(message) ||
-            (this.socket.ws?.bufferedAmount ?? 0) >= AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
+            (this.socket.ws?.bufferedAmount ?? 0) >= highWatermarkBytes;
     }
 
     private deferBackpressuredSend(message: ALMessage): ALOutboundSettledSendResult {

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { computeWireFigures, type WireDirectionFigures } from '@shared-test/wire-meter/compute-wire-figures.ts';
-import type { WireFrame, WireMember } from '@shared-test/wire-meter/wire-window.ts';
+import type { WireExchange, WireFrame, WireMember } from '@shared-test/wire-meter/wire-window.ts';
 
 const NOTE = toFrameText('room.note', 'note', JSON.stringify(JSON.stringify({ text: 'å' })));
 
@@ -11,6 +11,25 @@ function toFrameText(topicId: string, typeId: string, resource: string): string 
 
 function toFrame(text: string, direction: WireFrame['direction'] = 'received'): WireFrame {
     return { atMs: 1, direction, text };
+}
+
+const ROOM = '/api/state/apps/a/workspaces/w/groups/g';
+const ROOM_RENEWAL_PATH = `${ROOM}/sessions/s/heartbeat/requests/r`;
+const CLIENT_RENEWAL_PATH = '/api/state/apps/a/workspaces/w/clients/c/instances/i/sessions/s/heartbeat/requests/r';
+
+function toExchange(path: string, exchange: Partial<WireExchange> = {}): WireExchange {
+    return {
+        atMs: 1,
+        path,
+        kind: 'request',
+        protocol: 'h2',
+        contentEncoding: undefined,
+        receivedBytes: 100,
+        sentBytes: 10,
+        plainReceivedBytes: 1_000,
+        listedSessionCount: undefined,
+        ...exchange
+    };
 }
 
 async function computeMember(member: Partial<WireMember>) {
@@ -28,6 +47,7 @@ async function computeMember(member: Partial<WireMember>) {
             frames: [],
             exchanges: [],
             connectionBytes: { received: 0, sent: 0 },
+            httpConnectionBytes: null,
             ...member
         }]
     });
@@ -106,17 +126,46 @@ it('counts the snapshot inside a whole page as a platform level, and leaves a pa
 });
 
 it('counts the heartbeats of the client session and of the room apart from the rest of HTTP', async () => {
-    const toExchange = (path: string) => ({ atMs: 1, path, receivedBytes: 100, sentBytes: 10 });
     const { http, heartbeats } = await computeMember({
         exchanges: [
-            toExchange('/api/state/apps/a/workspaces/w/groups/g/sessions/s/heartbeat/requests/r'),
-            toExchange('/api/state/apps/a/workspaces/w/clients/c/instances/i/sessions/s/heartbeat/requests/r'),
-            toExchange('/api/config')
+            toExchange(ROOM_RENEWAL_PATH),
+            toExchange(ROOM_RENEWAL_PATH, { kind: 'preflight', receivedBytes: 0 }),
+            toExchange(CLIENT_RENEWAL_PATH),
+            toExchange('/api/config'),
+            toExchange('/api/config', { protocol: undefined, receivedBytes: 0 })
         ]
     });
 
     expect(http).toEqual({ count: 3, receivedBytes: 300, sentBytes: 30 });
     expect(heartbeats).toEqual({ count: 2, receivedBytes: 200, sentBytes: 20 });
+});
+
+it('counts the renewals of a room with what their answers were, and the preflights and lost answers of all HTTP', async () => {
+    const renewal = { contentEncoding: 'zstd', listedSessionCount: 2 };
+    const { exchanges } = await computeMember({
+        exchanges: [
+            toExchange(ROOM_RENEWAL_PATH, { kind: 'preflight', receivedBytes: 0, plainReceivedBytes: 700 }),
+            toExchange(ROOM_RENEWAL_PATH, renewal),
+            toExchange(ROOM_RENEWAL_PATH, renewal),
+            toExchange(ROOM_RENEWAL_PATH, { protocol: 'http/1.1' }),
+            toExchange(CLIENT_RENEWAL_PATH, { kind: 'preflight', plainReceivedBytes: 700 }),
+            toExchange(CLIENT_RENEWAL_PATH, { contentEncoding: 'zstd' }),
+            toExchange(ROOM, { protocol: undefined, plainReceivedBytes: 0 })
+        ]
+    });
+
+    expect(exchanges).toEqual({
+        count: 7,
+        http2Count: 5,
+        plainReceivedBytes: 5_400,
+        roomRenewals: {
+            count: 3,
+            preflightCount: 1,
+            compressedCount: 2,
+            receivedBytes: 300,
+            listedSessionCounts: [2, null]
+        }
+    });
 });
 
 it('leaves a payload and a frame that are no JSON text as they are', async () => {

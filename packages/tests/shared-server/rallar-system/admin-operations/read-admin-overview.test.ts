@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NO_DIRECT_MESSAGE_COUNTS, NO_RTC_SIGNAL_COUNTS } from '../communication/rtc-signaling-fixture.ts';
 
 import { ReadAdminOverview } from '@shared-server/rallar-system/admin-operations/read-admin-overview.ts';
 import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
@@ -78,7 +79,7 @@ describe('ReadAdminOverview', () => {
                         counts: createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
                         processLocal: true
                     },
-                    almInbound: { losses: { lostParks: 0, droppedIdentityConflictNacks: 0 }, processLocal: true },
+                    almInbound: { losses: { lostParks: 0, droppedIdentityConflictNacks: 0, droppedUnreachableListNacks: 0 }, processLocal: true },
                     caches: { groupAudienceSnapshots: 0, groupAudienceMemberships: 0, processLocal: true },
                     appOutbox: { exhaustedRowsByType: {}, processLocal: true },
                     replicaLinks: {
@@ -101,8 +102,11 @@ describe('ReadAdminOverview', () => {
                             expired: 0,
                             'bad-signature': 0
                         },
+                        notices: { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } },
                         processLocal: true
                     },
+                    rtcSignals: { counts: NO_RTC_SIGNAL_COUNTS, processLocal: true },
+                    fastMessages: { counts: NO_DIRECT_MESSAGE_COUNTS, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })
         });

@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-    computePublicationWorkloadOvertakenDeliveries,
-    type PublicationWorkloadFrameTrace
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts';
-import type {
-    PublicationWorkloadAdmission,
-    PublicationWorkloadLayoutEdges
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-routing-evidence.ts';
+import { computePublicationWorkloadOvertakenDeliveries } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts';
+import type { PublicationWorkloadAdmission } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-admissions.ts';
+import type { PublicationWorkloadLayoutEdges } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-routing-evidence.ts';
+import type { PublicationWorkloadFrameTrace } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/resolve-publication-workload-frame-skips.ts';
 
 const SENT_AT = 100_000;
 const AGENTS = ['pub', 'a', 'b', 'c', 'd', 'e'];
@@ -32,7 +28,7 @@ interface AcceptedAt {
     readonly removedAfterMs?: number;
 }
 
-interface LoggedAdmission extends PublicationWorkloadAdmission {
+interface LoggedAdmission extends Omit<PublicationWorkloadAdmission, 'pageOrder'> {
     readonly msgId: string;
 }
 
@@ -46,6 +42,8 @@ interface OvertakenCase {
     readonly arrivedAfterMs: Readonly<Record<string, number>>;
     readonly carrierOf: Readonly<Record<string, 'ws'>>;
     readonly missing: readonly string[];
+    /** The publisher's newer frames each agent's page handed to its application. */
+    readonly newerArrived: Readonly<Record<string, readonly string[]>>;
 }
 
 /** The page's refusal of the frame for the publisher's next one. */
@@ -55,6 +53,7 @@ function toRefusal(agentId: string, afterSendMs: number): LoggedAdmission {
         msgId: 'frame',
         carrier: 'rtc',
         atEpochMs: SENT_AT + afterSendMs,
+        fromAgentId: 'above',
         outcome: 'rejected',
         supersededByMsgId: 'next frame',
         awaitedRoomVersion: false
@@ -63,7 +62,16 @@ function toRefusal(agentId: string, afterSendMs: number): LoggedAdmission {
 
 /** A row of the page's admission of the frame that is no refusal of it. */
 function toAdmission(agentId: string, outcome: string, carrier = 'rtc'): LoggedAdmission {
-    return { agentId, msgId: 'frame', carrier, atEpochMs: SENT_AT + 1_000, outcome, supersededByMsgId: undefined, awaitedRoomVersion: false };
+    return {
+        agentId,
+        msgId: 'frame',
+        carrier,
+        fromAgentId: 'above',
+        atEpochMs: SENT_AT + 1_000,
+        outcome,
+        supersededByMsgId: undefined,
+        awaitedRoomVersion: false
+    };
 }
 
 /** The page held the frame back until it knows the room's version, and takes a copy again later. */
@@ -79,11 +87,35 @@ const BELOW_A_REFUSAL: OvertakenCase = {
     admissionLoggers: AGENTS,
     arrivedAfterMs: { a: 20, d: 20, e: 40 },
     carrierOf: {},
-    missing: ['b', 'c']
+    missing: ['b', 'c'],
+    newerArrived: {}
 };
 
+/**
+ * `b` holds the frame and the next one back until it knows the room's version, takes both in, and hands on the next one
+ * alone, which reaches `c` too.
+ */
+const TAKEN_IN_AND_DROPPED = [
+    toWait('b', 100),
+    toNext(toWait('b', 600)),
+    toTakenIn('b', 650),
+    toNext(toTakenIn('b', 653))
+];
+const BELOW_A_DROPPED_FRAME: Partial<OvertakenCase> = {
+    admissions: TAKEN_IN_AND_DROPPED,
+    newerArrived: { b: ['next frame'], c: ['next frame'] }
+};
+
+function toTakenIn(agentId: string, afterSendMs: number): LoggedAdmission {
+    return { ...toAdmission(agentId, 'committed'), atEpochMs: SENT_AT + afterSendMs };
+}
+
+function toNext(admission: LoggedAdmission): LoggedAdmission {
+    return { ...admission, msgId: 'next frame' };
+}
+
 function overtaken(changes: Partial<OvertakenCase>): Readonly<Record<string, string>> {
-    const { layouts, layoutsOf, admissions, admissionLoggers, arrivedAfterMs, carrierOf, missing } = { ...BELOW_A_REFUSAL, ...changes };
+    const { layouts, layoutsOf, admissions, admissionLoggers, arrivedAfterMs, carrierOf, missing, newerArrived } = { ...BELOW_A_REFUSAL, ...changes };
     const frame: PublicationWorkloadFrameTrace = {
         publisherAgentId: 'pub',
         msgId: 'frame',
@@ -97,11 +129,12 @@ function overtaken(changes: Partial<OvertakenCase>): Readonly<Record<string, str
                 { atEpochMs: SENT_AT + afterMs, carrier: carrierOf[agentId] ?? 'rtc' }
             ])
         ),
-        missingAgentIds: missing
+        missingAgentIds: missing,
+        newerArrivedMsgIds: new Map(Object.entries(newerArrived).map(([agentId, msgIds]) => [agentId, new Set(msgIds)]))
     };
     return Object.fromEntries(computePublicationWorkloadOvertakenDeliveries(frame, {
         admissionLoggingAgentIds: new Set(admissionLoggers),
-        admissionsByMsgId: Map.groupBy(admissions, ({ msgId }) => msgId),
+        admissionsByMsgId: Map.groupBy(admissions.map((admission, pageOrder) => ({ ...admission, pageOrder })), ({ msgId }) => msgId),
         acceptedLayouts: new Map([...new Set([...AGENTS, ...Object.keys(layoutsOf)])].map((agentId) => [
             agentId,
             (layoutsOf[agentId] ?? layouts).map(({ afterSendMs, edges, removedAfterMs }) => ({
@@ -288,13 +321,19 @@ describe('publication workload overtaken deliveries', () => {
                     admissionLoggers: withoutC
                 });
             expect(replacedAt(-1_000)).toEqual({ a: 'a' });
-            expect(replacedAt(-7_501)).toEqual({ a: 'a', b: 'a' });
+            expect(replacedAt(-50_000)).toEqual({ a: 'a' });
         });
 
         it('explains the subscriber where that agent has an edge to others alone', () => {
             const layouts = [{ afterSendMs: -60_000, edges: toEdges(...BRANCHES, 'e-c', 'a-member') }];
             expect(overtaken({ ...refusedAtA, layouts, admissionLoggers: withoutC })).toEqual({ a: 'a', b: 'a' });
         });
+    });
+
+    it('leaves a longer way round out of account below a refusal (D1181), unlike below a dropped frame (D1418)', () => {
+        const ring = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'pub-d', 'd-e', 'e-c', 'c-b') }];
+        expect(overtaken({ layouts: ring, admissions: [toRefusal('a', 900)], arrivedAfterMs: { d: 20, e: 40 }, missing: ['a', 'b', 'c'] }))
+            .toEqual({ a: 'a', b: 'a' });
     });
 
     it('explains nothing by a refusal at an agent not above the subscriber', () => {
@@ -355,10 +394,10 @@ describe('publication workload overtaken deliveries', () => {
             })).toEqual({ b: 'b' });
         });
 
-        it('takes a holder to forward over the layout it replaced for 7.5 s, and no longer', () => {
-            const replacedAt = (afterSendMs: number) => overtaken({ layoutsOf: { e: [{ afterSendMs: -60_000, edges: MOVED }, { afterSendMs, edges: TREE }] } });
-            expect(replacedAt(-7_459)).toEqual({ b: 'b' });
-            expect(replacedAt(-7_460)).toEqual({ b: 'b', c: 'b' });
+        it.each([7_459, 7_460, 50_000])('takes a holder to forward still over a layout it replaced %i ms before', (beforeSendMs) => {
+            expect(overtaken({
+                layoutsOf: { e: [{ afterSendMs: -60_000, edges: MOVED }, { afterSendMs: -beforeSendMs, edges: TREE }] }
+            })).toEqual({ b: 'b' });
         });
 
         it.each([
@@ -379,7 +418,7 @@ describe('publication workload overtaken deliveries', () => {
             })).toEqual({ b: 'b', c: 'b' });
         });
 
-        it('takes a holder to forward over no layout older than the one it replaced', () => {
+        it('takes a holder to forward still over a layout older than the one it replaced', () => {
             const withEdge = toEdges('pub-a', 'a-b', 'b-c', 'pub-d', 'd-e', 'a-c');
             const toHolderLayouts = (replacedEdges: PublicationWorkloadLayoutEdges) => ({
                 a: [
@@ -388,7 +427,7 @@ describe('publication workload overtaken deliveries', () => {
                     { afterSendMs: -1_000, edges: TREE }
                 ]
             });
-            expect(overtaken({ layoutsOf: toHolderLayouts(TREE) })).toEqual({ b: 'b', c: 'b' });
+            expect(overtaken({ layoutsOf: toHolderLayouts(TREE) })).toEqual({ b: 'b' });
             expect(overtaken({ layoutsOf: toHolderLayouts(withEdge) })).toEqual({ b: 'b' });
         });
 
@@ -425,5 +464,147 @@ describe('publication workload overtaken deliveries', () => {
         expect(overtaken({ admissions: [toRefusal('b', 900), toAdmission('a', 'not-handled', 'ws')] })).toEqual({ b: 'b' });
         expect(overtaken({ admissions: [toRefusal('b', 900), { ...toAdmission('a', 'not-handled'), carrier: undefined }] }))
             .toEqual({ b: 'b' });
+    });
+
+    describe('by a page that took the frame in and dropped it for a newer one before it handed it on', () => {
+        const dropped = (changes: Partial<OvertakenCase> = {}) => overtaken({ ...BELOW_A_DROPPED_FRAME, ...changes });
+        const [wait, nextWait, takenIn, nextTakenIn] = TAKEN_IN_AND_DROPPED;
+
+        it('explains that page and the one below it that got the newer frame', () => {
+            expect(dropped()).toEqual({ b: 'b', c: 'b' });
+        });
+
+        it.each([
+            ['the newer frame came only after it took this one in', [wait, takenIn, toNext(toTakenIn('b', 653))]],
+            ['the newer frame waited there only after it took this one in', [wait, takenIn, { ...nextWait, atEpochMs: SENT_AT + 651 }, nextTakenIn]],
+            ['it never took the newer frame in', [wait, nextWait, takenIn]],
+            ['it took the newer frame in first', [wait, nextWait, nextTakenIn, takenIn]],
+            ['it first refused this one for another reason', [toAdmission('b', 'rejected'), nextWait, takenIn, nextTakenIn]],
+            ['another copy came after it took this one in', [...TAKEN_IN_AND_DROPPED, toAdmission('b', 'not-handled')]],
+            ['the other frame is an older one', TAKEN_IN_AND_DROPPED.map((row) => row.msgId === 'frame' ? row : { ...row, msgId: 'previous frame' })],
+            ['it has no row of this frame', [nextWait, nextTakenIn]],
+            ['it refused this one for a reason that is no skip', [wait, nextWait, { ...takenIn, outcome: 'rejected' }, nextTakenIn]],
+            ['the newer frame waited at another page alone', [wait, { ...nextWait, agentId: 'a' }, takenIn, nextTakenIn]],
+            ['only another page took the newer frame in', [wait, nextWait, takenIn, { ...nextTakenIn, agentId: 'a' }]],
+            ['the newer frame was there but was refused for another reason', [wait, toNext(toAdmission('b', 'rejected')), takenIn, nextTakenIn]],
+            ['its clock went back before it took the newer frame in', [wait, nextWait, takenIn, toNext(toTakenIn('b', 649))]],
+            ['it had longer than 20 ms to hand this one on', [wait, nextWait, takenIn, toNext(toTakenIn('b', 671))]]
+        ])('explains nothing where %s', (_, admissions) => {
+            expect(dropped({ admissions, newerArrived: { b: ['next frame', 'previous frame'], c: ['next frame', 'previous frame'] } })).toEqual({});
+        });
+
+        it('explains nothing where the newer frame did not reach the page\'s application either', () => {
+            expect(dropped({ newerArrived: { c: ['next frame'] } })).toEqual({});
+        });
+
+        it('explains nothing where the page is not known to log every admission', () => {
+            expect(dropped({ admissionLoggers: AGENTS.filter((agentId) => agentId !== 'b') })).toEqual({});
+        });
+
+        it('explains that page and the one below it where it had no more than 20 ms to hand this one on', () => {
+            expect(dropped({ admissions: [wait, nextWait, takenIn, toNext(toTakenIn('b', 670))] })).toEqual({ b: 'b', c: 'b' });
+        });
+
+        it('explains nothing by a page that logged a copy of the frame', () => {
+            expect(dropped({ arrivedAfterMs: { ...BELOW_A_REFUSAL.arrivedAfterMs, b: 652 }, missing: ['c'] })).toEqual({});
+        });
+
+        it.each([['that page', 'b'], ['a page the row does not name', undefined]])(
+            'explains only that page where another one got the frame from %s: it passed the frame on',
+            (_, fromAgentId) => {
+                const forked = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'b-e', 'pub-d') }];
+                const got = { ...toTakenIn('e', 670), fromAgentId };
+                expect(dropped({ layouts: forked, admissions: [...TAKEN_IN_AND_DROPPED, got] })).toEqual({ b: 'b' });
+            }
+        );
+
+        it('explains only that page where one beside it that logs no admissions could have got the frame from it', () => {
+            const forked = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'b-member', 'pub-d') }];
+            expect(dropped({ layouts: forked })).toEqual({ b: 'b' });
+        });
+
+        it('explains only that page where a longer way round could have brought the frame and lost it', () => {
+            const other = { admissions: TAKEN_IN_AND_DROPPED, arrivedAfterMs: { a: 20, d: 30 }, missing: ['b', 'c', 'e'] };
+            const ring = [{ afterSendMs: -60_000, edges: toEdges('pub-b', 'b-c', 'pub-a', 'a-d', 'd-e', 'e-c') }];
+            expect(dropped({ ...other, layouts: ring })).toEqual({ b: 'b' });
+            // One edge of the way in each layout.
+            const replaced = [
+                { afterSendMs: -60_000, edges: toEdges('pub-b', 'b-c', 'pub-a', 'a-d', 'd-e') },
+                { afterSendMs: -1_000, edges: toEdges('pub-b', 'b-c', 'pub-a', 'a-d', 'e-c') }
+            ];
+            expect(dropped({ ...other, layouts: replaced })).toEqual({ b: 'b' });
+        });
+
+        it('leaves what a refusal explains as it is where a page on another branch dropped the frame', () => {
+            const branches = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'pub-d', 'd-e') }];
+            expect(dropped({
+                layouts: branches,
+                admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED],
+                arrivedAfterMs: { d: 20, e: 40 },
+                missing: ['a', 'b', 'c'],
+                newerArrived: { b: ['next frame'] }
+            })).toEqual({ a: 'a', b: 'b', c: 'a' });
+        });
+
+        it('explains nothing below a page that dropped the frame and one that refused it where another way could have lost it', () => {
+            const joined = { arrivedAfterMs: { d: 20 }, missing: ['a', 'b', 'c', 'e'], admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED] };
+            const layouts = [
+                { afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-c', 'pub-d', 'd-e') },
+                { afterSendMs: -1_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-c', 'pub-d', 'e-c') }
+            ];
+            expect(dropped({ ...joined, layouts })).toEqual({ a: 'a', b: 'b' });
+        });
+
+        describe('beside another page with another newer frame, which the one below did not get', () => {
+            const toLast = (admission: LoggedAdmission) => ({ ...admission, msgId: 'last frame' });
+            const other = [toWait('d', 590), toLast(toWait('d', 600)), toTakenIn('d', 650), toLast(toTakenIn('d', 653))];
+            const beside = {
+                admissions: [...TAKEN_IN_AND_DROPPED, ...other],
+                newerArrived: { b: ['next frame'], c: ['next frame'], d: ['last frame'] }
+            };
+
+            it('explains the one below where that page dropped the frame and has no edge to it', () => {
+                expect(dropped({ ...beside, arrivedAfterMs: { a: 20 }, missing: ['b', 'c', 'd'] })).toEqual({ b: 'b', c: 'b', d: 'd' });
+            });
+
+            it('explains only that page where the other page had its edge to the one below in a replaced layout alone', () => {
+                const layouts = [
+                    { afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d', 'd-c') },
+                    { afterSendMs: -30_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d') }
+                ];
+                expect(dropped({ ...beside, layouts, arrivedAfterMs: { a: 20, d: 652 } })).toEqual({ b: 'b' });
+            });
+        });
+
+        it('explains nothing below a refusal beside a page that dropped the frame and whose newer one did not arrive there', () => {
+            const diamond = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-c', 'pub-d', 'd-e') }];
+            const both = {
+                layouts: diamond,
+                admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED],
+                arrivedAfterMs: { d: 20, e: 40 },
+                missing: ['a', 'b', 'c']
+            };
+            expect(dropped({ ...both, newerArrived: { b: ['next frame'] } })).toEqual({ a: 'a', b: 'b' });
+            expect(dropped(both)).toEqual({ a: 'a', b: 'b', c: 'a' });
+        });
+
+        it('explains only that page where the one below did not get the newer frame', () => {
+            expect(dropped({ newerArrived: { b: ['next frame'], c: ['last frame'] } })).toEqual({ b: 'b' });
+        });
+
+        it('explains a page two steps below only where the newer frame reached it too', () => {
+            const chain = {
+                layouts: [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'c-e', 'pub-d') }],
+                arrivedAfterMs: { a: 20, d: 20 },
+                missing: ['b', 'c', 'e']
+            };
+            expect(dropped(chain)).toEqual({ b: 'b', c: 'b' });
+            expect(dropped({ ...chain, newerArrived: { b: ['next frame'], c: ['next frame'], e: ['next frame'] } })).toEqual({ b: 'b', c: 'b', e: 'b' });
+        });
+
+        it('explains only that page where another agent had the frame and an edge to the one below', () => {
+            const both = toEdges('pub-a', 'a-b', 'b-c', 'pub-d', 'd-e', 'e-c');
+            expect(dropped({ layouts: [{ afterSendMs: -60_000, edges: both }] })).toEqual({ b: 'b' });
+        });
     });
 });

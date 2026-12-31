@@ -33,7 +33,8 @@ import type {
     GroupEvent,
     GroupMember,
     GroupPresenceSession,
-    GroupRef
+    GroupRef,
+    GroupRole
 } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
@@ -144,6 +145,12 @@ export interface GroupAuthorityReadOptions {
     readonly actorPrincipalId?: string;
     readonly actorIsMember?: boolean;
     readonly activeMemberPrincipalIds?: readonly string[];
+    /**
+     * Role of the acting member. Defaults to the group owner's role when the actor is the
+     * group's `ownerPrincipalId`, otherwise `member`. Set it explicitly to exercise the
+     * owner/admin-only authority gate (e.g. a plain member refused `forbidden-role`).
+     */
+    readonly actorRole?: GroupRole;
 }
 
 export function createGroupAuthorityRead(
@@ -152,8 +159,15 @@ export function createGroupAuthorityRead(
 ): GroupMutationRead {
     const actorPrincipalId = options.actorPrincipalId ?? 'alice';
     const ref = { ...groupRef('pure-room'), ...groupOverrides };
+    const ownerPrincipalId = groupOverrides.ownerPrincipalId ?? 'alice';
+    const roleFor = (principalId: string): GroupRole =>
+        principalId === actorPrincipalId && options.actorRole !== undefined
+            ? options.actorRole
+            : principalId === ownerPrincipalId
+            ? 'owner'
+            : 'member';
     const actorMember = {
-        ...createGroupAuthorityActorMember(actorPrincipalId),
+        ...createGroupAuthorityActorMember(actorPrincipalId, roleFor(actorPrincipalId)),
         applicationId: ref.applicationId,
         workspaceId: ref.workspaceId,
         groupId: ref.groupId
@@ -181,6 +195,7 @@ export function createGroupAuthorityRead(
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,
@@ -191,7 +206,7 @@ export function createGroupAuthorityRead(
         targetPrincipalSubscriptions: null,
         lifecyclePolicy: toLifecyclePolicyRead(options.policy ?? 'optimistic'),
         activeMembers: (options.activeMemberPrincipalIds ?? (options.actorIsMember === false ? [] : [actorPrincipalId])).map((principalId) => ({
-            ...createGroupAuthorityActorMember(principalId),
+            ...createGroupAuthorityActorMember(principalId, roleFor(principalId)),
             applicationId: ref.applicationId,
             workspaceId: ref.workspaceId,
             groupId: ref.groupId
@@ -199,6 +214,7 @@ export function createGroupAuthorityRead(
         activeMemberPrincipalIds: options.activeMemberPrincipalIds ??
             (options.actorIsMember === false ? [] : [actorPrincipalId]),
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         plannedLayoutRow: null,
@@ -275,12 +291,12 @@ export function createGroupAuthorityAuditStamp(atEpochMs: number, principalId: s
     };
 }
 
-function createGroupAuthorityActorMember(principalId: string): GroupMember {
+function createGroupAuthorityActorMember(principalId: string, role: GroupRole = 'member'): GroupMember {
     const audit = createGroupAuthorityAuditStamp(1_000, principalId);
     return {
         ...groupRef('pure-room'),
         principalId,
-        role: 'member' as const,
+        role,
         status: 'active' as const,
         invitedByPrincipalId: null,
         invitationExpiresAtEpochMs: null,

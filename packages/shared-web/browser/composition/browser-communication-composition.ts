@@ -161,8 +161,7 @@ export function createBrowserMessagingComposition(
             createUnicast: newALUnicastMessage,
             createMulticast: newALMulticastMessage,
             createBroadcast: newALBroadcastMessage,
-            createPrincipalBroadcast: newALPrincipalBroadcastMessage,
-            newResourceId: crypto.randomUUID.bind(crypto)
+            createPrincipalBroadcast: newALPrincipalBroadcastMessage
         },
         wsInbox: input.wsInbox,
         deliveries: input.deliveries,
@@ -186,6 +185,7 @@ export function createBrowserMessagingComposition(
         resolveRoomSendFence: (room, explicit) => input.state.roomStateStore.resolveRoomSendFence(room, explicit),
         readMessageMaxPayloadBytes,
         readInboundDiagnostics: input.readInboundDiagnostics,
+        readRoomSessions: (roomRef) => input.state.roomStateStore.findGroupSnapshot(roomRef)?.activeSessions,
         readPublicationPermissions: (roomRef, topicId) => {
             const snapshot = input.state.roomStateStore.findGroupSnapshot(roomRef);
             return snapshot === undefined

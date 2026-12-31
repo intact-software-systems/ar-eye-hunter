@@ -22,7 +22,7 @@ Rulings already made, by the maintainer on 2026-11-27, after learning that datab
 incoming paths go outside AppInbox on the WS server and saying they were not aware of it:
 
 1. The direct writes are revisited before ALM is completed (#948, decision 2 of
-   `plans/active/alm-v1-production-readiness.md`).
+   [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)).
 2. No agent proposes a database write on an incoming path outside AppInbox without saying so
    explicitly (the same decision).
 3. The review lives in the repository as a plan under `plans/active`: this file.
@@ -93,7 +93,7 @@ database write outside AppInbox; each keeps a shape that exists.
 What removes this plan: the maintainer's ruling on the questions of section 11, and the work that
 ruling orders (the documents, the registry entries, a move behind AppInbox or the closing of the
 misses it chooses). The pull request that completes that work deletes this file. Item A10 of
-`plans/active/alm-v1-production-readiness.md` carries the same questions into the ALM 1.0 plan.
+[`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) carries the same questions into the ALM 1.0 plan.
 
 **Where it was read.** Written on 2026-11-27 from a review of `main` at `e30b2c9f5`, pull requests
 #885, #913 and #948 as GitHub showed them (#948 was then open; it is merged since, as
@@ -176,7 +176,7 @@ Every statement below is `[read]`.
     (D770). It is written directly at WS ingress, guard first and in one transaction, as the AL
     runtime's inbound and outbound stores are; it does not pass through AppInbox."
   - The roadmap at `:783` (D770) and `:792` (D779, point 5).
-  - The 1.0 plan, `plans/active/alm-v1-production-readiness.md`. As #913 merged it on 2026-11-26,
+  - The 1.0 plan, [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md). As #913 merged it on 2026-11-26,
     before #885, it said at lines 197-199 (at `e30b2c9f5`): "`AGENTS.md` and `CLAUDE.md` still say
     AppInbox is mandatory for every incoming database mutation with no exception. One of the two
     needs a sentence." Its decision 2 (lines 897-899 there) recommended a sentence naming ALM
@@ -339,10 +339,10 @@ in `apps/api-v1/src/composition/create-api-v1-runtime.ts:364-368`, `:462-471`. `
 
 **Which frames reach PostgreSQL.** On a single server only a message whose channel declares
 `local-inbox` durability is admitted to the PostgreSQL inbound store. On a PostgreSQL pub/sub
-cluster every message is, except a small, unacknowledged, best-effort RTC signal
+cluster every message is. An RTC signal enters no store on either: it goes straight from its
+arrival to its recipient's socket or the replica links
 (`packages/shared-server/docs/runtime-navigation.md:203-216`;
-`apps/api-v1/src/composition/create-api-v1-runtime.ts:466`;
-`packages/shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts:23-30`). So in
+`packages/shared-server/rallar-system/communication/install-rtc-signal-delivery.ts`). So in
 the clustered deployment the direct write is the normal path of an incoming message, not a corner.
 A control frame is first offered to the inbound runtime's own control admission
 (`packages/shared/alm/inbound/al-inbound-message-runtime.ts:436-488`). For an ACK of a room send
@@ -911,7 +911,7 @@ and the guard keeps them from returning.
 
 ## 9. What the 1.0 plan carries
 
-`plans/active/alm-v1-production-readiness.md` carries this review as item A10 of its section 5.6
+[`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) carries this review as item A10 of its section 5.6
 (class Decide), one sentence in its exit criterion 8, by the maintainer's ruling that the revisit
 happens before ALM is completed, two entries in its section 7 (the guard, now;
 the revisit, before criterion 8 is marked) and its decision 2, which asks the questions of section
@@ -1113,7 +1113,7 @@ options: in the registry, checked (Recommended); a separate document; decision r
 `docs/app-inbox-direct-write-registry.md`, each entry with the doctrine rule it departs from, the
 code, the evidence, the pinning test, the maintainer's quoted answer, an end trigger and "not a
 precedent"; `check:direct-writes` fails when the code moves without its entry or an entry has no
-code. The ledger is built (#1123, queue item 14 of `plans/active/alm-v1-production-readiness.md`).
+code. The ledger is built (#1123, queue item 14 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)).
 
 **Question 5. The row lock on claimed queue rows.** The ALM dequeue commit holds each claimed
 `resource_inbox` row with `select ... for update`. The doctrine allows no such lock without explicit

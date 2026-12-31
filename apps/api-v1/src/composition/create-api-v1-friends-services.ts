@@ -10,6 +10,7 @@ import { RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
 import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
+import { arePartyOffersEnabled } from './create-api-v1-party-services.ts';
 
 export interface ApiV1FriendsServicesInput {
     readonly configuration: ApiV1Configuration;
@@ -20,9 +21,14 @@ export interface ApiV1FriendsServicesInput {
     readonly timing: RallarTimingSink | undefined;
 }
 
+export interface ApiV1FriendsServices extends Omit<FriendsRouteDependencies, 'requireSession'> {
+    readonly service: FriendsService;
+    readonly profiles: FriendsRepository;
+}
+
 export function createApiV1FriendsServices(
     input: ApiV1FriendsServicesInput
-): Omit<FriendsRouteDependencies, 'requireSession'> {
+): ApiV1FriendsServices {
     const { configuration, runtime, authUserRepository, runtimeStateRepository, nowEpochMs } = input;
     const accounts = new FriendsAccountDirectory(
         authUserRepository,
@@ -43,10 +49,13 @@ export function createApiV1FriendsServices(
         nowEpochMs
     }, {
         ...configuration.friends,
+        partyOffersEnabled: arePartyOffersEnabled(configuration),
         serviceId: runtime.wsQBoxServerService.name,
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });
     return {
+        service,
+        profiles,
         mutation: service.mutate,
         reader: new FriendsReader({ profiles, accounts, clients: runtime.clientStateService, nowEpochMs }),
         mutationQuota: new RateLimiterPolicy(

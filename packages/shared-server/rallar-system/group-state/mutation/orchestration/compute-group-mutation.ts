@@ -1,34 +1,37 @@
 import { assertEventRoomMutation } from '../../../room-events/assert-event-room-mutation.ts';
-import { computeGroupTimelineSettlement } from '../../schedule/compute-group-timeline-settlement.ts';
-import { computeGroupDirectorAppointment } from '../aggregate/compute-group-director-appointment.ts';
+import { assertTournamentRoomKept } from '../../../tournaments/assert-tournament-room-kept.ts';
 import { requiresGroupLobbyRead } from '../../lobby/requires-group-lobby-read.ts';
+import { denyGroupPolicy } from '../../policy/group-policy-result.ts';
 import { computeGroupSessionMutation } from '../../schedule/compute-group-session-mutation.ts';
+import { computeGroupTimelineSettlement } from '../../schedule/compute-group-timeline-settlement.ts';
 import { computeApplyPlannedLayout } from '../aggregate/compute-apply-planned-layout.ts';
 import {
     computeRotateJoinCode,
     computeUpdate
 } from '../aggregate/compute-group-aggregate-mutation.ts';
+import { computeGroupDirectorAppointment } from '../aggregate/compute-group-director-appointment.ts';
 import { computeGroupTransportMutation } from '../aggregate/compute-group-transport-mutation.ts';
 import { computeLifecycleTransition } from '../aggregate/compute-lifecycle-transition.ts';
 import { computeUpdateGroupActivationStatus } from '../aggregate/compute-update-group-activation-status.ts';
 import { computeCreate } from '../aggregate/create-initial-group-mutation.ts';
 import { assertGroupMutationAuthority } from '../command-validation/assert-group-mutation-authority.ts';
 import { assertGroupMutationCommand } from '../command-validation/assert-group-mutation-command.ts';
-import type {
-    GroupMutationCommand,
-    GroupMutationComputed,
-    GroupMutationFacts,
-    GroupMutationRead
+import {
+    isGroupAdmissionPolicyReadOperation,
+    type GroupMutationCommand,
+    type GroupMutationComputed,
+    type GroupMutationFacts,
+    type GroupMutationRead
 } from '../group-mutation-contracts.ts';
-import { rejected } from '../group-mutation-result.ts';
+import { rejected, rejectedByGroupPolicy } from '../group-mutation-result.ts';
 import {
     computeDeclineGroupAdmission,
     computeGrantGroupAdmission
 } from '../membership/compute-group-admission-mutation.ts';
+import { computeGroupJoinAdmission } from '../membership/compute-group-join-admission.ts';
 import {
     computeGovernedMember,
     computeInvite,
-    computeJoin,
     computeRevokeInvite,
     computeTransfer,
     computeUpsertMember
@@ -46,6 +49,8 @@ export interface GroupMutationInput {
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
+    /** Derived from the consenting parties in this transaction, never from a join command. */
+    readonly verifiedEventInvitation?: true;
 }
 
 export function computeGroupMutation(input: GroupMutationInput): GroupMutationComputed {
@@ -77,23 +82,48 @@ export function computeGroupMutation(input: GroupMutationInput): GroupMutationCo
         });
     }
 
-    if (read.group) assertEventRoomMutation(read.group.value, command, facts);
+    if (read.group) {
+        assertEventRoomMutation(read.group.value, command, facts);
+    }
+    if (isOutsideMatchRoster(input)) {
+        return rejectedByGroupPolicy({
+            command,
+            read,
+            facts,
+            denial: denyGroupPolicy('group-policy-denied', 'Only the original players can participate in this match.')
+        });
+    }
     if (requiresGroupLobbyRead(command, read, facts.lobbyDefault !== undefined) && !read.lobbyState) {
         throw new TypeError('Room lobby admission requires the observed private roster and account commitments');
     }
-    return computeFreshGroupMutation(command, read, facts);
+    const computed = computeFreshGroupMutation(input);
+    assertTournamentRoomKept({ command, read, facts, computed });
+    return computed;
 }
 
-function computeFreshGroupMutation(
-    command: GroupMutationCommand,
-    read: GroupMutationRead,
-    facts: GroupMutationFacts
-): GroupMutationComputed {
+function isOutsideMatchRoster({ command, read, facts }: GroupMutationInput): boolean {
+    const waiting = command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'wait';
+    if (
+        !waiting && command.operation !== 'createGroupInvite' && !isGroupAdmissionPolicyReadOperation(command.operation)
+    ) {
+        return false;
+    }
+    // Matchmaking assigns sides on creation. The member keeps that assignment even after leaving.
+    const participant = waiting ? read.actorMember : read.targetMember;
+    if (facts.matchSide || participant?.matchSide) {
+        return false;
+    }
+    // Invitations read the governing member only. Other admissions read the active roster, including the owner.
+    return Boolean(read.actorMember?.matchSide || read.activeMembers?.some((member) => member.matchSide));
+}
+
+function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComputed {
+    const { command, read, facts } = input;
     switch (command.operation) {
         case 'settleTimeline':
             return computeGroupTimelineSettlement(command, read, facts);
         case 'changeGroupSession':
-            return computeGroupSessionMutation({command, read, facts});
+            return computeGroupSessionMutation({ command, read, facts });
         case 'createGroup':
             return computeCreate({ command, read, facts });
         case 'updateGroup':
@@ -117,7 +147,7 @@ function computeFreshGroupMutation(
             return computeGroupTransportMutation(command, read, facts);
         case 'joinGroup':
         case 'acceptGroupInvite':
-            return computeJoin(command, read, facts);
+            return computeGroupJoinAdmission({ ...input, command });
         case 'createGroupInvite':
             return computeInvite(command, read, facts);
         case 'revokeGroupInvite':
@@ -140,6 +170,23 @@ function computeFreshGroupMutation(
             return computeTransfer(command, read, facts);
         case 'upsertMember':
             return computeUpsertMember(command, read, facts);
+        case 'subscribeGroupTopic':
+        case 'unsubscribeGroupTopic':
+            return computeGroupTopicSubscriptionMutation(command, read, facts);
+        default:
+            return computePresenceMutation(command, read, facts);
+    }
+}
+
+function computePresenceMutation(
+    command: Extract<
+        GroupMutationCommand,
+        { operation: 'connectPresence' | 'heartbeatPresence' | 'drainPresence' | 'disconnectPresence'; }
+    >,
+    read: GroupMutationRead,
+    facts: GroupMutationFacts
+): GroupMutationComputed {
+    switch (command.operation) {
         case 'connectPresence':
             return computeConnectGroupPresence(command, read, facts);
         case 'heartbeatPresence':
@@ -148,8 +195,5 @@ function computeFreshGroupMutation(
             return computeDrainGroupPresence(command, read, facts);
         case 'disconnectPresence':
             return computeDisconnectGroupPresence(command, read, facts);
-        case 'subscribeGroupTopic':
-        case 'unsubscribeGroupTopic':
-            return computeGroupTopicSubscriptionMutation(command, read, facts);
     }
 }

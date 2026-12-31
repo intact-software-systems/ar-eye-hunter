@@ -9,6 +9,7 @@ it('renders explicit reservation and lobby controls from the current account pre
     const schedule = { liveStandby: true as const, revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
     const state = {
         sessions: [],
+        sessionsRead: true,
         hasMore: false,
         busy: false,
         retryPending: false,
@@ -75,6 +76,7 @@ it.each(
     const schedule = { revision: 3, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
     const state = {
         sessions: [],
+        sessionsRead: true,
         hasMore: false,
         busy: false,
         retryPending: false,
@@ -180,6 +182,7 @@ it('limits host attendance to the current room and makes it read-only during clo
     };
     const state = {
         sessions: [],
+        sessionsRead: true,
         hasMore: false,
         busy: false,
         retryPending: false,
@@ -264,7 +267,7 @@ it('prompts a waiter from the sessions list without changing their selected room
     };
     const other = { ...session, displayName: 'Court B', roomRef: { ...room, groupId: 'court-b' } };
     let activeRoom = other.roomRef;
-    let state = { sessions: [session], selected: other, hasMore: false, busy: false, retryPending: false, error: null };
+    let state = { sessions: [session], sessionsRead: true, selected: other, hasMore: false, busy: false, retryPending: false, error: null };
     let update: (next: typeof state) => void = () => {};
     const owner: ScheduledSessionsPanelProps['owner'] = {
         getState: () => state,
@@ -298,6 +301,40 @@ it('prompts a waiter from the sessions list without changing their selected room
         expect(owner.act).toHaveBeenCalledWith('confirm-standby', null, session);
         expect(container.querySelector('[aria-label="Session details"] h4')?.textContent).toBe('Court B');
         expect(activeRoom).toEqual(other.roomRef);
+    }
+    finally {
+        await act(async () => root.unmount());
+    }
+});
+
+it.each([
+    ['without a connection', false, {}, []],
+    ['while the list is being read', true, {}, ['Loading scheduled sessions…']],
+    ['after a failed read', true, { error: 'Failed to fetch' }, ['Failed to fetch']],
+    ['once an empty list was read', true, { sessionsRead: true }, ['No scheduled sessions saved for this account.']],
+    ['once an empty page with more behind it was read', true, { sessionsRead: true, hasMore: true }, []]
+])('says what it knows of the saved sessions %s', async (_name, connected, read, told) => {
+    const state = { sessions: [], sessionsRead: false, selected: null, hasMore: false, busy: false, retryPending: false, error: null, ...read };
+    const owner: ScheduledSessionsPanelProps['owner'] = {
+        getState: () => state,
+        onChange: () => () => {},
+        start: vi.fn(),
+        stop: vi.fn(),
+        refresh: vi.fn(),
+        loadMore: vi.fn(),
+        select: vi.fn(),
+        create: vi.fn(),
+        act: vi.fn(),
+        setAlerts: vi.fn(),
+        retry: vi.fn(),
+        enterLobby: vi.fn()
+    };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        await act(async () => root.render(createElement(ScheduledSessionsPanel, { owner, connected, defaultName: 'Session', maxPlayers: 4 })));
+        const paragraphs = [...container.querySelectorAll('p[role], [aria-label="Your scheduled sessions"] p')].map((paragraph) => paragraph.textContent);
+        expect(paragraphs).toEqual(told);
     }
     finally {
         await act(async () => root.unmount());

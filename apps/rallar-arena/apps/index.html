@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Explore apps · Rallar Arena</title>
+    <link rel="stylesheet" href="/src/arena.css">
+  </head>
+  <body class="game-catalogue">
+    <header class="catalogue-brand">
+      <span class="catalogue-logo" aria-hidden="true"></span>Rallar Arena
+    </header>
+    <main class="applications catalogue-page">
+      <div class="catalogue-heading">
+        <h1>Explore apps</h1>
+        <nav class="catalogue-actions" aria-label="Browse">
+          <a href="/">Games</a>
+          <a href="/apps/" aria-current="page">Apps</a>
+        </nav>
+      </div>
+      <section id="filters" hidden>
+        <input type="search" placeholder="Search apps" aria-label="Search apps">
+        <select aria-label="Purpose"><option value="">All purposes</option></select>
+        <button>Reset</button>
+        <span role="status"></span>
+      </section>
+      <div class="catalogue-grid">
+        <!-- applications -->
+      </div>
+    </main>
+    <dialog class="share" aria-labelledby="title">
+      <h2 id="title"></h2>
+      <img alt="Scan to open this app">
+      <input readonly aria-label="Public link">
+      <button>Copy link</button>
+      <form method="dialog"><button>Close</button></form>
+      <div role="status"></div>
+    </dialog>
+    <script type="module" src="./choose.ts"></script>
+  </body>
+</html>
