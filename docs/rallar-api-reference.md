@@ -281,7 +281,7 @@ previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
 `purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
-`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
+`description` 4,096, and a `groupId` or a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.
@@ -300,7 +300,8 @@ membership defaults to player. Failed promotion preserves the active spectator m
 
 `maxSpectators` is an integer from 0 through 64 on room creation and update. Zero or absent policy
 disables spectator admission; the reserved metadata field is `rallarSpectatorCapacity`.
-`maxMembers` bounds active players, while canonical membership counts include all active roles.
+`maxMembers` bounds active players, while canonical membership counts include all active roles. Room
+creation and update cap `maxMembers` at 1,024; a scheduled room keeps its stricter cap of 64.
 Directory entries expose `playerCount`, `onlinePlayerCount`, `spectatorCount`, and `maxSpectators`;
 `isFull` describes player capacity. Owners and admins cannot use Watch to silently drop governance.
 
@@ -1406,7 +1407,8 @@ plan of the session's own outbound data, dequeue and repair plans included, and
 carrier reads `backpressured` when the reliable channel of every ready next
 hop holds at least its high watermark of buffered bytes (64 KiB by default);
 the WS carrier when the browser socket's `bufferedAmount` is at least
-`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (256 KiB). The WS carrier never reads
+`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (128 KiB, the size of the largest
+message envelope; D1429). The WS carrier never reads
 `overloaded`: its session bound refuses a send `capacity`, naming the limit,
 after the plan; a send the plan already dropped `congested` never reaches the
 bound. A control, a receipt, a relay forward and an inbound plan read neither,
@@ -2391,7 +2393,7 @@ handed to the other carrier:
 
 A fast send that passes is written to the open WebSocket in the caller's turn, once. It enters no outbox, and
 its handle ends there: `transport-accepted`, `failed` with `no-route` on a closed socket, or `rejected` with
-`congested` when the socket holds more than its watermark. What the server refuses or drops after that does not
+`congested` when the socket holds 128 KiB unsent, where the outbox stops writing too. What the server refuses or drops after that does not
 change the state. See
 [Sending fast](./rallar-alm-guide.md#sending-fast).
 
@@ -4841,6 +4843,11 @@ Write routes are intentionally narrow:
   `categories` is omitted.
 - `POST /api/admin/operations/topology/recompute/requests/:requestId` delegates to the same scoped
   topology recompute path used by group topology management.
+- `POST /api/admin/operations/accounts/block/requests/:requestId` and
+  `/api/admin/operations/accounts/unblock/requests/:requestId` take an account's username or client id. A block ends all
+  its sessions and refuses its sign-in; an administrator's account is refused with 409.
+- `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
+  archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`
   requires a caller request ID and defaults to dry-run.
   Real execution deletes only expired rows for supported categories. App-data

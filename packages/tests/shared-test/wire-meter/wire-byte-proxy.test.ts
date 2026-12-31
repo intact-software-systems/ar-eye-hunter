@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { connect as connectTls } from 'node:tls';
 import { afterEach, expect, it } from 'vitest';
 
 import { WireByteProxy } from '@shared-test/wire-meter/wire-byte-proxy.ts';
@@ -84,4 +85,59 @@ it('passes an ordinary request through, and refuses to count a WebSocket it saw 
 
     expect(answer.toString()).toBe(`${ANSWER}body`);
     expect(proxy.computeByteLength({ ...WINDOW, target: '/api/config' }).left).toContain('no upgrade request');
+});
+
+/**
+ * A real TLS client's first record, offering the protocols a browser offers. The upstream answers it with 100 bytes that
+ * are no TLS, because the proxy must count without reading them.
+ */
+async function openTlsClient(proxy: WireByteProxy, alpnProtocols: readonly string[]): Promise<void> {
+    const client = connectTls({ port: proxy.port, host: '127.0.0.1', ALPNProtocols: [...alpnProtocols] });
+    closers.push(() => client.destroy());
+    await once(client, 'error');
+}
+
+async function openProxiedTlsServer(): Promise<Readonly<{ proxy: WireByteProxy; sentByteLengths: number[]; }>> {
+    const sentByteLengths: number[] = [];
+    const server = createServer((socket) => {
+        socket.on('error', () => undefined);
+        socket.once('data', (chunk) => {
+            sentByteLengths.push(chunk.length);
+            socket.write(Buffer.alloc(100));
+        });
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    closers.push(() => server.close());
+    const proxy = await WireByteProxy.open({ listenPort: 0, upstreamPort: (server.address() as AddressInfo).port });
+    closers.push(() => proxy.close());
+    return { proxy, sentByteLengths };
+}
+
+it('counts every byte of a browser\'s TLS connections, and tells its WebSocket from its HTTP by what it offers', async () => {
+    const { proxy, sentByteLengths } = await openProxiedTlsServer();
+    await openTlsClient(proxy, ['h2', 'http/1.1']);
+    await openTlsClient(proxy, ['http/1.1']);
+    await openTlsClient(proxy, ['h2', 'http/1.1']);
+
+    const { webSocket, http } = proxy.computeTlsByteLengths(WINDOW).right!;
+    expect({ webSocket: webSocket.received, http: http.received }).toEqual({ webSocket: 100, http: 200 });
+    expect(webSocket.sent).toBeGreaterThanOrEqual(sentByteLengths[1]);
+    expect(http.sent).toBeGreaterThanOrEqual(sentByteLengths[0] + sentByteLengths[2]);
+    expect(proxy.computeTlsByteLengths({ ...WINDOW, fromMs: WINDOW.toMs }).left).toContain('0 WebSocket connections');
+});
+
+it('refuses to count a browser with two WebSockets, with none, or with a connection without TLS', async () => {
+    const { proxy } = await openProxiedTlsServer();
+    await openTlsClient(proxy, ['h2', 'http/1.1']);
+    expect(proxy.computeTlsByteLengths(WINDOW).left).toContain('0 WebSocket connections');
+
+    await openTlsClient(proxy, ['http/1.1']);
+    expect(proxy.computeTlsByteLengths(WINDOW).left).toBeUndefined();
+    await openTlsClient(proxy, ['http/1.1']);
+    expect(proxy.computeTlsByteLengths(WINDOW).left).toContain('2 WebSocket connections');
+
+    const other = await openProxiedTlsServer();
+    await openTlsClient(other.proxy, ['http/1.1']);
+    await openClient(other.proxy, 'GET /api/config HTTP/1.1\r\nHost: api\r\n\r\n');
+    expect(other.proxy.computeTlsByteLengths(WINDOW).left).toContain('1 without TLS');
 });

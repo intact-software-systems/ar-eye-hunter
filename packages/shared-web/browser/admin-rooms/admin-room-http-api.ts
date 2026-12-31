@@ -1,3 +1,7 @@
+import {
+    decodeAdminRoomCloseResponse,
+    type AdminRoomCloseResponse
+} from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import type { AdminPruneExpiredCategory } from '@shared/api/admin-operations-types.ts';
 import type {
     AdminRoomDirectoryRequest,
@@ -86,8 +90,27 @@ export async function readAdminRoomTopologyWork(
     return decodeAdminRoomTopologyWork(response, input);
 }
 
-export interface AdminRoomRecomputeHttpInput extends AdminRoomExplanationHttpInput {
+/** One command for one room. */
+export interface AdminRoomCommandHttpInput extends AdminRoomExplanationHttpInput {
     readonly requestId: string;
+}
+
+export async function closeAdminRoom(input: AdminRoomCommandHttpInput): Promise<AdminRoomCloseResponse> {
+    const room = input.roomRef;
+    const response = await sendApiHttpRequest({
+        baseUrl: normalizeApiBaseUrl(input.apiBaseUrl),
+        path: `/api/admin/operations/rooms/apps/${encodeURIComponent(room.applicationId)}/workspaces/${
+            encodeURIComponent(room.workspaceId)
+        }/groups/${encodeURIComponent(room.groupId)}/close/requests/${encodeURIComponent(input.requestId)}`,
+        method: 'POST',
+        body: {},
+        options: { authSession: input.session, signal: input.signal }
+    });
+    const result = decodeAdminRoomCloseResponse(response);
+    if (!isSameGroupRef(result.groupRef, room)) {
+        throw new TypeError('Room close result belongs to another room');
+    }
+    return result;
 }
 
 export interface AdminPruneHttpInput extends AdminRoomHttpContext {
@@ -97,7 +120,7 @@ export interface AdminPruneHttpInput extends AdminRoomHttpContext {
 }
 
 export async function recomputeAdminRoomTopology(
-    input: AdminRoomRecomputeHttpInput
+    input: AdminRoomCommandHttpInput
 ): Promise<TopologyReconfigureInboxResult> {
     const response = await sendApiHttpRequest({
         baseUrl: normalizeApiBaseUrl(input.apiBaseUrl),

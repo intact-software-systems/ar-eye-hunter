@@ -130,6 +130,7 @@ export function createGroupStateServiceTimingFake(
         sessionDirectory: Object.freeze({}) as never,
         move: Object.freeze({}) as never,
         retention: Object.freeze({}) as never,
+        closure: Object.freeze({}) as never,
         sessionGenerationLifecycle: Object.freeze({}) as never,
         ...createIngressCaptureFake(record),
         ...createQueryFake(record),

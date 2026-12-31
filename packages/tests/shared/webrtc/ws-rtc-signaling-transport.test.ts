@@ -16,7 +16,7 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES } from '@shared/services/ws-queue-box-client-service.ts';
+import { AL_WS_SIGNAL_HIGH_WATERMARK_BYTES } from '@shared/services/ws-queue-box-client-service.ts';
 import { toQRtcSignalingAdmission } from '@shared/webrtc/qrtc-signaling-admission.ts';
 import {
     QRtcSignalingChannel,
@@ -215,7 +215,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 
         expect(await readVerdict(createCandidateSignal('x'.repeat(AL_MESSAGE_RESOURCE_LIMITS.payloadBytes))))
             .toMatchObject({ kind: 'failed', detail: 'AL payload exceeds the byte limit' });
-        socket.bufferedAmount = AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
+        socket.bufferedAmount = AL_WS_SIGNAL_HIGH_WATERMARK_BYTES;
         expect(await readVerdict(createSignalingPayload())).toMatchObject({ kind: 'refused', reason: 'congested' });
         expect(socket.sent).toEqual([]);
         expect(events).toMatchObject([

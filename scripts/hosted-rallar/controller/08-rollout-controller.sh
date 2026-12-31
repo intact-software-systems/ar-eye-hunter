@@ -16,9 +16,10 @@ RALLAR_ROLLOUT_CONTROL_STATE_DIR="${RALLAR_ROLLOUT_CONTROL_STATE_DIR:-/var/lib/r
 RALLAR_ROLLOUT_TMP_DIR="${RALLAR_ROLLOUT_TMP_DIR:-/tmp}"
 RALLAR_API_ENV_FILE="${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}"
 RALLAR_API_SERVER_TIMING="${RALLAR_API_SERVER_TIMING:-0}"
-# Only this script writes the code; npm's install scripts and the page builds do not get it.
+# Only this script writes these; npm's install scripts and the page builds do not get them.
 RALLAR_BLACK_BOX_INVITATION_CODE="${RALLAR_BLACK_BOX_INVITATION_CODE:-}"
-export -n RALLAR_BLACK_BOX_INVITATION_CODE
+RALLAR_API_ADMIN_CLIENT_IDS="${RALLAR_API_ADMIN_CLIENT_IDS:-}"
+export -n RALLAR_BLACK_BOX_INVITATION_CODE RALLAR_API_ADMIN_CLIENT_IDS
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
@@ -291,18 +292,29 @@ update_api_rtc_topology_env() {
 }
 
 # Hosted test runs register their users with the code in the GitHub secret, so a rollout from GitHub gives the server the
-# same one. Without that secret the server keeps the code it has.
+# same one.
 write_api_invitation_code() {
-	local code="${RALLAR_BLACK_BOX_INVITATION_CODE}" effective_code
-	[[ -n "${code}" ]] || return 0
-	if [[ "${code}" == *[\'\"\\]* || "${code}" =~ [[:space:]] ]]; then
-		echo "The GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE must be one line without spaces, quotes or backslashes. Save it again." >&2
+	write_api_github_secret RALLAR_BLACK_BOX_INVITATION_CODE AUTH_REGISTRATION_INVITATION_CODE
+}
+
+# The secret is the whole list, so an administrator that it no longer names is one no more.
+write_api_admin_client_ids() {
+	write_api_github_secret RALLAR_API_ADMIN_CLIENT_IDS AUTH_ADMIN_CLIENT_IDS
+}
+
+# Without the secret the server keeps what it has. The new build checks what the value says before anything stops.
+write_api_github_secret() {
+	local secret_name="$1" key="$2"
+	local value="${!secret_name}" effective_value
+	[[ -n "${value}" ]] || return 0
+	if [[ "${value}" == *[\'\"\\]* || "${value}" =~ [[:space:]] ]]; then
+		echo "The GitHub secret ${secret_name} must be one line without spaces, quotes or backslashes. Save it again." >&2
 		return 1
 	fi
-	update_env_value "${RALLAR_API_ENV_FILE}" "AUTH_REGISTRATION_INVITATION_CODE" "${code}"
-	effective_code="$(read_rallar_api_effective_env_value "${RALLAR_API_ENV_FILE}" AUTH_REGISTRATION_INVITATION_CODE)" || return $?
-	if [[ "${effective_code}" != "${code}" ]]; then
-		echo "Remove AUTH_REGISTRATION_INVITATION_CODE from ${RALLAR_API_SECRET_FILE}: it overrides the code in the GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE." >&2
+	update_env_value "${RALLAR_API_ENV_FILE}" "${key}" "${value}"
+	effective_value="$(read_rallar_api_effective_env_value "${RALLAR_API_ENV_FILE}" "${key}")" || return $?
+	if [[ "${effective_value}" != "${value}" ]]; then
+		echo "Remove ${key} from ${RALLAR_API_SECRET_FILE}: it overrides the GitHub secret ${secret_name}." >&2
 		return 1
 	fi
 }
@@ -380,6 +392,10 @@ run_rollout_self_test() {
 	write-api-invitation-code)
 		write_api_invitation_code
 		echo "wroteApiInvitationCode=true"
+		;;
+	write-api-admin-client-ids)
+		write_api_admin_client_ids
+		echo "wroteApiAdminClientIds=true"
 		;;
 	write-role-units)
 		write_rallar_role_units
@@ -518,6 +534,9 @@ update_api_environment() {
 
 	echo "==> Writing the invitation code of the GitHub secret, when there is one"
 	write_api_invitation_code
+
+	echo "==> Writing the administrators of the GitHub secret, when there is one"
+	write_api_admin_client_ids
 
 	echo "==> Writing API timing env"
 	write_api_timing_environment

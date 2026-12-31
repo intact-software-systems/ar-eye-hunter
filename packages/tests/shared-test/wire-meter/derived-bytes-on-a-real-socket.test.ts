@@ -88,7 +88,8 @@ it('derives what a compressing API-v1 socket puts on the wire, to the byte', asy
             earlierFrames: toFrames(EARLIER_TEXTS),
             frames: toFrames(WINDOW_TEXTS),
             exchanges: [],
-            connectionBytes: { received: 0, sent: 0 }
+            connectionBytes: { received: 0, sent: 0 },
+            httpConnectionBytes: null
         }]
     });
     const { deflated, resetDeflated } = figures.members[0].directions.received.captured;

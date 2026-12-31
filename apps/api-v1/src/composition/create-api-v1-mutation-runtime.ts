@@ -206,7 +206,10 @@ interface CreateAppClientInboxServiceFactoryInput extends ApiV1StateMutationDepe
 }
 
 interface CreateAppAuthInboxServiceFactoryInput extends ApiV1StateMutationDependencies {
-    readonly runtime: Pick<CreateApiV1MutationRuntimeInput, 'authCredentialSecret' | 'refusedClientIds'>;
+    readonly runtime: Pick<
+        CreateApiV1MutationRuntimeInput,
+        'authCredentialSecret' | 'refusedClientIds' | 'adminClientIds'
+    >;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
 }
 
@@ -296,6 +299,7 @@ function createMutationGroupStateService(
             capacity: input.groupCapacity,
             groupStateEventStore: resources.groupStateEventStore,
             serviceId: input.serviceId,
+            adminClientIds: input.adminClientIds,
             finishedRetentionMs: input.appInboxFinishedRetentionMs,
             timing: input.timing,
             readPlannedLayoutRow: async (ref) => {
@@ -523,7 +527,8 @@ function createAppAuthInboxServiceFactory(
                 authMutationService: createAuthMutationService({
                     runtimeRepository: input.runtimeStateRepository,
                     serviceId: input.serviceId,
-                    refusedClientIds: input.runtime.refusedClientIds
+                    refusedClientIds: input.runtime.refusedClientIds,
+                    adminClientIds: input.runtime.adminClientIds
                 }),
                 credentialIssuer: credentialIssuer,
                 passwordDerivationAdmission

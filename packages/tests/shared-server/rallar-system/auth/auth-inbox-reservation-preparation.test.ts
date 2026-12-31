@@ -100,7 +100,7 @@ describe('auth reservation preparation', () => {
         'looks up the %s row by its whole key',
         async (kind) => {
             const auth = createAuthInboxTestHarness(new FakeRuntimeStateRepository());
-            const readEveryContext = vi.spyOn(auth.queue, 'findAllByTopicAndResourceId');
+            const keyedLookup = vi.spyOn(auth.queue, 'findByKey');
             const identity = { requestId: 'keyed-lookup', traceId: 'trace-auth-test' };
             await runAuthInboxCommand<AuthSession | WebSocketTicketResponse>({
                 pending: kind === 'issue-ws-ticket'
@@ -121,7 +121,7 @@ describe('auth reservation preparation', () => {
                 reader: auth.reader
             });
             expect(await auth.queue.readEntries()).toHaveLength(1);
-            expect(readEveryContext).not.toHaveBeenCalled();
+            expect(keyedLookup).toHaveBeenCalled();
         }
     );
 
@@ -194,6 +194,7 @@ describe('auth reservation preparation', () => {
             requestId: 'replay-wake-logout',
             traceId: 'trace-replay-wake-logout',
             clientId: session.clientId,
+            sessionId: session.sessionId,
             accessToken: session.accessToken
         });
 

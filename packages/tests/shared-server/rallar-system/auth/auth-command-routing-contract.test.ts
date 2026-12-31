@@ -66,6 +66,26 @@ const routingFixtures = [
         AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME,
         'credential=agent-digest',
         'agent-digest'
+    ],
+    [
+        {
+            kind: 'set-account-access',
+            administrator: { clientId: 'client-admin' },
+            target: { kind: 'username', normalizedUsername: 'player' }
+        },
+        AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
+        'operation=set-account-access:username=player',
+        'client-admin'
+    ],
+    [
+        {
+            kind: 'set-account-access',
+            administrator: { clientId: 'client-admin' },
+            target: { kind: 'client-id', clientId: 'client-player' }
+        },
+        AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
+        'operation=set-account-access:client=client-player',
+        'client-admin'
     ]
 ] as const;
 

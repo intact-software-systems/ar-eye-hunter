@@ -93,6 +93,20 @@ describe('Rallar auth logout and transport cleanup contract', () => {
         });
     });
 
+    it('signs the page out locally when a lost logout is replayed by a client that cannot present the session id, and surfaces the 401', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        let storedSession: typeof mocks.ctx.session | undefined = mocks.ctx.session;
+        mocks.readSession.mockImplementation(() => storedSession);
+        mocks.clearSession.mockImplementation(() => {
+            storedSession = undefined;
+        });
+        mocks.logoutFromApi.mockRejectedValueOnce(createAuthSessionApiHttpError(401, 'Session cannot be used any longer'));
+
+        await expect(createRallarFacade().auth.logout()).rejects.toMatchObject({ status: 401 });
+
+        expect(storedSession).toBeUndefined();
+    });
+
     it('deletes captured session browser AL runtime rows even when revoke fails', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const deletedSessionIds: string[] = [];

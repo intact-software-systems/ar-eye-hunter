@@ -57,6 +57,12 @@ export function readRequestClientKey(request: HeaderReader): string {
         UNKNOWN_CLIENT_KEY;
 }
 
+/** The caller's forwarded client address, or undefined when no trusted reverse-proxy header names it. */
+export function readRequestClientAddress(request: HeaderReader): string | undefined {
+    const key = readRequestClientKey(request);
+    return key === UNKNOWN_CLIENT_KEY ? undefined : key;
+}
+
 function getOrCreateNamespace(namespace: string, nowEpochMs: number): RateLimiterNamespace {
     const name = toNormalisedKey(namespace);
     const existing = namespaces.get(name);

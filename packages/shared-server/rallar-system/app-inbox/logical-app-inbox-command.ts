@@ -2,6 +2,7 @@ import { toAuthAppInboxType } from '../auth/inbox/auth-app-inbox-routing.ts';
 import type { AuthMutationIntent } from '../auth/mutation/auth-mutation-contracts.ts';
 import { decodeAuthMutationIntent } from '../auth/mutation/decode-auth-mutation-intent.ts';
 import { decodeCrdtMutationCommand } from '../crdt/mutation/crdt-mutation-command-codec.ts';
+import { decodeGroupClosureCommand } from '../group-state/closure/group-closure-service.ts';
 import { toDescriptorCommand } from '../group-state/group-mutation-authority.ts';
 import type { GroupMutationDescriptor } from '../group-state/group-state-service-contracts.ts';
 import { decodeGroupMutationDescriptor } from '../group-state/inbox/decode-group-state-inbox-authority.ts';
@@ -203,6 +204,10 @@ function toStableDomainCommand(type: AppInboxType, value: JsonWireValue): JsonWi
                 rtt: command.rtt
             }, 'Logical RTC RTT AppInbox command');
         }
+        if (type === AppInboxType.GROUP_CLOSE) {
+            // A repeat after a new sign-in is the same request.
+            return encodeJsonWireValue({ ...decodeGroupClosureCommand(value), administratorSessionId: null });
+        }
         if (type === AppInboxType.RTC_DEAD_LINK_REPORT) {
             return encodeJsonWireValue(decodeRtcDeadLinkReportCommand(value), 'Logical RTC dead-link report command');
         }
@@ -251,19 +256,7 @@ function isJsonWireArray(value: JsonWireValue): value is readonly JsonWireValue[
 function toStableAuthIntent(intent: AuthMutationIntent): JsonWireValue {
     switch (intent.kind) {
         case 'register-user':
-            return {
-                kind: intent.kind,
-                requestId: intent.requestId,
-                registration: {
-                    username: intent.registration.username,
-                    normalizedUsername: intent.registration.normalizedUsername,
-                    displayName: intent.registration.displayName,
-                    passwordAlgorithm: intent.registration.passwordAlgorithm,
-                    passwordIterations: intent.registration.passwordIterations,
-                    roles: intent.registration.roles,
-                    status: intent.registration.status
-                }
-            };
+            return toStableUserRegistration(intent);
         case 'upgrade-user-verifier':
             return {
                 kind: intent.kind,
@@ -311,5 +304,33 @@ function toStableAuthIntent(intent: AuthMutationIntent): JsonWireValue {
                 requestId: intent.requestId,
                 ticketDigest: intent.ticketDigest
             };
+        case 'set-account-access':
+            return toStableAccountAccess(intent);
     }
+}
+
+function toStableUserRegistration(intent: Extract<AuthMutationIntent, { kind: 'register-user'; }>): JsonWireValue {
+    return {
+        kind: intent.kind,
+        requestId: intent.requestId,
+        registration: {
+            username: intent.registration.username,
+            normalizedUsername: intent.registration.normalizedUsername,
+            displayName: intent.registration.displayName,
+            passwordAlgorithm: intent.registration.passwordAlgorithm,
+            passwordIterations: intent.registration.passwordIterations,
+            roles: intent.registration.roles,
+            status: intent.registration.status
+        }
+    };
+}
+
+function toStableAccountAccess(intent: Extract<AuthMutationIntent, { kind: 'set-account-access'; }>): JsonWireValue {
+    return {
+        kind: intent.kind,
+        requestId: intent.requestId,
+        administratorClientId: intent.administrator.clientId,
+        target: intent.target,
+        status: intent.status
+    };
 }

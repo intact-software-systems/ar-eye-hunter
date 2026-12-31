@@ -57,7 +57,7 @@ export function computeAuthAgentTicketMutation(
                 read: input.read,
                 sessions: [],
                 agentTickets: [],
-                logoutOutbox: null,
+                logoutOutboxes: [],
                 result: toConsumedAuthSessionResult({
                     kind: 'agent-ticket-consumed',
                     requestId,
@@ -82,7 +82,7 @@ function computeIssueAuthAgentTickets(
         read,
         sessions,
         agentTickets,
-        logoutOutbox: null,
+        logoutOutboxes: [],
         result: {
             requestId: command.requestId,
             kind: 'agent-tickets-issued',

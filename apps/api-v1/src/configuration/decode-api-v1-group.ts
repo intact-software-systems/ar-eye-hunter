@@ -109,7 +109,9 @@ export function decodeApiV1Group(
                 const policy = decodeGuestEventPolicy(value);
                 return {
                     ...policy,
-                    creationLimit: computeApiReplicaLimitShare(policy.creationLimit, decoder.replicaCount())
+                    // The per-application cap is shared across replicas.
+                    creationLimit: computeApiReplicaLimitShare(policy.creationLimit, decoder.replicaCount()),
+                    creationLimitPerAddress: policy.creationLimitPerAddress
                 };
             }
         ),
@@ -121,7 +123,9 @@ export function decodeApiV1Group(
                 const policy = decodeTemporaryRoomPolicy(value);
                 return {
                     ...policy,
-                    creationLimit: computeApiReplicaLimitShare(policy.creationLimit, decoder.replicaCount())
+                    // The per-application cap is shared across replicas.
+                    creationLimit: computeApiReplicaLimitShare(policy.creationLimit, decoder.replicaCount()),
+                    creationLimitPerAddress: policy.creationLimitPerAddress
                 };
             }
         ),

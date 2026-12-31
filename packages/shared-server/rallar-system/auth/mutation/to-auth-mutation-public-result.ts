@@ -33,6 +33,15 @@ export async function toAuthMutationPublicResult(
             return await toConsumedAgentTicketPublicResult(result, credentialIssuer);
         case 'issue-agent-tickets':
             return await toIssuedAgentTicketsPublicResult(request, result, credentialIssuer);
+        case 'set-account-access': {
+            const receipt = requireResultKind(result, 'account-access-set');
+            return {
+                clientId: receipt.clientId,
+                username: receipt.username,
+                blocked: receipt.status === 'disabled',
+                endedSessionCount: receipt.endedSessionCount
+            };
+        }
     }
 }
 

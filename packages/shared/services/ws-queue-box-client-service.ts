@@ -17,6 +17,7 @@ import {
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
 import { readALNoneKeptReport, type ALNoneKeptReport } from '../al-contracts/none-kept/read-al-none-kept-report.ts';
+import { isALFastMessage } from '../al-contracts/publication/is-al-fast-message.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
     ALDeliveryAdmissionVerdict,
@@ -88,8 +89,15 @@ import { toWsQueueBoxClientDispatchPlan } from './ws-queue-box-client/to-ws-queu
 import { WsQueueBoxClientDirectMessages } from './ws-queue-box-client/ws-queue-box-client-direct-messages.ts';
 import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
 
-/** The bytes the browser socket may hold unsent before this session's own sends wait (D184). */
-export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = 256 * 1024;
+/** The bytes the browser socket may hold unsent before what an application sends waits or is refused (D184, D1429). */
+export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+
+/**
+ * The same for the page's own live messages: RTC signals, round-trip times, dead links and refused live values. One
+ * largest frame more, so an application's messages alone never bring one to be refused (D1429).
+ */
+export const AL_WS_SIGNAL_HIGH_WATERMARK_BYTES = AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES +
+    AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
 
 export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientService.ReconnectOptions = {
     maxAttempts: 55,
@@ -396,7 +404,8 @@ export class WsQueueBoxClientService {
             serverPeerId: this.serverPeerId,
             socketOpen: this.isSocketOpen(),
             nowMs: this.dependencies.outboundRuntime.clock.nowMs(),
-            backpressured: readsBackpressure && this.decideBackpressure(msg),
+            backpressured: readsBackpressure &&
+                this.decideBackpressure(msg, AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES),
             qosProvider: this.dependencies.qosProvider
         });
         return toALOutboundMintingPlan(plan, stage, this.sessionId);
@@ -664,13 +673,17 @@ export class WsQueueBoxClientService {
 
     /**
      * One message straight to an open socket in the calling turn: no admission, work row or retry. For messages whose
-     * sender can lose one: it repairs it, sends a newer one, or states the loss.
+     * sender can lose one: it repairs it, sends a newer one, or states the loss. An application's own, a fast one,
+     * stops where the outbox stops.
      */
     sendLive(message: ALMessage): WsQueueBoxClientService.LiveSendResult {
         if (!this.isSocketOpen()) {
             return 'socket-closed';
         }
-        if (this.decideBackpressure(message)) {
+        const highWatermarkBytes = isALFastMessage(message)
+            ? AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES
+            : AL_WS_SIGNAL_HIGH_WATERMARK_BYTES;
+        if (this.decideBackpressure(message, highWatermarkBytes)) {
             return 'congested';
         }
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(
@@ -748,7 +761,7 @@ export class WsQueueBoxClientService {
         if (!this.socket.decideSubmissionReadiness(entry.resource, this.dependencies.submissionReadinessFaultPort)) {
             return { status: 'not-ready', submissionAttempted: false, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS };
         }
-        if (this.decideBackpressure(lifecycle.canonicalMessage)) {
+        if (this.decideBackpressure(lifecycle.canonicalMessage, AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES)) {
             return this.deferBackpressuredSend(lifecycle.canonicalMessage);
         }
         if (this.onOutboxMessageCallbacks.size === 0) {
@@ -766,10 +779,10 @@ export class WsQueueBoxClientService {
         return { status: 'sent', submissionAttempted: true };
     }
 
-    /** A scripted fault holds the socket backpressured, or it holds at or above its watermark (D184). */
-    private decideBackpressure(message: ALMessage): boolean {
+    /** A scripted fault holds the socket backpressured, or it holds at or above the sender's watermark (D184). */
+    private decideBackpressure(message: ALMessage, highWatermarkBytes: number): boolean {
         return this.socket.decideBackpressureFault(message) ||
-            (this.socket.ws?.bufferedAmount ?? 0) >= AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
+            (this.socket.ws?.bufferedAmount ?? 0) >= highWatermarkBytes;
     }
 
     private deferBackpressuredSend(message: ALMessage): ALOutboundSettledSendResult {
