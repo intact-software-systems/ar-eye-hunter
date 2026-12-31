@@ -275,7 +275,6 @@ function toNackReason(reason: ALInboundNackPlanReason): ALNackReason {
         case 'membership-fenced':
         case 'unauthorized':
         case 'not-subscribed':
-        case 'before-entry':
             return reason;
     }
 }

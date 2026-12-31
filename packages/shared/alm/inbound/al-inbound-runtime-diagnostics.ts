@@ -192,8 +192,8 @@ export type ALInboundRuntimeDiagnosticsEvent =
     | (
         & Readonly<{
             /**
-             * A recipient's position event on a recorded track: entry, omission, witness, or a copy below it. The
-             * admission emits it after its commit, so a replayed pending admission reports its position too.
+             * A recipient's position event on a recorded track: entry, omission or witness. The admission emits it
+             * after its commit, so a replayed pending admission reports its position too.
              */
             kind: 'ordering-position';
             workerId: string;
@@ -201,7 +201,7 @@ export type ALInboundRuntimeDiagnosticsEvent =
             seq: number;
             /** The prior sequence the copy's record named for this recipient; null when the copy carried no record. */
             priorSeq: number | null;
-            status: 'entered' | 'omitted' | 'witnessed' | 'before-entry';
+            status: 'entered' | 'omitted' | 'witnessed';
             carrier: ALDeliveryCarrier;
         }>
         & ALMessageTrace

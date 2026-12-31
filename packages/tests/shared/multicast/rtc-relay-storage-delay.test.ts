@@ -210,8 +210,9 @@ describe('RTC relay storage latency at the origin', () => {
         await drainUntil(async () => (await relay.readSent('c')).some((message) => message.id.msgId === handle.msgId));
         await leaf.receive((await relay.readSent('c')).find((message) => message.id.msgId === handle.msgId)!, 'r');
         if (outlastsLeafWait) {
-            // 2 arrives below the position the give-up moved: refused, and told nothing more.
-            await drainUntil(async () => (await leaf.readSentControls('r')).some((control) => isBeforeEntryNack(control, handle.msgId)));
+            // 2 arrives below the position the give-up moved: refused, the application told nothing more, and the sender nothing.
+            await advanceSettlingWebCrypto(250);
+            expect((await leaf.readSentControls('r')).filter((control) => isNackOf(control, handle.msgId))).toEqual([]);
             expect(leaf.heard).toEqual(['1', 'gave-up 2-2', '3']);
             expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 3]);
             return;
@@ -227,8 +228,8 @@ function isDeliveryAck(message: ALMessage): boolean {
     return control?.type === 'ack' && control.payload.logicalRecipientPeerId === 'c' && control.payload.status === 'delivered';
 }
 
-function isBeforeEntryNack(control: ALPeerControlMessage, msgId: string): boolean {
-    return control.type === 'nack' && control.payload.msgId === msgId && control.payload.reason === 'before-entry';
+function isNackOf(control: ALPeerControlMessage, msgId: string): boolean {
+    return control.type === 'nack' && control.payload.msgId === msgId;
 }
 
 function pauseClaimsUntil(backend: InMemoryAdmissionBackend, release: Promise<void>): () => boolean {

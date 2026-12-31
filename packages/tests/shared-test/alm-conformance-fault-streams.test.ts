@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 
-import { NON_EXPIRING_SEND_TIMEOUT_MS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import { toOrderingKey } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-ordering-commands.ts';
 import type { AlmConformanceStepInput } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
@@ -11,6 +10,7 @@ import {
     createAlmConformanceRecipes,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
+import { RECEIPT_EXHAUSTION_OBSERVE_MS } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/receipt-exhausted-fallback.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestMessagesSendCommand,
@@ -21,6 +21,7 @@ import { toConformanceInput } from './alm-conformance-test-input.ts';
 
 type Carrier = (typeof ALM_CONFORMANCE_CARRIERS)[number];
 
+const STALE_REASON = 'Ordering runtime rejected message as stale';
 const STREAM_SENDS = 20;
 const CELL_CARRIERS = [
     ['seeded-loss-stream', ['ws', 'rtc']],
@@ -417,30 +418,29 @@ describe('ALM fault stream cells', () => {
     );
 
     it.each(LOST_START_CARRIERS)(
-        'lost-stream-start over %s reads three arrivals in sequence order, no fourth, and no send refused as before the track\'s entry',
+        'lost-stream-start over %s reads three arrivals in sequence order, no fourth, and no stale copy',
         (carrier) => {
             const receiver = requireCell('lost-stream-start', carrier).receiver;
-            const track = `"trackKey":"${toOrderingKey(toSenderStep(carrier, 'lost-stream-start'))}:`;
+            const typeId = toScenarioTypeId({ ...toSenderStep(carrier, 'lost-stream-start'), role: 'receiver' });
 
             expect(receiver.commands.filter((command) => command.kind === 'messages.received')).toMatchObject([
                 { count: 3, absent: false, ascendingBy: 'seq' },
                 { count: 4, absent: true }
             ]);
             expect(receiver.commands.filter((command) => command.kind === 'wait')).toEqual([
-                findCommand(receiver, 'no-before-entry')
+                findCommand(receiver, 'no-stale')
             ]);
-            expect(findCommand(receiver, 'no-before-entry')).toMatchObject({
+            expect(findCommand(receiver, 'no-stale')).toMatchObject({
                 kind: 'wait',
                 absent: true,
                 match: {
                     kind: 'diagnostic',
                     topic: 'rallar.browser.alm.inbound_diagnostics',
-                    contains: track,
-                    payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'before-entry' }
+                    payloadFields: { 'data.kind': 'admission-outcome', 'data.typeId': typeId, 'data.reason': STALE_REASON }
                 }
             });
             const [first] = toPlaces(receiver, ['received-3']);
-            expect(toPlaces(receiver, ['received-3', 'received-4', 'no-before-entry'])).toEqual([first, first + 1, first + 2]);
+            expect(toPlaces(receiver, ['received-3', 'received-4', 'no-stale'])).toEqual([first, first + 1, first + 2]);
         }
     );
 
@@ -496,22 +496,22 @@ describe('ALM fault stream cells', () => {
         expect(findCommand(sender, 'observe-failed-1')).toMatchObject({
             kind: 'messages.observe',
             state: ['failed'],
-            timeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS
+            timeoutMs: RECEIPT_EXHAUSTION_OBSERVE_MS
         });
         expect(names.filter((name) => name.startsWith('observe-') && !name.startsWith('observe-admitted-')))
             .toEqual(['observe-failed-1']);
     });
 
-    it('lost-stream-start-bounded reads 2 and 3 in order, cues, no third, and send 1 refused as before the entry', () => {
+    it('lost-stream-start-bounded reads 2 and 3 in order, cues, no third, and send 1 dropped as stale', () => {
         const receiver = requireCell('lost-stream-start-bounded', 'rtc').receiver;
-        const track = `"trackKey":"${toOrderingKey(toSenderStep('rtc', 'lost-stream-start-bounded'))}:`;
+        const typeId = toScenarioTypeId({ ...toSenderStep('rtc', 'lost-stream-start-bounded'), role: 'receiver' });
         const cueSend = findCueCommand(receiver, 'cue-entered');
         const names = toNames(receiver);
         const first = names.indexOf('received-2');
 
         // A session's give-up states no `ordering-position`: the arrivals in order are the entry's evidence.
         expect(names).not.toContain('entered-2');
-        expect([receiver.commands.indexOf(cueSend), names.indexOf('received-3'), names.indexOf('before-entry-1')])
+        expect([receiver.commands.indexOf(cueSend), names.indexOf('received-3'), names.indexOf('stale-1')])
             .toEqual([first + 1, first + 3, first + 4]);
         expect(findCommand(receiver, 'received-2').timeoutMs).toBeGreaterThan(HOLD_END_MS);
         expect(receiver.commands.filter((command) => command.kind === 'messages.received')).toMatchObject([
@@ -523,16 +523,15 @@ describe('ALM fault stream cells', () => {
             carrier: 'ws',
             payload: { marker: 'lost-stream-start-bounded-cues', carrier: 'rtc', cue: 'entered' }
         });
-        expect(findCommand(receiver, 'before-entry-1')).toMatchObject({
+        expect(findCommand(receiver, 'stale-1')).toMatchObject({
             kind: 'wait',
             match: {
                 kind: 'diagnostic',
                 topic: 'rallar.browser.alm.inbound_diagnostics',
-                contains: track,
-                payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'before-entry', 'data.priorSeq': 0 }
+                payloadFields: { 'data.kind': 'admission-outcome', 'data.typeId': typeId, 'data.reason': STALE_REASON }
             }
         });
-        expect(findCommand(receiver, 'before-entry-1')).not.toHaveProperty('absent');
+        expect(findCommand(receiver, 'stale-1')).not.toHaveProperty('absent');
     });
 
     // Only the lane runs this cell, and it records track breaks; the hosted entries withhold it on every carrier.
