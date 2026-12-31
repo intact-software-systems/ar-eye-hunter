@@ -90,7 +90,7 @@ paths:
     get:
       tags: [Parties]
       summary: Read up to 24 current party offers as an active account in this scope
-      description: Available only on dev deployments with strict state reads and parties.testOffers enabled.
+      description: Available only on dev deployments with strict state reads.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -124,7 +124,7 @@ paths:
     get:
       tags: [Parties]
       summary: Read your own party publication and alias settings
-      description: Available only on dev deployments with strict state reads and parties.testOffers enabled.
+      description: Available only on dev deployments with strict state reads.
       security:
         - bearerAuth: []
           clientIdHeader: []

@@ -7,7 +7,7 @@ import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
 
 import { attachNightDisplay } from './server/attach-night-display.ts';
 
-const target = process.env.GAME_NIGHT_API_TARGET ?? 'http://127.0.0.1:18481';
+const target = process.env.GAME_NIGHT_API_TARGET ?? 'http://127.0.0.1:18381';
 export default defineConfig({
     cacheDir: '../../tmp/game-night-vite',
     plugins: [react(), {

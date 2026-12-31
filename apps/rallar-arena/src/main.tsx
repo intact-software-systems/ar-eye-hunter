@@ -24,27 +24,25 @@ import { useFavorites } from './use-favorites.ts';
 declare const __LOCAL_MATCHES__: boolean;
 declare const __GAMES__: readonly PublicGame[];
 
-declare const __RELIC_SOURCE__: TournamentSource['mode'];
-declare const __EYE_SOURCE__: TournamentSource['mode'];
+declare const __LOCAL_RELIC__: boolean;
+declare const __LOCAL_EYE__: boolean;
 
 const sources: TournamentSource[] = [];
 for (const { gameKey, href, title } of __GAMES__) {
     if (href && (gameKey === 'ar-eye-hunter-v1' || gameKey === 'relic-hunters-v1')) {
-        const mode = gameKey === 'ar-eye-hunter-v1' ? __EYE_SOURCE__ : __RELIC_SOURCE__;
-        const local = gameKey === 'ar-eye-hunter-v1' ? 'http://127.0.0.1:5186' : 'http://127.0.0.1:5175';
-        sources.push({ gameKey, title, destination: mode === 'local' ? local : href, mode });
+        const local = gameKey === 'ar-eye-hunter-v1' ? __LOCAL_EYE__ : __LOCAL_RELIC__;
+        const preview = gameKey === 'ar-eye-hunter-v1' ? 'http://127.0.0.1:5186' : 'http://127.0.0.1:5175';
+        sources.push({ gameKey, title, destination: local ? preview : href, local });
     }
 }
 
 const parameters = new URLSearchParams(location.search);
-const selected = sources.find((source) => source.mode !== 'off' && source.gameKey === parameters.get('source'));
+const selected = sources.find((source) => source.local && source.gameKey === parameters.get('source'));
 // Configure storage before the document's single browser client can read a session.
 if (selected) {
     configureAuthSessionStorage(selected.gameKey === 'ar-eye-hunter-v1' ? 'session' : 'local');
 }
-const Tournaments = __RELIC_SOURCE__ === 'off' && __EYE_SOURCE__ === 'off'
-    ? null
-    : lazy(() => import('./tournaments.tsx'));
+const Tournaments = __LOCAL_RELIC__ || __LOCAL_EYE__ ? lazy(() => import('./tournaments.tsx')) : null;
 
 const LiveGames = __LOCAL_MATCHES__ && location.hostname === '127.0.0.1'
     ? lazy(() => import('./live-games.tsx'))
@@ -154,7 +152,7 @@ interface TournamentSectionProps {
 }
 
 function TournamentSection({ source, query }: TournamentSectionProps) {
-    const { title, gameKey, mode, destination } = source;
+    const { title, gameKey, destination } = source;
     return (
         <section className="tournaments" id={gameKey} aria-label={title + ' tournaments'}>
             <h2>{title} tournaments</h2>
@@ -162,7 +160,7 @@ function TournamentSection({ source, query }: TournamentSectionProps) {
                 Published brackets are visible to signed-in players in the default {title}{' '}
                 workspace. Registration happens in the game.
             </p>
-            {!Tournaments || mode === 'off'
+            {!Tournaments || !source.local
                 ? <a href={destination}>See tournaments in {title} ↗</a>
                 : source === selected
                 ? (

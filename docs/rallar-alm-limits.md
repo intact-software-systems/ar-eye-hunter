@@ -871,6 +871,18 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; ordinary room sends on several API processes.
   - Removed by: Nothing planned. The way back is in D1235.
   - Source: [D1235](decisions/alm/d962-onwards.md#d1235), ruled 2026-12-23: "State it as a limit (Recommended)". Two API processes on PostgreSQL, not kept as tests: 18 of 28 removals, 60 to 305 ms; the longest seen in any run, 1.9 s.
+- **Stated limit for 1.0.** A stored copy already on its way when its recipient's right to read ends can still reach that recipient, normally for up to about 2 seconds. The server judges the recipient when it plans the copy, and again just before it sends a kept copy.
+  - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; room sends the server stores as one copy for each recipient.
+  - Removed by: Nothing planned.
+  - Source: [D1491](decisions/alm/d1491.md#d1491), beside [D1235](decisions/alm/d962-onwards.md#d1235).
+- **Stated limit for 1.0.** After a reconnect a page does not get the granted-topic messages it missed while it was away, even when its grant still holds. On other room topics a member still gets the copies the server kept. An application that needs the missed messages reads its state again when it is back.
+  - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; granted topics.
+  - Removed by: Nothing planned.
+  - Source: [D1491](decisions/alm/d1491.md#d1491), "Effect".
+- **Stated limit for 1.0.** On an ordered topic a message the server did not send to a recipient, because the recipient could no longer read it, is still counted for that recipient. If the recipient gets later messages of that conversation, the first of them waits for the missing one as for a lost one, and the application is told `gave-up`.
+  - Applies to: `ws`; hop-ordered room sends, where the server refuses a kept copy or a resend.
+  - Removed by: Nothing planned. The repair would take the recipient's recorded position back in the database.
+  - Source: [D1491](decisions/alm/d1491.md#d1491), "Remains"; the wait is the one of [D1242](decisions/alm/d962-onwards.md#d1242).
 - **Stated limit for 1.0.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends. By reading, not run, this by itself loses no message.
   - Applies to: `rtc`; `rooms.leave` of a relay.
   - Removed by: Nothing planned; retry the leave.

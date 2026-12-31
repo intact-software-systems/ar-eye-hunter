@@ -19,7 +19,6 @@ export default defineConfig({
             ? []
             : [{ command: 'npm run dev:api', url: 'http://127.0.0.1:18381/api/config' }]),
         {
-            env: { VITE_CARDS_EIGHTS: process.env.CARDS_RECOVERY || process.env.CARDS_NIGHT ? 'false' : 'true' },
             command: 'vite build && vite preview --host 127.0.0.1 --port ' + devPort,
             url: baseURL
         }

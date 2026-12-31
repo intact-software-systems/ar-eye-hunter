@@ -24,9 +24,7 @@ import '@shared-react/game-catalogue/game-catalogue.css';
 import '@shared-react/game-catalogue/guest-catalogue.css';
 import './trivia.css';
 
-const sketchEnabled = import.meta.env.VITE_PARTY_SKETCH === 'true' ||
-    import.meta.env.DEV && import.meta.env.VITE_PARTY_SKETCH === undefined;
-const Sketch = sketchEnabled ? lazy(() => import('./sketch-entry.tsx')) : undefined;
+const Sketch = lazy(() => import('./sketch-entry.tsx'));
 const drawing = location.pathname === '/sketch';
 const court = drawing || hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
 
@@ -36,12 +34,8 @@ const partyGames = {
         <>
             <h2>Trivia</h2>
             <p>Choose and confirm an answer in 20 seconds. {publicDescription.objective}</p>
-            {sketchEnabled && (
-                <>
-                    <h2>Sketch</h2>
-                    <p>Draw a secret word and share the picture. Your partner guesses the word before time runs out.</p>
-                </>
-            )}
+            <h2>Sketch</h2>
+            <p>Draw a secret word and share the picture. Your partner guesses the word before time runs out.</p>
         </>
     ),
     host: {
@@ -50,7 +44,7 @@ const partyGames = {
         image: publicArtwork,
         description: 'Pick your answer before time runs out.'
     },
-    otherGames: sketchEnabled && (
+    otherGames: (
         <CatalogueCard
             image="/sketch.webp"
             title="Sketch"
@@ -64,17 +58,11 @@ const partyGames = {
 
 function Party() {
     if (drawing) {
-        return Sketch
-            ? (
-                <Suspense fallback={<main role="status">Loading Sketch…</main>}>
-                    <Sketch />
-                </Suspense>
-            )
-            : (
-                <main role="alert">
-                    Sketch is unavailable. <a href="/">Trivia</a>
-                </main>
-            );
+        return (
+            <Suspense fallback={<main role="status">Loading Sketch…</main>}>
+                <Sketch />
+            </Suspense>
+        );
     }
     if (court === null) {
         return <main role="alert">This link is invalid. Reopen Trivia from Game Night.</main>;
@@ -88,7 +76,7 @@ function Party() {
             gameTitle={publicDescription.name}
             hostLabel={'Host ' + publicDescription.name}
             decodeView={decodeTriviaView}
-            renderPublic={import.meta.env.VITE_GAME_PUBLICATION === 'true' ? renderPublicTrivia : undefined}
+            renderPublic={renderPublicTrivia}
             received={receivedTriviaAction}
         >
             {(play) => <Game {...play} />}

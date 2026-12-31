@@ -124,8 +124,8 @@ Today a page is told when the platform changed under it, and the app decides whe
   (`decodeServerTimeResponse` in [`api-config.ts`](../packages/shared/api/api-config.ts)), and each
   connect's server clock passes every build it adopts to the page's reload state
   ([`browser-server-clock.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock.ts)).
-- Each app's Vite build bakes the same two values into its pages (`getPageBuild` in
-  [`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), and
+- Each app's Vite build states the same two values in its page's HTML (`getPageBuild` in
+  [`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts) reads them there), and
   both deploy paths pass them from the checkout. The page's reload state compares the two
   (`computeIsNewerPlatformBuild` in [`api-config.ts`](../packages/shared/api/api-config.ts), D1116
   Q1) and signals `{ reason: 'server-build-newer', pageBuild, serverBuild }` on `rallar.pageReload`
@@ -337,8 +337,8 @@ signalled to an open tab, and rehearsed once against the previous build."
 The local script is
 [`run-alm-upgrade-rehearsal.mts`](../tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts)
 (`DATABASE_URL=<a PostgreSQL server> npm run rehearse:alm-upgrade -- --previous=<checkout> --new=<checkout>`,
-Chromium, WebKit and Firefox by default). It takes two checkouts: the previous build, a `main` commit that
-holds #1205, and the new build, a later commit on top of it that changes `AL_ADMISSION_SCHEMA_ID`,
+Chromium, WebKit and Firefox by default). It takes two checkouts: the previous build, a `main` commit whose
+SPA states its page build in its HTML (`createPageBuildPlugin`), and the new build, a later commit on top of it that changes `AL_ADMISSION_SCHEMA_ID`,
 made for the rehearsal and never merged. It runs them against one fresh PostgreSQL database on the
 same two loopback ports:
 
@@ -347,9 +347,8 @@ same two loopback ports:
    same two values and its SPA with `vite preview`.
 2. In each browser engine it opens two tabs of the previous SPA, each in its own browser context and
    logged in as its own new user. Each tab runs the build's browser runtime, bundled from that
-   build's checkout with the page build its SPA bakes in, because the SPA's bundle exposes no handle
-   to its facade (the page build define comes from the script's checkout; it is the same code in
-   both builds). The SPA's own app stays mounted in the tab with its own facade, which no one logs
+   build's checkout, because the SPA's bundle exposes no handle to its facade, and reads the page
+   build from the SPA's own HTML. The SPA's own app stays mounted in the tab with its own facade, which no one logs
    in, so its reload at a safe point is not exercised. Each tab creates a room and makes one
    `local-outbox` room send.
 3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then runs the new

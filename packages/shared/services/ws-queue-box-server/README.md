@@ -97,11 +97,12 @@ scope authority or lifecycle.
 is the one re-check of a captured audience. It answers within
 `WS_CAPTURED_AUDIENCE_READ_DEADLINE_MS` (half the outbound work lease) or rejects,
 as a failed read does, so the row retries and a held send releases the session's
-next held row. Its four filters (`WsCapturedRecipientEligibilityFilters`):
+next held row. Its five filters (`WsCapturedRecipientEligibilityFilters`):
 `durable` judges at the dequeue and the repair, `socket` narrows a send its
 dequeue already judged by this instance's open sockets and reads nothing,
 `local` re-checks a send that carries no judgement (a held send, a cluster notice
-without one) afresh, and `roomAudience` finds, at the dequeue, which frozen
+without one) afresh, `keptCopy` judges the recipient of a kept copy (below), and
+`roomAudience` finds, at the dequeue, which frozen
 recipients the route left out the room holds connected, before a topic's
 subscriptions narrow it. Those the dequeue records outside the receipt, beside the
 sessions the re-check drops (B6,
@@ -133,6 +134,15 @@ recipient of a repair. When the copy's connection is not open at the send, a soc
 here is waited for 50 ms at a time. Any other connection ended, or another process of the same database holds it,
 and no process can tell which: the copy is tried again, uncharged, after a thirtieth of its age, and ends after about
 six minutes (D1453). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
+
+Before it sends a kept copy, the server checks whether the recipient may read it (D1491). The judgement of its plan
+serves a room copy for `PLANNED_JUDGEMENT_LIFETIME_MS`, and only a connection that was open that long before the plan;
+any other room copy is a kept copy (`isWsQueueBoxServerKeptCopy`).
+`WsQueueBoxServerDequeueAuthority.readKeptCopyRefusal` runs the re-check above with the `keptCopy` filter: a granted
+topic asks for the grant and the captured subscription, and for the publisher's grant unless the publisher has no session
+in the room; any other for active membership, not presence. A refused recipient is recorded outside the receipt; a read
+that fails leaves the copy for its retry. One room read for each kept copy; other copies use the judgement of their plan.
+A refused copy keeps its position on an ordered track, so a later message names it as earlier.
 
 ## Private receipt evidence
 

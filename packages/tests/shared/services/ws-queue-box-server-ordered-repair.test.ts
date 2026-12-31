@@ -749,7 +749,9 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         : undefined;
     const service = createDefaultWsQueueBoxServerService({
         clusterPublisher: publisher?.publish,
-        capturedRecipientEligibilityFilters: !rechecksAudience ? undefined : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck },
+        capturedRecipientEligibilityFilters: !rechecksAudience
+            ? undefined
+            : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck, keptCopy: recheck },
         inboundVolatileStores: undefined,
         outbox,
         qosProvider: options.qosProvider,

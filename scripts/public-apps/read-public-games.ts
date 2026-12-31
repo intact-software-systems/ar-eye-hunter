@@ -19,11 +19,9 @@ export interface PublicGame {
 interface GameCatalogInput {
     readonly directory: string;
     readonly apps: readonly PublicApp[];
-    readonly unavailable: readonly string[];
-    readonly withdrawn: readonly string[];
 }
 
-export function readPublicGames({ directory, apps, unavailable, withdrawn }: GameCatalogInput): readonly PublicGame[] {
+export function readPublicGames({ directory, apps }: GameCatalogInput): readonly PublicGame[] {
     mkdirSync(directory, { recursive: true });
     const games: PublicGame[] = [];
     // Preserve game order independently of the deployment matrix.
@@ -32,7 +30,7 @@ export function readPublicGames({ directory, apps, unavailable, withdrawn }: Gam
         if (!app) {
             continue;
         }
-        const href = unavailable.includes(app.key) ? undefined : app.href;
+        const { href } = app;
         if (app.key === 'rallar-table') {
             const checkers = Table.publicDescription;
             games.push({
@@ -59,12 +57,8 @@ export function readPublicGames({ directory, apps, unavailable, withdrawn }: Gam
             });
         }
     }
-    if (!withdrawn.includes('rallar-cards')) {
-        games.push(publishUnlinkedGame(directory, 'rallar-cards', Cards));
-    }
-    if (!withdrawn.includes('rallar-party')) {
-        games.push(publishUnlinkedGame(directory, 'rallar-party', Party));
-    }
+    games.push(publishUnlinkedGame(directory, 'rallar-cards', Cards));
+    games.push(publishUnlinkedGame(directory, 'rallar-party', Party));
     return games;
 }
 

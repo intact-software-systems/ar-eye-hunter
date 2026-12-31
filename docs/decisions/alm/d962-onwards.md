@@ -6114,7 +6114,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1116
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1500
 - Other entries: decision 5 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) (2026-11-27); C1-Q1 (2026-12-09, #1144).
 - Question: how an open tab is told to reload (C1) and how the upgrade rule is rehearsed (G5). Five questions, each
   put on its own. C1-Q2 and C1-Q3, named in #1144's follow-up, have no recorded wording or answer, so they were asked

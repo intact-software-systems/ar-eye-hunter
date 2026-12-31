@@ -87,3 +87,14 @@ for (const [game, counts] of Object.entries(games)) {
         });
     }
 }
+
+test('a phone loads a far game picture only when its card comes near', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const pictures = page.getByRole('region', { name: 'All games' }).locator('img');
+    const isLoaded = (picture: HTMLImageElement) => picture.complete && picture.naturalWidth > 0;
+    await expect.poll(() => pictures.first().evaluate(isLoaded)).toBe(true);
+    expect(await pictures.last().evaluate(isLoaded)).toBe(false);
+    await pictures.last().scrollIntoViewIfNeeded();
+    await expect.poll(() => pictures.last().evaluate(isLoaded)).toBe(true);
+});
