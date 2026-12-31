@@ -303,14 +303,23 @@ test.describe('operator room inspection through visible controls', () => {
             await confirmation.fill(username);
             // The answer of the first request is lost; the repeat under the same id gives it.
             const removals = '**/api/admin/operations/accounts/remove/requests/*';
+            const answered = Promise.withResolvers<void>();
             await page.route(removals, async (route) => {
+                await answered.promise;
                 await route.fetch();
                 await route.abort('connectionreset');
             }, { times: 1 });
             await remove.click();
-            await page.getByRole('button', { name: 'Continue the removal', exact: true }).click();
+            await expectOtherAccountActionsOff(page);
+            answered.resolve();
+            const resume = page.getByRole('button', { name: `Continue the removal of ${username}`, exact: true });
+            await expect(resume).toBeVisible();
+            await expectOtherAccountActionsOff(page);
+            await page.screenshot({ path: testInfo.outputPath('unfinished-removal.png'), fullPage: true });
+            await resume.click();
             await expect(page.getByText(`${username} is removed.`)).toBeVisible();
             await expect(page.getByRole('alert')).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Unblock account', exact: true })).toBeEnabled();
             await page.screenshot({ path: testInfo.outputPath('removed-account.png'), fullPage: true });
             expect(await post('login')).toBe(401);
             expect(await post('register')).toBe(201);
@@ -446,6 +455,15 @@ async function signInOperator(page: Page, username: string, password: string): P
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByText('Room operations and recovery', { exact: true }).click({ timeout: 15_000 });
+}
+
+/** Nobody may unblock an account, or act on another one, while its removal runs or waits to be continued. */
+async function expectOtherAccountActionsOff(page: Page): Promise<void> {
+    for (const name of ['Make a code', 'Unblock account', 'Remove account for good']) {
+        await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+    }
+    await expect(page.getByLabel('Account username', { exact: true })).toBeDisabled();
+    await expect(page.getByLabel(/^To block:/u)).toBeDisabled();
 }
 
 async function blockAccount(page: Page, username: string): Promise<void> {

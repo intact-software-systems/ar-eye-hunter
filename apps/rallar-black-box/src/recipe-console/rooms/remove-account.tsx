@@ -7,16 +7,16 @@ import type { RoomOperatorContext } from './room-operations-provider.tsx';
 import styles from './room-operations.module.css';
 
 interface RemoveAccountProps {
-    readonly context: RoomOperatorContext;
+    readonly removal: ReturnType<typeof useAccountRemoval>;
     /** The account that the panel names. */
     readonly username: string;
+    /** Whether the panel takes no new request now. */
+    readonly disabled: boolean;
 }
 
 /** The one action of the accounts panel that nothing brings back, so it asks for the username a second time. */
-export function RemoveAccount({ context, username }: RemoveAccountProps) {
+export function RemoveAccount({ removal: { owner, state }, username, disabled }: RemoveAccountProps) {
     const [confirmUsername, setConfirmUsername] = useState('');
-    const { owner, state } = useAccountRemoval(context);
-    const unavailable = username === '' || state.busy || state.retryPending || state.view === null;
     return (
         <>
             <p>
@@ -38,7 +38,7 @@ export function RemoveAccount({ context, username }: RemoveAccountProps) {
             <div className={styles.actions}>
                 <button
                     type="button"
-                    disabled={unavailable || confirmUsername !== username}
+                    disabled={disabled || state.view === null || confirmUsername !== username}
                     onClick={() => {
                         setConfirmUsername('');
                         void owner.act({ username, confirmUsername });
@@ -51,7 +51,7 @@ export function RemoveAccount({ context, username }: RemoveAccountProps) {
             {state.error !== null && <p role="alert">The removal is not finished: {state.error}</p>}
             {state.retryPending && (
                 <button type="button" disabled={state.busy} onClick={() => void owner.retry()}>
-                    Continue the removal
+                    Continue the removal of {username}
                 </button>
             )}
             {state.view?.outcome && <p role="status">{toRemovalMessage(state.view.outcome)}</p>}
@@ -59,7 +59,7 @@ export function RemoveAccount({ context, username }: RemoveAccountProps) {
     );
 }
 
-function useAccountRemoval(context: RoomOperatorContext) {
+export function useAccountRemoval(context: RoomOperatorContext) {
     const owner = useMemo(() =>
         new AdminAccountRemoval({
             auth: context.auth,
