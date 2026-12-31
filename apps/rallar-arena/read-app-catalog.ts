@@ -19,10 +19,9 @@ interface AppCatalog {
 
 export function readAppCatalog(
     targets: readonly WebTarget[],
-    withdrawn: readonly string[],
     tableDirectory?: URL
 ): AppCatalog {
-    const available = targets.filter(({ app }) => !excluded.has(app) && !withdrawn.includes(app));
+    const available = targets.filter(({ app }) => !excluded.has(app));
     const entries = readPublicApps(available.map(({ app }) => app), tableDirectory);
     const unclassified: string[] = [];
     for (const { app, worker } of available) {

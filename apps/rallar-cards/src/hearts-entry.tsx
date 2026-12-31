@@ -12,7 +12,7 @@ import { decodeHeartsView, scope } from './hearts/hearts-view.ts';
 const watching = hasPublicGameLink(location.search);
 const court = watching ? undefined : readTemporaryGameCourt();
 
-export default function HeartsEntry({ eightsEnabled }: { readonly eightsEnabled: boolean; }) {
+export default function HeartsEntry() {
     if (court === null) {
         return <main role="alert">This link is invalid. Reopen Hearts from Game Night.</main>;
     }
@@ -34,8 +34,8 @@ export default function HeartsEntry({ eightsEnabled }: { readonly eightsEnabled:
                     gameTitle={publicDescription.name}
                     hostLabel={'Host ' + publicDescription.name}
                     decodeView={decodeHeartsView}
-                    renderPublic={import.meta.env.VITE_GAME_PUBLICATION === 'true' ? renderPublicHearts : undefined}
-                    catalogue={cardLibrary(eightsEnabled)}
+                    renderPublic={renderPublicHearts}
+                    catalogue={cardLibrary}
                 >
                     {(play) => <HeartsRoom {...play} />}
                 </TemporaryGame>
@@ -45,37 +45,31 @@ export default function HeartsEntry({ eightsEnabled }: { readonly eightsEnabled:
     );
 }
 
-function cardLibrary(eightsEnabled: boolean) {
-    return {
-        title: 'Card library',
-        actions: <a href="/?practice">Solo practice</a>,
-        rules: (
-            <>
-                <h2>Hearts</h2>
-                <HeartsRules />
-                {eightsEnabled && (
-                    <>
-                        <h2>Crazy Eights</h2>
-                        <p>Match the rank or suit, or play an eight to choose a suit. Empty your hand first to win.</p>
-                    </>
-                )}
-            </>
-        ),
-        host: {
-            title: publicDescription.name,
-            category: 'Trick-taking · ' + publicDescription.capacity + ' players',
-            image: publicArtwork,
-            description: 'Pass three cards and dodge the queen.'
-        },
-        otherGames: eightsEnabled && (
-            <CatalogueCard
-                image="/eights.webp"
-                title="Crazy Eights"
-                category="Shedding · 4 players"
-                description="Match a suit or play a wild eight."
-                action="Open Crazy Eights"
-                href="/eights"
-            />
-        )
-    };
-}
+const cardLibrary = {
+    title: 'Card library',
+    actions: <a href="/?practice">Solo practice</a>,
+    rules: (
+        <>
+            <h2>Hearts</h2>
+            <HeartsRules />
+            <h2>Crazy Eights</h2>
+            <p>Match the rank or suit, or play an eight to choose a suit. Empty your hand first to win.</p>
+        </>
+    ),
+    host: {
+        title: publicDescription.name,
+        category: 'Trick-taking · ' + publicDescription.capacity + ' players',
+        image: publicArtwork,
+        description: 'Pass three cards and dodge the queen.'
+    },
+    otherGames: (
+        <CatalogueCard
+            image="/eights.webp"
+            title="Crazy Eights"
+            category="Shedding · 4 players"
+            description="Match a suit or play a wild eight."
+            action="Open Crazy Eights"
+            href="/eights"
+        />
+    )
+};
