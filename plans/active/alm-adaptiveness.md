@@ -802,7 +802,7 @@ not show. The weaknesses it looks for:
     their 30 s and were refused as expired, while the server published 295 messages again in that
     minute. How much those copies added to the delay is not measured.
     **Tried with the page's own second copies and a limit on `live` at the server, and not enough** (D1483, [report](../../playground/alm/alm-full-connection-trial.md), 110 counted runs). Together they brought the weak player's `command`s in time up by 30.6 ± 7.1 points at 160 kbit/s,
-    but by 5.2 ± 4.0 at 40 kbit/s with text like a game's, where 10 were asked for. The limit alone did harm. No second copy turns a wrong "failed" into no end at all, 17 % of the `command`s. A fault of `main`, a weak upload that switches the compression of the download off, probably takes most of the gain at 40 kbit/s; with it repaired the question needs a new trial.
+    but by 5.2 ± 4.0 at 40 kbit/s with text like a game's, where 10 were asked for. The limit alone did harm, and both together probably the same: a sender is about 30 s longer without a `live` value arriving and without being told. No second copy turns the wrong "failed" of about half of the weak player's `command`s into no end at all. A fault of `main`, a weak upload that switches the compression of the download off, probably takes most of the gain at 40 kbit/s; with it repaired the question needs a new trial.
 - **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet
   the deadline, and a send that cannot arrive in time ends at the sender. It follows the fallback
   continuity design (#1006).

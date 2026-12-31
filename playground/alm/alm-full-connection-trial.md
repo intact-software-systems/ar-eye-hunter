@@ -12,10 +12,10 @@ through in time, in every condition that matters, with nothing clearly worse?
 
 **No way passes, so nothing here is proposed for building.** Each way had to bring 10 points more of the weak player's `command`s in time in two places. All three did too little in the second, a path of 40 kbit/s with text like a game's.
 
-- **Both parts together (N + S) help much in one place and little in the other:** 30.6 ± 7.1 points more at 160 kbit/s with text that hardly shrinks, 5.2 ± 4.0 points more at 40 kbit/s with game text. No clear harm was found in the four conditions that judge it. The rules left the other nine out, because no way had passed.
+- **Both parts together (N + S) help much in one place and little in the other:** 30.6 ± 7.1 points more at 160 kbit/s with text that hardly shrinks, 5.2 ± 4.0 points more at 40 kbit/s with game text. At 160 kbit/s it probably does the same harm as S: 29.4 ± 12.7 or 35.7 ± 17.8 s longer without a `live` value and without being told, by the window taken, with the mark at 30. Its second runs were not made, since it had failed already. No other clear harm was found in the four conditions that judge it. The rules left the other nine out, because no way had passed.
 - **The limit at the server alone (S)** gives 13.6 ± 2.8 and 2.0 ± 2.6 points, and it does harm: a sender goes 32 s longer without a `live` value reaching the weak player and without being told.
 - **No second copy alone (N)** gives 5.5 ± 3.2 and 1.6 ± 2.9 points.
-- **The price of N is silence.** Today 17.1 % of the `command`s end in a wrong "failed" for the weak player, though everybody had them. Under N none does, but 17.4 % get no end at all, against 1.6 % today. So N as built does not "fail typed". A repair of `main` that another session works on would probably turn the silence into `expired`; that is not measured.
+- **The price of N is silence.** Today about half of the weak player's own `command`s end in a wrong "failed", though everybody had them (17.1 % of all three players' `command`s). Under N none does, but about half get no end at all (17.4 %, against 1.6 % today). So N as built does not "fail typed". A repair of `main` that another session works on would probably turn the silence into `expired`; that is not measured.
 - **A server that refuses without a word costs N + S nothing that was found:** 94.8 % of the `command`s came in time there, 92.3 % today. That condition eased the test for N: its server is silent only because its budget of answers is set to 1 a second and not 10, and it was therefore made to judge nothing, on 2026-12-30, after pilots of today and of R + S and before any run of N.
 - **A fault of `main` stands in the way, under every way:** a weak upload switches the compression of the download off. It probably explains most of the small gain with game text. Once it is repaired, 40 kbit/s may no longer be a full connection, and the question would need a new trial with its own rules.
 
@@ -87,7 +87,8 @@ One run each unless two figures are given, on the condition above. **None of the
 
 - Second blocks were run where the rules ask for them: A, S and N in game text, whose first five blocks were close, and A and S in "narrow", for S's harm.
 - **Harm of S:** the longest time in which a sender had no `live` value kept by the weak player and was not told so grew by 31.8 ± 11.9 s in "narrow" (mark 30); after the first five blocks it was 35.5 ± 23.4.
-- **N + S comes close to the same harm:** 29.4 ± 12.7 s, just under the mark. What else is not shown to be harmless stands in a list below.
+- **N + S probably does the same harm.** The rules let only the first 120 s judge, but the judge took this one time over all 150 s, as its code did before any counted run. Over 150 s it is 29.4 ± 12.7 s, just under the mark; over 120 s 35.7 ± 17.8 s, clear and over it. S is over the mark both ways, 31.8 ± 11.9 and 35.4 ± 16.2 s.
+  By the rules a harm is run a second time before it counts. That was not done for N + S, since it had failed already. What else is not shown to be harmless stands in a list below.
 - R + S, for reference, was good again 7.2 ± 5.2 s later than today in "narrow", which is over the mark of 5 s. Its harms were not run a second time, since it can never be chosen.
 - The players on a good path were served as before under every way, in both places.
 
@@ -121,8 +122,11 @@ What the weak player's page was told in the end about its own `command`s that ev
 
 So N alone takes a wrong answer away and gives none. "No end told" means that the handle still read `transport-accepted` one to nearly three minutes after the `command` was due, though its life is 30 s. The rules say that N gives such a send up "at its deadline"; it did not.
 
-**The cause is a fault of `main`, and it is not N's.** Under A 126 of the 999 `command`s that the weak player's page sent in the whole 150 s of the ten runs had no end, 82 of 751 in the first 120 s ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
-The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. Another session has proven it with failing tests, and a repair is under way. With it such a `command` reads `expired`: a last word, but nothing more is delivered. N's 17.4 % would then probably read `expired` too, although everybody had them; that is not measured.
+**The cause is a fault of `main`; N makes it show far more often.** Under A 126 of the 999 `command`s that the weak player's page sent in the whole 150 s of the ten runs had no end, 82 of 751 in the first 120 s ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
+The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. Another session has proven it with failing tests, and a repair is under way. With it such a `command` reads `expired`: a last word, but nothing more is delivered.
+
+Under N 135 of the 314 `command`s without an end had passed their 30 s while the connection still stood. The same fault explains them: a sent `command` turns `expired` only when somebody reads its state or waits for it, and the trial's page read all states once, at the end of the run, when that connection was gone. Tried on the page's own register of sends: read once after the deadline while the clock stands, it says `expired`; read only afterwards, it never does.
+So an application that waits for the end of its `command` would have been told about those. Today few are left open, because a wrong "failed" comes after 8 s. With the repair N's 17.4 % would probably read `expired`, although everybody had them; that is not measured.
 
 ### The price where a server refuses and where a connection breaks
 
@@ -164,7 +168,7 @@ The server answers at most 10 refusals a second on one connection. Past that it 
 "Refusing" and "reconnects" had no silent refusal under any way. The record of a refusal names no message, so the last column shows the weak player's sends nearby (all players' in "refusing silently"), not proven to be the refused ones; most refused copies are `live`.
 
 - **While the connection stands, nobody is left without a word:** in "refusing" and "refusing silently" every `command` and `notification` ended, as acknowledged where everybody had it, and as failed (expired under R + S) where somebody missed it. Under R + S that word came late, a median of 60 s after the `command` was due.
-- **On the full path the sender under N and N + S hears nothing.** The connection ends before the page gives the send up, and then the fault above leaves it without an end. Today about half of them end as failed.
+- **On the full path the sender under N and N + S hears nothing.** Nothing gives the send up, and its deadline is seen only by who asks while the connection stands (the fault above). Today about half of them end as failed.
 
 ### Why game text gains so little
 
@@ -191,15 +195,16 @@ It is not proven: that needs runs with the compression repaired. Those would be 
 
 ### The recount
 
-An independent agent computed every measure of the 110 runs from the full files, with code of its own written from the rules, before it looked at these figures. It had seen the verdict in the log of the runs. **All gains, harms, tables of ends and refusals agree, and so does the verdict.** Three errors were found and are repaired here:
+An independent agent computed every measure of the 110 runs from the full files, with code of its own written from the rules, before it looked at these figures. It had seen the verdict in the log of the runs. **All gains, harms, tables of ends and refusals agree, and so does the verdict.** The recount found three errors and a review of this report a fourth; they are repaired here:
 
 - The judge took "wrongly failed" and "wrongly acknowledged" over all 150 s of a narrow path and not over the 120 s that count. No harm came or went. The small tables carry the repaired figures.
 - The list "not shown to be harmless" had two entries, not all of them.
 - The time for which a `command` had shown no end was given as 35 to 155 s.
+- The longest silence was given over 150 s only. Both windows stand above now.
 
 One choice the rules leave open: a way with five blocks is compared with the first five of today's ten. Compared with all ten, N + S gains 3.5 ± 2.0 and not 5.2 ± 4.0 points with game text, and 30.5 ± 7.1 in "narrow". No verdict changes.
 "Seconds until a failed `command` is said to have failed" is taken only over `command`s that somebody missed, so it says little about the weak player: its own failures were told after 8.0 s at the median today and under S, nearly all of them wrong.
-Not recounted: the pilots, the runs that kept every frame, the runs with a narrow upload, and the cost at the server.
+The time in the room and the server's lists cover all 150 s too. Not recounted: the pilots, the runs that kept every frame, the runs with a narrow upload, and the cost at the server.
 
 ### What it costs the server
 
@@ -210,6 +215,7 @@ Calculated for a room of 200 in which each player sends 8 `live`, one `command` 
 
 - The nine conditions that were not run: fallback, too much, short queue, room of 8, many senders, lossy, good, slow page and the burst after a reconnect. N + S is not shown to be harmless there.
 - What S and N are worth with the compression repaired, and what the sender is told with the repaired deadline.
+- The runs that kept every frame and those with a narrow upload have no data in the repository; the shares of uncompressed bytes come from files outside it.
 - One machine, one weak player, local servers, three players. The two deciding places are alike, see the rules.
 - S alone was not tried in the price conditions, nor N alone.
 
@@ -329,9 +335,9 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 
 Read on 2026-12-30. None of the trials measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too, so the second of the two to land merges by hand.
 
-- **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try. By its own account #1512 does not reach the WebSocket client or server, so with it in, what N does over `ws` stays the same: by reading, not by a run.
+- **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try. (Added with the results, 2026-12-31:) By its own account #1512 does not reach the WebSocket client or server, so with it in, what N does over `ws` stays the same: by reading, not by a run.
 - **#1513**, a room stays online: it changes when a page ends a slow connection. Under it the queue is not thrown away after 70 s, so the server would hold even more for a weak player than the 5 MB above. S and N limit that.
 - **#1514**, `live` goes over the server while a peer link stands still: a healthy player whose link to the weak one is full then sends all its `live` through the server, which writes a copy to the weak player's connection. That is the case S is for. Today, with
-  fallback, S has nothing to drop. **Its form was not run beside S:** the rules give it a run only if a way passes.
+  fallback, S has nothing to drop. (Added with the results, 2026-12-31:) **Its form was not run beside S:** the rules give it a run only if a way passes.
 - **D828**, "Keep 2 s, state the limit", is about the server's own resend. N at the server keeps the 2 s and skips a try whose first copy still waits, but it changes what that ruling left alone, and question 7 of the plan's section 9 is open. So N and S are the maintainer's to decide, whatever the figures.
 - An application that sets its own time to wait for a receipt: whether N's 10 s may stand above it (ruling 1) is part of that question.
