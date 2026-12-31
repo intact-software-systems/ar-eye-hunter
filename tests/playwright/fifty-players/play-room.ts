@@ -27,6 +27,8 @@ const PAUSE_BETWEEN_ACTIONS_MS = 1_000;
 const CHROMIUM_ARGUMENTS = [
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
+    // Without it the emulated graphics card also puts the whole page together, which held a new round up for half a minute.
+    '--disable-gpu-compositing',
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows'
