@@ -47,6 +47,8 @@ type LegacySafeDynamicEntry = keyof typeof legacySafeDynamicEntrySources;
 export interface ExperienceChunkGraph {
     readonly main: string;
     readonly mainStaticClosure: ReadonlySet<string>;
+    /** Everything the password page can load. */
+    readonly passwordClosure: ReadonlySet<string>;
     readonly mainDynamicEntries: ReadonlySet<string>;
     readonly mainDynamicExperienceEntries: ReadonlySet<string>;
     readonly recipeConsoleStaticClosure: ReadonlySet<string>;
@@ -191,8 +193,13 @@ export function readExperienceChunkGraph(
     const { recipeConsole, legacy, retention, tune } = metadata;
     const [main] = resolveManifestEntry(
         manifest,
-        (chunk) => chunk.isEntry === true,
+        (chunk) => chunk.isEntry === true && chunk.src === 'index.html',
         'Vite manifest must expose the main entry.'
+    );
+    const [password] = resolveManifestEntry(
+        manifest,
+        (chunk) => chunk.isEntry === true && chunk.src === 'password/index.html',
+        'Vite manifest must expose the password page.'
     );
     const legacySafeDynamicEntries = new Map<LegacySafeDynamicEntry, string>();
     for (
@@ -222,6 +229,7 @@ export function readExperienceChunkGraph(
         legacySafeDynamicEntries,
         retentionDynamicEntry: retention,
         retentionStaticClosure: computeChunkClosure(manifest, retention, false),
+        passwordClosure: computeChunkClosure(manifest, password, true),
         tuneStaticClosure: computeChunkClosure(manifest, tune, false),
         productionEntries: new Set(
             Object.entries(manifest)
@@ -239,6 +247,7 @@ export function assertExperienceChunkGraph(graph: ExperienceChunkGraph): void {
     assert(metadata, 'Chunk graph must originate from readExperienceChunkGraph().');
     assertMainExperienceEntries(graph, metadata);
     assertLazyExperienceEntries(graph, metadata);
+    assertPasswordPageIsolation(graph, metadata);
     assertLegacyDynamicEntries(graph, metadata);
     assertProductionChunkReachability(graph);
     assertExperienceCssIsolation(graph, metadata);
@@ -318,6 +327,12 @@ function assertLazyExperienceEntries(graph: ExperienceChunkGraph, metadata: Grap
     );
 }
 
+function assertPasswordPageIsolation(graph: ExperienceChunkGraph, metadata: GraphMetadata): void {
+    for (const entry of [graph.main, metadata.recipeConsole, metadata.legacy]) {
+        assert(!graph.passwordClosure.has(entry), `The password page loads ${entry} of the console.`);
+    }
+}
+
 function assertLegacyDynamicEntries(graph: ExperienceChunkGraph, metadata: GraphMetadata): void {
     const { manifest } = metadata;
     for (const [label, entry] of graph.legacySafeDynamicEntries) {
@@ -351,8 +366,8 @@ function assertLegacyDynamicEntries(graph: ExperienceChunkGraph, metadata: Graph
 function assertProductionChunkReachability(graph: ExperienceChunkGraph): void {
     for (const entry of graph.productionEntries) {
         assert(
-            graph.productionClosure.has(entry),
-            `Production entry is unreachable from the main entry: ${entry}`
+            graph.productionClosure.has(entry) || graph.passwordClosure.has(entry),
+            `Production entry is unreachable from both pages: ${entry}`
         );
     }
     assert(

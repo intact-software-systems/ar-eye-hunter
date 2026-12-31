@@ -69,9 +69,13 @@ function isRegistrationRefusalCode(code: string): code is RegistrationRefusalCod
     return Object.hasOwn(REGISTRATION_REFUSALS, code);
 }
 
-/** The browser rejects a request without an answer with a TypeError, and an answer that is no JSON with a SyntaxError. */
+/**
+ * The browser rejects a request without an answer with a TypeError, an answer that is no JSON with a SyntaxError, and
+ * a request that took longer than its signal allows with a TimeoutError.
+ */
 function isUnanswered(error: Error): boolean {
-    return error instanceof TypeError || error instanceof SyntaxError || error instanceof CommandTimedOutError;
+    return error instanceof TypeError || error instanceof SyntaxError || error instanceof CommandTimedOutError ||
+        error.name === 'TimeoutError';
 }
 
 function toWait({ mutationFailure }: ApiHttpError): string {

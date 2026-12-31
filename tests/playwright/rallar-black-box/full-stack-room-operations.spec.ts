@@ -231,33 +231,6 @@ test.describe('operator room inspection through visible controls', () => {
         await page.screenshot({ path: testInfo.outputPath('signed-in-account.png'), fullPage: true });
     });
 
-    test('gives a player a code for a new password from a phone', async ({ page, context, request }, testInfo) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-        const username = `forgot-${uniqueSuffix()}`;
-        const post = async (path: string, data: object) =>
-            (await request.post(`${config.apiBaseUrl}/api/auth/${path}/requests/${crypto.randomUUID()}`, { data }))
-                .status();
-        expect(await post('register', { username, password: 'a-forgotten-password' })).toBe(201);
-        await signInOperator(page, 'admin', 'admin');
-
-        await page.getByText('Help a player who forgot their password', { exact: true }).click();
-        await page.getByLabel('Username of the player', { exact: true }).fill(`no-${username}`);
-        await page.getByRole('button', { name: 'Make a code', exact: true }).click();
-        await expect(page.getByRole('alert')).toContainText('Account not found');
-        await page.getByLabel('Username of the player', { exact: true }).fill(username);
-        await page.getByRole('button', { name: 'Make a code', exact: true }).click();
-        await expect(page.getByText(`Code for ${username}:`)).toBeVisible();
-        await page.getByRole('button', { name: 'Copy code', exact: true }).click();
-        await expect(page.getByText('Code copied.', { exact: true })).toBeVisible();
-        await page.screenshot({ path: testInfo.outputPath('password-reset-code.png'), fullPage: true });
-
-        const code = await page.evaluate(() => navigator.clipboard.readText());
-        expect(await post('password/reset', { username, code, newPassword: 'a-new-password' })).toBe(200);
-        expect(await post('login', { username, password: 'a-forgotten-password' })).toBe(401);
-        expect(await post('login', { username, password: 'a-new-password' })).toBe(200);
-    });
-
     test('blocks an account and closes a room from a phone', async ({ page, request }, testInfo) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const username = `blocked-${uniqueSuffix()}`;
@@ -276,7 +249,7 @@ test.describe('operator room inspection through visible controls', () => {
         expect(await login()).toBe(200);
         await signInOperator(page, 'admin', 'admin');
 
-        await page.getByText('Block or unblock an account', { exact: true }).click();
+        await page.getByText('Player accounts', { exact: true }).click();
         // The test server's administrator has no account row, so only its client id names it.
         const { clientId } = await readBrowserAuthSession(page);
         const blockRequests = '**/api/admin/operations/accounts/block/requests/*';

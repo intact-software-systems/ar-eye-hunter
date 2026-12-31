@@ -33,6 +33,11 @@ export default defineConfig({
         emptyOutDir: true,
         target: 'es2023',
         rolldownOptions: {
+            // The page where a player sets a password shares the console's address and none of its code.
+            input: {
+                index: path.resolve(__dirname, 'index.html'),
+                password: path.resolve(__dirname, 'password/index.html')
+            },
             output: {
                 manualChunks(id) {
                     if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
