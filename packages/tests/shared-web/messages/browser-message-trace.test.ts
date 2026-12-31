@@ -34,6 +34,24 @@ describe('the trace of a browser send', () => {
         }
     });
 
+    it('states one random id on every carrier and audience when the send names neither a trace nor a resource', async () => {
+        const fixture = createBrowserMessageSenderFixture();
+        const ws = captureEnvelopes(fixture.middleware.middleware.webSocketQueueBox);
+        const rtc = captureEnvelopes(fixture.middleware.middleware.rtcRxStreamer);
+
+        await fixture.sender.sendWs({ ...SEND, scope: 'room' }, undefined);
+        await fixture.sender.sendWs({ ...SEND, scope: 'principal', principalId: 'principal-b' }, undefined);
+        await fixture.sender.sendWs({ ...SEND, peerId: 'peer-b' }, undefined);
+        await fixture.sender.sendRtc(SEND, undefined);
+
+        const envelopes = [...ws, ...rtc];
+        expect(envelopes).toHaveLength(4);
+        for (const { id, route } of envelopes) {
+            expect(id.msgId).toBe(`${id.traceId}.${id.senderId}`);
+            expect(route.resourceId).toBe(id.traceId);
+        }
+    });
+
     it('keeps the trace a send names on every carrier and audience', async () => {
         const fixture = createBrowserMessageSenderFixture();
         const ws = captureEnvelopes(fixture.middleware.middleware.webSocketQueueBox);
