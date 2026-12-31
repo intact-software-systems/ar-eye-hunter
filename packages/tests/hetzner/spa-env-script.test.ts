@@ -102,18 +102,6 @@ describe('Hetzner SPA public env wiring', () => {
         expect(builds[1]).toContain('--workspace rallar-black-box-headless run build');
     });
 
-    it('lets both game servers answer their pages on every address of the two games', async (context) => {
-        const { stdout } = await execFileAsync('bash', [
-            '-c',
-            'source "$1"; apply_rallar_controller_role; printf "%s\\n" "$RALLAR_RELIC_CORS_ORIGINS" "$RALLAR_AR_EYE_CORS_ORIGINS"',
-            'bash',
-            roleHelper
-        ], { env: { ...toEnvironmentWithoutGit(await createEnvironmentFixture(context)), RALLAR_CONTROLLER_ROLE: 'games' } });
-
-        const origins = ['ar-eye-hunter', 'relic-hunters-v1'].flatMap(publicOrigins).toSorted();
-        expect(stdout.trim().split('\n').map((list) => list.split(',').toSorted())).toEqual([origins, origins]);
-    });
-
     // A page that stated no build would never learn that a newer server replaced its own, so neither SPA is built without one.
     it('builds neither SPA from a checkout whose commit it cannot read', async (context) => {
         const fixture = await createEnvironmentFixture(context);

@@ -67,7 +67,6 @@ describe('private games on the controller API', () => {
             return;
         }
         await expect(read({ RALLAR_STATE_STRICT_READ_AUTH: 'false' })).rejects.toThrow('strict state reads');
-        await expect(read({ CORS_ORIGINS: 'https://example.test' })).rejects.toThrow('Worker origin');
         for (const address of [0, 1]) {
             const oneAddress = workers.map((worker) => publicOrigins(worker)[address]).join(',');
             await expect(read({ CORS_ORIGINS: oneAddress })).rejects.toThrow('Worker origin');

@@ -783,6 +783,14 @@ both API-v1 CORS and `rallar-black-box-control-server` browser-origin policy.
 If you provide custom `RALLAR_API_CORS_ORIGINS`, the SPA origin is appended so
 headless browser login, API calls, and control-server orchestration still work.
 
+As role `games`, a rollout writes the browser origins of both game servers. Override them for one
+rollout, each with its whole list:
+
+```sh
+RALLAR_RELIC_CORS_ORIGINS=https://relic.example.test \
+RALLAR_AR_EYE_CORS_ORIGINS=https://ar-eye.example.test ./08-rollout-controller.sh
+```
+
 Override the control-server browser origins written during rollout:
 
 ```sh

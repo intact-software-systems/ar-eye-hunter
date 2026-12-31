@@ -80,7 +80,7 @@ cannot attach the domains and its job fails.
 ## Public addresses
 
 Rallar Arena is at `https://rallar.app` and every other app at a name under it.
-`scripts/public-apps/public-root.ts` owns and lists the names ([D1500](./decisions/alm/d1500.md)).
+`scripts/public-apps/public-root.ts` owns and lists the names ([D1503](./decisions/alm/d1503.md)).
 `https://<worker>.intact-software-systems.workers.dev` answers too for now. The two are
 different sites to a browser: sign-ins, saved games and installed apps do not carry over.
 A Game Night opened on its workers.dev address cannot start a match or collect a result.
@@ -88,14 +88,31 @@ A Game Night opened on its workers.dev address cannot start a match or collect a
 To change a name, change it in `public-root.ts` and in the CORS defaults of
 `rallar-public-spa-env.sh` and `rallar-controller-role.sh` in `scripts/hosted-rallar/controller/`.
 Those scripts also run without a checkout, so they hold the list themselves;
-`packages/tests/hetzner/spa-env-script.test.ts` fails until they agree. The API and
-the game servers accept the new address from their next rollout, which follows the pages.
+`spa-env-script.test.ts` and `rollout-configuration-check.test.ts` in
+`packages/tests/hetzner/` fail until they agree.
+
+Before the merge, look in the `rallar.app` zone in Cloudflare for the new name. The
+deployment replaces a DNS record, or another Worker's domain, on that name without asking.
+
+The API and the game servers accept the new address from their next rollout:
+
+- The game servers follow the pages.
+- The API rolls out from its own workflow on the same push, before or after the pages.
+  When it is first, a Checkers launch through Game Night works on neither address until
+  the pages are out. That is accepted while no players are invited (D1503).
+- An API rollout that keeps the server's settings, as every run of **Run Hetzner Supported
+  Distributed Manifests** started by hand does, keeps the old origins too. The new build
+  refuses it with `Missing game Worker origin` and the running API stays, until one
+  rollout from a push has succeeded. When the push's rollout failed, run that run again
+  instead of starting one by hand; [which jobs to run again][api-red] depends on what it selected.
 
 To remove the workers.dev addresses:
 
 - in `public-root.ts`, `workersDev` and the second entry of `publicOrigins`;
 - the same addresses in the two controller scripts;
 - in `deploy.yml`, the address that **Keep the files of older builds** reads.
+
+[api-red]: ../scripts/hosted-rallar/controller/README.md#the-automatic-update-of-the-api
 
 ## Files of older builds
 
