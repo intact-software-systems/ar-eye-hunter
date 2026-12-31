@@ -44,6 +44,7 @@ A fourth way was added the same day ("Add it to the comparison"). **Measurement 
 **What speaks against the verdict:**
 
 - Nothing above 30 pages was compared with a room of browsers. The check in Chromium is one page with recorded neighbours, one round a size.
+- O and EB did not run in the same rooms, only in rooms of one kind, [found after the judging](#part-a-and-eb-all-six-cells). The answer at 100 pages does not rest on it.
 - One pace decides, at 5 rounds a cell, and with one sender those are few independent draws.
 - EB was added after part A had begun, and the choice of the common page in Chromium decides who looks lighter at 100.
 - T and O ran with today's times. With shorter ones their late pairs were gone [at 7 and 15 pages](#fairness-on-tuning-rounds-and-before-part-a), so lateness is no point for EB here.
@@ -417,6 +418,11 @@ The truth rows and the last row are sums over the five rounds.
 | 30, all          | 0.74 0.74 0.72 0.78 0.73: **lighter** | 0.79 0.84 0.80 0.86 0.85: **lighter** | 0.85 to 0.94 | 1.29, 1.38   |
 | 50, all          | 0.98 0.74 0.78 0.76 0.78: **lighter** | 1.14 0.84 0.88 0.83 0.88: close       | 0.86 to 0.91 | 1.12, 1.37   |
 | 100, all         | 0.76 0.89 0.72 0.70 0.79: **lighter** | 0.85 1.02 0.82 0.85 1.59: close       | 0.50 to 0.89 | 1.53, 1.57   |
+
+**One round is not one room for all five ways (found on 2026-12-31, after the judging).** T and O share a room, and so do E, EB and EQ. Between those two groups the seed is the same, but small differences in time while the room forms make it drift: of the 15 who leave at 100 pages, 3 to 8 are the same. So EB / O and E / O by round are ratios of two rooms of one kind, not of one room. Read without pairing, by whether all rounds of one way lie below all rounds of the other:
+
+- **Unchanged:** O, EB and EQ are lighter than T in every cell. O and EB are close with one sender. EB is lighter than O with all sending at 30 and 100 pages. E is heavier than O with one sender at 100. EB against E and EQ is within one group.
+- **Weaker:** EB lighter than O with all sending at 50 pages (28 at the most against 25 at the least), E heavier than O with one sender at 30 (24 against 27), and E lighter than T with one sender at 50 (66 against 58). Each overlaps.
 
 **By the marks, for part A:**
 
