@@ -9,6 +9,7 @@ import { action, controls } from './controls.ts';
 import { pigment } from './features.ts';
 import { guide } from './guide.ts';
 import type { Idea } from './inspiration.ts';
+import { outerShape } from './repair.ts';
 interface Start {
     trip: Voyage;
     friend?: Creation;
@@ -79,7 +80,10 @@ export class Journey {
         this.view.render(now / 1000, Math.min(.1, dt));
     };
 
-    show(mode: Mode) {
+    show(mode: Mode, preview?: Creation) {
+        if (mode === 'shape' && !preview && !this.friend) {
+            mode = 'draw';
+        }
         document.querySelector('polyline')!.removeAttribute('points');
         this.previous = performance.now();
         this.view.mode = mode;
@@ -90,8 +94,13 @@ export class Journey {
         document.querySelector('main')!.dataset.mode = mode;
         document.querySelector('h1')!.hidden = mode !== 'home';
         this.help.hidden = mode === 'home';
-        this.refresh();
-        controls(this);
+        if (preview) {
+            this.view.pet.show(preview.volume, [], false);
+        }
+        else {
+            this.refresh();
+            controls(this);
+        }
         this.view.render(performance.now() / 1000, 0);
     }
 
@@ -116,33 +125,53 @@ export class Journey {
         this.draw(points);
     }
 
-    draw(stroke: Point[], puff = false) {
-        const next = Creation.draw(stroke, puff);
+    draw(stroke: Point[]) {
+        const next = Creation.draw(stroke);
         if (!next) {
-            this.say('Join the ends, or puff up this line.');
-            this.actions.replaceChildren(action('Try again', () => this.show('draw')));
-            if (!puff && Creation.draw(stroke, true)) {
-                this.actions.append(action('Puff up', () => this.draw(stroke, true), true));
-            }
-            else {
-                this.say('Try a wider loop without crossing.');
-            }
+            this.recover(stroke);
+        }
+        else if (this.friend) {
+            this.confirm(next);
+        }
+        else {
+            this.keep(next);
+        }
+    }
+
+    private recover(stroke: Point[]) {
+        const puff = Creation.draw(stroke, true);
+        const repaired = puff ?? outerShape(stroke);
+        this.actions.replaceChildren(action('Try again', () => this.show('draw')));
+        if (!repaired) {
+            this.say('Draw a wider loop, or start with a blob.');
+            this.actions.append(action('Start with a blob', () => this.blob(), true));
             return;
+        }
+        this.say(puff ? 'Turn this line into a body?' : 'Try the outside edge of your drawing?');
+        this.actions.append(action(puff ? 'Puff up' : 'Try outer shape', () => this.confirm(repaired, stroke), true));
+    }
+
+    private confirm(next: Creation, sketch?: Point[]) {
+        this.show('shape', next);
+        this.say(this.friend ? 'Replace your friend with this one?' : 'Keep this shape?');
+        this.actions.replaceChildren();
+        this.help.hidden = true;
+        this.choices.hidden = false;
+        this.choices.replaceChildren();
+        if (sketch) {
+            this.choices.append(action('Back to sketch', () => {
+                this.show('draw');
+                document.querySelector('polyline')!.setAttribute(
+                    'points',
+                    sketch.map((p) => p.x + ',' + (-p.y)).join(' ')
+                );
+                this.recover(sketch);
+            }));
         }
         if (this.friend) {
-            this.show('shape');
-            this.view.pet.show(next.volume, [], false);
-            this.say('Replace your friend with this one?');
-            this.actions.replaceChildren();
-            this.help.hidden = true;
-            this.choices.hidden = false;
-            this.choices.replaceChildren(
-                action('Keep original', () => this.show('shape'), true),
-                action('Replace friend', () => this.keep(next))
-            );
-            return;
+            this.choices.append(action('Keep original', () => this.show('shape'), true));
         }
-        this.keep(next);
+        this.choices.append(action(this.friend ? 'Replace friend' : 'Keep shape', () => this.keep(next), !this.friend));
     }
     private keep(next: Creation) {
         this.friend = next;

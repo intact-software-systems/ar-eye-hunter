@@ -46,6 +46,9 @@ test('explore the island and open clay without a network', async ({ page, contex
     await page.screenshot({ path: test.info().outputPath('clay.png') });
     await click(page, 'Wake up');
     await page.screenshot({ path: test.info().outputPath('trip.png') });
+    await click(page, 'Show me');
+    await expect(page.getByRole('button', { name: 'Add wings' })).toHaveCount(0);
+    await expect(page.getByText('Tap the flower, or choose Fly across.')).toBeVisible();
     await click(page, 'Fly across');
     await expect(page.getByText('Flower found!', { exact: true })).toBeVisible({ timeout: 20000 });
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
@@ -222,4 +225,30 @@ test('learn by watching an ear grow, then mirror it and change your mind', async
     await click(page, 'Keep another ear');
     await click(page, 'Undo');
     await expect(page.getByRole('button', { name: 'Suggest another ear' })).toBeVisible();
+});
+
+test('recover a crossed loop without losing the sketch or the saved friend', async ({ page }) => {
+    await page.goto(island);
+    await click(page, 'Draw a friend');
+    await click(page, 'Start with a blob');
+    await click(page, 'Show me');
+    await click(page, 'Draw again');
+    const { width, height } = page.viewportSize()!;
+    const r = Math.min(width, height) * .18;
+    const x = width / 2, y = height / 2;
+    await page.mouse.move(x - r, y - r);
+    await page.mouse.down();
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        await page.mouse.move(x + dx * r, y + dy * r, { steps: 4 });
+    }
+    await page.mouse.up();
+    const sketch = page.locator('#trace polyline');
+    await expect(sketch).toBeVisible();
+    const original = await sketch.getAttribute('points');
+    await click(page, 'Try outer shape');
+    await click(page, 'Back to sketch');
+    await expect(sketch).toHaveAttribute('points', original!);
+    await click(page, 'Try outer shape');
+    await click(page, 'Keep original');
+    await click(page, 'Wake up');
 });

@@ -9,6 +9,17 @@ export function guide(game: Journey) {
     game.choices.replaceChildren();
     game.choices.hidden = false;
     if (game.view.mode === 'play') {
+        const route = game.trip.bridge || game.trip.stones === 3;
+        if (game.trip.away || route || game.friend?.canFly) {
+            game.choices.hidden = true;
+            const crossing = route ? 'Walk across' : 'Fly across';
+            game.say(
+                game.trip.away
+                    ? 'Tap the grass to explore, or choose Return home.'
+                    : 'Tap the flower, or choose ' + crossing + '.'
+            );
+            return;
+        }
         game.say('Draw a bridge, lift stones or give your friend wings.');
         game.choices.append(
             action('Build a bridge', () => game.build('bridge')),
