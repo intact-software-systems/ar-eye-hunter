@@ -181,7 +181,7 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
         return stored && { entry: stored.entry, value: decodePersistedAccountSessionFence(clientId, stored.value) };
     }
 
-    /** Reads every stored session, because no index leads from an account to its sessions: for an administrator only. */
+    /** Reads every stored session, because no index leads from an account to its sessions, so every caller has a rate limit. */
     async listSessionEntriesForClient(
         clientId: string
     ): Promise<readonly RuntimeStateEntryValue<PersistedAuthSession>[]> {

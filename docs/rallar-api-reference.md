@@ -197,6 +197,17 @@ await rallar.auth.registerAndLogin({
 });
 ```
 
+#### Passwords
+
+The facade has no method for these yet; both are plain requests with the rate limits of sign-in. Send the same
+`:requestId` again when a response is lost. Each answers `{ username, endedSessionCount }`.
+
+- `POST /api/auth/password/change/requests/:requestId` takes `{ currentPassword, newPassword }` with the session of the
+  account. Every other session of the account ends; the one that asked goes on. A wrong current password is 403.
+- `POST /api/auth/password/reset/requests/:requestId` takes `{ username, code, newPassword }` without a session, with a
+  code from the administrator. Every session of the account ends. A code that does not work, for whatever reason, is
+  403 with one message.
+
 ### Page Reload
 
 `pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, baked in by each app's Vite build; a local build bakes in none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is. A page is out of date too once a page of another build reclaimed its ALM storage: its stores then refuse the database (a `health` of `failing` with cause `superseded` on the `storage` port, below), whatever either build is.
@@ -4842,6 +4853,9 @@ Write routes are intentionally narrow:
 - `POST /api/admin/operations/accounts/block/requests/:requestId` and
   `/api/admin/operations/accounts/unblock/requests/:requestId` take an account's username or client id. A block ends all
   its sessions and refuses its sign-in; an administrator's account is refused with 409.
+- `POST /api/admin/operations/accounts/password-reset/requests/:requestId` takes an account's username or client id and
+  returns a one-time code for a new password, valid for one hour. An administrator's account is refused with 409. See
+  [Passwords](#passwords).
 - `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
   archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`

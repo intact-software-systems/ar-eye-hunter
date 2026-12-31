@@ -101,6 +101,20 @@ An administrator can do both from a phone, in the browser console:
 
 An administrator's own account cannot be blocked. To remove a guest, close the room.
 
+## Help a player who forgot their password
+
+1. Make sure that it is the player who asks: the code takes over the account.
+2. In the browser console, signed in with the administrator's account, open **Advanced** and
+   **Help a player who forgot their password**.
+3. Type the username, choose **Make a code**, and send the code to the player.
+
+The player sets a new password with the username and the code, so you never know it. The code works once, for one hour;
+a newer code replaces it. Setting the password signs the account out everywhere. A blocked account stays blocked. An
+administrator's own account gets no code: an administrator changes the password with the current one.
+
+The games have no form for either yet. Until they do, the requests are `POST /api/auth/password/reset/requests/<id>`
+and `POST /api/auth/password/change/requests/<id>` ([API reference](rallar-api-reference.md#passwords)).
+
 ## Replace the code
 
 Change the GitHub secret and start **Deploy Hetzner Controller** with the action `rollout`. The old code stops working

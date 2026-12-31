@@ -27,12 +27,12 @@ Read at `894c8f8a7`:
 
 ## The form of the help
 
-| Form                                          | Who knows the password      | Needs                                 | Verdict                                                |
-| --------------------------------------------- | --------------------------- | ------------------------------------- | ------------------------------------------------------ |
-| **One-time code from the administrator**      | the player only             | a way to talk to the player           | **chosen**                                             |
-| Temporary password set by the administrator   | the administrator           | a forced change at the next sign-in   | the administrator could sign in as the player          |
-| Recovery code shown at registration           | the player only             | the player keeps it; none exist today | helps no present account, and is lost as passwords are |
-| Link by email                                 | the player only             | an email address                      | excluded                                               |
+| Form                                        | Who knows the password | Needs                                 | Verdict                                                |
+| ------------------------------------------- | ---------------------- | ------------------------------------- | ------------------------------------------------------ |
+| **One-time code from the administrator**    | the player only        | a way to talk to the player           | **chosen**                                             |
+| Temporary password set by the administrator | the administrator      | a forced change at the next sign-in   | the administrator could sign in as the player          |
+| Recovery code shown at registration         | the player only        | the player keeps it; none exist today | helps no present account, and is lost as passwords are |
+| Link by email                               | the player only        | an email address                      | excluded                                               |
 
 The code has 16 letters and digits in groups of four, without the ones that look alike: 80 bits. It
 works for one hour and once. A newer code replaces an older one, and a password change removes it. The code can later go
@@ -52,3 +52,27 @@ in a link as the invitation code does (`#account-reset=…`); the server needs n
 Each slice has its unit tests, OpenAPI and a step in the black-box recipe `api-v1-password-change`.
 
 ## Slice 4: where a player uses it
+
+`packages/shared-web` has no account screen. Grumpy Town, Rallar Table and Fjordfall each have their own sign-in form,
+and Dropworks has none. `packages/shared-react`'s `AccountSignIn` serves only the publication screens. So this change
+builds no player form, and the routes are the only way in until one exists. The design for it:
+
+- `rallar.auth` gets `changePassword({ currentPassword, newPassword })` and
+  `resetPassword({ username, code, newPassword })`. Both keep one request id through retries, as sign-in does.
+- The words for a refusal live once in `packages/shared-web`, beside `to-sign-in-failure.ts`.
+- **Forgot your password?** below each sign-in form opens username, code and new password. It says to ask the person who
+  runs the games for a code. After success the form signs in with the new password.
+- **Change password** sits where the game shows who is signed in: current password and new password.
+- A link with `#account-reset=<code>` can fill the code in, read once and removed from the address, as
+  `take-account-invitation-code.ts` does with an invitation.
+
+Order: the two methods and the words first, then Grumpy Town, Rallar Table and Fjordfall, one at a time. Dropworks
+follows when it has a sign-in form. A single shared page at one address, linked from every game, is the smaller
+alternative: one form instead of three, but the player leaves the game to use it.
+
+## Question for the maintainer
+
+How does a player who forgot the password get back in?
+
+- A one-time code that the administrator passes on (proposed, and built here).
+- A temporary password that the administrator sets.
