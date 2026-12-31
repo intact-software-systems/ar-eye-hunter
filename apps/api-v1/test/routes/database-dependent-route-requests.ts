@@ -58,6 +58,15 @@ export const ROUTES_OF_A_ROOM_GUEST: ReadonlySet<string> = new Set([
 export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<string, ApiJsonValue>([
     ['POST /api/auth/login/requests/:requestId', { username: 'reader', password: 'password' }],
     ['POST /api/auth/register/requests/:requestId', { username: 'newcomer', password: 'long-password-1' }],
+    ['POST /api/auth/password/change/requests/:requestId', {
+        currentPassword: 'password',
+        newPassword: 'long-password-1'
+    }],
+    ['POST /api/auth/password/reset/requests/:requestId', {
+        username: 'reader',
+        code: 'AAAA-AAAA-AAAA-AAAA',
+        newPassword: 'long-password-1'
+    }],
     ['POST /api/auth/agent-session-tickets/requests/:requestId', { agentIds: ['agent'] }],
     ['POST /api/auth/agent-session-tickets/consume/requests/:requestId', { ticket: 'ticket' }],
     [`PUT ${STATE_PATH}/clients/:principalId/principal/requests/:requestId`, { username: 'reader' }],
@@ -160,6 +169,7 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
     ['POST /api/crdt/admin/documents/erase/requests/:requestId', ERASE],
     ['POST /api/admin/operations/accounts/block/requests/:requestId', { username: 'player' }],
     ['POST /api/admin/operations/accounts/unblock/requests/:requestId', { username: 'player' }],
+    ['POST /api/admin/operations/accounts/password-reset/requests/:requestId', { username: 'player' }],
     ['POST /api/admin/operations/accounts/remove/requests/:requestId', {
         username: 'player',
         confirmUsername: 'player'
