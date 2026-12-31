@@ -3,6 +3,7 @@ import { onTestFinished, vi } from 'vitest';
 import { createRallarFacade } from '@shared-web/browser/composition/create-rallar-facade.ts';
 import type { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
@@ -26,18 +27,22 @@ const rallarFacadeMocks = await vi.hoisted(async () => {
         findGroupStateSnapshotByRef: vi.fn<typeof GroupStateSnapshotsRepositoryModule.findGroupStateSnapshotByRef>(),
         getAllGroupStateSnapshots: vi.fn<typeof GroupStateSnapshotsRepositoryModule.getAllGroupStateSnapshots>(),
         /** The carriers' settlement sinks of the facade's current connect; undefined before it connects. */
-        deliverySettlements: undefined as BrowserDeliverySettlements.Carriers | undefined
+        deliverySettlements: undefined as BrowserDeliverySettlements.Carriers | undefined,
+        /** The server clock of the facade's current connect, whose close ends it; undefined before it connects. */
+        serverClock: undefined as BrowserServerClockSession.Port | undefined
     };
 });
 const { createInitialiseMiddlewareDouble } = await vi.hoisted(async () => await import('../connection/create-initialise-middleware-double.ts'));
 vi.mock(import('@shared-web/browser/connection/initialise-browser-middleware.ts'), async (original): Promise<typeof MiddlewareModule> => ({
     ...await original(),
     initialiseMiddleware: createInitialiseMiddlewareDouble(async (_session, _rtcSignalingTopicId, options) => {
+        const serverClock = createDefaultBrowserServerClockFixture(() => rallarFacadeMocks.readServerEpochMs());
         rallarFacadeMocks.deliverySettlements = options.deliverySettlements;
+        rallarFacadeMocks.serverClock = serverClock;
         return {
             middleware: rallarFacadeMocks.apiMiddleware.middleware,
             rtcCaptureReceipt: rallarFacadeMocks.rtcCaptureReceipt,
-            serverClock: createDefaultBrowserServerClockFixture(() => rallarFacadeMocks.readServerEpochMs()),
+            serverClock,
             checkpoints: []
         };
     })
@@ -71,6 +76,7 @@ export function resetRallarFacadeTestRuntime(): void {
     rallarFacadeMocks.apiMiddleware = createDefaultApiMiddlewareTestDouble();
     rallarFacadeMocks.readServerEpochMs = Date.now;
     rallarFacadeMocks.deliverySettlements = undefined;
+    rallarFacadeMocks.serverClock = undefined;
     setRallarFacadeRoomSnapshots([]);
 }
 

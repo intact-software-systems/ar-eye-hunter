@@ -720,6 +720,8 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
        is sent again, because the server refuses the copy instead of answering it from the receipt it holds.
   3. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
      2026-12-26.
+- Found by the live pace trial (D1483) and repaired: a `command` sent shortly before its connection ended never read an outcome, also after the page was back (D1489).
+- Found by a review of that repair and repaired: a stored `rtc-with-ws-fallback` send lost its way over the server when its connection ended and the page connected again (D1493).
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.
