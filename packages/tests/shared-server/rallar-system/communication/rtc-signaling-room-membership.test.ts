@@ -4,7 +4,7 @@ import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { withGroupStatus } from '../websocket/ws-topic-room-authorizer-fixture.ts';
 import { createRoomProcess } from './rtc-signal-room-fixture.ts';
-import { createRtcSignalingMessage, createRtcSignalingRoom, NO_RTC_SIGNAL_COUNTS, RTC_SIGNALING_ROOM } from './rtc-signaling-fixture.ts';
+import { createRtcSignalingMessage, createRtcSignalingRoom, NO_DIRECT_MESSAGE_COUNTS, RTC_SIGNALING_ROOM } from './rtc-signaling-fixture.ts';
 
 /** One process whose store answers each room read with `room`, after it was handed one signal. */
 async function deliverWithRoom(room: GroupSnapshot | undefined, message = createRtcSignalingMessage('offer-1')) {
@@ -17,9 +17,9 @@ async function deliverWithRoom(room: GroupSnapshot | undefined, message = create
 function expectRefused({ receiver, linked, delivery, timing }: Awaited<ReturnType<typeof deliverWithRoom>>): void {
     expect([receiver.sent, linked]).toEqual([[], []]);
     expect(delivery.getCounts()).toEqual({
-        ...NO_RTC_SIGNAL_COUNTS,
+        ...NO_DIRECT_MESSAGE_COUNTS,
         accepted: 1,
-        dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, 'not-members': 1 }
+        dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'not-members': 1 }
     });
     expect(timing).toMatchObject([{ operation: 'undelivered', status: 'ok' }]);
 }
@@ -159,7 +159,7 @@ describe('an RTC signal and the room it names', () => {
             expect(accepted.left).toMatchObject({ code: 'unauthorized' });
             expect(receiver.sent).toEqual([]);
             expect(reads).toEqual([]);
-            expect(delivery.getCounts()).toEqual(NO_RTC_SIGNAL_COUNTS);
+            expect(delivery.getCounts()).toEqual(NO_DIRECT_MESSAGE_COUNTS);
         }
     );
 
@@ -175,6 +175,7 @@ describe('an RTC signal and the room it names', () => {
         await recipientProcess.delivery.receive({
             peerStreamId: 'server-b',
             scope: { ...recipientProcess.scope },
+            recipientSessionIds: ['receiver'],
             message: JSON.parse(JSON.stringify(toReceiver))
         });
         expect(recipientProcess.receiver.sent).toEqual([JSON.stringify(toReceiver)]);

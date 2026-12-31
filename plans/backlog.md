@@ -27,6 +27,11 @@ fault that was only read before building its repair.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- A late page reads a shared document's whole history, 64 KiB a round trip. Fjordfall gives up after 10 s:
+  a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
+  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Ideas, not tested: a
+  snapshot cadence with a way for a large snapshot, or the history over HTTP, whose answers have no
+  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; local browser runs for the times]
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
@@ -1980,3 +1985,12 @@ fault that was only read before building its repair.
   arena was refused both a new one and another player's ("Release the existing lobby seat before joining another
   lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
   AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
+- An old position frame of AR Eye Hunter should not hold up a newer one. While the director's upload is full (0.75
+  and 1.0 Mbit/s, three players, today's way), a frame over a peer link arrives after 1.4 to 1.7 s at the median, and a newer
+  one had been sent before 96 to 97 % of them arrived. By an estimate a third of the wait is in the browser's
+  channel, which Rallar sees but cannot take back, and two thirds are beyond it. The latest-wins stage
+  replaces a frame only before it hands it over, and it does not look at the channel. Ideas, not tested: hand the
+  next frame over only when the channel has nearly emptied, or send frames on a lane that is neither ordered
+  nor repeated. Sending less was measured and is not built, for a busy device either (D1445): links just below the limit at which
+  messages move to the server seemed to be the worst case, so either idea needs its own comparison, on slow devices too.
+  Start at "Where a frame waits" in `playground/alm/alm-ar-eye-full-upload.md`. [run: D1445]

@@ -6,7 +6,12 @@ import type {
     RallarTypedMessageChannelDefinition,
     RallarTypedMessageSendStrategy
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import type { ALAckMode, ALMessage, ALPrincipalBroadcastTarget } from '@shared/al-contracts/al-contract.ts';
+import type {
+    ALAckMode,
+    ALMessage,
+    ALPrincipalBroadcastTarget,
+    ALReliability
+} from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo, ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import { toALPrincipalBroadcastTargets } from '@shared/al-contracts/read-al-principal-broadcast-target.ts';
@@ -30,7 +35,7 @@ export interface BrowserTypedChannelPolicy {
 
 export interface BrowserMessageSendDefaults {
     readonly ttlMs: number;
-    readonly reliability: 'best-effort' | 'at-least-once';
+    readonly reliability: ALReliability;
     readonly ack: ALAckMode;
     readonly qos: ALQosPolicyRequest | undefined;
 }
@@ -51,17 +56,17 @@ export function resolveBrowserStorageUnavailablePolicy(
 }
 
 export interface BrowserWsOnlySendInput {
-    readonly send: Pick<RallarMessageSendBase<never>, 'ownership' | 'qos'>;
+    readonly send: Pick<RallarMessageSendBase<never>, 'ownership' | 'qos' | 'reliability'>;
     readonly channel: BrowserTypedChannelPolicy | undefined;
     readonly strategy: RallarTypedMessageSendStrategy;
 }
 
 /**
- * Only the WS server arbitrates a claim, so RTC carries no exclusive send; a granted channel's sends start on RTC
+ * Only the WS server arbitrates a claim and passes a fast message on, so RTC carries neither; a granted channel's sends start on RTC
  * under `rtc` and `rtc-with-ws-fallback`, whatever their room shape, and stay on WS under `ws-then-rtc` (D519).
  */
 export function isBrowserWsOnlySend(input: BrowserWsOnlySendInput): boolean {
-    return isExclusiveSendInput(input.send) ||
+    return input.send.reliability === 'fast' || isExclusiveSendInput(input.send) ||
         (resolveBrowserChannelAccess(input.channel) === 'granted' && input.strategy === 'ws-then-rtc');
 }
 
@@ -114,7 +119,7 @@ export function resolveBrowserChannelAccess(
 
 /**
  * Every send option wins over the channel's purpose; the purpose only fills what the send left out, except that
- * a best-effort send asks for no receipt unless it names an ack.
+ * a best-effort or fast send asks for no receipt unless it names an ack.
  */
 export function toBrowserMessageSendDefaults(
     input: ToBrowserMessageSendDefaultsInput
@@ -136,7 +141,7 @@ export function toBrowserMessageSendDefaults(
     return {
         ttlMs: send.ttlMs ?? defaults.ttlMs,
         reliability: send.reliability ?? defaults.reliability,
-        ack: send.ack ?? (send.reliability === 'best-effort' ? 'none' : defaults.ack),
+        ack: send.ack ?? (send.reliability === 'best-effort' || send.reliability === 'fast' ? 'none' : defaults.ack),
         qos: { ...send.qos, durability: send.qos?.durability ?? { algo: defaults.durability } }
     };
 }

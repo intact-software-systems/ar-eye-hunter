@@ -4,6 +4,7 @@ import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-sys
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { computeServerRoomPublicationAudience } from '@shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
@@ -219,6 +220,7 @@ it('publishes a registered server topic only for its listed producer, only live,
     });
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         readServerPublishAudience: createServerPublishRoomAudienceReader({
             readGroupSnapshot: async () => snapshot,
             readPublicationAuthority: async () => ({

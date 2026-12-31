@@ -202,6 +202,51 @@ describe('the WS server enforcing its capacity gates', () => {
         expect(fixture.counts.getCounts().held.senders).toBe(1);
     });
 
+    it('keeps four messages of a sender that wait for their room and answers the fifth overloaded, with no row', async () => {
+        const fixture = await createCapacityService({});
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: false,
+            authorize: async () => ({
+                authorized: false,
+                reason: 'not-yet-in-sync',
+                logMessage: 'Room snapshot is catching up',
+                sendNack: false,
+                serverSnapshotVersion: 1
+            })
+        });
+
+        for (let index = 0; index < 5; index += 1) {
+            await dispatchFrame(fixture, toRoomMessage(`waiting-${index}`));
+        }
+
+        expect(await fixture.workQueue.getAllKeys()).toHaveLength(4);
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'waiting-4')]);
+    });
+
+    it('keeps four rows that wait for their room in both stores together', async () => {
+        const fixture = await createCapacityService({ volatileStores: 'with-volatile-lane' });
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: false,
+            authorize: async () => ({
+                authorized: false,
+                reason: 'not-yet-in-sync',
+                logMessage: 'Room snapshot is catching up',
+                sendNack: false,
+                serverSnapshotVersion: 1
+            })
+        });
+        const results = [];
+        for (const algo of ['local-inbox', 'volatile'] as const) {
+            for (let index = 0; index < 3; index += 1) {
+                const message: ALMessage = { ...toRoomMessage(`waiting-${index}`), qos: { durability: { algo } } };
+                results.push(await fixture.service.acceptIncomingMessage(message, PEER_ID));
+            }
+        }
+
+        expect(results.map((result) => result.right?.kind ?? result.left?.code))
+            .toEqual([...Array<string>(4).fill('pending-admission'), 'capacity', 'capacity']);
+    });
+
     it('answers the public message entry as the socket: the sender gate refuses with a capacity rejection', async () => {
         const fixture = await createCapacityService({});
 

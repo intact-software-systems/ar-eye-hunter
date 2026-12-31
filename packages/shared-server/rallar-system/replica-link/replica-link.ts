@@ -33,16 +33,18 @@ import {
 import { REPLICA_LINK_PING_AFTER_BYTES } from './replica-link-unanswered-bytes.ts';
 import { resolveReplicaLinkDialer } from './resolve-replica-link-dialer.ts';
 
-/** What became of one signal or notice on one link: `link-down` and `link-full` say it was dropped there. */
+/** What became of one message on one link: `link-down` and `link-full` say it was dropped there. */
 export type ReplicaLinkSendOutcome = 'sent' | 'link-down' | 'link-full';
 
-/** A signal or a notice as it is sent. */
+/** A direct message or a notice as it is sent. */
 export interface ReplicaLinkEncodedMessage {
     readonly text: string;
     /** The size of `text` as it is sent. */
     readonly bytes: number;
     /** Whose share of the unanswered bytes it counts to. */
     readonly senderId: string;
+    /** It is dropped when it would bring the link's unanswered bytes above this. */
+    readonly maxUnansweredBytes: number;
 }
 
 export namespace ReplicaLink {
@@ -64,7 +66,7 @@ export namespace ReplicaLink {
         readonly prove: (subject: ReplicaLinkProofSubject) => ReplicaLinkCredential;
         /** A rejection counts as a refusal. An answer that comes after the handshake's time is not used. */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
-        /** Called for each signal and notice the peer sent, in the order it sent them. */
+        /** Called for each direct message and notice the peer sent, in the order it sent them. */
         readonly onMessage: (message: ReplicaLinkMessageFrame) => void;
         /** Called once per change of status or of the reason a link is down. */
         readonly onStateChanged: (state: ReplicaLinkState) => void;
@@ -97,7 +99,7 @@ export class ReplicaLink {
     /** What the transport knew of the peer when the dialed connection opened. */
     private transport: ReplicaLinkTransportIdentity = { remoteAddress: undefined, certificate: undefined };
     /**
-     * Whether the peer takes signals and notices on the current connection. The accepting end is up as soon as it said hello,
+     * Whether the peer takes messages on the current connection. The accepting end is up as soon as it said hello,
      * while the dialing end still asks its verifier and would end the connection at one. The dialing end pings
      * once it is up, so a ping is the sign; a pong is none, as the dialing end answers pings before that.
      */
@@ -127,7 +129,7 @@ export class ReplicaLink {
     }
 
     /**
-     * Whether nothing more is to be waited for: signals and notices pass both ways, or nobody answers at the peer's address. The
+     * Whether nothing more is to be waited for: messages pass both ways, or nobody answers at the peer's address. The
      * dialing end knows that the peer sends too once the peer answered its first ping, the sign the peer waits for.
      */
     isSettled(): boolean {
@@ -167,12 +169,12 @@ export class ReplicaLink {
         }
     }
 
-    /** Sends one encoded signal or notice, or drops it; it never waits and nothing is kept for later. */
-    send({ text, bytes, senderId }: ReplicaLinkEncodedMessage): ReplicaLinkSendOutcome {
+    /** Sends one encoded message, or drops it; it never waits and nothing is kept for later. */
+    send({ text, bytes, senderId, maxUnansweredBytes }: ReplicaLinkEncodedMessage): ReplicaLinkSendOutcome {
         if (this.heartbeat === undefined || !this.peerTakesMessages) {
             return 'link-down';
         }
-        if (!this.heartbeat.unanswered.hasRoomFor(senderId, bytes)) {
+        if (!this.heartbeat.unanswered.hasRoomFor(senderId, bytes, maxUnansweredBytes)) {
             return 'link-full';
         }
         this.socket?.send(text);

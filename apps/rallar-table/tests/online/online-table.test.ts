@@ -228,7 +228,7 @@ it.each(['room', 'session'])('waits for server time without losing the host, the
     room.serverEpochMs = lease === 'room' ? 15_000 : 60_000;
     await vi.advanceTimersByTimeAsync(500);
     expect(room.view(host).canPlay).toBe(false);
-    await vi.advanceTimersByTimeAsync(9000);
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(room.view(guest).ended).toBe(true);
     owner.stop();
     friend.stop();
@@ -336,43 +336,55 @@ it('uses the same placement decision on both clients, repairs a failed send and 
     expect(room.stops).toBe(2);
 });
 
-it.each(['retry', 'guest resignation'])('reports a missed click during a seat change until %s', async (next) => {
+it.each(['turn', 'resignation', 'rematch'] as const)('keeps a %s made before the page showed that the other player is still coming back', async (kind) => {
     const room = beginTest();
     const owner = room.table(host);
     const friend = room.table(guest);
     await owner.start();
     await friend.start();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(room.view(host).canPlay).toBe(true);
+    if (kind === 'rematch') {
+        friend.resign();
+        friend.rematch();
+    }
+    const both = room.snapshot;
+    room.disconnected.add(guest);
+    room.snapshot = { ...both, activeSessions: both.activeSessions.filter((session) => session.principalId !== guest) };
+    expect(room.view(host).connected).toBe(true);
 
-    room.snapshot = {
-        ...room.snapshot,
-        activeSessions: room.snapshot.activeSessions.map((session) => session.principalId === guest ? { ...session, generationId: 'replacement' } : session)
-    };
-    owner.play(7);
-    expect(room.view(host)).toMatchObject({
-        canPlay: false,
-        moveError: expect.stringMatching(/move.*try again/i)
-    });
-
-    friend.sync();
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(room.view(host).match?.history).toEqual([]);
-    expect(room.view(host).canPlay).toBe(true);
-    expect(room.view(host).moveError).toMatch(/try again/i);
-    if (next === 'retry') {
-        room.failure = 'before-delivery';
-        owner.play(3);
-        expect(room.view(host).pending).toBe(true);
-        expect(room.view(host).moveError).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(3500);
-        expect(room.view(guest).match?.history).toEqual(['3']);
+    if (kind === 'turn') {
+        owner.play(7);
+    }
+    else if (kind === 'resignation') {
+        owner.resign();
     }
     else {
-        friend.resign();
-        expect(room.view(host).match?.result?.winner).toBe(0);
+        owner.rematch();
     }
-    expect(room.view(host).moveError).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(room.view(host)).toMatchObject({
+        canPlay: false,
+        pending: true,
+        status: 'Waiting for the other player to reconnect…'
+    });
+    expect(room.view(host).match?.history).toEqual([]);
+
+    room.disconnected.delete(guest);
+    room.snapshot = {
+        ...both,
+        activeSessions: both.activeSessions.map((session) => session.principalId === guest ? { ...session, generationId: 'replacement' } : session)
+    };
+    friend.sync();
+    await vi.advanceTimersByTimeAsync(3000);
+    const outcome = {
+        turn: { history: ['7'], result: undefined },
+        resignation: { history: [], result: expect.objectContaining({ winner: 1 }) },
+        rematch: { history: [], result: undefined }
+    }[kind];
+    for (const player of [host, guest]) {
+        expect(room.view(player)).toMatchObject({ connected: true, pending: false, match: outcome });
+    }
+    expect(room.view(host).seat).toBe(kind === 'rematch' ? 1 : 0);
     owner.stop();
     friend.stop();
 });
@@ -435,7 +447,9 @@ it('rejects commands from the wrong room or generation and terminates when the c
     expect(room.view(host).match?.history).toEqual([]);
     owner.stop();
     room.fresh = false;
-    await vi.advanceTimersByTimeAsync(9000);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(room.view(guest)).toMatchObject({ ended: false, connected: false, status: 'Waiting for the host…' });
+    await vi.advanceTimersByTimeAsync(2000);
     expect(room.view(guest).ended).toBe(true);
     expect(room.view(guest).match?.result).toBeUndefined();
     const last = room.view(guest);

@@ -19,6 +19,7 @@ import type {
     WsServerResolvedRecipient
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import type { DirectMessageDelivery } from '../../communication/direct-message-delivery.ts';
 import type { GroupPublicationAuthority } from '../../group-state/group-state-service-contracts.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { LiveWsNoticeTransport } from '../../queue-pubsub/live-ws-notice.ts';
@@ -216,6 +217,12 @@ export type RallarServerWsTopicDefinition<T extends RallarServerWsPayload> =
     & Readonly<{
         validate?: RallarServerWsValidator;
         authorize?: RallarServerWsAuthorizer<T>;
+        /**
+         * Lets a page send with `reliability: 'fast'` on the topic (D1425). Only on a `members` topic scoped to a room,
+         * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule. A topic with listeners
+         * may allow it: they run after the message went to its recipients (D1251).
+         */
+        allowsFast?: boolean;
     }>;
 
 export interface RallarServerWsProxyRule<T extends RallarServerWsPayload> {
@@ -249,6 +256,8 @@ export interface RallarServerWsRouterOptions {
     readonly grantedTopics: WsGrantedTopicSet;
     readonly wakeOutbox?: () => void;
     readonly nowEpochMs?: () => number;
+    /** Delivers what pages send as fast. */
+    readonly fastMessages: Pick<DirectMessageDelivery, 'accept'>;
     readonly livePublication?: {
         readonly transport: LiveWsNoticeTransport;
         readonly channel: string;

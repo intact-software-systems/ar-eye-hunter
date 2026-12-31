@@ -37,6 +37,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { drainEngine } from '../../../../shared/alm/outbound-runtime-test-fixture.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
@@ -287,6 +288,7 @@ describe('the audience a server or proxy publish is frozen to', () => {
         const fixture = createServerFixture(['b', 'c', 'late-joiner']);
         const router = new RallarServerWsRouter(fixture.service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: Date.now,
             readServerPublishAudience: async () => Either.ofRight(AUDIENCE)
         });
