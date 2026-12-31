@@ -30,7 +30,9 @@ meter and the two budgets.
 | [RW23](#rw23) | Idle has a budget before compression; amended by RW26                           | In force |
 | [RW24](#rw24) | Custom join codes and claimed room presence are limited                         | In force |
 | [RW25](#rw25) | The director's lease end stays in the room data and is not announced on renewal | In force |
-| [RW26](#rw26) | Idle and Town budgets are bytes per renewal and per match frame                 | In force |
+| [RW26](#rw26) | Idle and Town budgets are bytes per renewal and per match frame; Town by RW28   | In force |
+| [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
+| [RW28](#rw28) | A Town guest's budget is 460 B a match frame                                    | In force |
 
 ### RW1
 
@@ -433,7 +435,7 @@ meter and the two budgets.
 ### RW26
 
 - Date: 2026-12-28
-- Status: In force
+- Status: In force; amended by RW28, which sets the Town number
 - Other entries: amends the numbers of RW21, RW22 and RW23
 - Question: "Do you accept these three budgets?" They were put with the measurement as "Idle room of two, compressed: 2,250 B per
   renewal", "Idle room of two, before compression: 7,500 B per renewal" and "Grumpy Town match message, compressed: 700 B".
@@ -457,7 +459,7 @@ meter and the two budgets.
 - Not decided: whether a run over a limit blocks a pull request; until the maintainer answers, the check only reports. Nor the budgets
   of larger rooms, of the 20 s renewal, and of a Town guest before compression (RW5).
 - Code and tests: Town, `packages/shared-test/wire-meter/wire-budgets.ts` and `.github/workflows/wire-budget-observation.yml` (PR 1519);
-  the idle room, none yet
+  the idle room, the same files (PR 1590)
 - Source: the maintainer's answer in the session of the Rallar Wire plan
 
 ### RW27
@@ -475,4 +477,23 @@ meter and the two budgets.
 - Reason, as the recommendation gives it: the saving showed in all three pairs of runs, the format does not change, and the browser
   code gets simpler.
 - Code and tests: PR 1574
+- Source: the maintainer's answer in the session that works on the plan
+
+### RW28
+
+- Date: 2026-12-31
+- Status: In force
+- Question: "Shall I lower the Grumpy Town limit from 700 to 460 B?"
+- Options: "Lower it to 460 B", recommended; "Keep 700 B". The maintainer first asked for an explanation and was told what the check
+  measures, that it blocks nothing, that 460 B is about 5% above the highest of 24 runs, that a feature which rightly sends more can
+  turn it red, and that the number is easy to raise again.
+- Decision: "Lower it to 460 B". Everything a moving Grumpy Town guest receives over the WebSocket, divided by the match frames it
+  received, is at most 460 B on the wire. It replaces RW26's 700 B.
+- Reason, as the recommendation gives it: since pull requests 1474 and 1574 a guest receives 410 to 437 B. At 700 B the loss of both
+  would not show. Without 1574 the same traffic read 460 to 470 B and without 1474 558 to 583 B (nine runs each), and every set of
+  three such runs would have turned the check red. The limit was fixed by a rule set before the runs: the highest run plus 5 to 9%.
+- With it goes the rule that a run above the limit counted as not measured below 8 match frames a second. Unchanged traffic stays
+  within 460 B from 7 a second on (454 B from the dearest parts of all runs, Derived), and no slower run is judged.
+- Not decided: whether a run over a limit blocks a pull request, as in RW26.
+- Code and tests: `packages/shared-test/wire-meter/wire-budgets.ts`, on branch `claude/wire-town-limit`
 - Source: the maintainer's answer in the session that works on the plan

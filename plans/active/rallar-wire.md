@@ -155,7 +155,7 @@ Stopping heartbeat-driven snapshots and events, and sending room deltas that car
 are not in this table. They remove most of the remaining host figure.
 
 The idle rows count HTTP too (RW21). With PR 1401 an idle member receives 0.35 KiB/s before compression and 0.03 on the wire
-over the WebSocket (Derived); HTTP adds about 5.5 KiB/s. The 1 s row, at most 2 KiB/s on the wire, is met with PR 1438, live on the hosted
+over the WebSocket (Derived); HTTP adds about 5.5 KiB/s. The 1 s row (now 2,250 B a renewal, RW26) is met with PR 1438, live on the hosted
 API since 2026-12-27 (1.84 to 1.92, Measured on a local server; the hosted server was not measured).
 
 Two rows need care before a budget rests on them:
@@ -379,17 +379,17 @@ channel, the byte counters and these rules as guidance in `docs/`.
 
 ## Budgets
 
-The envelope and payload rows are confirmed (RW9). RW26 sets the 1 s idle row and the Grumpy Town row on the
+The envelope and payload rows are confirmed (RW9). RW26 sets the 1 s idle row and RW28 the Grumpy Town row on the
 wire. The other traffic rows are provisional: the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
-| Budget                                                   | Now (Measured) | Proposed before compression          | Proposed on the wire                 |
-| -------------------------------------------------------- | -------------- | ------------------------------------ | ------------------------------------ |
-| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
-| Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1                    | set after slice 1                    |
-| Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                              | reported, no budget                  |
-| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s      | set after slice 1                    | ≤ 700 B per match frame (RW26)       |
-| Platform traffic per member as a room grows from 2 to 8  | Not measured   | grows linearly                       | grows linearly                       |
+| Budget                                                   | Now (Measured)                                            | Proposed before compression          | Proposed on the wire                 |
+| -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
+| Platform traffic to an idle member, default 20 s renewal | Not measured                                              | set after slice 1                    | set after slice 1                    |
+| Envelope around a small room message                     | ~1,010 B                                                  | ≤ 300 B                              | reported, no budget                  |
+| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                             | ≤ N + envelope                       | reported, no budget                  |
+| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s                                                 | set after slice 1                    | ≤ 460 B per match frame (RW28)       |
+| Platform traffic per member as a room grows from 2 to 8  | Not measured                                              | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget
 before compression is what the platform alone reaches (ruled 2026-12-23): slice 1's "platform levels
@@ -470,7 +470,7 @@ slice's evidence select it.
     2 cores and +0.63 ± 1.07 s at 1.7.
   - One behaviour changes: a host silent for 11.5 to 12.5 s can keep its seat today by luck of the poll, and would lose it.
   - Seen on the way, cause not sought: on plain `main` at 1.7 cores, play did not resume within 60 s in 2 of the 48 matches.
-- **A director's renewal is no longer announced (RW25): merged on 2026-12-31 (PR 1474, 621a02d57d).** The lease end stays in group metadata, but
+- **A director's renewal is no longer announced (RW25): merged on 2026-12-31 (PR 1474, 621a02d57d), on the hosted API since 06:13 UTC.** The lease end stays in group metadata, but
   a renewal that only moves it raises no room revision and publishes nothing.
   - Measured in Grumpy Town, three 20 s windows a side: a moving guest receives 438 to 471 B per match frame on the wire, against
     582 to 612 on `main`, and no room event, against 18 or 19.
@@ -541,7 +541,7 @@ slice's evidence select it.
     today's longer message ids put in. All figures are Derived, as shares of the bytes before compression and on the wire.
     1. _Shared ids, no change of format._ A message carries three unrelated random ids. When the trace and resource id default to the message
        id's random part, a Town guest receives 10% less on the wire, a Town host sends 13.5% less and a small note costs a third less.
-       **Merged on 2026-12-31 (PR 1574, ec30a367a2), though its limit is missed.** Medians of three runs a side: a moving guest receives 7.2% less for each match
+       **Merged on 2026-12-31 (PR 1574, ec30a367a2; on the hosted API since 06:51 UTC), though its limit is missed.** Medians of three runs a side: a moving guest receives 7.2% less for each match
        frame (limit fixed beforehand 8%), a host sends 12% less, and a note costs a third less (Derived). About half of the gap to the expected
        10% comes from the leader's announced renewals, on the measured `main` then, gone since PR 1474. The maintainer: "Merge 1574 when green" (RW27).
     2. _One encode and one decode function_ for every carrier, first writing today's text.
@@ -607,21 +607,21 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW27 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW28 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
 ## Decisions still open
 
 1. The traffic budgets that remain: the default 20 s renewal, growth from 2 to 8 members, and a Grumpy Town guest before
-   compression (RW5). RW26 sets the others. Also whether a run
+   compression (RW5). RW26 and RW28 set the others. Also whether a run
    over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`. The first
-   check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row follows.
+   check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row's is PR 1590.
    - Its first runs on `main` were red twice for a machine a little slower than 8 frames a second, at 640 to 660 B. Since PR 1531
      (ba8373f579, 2026-12-30) a run from 7 a second counts when it is within the limit. The ten clean runs count from there.
    - On GitHub's machines eighteen trial runs gave 608 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
      Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
-   - Ten clean runs means ten runs of the job within the limit on an unchanged limit and workload. A "not measured" run neither counts nor
+   - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again at 460 B. A "not measured" run neither counts nor
      resets, but is reported.
    - What a walking guest receives is about 437 B a match frame and about 2,000 B a second of everything else, at any pace (Derived from
      12 recorded runs). So the figure falls when the game sends more often, and one limit a frame cannot tell pace from cost.
@@ -637,7 +637,7 @@ slice's evidence select it.
 
      One run without PR 1474 failed its own check for walking (59% of the time, more than 60% asked). Everything that is not a match frame
      costs 399 to 422 B a second, against 1,819 to 2,013 without PR 1474.
-   - **Proposed to the maintainer, not decided: 460 B instead of 700 B.** It stands 5% above the highest run on `main`. Every set of three runs
+   - **Decided 2026-12-31: 460 B instead of 700 B** ("Lower it to 460 B", RW28). It stands 5% above the highest run on `main`. Every set of three runs
      without PR 1474 or without PR 1574 had at least two runs above it, so the check would have turned red each time. Single runs without
      PR 1574 were as low as 459.5 B. A second limit for the rest of the traffic is not needed for these two setbacks.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
