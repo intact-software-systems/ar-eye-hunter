@@ -238,6 +238,9 @@ function toMatchmakingIntent(
         }
         return { ...command.request, ...actor, party };
     }
+    if (command.request.action === 'cancel' && read.searchBeganInEndedSession) {
+        return { ...command.request, ...actor, action: 'cancel', beganInEndedSession: true };
+    }
     return { ...command.request, ...actor };
 }
 

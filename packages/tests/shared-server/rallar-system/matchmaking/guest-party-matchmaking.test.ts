@@ -208,6 +208,10 @@ describe('guest parties in the scoped matchmaking pool', () => {
             rejection: 'search-not-current',
             pool: paired
         });
+        expect(
+            change(paired, { ...actor('z', 1220), action: 'cancel', sessionId: 'different', beganInEndedSession: true })
+                .pool
+        ).toEqual(empty);
         const declined = change(paired, { ...actor('z', 1250), action: 'cancel' });
         expect(declined.pool).toEqual(empty);
         expect(declined.finished.map((result) => result.reason)).toEqual(['declined', 'declined']);
