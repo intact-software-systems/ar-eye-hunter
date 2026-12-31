@@ -1,0 +1,37 @@
+.waypoints {
+    display:grid;
+    width:min(100%,32rem);
+    gap:.55rem;
+    padding:clamp(6px,1.8vw,14px);
+    background:#153938;
+    color:#faf6df;
+    text-align:center;
+    border:2px solid #c99c56;
+    border-radius:18px;
+    font-size:clamp(.81rem,2vw,1rem);
+}
+.waypoints p{margin:0}
+.waypoints header,.waypoints-route{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.waypoints header{gap:4px}
+.waypoints-route{background:linear-gradient(#f1c36f,#f1c36f) center/100% 2px no-repeat}
+.waypoints-route b{width:1.8em;line-height:1.8;background:#153938;border:1px solid #f1c36f;border-radius:50%}
+.waypoints-route [data-reached=true]{background:#f1c36f;color:#1d3431}
+.waypoints-goal{padding:7px;background:#33554d;border-radius:8px}
+.waypoints table{font-size:.92em;border-spacing:0 .12em;color:inherit}
+.waypoints th,.waypoints td{padding:.23em 0;text-align:center}
+.waypoints tr[aria-current=true]{background:#d9edd9;color:#173c38}
+.waypoints-stops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.waypoints-stops button{
+    min-height:52px;display:grid;justify-items:center;align-content:center;padding:6px 1px;
+    background:#ebeed3;color:#173937;border:1px solid #e5be62;border-radius:10px;gap:2px;font-size:inherit;
+}
+.waypoints-stops button:nth-child(n+5){background:#ffda94}
+.waypoints-stops button:first-child{grid-column:1/-1;display:flex;justify-content:center;flex-wrap:wrap;gap:.45em}
+.waypoints-stops small{font-size:.85em}
+.waypoints-stops button:disabled{opacity:.68}
+.waypoints-stops button:focus-visible{outline:3px solid #57e9ef;outline-offset:1px}
+.waypoints-stops button:enabled:hover{background:white}
+[data-game=waypoints] .colour0{background:#ac3431}
+[data-game=waypoints] .colour1{background:#2158a0}
+[data-game=waypoints] .colour2{background:#126649}
+[data-game=waypoints] .colour3{background:#874c0a}

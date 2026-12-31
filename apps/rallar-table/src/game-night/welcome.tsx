@@ -162,7 +162,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     </select>
                 </label>
             )}
-            {tableRollout.hostTimedGames && chooseFormat && supportsTurnClock(first) && (
+            {tableRollout.hostTimedGames && chooseFormat && !second && supportsTurnClock(first) && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn
@@ -194,7 +194,10 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                     name="twoTables"
                     disabled={busy}
                     checked={twoTables}
-                    onChange={(event) => setTwoTables(event.target.checked)}
+                    onChange={(event) => {
+                        setTwoTables(event.target.checked);
+                        setSecond('');
+                    }}
                 />
                 Two tables · up to {second === 'hearts' ? 'six' : 'four'} playing at once
             </label>

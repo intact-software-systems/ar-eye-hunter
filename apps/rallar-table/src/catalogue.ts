@@ -1,6 +1,7 @@
 import { lazy } from 'react';
 
 import { publicDescription as checkers } from '../public-description.ts';
+import { festivalFacesMetadata } from './festival-faces/festival-faces-metadata.ts';
 import {
     backgammonGame,
     chessGame,
@@ -14,7 +15,9 @@ import {
     xiangqiGame
 } from './games.ts';
 import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
+import { lanternCaseMetadata } from './lantern-case/lantern-case-metadata.ts';
 import { mistPatrolMetadata } from './mist-patrol/mist-patrol-metadata.ts';
+import { nightMarketMetadata } from './night-market/night-market-metadata.ts';
 import {
     battleshipGame,
     blackHoleGame,
@@ -28,7 +31,10 @@ import {
     stigespillGames,
     sugorokuGame
 } from './party/games.ts';
+import { ridgeLinesMetadata } from './ridge-lines/ridge-lines-metadata.ts';
 import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
+import { waypointsMetadata } from './waypoints/waypoints-metadata.ts';
+import { wordFerriesMetadata } from './word-ferries/word-ferries-metadata.ts';
 
 export const catalogue = [
     {
@@ -209,6 +215,70 @@ export const catalogue = [
         help: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolHelp })),
         load: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolGame })),
         friend: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).FriendMatch }))
+    },
+    {
+        ...festivalFacesMetadata,
+        image: '/festival-faces.svg',
+        category: 'Memory',
+        duration: '5–10 min',
+        objective: 'Study the mask and rebuild it from memory.',
+        help: lazy(async () => ({
+            default: (await import('./festival-faces/festival-faces-game.tsx')).FestivalFacesHelp
+        })),
+        load: lazy(async () => ({
+            default: (await import('./festival-faces/festival-faces-game.tsx')).FestivalFacesGame
+        })),
+        friend: lazy(async () => ({ default: (await import('./festival-faces/festival-faces-game.tsx')).FriendMatch }))
+    },
+    {
+        ...ridgeLinesMetadata,
+        image: '/ridge-lines.svg',
+        category: 'Strategy',
+        duration: '10–15 min',
+        objective: 'Keep your camps connected to the three ridges.',
+        help: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).RidgeLinesHelp })),
+        load: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).RidgeLinesGame })),
+        friend: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).FriendMatch }))
+    },
+    {
+        ...nightMarketMetadata,
+        image: '/night-market.svg',
+        category: 'Economy',
+        duration: '10–15 min',
+        objective: 'Invest in stalls and sell your stock before the market closes.',
+        help: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).NightMarketHelp })),
+        load: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).NightMarketGame })),
+        friend: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).FriendMatch }))
+    },
+    {
+        ...waypointsMetadata,
+        image: '/waypoints.svg',
+        category: 'Journey',
+        duration: '10–15 min',
+        objective: 'Learn skills, build together and reach your secret goal.',
+        help: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).WaypointsHelp })),
+        load: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).WaypointsGame })),
+        friend: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).FriendMatch }))
+    },
+    {
+        ...lanternCaseMetadata,
+        image: '/lantern-case.svg',
+        category: 'Deduction',
+        duration: '10–15 min',
+        objective: 'Inspect private leads and solve the mystery in the fewest clues.',
+        help: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).LanternCaseHelp })),
+        load: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).LanternCaseGame })),
+        friend: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).FriendMatch }))
+    },
+    {
+        ...wordFerriesMetadata,
+        image: '/word-ferries.svg',
+        category: 'Words',
+        duration: '10–15 min',
+        objective: 'Deliver words from your cargo and visit six ports.',
+        help: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).WordFerriesHelp })),
+        load: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).WordFerriesGame })),
+        friend: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).FriendMatch }))
     },
     {
         ...signalRunsMetadata,
