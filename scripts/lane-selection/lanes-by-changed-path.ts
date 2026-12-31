@@ -88,6 +88,10 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         paths: [/^tests\/playwright\/(?:assert-idle-view-reads|room-player-journey)\.ts$/u],
         lanes: ['e2e-app', 'postgres-proofs', ...AR_EYE_ROOMS, ...RELIC_ROOMS]
     },
+    {
+        paths: [/^tests\/playwright\/page-visibility\.ts$/u],
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks']
+    },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 
     // Vitest and Bun tests
