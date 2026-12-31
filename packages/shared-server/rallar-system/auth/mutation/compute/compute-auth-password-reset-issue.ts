@@ -2,7 +2,7 @@ import { authClientIdKey } from '../../persistence/auth-storage-keys.ts';
 import { AUTH_PASSWORD_RESETS_NAMESPACE } from '../../persistence/persisted-password-reset.ts';
 import type {
     AuthMutationDomainComputed,
-    AuthMutationRead,
+    AuthPasswordResetIssueRead,
     AuthPersistenceOperation,
     IssueAuthPasswordResetCommand
 } from '../auth-mutation-contracts.ts';
@@ -10,8 +10,6 @@ import { AuthMutationRejectedError } from '../auth-mutation-rejected-error.ts';
 import { toAuthRuntimeWrite } from './to-auth-persistence-operation.ts';
 
 export const ADMINISTRATOR_RESET_REFUSAL = 'An administrator changes their own password';
-
-type AuthPasswordResetIssueRead = Extract<AuthMutationRead, { kind: 'issue-password-reset'; }>;
 
 export function computeAuthPasswordResetIssue(
     command: IssueAuthPasswordResetCommand,

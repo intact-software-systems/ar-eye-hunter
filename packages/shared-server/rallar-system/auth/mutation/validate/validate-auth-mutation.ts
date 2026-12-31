@@ -6,7 +6,13 @@ import type {
     AuthMutationCommand,
     AuthMutationComputed,
     AuthMutationFacts,
-    AuthMutationRead
+    AuthMutationRead,
+    AuthPasswordChangeRead,
+    AuthPasswordResetIssueRead,
+    AuthPasswordResetRead,
+    ChangeAuthPasswordCommand,
+    IssueAuthPasswordResetCommand,
+    ResetAuthPasswordCommand
 } from '../auth-mutation-contracts.ts';
 import { ADMINISTRATOR_TARGET_REFUSAL } from '../compute/compute-auth-account-access.ts';
 import { computeAuthMutation } from '../compute/compute-auth-mutation.ts';
@@ -82,23 +88,9 @@ export function validateAuthMutation(
             }));
             break;
         case 'issue-password-reset':
-            issues.push(...validateAuthAdministeredAccount({
-                command,
-                read: read as Extract<AuthMutationRead, { kind: 'issue-password-reset'; }>,
-                administratorRefusal: ADMINISTRATOR_RESET_REFUSAL
-            }));
-            break;
         case 'reset-password':
-            issues.push(...validateAuthPasswordReset(
-                command,
-                read as Extract<AuthMutationRead, { kind: 'reset-password'; }>
-            ));
-            break;
         case 'change-password':
-            issues.push(...validateAuthPasswordChange(
-                command,
-                read as Extract<AuthMutationRead, { kind: 'change-password'; }>
-            ));
+            issues.push(...validateAuthPasswordMutation(command, read));
             break;
     }
     if (issues.length === 0) {
@@ -106,6 +98,24 @@ export function validateAuthMutation(
         issues.push(...validateComputedProjection(expected, computed, 'computed'));
     }
     return issues;
+}
+
+function validateAuthPasswordMutation(
+    command: IssueAuthPasswordResetCommand | ResetAuthPasswordCommand | ChangeAuthPasswordCommand,
+    read: AuthMutationRead
+): readonly AuthMutationValidationIssue[] {
+    switch (command.kind) {
+        case 'issue-password-reset':
+            return validateAuthAdministeredAccount({
+                command,
+                read: read as AuthPasswordResetIssueRead,
+                administratorRefusal: ADMINISTRATOR_RESET_REFUSAL
+            });
+        case 'reset-password':
+            return validateAuthPasswordReset(command, read as AuthPasswordResetRead);
+        case 'change-password':
+            return validateAuthPasswordChange(command, read as AuthPasswordChangeRead);
+    }
 }
 
 function validateAuthMutationInputKinds(

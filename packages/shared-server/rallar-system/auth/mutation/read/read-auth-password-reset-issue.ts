@@ -1,9 +1,9 @@
-import type { AuthMutationRead, IssueAuthPasswordResetCommand } from '../auth-mutation-contracts.ts';
+import type { AuthPasswordResetIssueRead, IssueAuthPasswordResetCommand } from '../auth-mutation-contracts.ts';
 import { readAdministeredAccount, type ReadAdministeredAccountInput } from './read-auth-account-access.ts';
 
 export async function readAuthPasswordResetIssue(
     input: ReadAdministeredAccountInput & Readonly<{ command: IssueAuthPasswordResetCommand; }>
-): Promise<Extract<AuthMutationRead, { kind: 'issue-password-reset'; }>> {
+): Promise<AuthPasswordResetIssueRead> {
     const account = await readAdministeredAccount(input);
     const passwordReset = account.byClientId === null
         ? undefined

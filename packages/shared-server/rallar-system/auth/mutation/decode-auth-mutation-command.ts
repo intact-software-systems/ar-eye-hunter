@@ -68,6 +68,13 @@ function validateAuthMutationCommand(command: JsonWireObject): void {
             ]);
             decodeAuthAccountAccess(command);
             return;
+        default:
+            validateAuthPasswordCommand(command);
+    }
+}
+
+function validateAuthPasswordCommand(command: JsonWireObject): void {
+    switch (command.kind) {
         case 'change-password':
             requireExactKeys(command, [
                 'version',

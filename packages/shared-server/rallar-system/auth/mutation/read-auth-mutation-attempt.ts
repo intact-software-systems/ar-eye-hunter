@@ -154,34 +154,34 @@ async function readAuthMutationCommand(
                 tickets
             };
         }
-        case 'consume-agent-ticket':
-            return {
-                version: 1,
-                kind: intent.kind,
-                requestId: intent.requestId,
-                capturedAtEpochMs,
-                ticketDigest: intent.ticketDigest
-            };
         case 'set-account-access':
             return toAccountAccessCommand(intent, capturedAtEpochMs);
-        case 'issue-password-reset': {
-            const { version, kind, requestId, administrator, target, ttlMs } = intent;
-            const code = await credentialIssuer.issuePasswordResetCode(requestId, toAuthAccountTargetIdentity(target));
-            return {
-                version,
-                kind,
-                requestId,
-                capturedAtEpochMs,
-                administrator,
-                target,
-                codeDigest: await hashPasswordResetCode(code),
-                expiresAtEpochMs: capturedAtEpochMs + ttlMs
-            };
-        }
+        case 'issue-password-reset':
+            return await readPasswordResetIssueCommand(intent, capturedAtEpochMs, credentialIssuer);
+        case 'consume-agent-ticket':
         case 'change-password':
         case 'reset-password':
             return { ...intent, capturedAtEpochMs };
     }
+}
+
+async function readPasswordResetIssueCommand(
+    intent: Extract<AuthMutationIntent, { kind: 'issue-password-reset'; }>,
+    capturedAtEpochMs: number,
+    credentialIssuer: AuthCredentialIssuer
+): Promise<AuthMutationCommand> {
+    const { version, kind, requestId, administrator, target, ttlMs } = intent;
+    const code = await credentialIssuer.issuePasswordResetCode(requestId, toAuthAccountTargetIdentity(target));
+    return {
+        version,
+        kind,
+        requestId,
+        capturedAtEpochMs,
+        administrator,
+        target,
+        codeDigest: await hashPasswordResetCode(code),
+        expiresAtEpochMs: capturedAtEpochMs + ttlMs
+    };
 }
 
 async function readUserRegistrationCommand(

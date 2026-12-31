@@ -421,23 +421,26 @@ export type AuthMutationRead =
         }>
         & AuthAdministeredAccountRead
     )
-    | (
-        & Readonly<{
-            kind: 'issue-password-reset';
-            /** The account's present code, which the new one replaces. */
-            passwordReset: RuntimeStateEntryValue<PersistedPasswordReset> | null;
-            expiredPasswordResetEntry: RuntimeStateEntry | null;
-        }>
-        & AuthAdministeredAccountRead
-    )
-    | (
-        & Readonly<{ kind: 'reset-password'; targetIsAdministrator: boolean; }>
-        & AuthPasswordReplacementRead
-    )
-    | (
-        & Readonly<{ kind: 'change-password'; caller: AuthSessionEntries; }>
-        & AuthPasswordReplacementRead
-    );
+    | AuthPasswordResetIssueRead
+    | AuthPasswordResetRead
+    | AuthPasswordChangeRead;
+
+export interface AuthPasswordResetIssueRead extends AuthAdministeredAccountRead {
+    readonly kind: 'issue-password-reset';
+    /** The account's present code, which the new one replaces. */
+    readonly passwordReset: RuntimeStateEntryValue<PersistedPasswordReset> | null;
+    readonly expiredPasswordResetEntry: RuntimeStateEntry | null;
+}
+
+export interface AuthPasswordResetRead extends AuthPasswordReplacementRead {
+    readonly kind: 'reset-password';
+    readonly targetIsAdministrator: boolean;
+}
+
+export interface AuthPasswordChangeRead extends AuthPasswordReplacementRead {
+    readonly kind: 'change-password';
+    readonly caller: AuthSessionEntries;
+}
 
 /** An administrator's session, and the account that their command names. */
 export interface AuthAdministeredAccountRead {

@@ -1,8 +1,9 @@
 import type { AuthPasswordVerifier } from '../../credentials/auth-password-verifier.ts';
 import { isPasswordResetAccepted } from '../../persistence/persisted-password-reset.ts';
 import type {
-    AuthMutationRead,
+    AuthPasswordChangeRead,
     AuthPasswordReplacementRead,
+    AuthPasswordResetRead,
     ChangeAuthPasswordCommand,
     ResetAuthPasswordCommand
 } from '../auth-mutation-contracts.ts';
@@ -17,7 +18,7 @@ import { validateNewAuthPasswordVerifier } from './validate-auth-user-verifier-u
 
 export function validateAuthPasswordChange(
     command: ChangeAuthPasswordCommand,
-    read: Extract<AuthMutationRead, { kind: 'change-password'; }>
+    read: AuthPasswordChangeRead
 ): readonly AuthMutationValidationIssue[] {
     const issues = [
         ...validateLiveSessionAuthority({
@@ -36,7 +37,7 @@ export function validateAuthPasswordChange(
 
 export function validateAuthPasswordReset(
     command: ResetAuthPasswordCommand,
-    read: Extract<AuthMutationRead, { kind: 'reset-password'; }>
+    read: AuthPasswordResetRead
 ): readonly AuthMutationValidationIssue[] {
     const issues = [...validateAuthPasswordReplacement(command.verifier, read)];
     const presented = { codeDigest: command.codeDigest, atEpochMs: command.capturedAtEpochMs };
