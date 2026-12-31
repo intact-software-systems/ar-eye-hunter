@@ -83,7 +83,7 @@ export class PasswordSetting {
     private endAttempt(session: AuthSession): void {
         this.attempt = null;
         void logoutFromApi(this.toOptions(this.createId(), session), this.apiBaseUrl)
-            .catch((error: unknown) => console.warn('The sign-out after the password change failed', error));
+            .catch((error) => console.warn('The sign-out after the password change failed', error));
     }
 
     private toOptions(requestId: string, authSession: AuthSession | null) {
