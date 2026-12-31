@@ -11,10 +11,9 @@ import {
 } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import type { AuthMutationService } from '@shared-server/rallar-system/auth/auth-mutation-service.ts';
 import type { AuthCredentialIssuer } from '@shared-server/rallar-system/auth/credentials/auth-credential-issuer.ts';
 import { toAuthAppInboxType, toAuthIntentContextId } from '@shared-server/rallar-system/auth/inbox/auth-app-inbox-routing.ts';
-import { AuthInboxHandler } from '@shared-server/rallar-system/auth/inbox/auth-inbox-handler.ts';
+import { AuthInboxHandler, type AuthInboxHandlerDependencies } from '@shared-server/rallar-system/auth/inbox/auth-inbox-handler.ts';
 import type {
     AuthMutationCommand,
     AuthMutationComputed,
@@ -227,7 +226,7 @@ interface MutationServiceRecording {
     readonly validationIssues: readonly AuthMutationValidationIssue[];
 }
 
-function createMutationService(input: MutationServiceRecording): AuthMutationService {
+function createMutationService(input: MutationServiceRecording): AuthInboxHandlerDependencies['mutationService'] {
     return {
         serviceId: 'auth-service',
         read: async () => {
@@ -250,7 +249,7 @@ function createMutationService(input: MutationServiceRecording): AuthMutationSer
     };
 }
 
-function createUnreachableMutationService(actions: string[]): AuthMutationService {
+function createUnreachableMutationService(actions: string[]): AuthInboxHandlerDependencies['mutationService'] {
     const unreachable = (): never => {
         actions.push('unexpected-mutation-phase');
         throw new Error('Mutation phase must not run');
