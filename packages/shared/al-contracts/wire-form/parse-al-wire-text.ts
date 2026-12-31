@@ -35,7 +35,8 @@ export function parseALWireText(text: string): ApiJsonValue {
     const header = JSON.parse(text.slice(SLIM_FORM_MARKER.length, headerEnd)) as ApiJsonValue;
     const payloadText = text.slice(headerEnd + 1);
     const isPayloadNamedTwice = payloadText !== '' && toFields(toFields(header).payload).resource !== undefined;
-    if (headerEnd === -1 || isPayloadNamedTwice) {
+    // The payload text is a slice that keeps the whole frame in memory, so a frame is no larger than what it says.
+    if (headerEnd !== SLIM_FORM_MARKER.length + JSON.stringify(header).length || isPayloadNamedTwice) {
         throw new SyntaxError('Not a slim AL message');
     }
     return toMessageValue(toFields(header), payloadText);

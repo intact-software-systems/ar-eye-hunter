@@ -168,6 +168,21 @@ describe('parseALWireText', () => {
         expect(decodeALMessageValue(restored).left).toBeUndefined();
     });
 
+    it('reads whatever keys, numbers and characters JSON.stringify writes in a header', () => {
+        const keys = ['b', '10', '2', '-1', '01', '1e3', '2147483648', '4294967294', '4294967295', '', '"\\/', '\u007F\u2028', '\uD83D', '\u{1F44B}'];
+        const seqs = [1e21, 1e20, 5e-324, -0, 0.1 + 0.2, 1e-7, Number.MAX_VALUE];
+        const message: ALMessage = {
+            ...USUAL,
+            ordering: {
+                orderingKey: '\t\u0001\b',
+                seq: 1,
+                priorSeqByRecipient: Object.fromEntries(keys.map((key, index) => [key, seqs[index % seqs.length]!]))
+            }
+        };
+
+        expect(parseALWireText(toALSlimWireText(message))).toStrictEqual(toTodaysValue(message));
+    });
+
     it('restores every combination of absent, usual and other fields', () => {
         const messages = createFieldCombinations();
         const altered = messages.filter((message) => {
@@ -186,7 +201,9 @@ describe('parseALWireText', () => {
         ['another marker', `al6${JSON.stringify(USUAL_HEADER)}\n{}`],
         ['a payload in the header and after it', toText({ ...USUAL_HEADER, payload: { resource: '{}' } })],
         ['a null payload text in the header and a text after it', toText({ ...USUAL_HEADER, payload: { resource: null } })],
-        ['one character more than a header without a line break', `al5${JSON.stringify(USUAL_HEADER)} `]
+        ['one character more than a header without a line break', `al5${JSON.stringify(USUAL_HEADER)} `],
+        ['a header with a space JSON.stringify does not write', `al5${JSON.stringify(USUAL_HEADER)} \n{}`],
+        ['a header that names a field twice', `al5${JSON.stringify(USUAL_HEADER).replace('{', '{"qos":{},')}\n{}`]
     ])('throws a SyntaxError for %s, as JSON.parse does for text that is no JSON', (_name, text) => {
         expect(() => parseALWireText(text)).toThrow(SyntaxError);
     });
