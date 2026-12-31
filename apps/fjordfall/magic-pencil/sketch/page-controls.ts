@@ -27,6 +27,7 @@ export function button(
     }
     node.onclick = run;
     nav.append(node);
+    return node;
 }
 
 export function pageControls(play: Play) {
@@ -44,6 +45,13 @@ export function pageControls(play: Play) {
         play.update(true);
     };
     document.getElementById('page')!.textContent = 'Page ' + book.number;
+    const snap = button('Snap', () => {
+        book.snap = !book.snap;
+        play.update(true);
+        play.say(book.snap ? 'Snap on. Try a line, square or circle.' : 'Freehand');
+    }, { icon: 'magnet', primary: book.snap });
+    snap.setAttribute('aria-pressed', String(book.snap));
+    snap.append(book.snap ? ' on' : ' off');
     if (book.canUndo) {
         button('Undo', () => play.undo(), { icon: 'undo', compact: true });
     }

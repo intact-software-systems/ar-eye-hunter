@@ -3,6 +3,7 @@ import type { Play } from '../play.ts';
 import type { Contact } from './paper-model.ts';
 import { profile } from './profile.ts';
 import type { Part } from './sketchbook.ts';
+import { cubeSide, guidedProfile, guideName } from './snap.ts';
 
 export class PageStroke {
     private contact?: Contact;
@@ -12,6 +13,25 @@ export class PageStroke {
     private readonly line = document.querySelector('polyline')!;
     private change?: Part;
     private moved = false;
+    private outline?: Point[];
+    private trace(points: Point[]) {
+        const { view, game } = this.play;
+        const book = game.sketchbook;
+        let preview = points;
+        if (book.snap) {
+            const path = points.map((p) => view.onPaper(p));
+            this.outline = guidedProfile(path, book.page.parts, view.sheetUnit);
+            if (this.outline) {
+                const { clientWidth, clientHeight } = view.canvas;
+                preview = [...this.outline, this.outline[0]].map((p) => ({
+                    x: clientWidth / 2 + p.x * view.sheetUnit,
+                    y: clientHeight / 2 - p.y * view.sheetUnit
+                }));
+            }
+            this.play.say(this.outline ? guideName(this.outline) : 'Snap on');
+        }
+        this.line.setAttribute('points', preview.map((q) => q.x + ',' + q.y).join(' '));
+    }
 
     constructor(play: Play, p: Point) {
         this.play = play;
@@ -33,7 +53,7 @@ export class PageStroke {
         }
         this.moved = true;
         if (!book.page.solid) {
-            this.line.setAttribute('points', points.map((q) => q.x + ',' + q.y).join(' '));
+            this.trace(points);
             return;
         }
         if (!this.contact) {
@@ -54,8 +74,10 @@ export class PageStroke {
         else {
             const part = book.page.parts[index];
             const delta = Math.abs(dy) >= Math.abs(dx) ? -dy : dx;
-            this.change = book.pull(index, part.depth + delta / unit);
-            this.play.say('Depth ' + this.change.depth.toFixed(2));
+            const depth = part.depth + delta / unit;
+            const cube = book.snap ? cubeSide(part.points, depth) : undefined;
+            this.change = book.pull(index, cube ?? depth);
+            this.play.say('Depth ' + this.change.depth.toFixed(2) + (cube ? ' · Cube' : ''));
         }
         view.paper.preview(index, this.change ?? book.page.parts[index]);
     }
@@ -63,7 +85,7 @@ export class PageStroke {
         const play = this.play;
         const book = play.game.sketchbook;
         if (!book.page.solid) {
-            const shape = profile(points.map((p) => play.view.onPaper(p)));
+            const shape = book.snap ? this.outline : profile(points.map((p) => play.view.onPaper(p)), false);
             if (!shape || !book.add(shape)) {
                 play.say(
                     book.page.parts.length >= 32 ? 'Page full. Start another page.' : 'Draw a larger outline or a line.'

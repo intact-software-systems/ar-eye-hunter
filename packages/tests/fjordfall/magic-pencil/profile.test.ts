@@ -8,7 +8,7 @@ import type { Point } from '../../../../apps/fjordfall/creature/clay.ts';
 import { profile } from '../../../../apps/fjordfall/magic-pencil/sketch/profile.ts';
 
 function polygon(points: Point[]): Point[] {
-    const shape = profile(points);
+    const shape = profile(points, true);
     assert.isDefined(shape);
     expect(shape.length).toBeLessThanOrEqual(96);
     expect(shape[0]).not.toEqual(shape.at(-1));
@@ -94,6 +94,7 @@ it('keeps the hand-drawn bend until snapping straightens a nearly horizontal str
     const drawn = profile(stroke, false);
     assert.isDefined(drawn);
     expect(drawn.length).toBeGreaterThan(4);
+    expect(profile(stroke)).toEqual(drawn);
     const line = polygon(stroke);
     expect(line).toHaveLength(4);
     expect(line[0].x).toBeCloseTo(line[3].x);

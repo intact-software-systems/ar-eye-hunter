@@ -221,3 +221,37 @@ test('the direct link opens flat pages even when a clay sculpture exists, then r
     await click(page, 'Sculpt');
     await expect(page.getByRole('button', { name: 'Bring to life' })).toBeVisible();
 });
+
+test('optional Snap previews a square and a cube and remembers freehand offline', async ({ page, context }) => {
+    await page.goto(new URL('sketchbook.html', island).href);
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    const magnet = page.getByRole('button', { name: 'Snap', exact: true });
+    await expect(magnet).toHaveAttribute('aria-pressed', 'false');
+    await click(page, 'Snap');
+    await expect(magnet).toHaveAttribute('aria-pressed', 'true');
+    const { width, height } = page.viewportSize()!;
+    const x = width / 2, y = height / 2, u = Math.min(width, height) / 4.3;
+    await page.mouse.move(x - .5 * u, y - .5 * u);
+    await page.mouse.down();
+    for (const [a, b] of [[.52, -.49], [.5, .51], [-.5, .5], [-.5, -.5]]) {
+        await page.mouse.move(x + a * u, y + b * u);
+    }
+    await expect(page.getByRole('status')).toContainText('Square');
+    await page.mouse.up();
+    await click(page, 'Make 3D');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - .54 * u);
+    await expect(page.getByRole('status')).toContainText('Cube');
+    await page.mouse.up();
+    await shot(page, 'cube');
+    await click(page, 'Snap');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(magnet).toHaveAttribute('aria-pressed', 'false');
+    await click(page, 'Snap');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(magnet).toHaveAttribute('aria-pressed', 'true');
+});

@@ -12,6 +12,7 @@ interface Page {
 }
 
 export interface Pages {
+    snap?: boolean;
     pages: Page[];
     index: number;
 }
@@ -46,6 +47,7 @@ function validPage(page: Page) {
 }
 
 export class Sketchbook {
+    snap = false;
     private pages: Page[] = [blank()];
     private index = 0;
     private history: Page[][] = [[]];
@@ -56,7 +58,7 @@ export class Sketchbook {
         return this.index + 1;
     }
     get record(): Pages {
-        return { pages: this.pages.slice(), index: this.index };
+        return { pages: this.pages.slice(), index: this.index, snap: this.snap };
     }
     restore(data: Pages | undefined) {
         if (data === undefined) {
@@ -70,6 +72,7 @@ export class Sketchbook {
         }
         this.pages = data.pages.slice();
         this.index = data.index;
+        this.snap = data.snap === true;
         this.history = this.pages.map(() => []);
         return true;
     }

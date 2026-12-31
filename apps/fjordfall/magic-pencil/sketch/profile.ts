@@ -6,7 +6,7 @@ import {
 
 import { crosses, type Point } from '../../creature/clay.ts';
 
-export function profile(points: readonly Point[], snap = true): Point[] | undefined {
+export function profile(points: readonly Point[], snap = false): Point[] | undefined {
     if (points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) {
         return undefined;
     }
