@@ -486,8 +486,8 @@ slice's evidence select it.
     notice waits for the next round of them: over 1.0 s after the lease end in 5 of 53 runs in a room of eight, against 1 of 45 on `main` (p = 0.21);
     0 of 32 where they do not send in step. Part of it is probably the change: on `main` a leader's renewal also led to a new layout, which
     announced the guest in 12 of the 45 runs, and its work did so directly in 4. The bound is one renewal interval plus publishing, as RM12 states.
-  - **A repair for the late announcements was built and measured, and is not merged; the maintainer has not decided yet.** A renewal shortly
-    before another member's lease end queues the work for that end. It would amend RM12 in an entry of its own. It is a rooms topic, not a wire topic.
+  - **A repair for the late announcements was built and measured, and is not merged. Decided 2026-12-31: "Leave departures as is" (RW29).** A renewal shortly
+    before another member's lease end queues the work for that end. It is a rooms topic, not a wire topic.
     - Measured on 2026-12-30 against PR 1474, limits fixed before the runs. Departure published after the lease end, mean:
 
       | Room and policy            | Runs a side | Without | With   |
@@ -607,7 +607,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW28 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW29 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 

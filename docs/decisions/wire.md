@@ -33,6 +33,7 @@ meter and the two budgets.
 | [RW26](#rw26) | Idle and Town budgets are bytes per renewal and per match frame; Town by RW28   | In force |
 | [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
 | [RW28](#rw28) | A Town guest's budget is 460 B a match frame                                    | In force |
+| [RW29](#rw29) | Late departures stay as RM12 states them; the repair is not built               | In force |
 
 ### RW1
 
@@ -503,4 +504,20 @@ meter and the two budgets.
 - Not decided: whether a run over a limit blocks a pull request, as in RW26.
 - Other entries: amends the Town limit of RW26, which amended RW22
 - Code and tests: `packages/shared-test/wire-meter/wire-budgets.ts` (PR 1599)
+- Source: the maintainer's answer in the session that works on the plan
+
+### RW29
+
+- Date: 2026-12-31
+- Status: In force
+- Question: "Should I leave late departures as they are, or build the small repair?"
+- Options: "Leave departures as is", recommended; "Build the small repair".
+- Decision: "Leave departures as is". A member who drops out silently is announced by the next renewal of another member after the lease
+  end, as RM12 states. No work is queued ahead of that end.
+- Reason, as the recommendation gives it: with an 11 s lease the repair as built gained 0.28 s in a room of two, 0.15 s in a room of
+  three and nothing in a room of eight, for about 180 lines and 11 to 12 KB more for each remaining page and departure in rooms of
+  three and eight. With the default lease of 120 s it gained 4.9 s in a room of two (Measured, 2026-12-30). A smaller version was not
+  built or measured.
+- Other entries: confirms RM12
+- Code and tests: none; the repair was never published
 - Source: the maintainer's answer in the session that works on the plan
