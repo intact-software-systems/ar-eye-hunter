@@ -42,7 +42,7 @@ button:disabled {
     cursor: default;
 }
 
-h1,header,.caption b,.primary,strong {
+h1,.primary,strong {
     font-family: Georgia,serif;
     letter-spacing: -.045em;
 }
@@ -58,104 +58,11 @@ h2 {
     letter-spacing: -.04em;
 }
 
-header {
-    height: 76px;
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    font-size: 2rem;
-    font-weight: bold;
-    padding: 0 5%;
-    border-bottom: 1px solid var(--ink);
-}
-
-.logo {
-    width: 36px;
-    height: 36px;
-    background: repeating-conic-gradient(var(--ink) 0 25%,transparent 0 50%) 0 0/24px 24px;
-}
-
 .page {
     width: 90%;
     max-width: 1480px;
     margin: 0 auto;
     padding: 32px 0 55px;
-}
-
-.library h1 {
-    margin: 10px 0 36px;
-}
-
-.catalogue {
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(min(100%, max(320px, 30%)),1fr));
-    gap:clamp(20px,3vw,40px);
-}
-
-.cover {
-    display: flex;
-    flex-direction:column;
-    width: 100%;
-    text-align: left;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    border-radius: 17px;
-    background: var(--ink);
-    color: #fff6e5;
-}
-
-.cover img,.setup img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    min-height: 0;
-}
-
-.cover img {
-    height:auto;
-    aspect-ratio: 1.85;
-    transition: filter .3s;
-}
-
-.cover:hover img {
-    filter: brightness(1.09);
-}
-
-.cover:hover:not(:disabled) {
-    color: white;
-}
-
-.caption {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: start;
-    padding: clamp(22px,3vw,44px);
-    flex:1;
-    gap: 12px;
-    font-weight: 400;
-}
-
-.caption small {
-    text-transform: uppercase;
-    letter-spacing: .1em;
-    font-weight: 600;
-    color: #efcfa3;
-}
-
-.caption b {
-    font-size: clamp(2rem,3.6vw,3.8rem);
-    line-height: 1.1;
-}
-
-.caption em {
-    font-style: normal;
-    font-weight: 600;
-    border-bottom: 2px solid #ed7832;
-    margin-top:auto;
-    padding-top:16px;
-    padding-bottom: 6px;
 }
 
 .link {
@@ -175,6 +82,10 @@ header {
 }
 
 .setup img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    min-height: 0;
     border-radius: 16px;
     position: sticky;
     top: 15px;
@@ -497,17 +408,6 @@ li::marker {
         font-size: 15px;
     }
 
-    header {
-        height: 60px;
-        font-size: 1.7rem;
-    }
-
-    .logo {
-        width: 30px;
-        height: 30px;
-        background-size: 20px 20px;
-    }
-
     .page {
         padding-top: 18px;
     }
@@ -515,10 +415,6 @@ li::marker {
     .setup,.table {
         grid-template-columns: 1fr;
         gap: 0;
-    }
-
-    .caption {
-        padding: 24px;
     }
 
     .setup img {
@@ -617,21 +513,13 @@ li::marker {
     }
 }
 
-.library-head, .account {
+.account {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 26px;
-}
-
-.library-head h1 {
-    margin: 0;
-}
-
-.library-head button {
-    border-color: var(--accent);
 }
 
 .lobby {
@@ -694,12 +582,6 @@ li::marker {
     .connection {
         order: -1;
     }
-}
-
-.join-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
 }
 
 .colours,.players {flex-wrap:wrap}

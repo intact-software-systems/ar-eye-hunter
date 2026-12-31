@@ -37,7 +37,7 @@ function toBrowserLiveSendRefusals(send: BrowserLiveSendOptions): readonly Brows
     return [
         {
             path: '$.reliability',
-            refused: send.reliability === 'at-least-once',
+            refused: send.reliability !== undefined && send.reliability !== 'best-effort',
             message: 'A live send is best-effort.'
         },
         {

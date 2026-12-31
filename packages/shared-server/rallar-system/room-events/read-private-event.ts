@@ -1,6 +1,6 @@
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { projectRoomEventOrganizerView } from '@shared/api/room-events/room-event-organizer-view.ts';
 import { projectRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import { GroupMutationAuthorizationError } from '../group-state/group-mutation-authority.ts';
@@ -18,6 +18,7 @@ interface EventViewRead {
 }
 
 interface PrivateEventRead extends EventViewRead {
+    readonly courtDestinations: RoomEvent.Projection['courtDestinations'];
     readonly settle: RallarServerAppInbox.Operation<RoomEventDeadline, RoomEventDeadline>;
 }
 
@@ -25,22 +26,37 @@ export async function readPrivateEvent(input: PrivateEventRead): Promise<RoomEve
     const { lobby, actor, repository, authority, nowEpochMs, settle } = input;
     let stored = await repository.read(lobby);
     await authority.read({ ...actor, lobby }, stored?.value ?? null, nowEpochMs());
-    if (!stored) return null;
+    if (!stored) {
+        return null;
+    }
     const now = nowEpochMs();
     let observation = await authority.recovery(stored.value, now, actor);
     if (observation?.claim && !jsonEquals(stored.value.organizerRecovery?.loss ?? null, observation.loss)) {
         // A skipped tier seen by a player must remain open if a higher-priority player arrives later.
-        const command: RoomEventDeadline = { lobby, kind: 'organizer', causeId: 'view-' + stored.value.revision, dueAtEpochMs: now };
+        const command: RoomEventDeadline = {
+            lobby,
+            kind: 'organizer',
+            causeId: 'view-' + stored.value.revision,
+            dueAtEpochMs: now
+        };
         const settled = await settle.submit({ command, traceId: roomEventDeadlineRoute(command).resourceId });
-        if (settled.left) throw new Error(settled.left.message);
+        if (settled.left) {
+            throw new Error(settled.left.message);
+        }
         stored = await repository.read(lobby);
-        if (!stored) return null;
+        if (!stored) {
+            return null;
+        }
         await authority.read({ ...actor, lobby }, stored.value, nowEpochMs());
         observation = await authority.recovery(stored.value, nowEpochMs(), actor);
     }
-    const view = projectRoomEvent(stored.value, actor.principalId, nowEpochMs());
+    const view = projectRoomEvent(stored.value, actor.principalId, {
+        nowEpochMs: nowEpochMs(),
+        courtDestinations: input.courtDestinations
+    });
     return observation?.claim && jsonEquals(stored.value.organizerRecovery?.loss ?? null, observation.loss)
-        ? { ...view, recoveryClaim: observation.claim } : view;
+        ? { ...view, recoveryClaim: observation.claim }
+        : view;
 }
 
 export async function readOrganizerRoster(input: EventViewRead): Promise<RoomEvent.OrganizerView> {

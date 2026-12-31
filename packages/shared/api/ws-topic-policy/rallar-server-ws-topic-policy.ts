@@ -43,6 +43,11 @@ export namespace RallarServerWsTopicDeclarations {
          * declarations' own `maxPayloadBytes` binds it.
          */
         readonly maxPayloadBytes?: number;
+        /**
+         * Whether a page may send with `reliability: 'fast'` on the topic: straight to the recipients, once, with nothing
+         * stored (D1425). Absent: it may not, and such a send is refused.
+         */
+        readonly allowsFast?: boolean;
     }
 
     export interface ProxyRoute {
@@ -65,7 +70,7 @@ export interface RallarServerWsTopicDeclarations {
 /**
  * The WS server's topic policy as plain data, with no callback or producer list: what a client reads to ask the
  * server's own topic-policy rules before it sends. It states the server's own payload limit, and each topic its
- * resolved fanout and any declared scope and limit.
+ * resolved fanout, any declared scope and limit, and whether it allows fast messages.
  */
 export namespace RallarServerWsTopicPolicy {
     export interface Topic extends RallarServerWsTopicDeclarations.Topic {

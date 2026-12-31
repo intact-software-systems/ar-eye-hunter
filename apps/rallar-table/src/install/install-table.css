@@ -13,9 +13,6 @@ body {
 .install-table::backdrop {
     background: #082f2199;
 }
-.install-table .logo {
-    display: block;
-}
 .install-table h2 {
     font: bold 2rem/1.05 Georgia, serif;
     margin: .6em 0;

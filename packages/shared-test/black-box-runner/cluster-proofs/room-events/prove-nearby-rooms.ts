@@ -25,7 +25,9 @@ export function nearbyProofEnvironment() {
     return {
         RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON: eventMatchProofPolicy,
         RALLAR_STATE_STRICT_READ_AUTH: 'true',
-        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ [scope.applicationId]: {} }),
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
+            [scope.applicationId]: { workspaceId: scope.workspaceId }
+        }),
         RALLAR_EVENT_INVITATION_SCOPES_JSON: JSON.stringify([scope]),
         RALLAR_NEARBY_JSON: JSON.stringify({
             scopes: [scope],
@@ -39,6 +41,17 @@ export function nearbyProofEnvironment() {
 }
 
 export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<void> {
+    const outside = '/api/state/apps/' + scope.applicationId + '/workspaces/other/temporary-rooms';
+    const denied = await fetch(origins.host + toApiMutationRequestPath(outside, crypto.randomUUID()), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+            guestSecret: randomBytes(32).toString('hex'),
+            invitationVerifier: randomBytes(32).toString('hex')
+        })
+    });
+    assert.equal(denied.status, 403);
+    await denied.body?.cancel();
     const response = await fetch(origins.host + toApiMutationRequestPath(base + '/guest-events', crypto.randomUUID()), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

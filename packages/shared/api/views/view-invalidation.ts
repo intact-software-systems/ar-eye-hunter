@@ -1,8 +1,8 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { AppTopics } from '../api-config.ts';
 import { requireExactKeys, requireOneOf, requireRecord, requireString } from '../exact-object-decoding.ts';
-import { decodeStateScope, type StateScope } from '../state-types.ts';
 import { assertRoomDeadlineName } from '../group-deadlines/room-deadline.ts';
+import { decodeStateScope, type StateScope } from '../state-types.ts';
 import { hasServerRoomSnapshotTopic } from './server-room-snapshot.ts';
 
 export namespace ViewInvalidation {
@@ -44,7 +44,7 @@ export namespace ViewInvalidation {
 
     export interface PublicCatalog {
         readonly version: 1;
-        readonly resource: 'tournament-catalog';
+        readonly resource: 'tournament-catalog' | 'party-offers';
         readonly scope: StateScope;
         readonly principalId: null;
         readonly changeId: string;
@@ -67,11 +67,23 @@ export type ViewInvalidation =
     | ViewInvalidation.Account
     | ViewInvalidation.PublicCatalog;
 
+const scopedAccountResources = [
+    'party',
+    'matchmaking',
+    'room-lobby',
+    'friends',
+    'sessions',
+    'tournament-catalog',
+    'tournament',
+    'room-move'
+] as const;
+
 /** A hint to read authority again, never a replacement snapshot or permission to access a resource. */
 export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     const record = requireRecord(value, 'View invalidation');
     const resource = record.resource;
-    const roomScoped = resource === 'guest-booking' || resource === 'room-access' || resource === 'room-event' || resource === 'room-event-organizer' || resource === 'room-program';
+    const roomScoped = resource === 'guest-booking' || resource === 'room-access' || resource === 'room-event' ||
+        resource === 'room-event-organizer' || resource === 'room-program';
     const keys = ['version', 'resource', 'scope', 'principalId', 'changeId'];
     if (roomScoped) {
         keys.push('groupId');
@@ -85,12 +97,12 @@ export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     }
     requireString(record.changeId, 'View change identity');
     if (record.principalId === null) {
-        if (record.resource !== 'tournament-catalog') {
-            throw new TypeError('Only public tournament catalogs permit scope-wide invalidations');
+        if (resource !== 'tournament-catalog' && resource !== 'party-offers') {
+            throw new TypeError('Only public catalogs permit scope-wide invalidations');
         }
         return {
             version: 1,
-            resource: 'tournament-catalog',
+            resource,
             scope: decodeStateScope(record.scope),
             principalId: null,
             changeId: record.changeId
@@ -98,16 +110,10 @@ export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     }
     requireString(record.principalId, 'View principal');
     if (record.scope === null) {
-        if (record.resource !== 'friends') {
+        if (resource !== 'friends') {
             throw new TypeError('Only friends list invalidations can be account-wide');
         }
-        return {
-            version: 1,
-            resource: 'friends',
-            scope: null,
-            principalId: record.principalId,
-            changeId: record.changeId
-        };
+        return { version: 1, resource, scope: null, principalId: record.principalId, changeId: record.changeId };
     }
     const account = {
         version: 1 as const,
@@ -125,9 +131,7 @@ export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     }
     return {
         ...account,
-        resource: requireOneOf(record.resource, [
-            'party', 'matchmaking', 'room-lobby', 'friends', 'sessions', 'tournament-catalog', 'tournament', 'room-move'
-        ], 'View resource')
+        resource: requireOneOf(record.resource, scopedAccountResources, 'View resource')
     };
 }
 

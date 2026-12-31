@@ -30,10 +30,18 @@ test('temporary rooms require an application opt-in and resolve bounded per-app 
     });
     assert.equal(enabled.group.temporaryRoomPoliciesByApplication.league.defaultCapacity, 6);
     for (
-        const invalid of [{ defaultCapacity: 5 }, { maximumCapacity: 0 }, { creationLimit: null }, { lifetimeMs: Number.MAX_SAFE_INTEGER }, {
-            lifetimeMs: 20,
-            emptyReturnWindowMs: 21
-        }, { maxCapacity: 8 }]
+        const invalid of [
+            { defaultCapacity: 5 },
+            { maximumCapacity: 0 },
+            { creationLimit: null },
+            { lifetimeMs: Number.MAX_SAFE_INTEGER },
+            {
+                lifetimeMs: 20,
+                emptyReturnWindowMs: 21
+            },
+            { maxCapacity: 8 },
+            { workspaceId: 'bad/scope' }
+        ]
     ) {
         assert.throws(() =>
             decodeApiV1Configuration({
@@ -48,11 +56,12 @@ test('temporary rooms require an application opt-in and resolve bounded per-app 
 
 test('a deployment can enable temporary rooms for one app through its environment', () => {
     const { environmentSource } = readApiV1ConfigurationEnvironment({
-        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ sketchbook: { defaultCapacity: 3 } })
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ sketchbook: { defaultCapacity: 3, workspaceId: 'demo' } })
     });
     const settings = decodeApiV1Configuration({ ...validDecodeApiV1ConfigurationInput(), environmentSource });
     assert.deepEqual(Object.keys(settings.group.temporaryRoomPoliciesByApplication), ['sketchbook']);
     assert.equal(settings.group.temporaryRoomPoliciesByApplication.sketchbook?.defaultCapacity, 3);
+    assert.equal(settings.group.temporaryRoomPoliciesByApplication.sketchbook?.workspaceId, 'demo');
 });
 
 test('an invalid deployment room policy identifies the environment setting to correct', () => {

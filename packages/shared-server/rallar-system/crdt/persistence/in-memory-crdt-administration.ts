@@ -5,7 +5,6 @@ import {
     createRallarCrdtDebugBundle,
     decodeRallarCrdtSnapshotEnvelope,
     fromRallarCrdtAppendCursor,
-    toRallarCrdtAppendCursor,
     toRallarCrdtDocumentKey,
     verifyRallarCrdtDebugBundle,
     type RallarCrdtAuditEventKind,
@@ -29,6 +28,7 @@ import {
 } from '@shared/crdt/mod.ts';
 
 import type { InMemoryCrdtDocumentStore } from './in-memory-crdt-document-store.ts';
+import { toRallarCrdtUpdatePage } from './to-rallar-crdt-update-page.ts';
 
 export namespace InMemoryCrdtAdministration {
     export interface Dependencies<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> {
@@ -81,16 +81,11 @@ export class InMemoryCrdtAdministration<TPayload extends RallarCrdtOperationBatc
         const limit = Math.max(0, input.limit ?? 100);
         const allRecords = state?.records.filter((record) => record.append.appendSequence > afterSequence) ?? [];
         const records = allRecords.slice(0, limit);
-        const lastSequence = records.at(-1)?.append.appendSequence;
-
-        return {
+        return toRallarCrdtUpdatePage({
             document: input.document,
             records,
-            firstSequence: records[0]?.append.appendSequence,
-            lastSequence,
-            nextCursor: lastSequence !== undefined ? toRallarCrdtAppendCursor(lastSequence) : undefined,
             hasMore: records.length < allRecords.length
-        };
+        });
     }
 
     async readSnapshot(

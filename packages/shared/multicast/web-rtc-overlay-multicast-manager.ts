@@ -80,6 +80,7 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { computeRtcUnreachableListRefusal } from './compute-rtc-unreachable-list-refusal.ts';
 import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
 import { RtcHeldRouteForwards } from './dispatch-plan/rtc-held-route-forwards.ts';
 import {
@@ -90,6 +91,7 @@ import {
 } from './dispatch-plan/rtc-late-child-copies.ts';
 import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
 import {
+    isRtcFallbackLegStage,
     RTC_STORED_SEND_STAGES,
     toRtcMintingStage,
     toRtcOutgoingPlanStage,
@@ -170,12 +172,16 @@ type RtcOutboundMessageHooks = Pick<
     | 'planRepairMessage'
 >;
 
-/** An origin plan's message as carried and as its sender gave it, its policy, and whether it re-sends a stored copy. */
+/**
+ * An origin plan's message as carried and as its sender gave it, its policy, whether it re-sends a stored copy, and
+ * whether a fallback carrier can take it.
+ */
 interface RtcOriginRefusalInput {
     readonly msg: ALMessage;
     readonly original: ALMessage;
     readonly policy: ALQosNormalizationResult;
     readonly storedSend: boolean;
+    readonly fallbackLeg: boolean;
 }
 
 /** What one incoming plan reads beside its room admission. */
@@ -1023,7 +1029,13 @@ export class WebRtcOverlayMulticastManager {
         stage: RtcOutgoingPlanStage
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
         const { availability, policy, message: msg } = this.toRtcOriginAdmittedMessage(original);
-        const plan = this.computeOriginRefusal({ msg, original, policy, storedSend: RTC_STORED_SEND_STAGES.has(stage) })
+        const plan = this.computeOriginRefusal({
+            msg,
+            original,
+            policy,
+            storedSend: RTC_STORED_SEND_STAGES.has(stage),
+            fallbackLeg: isRtcFallbackLegStage(stage)
+        })
             .fold((refusal) => refusal, () => this.planOriginatingDispatch(msg, availability, stage));
         const selfPeerId = this.connectionService.input.sessionId;
         const frozen = toRtcReceiptProofDispatchPlan(
@@ -1054,7 +1066,7 @@ export class WebRtcOverlayMulticastManager {
     private computeOriginRefusal(
         input: RtcOriginRefusalInput
     ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
-        const { original, policy } = input;
+        const { original, policy, fallbackLeg } = input;
         return this.computeOriginCarriageRefusal(input)
             .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
                 (refusal) => Either.ofLeft(refusal),
@@ -1073,9 +1085,13 @@ export class WebRtcOverlayMulticastManager {
                 (refusal) => Either.ofLeft(refusal),
                 (frozen) => this.computeOriginReceiptKeyRefusal(frozen, input)
             )
-            .flatMap(
+            .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
                 (refusal) => Either.ofLeft(refusal),
                 (carried) => computeRtcLeaderRefusal(carried, original)
+            )
+            .flatMap(
+                (refusal) => Either.ofLeft(refusal),
+                (carried) => computeRtcUnreachableListRefusal(carried, original, fallbackLeg)
             );
     }
 

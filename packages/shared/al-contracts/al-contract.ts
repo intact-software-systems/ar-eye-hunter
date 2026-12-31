@@ -2,10 +2,9 @@ import type { ClientPrincipalRef } from '../api/client-types.ts';
 import { toCanonicalGroupRef, type GroupRef } from '../api/group-types.ts';
 import type { SignatureProof } from '../signature/signature-proof.ts';
 import type { ALQosPolicyRequest } from './al-policy.ts';
-import { newALMessageId } from './message-id/al-message-id.ts';
+import { newALMessageId, toALMessageIdRandomPart } from './message-id/al-message-id.ts';
 import { toALPrincipalBroadcastTargets } from './read-al-principal-broadcast-target.ts';
 import { toALPayloadResource } from './to-al-payload-resource.ts';
-import { newALTraceId } from './trace/al-trace-id.ts';
 
 // -------------------------------------------------------
 // 1) Message identity
@@ -20,7 +19,7 @@ export interface ALMessageId {
     readonly ts: number; // sender timestamp (epoch ms)
     readonly senderId: string; // stable sender identity (clientId / principalId / nodeId)
     readonly sessionId?: string; // reconnect/session tracing
-    readonly traceId: string;
+    readonly traceId: string; // the operation it belongs to; the builder takes its random part when none is named
 }
 
 // -------------------------------------------------------
@@ -31,6 +30,13 @@ export interface ALRoute {
     readonly topicId: string; // subscription/routing domain
     readonly resourceId: string; // optional domain entity id
     readonly contextId: string; // room/client/world/application scope
+}
+
+/** A route before its message is built: without a `resourceId`, the message names its own random part. */
+export interface ALEventRoute {
+    readonly topicId: string;
+    readonly resourceId?: string;
+    readonly contextId: string;
 }
 
 // -------------------------------------------------------
@@ -141,9 +147,15 @@ export interface ALOrdering {
 
 export type ALAckMode = 'none' | 'receiver' | 'all-logical-recipients' | 'group-leader';
 
+/**
+ * What the sender asks of the delivery. `fast` goes from the sender through the WS server straight to its recipients: it
+ * is stored nowhere, tried once and may get lost, and the topic's policy must allow it (D1425).
+ */
+export type ALReliability = 'fast' | 'best-effort' | 'at-least-once';
+
 export interface ALDelivery {
     readonly ownership?: 'shared' | 'exclusive'; // pubsub vs queue-like semantics
-    readonly reliability: 'best-effort' | 'at-least-once'; // avoid vague "reliable"
+    readonly reliability: ALReliability;
     readonly ack: ALAckMode;
 }
 
@@ -220,7 +232,7 @@ interface ALMessageBuilderOptions {
 }
 
 interface ALTargetedMessageBuilderOptions extends ALMessageBuilderOptions {
-    readonly reliability?: 'best-effort' | 'at-least-once';
+    readonly reliability?: ALReliability;
     readonly ack?: ALAckMode;
     readonly ownership?: 'shared' | 'exclusive';
 }
@@ -270,9 +282,13 @@ export function newALRoute(
 export function newALEventRoute(
     topicId: string,
     contextId: string,
-    resourceId: string = crypto.randomUUID()
-): ALRoute {
-    return newALRoute(topicId, contextId, resourceId);
+    resourceId?: string
+): ALEventRoute {
+    return {
+        topicId,
+        resourceId,
+        contextId
+    };
 }
 
 interface ALMessageBuilderInput<T, Options extends ALMessageBuilderOptions = ALMessageBuilderOptions> {
@@ -283,28 +299,34 @@ interface ALMessageBuilderInput<T, Options extends ALMessageBuilderOptions = ALM
      * with a clock window dates a message at its earliest time, but every judge of a deadline uses its latest one.
      */
     readonly ttlStartsAtEpochMs?: number;
-    readonly route: ALRoute;
+    readonly route: ALEventRoute;
     readonly typeId: string;
     readonly resource: T;
     readonly options?: Options;
 }
 
+/**
+ * A trace or resource the caller does not name is the random part of the message's own id. It is as unique as a random id of
+ * its own, and compression leaves little of a repeated id.
+ */
 export function newALUntargetedMessage<T>(
     { senderId, createdAtEpochMs, ttlStartsAtEpochMs, route, typeId, resource, options }: ALMessageBuilderInput<T>
 ): ALMessage {
     const expiresAtMs = options?.ttlMs !== undefined
         ? (ttlStartsAtEpochMs ?? createdAtEpochMs) + options.ttlMs
         : undefined;
+    const msgId = newALMessageId(senderId);
+    const randomPart = toALMessageIdRandomPart(msgId);
 
     return {
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
-            msgId: newALMessageId(senderId),
+            msgId,
             ts: createdAtEpochMs,
             senderId,
-            traceId: options?.traceId ?? newALTraceId()
+            traceId: options?.traceId ?? randomPart
         },
-        route,
+        route: newALRoute(route.topicId, route.contextId, route.resourceId ?? randomPart),
         constraints: expiresAtMs !== undefined
             ? { expiresAtMs }
             : undefined,

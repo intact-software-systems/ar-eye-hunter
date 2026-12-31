@@ -33,7 +33,7 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
-import { requireApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
+import { requireApiV1Runtime, type ApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import type { ApiV1TopologyServices } from '../../src/composition/create-api-v1-topology-services.ts';
 import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 
@@ -60,6 +60,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.viewWatches, additions.viewWatches);
     assert.equal(complete.sessionRoutes, additions.sessionRoutes);
     assert.equal(complete.authSessionRepository, additions.authSessionRepository);
+    assert.equal(complete.runtimeStateReader, additions.runtimeStateReader);
     assert.equal(
         complete.clientRestSnapshotReadSelector,
         additions.clientRestSnapshotReadSelector
@@ -76,6 +77,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.readReplicaLinks, additions.readReplicaLinks);
     assert.equal(complete.readRtcSignalCounts, additions.readRtcSignalCounts);
+    assert.equal(complete.fastMessages, additions.fastMessages);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
@@ -146,6 +148,7 @@ interface RuntimeAdditions {
     readonly viewWatches: ViewWatchService;
     readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
+    readonly runtimeStateReader: FakeRuntimeStateRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
     readonly groupRestSnapshotReadSelector: GroupRestSnapshotReadSelector;
@@ -157,6 +160,7 @@ interface RuntimeAdditions {
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
+    readonly fastMessages: ApiV1Runtime['fastMessages'];
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -183,11 +187,12 @@ function createRuntimeCandidate(
 
 function createRuntimeAdditions(): RuntimeAdditions {
     const appInbox = createTestServerAppInbox();
+    const runtimeStateReader = new FakeRuntimeStateRepository();
     return {
         appInbox,
         viewWatches: new ViewWatchService({
             appInbox,
-            repository: new ViewWatchRepository(new FakeRuntimeStateRepository()),
+            repository: new ViewWatchRepository(runtimeStateReader),
             clients: { listSessionsForPrincipal: async () => [], findSessionEntry: async () => undefined },
             authorizers: {
                 'session-preview': { read: async () => null, readRelease: async () => null },
@@ -197,6 +202,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         }),
         sessionRoutes: createTestSessionRouteHandover(new JsonWebSocketServer(), undefined).sessionRoutes,
         authSessionRepository: {} as AuthSessionRepository,
+        runtimeStateReader,
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 }),
         clientRestSnapshotReadSelector: {} as ClientRestSnapshotReadSelector,
         groupRestSnapshotReadSelector: {} as GroupRestSnapshotReadSelector,
@@ -210,6 +216,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
+        fastMessages: {} as ApiV1Runtime['fastMessages'],
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],

@@ -45,8 +45,10 @@ export const AL_INBOUND_ROTATION_WINDOW_UNOPENED: ALInboundRotationWindow = {
  * The window with one more completed rotation in it. The first window opens when its first rotation
  * started; the first rotation that completes at least `AL_INBOUND_ROTATION_WINDOW_MS` after the
  * window opened closes it into `alive` and opens the next one at its completion. An idle engine
- * passes 2.4 to 3.6 s apart at its jittered ceiling and every pass walks the rotation, so a live idle
- * lane states itself on every idle pass, and silence well beyond 3.6 s means the rotation stopped.
+ * passes 2.4 to 3.6 s apart at its jittered ceiling, and a pass that far from the last walk always walks
+ * the rotation, so a live idle lane states itself on every idle pass, and silence well beyond 3.6 s means
+ * the rotation stopped. `rotationCount` counts walks, not engine passes: a session's durable lane that
+ * holds no row skips the passes soon after its last walk (`AL_INBOUND_EMPTY_LANE_MEMORY_MS`).
  */
 export function computeALInboundRotationWindow(
     window: ALInboundRotationWindow,

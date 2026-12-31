@@ -5,6 +5,13 @@ import { throwRallarValidation } from '@shared/api/rallar-validation.ts';
 
 import { ApiHttpError, type ApiHttpMethod } from './http-error.ts';
 
+export const isolatedAccountRequest = {
+    redirect: 'error',
+    credentials: 'omit',
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer'
+} as const;
+
 export interface ApiRequestOptions {
     readonly signal?: AbortSignal;
     readonly authSession?: AuthSession | null;
@@ -18,6 +25,8 @@ export interface ApiMutationRequestOptions extends ApiRequestOptions {
 
 export interface SendApiHttpRequestInput<TRequest> {
     readonly baseUrl: string;
+    /** A separate account must not share cookies, referrers, responses or redirects with the active tab. */
+    readonly isolated?: typeof isolatedAccountRequest;
     readonly path: string;
     readonly method: ApiHttpMethod;
     /** Required by POST and PUT; absent, the request has no body. */
@@ -66,6 +75,7 @@ export async function sendApiHttpRequest<TRequest, TResult>(
     const options = input.options ?? {};
     const response = await fetch(`${input.baseUrl}${input.path}`, {
         method: input.method,
+        ...input.isolated,
         headers: newApiRequestHeaders(options),
         signal: options.signal,
         body: toHttpRequestBody(input, options)

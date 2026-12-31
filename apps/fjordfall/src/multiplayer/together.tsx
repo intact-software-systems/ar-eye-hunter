@@ -211,10 +211,10 @@ function useRoomEntrance({ studio, room }: Pick<RoomFormProps, 'studio' | 'room'
         }
         failure.clear();
         setPending(true);
-        const { left } = await enterRoom({ studio, account, room, world, signal });
+        const refusal = await enterRoom({ studio, account, room, world, signal });
         setPending(false);
-        if (left) {
-            failure.show(left);
+        if (refusal) {
+            failure.show(refusal);
         }
     }
     return { pending, failure, enter };

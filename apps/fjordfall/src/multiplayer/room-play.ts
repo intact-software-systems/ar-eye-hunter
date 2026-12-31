@@ -110,7 +110,10 @@ export class RoomPlay {
         const own = frames.get(this.identity.own)!;
         this.queueSounds(own.sounds);
         if (due) {
-            this.stream.publish(frames, this.takeSounds(), (signal, to) => void this.publish(signal, to));
+            const snapshot = this.stream.sample(frames, this.takeSounds());
+            if (snapshot.views.length) {
+                void this.publish(snapshot);
+            }
         }
         return this.issue ? { ...own, message: this.issue } : own;
     }
@@ -136,17 +139,6 @@ export class RoomPlay {
             this.latest = next;
             this.lastFrameAtMs = performance.now();
             this.queueSounds(sounds);
-        }
-        if (
-            data.kind === 'frame' && !this.simulation && data.round === this.round && sender === this.identity.director
-        ) {
-            const next = recoverFrame(this.latest, data.frame, data.retained);
-            if (!next) {
-                return;
-            }
-            this.latest = next;
-            this.lastFrameAtMs = performance.now();
-            this.queueSounds(data.frame.sounds);
         }
     }
 

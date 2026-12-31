@@ -36,6 +36,8 @@ export namespace WsQueueBoxServerSenderCapacity {
         readonly nowEpochMs: number;
         /** The retention of the store the message's lane writes it to. */
         readonly durableEffectTtlMs: number;
+        /** Whether the message is kept until its room has caught up with it. */
+        readonly waitsForRoom: boolean;
     }
 }
 

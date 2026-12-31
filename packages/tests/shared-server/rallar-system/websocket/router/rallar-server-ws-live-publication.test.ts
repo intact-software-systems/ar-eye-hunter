@@ -16,6 +16,7 @@ import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { toTestALIdOfSender } from '../../../../shared/to-test-al-id-of-sender.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
@@ -59,6 +60,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
@@ -102,6 +104,7 @@ describe('Rallar server WS live cluster publication', () => {
             let notices = 0;
             const router = new RallarServerWsRouter(service, {
                 grantedTopics: new WsGrantedTopicSet(),
+                fastMessages: NO_FAST_MESSAGES,
                 nowEpochMs: () => 100,
                 livePublication: {
                     transport: {
@@ -157,6 +160,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
@@ -201,6 +205,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
@@ -233,6 +238,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             defaultFanout: 'live-only',
             livePublication: {
@@ -281,6 +287,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             defaultFanout: 'none',
             livePublication: {
@@ -348,6 +355,7 @@ describe('Rallar server WS live cluster publication', () => {
         });
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
@@ -399,6 +407,7 @@ describe('Rallar server WS live cluster publication', () => {
         let notices = 0;
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: {
                 transport: {
@@ -450,6 +459,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
@@ -502,6 +512,7 @@ describe('Rallar server WS live cluster publication', () => {
         const notices: LiveWsNotice[] = [];
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => nowMs,
             livePublication: {
                 transport: {
@@ -568,6 +579,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             defaultFanout: 'none',
             livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
@@ -621,6 +633,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: {
                 transport,
@@ -883,6 +896,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: {
                 transport: {
@@ -1083,6 +1097,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             readServerPublishAudience: async ({ message }) =>
                 Either.ofRight({
@@ -1157,6 +1172,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             readServerPublishAudience: async ({ message }) =>
                 Either.ofRight({
                     targets: message.targets!,
@@ -1209,6 +1225,7 @@ describe('Rallar server WS live cluster publication', () => {
         let notices = 0;
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             readServerPublishAudience: async ({ message }) =>
                 Either.ofRight({
@@ -1276,6 +1293,7 @@ describe('Rallar server WS live cluster publication', () => {
         let notices = 0;
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: {
                 transport: {
@@ -1361,6 +1379,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             livePublication: {
                 transport: { publish: async () => {}, subscribe: async () => {} },
@@ -1402,6 +1421,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             readServerPublishAudience: async () => {
                 throw new TypeError('snapshot unavailable');
@@ -1455,6 +1475,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             readServerPublishAudience: async ({ message }) =>
                 Either.ofRight({
@@ -1506,6 +1527,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             readServerPublishAudience: async () => undefined,
             livePublication: {
@@ -1561,6 +1583,7 @@ describe('Rallar server WS live cluster publication', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             nowEpochMs: () => 100,
             authorizeRoomMessage: ({ message }) => ({
                 authorized: true,
@@ -1652,6 +1675,7 @@ function createScopedSocketsFixture(
     onTestFinished(() => service.dispose());
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage,
         nowEpochMs: () => 100,
         livePublication: {
@@ -1692,6 +1716,7 @@ function createFailingLocalWriteRouter(publish: (notice: LiveWsNotice) => Promis
     onTestFinished(() => error.mockRestore());
     return new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         nowEpochMs: () => 100,
         livePublication: {
             transport: { publish, subscribe: async () => {} },
@@ -1792,6 +1817,7 @@ async function createRoomClusterFixture(): Promise<RoomClusterFixture> {
     });
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: createGroupRoomWsAuthorizer({
             readPublicationAuthority: () => Promise.reject(new Error('A members topic reads no publication authority.')),
             readGroupSnapshot: () => snapshot,

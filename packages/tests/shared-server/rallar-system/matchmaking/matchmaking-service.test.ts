@@ -340,6 +340,7 @@ async function testRuntime(storage: ResourceInboxTestStorage, configuredPolicy: 
             }
         },
         {
+            partyOffersEnabled: false,
             serviceId: 'match-test',
             finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
             defaultPolicy: configuredPolicy,

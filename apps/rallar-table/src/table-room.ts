@@ -16,6 +16,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { catalogue, playerCounts } from './catalogue.ts';
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
+import { openPrivateTable } from './private/open-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
@@ -30,6 +31,7 @@ export interface TableRoom {
     readonly creator: boolean;
     readonly resuming?: { readonly series: string; };
     readonly invitation?: Invitation;
+    readonly temporary?: { readonly invitationSecret?: string; };
 }
 
 const start: RallarStartOptions = {
@@ -174,7 +176,10 @@ export async function admitPlayer(
 }
 
 export async function leaveTable(table: TableRoom) {
-    if (table.creator) {
+    if (table.temporary) {
+        await rallar.disconnect();
+    }
+    else if (table.creator) {
         await rallar.rooms.archive(table.room.roomRef);
     }
     else {
@@ -183,6 +188,13 @@ export async function leaveTable(table: TableRoom) {
 }
 
 export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<TableRoom | undefined> {
+    if (visit.privateSeat === 'waiting' || visit.privateSeat === 'playing') {
+        const table = await openPrivateTable({ kind: 'return', roomRef: { ...scope, groupId: visit.groupId } }, signal);
+        if (rallar.session()?.clientId !== visit.principalId) {
+            return;
+        }
+        return visit.privateSeat === 'playing' ? { ...table, resuming: { series: visit.series } } : table;
+    }
     if (rallar.session()?.clientId !== visit.principalId) {
         return;
     }

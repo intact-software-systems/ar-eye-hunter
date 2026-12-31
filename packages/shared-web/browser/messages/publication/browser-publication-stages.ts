@@ -3,10 +3,7 @@ import type { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isALDeliverySessionLimitRefusal } from '@shared/alm/delivery/is-al-delivery-session-limit-refusal.ts';
@@ -152,7 +149,7 @@ export class BrowserPublicationStages {
             streamKey: delivery.publication.streamKey,
             carrier,
             policy: delivery.publication.policy,
-            bytes: computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
+            bytes: toALMessageEnvelopeBytes(message),
             context: staged
         });
         if (result.kind === 'refused') {

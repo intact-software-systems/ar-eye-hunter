@@ -1,3 +1,4 @@
+import { assertDestinationCapacity } from '@shared/api/room-guests/court-destination-policy.ts';
 import type { Context, Hono } from 'hono';
 
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
@@ -5,8 +6,6 @@ import { authorizationDenied } from '@shared-server/http/request-auth-service.ts
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import {
     hashRoomInvitationSecret,
@@ -19,6 +18,7 @@ import {
     type TemporaryRoomPolicy
 } from '@shared/api/room-guests/temporary-room-policy.ts';
 import {
+    assertGuestCourtActivities,
     decodeGuestEventMatch,
     type CreateGuestEvent,
     type CreateTemporaryRoom,
@@ -40,12 +40,16 @@ type GuestCreationPolicy =
     | { readonly kind: 'guest-event'; readonly policy: GuestEventPolicy; };
 
 interface GuestCreationRequest
-    extends CreateTemporaryRoom, Partial<Pick<CreateGuestEvent, 'courtCapacities' | 'lifetimeMs' | 'match'>> {
+    extends
+        CreateTemporaryRoom,
+        Partial<Pick<CreateGuestEvent, 'courtActivities' | 'courtCapacities' | 'lifetimeMs' | 'match'>> {
     readonly requestId: string;
 }
 
 interface GuestEventCourtsInput {
     readonly groupId: string;
+    readonly activities?: readonly string[];
+    readonly match?: GuestEventMatch;
     readonly capacities?: readonly number[];
     readonly policy: GuestEventPolicy;
     readonly capacity: number;
@@ -59,10 +63,6 @@ export function registerTemporaryRoomRoutes(app: Hono, dependencies: GroupStateR
     app.post(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/guest-events/requests/:requestId',
         (context) => createGuestEvent(context, dependencies)
-    );
-    app.post(
-        '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/guests/preview',
-        (context) => previewGuestInvitation(context, dependencies)
     );
 }
 
@@ -119,59 +119,22 @@ async function createGuestEvent(context: Context, dependencies: GroupStateRouteD
     }
 }
 
-async function previewGuestInvitation(context: Context, dependencies: GroupStateRouteDependencies) {
-    context.header('Cache-Control', 'no-store');
-    try {
-        const request = await context.req.json<ApiJsonValue>();
-        if (
-            !isApiJsonObject(request) ||
-            !isGuestInvitationVerifier(request.invitationSecret) || Object.keys(request).length !== 1
-        ) {
-            throw new TypeError('Preview requires an invitation secret.');
-        }
-        const verifier = await hashRoomInvitationSecret(request.invitationSecret);
-        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
-        const snapshot = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
-        const group = snapshot?.group;
-        const now = dependencies.nowEpochMs();
-        if (
-            !snapshot || !group || group.kind !== 'room' || group.status !== 'active' ||
-            group.guestInvitation?.verifier !== verifier || group.guestInvitation.expiresAtEpochMs <= now ||
-            (group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now) ||
-            (!await availableGuestSnapshot(snapshot, now, dependencies.isTemporaryGroupAvailable)) ||
-            (group.purgeAfterEpochMs !== null && group.purgeAfterEpochMs <= now)
-        ) {
-            return context.json({ error: 'Invitation unavailable.' }, 404);
-        }
-        const capacity = group.maxMembers ?? dependencies.groupDefaultMaxMembers;
-        return context.json({
-            displayName: group.displayName,
-            capacity,
-            availableSeats: capacity === null ? null : Math.max(0, capacity - countGroupPlayers(snapshot))
-        });
-    }
-    catch (error) {
-        return toGroupMutationErrorResponse(context, error);
-    }
-}
-
 function resolveGuestCreationPolicy(
     scope: StateScope,
     dependencies: GroupStateRouteDependencies,
     kind: GuestCreationPolicy['kind']
 ): GuestCreationPolicy | undefined {
     const { applicationId, workspaceId } = scope;
-    if (kind === 'guest-event') {
-        const policies = dependencies.guestEventPolicies;
+    function resolve<T extends TemporaryRoomPolicy>(policies: Readonly<Record<string, T>>) {
         const policy = Object.hasOwn(policies, applicationId) ? policies[applicationId] : undefined;
-        if (!policy || (policy.workspaceId !== undefined && policy.workspaceId !== workspaceId)) {
-            return undefined;
-        }
-        return { kind, policy };
+        return policy?.workspaceId === undefined || policy.workspaceId === workspaceId ? policy : undefined;
     }
-
-    const policies = dependencies.temporaryRoomPolicies;
-    return Object.hasOwn(policies, applicationId) ? { kind, policy: policies[applicationId] } : undefined;
+    if (kind === 'guest-event') {
+        const policy = resolve(dependencies.guestEventPolicies);
+        return policy && { kind, policy };
+    }
+    const policy = resolve(dependencies.temporaryRoomPolicies);
+    return policy && { kind, policy };
 }
 
 async function prepareGuestCreation(
@@ -201,6 +164,8 @@ async function prepareGuestCreation(
         ? toGuestEventCourts({
             groupId: roomRef.groupId,
             capacities: request.courtCapacities,
+            activities: request.courtActivities,
+            match,
             policy: grant.policy,
             capacity
         })
@@ -212,12 +177,16 @@ async function prepareGuestCreation(
             return refused;
         }
     }
+    const spectatorCapacity = kind === 'temporary-room' ? policy.spectatorCapacity : undefined;
     const creation = {
         roomRef,
         principalId: credential.clientId,
         requestId: request.requestId,
         capacity,
-        invitationVerifier: request.invitationVerifier,
+        ...(spectatorCapacity && { spectatorCapacity }),
+        invitationVerifier: spectatorCapacity
+            ? await hashRoomInvitationSecret(request.invitationVerifier)
+            : request.invitationVerifier,
         ...(request.displayName === undefined ? {} : { displayName: request.displayName }),
         lifetimeMs,
         emptyReturnWindowMs: Math.min(policy.emptyReturnWindowMs, lifetimeMs),
@@ -255,7 +224,7 @@ async function readGuestCreationRequest(
     const request = await readGroupStateRouteRequest<Partial<GuestCreationRequest>>(context);
     const allowed = ['requestId', 'guestSecret', 'invitationVerifier', 'displayName', 'capacity'];
     if (kind === 'guest-event') {
-        allowed.push('courtCapacities', 'lifetimeMs', 'match');
+        allowed.push('courtActivities', 'courtCapacities', 'lifetimeMs', 'match');
     }
     if (
         !isGuestInvitationVerifier(request.guestSecret) || !isGuestInvitationVerifier(request.invitationVerifier) ||
@@ -270,15 +239,26 @@ async function readGuestCreationRequest(
 }
 
 function toGuestEventCourts(
-    { groupId, capacities, policy, capacity }: GuestEventCourtsInput
+    { groupId, capacities, activities, match, policy, capacity }: GuestEventCourtsInput
 ): readonly RoomEvent.CourtSetup[] {
     if (!Array.isArray(capacities) || !capacities.length || capacities.length > policy.maximumCourts) {
         throw new TypeError('Requested court count is outside the application policy.');
     }
+    if (activities !== undefined) {
+        assertGuestCourtActivities(activities, capacities.length, match);
+        if (activities.some((activity) => !policy.courtActivities?.includes(activity))) {
+            throw new TypeError('Unsupported court activity.');
+        }
+    }
     return capacities.map((seats, index) => {
+        assertDestinationCapacity(policy.courtDestinations, activities?.[index], seats);
         if (!Number.isSafeInteger(seats) || seats < 1 || seats > capacity) {
             throw new TypeError('Invalid guest court capacity.');
         }
-        return { groupId: groupId + '-court-' + (index + 1), capacity: Number(seats) };
+        return {
+            groupId: groupId + '-court-' + (index + 1),
+            capacity: Number(seats),
+            ...(activities && { activity: activities[index] })
+        };
     });
 }

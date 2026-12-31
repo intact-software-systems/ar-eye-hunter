@@ -77,8 +77,7 @@ See [Production Env Hardening Checklist](../../docs/production-env-hardening-che
 Client point reads accept one optional canonical non-negative safe-integer `minStateRevision`. Group
 point reads accept `minGroupRevision` and `minPresenceRevision` only as a complete pair. Malformed
 floors return typed `400` responses; authorized durable shortfall or causal incomparability returns
-typed `409 state-revision-floor-not-satisfied`. Repeated floor conflicts do not trip the
-infrastructure circuit breaker.
+typed `409 state-revision-floor-not-satisfied`.
 
 Tokenless point reads observe durable current state. Eligible tokened reads may use a presence-fresh
 cache entry that satisfies the requested floor, while strict authorization always uses durable

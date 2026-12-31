@@ -181,6 +181,7 @@ test('guest event creation enforces the application limits before creating rooms
         const invalid of [
             { capacity: 7 },
             { courtCapacities: [] },
+            { courtActivities: ['hex', 'checkers'] },
             { courtCapacities: [1, 1, 1] },
             { courtCapacities: [7] },
             { courtCapacities: [0] },
@@ -200,9 +201,10 @@ test('guest event creation enforces the application limits before creating rooms
     assert.equal(writes, 0);
 });
 
-test('guest event creation outside the configured workspace is forbidden before reading state or submitting admission', async () => {
+test('temporary room and guest event creation outside the configured workspace is forbidden before reading state or submitting admission', async () => {
     const runtime = createGroupStateRouteTestRuntime({
         installStateAuthentication: false,
+        temporaryRoomPolicies: { 'app-1': { ...eventLimits, workspaceId: 'workspace-2' } },
         guestEventPolicies: { 'app-1': { ...eventLimits, workspaceId: 'workspace-2' } },
         groupService: {
             readCurrentSnapshot: async () => {
@@ -215,6 +217,12 @@ test('guest event creation outside the configured workspace is forbidden before 
             }
         }
     });
+    const room = await runtime.app.request(scopePath + '/temporary-rooms/requests/create-room-wrong-scope', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32) })
+    });
+    assert.equal(room.status, 403);
     const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-wrong-scope', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -314,4 +322,29 @@ test('a refused temporary-room creation answers a readable message and the limit
     assert.ok(body.retry.retryAfterMs > 0, 'a refused creation names a positive wait');
     assert.ok(body.retry.retryAfterMs < 60_000, 'the wait is the limiter refill, not the whole window');
     assert.equal(refused.headers.get('Retry-After'), String(Math.ceil(body.retry.retryAfterMs / 1_000)));
+});
+
+test('guest courts accept only complete activity selections enabled by their application', async () => {
+    const submitted: (string | undefined)[][] = [];
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        guestEventPolicies: { 'app-1': { ...eventLimits, courtActivities: ['checkers', 'hex'] } },
+        groupService: { readCurrentSnapshot: async () => undefined },
+        createGuestEvent: {
+            async submit({ command }) {
+                submitted.push(command.courts.map((court) => court.activity));
+                throw new TypeError('Simulated owner rejection');
+            }
+        }
+    });
+    const submit = (courtActivities: string[]) =>
+        runtime.app.request(scopePath + '/guest-events/requests/create-selected-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2], courtActivities })
+        });
+    assert.equal((await submit(['hex'])).status, 400);
+    assert.equal((await submit(['hex', 'rapid-checkers'])).status, 400);
+    await submit(['hex', 'checkers']);
+    assert.deepEqual(submitted, [['hex', 'checkers']]);
 });

@@ -2,7 +2,7 @@
 
 Each hosted machine checks itself every 15 seconds and sends one message when something is wrong and one when
 it is over. A service outside the machines sends a message when a machine is silent. This page says what each
-message means for players and what to do first.
+message means for players and what to do first. Without a message, start at the [server handbook](./server-handbook.md).
 
 Run the commands on the machine the message names in brackets (`api`, `control` or `games`), as `root` in
 `~/rallar-controller`, with `RALLAR_CONTROLLER_ROLE` set to that name.
@@ -73,12 +73,12 @@ them there, and pages reconnect by themselves. With all of them down nobody can 
    it either fails at each start or it hangs.
 3. It hangs or you see no reason: `systemctl restart <unit>`. Port 8080 is `rallar-api-v1`, 8081
    `rallar-api-v1-2`, 8082 `rallar-api-v1-3`.
-4. It fails since a rollout: roll the last good commit out with **Deploy Hetzner Controller**.
+4. It fails since a rollout: [A release made it worse](./server-handbook.md#a-release-made-it-worse).
 
 ## Game server
 
 The same for `rallar-relic-hunter-server-v1` or `rallar-ar-eye-hunter-server-v1`. **Players:** that game is
-down, the others are not. The way back is **Deploy Hetzner Games**.
+down, the others are not. The way back is in [A release made it worse](./server-handbook.md#a-release-made-it-worse).
 
 ## Control server
 

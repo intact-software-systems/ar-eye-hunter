@@ -18,7 +18,7 @@ import type {
 import { throwRallarValidationIssue } from '@shared-web/browser/rooms/rallar-room-validation.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { RallarStateSnapshotAcceptanceInput } from '@shared-web/browser/state-cache/rallar-state-store.ts';
-import { acceptAuthoritativeGroupSessionLeaseAdvance } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
+import { acceptAuthoritativeGroupLeaseAdvance } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import {
     hydrateGroupTopologyOverlays,
     type GroupTopologyReadThroughOutcome
@@ -638,7 +638,7 @@ async function acceptRefreshedRoom(
     await input.acceptSnapshots(acceptance);
     acceptance.assertCurrent();
     if (observed) {
-        acceptAuthoritativeGroupSessionLeaseAdvance({
+        acceptAuthoritativeGroupLeaseAdvance({
             expected: observed,
             acquired,
             scope: acceptance.scope,
