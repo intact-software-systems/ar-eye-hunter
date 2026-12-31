@@ -1,4 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
+import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { toError } from '../resilience/to-error.ts';
 import type {
@@ -263,7 +264,7 @@ export class JsonWebSocketClient {
                         continue;
                     }
                 }
-                await callback.onMessage(JSON.parse(event.data), event);
+                await callback.onMessage(parseALWireText(event.data), event);
             }
             catch (error) {
                 console.error('Callback onMessage failed:', error);

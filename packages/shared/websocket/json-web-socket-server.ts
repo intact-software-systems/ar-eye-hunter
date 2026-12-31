@@ -1,4 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
+import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
@@ -328,7 +329,7 @@ export class JsonWebSocketServer {
             return event.data;
         }
         try {
-            return JSON.parse(event.data);
+            return parseALWireText(event.data);
         }
         catch (error) {
             for (const callback of this.webSocketServerCallbacks.values()) {

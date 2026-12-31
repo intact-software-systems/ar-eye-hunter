@@ -45,8 +45,9 @@ describe('what the WS server reads of the frames its connection gate refuses', (
 
     it.each([
         { name: 'undecodable text', text: 'a'.repeat(AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes) },
+        { name: 'junk in the slim form', text: 'al5{"id":1}\n'.padEnd(AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes), parsed: '{"id":1}' },
         { name: 'another sender\'s message', text: toLargestFrame({ ...toMessage('foreign'), id: { ...toMessage('foreign').id, senderId: 'other' } }) }
-    ])('stops reading $name too, which spends none of the NACK budget', async ({ text }) => {
+    ])('stops reading $name too, which spends none of the NACK budget', async ({ text, parsed = text }) => {
         const fixture = await createCapacityService({});
         const parse = vi.spyOn(JSON, 'parse');
 
@@ -54,7 +55,7 @@ describe('what the WS server reads of the frames its connection gate refuses', (
             await fixture.server.dispatchConnectionMessage(fixture.connection, text);
         }
 
-        expect(parse.mock.calls.filter(([parsedText]) => parsedText === text)).toHaveLength(2 * LARGEST_FRAMES_A_BURST);
+        expect(parse.mock.calls.filter(([parsedText]) => parsedText === parsed)).toHaveLength(2 * LARGEST_FRAMES_A_BURST);
         expect(fixture.counts.getCounts().refusalNacks).toEqual({ sent: 0, withheld: 8, unaddressed: LARGEST_FRAMES_A_BURST });
     });
 

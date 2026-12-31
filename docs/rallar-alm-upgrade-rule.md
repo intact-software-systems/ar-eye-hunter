@@ -15,9 +15,11 @@ compatibility window"; "no legacy is retained").
 ## The rule
 
 1. **No wire freeze, no compatibility window.** A change to the wire or to a stored shape may land
-   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Two
-   exceptions stand: the `admittedConnections` field (below), and a stored plan may still name the
-   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed. A
+   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Three
+   exceptions stand: the `admittedConnections` field (below), a stored plan may still name the
+   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed, and the
+   [text of a message on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) changes in three releases:
+   the first reads both forms, the second writes the slim one, the third drops the reader of the JSON one (RW30). A
    decoder refuses what it does not know: a stored envelope of another version is refused
    `unsupported`
    ([`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts),
