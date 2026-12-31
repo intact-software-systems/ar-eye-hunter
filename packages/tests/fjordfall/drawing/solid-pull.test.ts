@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { drawSpatialStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
+import { computeSpatialBlocks, drawSpatialStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const centre = 32 * 64 + 32;
@@ -68,4 +68,35 @@ it('blocks taps, reversal to the anchor, locked starts, overflow and collisions 
 it('will not snap the ball to a disconnected speck when the anchor sits at the depth limit', () => {
     const isolated = { ...item, sketch: { ...sketch, depth: 16, overrides: { [front]: 3, [front - 3 * 4096]: 5 } } };
     expect(drawSpatialStroke({ ...pull, item: isolated, shape: 'Ball' }, unlocked)).toMatch(/attach/);
+});
+
+it('rejects empty or malformed solid previews, even with a valid final displacement', () => {
+    const volume = computeVolume(item.sketch);
+    for (const points of [[], [front, 1.5, front + 3], [front, -1, front + 3], [front, 65536]]) {
+        expect(computeSpatialBlocks({ ...pull, points }, volume)).toMatch(/area/i);
+    }
+    const points = Array<number>(65537).fill(front);
+    expect(computeSpatialBlocks({ ...pull, points }, volume)).toMatch(/shorter/i);
+    expect(drawSpatialStroke({ ...pull, points }, unlocked)).toMatch(/shorter/i);
+});
+
+it('keeps flat ends and open corners at every cylinder size', () => {
+    for (let size = 3; size <= 16; size++) {
+        const points = [front, front + size];
+        const result = drawSpatialStroke({ ...pull, shape: 'Cylinder', points }, unlocked);
+        if (typeof result === 'string') {
+            throw Error(result);
+        }
+        const { cells, count } = computeVolume(result.sketch);
+        if (size === 3) {
+            expect(count).toBe(16 + 3 * 5);
+        }
+        for (const end of [front + 1, front + size]) {
+            const corner = end - Math.floor(size / 2) * 64;
+            expect(cells[corner]).toBe(0);
+            expect(cells[end]).toBe(6);
+            expect(cells[end - (size - 1) * 4096]).toBe(6);
+            expect(cells[corner - Math.floor(size / 2) * 4096]).toBe(6);
+        }
+    }
 });

@@ -45,7 +45,7 @@ export function drawSpatialStroke(
     path: SpatialStroke,
     protectedBlock: SpaceDrawing['protectedBlock']
 ): WorldObject | string {
-    const { item, points, backRoom = 0 } = path;
+    const { item, backRoom = 0 } = path;
     const volume = computeVolume(item.sketch);
     const ink = resolveSpatialInk(path, volume);
     if (ink === undefined) {
@@ -63,9 +63,6 @@ export function drawSpatialStroke(
     const stroke = computeSpatialBlocks(path, volume);
     if (typeof stroke === 'string') {
         return stroke;
-    }
-    if (!stroke.size) {
-        return points.length > capacity ? 'Try a shorter stroke.' : 'Start inside the drawing area.';
     }
     if (backRoom) {
         if (backRoom !== MAX_DEPTH - item.sketch.depth) {
@@ -107,31 +104,31 @@ function drawBehind({ item, volume, protectedBlock }: SpaceDrawing, stroke: Read
 
 export function computeSpatialBlocks(path: SpatialStroke, volume: Volume) {
     const { points, tool, backRoom = 0 } = path;
-    if (tool === 'Pull' && path.shape !== 'Curl') {
-        if (
-            points.length > capacity ||
-            points.some((point) => !Number.isInteger(point) || point < 0 || point >= capacity)
-        ) {
-            return 'Stay inside the drawing area.';
-        }
-        return computeSolidPull({ shape: path.shape, start: points[0], end: points.at(-1)!, backRoom }, volume);
+    if (points.length > capacity) {
+        return 'Try a shorter stroke.';
     }
-    return spatialFootprint(points, tool);
-}
-
-export function spatialFootprint(points: readonly number[], tool: SpatialStroke['tool']): ReadonlySet<number> {
-    const blocks = new Set<number>();
-    if (points.length > capacity || (tool !== 'Pencil' && tool !== 'Brush' && tool !== 'Pull')) {
-        return blocks;
+    if (!points.length) {
+        return 'Start inside the drawing area.';
     }
     for (const point of points) {
         if (!Number.isInteger(point) || point < 0 || point >= capacity) {
-            return blocks;
+            return 'Stay inside the drawing area.';
         }
     }
     if (tool === 'Pull') {
-        return computePull(points);
+        if (path.shape === 'Curl') {
+            return computePull(points);
+        }
+        return computeSolidPull(
+            { shape: path.shape, start: points[0], end: points[points.length - 1], backRoom },
+            volume
+        );
     }
+    if (tool !== 'Pencil' && tool !== 'Brush') {
+        return 'Choose a drawing tool.';
+    }
+
+    const blocks = new Set<number>();
     let previous = points[0];
     for (const point of points) {
         // A retraced diagonal must cross the same faces in both directions.

@@ -10,7 +10,7 @@ export function computePull(points: readonly number[]) {
                 continue;
             }
             if (++length > AREA * MAX_DEPTH) {
-                return new Set<number>();
+                return 'Try a shorter stroke.';
             }
             // The first pass is widest wherever the arm crosses itself.
             if (!path.has(block)) {
@@ -18,10 +18,10 @@ export function computePull(points: readonly number[]) {
             }
         }
     }
-    const blocks = new Set<number>();
     if (!length) {
-        return blocks;
+        return 'Drag away from the painted surface.';
     }
+    const blocks = new Set<number>();
     path.set(points[0], 0);
     for (const [block, distance] of path) {
         const radius = 2.65 - 1.55 * distance / length;

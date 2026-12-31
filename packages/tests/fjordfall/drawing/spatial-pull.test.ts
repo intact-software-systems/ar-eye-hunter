@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createSpaceDrawing } from '../../../../apps/fjordfall/src/drawing/sculpt/space/space-guide.ts';
-import { drawSpatialStroke, spatialFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
+import { computeSpatialBlocks, drawSpatialStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -14,6 +14,7 @@ const item = {
     sketch: { ...sketch, depth: 16, grid: sketch.grid.map((_, i) => i === centre ? 4 : 0) }
 };
 const pull = { item, tool: 'Pull', shape: 'Curl', address: front * 6 + 5, points: [front, front + 18] } as const;
+const volume = computeVolume(item.sketch);
 const { protectedBlock } = createSpaceDrawing(item, undefined);
 
 it('sweeps a rounded taper along every bend from a full-depth face and keeps the anchor colour', () => {
@@ -23,7 +24,10 @@ it('sweeps a rounded taper along every bend from a full-depth face and keeps the
         throw Error(result);
     }
     const { cells, count } = computeVolume(result.sketch);
-    const preview = spatialFootprint(points, 'Pull');
+    const preview = computeSpatialBlocks({ ...pull, points }, volume);
+    if (typeof preview === 'string') {
+        throw Error(preview);
+    }
     expect(count).toBe(16 + [...preview].filter((block) => block % 4096 !== centre).length);
     expect([...preview].every((block) => cells[block] === 4)).toBe(true);
     for (let x = 1; x <= 18; x++) {
@@ -39,7 +43,10 @@ it('sweeps a rounded taper along every bend from a full-depth face and keeps the
     expect(cells[front + 4 + 2 * 64 - 2 * 4096]).toBe(0);
     expect(cells[front + 10 - 12 * 64]).toBe(0);
     expect(result.surface).toBe(item.surface);
-    const straight = spatialFootprint(pull.points, 'Pull');
+    const straight = computeSpatialBlocks(pull, volume);
+    if (typeof straight === 'string') {
+        throw Error(straight);
+    }
     expect(straight.has(front + 18)).toBe(true);
     expect(straight.has(front + 18 - 5 * 64)).toBe(false);
 });
@@ -81,7 +88,10 @@ it('rejects a pull with no empty cells and never wraps a taper around the far co
     const solid = { ...item, sketch: { ...item.sketch, grid: sketch.grid.map(() => 4) } };
     expect(drawSpatialStroke({ ...pull, item: solid }, protectedBlock)).toMatch(/empty space/i);
     const corner = 65535;
-    const cells = spatialFootprint([front, corner], 'Pull');
+    const cells = computeSpatialBlocks({ ...pull, points: [front, corner] }, volume);
+    if (typeof cells === 'string') {
+        throw Error(cells);
+    }
     expect(cells.has(corner)).toBe(true);
     const reached = new Set([front]);
     for (const block of reached) {
@@ -98,4 +108,15 @@ it('rejects a pull with no empty cells and never wraps a taper around the far co
         expect(Math.floor(block / 4096)).toBeGreaterThanOrEqual(13);
         expect(block).toBeLessThan(65536);
     }
+});
+
+it('asks for movement when a curl stays on its anchor', () => {
+    const stationary = { ...pull, points: [front, front] };
+    expect(computeSpatialBlocks(stationary, volume)).toMatch(/drag/i);
+    expect(drawSpatialStroke(stationary, protectedBlock)).toMatch(/drag/i);
+});
+
+it('limits interpolated curl length even with few samples', () => {
+    const points = Array.from({ length: 2200 }, (_, i) => i % 2 ? front - 32 : front);
+    expect(drawSpatialStroke({ ...pull, points }, protectedBlock)).toMatch(/shorter/i);
 });

@@ -8,6 +8,7 @@ interface SolidPull {
     readonly end: number;
     readonly backRoom: number;
 }
+
 const strides = [1, GRID_SIZE, AREA];
 const limits = [GRID_SIZE, GRID_SIZE, MAX_DEPTH];
 
@@ -66,9 +67,11 @@ function crossShift(value: number, axis: number, size: number) {
 function* solidOffsets(shape: GeometricForm['name'], size: number, stride: number) {
     const axis = strides.indexOf(Math.abs(stride));
     const centre = (size - 1) / 2;
+    // A radius of 1.5 fills all nine cells, making the smallest cylinder a cube.
+    const diameter = shape === 'Cylinder' && size === 3 ? 2 : size;
     for (let x = 0; x < size; x++) {
         for (let y = 0; y < size; y++) {
-            const radiusSquared = computeSectionRadiusSquared(size, x - centre, y - centre);
+            const radiusSquared = computeSectionRadiusSquared(diameter, x - centre, y - centre);
             const offset = x * strides[(axis + 1) % 3] + y * strides[(axis + 2) % 3];
             for (let z = 0; z < size; z++) {
                 const distance = shape === 'Ball' ? (z - centre) ** 2 : 0;
