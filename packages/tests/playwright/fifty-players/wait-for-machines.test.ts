@@ -24,21 +24,25 @@ afterEach(() => {
     rmSync(workingDirectory, { recursive: true, force: true });
 });
 
-function jobs(secondStatus: string, secondStartedAt = '2026-12-31T07:20:00Z'): object {
+function jobs(secondStatus: string, firstStartedAt: Date, secondStartedAt: Date): object {
     return {
         jobs: [
-            { name: 'Rehearse on machine 1', status: 'in_progress', started_at: '2026-12-31T07:01:00Z' },
-            { name: 'Rehearse on machine 2', status: secondStatus, started_at: secondStartedAt }
+            { name: 'Rehearse on machine 1', status: 'in_progress', started_at: firstStartedAt.toISOString() },
+            { name: 'Rehearse on machine 2', status: secondStatus, started_at: secondStartedAt.toISOString() }
         ]
     };
 }
 
+function minutesAgo(minutes: number): Date {
+    return new Date(Date.now() - minutes * 60_000);
+}
+
 /** Runs the command against a GitHub that gives these answers in turn, and the last one again and again. */
-async function waitForMachines(answers: readonly GithubAnswer[], waitSeconds: string) {
-    const askedPaths: (string | undefined)[] = [];
+async function waitForMachines(answers: readonly GithubAnswer[]) {
+    const questions: (string | undefined)[][] = [];
     const github = createServer((request, response) => {
-        const { status, body } = answers[Math.min(askedPaths.length, answers.length - 1)];
-        askedPaths.push(request.url);
+        const { status, body } = answers[Math.min(questions.length, answers.length - 1)];
+        questions.push([request.url, request.headers.authorization]);
         response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     });
     await new Promise<void>((resolve) => github.listen(0, '127.0.0.1', resolve));
@@ -52,7 +56,6 @@ async function waitForMachines(answers: readonly GithubAnswer[], waitSeconds: st
             GITHUB_RUN_ATTEMPT: '3',
             GITHUB_TOKEN: 'token',
             GITHUB_OUTPUT: outputFile,
-            WAIT_SECONDS: waitSeconds,
             WAIT_POLL_SECONDS: '0.05'
         }
     });
@@ -61,28 +64,25 @@ async function waitForMachines(answers: readonly GithubAnswer[], waitSeconds: st
         new Promise<number | null>((resolve) => waiting.on('close', resolve))
     ]);
     github.close();
-    return { status, stdout, askedPaths, startAt: existsSync(outputFile) ? readFileSync(outputFile, 'utf8') : undefined };
+    return { status, stdout, questions, startAt: existsSync(outputFile) ? readFileSync(outputFile, 'utf8') : undefined };
 }
 
 describe('wait-for-machines', () => {
     it('waits through a queue and a failed answer, and then names the shared start', async () => {
-        const answers = [{ status: 200, body: jobs('queued') }, { status: 502, body: {} }, { status: 200, body: jobs('in_progress') }];
-        const { status, askedPaths, startAt } = await waitForMachines(answers, '20');
+        const [first, second] = [minutesAgo(20), minutesAgo(1)];
+        const { status, questions, startAt } = await waitForMachines([
+            { status: 200, body: jobs('queued', first, minutesAgo(21)) },
+            { status: 502, body: {} },
+            { status: 200, body: jobs('in_progress', first, second) }
+        ]);
         expect(status).toBe(0);
-        expect(startAt).toBe('start_at=2026-12-31T07:32:00.000Z\n');
-        expect(askedPaths).toEqual(Array.from({ length: 3 }, () => '/repos/owner/repository/actions/runs/7/attempts/3/jobs?per_page=100'));
+        expect(startAt).toBe(`start_at=${new Date(second.getTime() + 12 * 60_000).toISOString()}\n`);
+        const question = ['/repos/owner/repository/actions/runs/7/attempts/3/jobs?per_page=100', 'Bearer token'];
+        expect(questions).toEqual([question, question, question]);
     });
 
-    it('gives up when a machine gets no runner in time', async () => {
-        const answers = [{ status: 200, body: jobs('queued') }];
-        const { status, stdout } = await waitForMachines(answers, '0.3');
-        expect(status).toBe(1);
-        expect(stdout).toContain('::error::');
-    });
-
-    it('does not let the last machine play when it came after the shared limit', async () => {
-        const answers = [{ status: 200, body: jobs('in_progress', '2026-12-31T08:30:00Z') }];
-        const { status, stdout, startAt } = await waitForMachines(answers, '20');
+    it('gives no start when a machine got no runner within an hour of the first', async () => {
+        const { status, stdout, startAt } = await waitForMachines([{ status: 200, body: jobs('queued', minutesAgo(66), minutesAgo(67)) }]);
         expect(status).toBe(1);
         expect(stdout).toContain('::error::');
         expect(startAt).toBeUndefined();

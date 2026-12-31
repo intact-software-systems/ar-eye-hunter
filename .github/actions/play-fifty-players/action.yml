@@ -38,14 +38,12 @@ runs:
         playwright: 'true'
 
     # Each machine asks every two minutes: 16 of them share the hourly limit of the repository's token with all workflows.
-    # It asks for five minutes more than the hour that may lie between the first and the last, so that all get one answer.
     - name: Wait until every machine has a runner
       id: wait
       shell: bash
       env:
         PLAY_MACHINE_COUNT: ${{ inputs.machine-count }}
         GITHUB_TOKEN: ${{ github.token }}
-        WAIT_SECONDS: 3900
         WAIT_POLL_SECONDS: 120
       run: node tests/playwright/fifty-players/wait-for-machines.ts "$PLAY_MACHINE_COUNT"
 
@@ -91,7 +89,7 @@ runs:
         overwrite: true
 
     - name: Encrypt the file and the log of a live machine
-      if: ${{ always() && inputs.target == 'live' }}
+      if: ${{ always() && inputs.target == 'live' && steps.wait.outcome == 'success' }}
       shell: bash
       env:
         PLAY_MACHINE: ${{ inputs.machine }}
@@ -102,7 +100,7 @@ runs:
           tests/playwright/fifty-players/encrypt-result.sh "tmp/fifty-players-encrypted/machine-$PLAY_MACHINE.cms"
 
     - name: Keep the encrypted file of a live machine
-      if: ${{ always() && inputs.target == 'live' }}
+      if: ${{ always() && inputs.target == 'live' && steps.wait.outcome == 'success' }}
       uses: actions/upload-artifact@v7
       with:
         name: fifty-players-machine-${{ inputs.machine }}-${{ github.sha }}

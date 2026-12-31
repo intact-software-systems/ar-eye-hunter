@@ -67,7 +67,8 @@ Fjordfall, 4 players each, lost the second.
 rehearsal gives every runner servers of its own, so it proves the division and the verdict, and not one server under all
 the players. The machines wait until each of them has a runner, and play twelve minutes after the last one got its own. When
 the last one comes more than an hour after the first, nobody plays. To repeat a rehearsal, re-run all its jobs: the failed
-ones alone would play without the others.
+ones alone would play without the others, or not at all. Machines that wait hold their runners back from everyone else, so
+start it when GitHub's queue is short.
 
 ## A live run
 
@@ -75,7 +76,7 @@ ones alone would play without the others.
 played since a runner was missing. While the machines wait and play, hosted test runs and rollouts of the servers wait.
 Everyone can read this repository's runs, so no live figure appears there: each runner uploads its file and log encrypted, and whoever
 started the run joins them. A machine's step lasts until a minute after the window, also when its room was lost at once.
-What everyone can still see is the size of an encrypted file, a machine that ended early since it began after the whole
+What everyone can still see is that nobody played since a runner was missing, the size of an encrypted file, a machine that ended early since it began after the whole
 window, and a red step where the test itself broke down before it wrote its file. Make a key for this run, and give only the certificate to the workflow, as `result_certificate`:
 
 ```sh

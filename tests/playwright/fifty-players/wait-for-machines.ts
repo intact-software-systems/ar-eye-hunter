@@ -10,14 +10,12 @@ import { computeSharedStart, type WorkflowJobState } from './compute-shared-star
 const machineCount = Number(process.argv[2]);
 const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_TOKEN, GITHUB_OUTPUT } =
     process.env;
-const longestWaitMs = 60 * 60_000;
-const askUntilEpochMs = Date.now() + Number(process.env.WAIT_SECONDS) * 1000;
 const pollMs = Number(process.env.WAIT_POLL_SECONDS) * 1000;
 
-let shared = computeSharedStart(await readJobs(), machineCount, longestWaitMs);
-while (shared.kind === 'wait' && Date.now() < askUntilEpochMs) {
+let shared = computeSharedStart(await readJobs(), machineCount, Date.now());
+while (shared.kind === 'wait') {
     await sleep(pollMs);
-    shared = computeSharedStart(await readJobs(), machineCount, longestWaitMs);
+    shared = computeSharedStart(await readJobs(), machineCount, Date.now());
 }
 if (shared.kind === 'start') {
     appendFileSync(GITHUB_OUTPUT ?? '', `start_at=${new Date(shared.startAtEpochMs).toISOString()}\n`);

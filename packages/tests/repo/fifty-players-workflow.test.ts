@@ -171,7 +171,7 @@ describe('fifty players workflow', () => {
         const uploads = playAction.runs.steps.filter((step) => step.with?.path !== undefined);
         expect(uploads.map((step) => [step.if, step.with?.path])).toEqual([
             ['${{ always() && inputs.target == \'local\' }}', 'tmp/perf/fifty-players'],
-            ['${{ always() && inputs.target == \'live\' }}', 'tmp/fifty-players-encrypted']
+            ['${{ always() && inputs.target == \'live\' && steps.wait.outcome == \'success\' }}', 'tmp/fifty-players-encrypted']
         ]);
         expect(workflow.jobs.verdict.if).toContain('inputs.target == \'local\'');
     });
@@ -227,6 +227,7 @@ describe('fifty players workflow', () => {
         const waitIndex = steps.findIndex(({ id }) => id === 'wait');
         const playIndex = steps.findIndex(({ name }) => name === 'Play the rooms of this machine');
         expect(steps[waitIndex]?.run).toContain('wait-for-machines.ts');
+        expect(steps[waitIndex]?.env?.GITHUB_TOKEN).toBe('${{ github.token }}');
         expect(waitIndex).toBeLessThan(playIndex);
         expect(steps[playIndex]?.env?.PLAY_START_AT).toBe('${{ steps.wait.outputs.start_at }}');
     });
