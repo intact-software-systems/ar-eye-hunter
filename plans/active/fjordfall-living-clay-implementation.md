@@ -1,0 +1,45 @@
+# Living Clay implementation plan
+
+**Goal** — Test whether a novice can pull, bend and recover a continuous volume on mobile before choosing Fjordfall's future drawing engine.
+
+**Boundary** — Work on a branch based on the reviewed My First Friend v2 change. Keep v3 experiments in apps/fjordfall/living-clay and focused tests in packages/tests/fjordfall/living-clay. Import reusable geometry read-only. Do not change the v2 site, production routes, save records, dependencies or services. A playable v3 will use a separate owner-only origin, worker cache and local store.
+
+## First experiment — a continuous ear
+
+- [ ] Write a failing Vitest example in packages/tests/fjordfall/living-clay/clay-volume.test.ts. Start with a round body. Pull a tapered ear from the top, then bend its tip sideways. Sample the tip, old tip, root and opposite belly. Confirm that the old tip moves away and the far side stays fixed.
+- [ ] Implement ClayVolume in apps/fjordfall/living-clay/clay-volume.ts. Keep the first field bounded and deterministic. Blend a tapered stroke into the body, then warp existing material locally. Preserve the pre-gesture state for cancellation and undo. Reject detached starts, non-finite inputs and moves outside the safe border.
+- [ ] Extract one indexed mesh using the existing creature/volume/to-surface-nets.ts. That routine repairs diagonal contacts in place, so give it a copy. Verify finite output, one connected component and two oppositely oriented faces per edge on the fixture. Check repeated extraction and exact undo.
+- [ ] Exercise the existing creature volume tests alongside the new cases. Report both the strengths and limitations of this fixture. It cannot establish arbitrary topology safety, phone performance or a winning engine.
+
+## Second experiment — what follows the finger
+
+- [ ] Create an isolated TypeScript interaction bench under apps/fjordfall/living-clay. Give the same contact and release traces to v2 geometry, the volume experiment and a hybrid with a fast deformation preview and settled volume. Keep cameras, initial silhouette, device, pixel ratio, warmup and workload matched. Label unsupported operations explicitly.
+- [ ] Test at least a short ear, a long bend, a hollow, a tight join and repeated undo. Verify one commit per drag, cancellation on a second finger, no stale worker result replacing a newer edit and no delayed jump when a preview settles. Keep controls outside the hand. Capture phone portrait, short landscape, tablet in both orientations and desktop.
+- [ ] Record separate input-to-visible-preview and release-to-settle timings, frame times, geometry bytes and peak memory where available. Report p50 and p95 with sample counts after warmup. Check a ten-minute session, backgrounding, rotation, offline reload and recovery. Never substitute a headless render for a physical-device result.
+- [ ] Target 60 fps on capable devices and 30 fps sustained on the lowest supported phone, with p95 preview response under 50 ms. Compare silhouettes and seams after 100 edits. Reject lost strokes, broken undo, disconnected joins or a performance win bought by changing the player's design.
+
+Begin with a dense reference field to make correctness measurable. If full extraction dominates, evaluate local dirty regions, adaptive tiles or a worker before increasing resolution. If a fast preview diverges, constrain the edit or retain the v2 path. Choose the simplest candidate that passes the same tests. No engine is selected by this plan.
+
+## Later outcomes and decision gates
+
+| Outcome | Evidence needed to advance |
+| --- | --- |
+| Drawing and intelligent assistance | The same source stroke survives repair, preview, dismissal and undo. Fingertip occlusion and wrong-tool errors improve against v2. |
+| Emerging life and camera | Anatomy responds to the player's actual shape. Motion pauses under contact. Both companions remain visible through creation, movement and re-entry. |
+| The Other Island | Prove independent creature, bridge and terrain crossings and safe return. Undo, reload or interruption cannot strand either character. |
+| Private offline game | Serve all required assets locally after verified installation. Use Rallar Data for versioned local records. Validate before writing, protect previous saves and expose recovery. Test a disconnected cold launch and an interrupted update. |
+| Amateur trials | Meet or revise the explicit targets in the [product plan](fjordfall-living-clay-product.md) using anonymized physical observations. Keep v2 accessible throughout. |
+| Fjordfall integration proposal | Trace existing create, edit, place, play and reopen paths to owners and tests. Inventory old saves and public contracts. Compare one replacement journey against current production in an isolated build. Obtain separate approval for migrations, retirement and release. |
+
+## Working method
+
+Write the smallest observable failure before each change, implement only that behaviour, then review the whole touched surface. Use independent review for geometry and interaction risks. Keep only the next two experiments detailed. Adapt later work to the evidence and record the chosen architecture separately once a decision is justified.
+
+Run from the repository root with the Node version in .nvmrc or later.
+
+```sh
+node_modules/.bin/vitest run packages/tests/fjordfall/living-clay packages/tests/fjordfall/drawing/creature
+node_modules/.bin/tsc -p apps/fjordfall/living-clay
+```
+
+A production release needs its own decision even if every automated check passes.
