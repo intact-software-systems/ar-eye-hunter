@@ -14,6 +14,7 @@ import { StringDecoder } from 'node:string_decoder';
 
 import { observedHealthShutdown } from './postgres-observation/topology-health/observed-health-shutdown.ts';
 import { readRestartC } from './postgres-observation/topology-health/renewal-hold.ts';
+import { toRecordedReplicaLinkChange } from './to-recorded-replica-link-change.ts';
 import { toSafeApiTimingRecord } from './to-safe-api-timing-record.ts';
 
 const MAX_LINE_BYTES = 65_536;
@@ -48,6 +49,7 @@ namespace FullStackApiTimingCapture {
 
 class FullStackApiTimingCapture {
     private readonly recordsPath: string;
+    private readonly linkChangesPath: string;
     private readonly summaryPath: string;
     private readonly summary: FullStackApiTimingCapture.Summary;
     private readonly decoder = new StringDecoder('utf8');
@@ -63,6 +65,7 @@ class FullStackApiTimingCapture {
         effectiveFlags: FullStackApiTimingCapture.EffectiveFlagsDto
     ) {
         this.recordsPath = path.join(directory, 'api-setup-timing.jsonl');
+        this.linkChangesPath = path.join(directory, 'replica-links.jsonl');
         this.summaryPath = path.join(directory, 'api-setup-timing-summary.json');
         const commit = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
         this.summary = {
@@ -197,7 +200,8 @@ class FullStackApiTimingCapture {
     }
 
     private appendTimingRecord(line: string): void {
-        const record = toSafeApiTimingRecord(line);
+        const linkChange = toRecordedReplicaLinkChange(line, Date.now());
+        const record = linkChange ?? toSafeApiTimingRecord(line);
         if (record === undefined) {
             this.summary.rejectedLines += 1;
             return;
@@ -206,6 +210,10 @@ class FullStackApiTimingCapture {
             return;
         }
         try {
+            if (linkChange !== undefined) {
+                appendFileSync(this.linkChangesPath, JSON.stringify(record) + '\n', { mode: 0o600 });
+                return;
+            }
             appendFileSync(this.recordsPath, JSON.stringify(record) + '\n');
             this.summary.retainedRecords += 1;
         }

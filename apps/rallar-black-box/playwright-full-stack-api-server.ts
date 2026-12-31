@@ -9,9 +9,12 @@ import {
     FULL_STACK_MEMORY_API_START_TIMEOUT_MS,
     FULL_STACK_POSTGRES_API_START_TIMEOUT_MS
 } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
-import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
 import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
-import { ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/room-scoped-send-without-room.ts';
+import {
+    ALM_CONFORMANCE_FAST_TOPIC_ID,
+    ALM_CONFORMANCE_GRANTED_TOPIC_ID,
+    ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID
+} from '../../packages/shared-test/rallar-bb-test/conformance/alm/topic/alm-conformance-topic-ids.ts';
 
 import { toFullStackApiListenBaseUrl } from './playwright-full-stack-api-listen-address.ts';
 
@@ -300,10 +303,10 @@ export function createFullStackApiProfileEnvironment(): Readonly<Record<string, 
         RALLAR_AUTH_CREDENTIAL_SECRET: 'local-rallar-full-stack-auth-credential-secret-v1',
         RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'local-rallar-full-stack-operator-secret-v1',
         RALLAR_GRANTED_WS_TOPICS_JSON: JSON.stringify(grantedTopics),
-        RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: JSON.stringify([{
-            topicId: ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID,
-            fanout: 'none'
-        }])
+        RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: JSON.stringify([
+            { topicId: ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID, fanout: 'none' },
+            { topicId: ALM_CONFORMANCE_FAST_TOPIC_ID, fanout: 'live-only', allowsFast: true }
+        ])
     };
 }
 

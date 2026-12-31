@@ -97,6 +97,17 @@ const CACHED_AUTHORITY_REVOCATION_BOUND = {
     limit: 'at worst 60 s after the snapshot\'s last renewal'
 } as const satisfies AlmCarrierProof;
 
+/** The lane sees who gets a fast message; that the server keeps none is read from the server's own stores. */
+const FAST_MESSAGE_PASSED_ON_BY_SERVER = [
+    { kind: 'lane-cell', scenarioKey: 'fast-delivery' },
+    {
+        kind: 'unit-test',
+        testFile: 'packages/tests/shared-server/rallar-system/communication/fast-message-delivery.test.ts',
+        testName: 'from one room read, and is stored nowhere',
+        because: 'The server writes the message to no store.'
+    }
+] as const satisfies readonly [AlmCarrierProof, ...AlmCarrierProof[]];
+
 const RTC_RELAY_PUBLICATION_PROOF_TEST = 'packages/tests/shared/multicast/rtc-relay-publication-proof.test.ts';
 
 /**
@@ -382,6 +393,24 @@ const ROOM_SCOPED_SEND_WITHOUT_ROOM_INGRESS = {
     testName: 'refuses %s declared room-scoped as unauthorized, before the room authorizer, which would admit it',
     because:
         'A world send on an `app.` topic declared room-scoped, and a roomless unicast on a `room.` one, reach the router, which refuses each `unauthorized`, NACKs it so and delivers it to no one; a page of an older build meets the same answer after the send.'
+} as const satisfies AlmCarrierProof;
+
+/** D1425: a topic lets a fast message pass only when the server that runs it says so, and the page reads that. */
+const FAST_MESSAGE_WITHOUT_PERMISSION_DISPATCH = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared-web/messages/browser-fast-message-send.test.ts',
+    testName: 'is refused on a topic the server %s, and never falls back to a stored delivery',
+    because:
+        'A fast send on a topic the advertised policy does not name, or names without `allowsFast`, ends `rejected` `unsupported`: nothing is written to the socket and nothing is stored in its place. The refusal is asked before the carrier is, so it is the same on each.'
+} as const satisfies AlmCarrierProof;
+
+/** D1425: the router answers the same send as the page does, before it reads the room. */
+const FAST_MESSAGE_WITHOUT_PERMISSION_INGRESS = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared-server/rallar-system/communication/fast-message-delivery.test.ts',
+    testName: 'is refused before the room is read when %s',
+    because:
+        'A fast message that reaches the router on a topic without the permission is refused `unsupported`, delivered to no one and stored nowhere.'
 } as const satisfies AlmCarrierProof;
 
 /** A7 payload limit: the WS server's own limit binds every carrier at the origin on a topic it carries and no declaration limits. */
@@ -1567,6 +1596,48 @@ export const ALM_CARRIER_MATRIX = {
                     because:
                         'The send starts on RTC, which admits it; a leg handed to WS is a WS leg, which the same test shows refused `unsupported` with no attempt. The lane cannot stage the topic: its server allows implicit topics.'
                 }]
+            }
+        }
+    },
+    'fast-message': {
+        statement:
+            'A fast message (`reliability: \'fast\'`) on a topic whose server lets one pass goes over WS alone, once and stored nowhere: the server passes it on to the live members of the room it names.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: FAST_MESSAGE_PASSED_ON_BY_SERVER
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'fast-delivery' }]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'handed-to-ws', at: 'routing' },
+                proofs: FAST_MESSAGE_PASSED_ON_BY_SERVER
+            }
+        }
+    },
+    'fast-message-on-topic-without-permission': {
+        statement:
+            'A fast message on a topic whose server does not let one pass (`allowsFast`) is refused by the sender\'s page before any carrier takes it, as the router refuses it, and is not stored in its place.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [FAST_MESSAGE_WITHOUT_PERMISSION_DISPATCH, FAST_MESSAGE_WITHOUT_PERMISSION_INGRESS]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [FAST_MESSAGE_WITHOUT_PERMISSION_DISPATCH, FAST_MESSAGE_WITHOUT_PERMISSION_INGRESS]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
+                proofs: [FAST_MESSAGE_WITHOUT_PERMISSION_DISPATCH, FAST_MESSAGE_WITHOUT_PERMISSION_INGRESS]
             }
         }
     }

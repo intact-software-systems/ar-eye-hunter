@@ -1,10 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
     applyHeartbeatObservation,
     bindHeartbeatQuery,
+    installHeartbeatObservation,
     observeHeartbeatTiming
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/heartbeat/observe-heartbeats.ts';
 
@@ -79,4 +80,28 @@ it('journals a held request before its timer resolves', async ({ onTestFinished 
     hold.resolve();
     await pending;
     expect(rows().slice(2)).toMatchObject([{ kind: 'phase', operation: 'before-handler', ordinal: 1 }, { kind: 'finished', ordinal: 1, status: 200 }]);
+});
+
+it('observes the API server alone in a process that opens the replica links\' server first', async ({ onTestFinished }) => {
+    const directory = mkdtempSync(join(tmpdir(), 'heartbeat-'));
+    const log = console.info;
+    vi.stubGlobal('Bun', { serve: (options: object) => options });
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+        console.info = log;
+        rmSync(directory, { recursive: true, force: true });
+    });
+    const toHost = (port: number) => ({ port, fetch: () => new Response() });
+    const links = toHost(18881);
+    const api = toHost(18781);
+    const { fetch: linksFetch } = links;
+    installHeartbeatObservation(directory, api.port);
+    const { serve }: { serve(options: object): object; } = Reflect.get(globalThis, 'Bun');
+
+    serve(links);
+    serve(api);
+
+    expect(links.fetch).toBe(linksFetch);
+    await Reflect.apply(api.fetch, api, [new Request(session, { method: 'POST' }), {}]);
+    expect(readFileSync(join(directory, 'heartbeat.jsonl'), 'utf8')).toContain('"scope":"session"');
 });

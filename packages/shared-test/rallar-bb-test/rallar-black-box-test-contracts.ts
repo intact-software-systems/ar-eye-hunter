@@ -1,3 +1,4 @@
+import type { ALReliability } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALAckAlgo, ALDurabilityAlgo, ALOwnershipAlgo } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
@@ -416,7 +417,7 @@ export type RallarBlackBoxTestMessagesSendCommand =
         ownership?: ALOwnershipAlgo;
         /** The route's resource, which an exclusive send claims; absent, the product mints a fresh one per send. */
         resourceId?: string;
-        reliability?: 'best-effort' | 'at-least-once';
+        reliability?: ALReliability;
         ack?: 'none' | 'receiver' | 'all-logical-recipients' | 'group-leader';
         durability?: ALDurabilityAlgo;
         /** What the typed channel does when its durable storage is unavailable; absent, it refuses. */

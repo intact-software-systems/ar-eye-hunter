@@ -2,11 +2,11 @@ import { AL_CONTROL_ORDERING_REPORT_TYPE_ID } from '@shared/al-contracts/al-cont
 
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { toControlAdmissionWait, toOrderingPositionWait } from '../../alm-conformance-diagnostic-waits.ts';
+import { toControlAdmissionWait } from '../../alm-conformance-diagnostic-waits.ts';
 import { toBackpressureFaultCommand } from '../../alm-conformance-fault-commands.ts';
 import { toOrderingKey } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
-import { toGapNackWait } from '../../alm-conformance-repair-waits.ts';
+import { toGapNackWait, toStaleDropWait } from '../../alm-conformance-repair-waits.ts';
 import type {
     AlmConformanceMessageStepInput,
     AlmConformanceStepInput
@@ -47,18 +47,17 @@ export function toOrderingReportCommittedWait(step: AlmConformanceMessageStepInp
 
 /**
  * A recipient some WS-leg sends left out reads only the sends named, in sequence order, none twice, and enters or skips
- * past the rest without a refused entry or a stale copy: nothing it waits for is a sequence it was never sent.
+ * past the rest without a stale copy: nothing it waits for is a sequence it was never sent.
  */
 export function toLeftOutRecipientCommands(
     recipient: AlmConformanceStepInput,
     seqs: readonly number[]
 ): readonly RallarBlackBoxTestCommand[] {
-    const track = toOrderingKey(recipient);
     const last = seqs[seqs.length - 1]!;
     return [
         toReceivedCommand({ ...recipient, index: last, count: seqs.length, absent: false, ascendingBy: 'seq' }),
         toReceivedCommand({ ...recipient, index: last + 1, count: seqs.length + 1, absent: true }),
-        toOrderingPositionWait(recipient, { name: 'no-before-entry', status: 'before-entry', track, absent: true })
+        toStaleDropWait(recipient, { name: 'no-stale', absent: true })
     ];
 }
 /** The sender's track drew no gap NACK in the cell: no recipient waited for a sequence it was never sent. */

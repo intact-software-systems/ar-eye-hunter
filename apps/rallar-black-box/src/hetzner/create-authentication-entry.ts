@@ -4,35 +4,51 @@ import type {
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 import { createRtcConvergenceCommands } from './create-rtc-convergence-entry.ts';
+import { FULL_COHORT_WAVES } from './full-cohort-waves.ts';
 import { createBudgetedManifestEntry, type HetznerDistributedManifestEntry } from './hetzner-manifest-entry.ts';
 import { toAgentIdsByRecipeId, toRoleMapEntry } from './role-map-entry.ts';
 
+type LoginSchedule = 'synchronized' | 'staggered';
+
+/** Only the convergence experiment is run with a smaller cohort than the committed manifests'. */
 export function createAuthenticationEntry(
-    schedule: 'synchronized' | 'staggered',
-    experiment: 'login' | 'convergence'
+    schedule: LoginSchedule,
+    experiment: 'convergence',
+    waveSizes?: readonly number[]
+): HetznerDistributedManifestEntry;
+export function createAuthenticationEntry(
+    schedule: LoginSchedule,
+    experiment: 'login'
+): HetznerDistributedManifestEntry;
+export function createAuthenticationEntry(
+    schedule: LoginSchedule,
+    experiment: 'login' | 'convergence',
+    waveSizes: readonly number[] = FULL_COHORT_WAVES
 ): HetznerDistributedManifestEntry {
     const convergence = experiment === 'convergence';
+    const agentCount = waveSizes.reduce((sum, size) => sum + size, 0);
+    const cohort = agentCount + '-agent';
     const convergenceName = schedule === 'synchronized'
-        ? 'rtc-convergence-75-agent'
-        : 'rtc-convergence-staggered-75-agent';
-    const name = convergence ? convergenceName : 'auth-' + schedule + '-75-agent';
+        ? 'rtc-convergence-' + cohort
+        : 'rtc-convergence-staggered-' + cohort;
+    const name = convergence ? convergenceName : 'auth-' + schedule + '-' + cohort;
     const intervalMs = schedule === 'synchronized' ? 0 : 12_000;
     const afterLogin = convergence ? createRtcConvergenceCommands() : [];
-    const waves = Array.from({ length: 5 }, (_, index) => ({
+    const waves = waveSizes.map((size, index) => ({
         recipe: createLoginRecipe(index + 1, 1_000 + index * intervalMs, afterLogin),
-        agentCount: 15
+        agentCount: size
     }));
     const roles = toAgentIdsByRecipeId(waves);
     const targetAgentIds = Object.values(roles).flat();
     const entry = createBudgetedManifestEntry({
         filePath: 'apps/rallar-black-box/manifests/hetzner/diagnostic/' + name + '.json',
         title: convergence
-            ? 'RTC convergence after ' + schedule + ' login 75 agents'
-            : 'Authentication ' + schedule + ' 75 agents',
+            ? 'RTC convergence after ' + schedule + ' login ' + agentCount + ' agents'
+            : 'Authentication ' + schedule + ' ' + agentCount + ' agents',
         description: convergence
-            ? 'Require all 75 agents to authenticate and join before starting RTC convergence.'
-            : 'Start five groups of 15 browsers ' + intervalMs +
-                ' ms apart and wait for all 75 to authenticate.',
+            ? 'Require all ' + agentCount + ' agents to authenticate and join before starting RTC convergence.'
+            : 'Start five groups of 15 browsers ' + intervalMs + ' ms apart and wait for all ' + agentCount +
+                ' to authenticate.',
         distributedRunId: 'hetzner-diagnostic-' + name,
         recipes: waves.map((wave) => wave.recipe),
         agentCount: targetAgentIds.length,

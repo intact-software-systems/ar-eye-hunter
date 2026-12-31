@@ -542,7 +542,7 @@ describe('the ALM lane plan', () => {
         });
         const keys = plan.cells.map((cell) => cell.scenarioKey);
 
-        expect(unconstrained[0]).toBe('receipted-relay-path');
+        expect(unconstrained[0]).toBe('granted-rtc-ordered-relay');
         expect(keys.slice(-RESHAPING_COUNT).toSorted()).toEqual(TOPOLOGY_RESHAPING_KEYS.toSorted());
         expect(keys.slice(0, -RESHAPING_COUNT)).toEqual(unconstrained.filter((key) => !TOPOLOGY_RESHAPING_KEYS.includes(key)));
         expect(keys.slice(-RESHAPING_COUNT)).toEqual(unconstrained.filter((key) => TOPOLOGY_RESHAPING_KEYS.includes(key)));
@@ -554,7 +554,7 @@ describe('the ALM lane plan', () => {
             scenarios: toFamilyCatalog('three-agent', 'rtc')
         });
 
-        expect(plan.cells[0]?.scenarioKey).toBe('receipted-relay-path');
+        expect(plan.cells[0]?.scenarioKey).toBe('granted-rtc-ordered-relay');
     });
 
     // The declared order keeps the catalog's, which already ends with the topology-reshaping cells.
