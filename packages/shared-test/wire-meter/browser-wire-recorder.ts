@@ -1,7 +1,8 @@
-import type { BrowserContext, Page, Request } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 import { Either } from '@shared/resilience/Either.ts';
 
+import { BrowserHttpRecorder } from './browser-http-recorder.ts';
 import type { WireDirection, WireExchange, WireFrame, WireMember } from './wire-window.ts';
 
 export namespace BrowserWireRecorder {
@@ -30,17 +31,17 @@ export class BrowserWireRecorder {
     readonly role: string;
     readonly #apiHost: string;
     readonly #sockets: RecordedSocket[] = [];
-    readonly #exchanges: Promise<WireExchange | undefined>[] = [];
+    readonly #http: BrowserHttpRecorder;
+    readonly #httpStarts: Promise<void>[] = [];
 
     /** Create it before the context opens a page: a socket that is already open is not recorded. */
     constructor({ context, role, apiHost }: BrowserWireRecorder.Input) {
         this.role = role;
         this.#apiHost = apiHost;
-        context.on('page', (page) => this.#recordSockets(page));
-        context.on('requestfinished', (request) => {
-            if (new URL(request.url()).host === this.#apiHost) {
-                this.#exchanges.push(readExchange(request, Date.now()));
-            }
+        this.#http = new BrowserHttpRecorder(apiHost);
+        context.on('page', (page) => {
+            this.#recordSockets(page);
+            this.#httpStarts.push(context.newCDPSession(page).then((session) => this.#http.start(session)));
         });
     }
 
@@ -65,8 +66,8 @@ export class BrowserWireRecorder {
     }
 
     async readExchanges(fromMs: number, toMs: number): Promise<readonly WireExchange[]> {
-        const exchanges = (await Promise.all(this.#exchanges)).filter((exchange) => exchange !== undefined);
-        return exchanges.filter(({ atMs }) => atMs >= fromMs && atMs < toMs);
+        await Promise.all(this.#httpStarts);
+        return await this.#http.readExchanges(fromMs, toMs);
     }
 
     #recordSockets(page: Page): void {
@@ -93,20 +94,4 @@ export class BrowserWireRecorder {
 
 function toFrame(direction: WireDirection, payload: string | Buffer): WireFrame {
     return { atMs: Date.now(), direction, text: String(payload) };
-}
-
-/** Undefined for a request whose page closed before its sizes were read. */
-async function readExchange(request: Request, atMs: number): Promise<WireExchange | undefined> {
-    try {
-        const sizes = await request.sizes();
-        return {
-            atMs,
-            path: new URL(request.url()).pathname,
-            receivedBytes: sizes.responseBodySize + sizes.responseHeadersSize,
-            sentBytes: sizes.requestBodySize + sizes.requestHeadersSize
-        };
-    }
-    catch {
-        return undefined;
-    }
 }

@@ -14,6 +14,7 @@ import {
     waitForControlRunAgent,
     type RecipeRun
 } from '../rallar-black-box/full-stack-helpers.ts';
+import { PlainMeteredConnections } from './metered-connections.ts';
 import { ROOM_API } from './wire-meter-services.ts';
 import { WireMeter } from './wire-meter.ts';
 
@@ -35,11 +36,11 @@ test('a room of two without a director, idle and then with small messages', asyn
     const groupId = uniqueGroupId(testInfo);
     const group = { applicationId: config.applicationId, workspaceId: config.workspaceId, groupId };
     const run: RecipeRun = { request, runId, startedRoots: [], readSnapshot: () => readControlRun(request, runId) };
-    const meter = await WireMeter.open(ROOM_API);
+    const meter = await WireMeter.open(ROOM_API, await PlainMeteredConnections.open(browser, ROOM_API));
     try {
         const firstHeartbeats: Promise<Response>[] = [];
         for (const [role, user] of [['sender', config.userA], ['receiver', config.userB]] as const) {
-            const context = await meter.openMemberContext(browser, role);
+            const context = await meter.openMemberContext(role);
             const { page } = await openBrowserControlAgentInContext(context, {
                 config,
                 user,

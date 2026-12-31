@@ -4,17 +4,18 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
-    computeWireBudgetVerdicts,
-    type WireBudgetRun
-} from '../../../packages/shared-test/wire-meter/compute-wire-budget-verdicts.ts';
+    computeWireBudgetVerdict,
+    type WireBudgetRun,
+    type WireBudgetVerdict
+} from '../../../packages/shared-test/wire-meter/compute-wire-budget-verdict.ts';
 import type { WireFigures } from '../../../packages/shared-test/wire-meter/compute-wire-figures.ts';
 import {
     toWireBudgetAnnotations,
     toWireBudgetReport
 } from '../../../packages/shared-test/wire-meter/to-wire-budget-report.ts';
 import { toWireReport } from '../../../packages/shared-test/wire-meter/to-wire-report.ts';
-import { WIRE_BUDGETS } from '../../../packages/shared-test/wire-meter/wire-budgets.ts';
-import { BUDGET_WORKLOADS_ONLY, WIRE_BUDGET_REPORT_NAME, WIRE_FIGURES_DIRECTORY } from './wire-meter-services.ts';
+import { WIRE_BUDGETS, type WireBudget } from '../../../packages/shared-test/wire-meter/wire-budgets.ts';
+import { BUDGET_WORKLOAD, WIRE_BUDGET_REPORT_NAME, WIRE_FIGURES_DIRECTORY } from './wire-meter-services.ts';
 
 const REPORT_COMPRESSIONS = ['off', 'dedicated'];
 const REPORT_RUNS = [1, 2];
@@ -42,19 +43,29 @@ async function measureEveryWorkload(): Promise<void> {
     await writeReport('report.md', toWireReport(await readWindows()));
 }
 
-/** Leaves the compression to the server, so that a budget also notices another default. */
 async function checkBudgets(): Promise<void> {
-    const runs: WireBudgetRun[] = [];
-    for (const run of BUDGET_RUNS) {
-        const failed = !measure(run, { [BUDGET_WORKLOADS_ONLY]: '1' });
-        runs.push({ run, failed, windows: (await readWindows()).filter((window) => window.run === run) });
+    const verdicts: WireBudgetVerdict[] = [];
+    for (const budget of WIRE_BUDGETS) {
+        verdicts.push(await checkBudget(budget));
     }
-    const verdicts = computeWireBudgetVerdicts(WIRE_BUDGETS, runs);
     await writeReport(WIRE_BUDGET_REPORT_NAME, toWireBudgetReport(verdicts));
     if (process.env.GITHUB_ACTIONS === 'true') {
         console.log(toWireBudgetAnnotations(verdicts).join('\n'));
     }
     process.exitCode = verdicts.every(({ outcome }) => outcome === 'within') ? 0 : 1;
+}
+
+/**
+ * In runs of its own, so that a workload that fails leaves the other budgets judged. It leaves the compression to the
+ * server, so that a budget also notices another default.
+ */
+async function checkBudget(budget: WireBudget): Promise<WireBudgetVerdict> {
+    const runs: WireBudgetRun[] = [];
+    for (const run of BUDGET_RUNS) {
+        const failed = !measure(run, { [BUDGET_WORKLOAD]: budget.workload });
+        runs.push({ run, failed, windows: (await readWindows()).filter((window) => window.run === run) });
+    }
+    return computeWireBudgetVerdict(budget, runs);
 }
 
 /**
