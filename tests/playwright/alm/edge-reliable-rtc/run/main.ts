@@ -56,6 +56,10 @@ const { values } = parseArgs({
         probe: { type: 'string', default: '100' },
         out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
         profile: { type: 'boolean', default: false },
+        /** How many times slower the page most others rely on runs during its stretch; 1 slows none. */
+        slow: { type: 'string', default: '1' },
+        'slow-from': { type: 'string', default: '15' },
+        'slow-seconds': { type: 'string', default: '30' },
         chromium: { type: 'string' },
         port: { type: 'string', default: '18091' }
     }
@@ -114,7 +118,12 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,
-            chromiumPath: values.chromium
+            chromiumPath: values.chromium,
+            slowStretch: Number(values.slow) === 1 ? undefined : {
+                timesSlower: Number(values.slow),
+                fromMs: Number(values['slow-from']) * 1_000,
+                forMs: Number(values['slow-seconds']) * 1_000
+            }
         }, script);
         await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
         console.log(name, JSON.stringify(computeEdgeTrialFigures(run)));

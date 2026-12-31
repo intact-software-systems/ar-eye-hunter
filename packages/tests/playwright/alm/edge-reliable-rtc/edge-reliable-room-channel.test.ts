@@ -33,6 +33,7 @@ interface TrialPlayer {
     readonly given: { readonly text: string; readonly way: EdgeTrialArrivalWay; readonly atMs: number; }[];
     readonly ends: (EdgeSendEnd & { readonly atMs: number; })[];
     readonly resentTo: (readonly string[])[];
+    readonly handedOver: { readonly reason: string; readonly owed: readonly string[]; readonly atMs: number; }[];
 }
 
 /**
@@ -63,7 +64,7 @@ class TestRoom {
     open(name: string): TrialPlayer {
         const stay = Number(this.stays.get(name) ?? 0) + 1;
         this.stays.set(name, String(stay));
-        const player: Omit<TrialPlayer, 'channel'> = { given: [], ends: [], resentTo: [] };
+        const player: Omit<TrialPlayer, 'channel'> = { given: [], ends: [], resentTo: [], handedOver: [] };
         const channel = new EdgeReliableRoomChannel<{ readonly text: string; }>({
             messages: { room: ({ typeId }: { readonly typeId: string; }) => this.createLane(name, typeId) } as unknown as typeof rallar.messages,
             queueEngine: this.createEngine(name) as InboxOutboxEngine,
@@ -74,6 +75,7 @@ class TestRoom {
             deliver: ({ text }, way) => player.given.push({ text, way, atMs: this.nowMs }),
             reportEnd: (end) => player.ends.push({ ...end, atMs: this.nowMs }),
             reportResend: (_message, recipients) => player.resentTo.push(recipients),
+            reportHandOver: ({ handOverReason, owed }) => player.handedOver.push({ reason: handOverReason, owed: [...owed], atMs: this.nowMs }),
             reportWorkDelay: () => undefined,
             observeFrame: () => undefined,
             reportFailure: (error) => {
@@ -219,6 +221,7 @@ describe('a reliable room message of the two ends', () => {
         expect(room.toCopies('ws')).toEqual(['a>c 7000']);
         expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
         expect(a.ends[0]!.atMs).toBeLessThan(7_100);
+        expect(a.handedOver).toEqual([{ reason: 'unanswered', owed: ['c'], atMs: 7_000 }]);
     });
 
     it('is lost behind that link when the server is left out', async () => {
@@ -279,6 +282,7 @@ describe('a reliable room message of the two ends', () => {
         await room.runUntil(1_000);
 
         expect(toTexts(b)).toEqual(['hello ws']);
+        expect(a.handedOver).toMatchObject([{ reason: 'first-copy-refused', owed: ['b', 'c'] }]);
         expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
         expect(a.ends[0]!.atMs).toBeLessThan(100);
     });

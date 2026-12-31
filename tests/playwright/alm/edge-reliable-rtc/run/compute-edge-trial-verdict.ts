@@ -50,7 +50,7 @@ export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): Judg
 }
 
 /** A congestion refusal voids a run on the good network alone: on a bad one a full channel is what the run measures. */
-function computeVoidReasons(run: EdgeTrialRun): readonly string[] {
+export function computeVoidReasons(run: EdgeTrialRun): readonly string[] {
     const { closedLink, input, participants, hostBusyShare, network } = run;
     const refusals = new Set(participants.flatMap(({ sessionId, refusals: counts }) =>
         // A closed link fills its ends' queues: that is measured, not a fault of the run.

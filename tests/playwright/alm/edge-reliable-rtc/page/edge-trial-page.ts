@@ -172,6 +172,12 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     record.missing = missing;
                 }
             },
+            reportHandOver: ({ position, handOverReason, owed }) => {
+                const record = recordByPosition.get(position);
+                if (record !== undefined) {
+                    record.handedOver = { atMs: Date.now(), reason: handOverReason, unconfirmed: [...owed] };
+                }
+            },
             reportResend: ({ payload: { key } }, owed) => resends.push({ key, atMs: Date.now(), owed }),
             reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
@@ -336,6 +342,7 @@ const page: EdgeTrialPage = {
         return sessionId;
     },
     readActiveSessionCount: () => rallar.rooms.current()?.activeSessions.length ?? 0,
+    readNeighbourIds: () => rallar.rtc.activePeerIds(),
     startSending: ({ delayMs, intervalMs, payloadBytes, messagesAtOnce }) => {
         const filler = 'x'.repeat(payloadBytes);
         const sendAll = () => {

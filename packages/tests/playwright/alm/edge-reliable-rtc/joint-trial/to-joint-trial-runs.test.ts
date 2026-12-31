@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    JOINT_TRIAL_ROOMS,
+    JOINT_TRIAL_WAYS,
+    toJointTrialRuns
+} from '../../../../../../tests/playwright/alm/edge-reliable-rtc/joint-trial/to-joint-trial-runs.ts';
+
+function toRuns(roomName: string, ways: readonly typeof JOINT_TRIAL_WAYS[number][] = JOINT_TRIAL_WAYS) {
+    const room = JOINT_TRIAL_ROOMS.find(({ name }) => name === roomName)!;
+    return toJointTrialRuns({ room, ways, outDirectory: '/out', chromiumPath: '/chromium' });
+}
+
+describe('the runs of the joint trial', () => {
+    it('has the rounds of the table, in its order', () => {
+        expect(JOINT_TRIAL_ROOMS.map(({ name, firstRound }) => [name, firstRound, toRuns(name).length])).toEqual([
+            ['slowed', 65_300, 80],
+            ['poor', 65_000, 80],
+            ['mobile-like', 65_100, 48],
+            ['good-15', 65_200, 80],
+            ['good-15-more', 65_220, 50]
+        ]);
+    });
+
+    it('turns the order by one from round to round, so each way is first and last equally often', () => {
+        const runs = toRuns('poor');
+        const orders = [0, 4, 8, 12, 16].map((from) => runs.slice(from, from + 4).map(({ way }) => way).join(' '));
+
+        expect(orders).toEqual(['T O F EB', 'O F EB T', 'F EB T O', 'EB T O F', 'T O F EB']);
+        expect(new Set(runs.slice(0, 4).map(({ round }) => round))).toEqual(new Set([65_000]));
+    });
+
+    it('lets T and F take turns in the further rounds, and the ways that are left where one is out', () => {
+        expect(toRuns('good-15-more').slice(0, 4).map(({ way }) => way)).toEqual(['T', 'F', 'F', 'T']);
+        expect(toRuns('poor', ['T', 'O', 'EB']).slice(0, 6).map(({ way }) => way)).toEqual(['EB', 'T', 'O', 'T', 'O', 'EB']);
+    });
+
+    it('gives EB its judged setting and the others the defaults', () => {
+        const [today, , , ends] = toRuns('poor');
+
+        expect(today!.options.join(' ')).toBe(
+            '--arms today-fallback --first-round 65000 --condition poor --pages 7 --interval 4000 --pair-stay 31000 ' +
+                '--rounds 1 --seconds 90 --drain 32 --payload 200 --degree 5 --mesh 16 --tab-and-crash --count-rows ' +
+                '--churn 6500 --chromium /chromium --out /out/poor/T'
+        );
+        expect(ends!.options.join(' ')).toContain(
+            '--ack-timeout 500 --min-wait 500 --max-wait 8000 --resends 1 --refused-retry 250 --hand-over 8000 ' +
+                '--ack-delay 50 --confirmation-ttl 30000 --joining-counts-held on'
+        );
+        expect(ends!.name).toBe('poor-7p-4000ms-65000-ends-joining');
+    });
+
+    it('slows a page only in the room where nobody leaves', () => {
+        expect(toRuns('slowed')[0]!.options.join(' ')).toContain('--churn 0 --slow 8 --slow-from 15 --slow-seconds 30');
+        expect(toRuns('good-15')[0]!.options.join(' ')).not.toContain('--slow');
+    });
+});
