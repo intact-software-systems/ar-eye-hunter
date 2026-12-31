@@ -497,6 +497,41 @@ it('associates the exact received ACK with independently stored regenerated cont
     expect(fixture.sent.map((msg) => msg.id.msgId).sort()).toEqual(['generated-1:0']);
 });
 
+it('names each ACK of a frame, and each ACK of the frame it hands on', async () => {
+    const fixture = new AcknowledgementFixture();
+    await fixture.seed();
+    const [frame, ...rest] = toALAckBundles(['leaf', 'twig'].map((recipient) =>
+        newALAckControlMessage(
+            { ...fixture.message.id, msgId: `ack-of-${recipient}`, senderId: 'child' },
+            toTestALAckPayload({
+                ackedMsgId: 'subject',
+                originPeerId: 'origin',
+                logicalRecipientPeerId: recipient,
+                fromPeerId: 'child',
+                toPeerId: 'relay',
+                status: 'delivered',
+                carrier: 'rtc',
+                observedAtEpochMs: 2
+            })
+        )
+    ));
+    expect(rest).toEqual([]);
+
+    await fixture.runtime.admitIncomingMessage(frame!, { kind: 'rtc-peer', peerId: 'child' });
+    fixture.sendGate.resolve();
+    await expect.poll(() => fixture.handoffs.length).toBe(2);
+
+    const associations = fixture.events.map(({ data }) => decodeRecord(data)).filter(({ kind }) => kind === 'acknowledgement-association');
+    const toRecipients = (kind: 'leaf' | 'twig') => expect.objectContaining({ control: 'ack', subjectMsgId: 'subject', logicalRecipientPeerId: kind });
+    expect(associations).toMatchObject((['leaf', 'twig'] as const).map((recipient) => ({
+        incoming: { control: 'ack', controlMsgId: frame!.id.msgId, logicalRecipientPeerId: recipient },
+        attempts: [{ candidate: { generated: [toRecipients('leaf'), toRecipients('twig')] }, commit: 'committed' }],
+        result: 'control'
+    })));
+    expect(fixture.handoffs.map(({ data }) => decodeRecord(data).control)).toEqual([toRecipients('leaf'), toRecipients('twig')]);
+    expect(fixture.sent).toHaveLength(1);
+});
+
 it('names the reason of a gap NACK the relay refused in its evidence', async () => {
     const fixture = new AcknowledgementFixture();
     await fixture.seed();
