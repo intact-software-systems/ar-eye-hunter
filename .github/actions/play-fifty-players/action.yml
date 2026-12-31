@@ -14,9 +14,6 @@ inputs:
   play-seconds:
     description: How long all of them play together.
     required: true
-  start-at:
-    description: When every machine starts to play.
-    required: true
   machine:
     description: This machine, counted from 1.
     required: true
@@ -40,6 +37,17 @@ runs:
         bun: 'true'
         playwright: 'true'
 
+    # Each machine asks every two minutes: 16 of them share the hourly limit of the repository's token with all workflows.
+    - name: Wait until every machine has a runner
+      id: wait
+      shell: bash
+      env:
+        PLAY_MACHINE_COUNT: ${{ inputs.machine-count }}
+        GITHUB_TOKEN: ${{ github.token }}
+        WAIT_SECONDS: 3600
+        WAIT_POLL_SECONDS: 120
+      run: node tests/playwright/fifty-players/wait-for-machines.ts "$PLAY_MACHINE_COUNT"
+
     - name: Play the rooms of this machine
       shell: bash
       env:
@@ -47,7 +55,7 @@ runs:
         PLAY_TARGET_WORDS: ${{ inputs.target-words }}
         PLAY_PLAYERS: ${{ inputs.players }}
         PLAY_SECONDS: ${{ inputs.play-seconds }}
-        PLAY_START_AT: ${{ inputs.start-at }}
+        PLAY_START_AT: ${{ steps.wait.outputs.start_at }}
         PLAY_MACHINE: ${{ inputs.machine }}/${{ inputs.machine-count }}
         RALLAR_BLACK_BOX_INVITATION_CODE: ${{ inputs.account-invitation-code }}
       # The target's words are none or one flag, and none must not become an empty word.

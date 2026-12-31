@@ -40,7 +40,9 @@ on:
         default: ''
         type: string
 
+# The machines read in this run's jobs when all of them have a runner.
 permissions:
+  actions: read
   contents: read
 
 # A live run, the hosted recipes and the rollouts would disturb each other, so they wait for one another. Without
@@ -57,7 +59,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       machines: ${{ steps.plan.outputs.machines }}
-      start_at: ${{ steps.plan.outputs.start_at }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -67,7 +68,6 @@ jobs:
         with:
           node-version: 26
 
-      # Every machine has twelve minutes to be set up and to gather its rooms.
       - name: Plan the machines
         id: plan
         shell: bash
@@ -94,20 +94,18 @@ jobs:
               words+=(--maintainer-approved-live-run)
             fi
           fi
-          start_at="$(date -u -d '+12 minutes' +%Y-%m-%dT%H:%M:%SZ)"
           node tests/playwright/fifty-players/check-plan.ts --target "$PLAY_TARGET" "${words[@]}" \
-            --players "$PLAY_PLAYERS" --play-seconds "$PLAY_SECONDS" --machine "1/$PLAY_MACHINES" --start-at "$start_at"
-          {
-            echo "machines=[$(seq -s, 1 "$PLAY_MACHINES")]"
-            echo "start_at=$start_at"
-          } >>"$GITHUB_OUTPUT"
+            --players "$PLAY_PLAYERS" --play-seconds "$PLAY_SECONDS" --machine "1/$PLAY_MACHINES" \
+            --start-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "machines=[$(seq -s, 1 "$PLAY_MACHINES")]" >>"$GITHUB_OUTPUT"
 
   rehearsal:
     name: Rehearse on machine ${{ matrix.machine }}
     needs: plan
     if: ${{ inputs.target == 'local' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # An hour to wait for the last machine, twelve minutes to prepare, and at most half an hour to play.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -139,7 +137,6 @@ jobs:
           target: local
           players: ${{ inputs.players }}
           play-seconds: ${{ inputs.play_seconds }}
-          start-at: ${{ needs.plan.outputs.start_at }}
           machine: ${{ matrix.machine }}
           machine-count: ${{ inputs.machines }}
 
@@ -148,7 +145,8 @@ jobs:
     needs: plan
     if: ${{ inputs.target == 'live' && inputs.maintainer_approved_live_run && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # An hour to wait for the last machine, twelve minutes to prepare, and at most half an hour to play.
+    timeout-minutes: 120
     environment: production
     strategy:
       fail-fast: false
@@ -165,7 +163,6 @@ jobs:
           target-words: --maintainer-approved-live-run
           players: ${{ inputs.players }}
           play-seconds: ${{ inputs.play_seconds }}
-          start-at: ${{ needs.plan.outputs.start_at }}
           machine: ${{ matrix.machine }}
           machine-count: ${{ inputs.machines }}
           result-certificate: ${{ inputs.result_certificate }}

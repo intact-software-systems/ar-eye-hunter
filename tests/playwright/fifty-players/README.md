@@ -60,12 +60,13 @@ that took them, and no workflow keeps them.
 
 One room for each machine: 16 for 50 players. The machine draws every page without a graphics card, and when its processors
 are all busy, the times say more about the machine than about the server. On 4 processors, 8 and 10 players in small rooms
-passed with the processors 85 % to 100 % busy, 12 never did, and one room of Grumpy Town beside one of Fjordfall, 8 players
-of 4 each, lost the second.
+passed with the processors 85 % to 100 % busy, 12 passed once in seven tries, and one room of Grumpy Town beside one of
+Fjordfall, 4 players each, lost the second.
 
 `.github/workflows/fifty-players.yml` divides the players over runners and joins their files. It starts only by hand. A
 rehearsal gives every runner servers of its own, so it proves the division and the verdict, and not one server under all
-the players. To repeat a rehearsal, re-run all its jobs: the failed ones alone would keep the start that has passed.
+the players. The machines wait up to an hour until each of them has a runner, and play twelve minutes after the last one
+got its own. To repeat a rehearsal, re-run all its jobs: the failed ones alone would play without the others.
 
 ## A live run
 
