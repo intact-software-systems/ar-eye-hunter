@@ -470,7 +470,7 @@ slice's evidence select it.
     2 cores and +0.63 ± 1.07 s at 1.7.
   - One behaviour changes: a host silent for 11.5 to 12.5 s can keep its seat today by luck of the poll, and would lose it.
   - Seen on the way, cause not sought: on plain `main` at 1.7 cores, play did not resume within 60 s in 2 of the 48 matches.
-- **A director's renewal is no longer announced (RW25): built, waits for the maintainer's word (draft PR 1474).** The lease end stays in group metadata, but
+- **A director's renewal is no longer announced (RW25): merged on 2026-12-31 (PR 1474, 621a02d57d).** The lease end stays in group metadata, but
   a renewal that only moves it raises no room revision and publishes nothing.
   - Measured in Grumpy Town, three 20 s windows a side: a moving guest receives 438 to 471 B per match frame on the wire, against
     582 to 612 on `main`, and no room event, against 18 or 19.
@@ -486,8 +486,23 @@ slice's evidence select it.
     notice waits for the next round of them: over 1.0 s after the lease end in 5 of 53 runs in a room of eight, against 1 of 45 on `main` (p = 0.21);
     0 of 32 where they do not send in step. Part of it is probably the change: on `main` a leader's renewal also led to a new layout, which
     announced the guest in 12 of the 45 runs, and its work did so directly in 4. The bound is one renewal interval plus publishing, as RM12 states.
-  - **Next, in its own pull request:** a renewal shortly before another member's lease end queues the work for that end. Replayed on the recorded
-    renewals, no notice is late. Not built; it amends RM12 and would end the wait of up to 20 s at the default interval too.
+  - **A repair for the late announcements was built and measured, and is not merged; the maintainer has not decided yet.** A renewal shortly
+    before another member's lease end queues the work for that end. It would amend RM12 in an entry of its own. It is a rooms topic, not a wire topic.
+    - Measured on 2026-12-30 against PR 1474, limits fixed before the runs. Departure published after the lease end, mean:
+
+      | Room and policy            | Runs a side | Without | With   |
+      | -------------------------- | ----------- | ------- | ------ |
+      | 2 members, 11 s lease      | 20          | 540 ms  | 262 ms |
+      | 3 members, 11 s lease      | 20          | 384 ms  | 238 ms |
+      | 8 members, 11 s lease      | 20          | 158 ms  | 178 ms |
+      | 2 members, default (120 s) | 6           | 7.0 s   | 2.1 s  |
+
+    - Two limits missed: 279 ms sooner in the room of two where 300 was asked, and one run in the room of three wrote 6 rows where 5 were
+      allowed. The set was not repeated. At rest it wrote no row.
+    - The remaining page in the room of two sees the departure 176 ms sooner. The price is about 180 lines, and about 11 to 12 KB before
+      compression for each remaining page and departure in rooms of three and eight.
+    - An independent review recomputed the figures and prefers a smaller version (one member queues one row). The session recommends to leave
+      the wait as RM12 states it: at an 11 s lease the gain is a quarter of a second in small rooms and none in a room of eight.
   - A cost found by the review: the renewals also made the server look for members whose lease had ended, once a second. Without
     them a guest who drops out silently is announced 11.5 to 20.7 s after the cut instead of 10.2 to 11.6 s, and in a room of
     eight the pages behind that guest lose unrepaired messages for 17.5 s on average instead of 11.3 s. A room of four lost none.
@@ -511,8 +526,8 @@ slice's evidence select it.
   server holds into a failed one (read from the code; a build without it was not run). Merging the two needs a timer that
   works across API instances for the same saving at best.
 - **When a ready change goes in.** The maintainer on 2026-12-28: "I think we should go ahead with the ready PRs once the evidence is clear
-  and the branches are green. We don't have to wait for 1.0 cleared." A change whose measured target is missed is not ready: silent
-  director renewals still have to pass their takeover test. The envelope version no longer waits either: ALM 1.0 is
+  and the branches are green. We don't have to wait for 1.0 cleared." A change whose measured target is missed
+  needs the maintainer's word. The envelope version no longer waits either: ALM 1.0 is
   ready since 2026-12-29 (D1463), which also counts the hosted rehearsal (D1133), so both conditions of RW7 are met. Its worth after
   compression is worked out anew before anything is built.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
@@ -526,9 +541,9 @@ slice's evidence select it.
     today's longer message ids put in. All figures are Derived, as shares of the bytes before compression and on the wire.
     1. _Shared ids, no change of format._ A message carries three unrelated random ids. When the trace and resource id default to the message
        id's random part, a Town guest receives 10% less on the wire, a Town host sends 13.5% less and a small note costs a third less.
-       **Built and measured (draft PR 1574); its limit is missed.** Medians of three runs a side: a moving guest receives 7.2% less for each match
+       **Merged on 2026-12-31 (PR 1574, ec30a367a2), though its limit is missed.** Medians of three runs a side: a moving guest receives 7.2% less for each match
        frame (limit fixed beforehand 8%), a host sends 12% less, and a note costs a third less (Derived). About half of the gap to the expected
-       10% comes from the leader's announced renewals, still on the measured `main` and gone with PR 1474. The maintainer: "Merge 1574 when green" (RW27).
+       10% comes from the leader's announced renewals, on the measured `main` then, gone since PR 1474. The maintainer: "Merge 1574 when green" (RW27).
     2. _One encode and one decode function_ for every carrier, first writing today's text.
     3. _The lean form on the socket and data channel only_: the payload text unescaped behind a short header, repeats and defaults left out,
        smaller receipts. With step 1 a Town guest receives 32% less before compression and 22 to 24% less on the wire (about 1 KiB/s); a note
@@ -592,7 +607,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW26 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW27 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
@@ -610,8 +625,9 @@ slice's evidence select it.
      resets, but is reported.
    - What a walking guest receives is about 437 B a match frame and about 2,000 B a second of everything else, at any pace (Derived from
      12 recorded runs). So the figure falls when the game sends more often, and one limit a frame cannot tell pace from cost.
-   - With PR 1474 a frame falls to about 440 to 470 B (old workload) and 700 B would then miss both renewals announced again and PR 1401
-     undone (Derived). So that change does not merge without a new limit, measured with walking players and put to the maintainer. Two
+   - Since PR 1474 a frame falls to about 440 to 470 B (old workload) and 700 B would then miss both renewals announced again and PR 1401
+     undone (Derived). Both that change and PR 1574 are merged since 2026-12-31. The next step is to measure Town on `main` with walking players and put a lower
+     limit to the maintainer. Until then the check would not catch those two setbacks. Two
      limits, one a frame and one a second for the rest, are the proposal to weigh then.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s

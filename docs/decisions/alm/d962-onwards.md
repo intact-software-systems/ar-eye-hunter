@@ -9473,6 +9473,8 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-23
 - Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Since PR 1474 (RW25): a director's renewal no longer raises the group revision or sends a delta, so it no longer
+  overtakes an answer. The decision stands for every other member change that does.
 - Question: on a slow connection a player's round in Grumpy Town pauses with "Connection paused" although
   nobody left. A page renews its presence in a room, but drops the answer when another member's change
   arrives first. What should it keep from an overtaken answer?
