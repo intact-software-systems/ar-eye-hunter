@@ -154,6 +154,17 @@ Six rounds on 2026-12-31, none void. Measured, if not marked otherwise.
 
 **Checked by a second agent that did not make it.** It counted the figures again and corrected five statements of the first version, among them why the two copies on `main` were lost, the 500 ms, and the reading of D1482. All is worked in. A second trial round (91001, B, 12 s) only checked that the harness runs there.
 
+### Why the links stand still: how it is read, set before the counted runs
+
+Two bare pages, one ordered data channel, messages of 1,400 bytes, **no Rallar code**, Chromium 159. The bench is `tests/playwright/alm/edge-reliable-rtc/standing-link/`. Trial runs came first and changed the question: with delay on the way the sending page is told most of the time that nothing leaves, **while messages keep arriving at the other page**. So the browser's own number, `bufferedAmount`, is on trial as well.
+
+**The ways:** our lane's relay; a second relay written for this, which shares no code with it; and the kernel, two network namespaces with a cable between them. This kernel has no `netem` and cannot delay, so it takes part with loss and stalls only. **The network** is the profile's poor one, whole or with one part left out: its delay, its loss, its stalls, or the overtaking that comes of giving each packet a delay of its own. **Two loads:** the channel kept at 64 KiB by the browser's number, as the product's limit does, and 28 kB a second without a look at it. Eight networks, two loads, seeds 1 to 3, 60 s each.
+
+1. **Our relay is at fault** if, in all three seeds, it carries less than half or more than twice what the other carrier does under the same settings: the second relay for the whole poor network, the kernel without delay.
+2. **The browser's number is wrong** where, in all three seeds, more had arrived than the page was told had left in over a tenth of the samples.
+3. **A real silence** is one of more than 3 s in which nothing arrives though something is on its way. The browser's own back-off matters if such silences outside the stalls take over a tenth of the time in at least two seeds.
+4. **A part of the poor network brings it about** if leaving that part out halves the figure in all three seeds.
+
 ### Confirmation times
 
 From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.
