@@ -915,7 +915,7 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
     rises is per carrier, with no mode and no peer. "Timing follows the path" says in its design
     which signal raises the timeout, and whether a settlement must name more first. The report of D1379 names a second form for `ws` that
     needs no signal: no second copy into a socket on which the first is unanswered. It was tried and did not pass (D1483).
-11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379). The trial of D1483 gives no reason to allow it now: alone it did harm, and with no second copy beside it, it missed its mark in one of two places.
+11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379). The trial of D1483 gives no reason to allow it now: alone it did harm, and with no second copy beside it, it missed its mark in one of two places and probably did the same harm.
 12. Does section 1 keep "a room stays online" as a promise? The trial of D1379 did not show it.
 13. May the second of two repairs of the measuring go in? The trial of D1379 found both. The first is ruled and in (D1485): a page goes on
     pinging a peer that stays silent. The second changes one existing test, so it waits for the maintainer. It is a commit on the

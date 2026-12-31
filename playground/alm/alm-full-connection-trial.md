@@ -2,7 +2,7 @@
 
 A trial for [Adaptive ALM](../../plans/active/alm-adaptiveness.md) (D1483), started on the maintainer's word of 2026-12-30, "Start both
 trials", in answer to "Should I start both trials, to build and measure only?". **It is built and measured only; nothing of it is merged.**
-It follows [the trial of sending less](https://github.com/intact-software-systems/ar-eye-hunter/pull/1527) (D1379), which ran one form of it in one condition.
+It follows [the trial of sending less](alm-shed-trial.md) (D1379), which ran one form of it in one condition.
 
 The question: a weak player's WebSocket connection is full. The server keeps writing `live` copies into it, and pages and server send second
 copies of messages whose first copy still waits. Do a fixed limit at the server and fewer second copies bring more of the important messages
@@ -50,7 +50,6 @@ While a compressed frame of a client has arrived only in part, the server's own 
 - A player with a weak upload nearly always has a frame half arrived. In the pilot at 40 kbit/s with game text the weak page received 1.42 million characters in 0.60 MB, about 2.4 to 1; on a path that was not full about 8 to 1.
 - The cause lies in Bun by its behaviour; its code was not read, nor a newer version tried. Nothing is built for it here.
 - Every way compared here has the fault, so the comparison is fair. **For the marks:** if it is repaired later, the same narrow path is less full, and the deciding place "narrow, game text" at 40 kbit/s may no longer be a full connection. What S and N are worth there would have to be measured again.
-- Another session follows it up.
 
 ### What the pilots said about the form
 
@@ -73,7 +72,7 @@ One run each unless two figures are given, on the condition above. **None of the
 
 ## Results
 
-**No way passes. S, N and N + S each miss the mark in "narrow, game text", and S also does harm in "narrow".** 110 counted runs from commit f05db39e, 70 of them in the two deciding places, none void, none left out, the processors at most 48 % busy. [One line for each run](alm-full-connection-trial-runs.csv) has all its measures and the SHA-256 of its full file; the full files, 169 MB, are not in the repository.
+**No way passes. S, N and N + S each miss the mark in "narrow, game text", and S also does harm in "narrow".** 110 counted runs from commit f05db39e, built on `main` at f79f67a0 and so before the repair of D1489; "today" means that build. 70 of them are in the two deciding places, none void, none left out, the processors at most 48 % busy. [One line for each run](alm-full-connection-trial-runs.csv) has all its measures and the SHA-256 of its full file; the full files, 169 MB, are not in the repository.
 
 `command`s in time, both ways, points against today; ± is the 95 % half width over five values. A pass needs a clear gain of 10 or more in both places.
 
@@ -125,7 +124,7 @@ So N alone takes a wrong answer away and gives none. "No end told" means that th
 **The cause is a fault of `main`; N makes it show far more often.** Under A 126 of the 999 `command`s that the weak player's page sent in the whole 150 s of the ten runs had no end, 82 of 751 in the first 120 s ([`commands-without-outcome.json`](https://github.com/intact-software-systems/ar-eye-hunter/blob/efdc23502735a73e611623454040be5f14796b56/playground/alm/full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
 The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. **It has been repaired on `main` since** ([D1489](../../docs/decisions/alm/d1489.md)): such a `command` now reads `expired`, a last word, but nothing more is delivered. Six further runs of "narrow" under A, made for that repair with this trial's stand, left 8 `command`s a run without an end before it and none with it. All 24 that read `expired` had reached both other players.
 
-Under N 135 of the 314 `command`s without an end had passed their 30 s while the connection still stood. The same fault explains them: a sent `command` turns `expired` only when somebody reads its state or waits for it, and the trial's page read a state when an event of that send came, otherwise once, at the end of the run. For these no event came after their deadline, and at the end that connection was gone. Tried on the page's own register of sends: read once after the deadline while the clock stands, it says `expired`; read only afterwards, it never does.
+Under N 155 of the 314 `command`s without an end had passed their 30 s while the connection still stood. The same fault explains them: a sent `command` turns `expired` only when somebody reads its state or waits for it, and the trial's page read a state when an event of that send came, otherwise once, at the end of the run. For these no event came after their deadline, and at the end that connection was gone. Tried on the page's own register of sends: read once after the deadline while the clock stands, it says `expired`; read only afterwards, it never does.
 So an application that waits for the end of its `command` would have been told about those. Today few are left open, because a wrong "failed" comes after 8 s. With the repair N's 17.4 % would probably read `expired` too, although everybody had them; that is not measured.
 
 ### The price where a server refuses and where a connection breaks
@@ -325,7 +324,7 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 
 ### What changed, 2026-12-30, before any counted run
 
-- **The bad time of a narrow path is 150 s, of which 120 count.** In the pilots 42 of 68 and 60 of 92 `command`s that reached the weak player in time under A came after its path was free again. Without that tail 10 and 18 % of those due came in time, not 28 and 38 %.
+- **The bad time of a narrow path is 150 s, of which 120 count.** In the pilots 42 of 68 and 60 of 92 `command`s that reached the weak player in time under A came after its path was free again (a later count from the raw files gives 58 of 92). Without that tail 10 and 18 % of those due came in time, not 28 and 38 %.
 - **The two directions are averaged and also judged alone.** One pooled share let a gain one way hide a loss the other way.
 - **R + S can no longer win.** It is not run in most conditions, so it could have won untested.
 - **"Refusing" was a lottery:** one stream of each player had a reserved place and the others none. Now every stream has the same.
@@ -338,7 +337,8 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 
 ### Beside the other open trials, and earlier rulings
 
-Read on 2026-12-30; #1514 has ended since without a proposal ([D1448](../../docs/decisions/alm/d1448.md)). None of the trials measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too, so the second of the two to land merges by hand.
+Read on 2026-12-30; #1514 has ended since without a proposal ([D1448](../../docs/decisions/alm/d1448.md)). None of the trials measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too.
+On 2026-12-31 the maintainer answered that the reports of #1512, #1513 and this trial's #1567 go into `main` and the three drafts are closed. So none of their code lands, and what follows says how the trials relate, not what is to come.
 
 - **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try. (Added with the results, 2026-12-31:) By its own account #1512 does not reach the WebSocket client or server, so with it in, what N does over `ws` stays the same: by reading, not by a run.
 - **#1513**, a room stays online: it changes when a page ends a slow connection. Under it the queue is not thrown away after 70 s, so the server would hold even more for a weak player than the 5 MB above. S and N limit that.
