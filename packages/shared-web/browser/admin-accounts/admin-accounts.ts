@@ -58,7 +58,9 @@ export class AdminAccounts extends AuthenticatedResource<AdminAccounts.View, Adm
             body: { username },
             options: { authSession: input.session, signal: input.signal }
         });
-        const answer = toAnswer(kind, response);
+        const answer: AdminAccounts.Answer = kind === 'password-reset'
+            ? { kind: 'code', ...decodeAdminPasswordResetResponse(response) }
+            : toAccessAnswer(kind, decodeAdminAccountAccessResponse(response));
         if (this.current(input)) {
             this.accepted = { signal: input.signal, answer };
         }
@@ -66,11 +68,7 @@ export class AdminAccounts extends AuthenticatedResource<AdminAccounts.View, Adm
     }
 }
 
-function toAnswer(kind: AdminAccounts.Action['kind'], response: unknown): AdminAccounts.Answer {
-    if (kind === 'password-reset') {
-        return { kind: 'code', ...decodeAdminPasswordResetResponse(response) };
-    }
-    const access = decodeAdminAccountAccessResponse(response);
+function toAccessAnswer(kind: 'block' | 'unblock', access: AdminAccountAccessResponse): AdminAccounts.Answer {
     if (access.blocked !== (kind === 'block')) {
         throw new TypeError('Account access result answers another command');
     }

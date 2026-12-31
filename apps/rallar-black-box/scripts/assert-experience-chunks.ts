@@ -191,16 +191,8 @@ export function readExperienceChunkGraph(
     const manifest = parsed;
     const metadata = resolveExperienceChunkMetadata(manifest, resolve(dirname(manifestPath), '..'));
     const { recipeConsole, legacy, retention, tune } = metadata;
-    const [main] = resolveManifestEntry(
-        manifest,
-        (chunk) => chunk.isEntry === true && chunk.src === 'index.html',
-        'Vite manifest must expose the main entry.'
-    );
-    const [password] = resolveManifestEntry(
-        manifest,
-        (chunk) => chunk.isEntry === true && chunk.src === 'password/index.html',
-        'Vite manifest must expose the password page.'
-    );
+    const main = requirePageEntry(manifest, 'index.html');
+    const password = requirePageEntry(manifest, 'password/index.html');
     const legacySafeDynamicEntries = new Map<LegacySafeDynamicEntry, string>();
     for (
         const [label, sourceSuffix] of Object.entries(
@@ -240,6 +232,11 @@ export function readExperienceChunkGraph(
     };
     graphMetadata.set(graph, metadata);
     return graph;
+}
+
+function requirePageEntry(manifest: Manifest, page: string): string {
+    assert(manifest[page]?.isEntry, `Vite manifest must expose the page ${page}.`);
+    return page;
 }
 
 export function assertExperienceChunkGraph(graph: ExperienceChunkGraph): void {
@@ -328,9 +325,10 @@ function assertLazyExperienceEntries(graph: ExperienceChunkGraph, metadata: Grap
 }
 
 function assertPasswordPageIsolation(graph: ExperienceChunkGraph, metadata: GraphMetadata): void {
-    for (const entry of [graph.main, metadata.recipeConsole, metadata.legacy]) {
-        assert(!graph.passwordClosure.has(entry), `The password page loads ${entry} of the console.`);
-    }
+    const loaded = [graph.main, metadata.recipeConsole, metadata.legacy].filter((entry) =>
+        graph.passwordClosure.has(entry)
+    );
+    assert(loaded.length === 0, `The password page loads code of the console: ${loaded.join(', ')}`);
 }
 
 function assertLegacyDynamicEntries(graph: ExperienceChunkGraph, metadata: GraphMetadata): void {
