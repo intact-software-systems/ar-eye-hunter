@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import { readNightTitle } from '../../src/game-night/round.ts';
 import { startTable } from './round-table.ts';
 
 const openings = [
@@ -43,4 +44,22 @@ it.each(openings)('$game enforces the seat and rules before sharing a public mov
             match: { revision: 2, history: ['D6', 'Swap D6 → F4'], position: { side: 0 } }
         });
     }
+});
+
+it('opens mixed invitations with distinct games in either court order and preserves the host label', () => {
+    expect(readNightTitle('Festival Faces + Ridge Lines · Ada · TV')).toEqual({
+        game: 'festival-faces',
+        secondGame: 'ridge-lines',
+        timed: false,
+        host: 'Ada · TV'
+    });
+    expect(readNightTitle('Ridge Lines + Festival Faces · Bo')).toEqual({
+        game: 'ridge-lines',
+        secondGame: 'festival-faces',
+        timed: false,
+        host: 'Bo'
+    });
+    expect(readNightTitle('Checkers + Hearts · Bo')).toMatchObject({ secondGame: 'hearts' });
+    expect(readNightTitle('Festival Faces + Hearts · Bo')).toBeUndefined();
+    expect(readNightTitle('Festival Faces + Festival Faces · Bo')).toBeUndefined();
 });

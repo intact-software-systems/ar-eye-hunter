@@ -277,7 +277,8 @@ function SetupHelp({ Help }: Pick<GameChoicesProps, 'Help'>) {
         <div
             ref={section}
             onClick={(event) => {
-                if (navigation && event.target instanceof HTMLElement && event.target.closest('summary')) {
+                const summary = event.currentTarget.querySelector('details > summary');
+                if (navigation && event.target instanceof Node && summary?.contains(event.target)) {
                     event.preventDefault();
                     if (navigation.overlay === 'help') {
                         navigation.back();

@@ -12,7 +12,7 @@ export function readHostChoices(form: FormData, displayName: string): GameNightC
     if (!isNightGame(game)) {
         return 'Choose an available game.';
     }
-    const timed = match ? matchedNight.timed : supportsTurnClock(game) && form.has('timed');
+    const timed = match ? matchedNight.timed : !form.get('secondGame') && supportsTurnClock(game) && form.has('timed');
     const second = String(form.get('secondGame') ?? '');
     const secondGame = second && second !== game ? second : undefined;
     if (

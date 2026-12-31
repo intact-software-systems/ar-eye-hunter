@@ -17,6 +17,7 @@ import {
 } from '../games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
+import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import type {
     BoardProps,
     Match,
@@ -27,6 +28,7 @@ import type { LocalNavigation } from './local-navigation.ts';
 import {
     isPrivateGame,
     PrivateChoice,
+    showsPublicFinish,
     type PrivateDraft
 } from './private-turn.ts';
 import {
@@ -117,10 +119,13 @@ export function PassAndPlay<P extends TurnState<number>, A, V extends TurnState<
     );
 }
 
-function canRotateBoard(id: string) {
-    return [checkersGame, chessGame, backgammonGame, mancalaGame, shogiGame, xiangqiGame].some((game) =>
-        game.id === id
-    );
+function canRotateBoard(id: string, count: number) {
+    if (count !== 2) {
+        return false;
+    }
+    return [checkersGame, chessGame, backgammonGame, mancalaGame, shogiGame, xiangqiGame, ridgeLinesMetadata].some((
+        game
+    ) => game.id === id);
 }
 
 function SetupScreen(
@@ -140,7 +145,7 @@ function SetupScreen(
                     <p>{players.setup.names.length} players · Leaving or reloading ends this game.</p>
                     {isPrivateGame(id) && (
                         <p>
-                            A TV can’t keep a hand or fleet private. Choose Pass and play on a handheld device, or ask
+                            A TV shows everyone your private turn. Choose Pass and play on a handheld device, or ask
                             everyone else to look away before Ready.
                         </p>
                     )}
@@ -181,7 +186,12 @@ function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayer
             <PlayerCount
                 counts={counts}
                 count={names.length}
-                select={(count) => change({ ...setup, names: computeRoster(setup.names, count) })}
+                select={(count) =>
+                    change({
+                        ...setup,
+                        rotate: setup.rotate && canRotateBoard(id, count),
+                        names: computeRoster(setup.names, count)
+                    })}
             />
             {setup.names.map((name, index) => (
                 <label key={index}>
@@ -199,7 +209,7 @@ function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayer
             <LayoutChoice
                 {...setup}
                 locked={false}
-                canRotate={canRotateBoard(id)}
+                canRotate={canRotateBoard(id, names.length)}
                 change={(options) => change({ ...setup, ...options })}
             />
             <p aria-live="polite">
@@ -325,7 +335,7 @@ function LocalControls<P extends TurnState<number>, A, V extends TurnState<numbe
                 <LayoutChoice
                     {...setup}
                     locked={pending}
-                    canRotate={canRotateBoard(definition.id)}
+                    canRotate={canRotateBoard(definition.id, setup.names.length)}
                     change={change}
                 />
             )}
@@ -354,7 +364,8 @@ function LocalBoard<P extends TurnState<number>, A, V extends TurnState<number>>
     const { match, previous } = turn;
     const { position, result } = match;
     const draft = useState<PrivateDraft>({});
-    if (isPrivateGame(definition.id) && (waiting || result)) {
+    const publicFinish = !!position.result && showsPublicFinish(definition.id);
+    if (isPrivateGame(definition.id) && (waiting || (result && !publicFinish))) {
         return null;
     }
     const facing = waiting && previous !== undefined ? previous : position.side;

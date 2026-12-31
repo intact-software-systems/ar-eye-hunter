@@ -47,9 +47,10 @@ interface LobbyProps {
 
 interface LobbyCourtsProps extends LobbyProps {
     readonly game: NightGame;
+    readonly rotation?: readonly NightGame[];
 }
 
-function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
+function LobbyCourts({ game, rotation, view, event, courts }: LobbyCourtsProps) {
     const selection = visibleRound(view, courts.selection);
     const courtProps = { game, view, event, ...courts.actions };
     return (
@@ -66,6 +67,7 @@ function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
                     key={court.groupId + ':' + court.occurrence}
                     {...courtProps}
                     game={isCourtGame(court.activity) ? court.activity : game}
+                    rotation={rotation}
                     index={index}
                     selection={selection}
                     select={courts.select}
@@ -75,7 +77,9 @@ function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
     );
 }
 
-export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNightEntry, { kind: 'active'; }>) {
+export function ActiveLobby(
+    { event, visit, game, rotation, turnSeconds }: Extract<GameNightEntry, { kind: 'active'; }>
+) {
     const courts = useCourts(event);
     const [tv, setTv] = useState(false);
     const [scores, setScores] = useState(false);
@@ -118,7 +122,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
             {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
-            <LobbyCourts game={game} view={view} event={event} courts={courts} />
+            <LobbyCourts game={game} rotation={rotation} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
             {tableRollout.showStandings && (
                 <div className="night-actions">
