@@ -49,6 +49,7 @@ import type {
 } from '../../../packages/shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { closeParticipantContext } from './close-participant-context.ts';
 import { createScenarioRoots } from './create-scenario-roots.ts';
+import { readAlmRoleApiBaseUrl } from './read-alm-role-api-base-url.ts';
 import { readControlGetResponse } from './read-control-get-response.ts';
 import { readDisposedResponse } from './read-disposed-response.ts';
 import { isRecipeCancelAccepted, resolveRecipeCancelFailure } from './resolve-recipe-cancel-failure.ts';
@@ -1213,7 +1214,7 @@ async function openTwoAgentParticipant(
     const connection = `alm-${input.role}-connection`;
     const opened = await openBrowserControlAgent({
         browser: input.browser,
-        config: input.config,
+        config: { ...input.config, apiBaseUrl: readAlmRoleApiBaseUrl(input.role, input.config.apiBaseUrl) },
         user: input.user,
         runId: input.runId,
         agentId,

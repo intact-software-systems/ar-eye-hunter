@@ -46,6 +46,7 @@ type MessageSendFields = Omit<BlackBoxRallarMessageSendInput, keyof BlackBoxRall
 const MESSAGE_CARRIERS: readonly BlackBoxRallarMessageSendInput['carrier'][] = ['ws', 'rtc', 'rtc-with-ws-fallback'];
 const MESSAGE_SCOPES: readonly NonNullable<BlackBoxRallarMessageSendInput['scope']>[] = ['room', 'world', 'principal'];
 const MESSAGE_RELIABILITIES: readonly NonNullable<BlackBoxRallarMessageSendInput['reliability']>[] = [
+    'fast',
     'best-effort',
     'at-least-once'
 ];
@@ -233,7 +234,7 @@ function decodeMessageSendGuarantees(
     const reliability = decodeKnownSendOption(
         record.reliability,
         MESSAGE_RELIABILITIES,
-        'reliability must be best-effort or at-least-once'
+        'reliability must be fast, best-effort or at-least-once'
     );
     const durability = decodeKnownSendOption(
         record.durability,

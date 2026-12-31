@@ -1,4 +1,9 @@
+import { agentsPerBrowser } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-local-fleet-storage.ts';
 import { createAuthenticationEntry } from '../../../apps/rallar-black-box/src/hetzner/create-authentication-entry.ts';
+import {
+    FULL_COHORT_AGENT_COUNT,
+    FULL_COHORT_WAVES
+} from '../../../apps/rallar-black-box/src/hetzner/full-cohort-waves.ts';
 import { computeDistributedRunTerminalTimeoutSeconds } from '../../../packages/shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import { decodeDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run.ts';
@@ -10,25 +15,56 @@ export interface SignalingExperiment {
     readonly replicaByWorker: readonly number[];
 }
 
-export function createSignalingExperiment(
-    schedule: string,
-    variant: string,
-    injectClosingFailure = false
-): SignalingExperiment {
+export interface CreateSignalingExperimentInput {
+    readonly schedule: string;
+    readonly variant: string;
+    readonly injectClosingFailure?: boolean;
+    /** The full cohort, that of the recorded baseline, unless a smaller one is asked for. */
+    readonly agentCount?: number;
+}
+
+export function createSignalingExperiment(input: CreateSignalingExperimentInput): SignalingExperiment {
+    const { schedule, variant, injectClosingFailure = false, agentCount = FULL_COHORT_AGENT_COUNT } = input;
+    const waveSizes = toWaveSizes(agentCount);
     const target = ['skewed-a', 'skewed-b', 'skewed-c'].indexOf(variant);
     if (target < 0 && variant !== 'coordinated' && variant !== 'immediate') {
         throw new Error('Unknown signaling experiment variant');
     }
-    const { manifestPath, manifest } = toWorkload(schedule, variant !== 'immediate', injectClosingFailure);
+    const { manifestPath, manifest } = toWorkload({
+        schedule,
+        coordinated: variant !== 'immediate',
+        injectClosingFailure,
+        waveSizes
+    });
     // Rotate the same three heavy workers in each five-worker wave, preserving agent roles.
     const rotation = target < 0 ? [0, 1, 2] : [0, 1, 0, 2, 0].map((offset) => (target + offset) % 3);
-    const replicaByWorker = Array.from({ length: 25 }, (_, index) => rotation[index % rotation.length]);
+    const replicaByWorker = Array.from(
+        { length: agentCount / agentsPerBrowser },
+        (_, index) => rotation[index % rotation.length]
+    );
     return { manifestPath, manifest, replicaByWorker };
 }
 
-function toWorkload(schedule: string, coordinated: boolean, injectClosingFailure: boolean) {
+/** As many equal waves of whole browsers as the full cohort has, or fewer; each of the three API processes gets one browser at least. */
+function toWaveSizes(agentCount: number): readonly number[] {
+    const browsers = agentCount / agentsPerBrowser;
+    const waves = Math.min(FULL_COHORT_WAVES.length, browsers);
+    if (!Number.isInteger(browsers) || browsers < 3 || browsers % waves !== 0 || agentCount > FULL_COHORT_AGENT_COUNT) {
+        throw new Error('A signaling experiment takes 9, 12, 15, 30, 45, 60 or 75 agents');
+    }
+    return Array.from({ length: waves }, () => agentCount / waves);
+}
+
+interface WorkloadInput {
+    readonly schedule: string;
+    readonly coordinated: boolean;
+    readonly injectClosingFailure: boolean;
+    readonly waveSizes: readonly number[];
+}
+
+function toWorkload({ schedule, coordinated, injectClosingFailure, waveSizes }: WorkloadInput) {
     const login = schedule === 'synchronized' ? 'synchronized' : 'staggered';
-    const { filePath: manifestPath, manifest } = createAuthenticationEntry(login, 'convergence');
+    const { filePath: manifestPath, manifest } = createAuthenticationEntry(login, 'convergence', waveSizes);
     const recipes = manifest.recipes.map((entry) => {
         if (!entry.recipe) {
             throw new Error('Expected an inline convergence recipe');
