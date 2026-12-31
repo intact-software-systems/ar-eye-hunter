@@ -22,7 +22,7 @@ export {
 } from './round-roster.ts';
 
 export const TOWN_MATCH_RATE = 30;
-export const TOWN_MATCH_DURATION = 60;
+export const TOWN_MATCH_DURATION = 180;
 export const TOWN_MATCH_TARGET = 100;
 
 export interface TownMatchParticipant {
