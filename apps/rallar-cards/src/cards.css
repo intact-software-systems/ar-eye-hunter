@@ -1,0 +1,97 @@
+:root {
+    background: #fcf7ed;
+    color: #082f21;
+    font-family: system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body, h1, p, ul { margin: 0; }
+main:not(.catalogue-page) { width: min(94%, 990px); margin: auto; padding-bottom: 2rem; }
+
+header:not(.catalogue-brand), .intro, .action, ul {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+}
+
+header:not(.catalogue-brand) { border-bottom: 1px solid #d7d3c4; padding: 1.2rem 0; }
+header strong { font: bold 1.35rem Georgia, serif; }
+header strong span, .red { color: #b02b3d; }
+header > span, small { font-size: .82rem; letter-spacing: .05em; }
+.intro { padding: 1.45rem 0; flex-wrap: wrap; }
+h1 { font: bold clamp(2rem, 7vw, 4.7rem)/1 Georgia, serif; letter-spacing: -.04em; }
+button, summary { cursor: pointer; font: inherit; font-weight: 600; }
+button { min-height: 44px; border-radius: .6rem; border: none; color: inherit; background: transparent; padding: .6rem 1rem; }
+button:disabled { cursor: default; }
+button:focus-visible, summary:focus-visible { outline: 3px solid #e69c24; outline-offset: 2px; }
+.intro button[aria-pressed=true], .action button { color: white; background: #082f21; }
+.action { padding: 1.4rem 0; font-weight: 550; min-height: 7rem; }
+.action button { flex: none; }
+.action button:disabled { color: #49564b; background: #d9ded3; }
+
+.table {
+    background: radial-gradient(ellipse at center, #1b6952, #082f21);
+    box-shadow: inset 0 0 0 6px #082f21, inset 0 0 0 7px #ed7832;
+    color: #fff8dd;
+    text-align: center;
+    border-radius: 1.6rem;
+    padding: 1.6rem 1rem;
+}
+
+ul { list-style: none; padding: 0; justify-content: space-evenly; }
+li strong { color: #ffdc95; }
+.trick, .preview { display: flex; justify-content: center; align-items: center; gap: .65rem; min-height: clamp(148px,25vw,230px); }
+.preview { flex-direction: column; }
+.preview strong { font: 3rem Georgia, serif; }
+.trick > div, .hand button {
+    display: grid;
+    place-items: center;
+    aspect-ratio: .7;
+    border-radius: .5rem;
+    background: #fffcf3;
+    box-shadow: 0 3px 5px #052d2929;
+    color: #172930;
+    font: bold clamp(1.2rem,3.3vw,2rem)/1 Georgia, serif;
+    padding: 0;
+}
+
+.trick > div { width: clamp(50px,17vw,92px); }
+.trick > div:has(>span:only-child) { border: 1px dashed #afd1bb; color: #fff8dd; background: #0a302725; font: .82rem system-ui; box-shadow: none; }
+.hand { display: grid; grid-template-columns: repeat(13,1fr); gap: .45rem; }
+.hand button { border: 1px solid #c4c0b3; width: 100%; }
+.hand button[aria-pressed=true] { background: #ffe89e; border: 2px solid #815109; transform: translateY(-8px); }
+b { display: block; font-size: 1.2em; }
+.spoken { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+details { margin: 1.5rem 0; border-top: 1px solid #d7d3c4; }
+summary { padding: 1rem 0; }
+details p { max-width: 70ch; line-height: 1.55; margin-bottom: .7rem; }
+
+@media(max-width: 720px) {
+    .hand { grid-template-columns: repeat(7,1fr); gap: .65rem .25rem; }
+    .intro { padding: 1rem 0; }
+    .intro button, .action button { font-size: .9rem; padding: .55rem; }
+    .action { font-size: .95rem; padding: 1rem 0; }
+    ul { font-size: .84rem; }
+}
+
+@media(max-width: 355px) {
+    .hand { grid-template-columns: repeat(6,1fr); }
+}
+
+.cards:not(:has(.catalogue-page)) { width: min(94%, 990px); margin: auto; }
+.cards:not(:has(.catalogue-page)) a { color: #082f21; display:inline-block; padding: .7rem 0; }
+.cards:not(:has(.catalogue-page)) p { padding: .65rem 0; }
+.cards .table { margin-top:.5rem; }
+.cards:not(:has(.catalogue-page)) button:not(.hand button) { background:#082f21; color:white; }
+.cards:not(:has(.catalogue-page)) button:disabled:not(.hand button) { background:#d9ded3; color:#49564b; }
+.cards:not(:has(.catalogue-page)) input { width:100%; padding:.8rem; font-size:1rem; border:1px solid #637c72; border-radius:.5rem; }
+.cards:not(:has(.catalogue-page)) img { display:block; max-width:100%; }
+.eights .hand button:disabled { opacity: .72; }
+.cards [aria-label="Choose suit"] { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:1rem; }
+
+.cards:has(.catalogue-page) > :is(.intro, details) { display: none; }
+.cards .game-entry { width: 100%; }
+.cards .catalogue-actions a { color: inherit; }
+.cards:not(:has(.catalogue-page)) summary { color: #8d350d; }
+.cards:not(:has(.catalogue-page)) > a { text-underline-offset: .25em; text-decoration-color: #b8450d; }
