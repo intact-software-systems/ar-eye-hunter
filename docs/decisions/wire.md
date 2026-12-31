@@ -362,7 +362,7 @@ meter and the two budgets.
 - Reason: 0.3 KiB/s cannot be met once HTTP counts, because one request a second costs about 0.45 KiB/s received with an empty
   answer (Derived). With compressed heartbeat answers the member receives 1.84 to 1.92 KiB/s (Measured, pull request 1438).
 - Not decided: the numbers for the default 20 s renewal. RW23 sets the budget before compression for this row.
-- Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet (RW9)
+- Code and tests: the daily check of RW26's limits (PR 1590)
 - Source: the maintainer's answer in the session that ran the compression trial
 
 ### RW22
@@ -378,7 +378,7 @@ meter and the two budgets.
   sends 7 to 10 match frames a second. Per match frame the wire meter measured 761 to 777 B. The budget sits just above that,
   so it catches a regression and does not ask for a new saving.
 - Not decided: this row's budget before compression (RW5).
-- Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet
+- Code and tests: the daily check, now at RW28's limit (PR 1519, PR 1599)
 - Source: the maintainer's answer in the session that ran the compression trial
 
 ### RW23
@@ -390,7 +390,7 @@ meter and the two budgets.
   compression, WebSocket and HTTP together, headers included. RW21 sets the same row on the wire.
 - Reason, as the recommendation gives it: a member receives about 5.4 KiB/s today (Measured, pull request 1438). The budget
   sits just above that, so it catches a regression and does not ask for a new saving.
-- Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet
+- Code and tests: the daily check of RW26's limits (PR 1590)
 - Source: the maintainer's answer in the session that ran the compression trial
 
 ### RW24
@@ -497,5 +497,5 @@ meter and the two budgets.
 - A setback as small as the loss of 1574 shows at the paces of GitHub's machines (8 to 11 a second) and can be missed above 12, because
   a faster game reads lower. A limit for a frame alone would show it at any pace; it is not proposed yet.
 - Not decided: whether a run over a limit blocks a pull request, as in RW26.
-- Code and tests: `packages/shared-test/wire-meter/wire-budgets.ts`, on branch `claude/wire-town-limit`
+- Code and tests: `packages/shared-test/wire-meter/wire-budgets.ts` (PR 1599)
 - Source: the maintainer's answer in the session that works on the plan

@@ -434,7 +434,7 @@ slice's evidence select it.
   - It matches the request target as Caddy forwards it, `{uri}`. Caddy decodes `%2F` before a `path` match, so other routes
     could reach a match on the path (Measured).
   - Caddy and not API-v1: a few lines, no work in the Bun process, about 0.07 to 0.15 ms per answer saved there. So a local,
-    self-hosted or CI server answers uncompressed, and a budget on wire bytes over HTTP needs a Caddy in the lane.
+    self-hosted or CI server answers uncompressed, and the daily budget run for the idle room has the hosted Caddyfile in its path (PR 1590).
   - A test runs the written Caddyfile in a real Caddy and sends all 144 operations of the OpenAPI document through it,
     because `caddy validate` accepts rules that compress too much or nothing.
   - Grumpy Town (1 s) and Dropworks (2.5 s) gain. AR Eye renews at the default 20 s. Relic uses the games host, which has no
@@ -455,8 +455,8 @@ slice's evidence select it.
   - HTTP is 97 to 99% of it: the renewal answer, and a preflight for each renewal because the request id is in its path.
   - Bytes a renewal is the better guard. With 100 ms more round trip the room of two fell 16% in KiB/s and changed 1% a renewal
     (one run), so a slower server would pass a limit per second. Between runs it varies by at most 0.6%.
-  - A check must also hold the number of renewals, the members listed, both compressions, TLS with HTTP/2, and count preflights,
-    which the wire meter misses today.
+  - A check must also hold the number of renewals, the members listed, both compressions, TLS with HTTP/2, and count preflights.
+    The daily check does (PR 1590, 71243ed9a6, 2026-12-31).
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived), against 1.9 with
   compression. A full answer
@@ -616,7 +616,7 @@ slice's evidence select it.
 1. The traffic budgets that remain: the default 20 s renewal, growth from 2 to 8 members, and a Grumpy Town guest before
    compression (RW5). RW26 and RW28 set the others. Also whether a run
    over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`. The first
-   check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row's is PR 1590.
+   check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row's too (PR 1590, 71243ed9a6, 2026-12-31).
    - Its first runs on `main` were red twice for a machine a little slower than 8 frames a second, at 640 to 660 B. Since PR 1531
      (ba8373f579, 2026-12-30) a run from 7 a second counts when it is within the limit. The ten clean runs count from there.
    - On GitHub's machines eighteen trial runs gave 608 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
