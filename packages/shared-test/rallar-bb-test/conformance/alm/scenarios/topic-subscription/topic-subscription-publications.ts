@@ -10,19 +10,14 @@ import type {
 import { NON_EXPIRING_TTL_MS } from '../../alm-conformance-budgets.ts';
 import type { AlmConformanceSendAudience } from '../../alm-conformance-receipt-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
-import {
-    ALM_CONFORMANCE_TOPIC_ID,
-    toCommandId,
-    toConnectionName,
-    toRoomRef,
-    toScenarioTypeId
-} from '../../alm-conformance-step-identities.ts';
+import { toCommandId, toConnectionName, toRoomRef, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { ALM_CELL_CUE_SUBSCRIPTION_METADATA } from '../../cell/to-alm-cell-arming.ts';
 import {
     SUBSCRIPTION_COMMAND_TIMEOUT_MS,
     SUBSCRIPTION_PHASE_MS
 } from '../../granted-topic/subscription-phase-budgets.ts';
 import { toPollCommand, toPollResult, toResultFact } from '../../poll/alm-conformance-poll-commands.ts';
+import { ALM_CONFORMANCE_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 import { toGrantedSend } from './to-granted-send.ts';
 import { SUBSCRIPTION_ABSENCE_MS } from './topic-subscription-budgets.ts';
 

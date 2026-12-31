@@ -5,6 +5,8 @@ import { computeGroupRetentionWrite, toGroupRetentionReceipt } from './compute-g
 import type { GroupRetentionService } from './group-retention-service.ts';
 import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
 
+const RETENTION_REASON = 'temporary-room-retention';
+
 export function computeGroupRetention(read: GroupRetentionService.Read): GroupRetentionService.Computed {
     if (read.idempotency !== null) {
         return { outcome: 'replay', receipt: read.idempotency.receipt };
@@ -26,7 +28,7 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
         return lifetime.atEpochMs === group.emptySinceEpochMs &&
                 policy.emptyPresenceFingerprint === lifetime.fingerprint
             ? noChange(read, group)
-            : computeGroupRetentionWrite(read, updateObservation(read, group, lifetime));
+            : computeGroupRetentionWrite(read, updateObservation(read, group, lifetime), RETENTION_REASON);
     }
     const audit = retentionAudit(read);
     return computeGroupRetentionWrite(read, {
@@ -37,7 +39,7 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
         snapshotVersion: group.snapshotVersion + 1,
         metadataVersion: group.metadataVersion + 1,
         updated: audit
-    });
+    }, RETENTION_REASON);
 }
 
 function computeArchivedGroupRetention(
@@ -56,7 +58,7 @@ function computeArchivedGroupRetention(
             deleted: retentionAudit(read),
             snapshotVersion: group.snapshotVersion + 1,
             updated: retentionAudit(read)
-        })
+        }, RETENTION_REASON)
         : noChange(read, group);
 }
 
@@ -90,7 +92,7 @@ function retentionAudit(read: GroupRetentionService.Read): AuditStamp {
     return {
         atEpochMs: read.attemptAtEpochMs,
         actor: { kind: 'service', serviceId: read.ingress.serviceId },
-        reason: 'temporary-room-retention',
+        reason: RETENTION_REASON,
         traceId: read.traceId,
         requestId: read.ingress.command.requestId
     };

@@ -117,6 +117,7 @@ const CARRIER_SCENARIO_IDS = {
         'claim-first-wins',
         'claim-expires-reclaims',
         'reply-first-wins',
+        'fast-delivery',
         'durable-takeover',
         'flush-on-hide',
         ...TOPIC_SUBSCRIPTION_IDS
@@ -188,6 +189,7 @@ const CARRIER_SCENARIO_IDS = {
         'leader-confirms',
         'no-leader-refused',
         'claim-refused-on-rtc',
+        'fast-delivery',
         'durable-takeover',
         'flush-on-hide',
         ...TOPIC_SUBSCRIPTION_IDS.filter((scenarioId) => scenarioId !== 'subscription-successor'),
@@ -271,6 +273,7 @@ const CARRIER_SCENARIO_IDS = {
         'world-routing',
         'leader-confirms',
         'claim-first-wins',
+        'fast-delivery',
         'durable-takeover',
         ...TOPIC_SUBSCRIPTION_IDS.filter((scenarioId) => scenarioId !== 'subscription-successor'),
         'room-rtc-missing-proof',

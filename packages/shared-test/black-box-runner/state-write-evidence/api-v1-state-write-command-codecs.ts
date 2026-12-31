@@ -223,7 +223,8 @@ function authKind(type: AppInboxType): string {
         [AppInboxType.AUTH_SESSION_LOGOUT]: 'logout-session',
         [AppInboxType.AUTH_WS_TICKET_ISSUE]: 'issue-ws-ticket',
         [AppInboxType.AUTH_AGENT_SESSION_TICKETS_ISSUE]: 'issue-agent-tickets',
-        [AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME]: 'consume-agent-ticket'
+        [AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME]: 'consume-agent-ticket',
+        [AppInboxType.AUTH_ACCOUNT_ACCESS_SET]: 'set-account-access'
     };
     const kind = kinds[type];
     if (!kind) {

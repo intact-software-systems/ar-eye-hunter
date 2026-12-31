@@ -72,8 +72,7 @@ Without a configured URL, the lobby suggests opening Party separately.
 
 Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
 Allow `https://rallar-game-night.intact-software-systems.workers.dev` on the game API.
-Use `GAME_NIGHT_API_TARGET` for an alternate HTTPS API origin and
-`RALLAR_GAME_NIGHT_DEPLOY=true` to publish this Worker after validation.
+Use `GAME_NIGHT_API_TARGET` for an alternate HTTPS API origin.
 
 Hetzner runs `checkers` on the shared API-v1 replicas. The controller selects
 installed games by default. Include `checkers` if pinning `RALLAR_HOSTED_GAMES`.

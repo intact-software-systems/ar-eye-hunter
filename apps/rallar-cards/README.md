@@ -135,8 +135,7 @@ continues. Signing out leaves consent unchanged. A rematch starts private.
 
 Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
 Allow `https://rallar-cards.intact-software-systems.workers.dev` on the game API.
-Use `CARDS_API_TARGET` for an alternate HTTPS API origin and
-`RALLAR_CARDS_DEPLOY=true` to publish this Worker after validation.
+Use `CARDS_API_TARGET` for an alternate HTTPS API origin.
 
 Hetzner runs `hearts` on the shared API-v1 replicas. The controller selects
 installed games by default. Include `hearts` if pinning `RALLAR_HOSTED_GAMES`.

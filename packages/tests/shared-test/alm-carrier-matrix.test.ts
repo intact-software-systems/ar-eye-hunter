@@ -394,6 +394,16 @@ const EXPECTED_OUTCOMES = {
         ws: toRefusedBy('origin', 'unsupported'),
         rtc: DELIVERED,
         'rtc-with-ws-fallback': DELIVERED
+    },
+    'fast-message': {
+        ws: DELIVERED,
+        rtc: toRefusedBy('origin', 'unsupported'),
+        'rtc-with-ws-fallback': HANDED_TO_WS_AT_ROUTING
+    },
+    'fast-message-on-topic-without-permission': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: toRefusedBy('origin', 'unsupported'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'unsupported')
     }
 } as const;
 
@@ -514,7 +524,8 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['granted-topic-send-without-grant', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['live-publication-on-outbox-topic', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['payload-over-declared-topic-limit', ['ws', 'rtc', 'rtc-with-ws-fallback']],
-    ['room-scoped-send-without-room', ['ws', 'rtc', 'rtc-with-ws-fallback']]
+    ['room-scoped-send-without-room', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['fast-delivery', ['ws', 'rtc', 'rtc-with-ws-fallback']]
 ];
 
 describe('resolveAlmCarrierMatrixCellCarriers', () => {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { toSafeApiTimingRecord } from '../../to-safe-api-timing-record.ts';
 
 interface Host {
+    readonly port?: number;
     fetch(request: Request, server: object): Response | Promise<Response>;
 }
 declare const Bun: { serve(options: Host): object; };
@@ -36,7 +37,8 @@ export function observeHeartbeatTiming(message: string): void {
     }
 }
 
-export function installHeartbeatObservation(directory: string, beforeHandler?: BeforeHandler): void {
+/** Observes the server on `apiPort` alone: the process opens another one for its replica links. */
+export function installHeartbeatObservation(directory: string, apiPort: number, beforeHandler?: BeforeHandler): void {
     const log = console.info;
     console.info = (...messages) => {
         log(...messages);
@@ -46,7 +48,9 @@ export function installHeartbeatObservation(directory: string, beforeHandler?: B
     };
     const serve = Bun.serve;
     Bun.serve = function (options) {
-        applyHeartbeatObservation(options, directory, beforeHandler);
+        if (options.port === apiPort) {
+            applyHeartbeatObservation(options, directory, beforeHandler);
+        }
         return serve.call(this, options);
     };
 }

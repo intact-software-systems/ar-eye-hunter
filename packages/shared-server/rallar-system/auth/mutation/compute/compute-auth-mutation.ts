@@ -5,6 +5,7 @@ import type {
     AuthMutationRead
 } from '../auth-mutation-contracts.ts';
 import { assertMatchingAuthKind } from '../validate/auth-mutation-validation.ts';
+import { computeAuthAccountAccess } from './compute-auth-account-access.ts';
 import { computeAuthAgentTicketMutation } from './compute-auth-agent-ticket-mutation.ts';
 import { computeAuthPersistence } from './compute-auth-persistence.ts';
 import { computeAuthSessionMutation } from './compute-auth-session-mutation.ts';
@@ -54,6 +55,12 @@ export function computeAuthMutation(input: ComputeAuthMutationInput): AuthMutati
                     kind: commandKind,
                     command: input.command,
                     read: input.read
+                });
+            case 'set-account-access':
+                return computeAuthAccountAccess({
+                    command: input.command as Extract<AuthMutationCommand, { kind: 'set-account-access'; }>,
+                    read: input.read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>,
+                    facts: input.facts
                 });
         }
     })();

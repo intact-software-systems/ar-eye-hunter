@@ -21,7 +21,6 @@ interface CloudflareWebTarget {
     readonly app: string;
     readonly worker: string;
     readonly prebuilt?: boolean;
-    readonly release_variable?: string;
     readonly api_variable?: string;
     readonly api_base_url?: string;
 }
@@ -36,7 +35,6 @@ interface CloudflareConfig {
 }
 
 interface DeployWorkflowJob {
-    readonly env?: Readonly<Record<string, string>>;
     readonly uses?: string;
     readonly needs?: string;
     readonly if?: string;
@@ -117,13 +115,12 @@ describe('Deploy workflow release gate', () => {
         });
     });
 
-    it('packages each Worker with server code and gates new game releases independently', async () => {
+    it('packages every game Worker with its server entry and the shared API', async () => {
         const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
         for (const target of web.strategy?.matrix.include ?? []) {
             const config = await readCloudflareConfig(target.app);
             expect(!!target.prebuilt).toBe(!!config?.worker.entrypoint);
-            if (target.prebuilt && target.app !== 'rallar-table') {
-                expect(target.release_variable).toBe(target.app.toUpperCase().replaceAll('-', '_') + '_DEPLOY');
+            if (target.prebuilt) {
                 expect(target.api_base_url).toBe('https://api.rallar.intactss.com');
             }
         }
@@ -200,18 +197,17 @@ describe('Deploy workflow release gate', () => {
         expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
     });
 
-    it('limits a targeted release to the enabled Worker requested by the operator', async () => {
+    it('deploys every Worker by default and only the selected Worker on targeted runs', async () => {
         const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
-        expect(web.env?.RELEASE_ENABLED).toBe('${{ !matrix.release_variable || vars[matrix.release_variable] == \'true\' }}');
         const deploy = web.steps?.find((step) => step.name === 'Deploy');
-        expect(deploy?.if).toBe('env.RELEASE_ENABLED == \'true\' && (!inputs.worker || inputs.worker == matrix.worker)');
+        expect(deploy?.if).toBe('${{ !inputs.worker || inputs.worker == matrix.worker }}');
     });
 
-    it('rejects unknown or disabled manual targets before passing credentials', async (context) => {
+    it('rejects unknown manual targets before passing credentials', async (context) => {
         const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
         const check = web.steps?.find((step) => step.name === 'Check manual Worker selection');
         expect(check?.if).toBe('inputs.worker');
-        const select = (requested: string, enabled: string) =>
+        const select = (requested: string) =>
             runOwnedTestProcess(context, {
                 executable: 'bash',
                 args: ['-e', '-c', check?.run ?? ''],
@@ -219,16 +215,12 @@ describe('Deploy workflow release gate', () => {
                     cwd: repoRoot,
                     env: {
                         PATH: process.env.PATH,
-                        REQUESTED_WORKER: requested,
-                        CURRENT_WORKER: 'rallar-table',
-                        RELEASE_ENABLED: enabled
+                        REQUESTED_WORKER: requested
                     }
                 }
             });
-        await expect(select('missing-worker', 'true')).rejects.toThrow('Unknown production Worker');
-        await expect(select('rallar-table', 'false')).rejects.toThrow('Enable the selected Worker');
-        await select('rallar-table', 'true');
-        await select('fjordfall', 'false');
+        await expect(select('missing-worker')).rejects.toThrow('Unknown production Worker');
+        await select('rallar-game-night');
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {

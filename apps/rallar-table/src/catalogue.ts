@@ -13,16 +13,22 @@ import {
     shogiGame,
     xiangqiGame
 } from './games.ts';
+import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
+import { mistPatrolMetadata } from './mist-patrol/mist-patrol-metadata.ts';
 import {
     battleshipGame,
+    blackHoleGame,
     chineseCheckersGame,
     dominoesGame,
     go13Game,
     go19Game,
     goGame,
     goGames,
-    ludoGame
+    ludoGame,
+    stigespillGames,
+    sugorokuGame
 } from './party/games.ts';
+import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
 
 export const catalogue = [
     {
@@ -193,7 +199,59 @@ export const catalogue = [
         load: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiGame })),
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
-    goEntry(go19Game)
+    goEntry(go19Game),
+    {
+        ...mistPatrolMetadata,
+        image: '/mist-patrol.svg',
+        category: 'Strategy',
+        duration: '5–15 min',
+        objective: 'Scout hidden patrols and hold both beacons for a full round.',
+        help: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolHelp })),
+        load: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolGame })),
+        friend: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).FriendMatch }))
+    },
+    {
+        ...signalRunsMetadata,
+        image: '/signal-runs.svg',
+        category: 'Strategy',
+        duration: '10–15 min',
+        objective: 'Link numbered signals and race to claim the public routes.',
+        help: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).SignalRunsHelp })),
+        load: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).SignalRunsGame })),
+        friend: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).FriendMatch }))
+    },
+    {
+        ...harborTilesMetadata,
+        image: '/harbor-tiles.svg',
+        category: 'Strategy',
+        duration: '5–10 min',
+        objective: 'Join ports from your dock and claim the brightest lighthouses.',
+        help: lazy(async () => ({ default: (await import('./harbor-tiles/harbor-tiles-game.tsx')).HarborTilesHelp })),
+        load: lazy(async () => ({ default: (await import('./harbor-tiles/harbor-tiles-game.tsx')).HarborTilesGame })),
+        friend: lazy(async () => ({ default: (await import('./harbor-tiles/harbor-tiles-game.tsx')).FriendMatch }))
+    },
+    ...stigespillGames.map(stigespillEntry),
+    {
+        ...sugorokuGame,
+        image: '/sugoroku.svg',
+        category: 'Race',
+        duration: '5–10 min',
+        objective: 'Follow the river or cross the ridge to reach the summit.',
+        help: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).SugorokuHelp })),
+        load: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).SugorokuGame })),
+        friend: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).FriendMatch }))
+    },
+    {
+        ...blackHoleGame,
+        name: 'Black Hole',
+        image: '/black-hole.svg',
+        category: 'Strategy',
+        duration: '5–10 min',
+        objective: 'Leave the lower sum around the last empty cell.',
+        help: lazy(async () => ({ default: (await import('./black-hole/black-hole-game.tsx')).BlackHoleHelp })),
+        load: lazy(async () => ({ default: (await import('./black-hole/black-hole-game.tsx')).BlackHoleGame })),
+        friend: lazy(async () => ({ default: (await import('./black-hole/black-hole-game.tsx')).FriendMatch }))
+    }
 ];
 
 function goEntry(game: typeof goGames[number]) {
@@ -214,4 +272,20 @@ function goEntry(game: typeof goGames[number]) {
 
 export function playerCounts(game: typeof catalogue[number]): readonly number[] {
     return 'counts' in game ? game.counts : [2];
+}
+
+function stigespillEntry(game: typeof stigespillGames[number]) {
+    const classic = game.pawns === 1;
+    return {
+        ...game,
+        image: '/stigespill.svg',
+        category: 'Race',
+        duration: classic ? '5–10 min' : '10–20 min',
+        objective: classic
+            ? 'Climb to 100 with equal odds at every level.'
+            : 'Choose which pawn to move and get both to 100.',
+        help: lazy(async () => ({ default: (await import('./stigespill/stigespill-game.tsx')).StigespillHelp })),
+        load: lazy(async () => ({ default: (await import('./stigespill/stigespill-game.tsx')).setupFor(game.id) })),
+        friend: lazy(async () => ({ default: (await import('./stigespill/stigespill-game.tsx')).FriendMatch }))
+    };
 }

@@ -1,6 +1,3 @@
-import { computeSessionViewNotices } from '../schedule/compute-group-session-view-publication.ts';
-import { computeGroupLobbyEffects } from '../lobby/group-lobby-storage.ts';
-import { computeGroupLobbyPublication } from '../lobby/compute-group-lobby-publication.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type {
     Group,
@@ -14,6 +11,9 @@ import {
     computeViewInvalidationPublication,
     type ViewInvalidationPublication
 } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
+import { computeGroupLobbyPublication } from '../lobby/compute-group-lobby-publication.ts';
+import { computeGroupLobbyEffects } from '../lobby/group-lobby-storage.ts';
+import { computeSessionViewNotices } from '../schedule/compute-group-session-view-publication.ts';
 
 import { computeRoomOwnedAppDataDelete } from '../../../app-data/room-owned-app-data.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
@@ -27,6 +27,7 @@ import { groupStateEventWorkspaceKey } from '../../state-events/postgres/group-s
 import type { GroupMutationReceipt } from '../mutation/group-mutation-contracts.ts';
 import { groupStateUpdateGroupDescriptor } from '../persistence/aggregate/group-aggregate-write-descriptors.ts';
 import type { RetiredGroupIdentity } from '../persistence/aggregate/retired-group-identity.ts';
+import type { GroupPresenceSummaryStoredRead } from '../persistence/group-state-repository-reads.ts';
 import { GROUPS_NAMESPACE } from '../persistence/group-state-runtime-namespaces.ts';
 import { groupStateInsertIdempotencyDescriptor } from '../persistence/idempotency/group-idempotency-write-descriptor.ts';
 import {
@@ -34,8 +35,10 @@ import {
     groupStateInsertPresenceAdmissionDescriptor,
     groupStateUpdatePresenceAdmissionDescriptor
 } from '../persistence/presence/group-presence-write-descriptors.ts';
-import type { GroupPresenceSummaryStoredRead } from '../persistence/group-state-repository-reads.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
+
+/** Why the service ends a room: nobody came back to it, or an administrator closed it. */
+export type GroupRetirementReason = 'temporary-room-retention' | 'administrator-close';
 
 interface RetentionReceiptInput {
     readonly group: Group;
@@ -46,50 +49,21 @@ interface RetentionReceiptInput {
 /** Materializes every conditional row and final outbox insert before AppInbox opens the transaction. */
 export function computeGroupRetentionWrite(
     read: GroupRetentionService.Read,
-    group: Group
+    group: Group,
+    reason: GroupRetirementReason
 ): GroupRetentionService.ComputedWrite {
     const stored = read.authority.group;
     if (stored === undefined) {
         throw new TypeError('Retention write requires its observed group');
     }
-    const event = toRetentionEvent(read, group);
-    const publication = computeRetentionViewPublication(read, group);
-    const access = group.status !== 'active' && group.status !== stored.value.status
-        ? computeViewInvalidationPublication({
-            resource: 'room-access',
-            groupId: group.groupId,
-            scope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
-            principalIds: read.authority.members.filter(({ value }) => value.status === 'active')
-                .map(({ value }) => value.principalId),
-            changeId: read.ingress.commandHash,
-            createdAtEpochMs: read.attemptAtEpochMs,
-            retentionMs: read.publicationRetentionMs,
-            serviceId: read.ingress.serviceId,
-            traceId: read.traceId
-        })
-        : { outbox: [], provenance: [] };
-    const closedLobby = group.status !== 'active' ? read.lobby : null;
-    const lobbyPublication = computeGroupLobbyPublication({
-        roomRef: read.ingress.command.groupRef, groupCreatedAtEpochMs: group.created.atEpochMs,
-        before: closedLobby?.lobby?.value ?? null, after: null, createdAtEpochMs: read.attemptAtEpochMs,
-        serviceId: read.ingress.serviceId, traceId: read.traceId, retentionMs: read.publicationRetentionMs
-    });
-    const outboxWrites = [
-        ...computeRetentionPresenceOutbox(read, event),
-        ...publication.outbox, ...access.outbox, ...lobbyPublication.outbox
-    ];
+    const event = toRetentionEvent(read, group, reason);
+    const publication = computeRetentionPublication(read, group);
+    const outboxWrites = [...computeRetentionPresenceOutbox(read, event), ...publication.outbox];
     const receipt = toGroupRetentionReceipt(read, {
         group,
         outcome: 'applied',
         outboxIds: outboxWrites.map((write) => write.entry.key.resourceId)
     });
-    const effects = group.status === 'deleted'
-        ? computeRetirementDeletes(read)
-        : group.status === 'archived'
-        ? computeArchivePresenceFences(read.authority, read.ingress.command.groupRef, read.attemptAtEpochMs)
-        : [];
-    if (closedLobby) effects.push(...computeGroupLobbyEffects({ read: closedLobby, after: null, roomRef: read.ingress.command.groupRef }));
-    effects.push(computeRetentionReceiptEffect(read, receipt), ...publication.provenance, ...access.provenance, ...lobbyPublication.provenance);
     return {
         outcome: 'write',
         group,
@@ -103,7 +77,11 @@ export function computeGroupRetentionWrite(
                 guard: group.status === 'deleted'
                     ? computeRetirementGuard(read, group)
                     : groupStateUpdateGroupDescriptor(group, stored.entry.revision),
-                effects
+                effects: [
+                    ...computeRetentionRowEffects(read, group),
+                    computeRetentionReceiptEffect(read, receipt),
+                    ...publication.provenance
+                ]
             })),
             lifecyclePolicyWrite: null,
             eventWrite: {
@@ -113,6 +91,64 @@ export function computeGroupRetentionWrite(
             }
         }
     };
+}
+
+function computeRetentionPublication(read: GroupRetentionService.Read, group: Group): ViewInvalidationPublication {
+    const publications = [
+        computeRetentionViewPublication(read, group),
+        computeGroupAccessPublication(read, group),
+        computeGroupLobbyPublication({
+            roomRef: read.ingress.command.groupRef,
+            groupCreatedAtEpochMs: group.created.atEpochMs,
+            before: getClosedLobby(read, group)?.lobby?.value ?? null,
+            after: null,
+            createdAtEpochMs: read.attemptAtEpochMs,
+            serviceId: read.ingress.serviceId,
+            traceId: read.traceId,
+            retentionMs: read.publicationRetentionMs
+        })
+    ];
+    return {
+        outbox: publications.flatMap(({ outbox }) => outbox),
+        provenance: publications.flatMap(({ provenance }) => provenance)
+    };
+}
+
+function computeRetentionRowEffects(
+    read: GroupRetentionService.Read,
+    group: Group
+): RuntimeStateGuardedBatchEffect[] {
+    const roomRef = read.ingress.command.groupRef;
+    const effects = group.status === 'deleted'
+        ? computeRetirementDeletes(read)
+        : group.status === 'archived'
+        ? computeArchivePresenceFences(read.authority, roomRef, read.attemptAtEpochMs)
+        : [];
+    const closedLobby = getClosedLobby(read, group);
+    return closedLobby
+        ? [...effects, ...computeGroupLobbyEffects({ read: closedLobby, after: null, roomRef })]
+        : effects;
+}
+
+function getClosedLobby(read: GroupRetentionService.Read, group: Group): GroupRetentionService.Read['lobby'] {
+    return group.status !== 'active' ? read.lobby : null;
+}
+
+function computeGroupAccessPublication(read: GroupRetentionService.Read, group: Group) {
+    return group.status !== 'active' && group.status !== read.authority.group?.value.status
+        ? computeViewInvalidationPublication({
+            resource: 'room-access',
+            groupId: group.groupId,
+            scope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
+            principalIds: read.authority.members.filter(({ value }) => value.status === 'active')
+                .map(({ value }) => value.principalId),
+            changeId: read.ingress.commandHash,
+            createdAtEpochMs: read.attemptAtEpochMs,
+            retentionMs: read.publicationRetentionMs,
+            serviceId: read.ingress.serviceId,
+            traceId: read.traceId
+        })
+        : { outbox: [], provenance: [] };
 }
 
 export function toGroupRetentionReceipt(
@@ -145,7 +181,11 @@ export function toGroupRetentionReceipt(
     };
 }
 
-function toRetentionEvent(read: GroupRetentionService.Read, group: Group): GroupEvent {
+function toRetentionEvent(
+    read: GroupRetentionService.Read,
+    group: Group,
+    reason: GroupRetirementReason
+): GroupEvent {
     return {
         ...read.ingress.command.groupRef,
         eventId: read.ingress.eventId,
@@ -161,14 +201,18 @@ function toRetentionEvent(read: GroupRetentionService.Read, group: Group): Group
         },
         occurredAtEpochMs: read.ingress.capturedAtEpochMs,
         actor: { kind: 'service', serviceId: read.ingress.serviceId },
-        reason: 'temporary-room-retention',
+        reason,
         traceId: read.traceId,
         requestId: read.ingress.command.requestId,
         payload: {}
     };
 }
 
-export function computeArchivePresenceFences(authority: GroupPresenceSummaryStoredRead, ref: GroupRef, now: number): RuntimeStateGuardedBatchEffect[] {
+export function computeArchivePresenceFences(
+    authority: GroupPresenceSummaryStoredRead,
+    ref: GroupRef,
+    now: number
+): RuntimeStateGuardedBatchEffect[] {
     // Every observed presence revision and active principal admission must agree before archival can commit.
     const effects: RuntimeStateGuardedBatchEffect[] = authority.presenceSessions.map((stored) => ({
         effectId: `retention-presence:${ref.groupId}:${stored.value.sessionId}`,

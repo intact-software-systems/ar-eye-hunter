@@ -1,11 +1,10 @@
-import { readStandbyLobbySeats } from './schedule/standby/read-standby-lobby-seats.ts';
-import { readStandbySwitch } from './schedule/standby/read-standby-switch.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { computeMutationCommandDigest, decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { createWsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
+import { GroupClosureService } from './closure/group-closure-service.ts';
 import {
     authorizeGroupMutation,
     captureAppInboxGroupMutationIngress,
@@ -60,6 +59,8 @@ import { isGroupSessionViewAudienceCommand } from './schedule/compute-group-sess
 import { GroupSessionDirectory } from './schedule/group-session-directory.ts';
 import { readGroupSessionViewAudience } from './schedule/read-group-session-view-audience.ts';
 import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
+import { readStandbyLobbySeats } from './schedule/standby/read-standby-lobby-seats.ts';
+import { readStandbySwitch } from './schedule/standby/read-standby-switch.ts';
 
 export class GroupMutationIdempotencyConflictError extends Error {
     readonly status = 409;
@@ -122,11 +123,7 @@ export function createGroupStateRuntime(
                 capacity: dependencies.capacity ?? { defaultMaxMembers: null }
             }
         ),
-        retention: new GroupRetentionService({
-            runtime,
-            repository,
-            groupOwnedAppData: dependencies.groupOwnedAppData ?? { read: async () => [] }
-        }, mutationConfig),
+        ...createGroupEndingServices(owners, mutationConfig),
         ...ingressOperations,
         ...createQueryOperations(owners),
         ...mutationOperations
@@ -136,6 +133,26 @@ export function createGroupStateRuntime(
             service,
             timing: dependencies.timing,
             serviceId: dependencies.serviceId
+        })
+    };
+}
+
+/** Retention ends a room nobody came back to; an administrator's closure ends any room by the same write. */
+function createGroupEndingServices(
+    { dependencies, repository, authSessions }: GroupStateRuntimeOwners,
+    config: GroupRetentionService.Config
+): Pick<GroupStateService, 'retention' | 'closure'> {
+    const retention = new GroupRetentionService({
+        runtime: dependencies.runtimeRepository,
+        repository,
+        groupOwnedAppData: dependencies.groupOwnedAppData ?? { read: async () => [] }
+    }, config);
+    return {
+        retention,
+        closure: new GroupClosureService({
+            retention,
+            authSessions,
+            adminClientIds: dependencies.adminClientIds ?? []
         })
     };
 }
@@ -444,8 +461,20 @@ async function readGroupMutationFences(
         ? await readGroupSessionViewAudience(runtime, command.aggregateRef, ingress.facts.attemptAtEpochMs)
         : null;
     const guestTransportRows = await readGroupGuestTransportRows(owners.authSessions, command, initialRead);
-    const standbyLobbySeats = await readStandbyLobbySeats({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
-    const standbySwitch = await readStandbySwitch({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
+    const standbyLobbySeats = await readStandbyLobbySeats({
+        repository: owners.repository,
+        runtime,
+        command,
+        read: initialRead,
+        now: ingress.facts.attemptAtEpochMs
+    });
+    const standbySwitch = await readStandbySwitch({
+        repository: owners.repository,
+        runtime,
+        command,
+        read: initialRead,
+        now: ingress.facts.attemptAtEpochMs
+    });
     // Read after the group row so the fence's staleness window ends
     // close to compute; the write transaction re-asserts the planned
     // row's revision, so a replan landing after this read conflicts

@@ -41,7 +41,8 @@ describe('the configuration check of a rollout', () => {
         expect((await host.readCommands()).filter((command) => command.startsWith('systemctl stop'))).toEqual([]);
     });
 
-    it('asks with new certificates, and puts them in place only when the build accepts', async (context) => {
+    // Three whole rollouts as processes of their own take 2 to 4 s, and longer on a busy runner.
+    it('asks with new certificates, and puts them in place only when the build accepts', { timeout: 30_000 }, async (context) => {
         const host = await createControllerHost(context, 'games');
         await rollOut(host, 'accepts');
         const present = await readDirectory(host.linkDir);

@@ -1,4 +1,4 @@
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { ApiHttpError, readRateLimitedMessage } from '@shared-web/browser/api/http-error.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BoardPage } from '../board/board-page.ts';
@@ -112,6 +112,10 @@ async function enterSharedWorkshop(input: EnterSharedWorkshopInput): Promise<voi
 function toEntryFailureMessage(error: Error): string {
     if (location.hash !== '' && error instanceof ApiHttpError && SEAT_UNAVAILABLE_STATUSES.includes(error.status)) {
         return 'This workshop is full or the invitation has ended.';
+    }
+    const rateLimited = readRateLimitedMessage(error);
+    if (rateLimited !== undefined) {
+        return rateLimited;
     }
     return error.message || 'Could not join the workshop. Try again.';
 }

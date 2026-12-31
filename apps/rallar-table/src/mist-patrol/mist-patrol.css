@@ -1,0 +1,23 @@
+[data-game=mist-patrol] .colour0 {background:#9f333b}
+[data-game=mist-patrol] .colour1 {background:#124e86}
+.mist {
+ width:min(100%,26rem);display:grid;grid-template-columns:minmax(0,1fr);gap:7px;
+ padding:9px;border-radius:17px;color:#fff8db;background:linear-gradient(155deg,#153239,#28665d);
+ border:2px solid #9ac6ac;text-align:center;overflow-wrap:anywhere;font-size:.92rem;
+}
+.mist-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
+.mist-tools button{background:#fcda93;color:#133833;min-height:44px;padding:5px 10px}
+.mist-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.mist-grid button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ background:#c0dcd1;border:2px solid transparent;color:#113931;opacity:1;
+ font-size:clamp(.79rem,3vw,1rem);min-width:0;padding:2px;min-height:clamp(51px,8vh,72px);border-radius:8px;
+}
+.mist-grid button[data-beacon=true]{background:radial-gradient(#fffad4,#efb858);border-color:#ffe7ab}
+.mist-grid button[data-target=true]{border:3px dashed #164d42;background:#fcffdb}
+.mist-grid button[aria-pressed=true]{outline:3px solid #fff86c;z-index:1}
+.mist-grid b{color:white;padding:4px;border-radius:12px;line-height:1.15}
+.mist button:focus-visible{outline:3px solid white;outline-offset:1px;z-index:2}
+.mist[data-zoom=true] .mist-grid button{min-height:90px;font-size:1.23rem}
+.wall-display :is(.television, .cup-tv) .mist-tools button{display:none}
+.wall-display :is(.television, .cup-tv) .mist-grid button{min-height:45px;font-size:.88rem}

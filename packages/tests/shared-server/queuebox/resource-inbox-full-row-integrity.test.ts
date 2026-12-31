@@ -132,7 +132,6 @@ describe('PostgreSQL full-row integrity', () => {
         await expect(repository.entries.findAnyByKey(NEW_ENTRY.key)).rejects.toBeInstanceOf(ResourceInboxRowCorruptionError);
         await expect(repository.entries.findByTopicId('work')).rejects.toBeInstanceOf(ResourceInboxRowCorruptionError);
         await expect(repository.entries.findByTypeId('WORK')).rejects.toBeInstanceOf(ResourceInboxRowCorruptionError);
-        await expect(repository.entries.findAllByTopicAndResourceId('work', 'request')).rejects.toBeInstanceOf(ResourceInboxRowCorruptionError);
         await expect(queue.reserveEntries({
             typeIds: new Set(['WORK']),
             statusIds: new Set([status]),

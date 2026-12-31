@@ -3,12 +3,15 @@ import { expect, it } from 'vitest';
 import { verifyRound } from '../../server/verify-round.ts';
 import { openTable } from './round-table.ts';
 
-it('opens the agreed game even when a host names another game in the lobby title', async () => {
-    const table = await openTable('battleship');
-    table.event.matchedActivity = 'checkers';
-    const organizer = await table.lobby('organizer');
-    expect(await organizer.read()).toEqual({ game: 'checkers' });
-});
+it.each(['checkers', 'black-hole', 'stigespill', 'stigespill-tactical', 'sugoroku', 'mist-patrol', 'signal-runs', 'harbor-tiles'])(
+    'opens the agreed game %s even when a host names another game in the lobby title',
+    async (activity) => {
+        const table = await openTable('battleship');
+        table.event.matchedActivity = activity;
+        const organizer = await table.lobby('organizer');
+        expect(await organizer.read()).toEqual({ game: activity });
+    }
+);
 
 it('rejects an unsupported match instead of starting the private game named in the title', async () => {
     const table = await openTable('checkers');

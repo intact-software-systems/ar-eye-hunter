@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { TOWN_MATCH_TOPIC_ID } from '../../../packages/shared-test/wire-meter/wire-budgets.ts';
+import { TOWN_MATCH_TOPIC_ID, TOWN_WORKLOAD } from '../../../packages/shared-test/wire-meter/wire-budgets.ts';
 import { decodeMatchWire, startTownMatch } from '../grumpy-town/match-browser.ts';
 import { computeWalkedShare, type WalkLeg } from './compute-walked-share.ts';
-import { isBudgetWorkloadsOnly, TOWN_API, TOWN_PAGE_ORIGIN } from './wire-meter-services.ts';
+import { PlainMeteredConnections } from './metered-connections.ts';
+import { readBudgetWorkload, TOWN_API, TOWN_PAGE_ORIGIN } from './wire-meter-services.ts';
 import { WireMeter } from './wire-meter.ts';
 
 const WINDOW_MS = 20_000;
@@ -20,14 +21,14 @@ const MAXIMUM_LIVE_FRAMES = 4;
 test.use({ baseURL: TOWN_PAGE_ORIGIN, viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test('a Grumpy Town round of two, standing still and then moving', async ({ browser }) => {
-    const meter = await WireMeter.open(TOWN_API);
+    const meter = await WireMeter.open(TOWN_API, await PlainMeteredConnections.open(browser, TOWN_API));
     try {
-        const host = await (await meter.openMemberContext(browser, 'host')).newPage();
-        const guest = await (await meter.openMemberContext(browser, 'guest')).newPage();
+        const host = await (await meter.openMemberContext('host')).newPage();
+        const guest = await (await meter.openMemberContext('guest')).newPage();
         const liveFrameTimesMs = recordLiveFramesOverWebSocket(guest);
         await startTownMatch([host, guest]);
         // Without a GPU the game sends more or fewer match frames from run to run, so they pace the window.
-        if (!isBudgetWorkloadsOnly()) {
+        if (readBudgetWorkload() === undefined) {
             await meter.writeWindow({
                 workload: 'town-still',
                 windowMs: WINDOW_MS,
@@ -37,7 +38,7 @@ test('a Grumpy Town round of two, standing still and then moving', async ({ brow
 
         const windowEnd = new AbortController();
         const [window, ...walks] = await Promise.all([
-            meter.writeWindow({ workload: 'town-moving', windowMs: WINDOW_MS, pacingTopicId: TOWN_MATCH_TOPIC_ID })
+            meter.writeWindow({ workload: TOWN_WORKLOAD, windowMs: WINDOW_MS, pacingTopicId: TOWN_MATCH_TOPIC_ID })
                 .finally(() => windowEnd.abort()),
             walkBackAndForth(host, windowEnd.signal),
             walkBackAndForth(guest, windowEnd.signal)

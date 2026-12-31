@@ -666,8 +666,25 @@ describe('typed message fallback identity', () => {
     });
 
     it('states the send\'s trace on each carrier admission and on the fallback it starts', async () => {
-        const recorded = vi.spyOn(BrowserMessageFallbackController.prototype, 'recordSettlement');
+        const { recordSettlement, runHandOver } = BrowserMessageFallbackController.prototype;
+        const stated: (string | undefined)[][] = [];
+        const state = (settlements: readonly ALDeliverySettlement[]) =>
+            stated.push(...settlements.map(({ carrier, kind, traceId }) => [carrier, kind, traceId]));
+        const recorded = vi.spyOn(BrowserMessageFallbackController.prototype, 'recordSettlement')
+            .mockImplementation(function (this: BrowserMessageFallbackController, settlement) {
+                const result = recordSettlement.call(this, settlement);
+                state(result.settlements);
+                return result;
+            });
         onTestFinished(() => recorded.mockRestore());
+        const handOver = vi.spyOn(BrowserMessageFallbackController.prototype, 'runHandOver')
+            .mockImplementation(async function (this: BrowserMessageFallbackController, candidate, write) {
+                await runHandOver.call(this, candidate, async (taken, turn) => {
+                    state(taken.settlements);
+                    await write(taken, turn);
+                });
+            });
+        onTestFinished(() => handOver.mockRestore());
         const fixture = createChannel({ firstVerdict: ADMITTED_VERDICT });
         const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver', traceId: 'trace-hand-over' });
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
@@ -687,11 +704,8 @@ describe('typed message fallback identity', () => {
             traceId: 'trace-hand-over'
         });
 
-        const stated = () =>
-            recorded.mock.results.flatMap((result) => result.type === 'return' ? result.value.settlements : [])
-                .map((settlement) => [settlement.carrier, settlement.kind, settlement.traceId]);
-        await vi.waitFor(() => expect(stated()).toContainEqual(['ws', 'admission', 'trace-hand-over']));
-        expect(stated()).toEqual([
+        await vi.waitFor(() => expect(stated).toContainEqual(['ws', 'admission', 'trace-hand-over']));
+        expect(stated).toEqual([
             ['rtc', 'admission', 'trace-hand-over'],
             ['rtc', 'carrier-fallback', 'trace-hand-over'],
             ['ws', 'admission', 'trace-hand-over']

@@ -1,3 +1,4 @@
+import type { AdminAccountAccessResponse } from '@shared/api/admin-moderation/admin-account-access.ts';
 import type {
     AgentSessionTicketResponse,
     AuthSession,
@@ -14,9 +15,10 @@ import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import type { AuthPasswordVerifier } from '../credentials/auth-password-verifier.ts';
 import type { PreparedAuthUserRegistration } from '../login/prepare-auth-user-registration.ts';
 import type { IssuedAuthSession } from '../persistence/auth-session-types.ts';
+import type { PersistedAccountSessionFence } from '../persistence/persisted-account-session-fence.ts';
 import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { PersistedAgentSessionTicket, PersistedWebSocketTicket } from '../persistence/persisted-auth-ticket.ts';
-import type { PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
+import type { AuthUserStatus, PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 
 interface CommandBase {
     readonly version: 1;
@@ -49,6 +51,11 @@ export interface AuthUserVerifierUpgradeExpected {
     readonly userRevision: number;
     readonly passwordHash: string;
 }
+
+/** The account an administrator names: by the name it signs in with, or by its client id. */
+export type AuthAccountTarget =
+    | Readonly<{ kind: 'username'; normalizedUsername: string; }>
+    | Readonly<{ kind: 'client-id'; clientId: string; }>;
 
 export type RegisterAuthUserIntent =
     & IntentBase
@@ -106,6 +113,15 @@ export type UpgradeAuthUserVerifierIntent =
         verifier: AuthPasswordVerifier;
     }>;
 
+export type SetAuthAccountAccessIntent =
+    & IntentBase
+    & Readonly<{
+        kind: 'set-account-access';
+        administrator: PersistedAuthSession;
+        target: AuthAccountTarget;
+        status: AuthUserStatus;
+    }>;
+
 export type AuthMutationIntent =
     | RegisterAuthUserIntent
     | UpgradeAuthUserVerifierIntent
@@ -113,7 +129,8 @@ export type AuthMutationIntent =
     | LogoutAuthSessionIntent
     | IssueAuthWsTicketIntent
     | IssueAuthAgentTicketsIntent
-    | ConsumeAuthAgentTicketIntent;
+    | ConsumeAuthAgentTicketIntent
+    | SetAuthAccountAccessIntent;
 
 export type RegisterAuthUserCommand =
     & CommandBase
@@ -177,6 +194,15 @@ export type UpgradeAuthUserVerifierCommand =
         verifier: AuthPasswordVerifier;
     }>;
 
+export type SetAuthAccountAccessCommand =
+    & CommandBase
+    & Readonly<{
+        kind: 'set-account-access';
+        administrator: PersistedAuthSession;
+        target: AuthAccountTarget;
+        status: AuthUserStatus;
+    }>;
+
 export type AuthMutationCommand =
     | RegisterAuthUserCommand
     | UpgradeAuthUserVerifierCommand
@@ -184,7 +210,8 @@ export type AuthMutationCommand =
     | LogoutAuthSessionCommand
     | IssueAuthWsTicketCommand
     | IssueAuthAgentTicketsCommand
-    | ConsumeAuthAgentTicketCommand;
+    | ConsumeAuthAgentTicketCommand
+    | SetAuthAccountAccessCommand;
 
 /** `passwordHash` is the verifier this request proposed; a caller checks the stored row carries it. */
 export interface AuthUserVerifierUpgradeResponse {
@@ -195,6 +222,7 @@ export interface AuthUserVerifierUpgradeResponse {
 export type AuthUserVerifierUpgradeOutcome = 'upgraded' | 'superseded';
 
 export type AuthMutationPublicResult =
+    | AdminAccountAccessResponse
     | RegisterResponse
     | AuthUserVerifierUpgradeResponse
     | LoginResponse
@@ -216,6 +244,13 @@ export type AuthMutationResult =
         | Readonly<{
             kind: 'user-verifier-upgrade';
             outcome: AuthUserVerifierUpgradeOutcome;
+        }>
+        | Readonly<{
+            kind: 'account-access-set';
+            clientId: string;
+            username: string;
+            status: AuthUserStatus;
+            endedSessionCount: number;
         }>
         | Readonly<{
             kind: 'session-issued';
@@ -261,6 +296,17 @@ export interface AuthSessionEntries {
     readonly expiredBySessionEntry: RuntimeStateEntry | null;
 }
 
+/**
+ * One row for each account, which every write of a new session and every block advances. The two therefore conflict
+ * when they overlap, and the later one reads again: no session of a blocked account is left behind.
+ */
+export type AccountSessionFenceEntry = RuntimeStateEntryValue<PersistedAccountSessionFence>;
+
+export interface AuthAccountSessionEntries {
+    readonly bySession: RuntimeStateEntryValue<PersistedAuthSession>;
+    readonly byToken: RuntimeStateEntryValue<PersistedAuthSession> | null;
+}
+
 export type AuthMutationRead =
     | Readonly<{
         kind: 'register-user';
@@ -277,6 +323,7 @@ export type AuthMutationRead =
             kind: 'issue-session';
             userByUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
             userByClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
+            sessionFence: AccountSessionFenceEntry | null;
         }>
         & AuthSessionEntries
     )
@@ -289,6 +336,7 @@ export type AuthMutationRead =
     }>
     | Readonly<{
         kind: 'issue-agent-tickets';
+        sessionFence: AccountSessionFenceEntry | null;
         authority: AuthSessionEntries;
         sessions: readonly AuthSessionEntries[];
         tickets: readonly (RuntimeStateEntryValue<PersistedAgentSessionTicket> | null)[];
@@ -298,6 +346,18 @@ export type AuthMutationRead =
         kind: 'consume-agent-ticket';
         ticket: RuntimeStateEntryValue<PersistedAgentSessionTicket> | null;
         session: RuntimeStateEntryValue<PersistedAuthSession> | null;
+    }>
+    | Readonly<{
+        kind: 'set-account-access';
+        administrator: AuthSessionEntries;
+        /** Whether the configuration names the caller, and the account, as an administrator. */
+        callerIsAdministrator: boolean;
+        targetIsAdministrator: boolean;
+        sessionFence: AccountSessionFenceEntry | null;
+        byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
+        byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
+        /** The live sessions a block ends; empty for an unblock. */
+        sessions: readonly AuthAccountSessionEntries[];
     }>;
 
 export interface AuthMutationFacts {
@@ -316,7 +376,8 @@ export interface AuthMutationDomainComputed {
     readonly result: AuthMutationResult;
     readonly sessions: readonly AuthComputedSession[];
     readonly agentTickets: readonly PersistedAgentSessionTicket[];
-    readonly logoutOutbox: ResourceEntry | null;
+    /** One close notice for each session the mutation ends. */
+    readonly logoutOutboxes: readonly ResourceEntry[];
     readonly outcome: 'write' | 'replay' | 'no-op';
 }
 
@@ -349,6 +410,6 @@ export type AuthMutationComputed =
     & Readonly<{
         persistence: Readonly<{
             operations: readonly AuthPersistenceOperation[];
-            logoutOutbox: AppOutboxInsert | null;
+            logoutOutboxes: readonly AppOutboxInsert[];
         }>;
     }>;

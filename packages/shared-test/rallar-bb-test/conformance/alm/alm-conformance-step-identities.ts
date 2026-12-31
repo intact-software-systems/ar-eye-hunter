@@ -7,25 +7,28 @@ import type {
 import type { AlmConformanceRole } from './alm-conformance-roles.ts';
 import type { AlmConformanceMessageStepInput, AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
 import { toAlmCellCommandPrefix } from './cell/to-alm-cell-command-prefix.ts';
-
-/** The product only admits a user WS topic under `app.` or `room.`; the scenario scope stays in the typeId. */
-export const ALM_CONFORMANCE_TOPIC_ID = 'room.alm-conformance';
-
-/** A `room.` topic makes any send room-scoped, so a world send publishes under `app.`. */
-const ALM_CONFORMANCE_WORLD_TOPIC_ID = 'app.alm-conformance.world';
-
-/** The granted topic the lanes' API profiles install; only a session that elected to receive it is sent its messages. */
-export const ALM_CONFORMANCE_GRANTED_TOPIC_ID = 'room.alm-conformance-granted';
+import {
+    ALM_CONFORMANCE_FAST_TOPIC_ID,
+    ALM_CONFORMANCE_TOPIC_ID,
+    ALM_CONFORMANCE_WORLD_TOPIC_ID
+} from './topic/alm-conformance-topic-ids.ts';
 
 /**
- * A scenario whose selector is granted publishes and listens on that selector's topic; one that declares the world
- * topic, on it; any other on the room topic.
+ * A scenario whose selector is granted publishes and listens on that selector's topic; one that declares the world or
+ * the fast topic, on it; any other on the room topic.
  */
 export function toScenarioTopicId(step: AlmConformanceStepInput): string {
     if (step.messages.messageSelector?.access === 'granted') {
         return step.messages.messageSelector.topicId;
     }
-    return step.messages.topic === 'world' ? ALM_CONFORMANCE_WORLD_TOPIC_ID : ALM_CONFORMANCE_TOPIC_ID;
+    switch (step.messages.topic) {
+        case 'world':
+            return ALM_CONFORMANCE_WORLD_TOPIC_ID;
+        case 'fast':
+            return ALM_CONFORMANCE_FAST_TOPIC_ID;
+        case undefined:
+            return ALM_CONFORMANCE_TOPIC_ID;
+    }
 }
 
 /** A world send names no room, so it publishes on the world topic; any other send on its scenario's topic. */

@@ -21,7 +21,8 @@ type ExpectedAuthMutationDiscriminant =
     | 'issue-ws-ticket'
     | 'issue-agent-tickets'
     | 'consume-agent-ticket'
-    | 'upgrade-user-verifier';
+    | 'upgrade-user-verifier'
+    | 'set-account-access';
 
 type ExpectedAuthMutationResultDiscriminant =
     | 'registeredAtEpochMs'
@@ -30,7 +31,8 @@ type ExpectedAuthMutationResultDiscriminant =
     | 'ws-ticket-issued'
     | 'agent-tickets-issued'
     | 'agent-ticket-consumed'
-    | 'user-verifier-upgrade';
+    | 'user-verifier-upgrade'
+    | 'account-access-set';
 
 const user = {
     clientId: 'client-1',
@@ -143,6 +145,15 @@ const commandFixtures = [
             passwordAlgorithm: 'pbkdf2-sha256',
             passwordIterations: 600_000
         }
+    },
+    {
+        version: 1,
+        kind: 'set-account-access',
+        requestId: 'account-access-request',
+        capturedAtEpochMs: 1_004,
+        administrator: session,
+        target: { kind: 'username', normalizedUsername: 'bob' },
+        status: 'disabled'
     }
 ] as const;
 
@@ -186,7 +197,15 @@ const resultFixtures = [
         kind: 'agent-ticket-consumed',
         ...session
     },
-    { requestId: 'upgrade-request', kind: 'user-verifier-upgrade', outcome: 'upgraded' }
+    { requestId: 'upgrade-request', kind: 'user-verifier-upgrade', outcome: 'upgraded' },
+    {
+        requestId: 'account-access-request',
+        kind: 'account-access-set',
+        clientId: 'client-2',
+        username: 'bob',
+        status: 'disabled',
+        endedSessionCount: 1
+    }
 ] as const;
 
 const [
@@ -213,7 +232,7 @@ it('catches a contract that drops or adds a command or durable-result discrimina
     resultType.toEqualTypeOf<ExpectedAuthMutationResultDiscriminant>();
 });
 
-it('catches a decoder that drops any of the seven command discriminants', () => {
+it('catches a decoder that drops any of the command discriminants', () => {
     for (const command of commandFixtures) {
         const decoded = decodeAuthMutationCommand(command);
 

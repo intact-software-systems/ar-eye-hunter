@@ -60,6 +60,10 @@ const schedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
 test.skip(!schedule, 'Opt in to the isolated PostgreSQL signaling experiment.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
+function readOptionalAgentCount(value: string | undefined): number | undefined {
+    return value === undefined ? undefined : Number(value);
+}
+
 async function registerShard(launch: OwnedHeadlessWorkerLaunch, signal: AbortSignal): Promise<void> {
     for (const user of launch.credentials) {
         const response = await fetch(
@@ -76,7 +80,7 @@ async function registerShard(launch: OwnedHeadlessWorkerLaunch, signal: AbortSig
     }
 }
 
-test('measures 75-agent signaling across three API replicas sharing PostgreSQL', async () => {
+test('measures RTC signaling across three API replicas sharing PostgreSQL', async () => {
     const storage = process.env.RALLAR_BLACK_BOX_STORAGE_DIR;
     if (!storage || !schedule) {
         throw new Error('Missing recorder directory');
@@ -94,11 +98,12 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
     const replay = readRetryReplayMode(process.env);
     expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
-    const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment(
+    const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment({
         schedule,
         variant,
-        injectClosingFailure
-    );
+        injectClosingFailure,
+        agentCount: readOptionalAgentCount(process.env.RALLAR_BLACK_BOX_SIGNALING_AGENTS)
+    });
     const deadlines = computeAllLocalAlmObservationDeadlines(manifest);
     test.setTimeout(deadlines.testTimeoutMs);
     const signal = AbortSignal.timeout(deadlines.harnessTimeoutMs);
@@ -434,12 +439,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 ),
                 'Missing receiver lifetime and ALM admission'
             ).toBe(true);
+            expect(trace.signalInboxes, 'A page took no signal in').toHaveLength(expectedAgents.length);
             expect(
-                trace.answerReceivers.some((row) =>
-                    row.inbound?.claim?.stage === 'claimed' && row.inbound.claim.firstVisitAtEpochMs !== null
-                ),
-                'Missing browser selector and claim evidence'
-            ).toBe(true);
+                trace.signalInboxes.filter((inbox) => inbox.queued !== 0),
+                'A signal waited in a page\'s inbox, or a page\'s journal of its inbox is damaged or empty'
+            ).toEqual([]);
         }
         for (const observation of observations) {
             if (observation.status === 'rejected') {

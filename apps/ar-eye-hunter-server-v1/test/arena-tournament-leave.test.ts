@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { prepareIntegrationRallarServer, type TracedRallarServer } from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
 import {
+    issueTracedTestSession,
+    prepareIntegrationRallarServer,
+    type TracedRallarServer
+} from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
+import {
+    cancelTournamentTestCup,
     createTournamentTestCup,
     joinTournamentTestRoom,
     leaveTournamentTestRoom,
@@ -10,7 +15,7 @@ import {
     startTournamentTestMatch,
     toTournamentTestHeaders
 } from '@api-v1/test/tournaments/tournament-test-cup.ts';
-import { waitFor } from '@api-v1/test/wait-for.ts';
+import { waitFor, waitUntil } from '@api-v1/test/wait-for.ts';
 import { EMPTY_INPUT } from '@ar-eye-hunter/arena-player-state.ts';
 import type { ArenaTournamentMutation } from '@ar-eye-hunter/server/arena-tournament-mutation.ts';
 import type { TournamentArenaInput } from '@ar-eye-hunter/tournament-arena.ts';
@@ -27,7 +32,7 @@ const FIRST_INPUT: TournamentArenaInput = { sequence: 1, yaw: 0, pitch: 0, contr
 let server: TracedRallarServer;
 
 beforeAll(async () => {
-    server = await prepareIntegrationRallarServer(ARENA_TEST_CONFIGURATION);
+    server = await prepareIntegrationRallarServer({ ...ARENA_TEST_CONFIGURATION, authentication: { adminClientIds: ['operator'] } });
     startArenaTestServer(server, { nowEpochMs: () => Date.now(), onSnapshotPublished: () => {} });
 }, TEST_TIMEOUT_MS);
 
@@ -61,6 +66,34 @@ test('runs on beside a player who chose to watch, whom it takes no more input fr
 
     assert.equal((await sendFirstInput(roomRef, bob)).reason, 'forbidden-role');
     assert.equal((await sendFirstInputInTime(roomRef, alice)).status, 'applied');
+}, TEST_TIMEOUT_MS);
+
+test('stops its clock when an administrator closes its room, and leaves the tournament to its organizer', async () => {
+    const administrator = await issueTracedTestSession(server.rallar.runtime, 'operator');
+    const cup = await createTournamentTestCup(server, ARENA_TOURNAMENT_GAME_PROFILE.scope);
+    const { roomRef } = await startTournamentTestMatch(cup);
+    const [alice] = cup.players;
+    assert.equal((await sendFirstInputInTime(roomRef, alice)).status, 'applied');
+
+    const roomPath = `apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/${roomRef.groupId}`;
+    const closed = await server.app.request(
+        `/api/admin/operations/rooms/${roomPath}/close/requests/${crypto.randomUUID()}`,
+        { method: 'POST', headers: toTournamentTestHeaders(administrator), body: '{}' }
+    );
+    assert.equal(closed.status, 200, await closed.clone().text());
+
+    assert.equal((await sendFirstInput(roomRef, alice)).reason, 'room-unavailable');
+    await waitUntil('the clock of the closed room to stop', async () => {
+        const [open] = await server.sql<{ count: number; }[]>`
+            select count(*)::int as count from resource_inbox
+            where ri_topic_id = 'app:ar-eye:tournament-clock' and ri_status <> 'COMPLETED'
+                and ri_resource like ${`%${roomRef.groupId}%`}
+        `;
+        return open.count === 0;
+    });
+    assert.equal((await readTournamentTestMatch(cup, 'semifinal-1')).status, 'playing');
+    await cancelTournamentTestCup(cup, ARENA_TOURNAMENT_GAME_PROFILE.gameLifecycleTopic);
+    assert.equal((await readTournamentTestMatch(cup, 'semifinal-1')).status, 'cancelled');
 }, TEST_TIMEOUT_MS);
 
 /** The page repeats an input that comes while the arena catches up with the time, and so does this. */

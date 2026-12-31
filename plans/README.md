@@ -24,8 +24,9 @@ completion record here.
   hosted campaign's targets `alm-first-hosted-campaign-targets.md`, and the baseline
   on a bad network `alm-severe-baseline.md` with `alm-severe-baseline-summary.md`, its every figure. Beside them stand the reports of the
   finished trials that the decision record cites: `alm-server-path-hold-comparison.md` with its rules in
-  `alm-server-path-hold-rules.md` (D1378), `alm-shed-trial.md` (D1379), `alm-live-lifetime-trial.md` with its two CSV files (D1383), and `alm-live-pace-trial.md` with its rules in
-  `alm-live-pace-rules.md` and its runs in a CSV file (D1484). The snapshot
+  `alm-server-path-hold-rules.md` (D1378), the report of its two later forms
+  `alm-server-path-later-forms.md` with its two CSV files (D1448), `alm-shed-trial.md` (D1379), `alm-live-lifetime-trial.md` with its two CSV files (D1383), `alm-live-pace-trial.md` with its rules in
+  `alm-live-pace-rules.md` and its runs in a CSV file (D1484), and `alm-full-connection-trial.md` with its rules in it and its runs in a CSV file (D1483). The snapshot
   readers in `playground/alm/tools/` read a control run snapshot from the hosted
   ALM lane artifact `alm-conformance-lane-<carrier>-<scope>-<sha>`
   (`alm-observation/<carrier>-<scope>-snapshot.json`, such as

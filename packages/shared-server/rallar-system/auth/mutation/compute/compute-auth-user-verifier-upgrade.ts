@@ -24,7 +24,7 @@ export function computeAuthUserVerifierUpgrade(
         read,
         sessions: [],
         agentTickets: [],
-        logoutOutbox: null,
+        logoutOutboxes: [],
         result: {
             requestId: command.requestId,
             kind: 'user-verifier-upgrade',

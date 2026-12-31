@@ -1,15 +1,21 @@
 import { nightGames } from '../game-night/round.ts';
-import { gameFor, type CupView } from './cup.ts';
+import {
+    alternateGame,
+    gameFor,
+    type CupState,
+    type CupView
+} from './cup.ts';
 import { isComplete, standings } from './draw.ts';
 import { entrantLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentActions } from './use-tournament.ts';
 
 interface CompetitionProps extends TournamentActions {
+    readonly game: CupState['game'];
     readonly view: TournamentView;
 }
 
-export function Competition({ view, organizer, submit }: CompetitionProps) {
+export function Competition({ game, view, organizer, submit }: CompetitionProps) {
     const { format, mixedGames, cup } = view;
     return (
         <>
@@ -44,7 +50,8 @@ export function Competition({ view, organizer, submit }: CompetitionProps) {
                             aria-checked={mixedGames}
                             onClick={() => submit({ type: 'format', format, mixedGames: !mixedGames })}
                         >
-                            {mixedGames ? '✓ ' : ''}Alternate games · Four in a Row and Checkers
+                            {mixedGames ? '✓ ' : ''}Alternate games · {nightGames[game]} and{' '}
+                            {nightGames[alternateGame(game)]}
                         </button>
                     )}
                     {cup && <League view={view} cup={cup} />}

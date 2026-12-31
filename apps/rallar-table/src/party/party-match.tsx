@@ -4,48 +4,26 @@ import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { TableInvitations } from '../table-invitation.tsx';
 import type { TurnState } from '../table-match.ts';
 import { GameChoice } from './game-choice.tsx';
-import type { PartyPresentation } from './party-game.ts';
-import type { PartyUpdate } from './party-game.ts';
+import type { PartyPresentation, PartyUpdate } from './party-game.ts';
 import { ReconnectControls } from './reconnect-controls.tsx';
 
 export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
     props: FriendMatchProps & Pick<PartyPresentation<P, A, V>, 'definition' | 'Board'>
 ) {
-    const { definition, table, Board } = props;
-    const { connection, leave: exit } = props;
+    const { definition, table, Board, connection, leave } = props;
     const { offline, pending, send } = connection;
     // GroupTable mounts only the renderer selected by this update.
     const state = connection.state as PartyUpdate<V> | undefined;
-    const controls = <ReconnectControls connection={connection} />;
     if (!state?.match) {
-        return (
-            <main className="page lobby">
-                <button className="link back" onClick={exit}>← Game library</button>
-                <h1>{table.game.name}</h1>
-                <p role="status">
-                    {offline
-                        ? 'Reconnecting…'
-                        : 'Waiting for players · ' + (state?.ready ?? 0) + ' of ' + table.count + ' ready'}
-                </p>
-                {controls}
-                <TableInvitations table={table} />
-            </main>
-        );
+        return <PartyLobby {...props} />;
     }
     const { match, seat, voted, votes, paused } = state;
     const colours = definition.colours(table.count);
     const players = colours.map((colour, index) => (index === seat ? 'You' : 'Friend') + ' · ' + colour);
     const active = match.position.side;
-    const blocked = offline || paused || pending;
-    const status = offline
-        ? 'Reconnecting…'
-        : paused
-        ? 'Waiting for reconnect…'
-        : seat === active
-        ? 'Your turn'
-        : table.count === 2
-        ? 'Friend’s turn'
-        : colours[active] + ' to move';
+    const interrupted = offline ? 'Reconnecting…' : paused ? 'Waiting for reconnect…' : undefined;
+    const blocked = interrupted ?? (pending ? 'Sending…' : undefined);
+    const turn = seat === active ? 'Your turn' : table.count === 2 ? 'Friend’s turn' : colours[active] + ' to move';
     return (
         <GameTable
             key={match.id}
@@ -54,18 +32,16 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
             players={players}
             match={match}
             seat={seat}
-            status={status}
-            pending={blocked || voted || !!connection.state?.proposal}
+            status={blocked ?? turn}
+            pending={!!blocked || voted || !!connection.state?.proposal}
             controls={
                 <>
-                    {controls}
-                    {state.principals && !paused && !offline && (
+                    <ReconnectControls connection={connection} />
+                    {state.principals && !interrupted && (
                         <RememberOpponent principals={state.principals} colours={colours} />
                     )}
                     {match.result && <GameChoice match={match} table={table} connection={connection} />}
-                    {match.result && (
-                        <p>{offline || paused ? status : votes + ' of ' + table.count + ' ready for rematch'}</p>
-                    )}
+                    {match.result && <p>{blocked ?? votes + ' of ' + table.count + ' ready for rematch'}</p>}
                 </>
             }
             board={
@@ -77,9 +53,26 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
                     onTurn={(action) => send('turn', action)}
                 />
             }
-            onLeave={exit}
+            onLeave={leave}
             onRematch={() => send('rematch')}
             onResign={() => send('resign')}
         />
+    );
+}
+
+function PartyLobby({ connection, table, leave }: Pick<FriendMatchProps, 'connection' | 'table' | 'leave'>) {
+    const { offline, state } = connection;
+    return (
+        <main className="page lobby">
+            <button className="link back" onClick={leave}>← Game library</button>
+            <h1>{table.game.name}</h1>
+            <p role="status">
+                {offline
+                    ? 'Reconnecting…'
+                    : 'Waiting for players · ' + (state?.ready ?? 0) + ' of ' + table.count + ' ready'}
+            </p>
+            <ReconnectControls connection={connection} />
+            <TableInvitations table={table} />
+        </main>
     );
 }

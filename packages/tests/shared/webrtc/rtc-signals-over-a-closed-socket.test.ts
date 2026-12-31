@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
-import { AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES } from '@shared/services/ws-queue-box-client-service.ts';
+import { AL_WS_SIGNAL_HIGH_WATERMARK_BYTES } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { MAX_HELD_RTC_ICE_CANDIDATES } from '@shared/webrtc/flush-rtc-ice-candidate-queue.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
@@ -340,7 +340,7 @@ describe('a signal that met a congested socket', () => {
         const returned = await openPage(OFFERING, ANSWERING, 2);
         const returnedSocket = await returned.openSocket();
         await dial(returned);
-        socket.bufferedAmount = AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
+        socket.bufferedAmount = AL_WS_SIGNAL_HIGH_WATERMARK_BYTES;
         relay(returnedSocket, socket);
         await vi.advanceTimersByTimeAsync(0);
         expect(answering.heard).toEqual(['lost Answer: congested']);

@@ -597,8 +597,8 @@ fault that was only read before building its repair.
   the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's
   presence question. [run: `ws-queue-box-server-frozen-non-subscriber.test.ts`]
 - A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh receiver whose copy's prior exceeds the
-  256-sequence repair window enters past the lost frames, and the lost frame answers `before-entry` on a
-  recorded frozen copy; a start the origin cannot serve (retention ended, origin left, no repair on the path)
+  256-sequence repair window enters past the lost frames, and a lost frame that arrives later gets no
+  answer (D1494); a start the origin cannot serve (retention ended, origin left, no repair on the path)
   holds the later copies until the bounded hold ends (7 to 10.5 s) and is then lost; a track pushed off the
   evicted list by 256 later evictions, a storage reset or a new connect that keeps the peer id asks again for
   frames it delivered, receives once more those the origin still retains, and ends the hold on older ones; a
@@ -1253,6 +1253,19 @@ fault that was only read before building its repair.
   re-root (`leader-rooting`) and a mesh's too-large delta in time. A rebuild after a failed update or a broken
   invariant is not held. The quality bound for these paths, the tree-keeping gate of #810 that they skip, is still
   open. [read in code, not run]
+- A room's mesh is planned anew after new delay measurements without the question whether that gains anything; a tree is
+  rebuilt only for a path at least a quarter shorter (`resolveRttRefinementNextHops`, D230). A known limit. The direction is
+  decided: decision 11 of [the group dynamics damping plan](active/group-dynamics-damping.md), a reshape only when a fresh plan
+  would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
+  of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
+  [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
+  version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, and the comparison with 30 agents does not replace it.
+- How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
+  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
+  with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
+  count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
 - Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.

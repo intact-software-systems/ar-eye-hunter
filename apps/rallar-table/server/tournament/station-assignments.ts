@@ -47,6 +47,10 @@ export class StationAssignments {
         return unbound;
     }
 
+    getCall(station: 1 | 2) {
+        return this.paired.get(station);
+    }
+
     has(station: 1 | 2) {
         return this.paired.has(station);
     }

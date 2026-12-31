@@ -4,7 +4,7 @@ Slice 3 of the [Adaptive ALM plan](../../plans/active/alm-adaptiveness.md), deci
 and then have a fair comparison." The rules were committed before any code and are in [the comparison's rules](alm-server-path-hold-rules.md).
 **Nothing of this is merged or on.** The switch exists at `162361e75` only, on the branch of [#1413](https://github.com/intact-software-systems/ar-eye-hunter/pull/1413), which is closed without merging.
 
-**Since then:** the trial is finished and nothing of it is built. A second form, for `live` alone, is on trial in [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514) (D1448). What the report says of `main` holds for the commits it names.
+**Since then:** the trial is finished and nothing of it is built. Two later forms were tried too and missed their marks: [their report](alm-server-path-later-forms.md) (D1448). What the report says of `main` holds for the commits it names.
 
 ## In short
 

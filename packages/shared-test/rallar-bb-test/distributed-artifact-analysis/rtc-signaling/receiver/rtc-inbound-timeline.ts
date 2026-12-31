@@ -20,6 +20,16 @@ interface Admission {
     readonly message: string;
 }
 
+/** How the RTC signals one page took in fared in its inbox. */
+export interface SignalInbox {
+    readonly admitted: number;
+    /**
+     * Those that waited in the inbox; null when the page's journal of it is missing or damaged, or holds nothing: every
+     * page seen so far queued at least one other message, so an empty journal is taken for a probe that observed nothing.
+     */
+    readonly queued: number | null;
+}
+
 // All intervals use browser observation timestamps. Worker clocks may differ.
 export class RtcInboundTimeline {
     private readonly admissions: Admission[] = [];
@@ -34,7 +44,7 @@ export class RtcInboundTimeline {
 
     constructor(agentId: string, journal: string | undefined) {
         this.agentId = agentId;
-        this.claims = journal ? parseBrowserClaims(journal) : null;
+        this.claims = journal === undefined ? null : parseBrowserClaims(journal);
     }
 
     record(topic: string, data: ApiJsonObject, at: number): void {
@@ -79,6 +89,14 @@ export class RtcInboundTimeline {
     private returnedAt({ route, at }: Admission): number | null {
         const returned = this.committed.get(route) === 1 ? unique(this.returns.get(route) ?? []) : null;
         return returned !== null && returned >= at ? returned : null;
+    }
+
+    readSignalInbox(): SignalInbox {
+        const { admissions, claims } = this;
+        return {
+            admitted: admissions.length,
+            queued: claims?.size ? admissions.filter(({ effectId }) => claims.has(effectId)).length : null
+        };
     }
 
     measure(message: string, cleanup: number | null) {

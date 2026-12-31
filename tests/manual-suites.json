@@ -119,7 +119,7 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "npm run perf:wire",
-    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself. The Grumpy Town workload also runs once a day against its accepted budget (RW26): npm run perf:wire:budgets in wire-budget-observation.yml, which reports and blocks nothing."
+    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself. The Grumpy Town workload, and the idle room behind the hosted Caddy (Docker) that only the budgets use, also run once a day against their accepted budgets (RW26, RW28): npm run perf:wire:budgets in wire-budget-observation.yml, which reports and blocks nothing."
   },
   {
     "paths": ["packages/tests/hetzner/live-alerts"],

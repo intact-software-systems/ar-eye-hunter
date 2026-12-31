@@ -281,7 +281,7 @@ previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
 `purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
-`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
+`description` 4,096, and a `groupId` or a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.
@@ -300,7 +300,8 @@ membership defaults to player. Failed promotion preserves the active spectator m
 
 `maxSpectators` is an integer from 0 through 64 on room creation and update. Zero or absent policy
 disables spectator admission; the reserved metadata field is `rallarSpectatorCapacity`.
-`maxMembers` bounds active players, while canonical membership counts include all active roles.
+`maxMembers` bounds active players, while canonical membership counts include all active roles. Room
+creation and update cap `maxMembers` at 1,024; a scheduled room keeps its stricter cap of 64.
 Directory entries expose `playerCount`, `onlinePlayerCount`, `spectatorCount`, and `maxSpectators`;
 `isFull` describes player capacity. Owners and admins cannot use Watch to silently drop governance.
 
@@ -1328,8 +1329,9 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 `ordering` (`ALInboundOrderingCounters`: `entered`, `omitted`, `witnessed`,
 `beforeEntry`), the `ordering-position` events the connect's inbound admissions
 stated on either carrier, cumulative over the connect (see Ordering below). It
-counts events, not distinct copies: a repeated `before-entry` refusal or a
-duplicate `witnessed` counts again. `orderedTrackRate` (`{ sendsPerSecond,
+counts events, not distinct copies: a duplicate `witnessed` counts again.
+`beforeEntry` is always `0`: a copy below the position gets no answer (see
+Ordering below). `orderedTrackRate` (`{ sendsPerSecond,
 burst }`) states the rate one hop-ordered track is admitted at, so a page can
 pace itself without sending to learn it (see Ordering below).
 
@@ -1405,7 +1407,8 @@ plan of the session's own outbound data, dequeue and repair plans included, and
 carrier reads `backpressured` when the reliable channel of every ready next
 hop holds at least its high watermark of buffered bytes (64 KiB by default);
 the WS carrier when the browser socket's `bufferedAmount` is at least
-`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (256 KiB). The WS carrier never reads
+`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (128 KiB, the size of the largest
+message envelope; D1429). The WS carrier never reads
 `overloaded`: its session bound refuses a send `capacity`, naming the limit,
 after the plan; a send the plan already dropped `congested` never reaches the
 bound. A control, a receipt, a relay forward and an inbound plan read neither,
@@ -2390,7 +2393,7 @@ handed to the other carrier:
 
 A fast send that passes is written to the open WebSocket in the caller's turn, once. It enters no outbox, and
 its handle ends there: `transport-accepted`, `failed` with `no-route` on a closed socket, or `rejected` with
-`congested` when the socket holds more than its watermark. What the server refuses or drops after that does not
+`congested` when the socket holds 128 KiB unsent, where the outbox stops writing too. What the server refuses or drops after that does not
 change the state. See
 [Sending fast](./rallar-alm-guide.md#sending-fast).
 
@@ -3353,8 +3356,8 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   it passes them all and its next copy follows in order. The start range's
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
-  entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. At the WS server a track that
+  entry is stated as an `entered` position event, as an admission's is. A
+  message of the start that arrives later answers nothing (below). At the WS server a track that
   delivered anything keeps waiting as before. A browser session ends every gap
   at the same bound, above its position too: it gives the range up, tells
   `rallar.messages.onOrderingTrackBreak` (`gave-up`, or `started-here` from 1
@@ -3372,12 +3375,15 @@ A frozen recipient that may not deliver -- a granted session without an active
 token -- witnesses the copy: its position moves, nothing is buffered and no gap
 is asked, so on activation it neither delivers nor asks for what it witnessed.
 A peer outside the frozen audience and a pure relay observe nothing and forward
-whatever the track. A recipient that receives a recorded frozen copy below its
-position answers a `before-entry` NACK for itself and asks no repair; relays
-carry it toward the origin as they carry `not-subscribed`, and the receipt
-records the recipient in `outsideAudienceRecipientPeerIds`, never failing the
-message. A stale copy no authority recorded is dropped with no NACK, as before
-recorded tracks.
+whatever the track. A recipient that receives a copy below its position gave
+the message up, passed it over while unsubscribed, or ran it before a reload. It
+cannot tell these apart, so it answers nothing and asks no repair, and a
+`receiver` or `leader` receipt over RTC ends `failed` with it unconfirmed,
+unless the message's deadline comes first (`expired`)
+([limits](./rallar-alm-limits.md#delivery-and-repeats)). A page of an older build
+still answers `before-entry`: relays carry that toward the origin as they carry
+`not-subscribed`, and the receipt records the recipient in
+`outsideAudienceRecipientPeerIds`.
 
 Copies of a WS send carry no frozen audience (the server keeps the audience
 it freezes at ingress beside the message), so over plain `ws` the server
@@ -3398,8 +3404,8 @@ claimed, whose rows of one track commit and are sent in sequence order, and is
 held on the nearest one outside the batch, re-reading that one's index row and
 stored row alone. A row whose dequeue ends without recording deletes its index
 row, which releases the rows waiting on it. The
-inbound diagnostics state every `entered`, `omitted`, `witnessed` and
-`before-entry` as an `ordering-position` event.
+inbound diagnostics state every `entered`, `omitted` and `witnessed` as an
+`ordering-position` event.
 
 A reconnect is an exit and a re-entry: positions are kept per track and
 session, not per connection generation, and the reopened socket restores the
@@ -3420,8 +3426,8 @@ did not happen.
 records every captured session with a live connection generation anywhere, and a
 session whose socket closed before its close committed, or whose lease lapsed
 before the 60 s sweep, is judged at the receipt retry; a fresh receiver
-whose copy's prior exceeds 256 enters past the lost frames, and the lost frame,
-arriving later, answers `before-entry` on a recorded frozen copy; a start the
+whose copy's prior exceeds 256 enters past the lost frames, and a lost frame
+that arrives later gets no answer; a start the
 origin cannot serve (its retention ended, it left, or the path repairs nothing)
 holds the later copies until the bounded hold ends and is then lost; under
 `rtc-with-ws-fallback` an RTC send whose track still has a report pending after
@@ -3659,9 +3665,11 @@ asks again. A request past one receiver's budget settles the publication
 receiver: nothing is sent for it afterwards. Sequences follow commit order, so under contention a
 publication fenced out by the server's sender version takes the next sequence
 when its replay commits and two publications of one track can commit out of
-publish order; and since a receiver's ordering-track TTL defaults to the
-repository TTL (60 minutes), the lifetime of the server's head and of a
-browser's, a track silent for over an hour restarts at `seq` 1 on both sides. A
+publish order. A track silent for over an hour restarts at `seq` 1. The sender
+forgets its number 60 minutes after its last send (the repository TTL), and a
+receiver forgets its position 60 minutes after that message arrived, so a send
+that falls between the two is refused as old (see the ALM limits page,
+Ordering). A
 `resync-required` NACK from a receiver settles the publication `relay-rejected`
 (`{ relay: 'peer', peerId, reason: 'resync-required' }`) and removes its whole
 pending receipt, so no recipient is retried after it. The receiver invokes the
@@ -4837,6 +4845,11 @@ Write routes are intentionally narrow:
   `categories` is omitted.
 - `POST /api/admin/operations/topology/recompute/requests/:requestId` delegates to the same scoped
   topology recompute path used by group topology management.
+- `POST /api/admin/operations/accounts/block/requests/:requestId` and
+  `/api/admin/operations/accounts/unblock/requests/:requestId` take an account's username or client id. A block ends all
+  its sessions and refuses its sign-in; an administrator's account is refused with 409.
+- `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
+  archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`
   requires a caller request ID and defaults to dry-run.
   Real execution deletes only expired rows for supported categories. App-data
