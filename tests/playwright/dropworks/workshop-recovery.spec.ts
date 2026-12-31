@@ -135,6 +135,7 @@ workshopTest(
         }
         await expect(guests[0].locator('#phase')).toHaveText('Under way', { timeout: 20000 });
         await host.context().setOffline(true);
+        await expect(host.locator('#room-status')).toContainText('Still trying to connect you');
         const successor = await electedHost(guests);
         await expect(successor.locator('#outcome')).toBeVisible({ timeout: 60000 });
         const result = await successor.locator('#outcome').innerText();
