@@ -28,6 +28,7 @@ export class Journey {
     readonly hint = element('cue');
     readonly help = button('help');
     readonly home = new ClayVolume();
+    loopSample?: SVGPolylineElement;
     following = false;
     private previous = 0;
     private cheer = 0;
@@ -38,6 +39,7 @@ export class Journey {
         this.friend = friend;
         this.awake = awake;
         this.view = new Lagoon(document.querySelector('canvas')!, trip);
+        this.view.canvas.addEventListener('pointerdown', () => this.loopSample?.remove());
         this.help.onclick = () => guide(this);
         this.show(friend ? awake ? 'play' : 'shape' : 'home');
         requestAnimationFrame(this.tick);
@@ -84,6 +86,7 @@ export class Journey {
         if (mode === 'shape' && !preview && !this.friend) {
             mode = 'draw';
         }
+        this.loopSample?.remove();
         document.querySelector('polyline')!.removeAttribute('points');
         this.previous = performance.now();
         this.view.mode = mode;

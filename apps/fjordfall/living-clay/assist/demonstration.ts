@@ -1,12 +1,16 @@
 import { controls } from '../controls.ts';
-import type { Edit } from '../creation.ts';
+import type { Creation, Edit } from '../creation.ts';
 import type { Journey } from '../journey.ts';
+
 export function demonstrate(game: Journey) {
     game.choices.hidden = true;
-    const line = document.querySelector('polyline')!;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    line.setAttribute('stroke-dasharray', '8 12');
+    game.loopSample = line;
+    document.querySelector('polyline')!.after(line);
     const start = performance.now();
     const trace = (now: number) => {
-        if (game.view.held || game.view.mode !== 'draw') {
+        if (!line.isConnected || game.view.held || game.view.mode !== 'draw') {
             return;
         }
         const count = game.view.reduced.matches ? 48 : Math.min(48, Math.round((now - start) / 28));
@@ -28,42 +32,6 @@ export function demonstrate(game: Journey) {
         }
     };
     requestAnimationFrame(trace);
-}
-
-export function example(game: Journey, kind: Edit['kind']) {
-    const frame = game.friend!;
-    for (let i = 15; i >= -15; i--) {
-        const from = frame.front(.21, kind === 'pull' ? i / 16 : .1);
-        if (!from) {
-            continue;
-        }
-        const to = { ...from };
-        if (kind === 'pull') {
-            Object.assign(to, { y: 1.53, x: .55 });
-        }
-        if (kind === 'bend') {
-            to.x += .28;
-        }
-        if (kind === 'press') {
-            to.z -= .16;
-        }
-        const edit: Edit = kind === 'paint' ? { kind, points: [from] } : { kind, from, to };
-        const hints = {
-            pull: 'Drag out from the edge.',
-            bend: 'Hold, then drag sideways.',
-            press: 'Hold still, then lift.',
-            paint: 'Tap to paint a spot.'
-        };
-        const edits = [edit];
-        game.view.settle();
-        game.suggest({ name: kind === 'pull' ? 'ear' : kind === 'paint' ? 'spot' : kind, edits }, hints[kind]);
-        if (game.suggestion === edits && !game.view.reduced.matches) {
-            animateExample(game, edits);
-        }
-        return;
-    }
-    controls(game);
-    game.say('Touch the clay where you want to start.');
 }
 
 function animateExample(game: Journey, edits: Edit[]) {
@@ -102,4 +70,57 @@ function animateExample(game: Journey, edits: Edit[]) {
         }
     }
     requestAnimationFrame(show);
+}
+
+export function example(game: Journey, kind: Edit['kind']) {
+    const from = resolveAnchor(game.friend!, kind);
+    if (!from) {
+        controls(game);
+        game.say('Touch the clay where you want to start.');
+        return;
+    }
+    const to = { ...from };
+    if (kind === 'pull') {
+        to.y = 1.53;
+        to.x = .55;
+    }
+    if (kind === 'bend') {
+        to.x += .28;
+    }
+    if (kind === 'press') {
+        to.z -= .16;
+    }
+    const edit: Edit = kind === 'paint' ? { kind, points: [from] } : { kind, from, to };
+    const hints = {
+        pull: 'Drag out from the edge.',
+        bend: 'Hold, then drag sideways.',
+        press: 'Hold still, then lift.',
+        paint: 'Tap to paint a spot.'
+    };
+    const edits = [edit];
+    game.view.settle();
+    game.suggest({ name: kind === 'pull' ? 'ear' : kind === 'paint' ? 'spot' : kind, edits }, hints[kind]);
+    if (game.suggestion === edits && !game.view.reduced.matches) {
+        animateExample(game, edits);
+    }
+}
+
+function resolveAnchor(body: Creation, kind: Edit['kind']) {
+    const targetY = kind === 'pull' ? 1 : .1;
+    let nearest;
+    let limit = Infinity;
+    for (let y = 1; y >= -1; y -= 1 / 16) {
+        for (let x = -1; x <= 1; x += 1 / 16) {
+            const distance = (x - .21) ** 2 + (y - targetY) ** 2;
+            if (distance >= limit) {
+                continue;
+            }
+            const point = body.front(x, y);
+            if (point && Math.abs(point.z) <= 1.5) {
+                nearest = point;
+                limit = distance;
+            }
+        }
+    }
+    return nearest;
 }
