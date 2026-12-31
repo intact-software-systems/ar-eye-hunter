@@ -48,7 +48,12 @@ export class Explorer {
     }
 }
 
-function createLeg(side: number) {
+interface Leg {
+    readonly thigh: THREE.Mesh;
+    pose(advance: number, reach: number): void;
+}
+
+function createLeg(side: number): Leg {
     const thigh = createJoint([
         block([0, -19, 0], [19, 47, 22], 0x594837),
         block([side * 9, -20, 1], [5, 18, 16], 0x493b31),
