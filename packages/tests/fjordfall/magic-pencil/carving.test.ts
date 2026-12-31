@@ -8,7 +8,7 @@ it('keeps sculpted tips pickable and applies gold only where the brush meets the
     const volume = new ClayVolume();
     volume.pull({ x: .8, y: 0, z: 0 }, { x: 1.45, y: .4, z: 0 });
     const carving = new Carving();
-    carving.show(volume, [], false);
+    carving.show(volume, [], { awake: false });
     const tip = new THREE.Raycaster(new THREE.Vector3(1.4, .4, 2), new THREE.Vector3(0, 0, -1));
     expect(tip.intersectObject(carving.body)).not.toHaveLength(0);
     const before = surfaceColour(carving, new THREE.Vector3(0, .6, .8));
@@ -22,7 +22,7 @@ it('keeps sculpted tips pickable and applies gold only where the brush meets the
     }
     expect(gold).toBe(0);
 
-    carving.show(volume, [new THREE.Vector3(0, .6, .8)], false);
+    carving.show(volume, [new THREE.Vector3(0, .6, .8)], { awake: false });
     const stroke = surfaceColour(carving, new THREE.Vector3(0, .6, .8));
     expect(stroke.r).toBeGreaterThan(stroke.g);
     expect(stroke.g).toBeGreaterThan(stroke.b);
@@ -34,7 +34,7 @@ it('keeps sculpted tips pickable and applies gold only where the brush meets the
 
 it('reveals eyes on waking and returns the carving to rest after flight', () => {
     const carving = new Carving();
-    carving.show(new ClayVolume(), [], false);
+    carving.show(new ClayVolume(), [], { awake: false });
     const awake = { awake: true, moving: false, flying: false };
     carving.pose(0, { ...awake, awake: false });
     expect(foremostColour(carving)).toBeUndefined();
@@ -95,3 +95,19 @@ function hitColour(hit: THREE.Intersection) {
     }
     return colour;
 }
+
+it('keeps the body still while pulling the underside and settles on release', () => {
+    const sculpt = new Carving();
+    const volume = new ClayVolume();
+    const rest = { awake: false, moving: false, flying: false };
+    sculpt.show(volume, [], { awake: false });
+    sculpt.pose(0, rest);
+    const anchor = sculpt.model.position.y;
+    volume.pull({ x: 0, y: -.94, z: 0 }, { x: 0, y: -1.5, z: 0 });
+    sculpt.show(volume, [], { awake: false, held: true });
+    sculpt.pose(0, rest);
+    expect(sculpt.model.position.y).toBeCloseTo(anchor);
+    sculpt.show(volume, [], { awake: false });
+    sculpt.pose(0, rest);
+    expect(sculpt.model.position.y).toBeGreaterThan(anchor + .25);
+});

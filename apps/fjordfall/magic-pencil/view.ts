@@ -114,7 +114,7 @@ export class View {
         this.friend.visible = !!clay;
         if (clay) {
             this.flying = game.awake && clay.canFly;
-            this.pet.show(clay.volume, clay.ink, game.awake);
+            this.pet.show(clay.volume, clay.ink, { awake: game.awake });
         }
     }
     celebrate() {

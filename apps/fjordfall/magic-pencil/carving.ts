@@ -22,11 +22,13 @@ export class Carving {
         this.model.add(this.body, this.gaze);
     }
 
-    show(volume: ClayVolume, ink: readonly THREE.Vector3[], awake: boolean) {
+    show(volume: ClayVolume, ink: readonly THREE.Vector3[], state: { awake: boolean; held?: boolean; }) {
         const surface = volume.surface();
         surface.computeBoundingBox();
         const bounds = surface.boundingBox!;
-        this.floor = bounds.min.y;
+        if (!state.held) {
+            this.floor = bounds.min.y;
+        }
         const centre = applyFinish(surface, bounds, ink);
         this.body.geometry.dispose();
         this.body.geometry = surface;
@@ -50,7 +52,7 @@ export class Carving {
                 break;
             }
         }
-        this.gaze.visible = awake;
+        this.gaze.visible = state.awake;
     }
 
     pose(seconds: number, motion: ClayFriend.Motion, expression?: ClayFriend.Expression) {
