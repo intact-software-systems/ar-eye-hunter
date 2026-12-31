@@ -782,7 +782,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
     });
 
-    it('refuses the late first copy as before its entry once the hold has ended', async () => {
+    it('drops the late first copy with no answer once the hold has ended', async () => {
         const fixture = createSessionFixture('memory');
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
@@ -793,7 +793,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         await advanceTo(fixture, 7_000);
 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
-        expect(readNackReasons(fixture, '1')).toEqual(['before-entry']);
+        expect(readNackReasons(fixture, '1')).toEqual([]);
     });
 
     it('outlives a 5 s lifetime: with every held copy expired it passes them, sends no fourth request, and its next copy follows in order', async () => {

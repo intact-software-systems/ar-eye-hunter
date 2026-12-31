@@ -160,8 +160,8 @@ pair when that gap already asks over the same carrier and has a scheduled ask st
 - The server's code and rows are untouched. It receives fewer of the controls it already accepts and so commits fewer
   of the rows it already writes; no row, kind or path is added.
 
-**Step B1, the report for gaps, between pages over RTC. A wire change.** The report replaces the pair and the
-`before-entry` NACK. The per-message ACK stays as it is. Sections 5 to 7 design it.
+**Step B1, the report for gaps, between pages over RTC. A wire change.** The report replaces the pair. (Since D1494 a
+page sends no `before-entry` NACK, which this design also replaced; the passages on it below are of before that.) The per-message ACK stays as it is. Sections 5 to 7 design it.
 
 **Step B2, the report also confirms deliveries.** The plan's M3 in full: the ACK of a hop-ordered message goes too.
 It saves the most traffic (M-4) and costs the most: it reverses a ruled relay fix, refuses a preview receipt kind and

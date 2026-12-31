@@ -584,8 +584,8 @@ fault that was only read before building its repair.
   the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's
   presence question. [run: `ws-queue-box-server-frozen-non-subscriber.test.ts`]
 - A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh receiver whose copy's prior exceeds the
-  256-sequence repair window enters past the lost frames, and the lost frame answers `before-entry` on a
-  recorded frozen copy; a start the origin cannot serve (retention ended, origin left, no repair on the path)
+  256-sequence repair window enters past the lost frames, and a lost frame that arrives later gets no
+  answer (D1494); a start the origin cannot serve (retention ended, origin left, no repair on the path)
   holds the later copies until the bounded hold ends (7 to 10.5 s) and is then lost; a track pushed off the
   evicted list by 256 later evictions, a storage reset or a new connect that keeps the peer id asks again for
   frames it delivered, receives once more those the origin still retains, and ends the hold on older ones; a

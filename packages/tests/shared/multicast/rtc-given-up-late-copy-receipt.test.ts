@@ -54,38 +54,39 @@ const PAST_RETRIES_MS = 20_000;
 describe('a receipted ordered send that a player receives only below its position', () => {
     useFakeClock();
 
-    // `subtree` through a relay asks the relay alone. A `hop` receipt is left out: after its first retry it waits only for
-    // the pages that retry goes to (D1118), so it states nothing of c.
+    // Under `hop` and `subtree` the receipt says nothing of what c's application ran (D1118).
     it.each(
-        [
-            { route: 'directly', layout: DIRECT, receipt: 'receiver', confirmed: ['b'], unconfirmed: ['c'] },
-            { route: 'directly', layout: DIRECT, receipt: 'subtree', confirmed: ['b'], unconfirmed: ['c'] },
-            { route: 'directly', layout: DIRECT, receipt: 'leader', confirmed: [], unconfirmed: ['c'] },
-            { route: 'through a relay', layout: RELAYED, receipt: 'receiver', confirmed: ['b'], unconfirmed: ['c'] },
-            { route: 'through a relay', layout: RELAYED, receipt: 'subtree', confirmed: [], unconfirmed: ['b'] },
-            { route: 'through a relay', layout: RELAYED, receipt: 'leader', confirmed: [], unconfirmed: ['c'] }
-        ] satisfies readonly { route: string; layout: Layout; receipt: Receipt; confirmed: string[]; unconfirmed: string[]; }[]
+        ([
+            { route: 'directly', layout: DIRECT, receipt: 'receiver', confirmed: ['b'] },
+            { route: 'directly', layout: DIRECT, receipt: 'leader', confirmed: [] },
+            { route: 'through a relay', layout: RELAYED, receipt: 'receiver', confirmed: ['b'] },
+            { route: 'through a relay', layout: RELAYED, receipt: 'leader', confirmed: [] }
+        ] satisfies readonly { route: string; layout: Layout; receipt: Receipt; confirmed: string[]; }[]).flatMap((row) => [
+            { ...row, given: 'a later message', missedSeq: 2, heard: ['1', 'gave-up 2-2', '3'] },
+            { ...row, given: 'the first message ever sent to it', missedSeq: 1, heard: ['started-here 1-1', '2'] }
+        ])
     )(
-        'ends failed when that player, reached $route, gave the message up, under a $receipt receipt',
-        async ({ layout, receipt, confirmed, unconfirmed }) => {
+        'ends failed when that player, reached $route, gave up $given, under a $receipt receipt',
+        async ({ layout, receipt, confirmed, missedSeq, heard }) => {
             const room = await createRoom(layout, receipt);
-            const first = await send(room, 1);
-            await exchangeFor(room, SETTLE_MS, () => true);
-            const missed = await send(room, 2);
-            await send(room, 3);
+            for (let seq = 1; seq < missedSeq; seq++) {
+                await send(room, seq);
+                await exchangeFor(room, SETTLE_MS, () => true);
+            }
+            const missed = await send(room, missedSeq);
+            await send(room, missedSeq + 1);
 
             await exchangeFor(room, PAST_GIVE_UP_MS, (copy) => copy.id.msgId !== missed.id.msgId);
-            expect(room.players.c!.heard).toEqual(['1', 'gave-up 2-2', '3']);
+            expect(room.players.c!.heard).toEqual(heard);
             expect(readHandle(room, missed).state).toBe('transport-accepted');
             await exchangeFor(room, PAST_RETRIES_MS, () => true);
 
-            expect(room.players.c!.heard).toEqual(['1', 'gave-up 2-2', '3']);
-            expect(readHandle(room, first)).toMatchObject({ state: 'acknowledged' });
+            expect(room.players.c!.heard).toEqual(heard);
             expect(readHandle(room, missed)).toMatchObject({
                 state: 'failed',
                 evidence: {
                     confirmedRecipientPeerIds: confirmed,
-                    unconfirmedRecipientPeerIds: unconfirmed,
+                    unconfirmedRecipientPeerIds: ['c'],
                     outsideAudienceRecipientPeerIds: [],
                     failure: { kind: 'receipt-exhausted' }
                 }
@@ -121,76 +122,32 @@ describe('a receipted ordered send that a player receives only below its positio
 describe('a receipted ordered send to a player that passed over it unsubscribed', () => {
     useFakeClock();
 
-    // c never waited for 2: it passed the track's position on while it took nothing. Subscribed again, it cannot tell that from
-    // a give-up, so it stays silent, where the sender once read `acknowledged` with c outside.
-    it('ends failed when its lost copy comes again only once the player subscribed again', async () => {
+    // c never waited for the message: it passed the track's position on while it took nothing. Subscribed again, it cannot
+    // tell that from a give-up, so it stays silent, where the sender once read `acknowledged` with c outside.
+    it.each([
+        { lost: 'the first message sent to it', heardBefore: [] },
+        { lost: 'a later message', heardBefore: [1] }
+    ])('ends failed when the lost copy of $lost comes again only once the player subscribed again', async ({ heardBefore }) => {
         const room = await createRoom(DIRECT, 'receiver');
-        await send(room, 1);
-        await exchangeFor(room, SETTLE_MS, () => true);
-        const missed = await send(room, 2);
+        for (const seq of heardBefore) {
+            await send(room, seq);
+            await exchangeFor(room, SETTLE_MS, () => true);
+        }
+        const missedSeq = heardBefore.length + 1;
+        const missed = await send(room, missedSeq);
         await exchange(room, () => false);
         room.topicsOfC.length = 0;
-        const passedOver = await send(room, 3);
+        const passedOver = await send(room, missedSeq + 1);
         await exchangeFor(room, SETTLE_MS, () => true);
         room.topicsOfC.push(PUBLICATION_TOPIC_ID);
 
         await exchangeFor(room, PAST_RETRIES_MS, () => true);
 
-        expect(room.players.c!.heard).toEqual(['1']);
+        expect(room.players.c!.heard).toEqual(heardBefore.map(String));
         expect(readHandle(room, passedOver)).toMatchObject({ state: 'acknowledged', evidence: { outsideAudienceRecipientPeerIds: ['c'] } });
         expect(readHandle(room, missed)).toMatchObject({
             state: 'failed',
             evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'], outsideAudienceRecipientPeerIds: [] }
-        });
-    });
-});
-
-describe('a receipted ordered send below the position at which a player joined', () => {
-    useFakeClock();
-
-    it.each(
-        [
-            { route: 'directly', layout: DIRECT, receipt: 'receiver', parentPeerId: 'a' },
-            { route: 'directly', layout: DIRECT, receipt: 'subtree', parentPeerId: 'a' },
-            { route: 'directly', layout: DIRECT, receipt: 'hop', parentPeerId: 'a' },
-            { route: 'through a relay', layout: RELAYED, receipt: 'receiver', parentPeerId: 'b' }
-        ] satisfies readonly { route: string; layout: Layout; receipt: Receipt; parentPeerId: string; }[]
-    )(
-        'ends acknowledged with that player outside the audience, reached $route, under a $receipt receipt',
-        async ({ layout, receipt, parentPeerId }) => {
-            const room = await createRoom(layout, receipt);
-            // c's record of the conversation begins at 5, a message its sender says nothing went to it before.
-            const [entry] = await signTrack(room.chain, [{ seq: 5, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 0 } }]);
-            await room.players.c!.receive(entry!, parentPeerId);
-            const before = await send(room, 1);
-
-            await exchangeFor(room, PAST_RETRIES_MS, () => true);
-
-            expect(room.players.c!.heard).toEqual(['started-here 1-4', '5']);
-            expect(await countCopiesToC(room, before)).toBe(1);
-            expect(readHandle(room, before)).toMatchObject({
-                state: 'acknowledged',
-                evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: ['c'] }
-            });
-        }
-    );
-
-    // A leader receipt asks one player, and one answered only from outside the audience confirms nothing.
-    it.each([
-        { route: 'directly', layout: DIRECT, parentPeerId: 'a' },
-        { route: 'through a relay', layout: RELAYED, parentPeerId: 'b' }
-    ])('names the leader outside the audience when it is that player, reached $route', async ({ layout, parentPeerId }) => {
-        const room = await createRoom(layout, 'leader');
-        const [entry] = await signTrack(room.chain, [{ seq: 5, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 0 } }]);
-        await room.players.c!.receive(entry!, parentPeerId);
-        const before = await send(room, 1);
-
-        await exchangeFor(room, PAST_RETRIES_MS, () => true);
-
-        expect(await countCopiesToC(room, before)).toBe(1);
-        expect(readHandle(room, before)).toMatchObject({
-            state: 'failed',
-            evidence: { unconfirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: ['c'] }
         });
     });
 });
@@ -222,8 +179,7 @@ describe('the receipted ordered sends around a player\'s arrival', () => {
         ]);
     });
 
-    // The one case left open: nothing went to c before 3, so its copy reads as one from before c joined.
-    it('end acknowledged for the first message sent to a player that gave it up, and failed for the next', async () => {
+    it('end failed for the first two messages sent to a player that joined in mid-conversation and gave both up', async () => {
         const room = await createRoom(DIRECT, 'receiver', PUBLISH_ONLY);
         await send(room, 1);
         await send(room, 2);
@@ -237,8 +193,9 @@ describe('the receipted ordered sends around a player\'s arrival', () => {
         await exchangeFor(room, PAST_RETRIES_MS, () => true);
 
         expect(room.players.c!.heard).toEqual(['started-here 1-4', '5']);
-        expect(readHandle(room, firstToC)).toMatchObject({ state: 'acknowledged', evidence: { outsideAudienceRecipientPeerIds: ['c'] } });
-        expect(readHandle(room, secondToC)).toMatchObject({ state: 'failed', evidence: { unconfirmedRecipientPeerIds: ['c'] } });
+        for (const message of [firstToC, secondToC]) {
+            expect(readHandle(room, message)).toMatchObject({ state: 'failed', evidence: { unconfirmedRecipientPeerIds: ['c'] } });
+        }
     });
 
     it.each([

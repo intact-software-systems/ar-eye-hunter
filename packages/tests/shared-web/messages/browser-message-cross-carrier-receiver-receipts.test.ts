@@ -456,15 +456,21 @@ describe('cross-carrier receipts', () => {
         }
     );
 
-    it('ends expired naming c unconfirmed when c gave the ordered message up before the server handed it over', async () => {
-        const loop = await createReceiptLoop({ ...BELOW_POSITION_EXPECTATION, orderedSeq: 2 }, 0);
+    it.each([
+        { given: 'the first ordered message ever sent to it', missed: 1, told: 'started-here 1-1' },
+        { given: 'a later ordered message', missed: 2, told: 'gave-up 2-2' }
+    ])('ends expired naming c unconfirmed when c gave up $given before the server handed it over', async ({ missed, told }) => {
+        const loop = await createReceiptLoop({ ...BELOW_POSITION_EXPECTATION, orderedSeq: missed }, 0);
         const { b, c } = loop.receivers;
-        const entry = await sendOrderedPredecessorToC(loop, 1);
-        const entryOfB = loop.origin.rtc.channels.b!.sent.find((message) => message.id.msgId === entry.id.msgId)!;
-        expect((await b.rtc.admitIncomingMessage(entryOfB, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
-        expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        const heardBefore = missed === 1 ? [] : [1];
+        for (const seq of heardBefore) {
+            const entry = await sendOrderedPredecessorToC(loop, seq);
+            const entryOfB = loop.origin.rtc.channels.b!.sent.find((message) => message.id.msgId === entry.id.msgId)!;
+            expect((await b.rtc.admitIncomingMessage(entryOfB, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+            expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        }
         await confirmAtBAndLoseAtC(loop);
-        const next = await sendOrderedPredecessorToC(loop, 3);
+        const next = await sendOrderedPredecessorToC(loop, missed + 1);
         expect((await c.rtc.admitIncomingMessage(next, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
         await handOverToServer(loop);
 
@@ -474,28 +480,13 @@ describe('cross-carrier receipts', () => {
         await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
         await loop.clock.advanceBy(100);
 
-        expect(c.skips.filter((skip) => skip.includes(' told '))).toEqual([expect.stringMatching(/ told gave-up 2-2$/)]);
-        expect(c.delivered).toEqual(['{"beforeStart":1}', '{"beforeStart":3}']);
+        expect(c.skips.filter((skip) => skip.includes(' told '))).toEqual([expect.stringMatching(new RegExp(` told ${told}$`))]);
+        expect(c.delivered).toEqual([...heardBefore, missed + 1].map((seq) => `{"beforeStart":${seq}}`));
         await returnReceiptToOrigin(loop, 'timed-out');
         expect(loop.origin.handle.lifecycle()).toMatchObject({
             state: 'expired',
             evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'], outsideAudienceRecipientPeerIds: [] }
         });
-    });
-
-    it('answers before-entry to the server copy of an ordered message below where c joined the conversation', async () => {
-        const loop = await createReceiptLoop({ ...BELOW_POSITION_EXPECTATION, orderedSeq: 1 });
-        const { c } = loop.receivers;
-        await confirmAtBAndLoseAtC(loop);
-        // c's record of the conversation begins at 5, a message its sender says nothing went to it before.
-        const fifth = await sendOrderedPredecessorToC(loop, 5);
-        const entry = { ...fifth, ordering: { ...fifth.ordering!, priorSeqByRecipient: { c: 0 } } };
-        expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
-        await handOverToServer(loop);
-
-        expect(await readAnswersToServerCopy(loop, 'b')).toEqual(['delivered']);
-        expect(await readAnswersToServerCopy(loop, 'c')).toEqual(['before-entry']);
-        expect(c.delivered).toEqual(['{"beforeStart":5}']);
     });
 
     // What the sender sent the room without c is not c's to wait for: neither its first message ever nor its first after an
@@ -1287,7 +1278,7 @@ async function deliverOriginalRtcMessage(loop: ReceiptLoop): Promise<void> {
 
 type OrderedRoute = 'ws' | 'rtc-with-ws-fallback';
 
-/** The origin's seq on the ordered track, which each of `recipients` is handed; the server records whom it sent it. */
+/** The origin's seq on the ordered track, which each of `recipients` is handed; the carrier that sends it records whom. */
 async function deliverOrdered(loop: ReceiptLoop, route: OrderedRoute, seq: number, recipients: readonly ('b' | 'c')[]): Promise<void> {
     if (route === 'rtc-with-ws-fallback') {
         await loop.origin.rtc.manager.enqueueLegIfAbsent(createOrderedPredecessor(seq, 'at-least-once'), 'hold');
