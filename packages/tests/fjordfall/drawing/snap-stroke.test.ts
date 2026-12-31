@@ -47,6 +47,16 @@ it('rounds a rough circle without filling its centre', () => {
     expect(grid.filter(Boolean).length).toBeLessThan(90);
 });
 
+it.each([
+    { shape: 'diagonal hook', points: cells([1, 1], [56, 56], [59, 53], [58, 52]) },
+    { shape: 'horizontal hook', points: cells([1, 10], [61, 10], [61, 13], [60, 13]) },
+    { shape: 'closely sampled hook', points: cells([1, 10], [61, 10], [61, 11], [61, 12], [61, 13], [60, 13]) },
+    { shape: 'small diamond', points: cells([32, 28], [36, 32], [32, 36], [28, 32], [32, 28]) }
+])('keeps every cell of a $shape with Snap on', ({ points }) => {
+    const stroke: Stroke = { tool: 'Pencil', points, ink: 3 };
+    expect(computeStroke(blank, { ...stroke, snap: true })).toEqual(computeStroke(blank, stroke));
+});
+
 it.each<Stroke>([
     { tool: 'Pencil', ink: 3, points: cells([2, 5], [30, 5], [38, 8], [39, 18], [31, 22], [27, 16]) },
     { tool: 'Pencil', ink: 3, points: cells([5, 5], [25, 5], [25, 25], [14, 15], [5, 25], [5, 5]) },

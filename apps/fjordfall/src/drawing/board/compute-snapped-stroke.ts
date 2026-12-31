@@ -57,6 +57,8 @@ function isStraight(points: readonly number[], start: Sample, end: Sample) {
         return false;
     }
     let furthest = 0;
+    let furthestLeft = 0;
+    let furthestRight = 0;
     for (const point of points) {
         const { x, y } = toSample(point);
         const along = ((x - start.x) * dx + (y - start.y) * dy) / length;
@@ -64,7 +66,16 @@ function isStraight(points: readonly number[], start: Sample, end: Sample) {
         if (Math.abs(across) > Math.max(1.5, length * .06) || along < furthest - 1.5) {
             return false;
         }
+        // A hook retreats on a 45° axis even when it still advances along the stroke.
+        // Allow two cells of sideways jitter, independent of the sampling rate.
+        const left = along + across;
+        const right = along - across;
+        if (left < furthestLeft - 2 || right < furthestRight - 2) {
+            return false;
+        }
         furthest = Math.max(furthest, along);
+        furthestLeft = Math.max(furthestLeft, left);
+        furthestRight = Math.max(furthestRight, right);
     }
     return true;
 }
@@ -129,5 +140,9 @@ function resolveLoop(samples: readonly Sample[], centre: Sample, radius: number)
     ) {
         return undefined;
     }
-    return squareError < circleError ? 'Rectangle' : 'Ellipse';
+    if (squareError < circleError) {
+        return 'Rectangle';
+    }
+    // At small radii the grid tolerance alone admits the flat sides of a diamond.
+    return circleError <= radius * .25 ? 'Ellipse' : undefined;
 }
