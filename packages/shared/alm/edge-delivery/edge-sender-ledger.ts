@@ -7,6 +7,8 @@ import { isPositionInRanges, type PositionRange } from './position-ranges.ts';
 interface OwedConfirmation {
     /** The number of the message's last copy that named the recipient. */
     readonly lastCopy: number;
+    /** Each next hop may refuse the copy, which counts as one refusal. */
+    readonly isLastCopyRefused: boolean;
     readonly lastCopyAtMs: number;
     /** The copies that left for the recipient; one that the carrier refused does not count. */
     readonly sentCopies: number;
@@ -30,8 +32,8 @@ interface OpenSend<Message> {
     readonly endsAtMs: number;
     /** Every copy offered to the carrier, refused ones too. */
     copies: number;
-    /** Undefined until the first copy. */
-    lastFrameId: string | undefined;
+    /** The frame of each copy, by its number, that is the last one of a recipient that still owes a confirmation. */
+    readonly openFrameIds: Map<number, string>;
     readonly owed: Map<string, OwedConfirmation>;
 }
 
@@ -53,8 +55,8 @@ export namespace EdgeSenderLedger {
         readonly msgId: string;
         readonly message: Message;
         readonly frameId: string;
-        /** The frame of the copy before, which this one replaces wherever the carrier still holds it. */
-        readonly replacedFrameId: string | undefined;
+        /** The frames of earlier copies that nobody waits for any more, wherever the carrier still holds them. */
+        readonly replacedFrameIds: readonly string[];
         /** Counts this message's copies from 1, so a late refusal is not taken for that of a newer copy. */
         readonly number: number;
         readonly stream: string;
@@ -70,8 +72,8 @@ export namespace EdgeSenderLedger {
         readonly message: Message;
         readonly confirmed: readonly string[];
         readonly missing: readonly string[];
-        /** The newest copy's frame, the only one that the carrier may still hold. */
-        readonly lastFrameId: string | undefined;
+        /** The frames that the carrier may still hold for somebody who is missing. */
+        readonly openFrameIds: readonly string[];
         readonly hasFallback: boolean;
     }
 
@@ -139,7 +141,7 @@ export class EdgeSenderLedger<Message> {
             position: stream.nextPosition,
             endsAtMs: Math.min(nowMs + this.policy.endAfterMs, send.expiresAtMs),
             copies: 0,
-            lastFrameId: undefined,
+            openFrameIds: new Map(),
             owed: new Map()
         };
         stream.nextPosition += 1;
@@ -219,9 +221,10 @@ export class EdgeSenderLedger<Message> {
         const opened = this.open.get(msgId);
         const dueAtMs = nowMs + this.policy.refusedRetryMs;
         for (const [recipient, owed] of opened?.owed ?? []) {
-            if (owed.lastCopy === copyNumber) {
+            if (owed.lastCopy === copyNumber && !owed.isLastCopyRefused) {
                 opened!.owed.set(recipient, {
                     ...owed,
+                    isLastCopyRefused: true,
                     sentCopies: owed.sentCopies - 1,
                     dueAtMs,
                     dueFor: 'refusal'
@@ -294,6 +297,7 @@ export class EdgeSenderLedger<Message> {
             const waitMs = this.roundTrips.getWaitMs(recipient);
             opened.owed.set(recipient, {
                 lastCopy: opened.copies,
+                isLastCopyRefused: false,
                 lastCopyAtMs: nowMs,
                 sentCopies: (opened.owed.get(recipient)?.sentCopies ?? 0) + 1,
                 waitMs,
@@ -302,14 +306,13 @@ export class EdgeSenderLedger<Message> {
             });
         }
         this.earliestDueAtMs = Math.min(this.earliestDueAtMs, computeEarliestDueAtMs([opened]));
-        const { send: { msgId, message }, stream, position, lastFrameId } = opened;
+        const { send: { msgId, message }, stream, position } = opened;
         const frameId = this.newFrameId();
-        opened.lastFrameId = frameId;
         return {
             msgId,
             message,
             frameId,
-            replacedFrameId: lastFrameId,
+            replacedFrameIds: replaceFrames(opened, frameId),
             number: opened.copies,
             stream: stream.id,
             position,
@@ -351,6 +354,15 @@ interface EdgeConfirmedPosition {
     readonly nowMs: number;
 }
 
+/** Notes the frame of the newest copy, and answers those that no recipient waits for since. */
+function replaceFrames<Message>({ openFrameIds, owed, copies }: OpenSend<Message>, frameId: string): readonly string[] {
+    const owedCopies = new Set([...owed.values()].map(({ lastCopy }) => lastCopy));
+    const replaced = [...openFrameIds].filter(([copyNumber]) => !owedCopies.has(copyNumber));
+    replaced.forEach(([copyNumber]) => openFrameIds.delete(copyNumber));
+    openFrameIds.set(copies, frameId);
+    return replaced.map(([, replacedFrameId]) => replacedFrameId);
+}
+
 function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): number {
     let earliestMs = Infinity;
     for (const { owed, endsAtMs } of sends) {
@@ -362,13 +374,13 @@ function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): nu
     return earliestMs;
 }
 
-function toReceipt<Message>({ send, owed, lastFrameId }: OpenSend<Message>): EdgeSenderLedger.Receipt<Message> {
+function toReceipt<Message>({ send, owed, openFrameIds }: OpenSend<Message>): EdgeSenderLedger.Receipt<Message> {
     return {
         msgId: send.msgId,
         message: send.message,
         confirmed: send.audience.filter((recipient) => !owed.has(recipient)),
         missing: send.audience.filter((recipient) => owed.has(recipient)),
-        lastFrameId,
+        openFrameIds: [...openFrameIds.values()],
         hasFallback: send.hasFallback
     };
 }

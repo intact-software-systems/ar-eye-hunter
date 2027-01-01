@@ -551,6 +551,28 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.countCopiesTo('b')).toBe(1);
     });
 
+    it.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('keeps over %s the copy that waits for one channel when another player gets a second', async (_name, sendingSessionIds) => {
+        const room = new EdgeRoom({ layout: { a: ['b', 'c'], b: ['a'], c: ['a'] }, sendingSessionIds });
+        await room.page('a').enqueue(createRoomSend('a', 'before'));
+        await room.run(100);
+        const reopen = interruptLane(room, 'a', 'c');
+        room.loses = ({ toPeerId, message }) => toPeerId === 'b' && message.id.senderId === 'a';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(25);
+        room.loses = () => false;
+        await room.page('a').enqueue(createRoomSend('a', 'after'));
+        await room.run(250);
+
+        reopen();
+        await room.run(75);
+
+        expect(room.deliveredIds('c')).toContain(message.id.msgId);
+    });
+
     it('keeps today\'s way for a page whose setting is off, which still receives this way', async () => {
         const room = new EdgeRoom({ layout: TREE, sendingSessionIds: ['a'] });
         const [edge, today] = [createRoomSend('a', 'edge'), createRoomSend('c', 'today')];

@@ -74,8 +74,8 @@ describe('the sender ledger of edge delivery', () => {
         ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 30);
         const last = ledger.acceptStatement('cat', toStatement([[1, 1]]), START_MS + 40);
 
-        expect(first).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], lastFrameId: 'frame-1', hasFallback: false }]);
-        expect(last).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ROOM, missing: [], lastFrameId: 'frame-1', hasFallback: false }]);
+        expect(first).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], openFrameIds: ['frame-1'], hasFallback: false }]);
+        expect(last).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ROOM, missing: [], openFrameIds: ['frame-1'], hasFallback: false }]);
         expect(ledger.isOpen('m1')).toBe(false);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
@@ -112,7 +112,7 @@ describe('the sender ledger of edge delivery', () => {
 
         expect(ends).toEqual([]);
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 8_000).unconfirmed).toEqual([
-            { msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], lastFrameId: 'frame-5', hasFallback: false }
+            { msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], openFrameIds: ['frame-5'], hasFallback: false }
         ]);
         expect(ledger.isOpen('m1')).toBe(false);
     });
@@ -133,6 +133,30 @@ describe('the sender ledger of edge delivery', () => {
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 260).copies).toMatchObject([{ number: 2 }]);
         ledger.acceptRefusal('m1', 1, START_MS + 270);
         expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 760);
+    });
+
+    it.each([1, 2])('answers an ask after %i next hops refused the first copy, which counts as one that never left', (refusals) => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1', { audience: ['ann'] }), START_MS);
+        Array.from({ length: refusals }, () => ledger.acceptRefusal('m1', 1, START_MS));
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 250).copies).toMatchObject([{ number: 2 }]);
+
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 300);
+
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 350).copies).toMatchObject([{ number: 3 }]);
+    });
+
+    it('replaces an older copy only once every recipient that still owes it is named in a newer one', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1', { audience: ['ann', 'bob'] }), START_MS);
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 100);
+
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 150).copies)
+            .toMatchObject([{ frameId: 'frame-2', recipients: ['ann'], replacedFrameIds: [] }]);
+        expect(ledger.readReceipt('m1')!.openFrameIds).toEqual(['frame-1', 'frame-2']);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 500).copies)
+            .toMatchObject([{ frameId: 'frame-3', recipients: ['bob'], replacedFrameIds: ['frame-1'] }]);
+        expect(ledger.readReceipt('m1')!.openFrameIds).toEqual(['frame-2', 'frame-3']);
     });
 
     it('answers those who ask for a gap with one shared copy, each once', () => {

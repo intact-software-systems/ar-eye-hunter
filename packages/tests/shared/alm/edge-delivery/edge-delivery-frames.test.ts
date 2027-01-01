@@ -38,7 +38,7 @@ function createCopy(message: ALMessage): ALMessage {
             msgId: message.id.msgId,
             message,
             frameId: newALMessageId(message.id.senderId),
-            replacedFrameId: undefined,
+            replacedFrameIds: [],
             number: 2,
             stream: 's1',
             position: 7,

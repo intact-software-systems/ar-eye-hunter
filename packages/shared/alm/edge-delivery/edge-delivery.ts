@@ -149,7 +149,7 @@ export class EdgeDelivery {
     closeSend(msgId: string): boolean {
         const receipt = this.sender.readReceipt(msgId);
         if (receipt !== undefined) {
-            this.cancelFrame(receipt.message, receipt.lastFrameId);
+            this.cancelFrames(receipt.message, receipt.openFrameIds);
         }
         return this.sender.closeSend(msgId);
     }
@@ -206,7 +206,7 @@ export class EdgeDelivery {
             atMs
         );
         for (const copy of copies) {
-            this.cancelFrame(copy.message, copy.replacedFrameId);
+            this.cancelFrames(copy.message, copy.replacedFrameIds);
             this.sendFrame(this.toFrame(copy), copy);
         }
         unconfirmed.forEach((receipt) => this.settleUnconfirmed(receipt));
@@ -242,10 +242,8 @@ export class EdgeDelivery {
     }
 
     /** The carrier may hold a frame for a channel that is not open, and would send it once the channel is. */
-    private cancelFrame({ id: { traceId } }: ALMessage, frameId: string | undefined): void {
-        if (frameId !== undefined) {
-            this.dependencies.carrier.cancel(frameId, traceId);
-        }
+    private cancelFrames({ id: { traceId } }: ALMessage, frameIds: readonly string[]): void {
+        frameIds.forEach((frameId) => this.dependencies.carrier.cancel(frameId, traceId));
     }
 
     private toFrame(copy: EdgeSenderLedger.Copy<ALMessage>): ALMessage {
@@ -259,7 +257,7 @@ export class EdgeDelivery {
         const { settlements, nowMs, policy } = this.dependencies;
         const { message, confirmed, missing } = receipt;
         if (receipt.hasFallback) {
-            this.cancelFrame(message, receipt.lastFrameId);
+            this.cancelFrames(message, receipt.openFrameIds);
         }
         settlements({
             kind: 'receipt-exhausted',
