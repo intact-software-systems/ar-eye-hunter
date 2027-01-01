@@ -7152,6 +7152,21 @@ moved or changed test.
       "summary": "No source file that a control command runs through holds a way to the network beside the environment the page gives the command.",
       "semanticCoverage": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts#no source file a command runs through holds a way to the network beside its environment",
       "coverageRelation": "The tests in rallar-bb-command-kinds-own-addresses.test.ts run a command of every kind and observe every address it takes. A run shows only the branches it takes, so this test searches the source of all of them and accepts three known lines."
+    },
+    {
+      "id": "alm-ack-bundle-encodes-each-statement-once",
+      "domain": "ALM relay confirmations",
+      "owner": "Rallar ALM maintainers",
+      "summary": "A frame of altered ACKs under one proof costs a relay one encoding for each ACK, not one for each pair.",
+      "semanticCoverage": "packages/tests/shared/alm/inbound/al-inbound-ack-bundle-admission.test.ts#encodes what each statement signed once, however many of a frame are compared",
+      "coverageRelation": "One frame states 40 ACKs that carry one proof over 40 contents, all of which are compared with each other.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Receipt-proof signing-input encoder",
+        "observableEffect": "The relay admits 40 altered ACKs of one frame with at most 40 encodings.",
+        "requiredConstraint": "The encodings of one frame grow with its ACKs and not with their pairs.",
+        "failureRationale": "Encoding every pair blocked a relay page for up to 460 ms with a frame of 256 altered ACKs, which any room member can send."
+      }
     }
   ],
   "entries": [
@@ -15074,6 +15089,17 @@ moved or changed test.
       "owner": "Rallar black-box maintainers",
       "rationale": "Reads each listed file for a way to the network. A run of the commands cannot show that a branch it did not take holds none.",
       "semanticCoverage": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts#no source file a command runs through holds a way to the network beside its environment"
+    },
+    {
+      "id": "test-structure-coupling-bf79d8860d838eb8",
+      "path": "packages/tests/shared/alm/inbound/al-inbound-ack-bundle-admission.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "alm-ack-bundle-encodes-each-statement-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar ALM maintainers",
+      "rationale": "The result is the same however often a statement is encoded; only the count shows the cost, and a time limit would depend on the machine.",
+      "semanticCoverage": "packages/tests/shared/alm/inbound/al-inbound-ack-bundle-admission.test.ts#encodes what each statement signed once, however many of a frame are compared"
     }
   ]
 }

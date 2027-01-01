@@ -1550,7 +1550,8 @@ The matcher reads the
 `payload.typeId`, `match.msgId` against `id.msgId` — or, for an ACK, NACK or
 repair, against the original message id parsed out of the control payload's own
 `resource` JSON — and `match.controlType` selects the ACK, NACK or repair type
-id. A top-level `typeId` never matches.
+id; `ack` also selects the frame in which several ACKs of one message travel over
+RTC, `al.control.ack.bundle.v1`. A top-level `typeId` never matches.
 
 A transport `fault.inject` returns `{ faultId, injected, acted }`. `acted` counts
 the frames the fault of that `faultId` has acted on so far, by decision: `drop`,

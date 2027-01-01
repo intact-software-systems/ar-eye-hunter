@@ -6,7 +6,9 @@ import {
     vi
 } from 'vitest';
 
+import { toALAckBundles } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createDefaultIndexedDbALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type {
@@ -163,8 +165,11 @@ it.each(
     expect(retained.filter((entry) => entry.key.topicId === 'AL_OUTBOUND_MESSAGE')).toHaveLength(1);
 });
 
-it('surfaces a real terminal retention race as a retryable control handoff conflict', async () => {
-    const message = createControlMessage('retention-race');
+it.each([
+    { frame: 'a lone ACK', createMessage: () => createControlMessage('retention-race') },
+    { frame: 'a frame of several ACKs', createMessage: createAckBundleMessage }
+])('surfaces a real terminal retention race of $frame as a retryable control handoff conflict', async ({ createMessage }) => {
+    const message = createMessage();
     const stores = createDefaultControlStores({ label: 'retention-race' });
     await stores.admissionStore.ready();
     conflictOutboundCommitAttempts(stores.admissionStore);
@@ -243,6 +248,18 @@ function createControlMessage(msgId: string): ALMessage {
         ),
         constraints: { expiresAtMs: TEST_NOW_MS + 5 * 60_000 }
     };
+}
+
+function createAckBundleMessage(): ALMessage {
+    const acks = ['b', 'c'].map((logicalRecipientPeerId) =>
+        newALAckControlMessage(
+            { v: 4, senderId: 'self', msgId: logicalRecipientPeerId, ts: TEST_NOW_MS, traceId: 'trace-outbound-control-handoff' },
+            toTestALAckPayload({ ackedMsgId: 'message', fromPeerId: 'self', toPeerId: 'peer', logicalRecipientPeerId })
+        )
+    );
+    const [bundle] = toALAckBundles(acks);
+    expect(bundle?.payload.typeId).toBe(AL_CONTROL_ACK_BUNDLE_TYPE_ID);
+    return { ...bundle!, constraints: { expiresAtMs: TEST_NOW_MS + 5 * 60_000 } };
 }
 
 interface CreateDefaultControlStoresInput {

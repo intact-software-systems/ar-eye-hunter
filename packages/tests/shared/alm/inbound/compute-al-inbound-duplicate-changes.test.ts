@@ -1437,7 +1437,7 @@ async function commitChildControl(
     };
     const retention = normalizeALRuntimeStoreRetention();
     const bundle = control.type === 'ack'
-        ? toALInboundControlCommitBundle(computeALInboundControlAdmission({ ...read, ack: control.payload }, retention))
+        ? toALInboundControlCommitBundle(computeALInboundControlAdmission({ ...read, arrived: [control.payload] }, retention))
         : toALInboundNackCommitBundle(
             computeALInboundNackAdmission(
                 { ...read, nack: { ...control.payload, reason: toRelayedNackReason(control.payload.reason) }, gapRoute: undefined },

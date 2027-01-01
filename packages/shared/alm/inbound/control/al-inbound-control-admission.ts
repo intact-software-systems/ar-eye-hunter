@@ -1,4 +1,6 @@
+import { decodeALAcks } from '../../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { isALAckTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
 import type { ALAckPayload, ALControlAcceptance } from '../../../al-contracts/al-control.ts';
 import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
@@ -221,10 +223,15 @@ export class ALInboundControlAdmission {
         arrival: ALInboundControlArrival,
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALInboundControlAdmissionResult> {
-        const control = decodeALControlMessage(arrival.msg).right;
-        if (control?.type === 'ack') {
-            return await this.admitAcknowledgement(arrival, { ...control.payload, carrier: arrival.carrier }, evidence);
+        if (isALAckTypeId(arrival.msg.payload.typeId)) {
+            const acks = decodeALAcks(arrival.msg).right;
+            return acks === undefined ? { kind: 'not-handled' } : await this.admitAcknowledgements(
+                arrival,
+                acks.map((ack) => ({ ...ack, carrier: arrival.carrier })),
+                evidence
+            );
         }
+        const control = decodeALControlMessage(arrival.msg).right;
         return control?.type === 'nack' && isALRelayedNackReason(control.payload.reason)
             ? await this.admitRelayedNack(
                 arrival,
@@ -234,13 +241,17 @@ export class ALInboundControlAdmission {
             : { kind: 'not-handled' };
     }
 
-    private async admitAcknowledgement(
+    /**
+     * The acknowledgements of one control in one read and one commit: a refused one leaves the others theirs, and a
+     * conflict retains the whole control, so all of it is judged again.
+     */
+    private async admitAcknowledgements(
         arrival: ALInboundControlArrival,
-        ack: ALAckPayload,
+        arrived: readonly ALAckPayload[],
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALInboundControlAdmissionResult> {
         const nowMs = this.clock.nowMs();
-        const read = await this.readControlAdmission(arrival, ack, nowMs);
+        const read = await this.readControlAdmission(arrival, arrived, nowMs);
         if (read === undefined) {
             return { kind: 'not-handled' };
         }
@@ -541,13 +552,15 @@ export class ALInboundControlAdmission {
      */
     private async readControlAdmission(
         arrival: ALInboundControlArrival,
-        ack: ALAckPayload,
+        arrived: readonly ALAckPayload[],
         nowMs: number
     ): Promise<ALInboundControlAdmissionRead | undefined> {
-        const surface = await this.readDecisionSurface({ msgId: ack.ackedMsgId, fromPeerId: ack.fromPeerId });
+        // One envelope names their message and their sender.
+        const { ackedMsgId, fromPeerId } = arrived[0]!;
+        const surface = await this.readDecisionSurface({ msgId: ackedMsgId, fromPeerId });
         return surface === undefined ? undefined : {
             namespace: this.admissionStore.namespace,
-            ack,
+            arrived,
             controlOwners: surface.controlOwners,
             owner: surface.owner,
             pending: surface.pendingAck,

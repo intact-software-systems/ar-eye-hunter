@@ -1,8 +1,8 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import {
-    AL_CONTROL_ACK_TYPE_ID,
     AL_CONTROL_NACK_TYPE_ID,
     AL_CONTROL_REPAIR_TYPE_ID,
+    isALAckTypeId,
     isALControlTypeId
 } from '../al-contracts/al-control-type-ids.ts';
 import { toALMessageIdOfSender } from '../al-contracts/message-id/al-message-id.ts';
@@ -91,10 +91,10 @@ interface SerializedFrameFacts {
     readonly referencedMsgId: string | undefined;
 }
 
-const CONTROL_TYPE_IDS = {
-    ack: AL_CONTROL_ACK_TYPE_ID,
-    nack: AL_CONTROL_NACK_TYPE_ID,
-    repair: AL_CONTROL_REPAIR_TYPE_ID
+const IS_CONTROL_TYPE_ID = {
+    ack: isALAckTypeId,
+    nack: (typeId: string) => typeId === AL_CONTROL_NACK_TYPE_ID,
+    repair: (typeId: string) => typeId === AL_CONTROL_REPAIR_TYPE_ID
 } as const;
 
 export function createPassThroughTransportFaultPort(): TransportFaultPort {
@@ -253,7 +253,7 @@ function toTransportFaultStage(action: ScriptedTransportFault['action']): Transp
 }
 
 function matchesFault(match: TransportFaultMatch, facts: SerializedFrameFacts): boolean {
-    if (match.controlType !== undefined && facts.typeId !== CONTROL_TYPE_IDS[match.controlType]) {
+    if (match.controlType !== undefined && !IS_CONTROL_TYPE_ID[match.controlType](facts.typeId ?? '')) {
         return false;
     }
     if (match.typeId !== undefined && facts.typeId !== match.typeId) {

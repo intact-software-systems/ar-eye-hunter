@@ -482,7 +482,9 @@ message's `senderId`) and the recipient it speaks for
 receiver's own control speaks for itself; a relay forwards a child control it
 admits as the child sent it, readdressed by
 [`toALForwardedReceiptControlMessage`](./control/to-al-forwarded-receipt-control-message.ts),
-which keeps every signed field and the proof and rewrites only `fromPeerId`,
+or by [`toALInboundUpwardControlWork`](./control/to-al-inbound-upward-control-work.ts)
+for the ACKs of one frame,
+which keep every signed field and the proof and rewrite only `fromPeerId`,
 `toPeerId` and an ACK's `carrier`: once per distinct statement about a
 recipient and, under `receiver` and `leader`, only for a member of the frozen
 audience, the only recipients the origin counts. Two child controls are one
@@ -514,6 +516,26 @@ whose `originPeerId` names another origin. An
 `al.control.ack.v1` or `al.control.ack.v2` envelope is refused `unsupported`
 like any unknown control id. The same file defines `al.control.receipt.v1`, the
 WS server's word to an origin, addressed and routed to `originPeerId`.
+
+**Several ACKs in one RTC frame (D1499).** The ACKs of one message that a peer sends one neighbour over RTC
+leave in one frame, `al.control.ack.bundle.v1`
+([`al-ack-bundle.ts`](../../al-contracts/ack-bundle/al-ack-bundle.ts)). The envelope names both peers and the payload
+the message once; each ACK keeps its recipient, status, time and proof, so a bundle states exactly what its
+ACKs would state alone, and one ACK alone travels as `al.control.ack.v3`. A bundle holds at most 256 ACKs
+and stays inside the payload limit; more are split into halves. A NACK is never bundled, and no
+bundle travels over WS.
+
+- _Joining._ A relay's `send-control` row that holds an ACK or a bundle waits on `rtc` for the next mark of
+  the clock, at most 25 ms ([`computeALInboundWorkEntry`](./al-inbound-work-entry.ts)). So what one stretch
+  of work produced leaves in one round, and `toALAckBundles` joins it by message and neighbour. A leaf's own
+  `delivered` has nobody below it to wait for and leaves at once.
+- _Admission._ A relay admits a frame in one step: one read, a fold that judges each ACK against the state
+  the ones before it left, and one commit with one row for all that goes up over RTC. A refused ACK leaves
+  the others theirs. A conflict parks the whole frame, which is judged again from fresh state. The relay's
+  own terminal ACK keeps a row of its own, since it is signed. One ACK alone takes the same path as a list
+  of one.
+- _At the sending side._ `WebRtcRxStreamerService` offers the outbound owner each ACK of a frame alone,
+  since each settles its own send.
 
 On the WS server the same inbound admission runs for every client message,
 with two receipt rules. A `receiver` or `leader` room message the server answers a receipt for
@@ -584,15 +606,15 @@ pending-ACK row, keyed `(namespace, originPeerId, msgId)`; the group is row
 content, not a key segment, because message ids are origin-unique and no
 group exists at every key site (R-S2c-i-2, amending D40; see the outbound
 README). A relay's inbound `pending` row tracks the child hops it forwarded
-to (S2c-ii). A child's confirming ACK it admits is forwarded upward at once,
+to (S2c-ii). A child's confirming ACK it admits is forwarded upward
 with the child's own status, time and proof, when the origin counts that
 recipient and no earlier child ACK made the same statement about it, so a far
 recipient is never lost
 behind a relay whose row already completed. Under `receiver` and `leader` a
-relay that is itself a logical recipient confirms itself at once with
+relay that is itself a logical recipient confirms itself with
 `accepted` beside its row, when it delivers or when an ordering gap releases its
 buffered copy: its confirmation never waits on its subtree, and `accepted`
-completes no hop. A child hop completes only on its
+completes no hop. On `rtc` both leave at the next mark (above). A child hop completes only on its
 own `delivered` ACK (a leaf) or its `subtree-complete` terminal ACK (a relay).
 Once this peer is ready and every child hop completed, the relay sends its
 own terminal `subtree-complete` ACK, naming itself, last; the parent reads it
@@ -605,7 +627,7 @@ not subscribe or holds no active token
 `forward-not-subscribed`) is the one peer
 that says why: under `receiver` and `leader` it sends its hop a `not-subscribed` NACK naming itself, and never
 confirms itself -- no `accepted`, no `delivered`, on a retried copy neither. Its hop still ends as any hop does,
-with a terminal ACK once its subtree answered (a leaf at once), but of status `subtree-complete-not-subscribed`,
+with a terminal ACK once its subtree answered (a leaf without waiting for one), but of status `subtree-complete-not-subscribed`,
 which completes the hop and confirms no recipient: the origin counts nobody for it (PL11), and while a row still owes
 that recipient a relay forwards it upward, where it stands for the NACK
 ([`isALImpliedNotSubscribedNack`](../delivery/is-al-implied-not-subscribed-nack.ts)), so a lost NACK still records
@@ -1238,7 +1260,7 @@ or `local-disabled`) naming the message it read. A receiver asks again while a g
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
 number and the revealing message (`toALInboundGapRenewalEffectId`) and due when the range went missing plus an
 interval ([`toALInboundWorkEntryDueAt`](./gap-renewal/compute-al-inbound-gap-renewal.ts) moves the planned row's due
-time; every other inbound row is due at once). The intervals are
+time; an RTC ACK other than a leaf's `delivered` is due at the next mark, and every other inbound row at once). The intervals are
 `AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs`, 1 s, 2 s and 4 s, so requests 2, 3 and 4 go about 1 s, 3 s and
 7 s after the range went missing, each interval stretched by a factor between 1 and `gapRenewalMaxStretch` (1.5) that
 each inbound lane draws once from the runtime's `random`, so receivers behind one gap do not all ask at once. A run
@@ -2075,7 +2097,8 @@ The black-box browser diagnostic installer supplies its class and the existing
 `acknowledgementCapture`. Runtime/lane/admission reference that owner only as a
 type; ordinary sinks create no new ACK evidence. It covers both controls the relay
 admits — a child's ACK and its `not-subscribed` NACK — through one recording path,
-each identity naming its `control`. The association retains exact
+each identity naming its `control`. A bundle publishes one association, and one handoff, for each of its
+ACKs, all under the frame's `controlMsgId`; an ACK the relay refused in a frame of which others were taken is not told apart. The association retains exact
 received and generated control identities, logical recipient, prior owner/source,
 pending parent, candidate validity, actual conditional commit and retention results.
 A conflict's candidate IDs remain distinguishable from a replay's newly generated

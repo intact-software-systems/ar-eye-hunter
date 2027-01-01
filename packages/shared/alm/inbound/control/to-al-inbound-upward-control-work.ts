@@ -1,10 +1,12 @@
+import { toALAckMessages } from '../../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
+    type ALAckPayload,
     type ALAckStatus,
+    type ALNackPayload,
     type ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
-import type { ALReceiptControl } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import type { ALInboundMessageOwner } from '../al-inbound-admission-store.ts';
@@ -15,7 +17,10 @@ import {
     type ALInboundDurableEffectWrite
 } from '../al-inbound-work-entry.ts';
 import { isALInboundRelayRecipientReceipt } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
-import { toALForwardedReceiptControlMessage } from './to-al-forwarded-receipt-control-message.ts';
+import {
+    toALForwardedReceiptControlMessage,
+    type ALForwardedReceiptControlHop
+} from './to-al-forwarded-receipt-control-message.ts';
 
 /** The relay a child's control reached, and the message it is about: whom its upward controls name. */
 export interface ALInboundUpwardControlContext {
@@ -33,10 +38,12 @@ export interface ALInboundUpwardControlContext {
     readonly traceId: string;
 }
 
-/** One control a relay sends toward the origin: its own ACK, or a child's control it forwards readdressed. */
+/** What a relay sends toward the origin: its own ACK, or a child's control it forwards readdressed. */
 export type ALInboundUpwardControl =
     | Readonly<{ kind: 'own-ack'; status: ALAckStatus; }>
-    | Readonly<{ kind: 'forwarded'; control: ALReceiptControl; }>;
+    | Readonly<{ kind: 'forwarded-nack'; nack: ALNackPayload; }>
+    /** The ACKs of one child's control, in one message; one or more. */
+    | Readonly<{ kind: 'forwarded-acks'; acks: readonly ALAckPayload[]; }>;
 
 /** The relay sends each control to its row's parent, over the carrier the message arrived on (D40). */
 export function toALInboundUpwardControlWork(
@@ -45,42 +52,38 @@ export function toALInboundUpwardControlWork(
     retention: NormalizedALRuntimeStoreRetentionConfig
 ): readonly ALInboundDurableEffectWrite[] {
     const carrier = toALDeliveryCarrier(context.owner.source);
-    return controls.map((control, index) => {
-        const controlMsgId = `${context.controlMsgId}:${index}`;
-        return computeALInboundWorkEntry({
-            namespace: context.namespace,
-            observedAtMs: context.nowMs,
-            effectId: toALInboundEffectId([
-                control.kind,
-                context.msgId,
-                context.pending.toPeerId,
-                control.kind === 'own-ack' ? control.status : control.control.payload.logicalRecipientPeerId,
-                controlMsgId
-            ]),
-            expireAtTimestamp: resolveExpireAtTimestampWithFallback(
-                context.pending.expireAtTimestamp,
-                retention.durableEffectTtlMs,
-                context.nowMs
-            ),
-            carrier,
-            payload: { kind: 'send-control', msg: toUpwardControlMessage(context, control, controlMsgId) },
-            signsForRecipient: isALInboundRelayRecipientReceipt({
-                controlKind: control.kind,
+    return controls.flatMap((control, index) =>
+        toUpwardControlMessages(context, control, `${context.controlMsgId}:${index}`).map((msg) =>
+            computeALInboundWorkEntry({
+                namespace: context.namespace,
+                observedAtMs: context.nowMs,
+                effectId: toALInboundEffectId([control.kind, context.msgId, context.pending.toPeerId, msg.id.msgId]),
+                expireAtTimestamp: resolveExpireAtTimestampWithFallback(
+                    context.pending.expireAtTimestamp,
+                    retention.durableEffectTtlMs,
+                    context.nowMs
+                ),
                 carrier,
-                relayPeerId: context.relayPeerId,
-                upwardAudiencePeerIds: context.pending.upwardAudiencePeerIds
+                payload: { kind: 'send-control', msg },
+                signsForRecipient: isALInboundRelayRecipientReceipt({
+                    controlKind: control.kind,
+                    carrier,
+                    relayPeerId: context.relayPeerId,
+                    upwardAudiencePeerIds: context.pending.upwardAudiencePeerIds
+                })
             })
-        });
-    });
+        )
+    );
 }
 
-function toUpwardControlMessage(
+/** One message for each control; ACKs of one child's control share one, or a few where one would pass a limit. */
+function toUpwardControlMessages(
     context: ALInboundUpwardControlContext,
     control: ALInboundUpwardControl,
     controlMsgId: string
-): ALMessage {
-    const { relayPeerId, nowMs } = context;
-    const carrier = toALDeliveryCarrier(context.owner.source);
+): readonly ALMessage[] {
+    const { relayPeerId, nowMs, pending: { toPeerId } } = context;
+    const hop = { fromPeerId: relayPeerId, toPeerId, carrier: toALDeliveryCarrier(context.owner.source) };
     const id = {
         v: AL_MESSAGE_ENVELOPE_VERSION,
         msgId: controlMsgId,
@@ -88,22 +91,32 @@ function toUpwardControlMessage(
         ts: nowMs,
         traceId: context.traceId
     };
-    if (control.kind === 'forwarded') {
-        return toALForwardedReceiptControlMessage(id, control.control, {
-            fromPeerId: relayPeerId,
-            toPeerId: context.pending.toPeerId,
-            carrier
-        });
+    switch (control.kind) {
+        case 'forwarded-nack':
+            return [toALForwardedReceiptControlMessage(id, { type: 'nack', payload: control.nack }, hop)];
+        case 'forwarded-acks':
+            return toALForwardedAcks(id, control.acks, hop);
+        case 'own-ack':
+            return [newALAckControlMessage(id, {
+                ...hop,
+                observedAtEpochMs: nowMs,
+                ackedMsgId: context.msgId,
+                originPeerId: context.owner.senderId,
+                logicalRecipientPeerId: relayPeerId,
+                status: control.status,
+                proof: null
+            })];
     }
-    return newALAckControlMessage(id, {
-        fromPeerId: relayPeerId,
-        toPeerId: context.pending.toPeerId,
-        observedAtEpochMs: nowMs,
-        ackedMsgId: context.msgId,
-        originPeerId: context.owner.senderId,
-        logicalRecipientPeerId: relayPeerId,
-        carrier,
-        status: control.status,
-        proof: null
-    });
+}
+
+/** The recipients' ACKs in a new envelope. A bundle exists over RTC alone, so another carrier gets one message each. */
+function toALForwardedAcks(
+    id: ALMessage['id'],
+    acks: readonly ALAckPayload[],
+    hop: ALForwardedReceiptControlHop
+): readonly ALMessage[] {
+    const forwarded = acks.map((ack) => ({ ...ack, ...hop }));
+    return hop.carrier === 'rtc' || forwarded.length === 1
+        ? toALAckMessages({ id, acks: forwarded })
+        : forwarded.map((ack, index) => newALAckControlMessage({ ...id, msgId: `${id.msgId}:${index}` }, ack));
 }

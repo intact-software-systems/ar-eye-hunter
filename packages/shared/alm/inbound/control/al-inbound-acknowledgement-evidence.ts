@@ -1,4 +1,6 @@
+import { decodeALAcks } from '../../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { isALAckTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
 import { decodeALControlMessage, type ALAckPayload } from '../../../al-contracts/al-control.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
@@ -129,7 +131,7 @@ export namespace ALInboundAcknowledgementEvidence {
     }
 }
 
-/** Closed facts of one ACK or NACK invocation; it never reads stores, generates IDs, reads clocks or changes work. */
+/** Closed facts of one ACK, ACK bundle or NACK invocation, published once for each ACK; it never reads stores, generates IDs, reads clocks or changes work. */
 export class ALInboundAcknowledgementEvidence {
     private readonly attempts: ALInboundAcknowledgementEvidence.Attempt[] = [];
     private claim: ALInboundAcknowledgementEvidence.Claim | undefined;
@@ -137,24 +139,24 @@ export class ALInboundAcknowledgementEvidence {
     private terminalOrigin = false;
     private handoff: ALInboundAcknowledgementEvidence.Handoff['handoff'] = 'not-called';
 
-    private readonly incoming: ALInboundAcknowledgementEvidence.Identity;
+    private readonly controls: readonly ALInboundAcknowledgementEvidence.Identity[];
     private readonly sink: ALInboundRuntimeDiagnosticsSink;
     private readonly workerId: string;
 
     constructor(
-        incoming: ALInboundAcknowledgementEvidence.Identity,
+        controls: readonly ALInboundAcknowledgementEvidence.Identity[],
         sink: ALInboundRuntimeDiagnosticsSink,
         workerId: string
     ) {
-        this.incoming = incoming;
+        this.controls = controls;
         this.sink = sink;
         this.workerId = workerId;
     }
 
     static tryCreate(input: ALInboundAcknowledgementEvidence.Input): ALInboundAcknowledgementEvidence | undefined {
         try {
-            const identity = toControlIdentity(input.msg, input.carrier);
-            return identity === undefined ? undefined : new this(identity, input.sink, input.workerId);
+            const controls = toControlIdentities(input.msg, input.carrier);
+            return controls.length === 0 ? undefined : new this(controls, input.sink, input.workerId);
         }
         catch {
             return undefined;
@@ -169,11 +171,11 @@ export class ALInboundAcknowledgementEvidence {
             if (payload.kind !== 'admit-control' && payload.kind !== 'send-control') {
                 return undefined;
             }
-            const identity = toControlIdentity(payload.msg, carrier);
-            if (identity === undefined) {
+            const controls = toControlIdentities(payload.msg, carrier);
+            if (controls.length === 0) {
                 return undefined;
             }
-            const evidence = new this(identity, input.sink, input.workerId);
+            const evidence = new this(controls, input.sink, input.workerId);
             evidence.claim = Object.freeze({
                 kind: payload.kind,
                 lane: input.lane,
@@ -209,14 +211,14 @@ export class ALInboundAcknowledgementEvidence {
         validated: boolean
     ): void {
         try {
-            const generated = candidate.upwardEffects.map((effect) => {
-                const identity = effect.payload.kind === 'send-control'
-                    ? toControlIdentity(effect.payload.msg, effect.carrier)
-                    : undefined;
-                if (identity === undefined) {
+            const generated = candidate.upwardEffects.flatMap((effect) => {
+                const controls = effect.payload.kind === 'send-control'
+                    ? toControlIdentities(effect.payload.msg, effect.carrier)
+                    : [];
+                if (controls.length === 0) {
                     throw new TypeError('Expected relayed control work');
                 }
-                return identity;
+                return controls;
             });
             const snapshot = Object.freeze({
                 ownerPeerId: candidate.read.owner.senderId,
@@ -260,16 +262,21 @@ export class ALInboundAcknowledgementEvidence {
         defer?: ALWorkObservationDeferral
     ): void {
         try {
-            const event: ALInboundAcknowledgementEvidence.Association = Object.freeze({
-                kind: 'acknowledgement-association',
-                workerId: this.workerId,
-                incoming: this.incoming,
-                attempts: Object.freeze(this.attempts.map((attempt) => Object.freeze({ ...attempt }))),
-                terminalOrigin: this.terminalOrigin,
-                phase,
-                result
-            });
-            this.publish(event, defer);
+            const attempts = Object.freeze(this.attempts.map((attempt) => Object.freeze({ ...attempt })));
+            for (const incoming of this.controls) {
+                this.publish(
+                    Object.freeze({
+                        kind: 'acknowledgement-association',
+                        workerId: this.workerId,
+                        incoming,
+                        attempts,
+                        terminalOrigin: this.terminalOrigin,
+                        phase,
+                        result
+                    }),
+                    defer
+                );
+            }
         }
         catch { /* Optional projection cannot replace a return or original exception. */ }
     }
@@ -284,20 +291,22 @@ export class ALInboundAcknowledgementEvidence {
                 this.publishAssociation('replay', result, claim.defer);
                 return;
             }
-            this.publish(
-                Object.freeze({
-                    kind: 'acknowledgement-handoff',
-                    workerId: this.workerId,
-                    control: this.incoming,
-                    lane: claim.lane,
-                    batchStartedAtMs: claim.batchStartedAtMs,
-                    claimStartedAtMs: claim.claimStartedAtMs,
-                    claimAttempt: claim.claimAttempt,
-                    handoff: this.handoff,
-                    result
-                }),
-                claim.defer
-            );
+            for (const control of this.controls) {
+                this.publish(
+                    Object.freeze({
+                        kind: 'acknowledgement-handoff',
+                        workerId: this.workerId,
+                        control,
+                        lane: claim.lane,
+                        batchStartedAtMs: claim.batchStartedAtMs,
+                        claimStartedAtMs: claim.claimStartedAtMs,
+                        claimAttempt: claim.claimAttempt,
+                        handoff: this.handoff,
+                        result
+                    }),
+                    claim.defer
+                );
+            }
         }
         catch { /* Optional projection cannot change the claim's result. */ }
     }
@@ -337,34 +346,36 @@ export class ALInboundAcknowledgementEvidence {
     }
 }
 
-function toControlIdentity(
+/** Each ACK the control states, or the one NACK the relay admits; none for any other control. */
+function toControlIdentities(
     msg: ALMessage,
     carrier: ALDeliveryCarrier
-): ALInboundAcknowledgementEvidence.Identity | undefined {
-    const control = decodeALControlMessage(msg).right;
+): readonly ALInboundAcknowledgementEvidence.Identity[] {
     const envelope = {
         controlMsgId: msg.id.msgId,
         controlSenderId: msg.id.senderId,
         carrier,
         ...toALMessageTrace(msg)
     };
-    if (control?.type === 'ack') {
-        const ack = control.payload;
-        return Object.freeze({
-            control: 'ack',
-            ...envelope,
-            subjectMsgId: ack.ackedMsgId,
-            originPeerId: ack.originPeerId,
-            logicalRecipientPeerId: ack.logicalRecipientPeerId,
-            fromPeerId: ack.fromPeerId,
-            toPeerId: ack.toPeerId,
-            status: ack.status,
-            producerObservedAtEpochMs: ack.observedAtEpochMs
-        });
+    if (isALAckTypeId(msg.payload.typeId)) {
+        return (decodeALAcks(msg).right ?? []).map((ack) =>
+            Object.freeze({
+                control: 'ack',
+                ...envelope,
+                subjectMsgId: ack.ackedMsgId,
+                originPeerId: ack.originPeerId,
+                logicalRecipientPeerId: ack.logicalRecipientPeerId,
+                fromPeerId: ack.fromPeerId,
+                toPeerId: ack.toPeerId,
+                status: ack.status,
+                producerObservedAtEpochMs: ack.observedAtEpochMs
+            })
+        );
     }
+    const control = decodeALControlMessage(msg).right;
     const nack = control?.type === 'nack' ? control.payload : undefined;
     if (nack !== undefined && isALRelayedNackReason(nack.reason)) {
-        return Object.freeze({
+        return [Object.freeze({
             control: 'nack',
             reason: nack.reason,
             ...envelope,
@@ -373,7 +384,7 @@ function toControlIdentity(
             fromPeerId: nack.fromPeerId,
             toPeerId: nack.toPeerId,
             producerObservedAtEpochMs: nack.observedAtEpochMs
-        });
+        })];
     }
-    return undefined;
+    return [];
 }

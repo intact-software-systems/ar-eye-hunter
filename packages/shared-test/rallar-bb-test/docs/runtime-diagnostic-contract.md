@@ -1367,7 +1367,11 @@ facts without application payloads, raw work keys or arbitrary exception text:
   its `control` (`ack` or `nack`), `controlMsgId`, `controlSenderId`, `subjectMsgId`,
   `logicalRecipientPeerId`, `fromPeerId`, `toPeerId`, actual `carrier` and the
   producer's `producerObservedAtEpochMs`; an ACK identity also names `originPeerId`
-  and `status`, which a NACK does not carry.
+  and `status`, which a NACK does not carry. A frame of several ACKs
+  (`al.control.ack.bundle.v1`, `rtc` only) gives one event for each ACK, all with the
+  frame's `controlMsgId`; `acknowledgement-handoff` does the same for the frame it hands on.
+  `rtc-ack-submission`, `rtc-ack-ingress`, `admission-outcome` and `claim-settled` name the
+  frame once.
 - Each lane attempt records the computed candidate separately from `commit`
   (`not-called`, `pending`, `committed`, `conflict`, `expired`), `retention`
   (`not-called`, `pending`, `returned`) and admission `result`. A candidate names

@@ -1,5 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
+import { isALAckTypeId } from '../al-contracts/al-control-type-ids.ts';
 import type { ALQosInputProvider } from '../al-contracts/al-policy.ts';
 import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
 import {
@@ -196,7 +196,7 @@ export class RtcOutboundSubmission {
     ): (value: QRtcDataChannel.SendSettlement) => void {
         try {
             const diagnostics = this.dependencies.diagnostics;
-            if (diagnostics && msg.payload.typeId === AL_CONTROL_ACK_TYPE_ID) {
+            if (diagnostics && isALAckTypeId(msg.payload.typeId)) {
                 const identity = {
                     controlMsgId: msg.id.msgId,
                     controlSenderId: msg.id.senderId,

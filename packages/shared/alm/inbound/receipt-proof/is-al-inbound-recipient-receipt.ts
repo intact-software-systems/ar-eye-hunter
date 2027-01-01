@@ -4,11 +4,12 @@ import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import { resolveALDeliveryReceiptAlgo } from '../../delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
+import type { ALInboundUpwardControl } from '../control/to-al-inbound-upward-control-work.ts';
 
 /** What the relay's mark rule reads of one upward control and the row it answers for. */
 export interface ALInboundRelayReceiptMark {
     /** A forwarded child control already carries its author's proof, or none, and is never signed again. */
-    readonly controlKind: 'own-ack' | 'forwarded';
+    readonly controlKind: ALInboundUpwardControl['kind'];
     readonly carrier: ALDeliveryCarrier;
     readonly relayPeerId: string;
     readonly upwardAudiencePeerIds: readonly string[] | undefined;
