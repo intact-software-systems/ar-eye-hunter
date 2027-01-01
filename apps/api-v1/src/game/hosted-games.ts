@@ -8,6 +8,8 @@ import { eightsGame } from '../../../rallar-cards/server/eights-game.ts';
 import { heartsGame } from '../../../rallar-cards/server/hearts-game.ts';
 import { seats } from '../../../rallar-cards/src/card-seats.ts';
 import { nightEventPolicy } from '../../../rallar-game-night/night-event-policy.ts';
+import { beaconCapacity } from '../../../rallar-party/beacon-protocol.ts';
+import { beaconGame } from '../../../rallar-party/server/beacon-game.ts';
 import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
 import { triviaGame } from '../../../rallar-party/server/trivia-game.ts';
 import { sketchCapacity } from '../../../rallar-party/sketch.ts';
@@ -38,6 +40,7 @@ export const hostedGames: readonly HostedGame[] = [
     hostedRoom(heartsGame, publicDescription.capacity),
     hostedRoom(eightsGame, seats.length),
     hostedRoom(triviaGame, capacity),
+    hostedRoom(beaconGame, beaconCapacity),
     hostedRoom(sketchGame, sketchCapacity)
 ];
 

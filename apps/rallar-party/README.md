@@ -1,6 +1,6 @@
 # Rallar Party
 
-Trivia and Sketch use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat. Arena publication requires separate consent.
+Trivia, Sketch and Beacon Dash use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat. Arena publication requires separate consent.
 
 Start a private Trivia game from the repository root with Node 26 and Bun. Run
 `npm --workspace rallar-party run dev:api` and `npm --workspace rallar-party run dev`
@@ -19,7 +19,35 @@ While the host is away, any seated player can start, advance and begin the
 rematch. If everyone from an unfinished game has left, the people in the room
 can start a new one.
 
+## Beacon Dash
+
+Open `/beacon-dash` and choose the menu language on this device. The host picks
+English, Norsk bokmål, Japanese rōmaji or Japanese kana for everyone. Practice
+locally, then choose **Host Beacon Dash** and share the private link or QR.
+Use **Invite one watcher** to share a separate read-only view. Removing the
+watcher closes both links while the seated players continue.
+
+Each racer chooses **Keyboard ready**. With two through six racers, the host
+starts the first of five 20-second heats. Type the displayed word. Correct
+words submit automatically. Backspace fixes mistakes. Each complete word
+earns one point per character in the canonical guide. Alternative spellings
+score equally. Use the on-screen Æ, Ø and Å keys or a Japanese input method
+as needed. Commit kana readings before the cutoff.
+
+The timer and scores come from the server. At eight pending words, pause
+until the server confirms progress. After a lost reply, check the confirmed
+count before retrying. Reloading resumes at the first unconfirmed word.
+A tie shares the rank. Choose **Play again** individually to rematch on
+the same course. Host a new room to change course.
+
 ## Playing from Game Night
+
+For Beacon Dash, claim a seat in the [evening](../rallar-game-night/README.md).
+Open Party after all racers claim their seats. Each confirms their keyboard.
+Any assigned racer can start and advance. Return to the evening after the
+fifth heat for collection. The lobby TV stays on anonymous table status.
+
+
 
 In an evening with a six-seat Trivia court, each player claims a seat
 and opens Trivia from Game Night. After all six arrive, any seated
@@ -114,7 +142,7 @@ Sketch has no Game Night or Arena integration.
 
 For a configured deployment, add a two-player temporary room policy with
 one spectator under `rallar-party-sketch`. Register its room-owned binding
-in workspace `default`, namespace `rallar-party`, store `sketch`. Serve both
+in workspace `default`, namespace `rallar-party`, store `sketch`. Serve all Party
 paths from the same origin.
 
 ## Production Worker

@@ -86,10 +86,10 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     await expect(first.getByText('Trivia result accepted')).toBeVisible();
     await expect(tv.getByText('Result confirmed')).toHaveCount(1);
     await first.getByRole('button', { name: 'Release Trivia' }).click();
-    await expect(tv.getByText('0 of 6 seats taken')).toBeVisible();
+    await expect(tv.locator('[data-game=trivia]').getByText('0 of 6 seats taken')).toBeVisible();
     await first.goto(oldRoom);
     await expect(first.getByRole('alert')).toContainText('Could not enter');
     await expect(first.getByText(/Question |Standings/)).toHaveCount(0);
     await first.goBack();
-    await expect(first.getByText('0 of 6 seats taken')).toBeVisible();
+    await expect(first.getByRole('region', { name: 'Table 3' }).getByText('0 of 6 seats taken')).toBeVisible();
 }

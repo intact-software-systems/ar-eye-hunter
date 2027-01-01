@@ -2,8 +2,10 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
 import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
+import { beaconScope } from '../../rallar-party/beacon-protocol.ts';
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
+import { playBeaconCourt } from './beacon.ts';
 import { playReunion, seatFriends } from './reunion.ts';
 
 interface EveningPages {
@@ -20,7 +22,8 @@ test('all game routes require guest authorization on the shared API', async ({ r
             'rallar-cards',
             'rallar-cards-eights',
             'rallar-party',
-            'rallar-party-sketch'
+            'rallar-party-sketch',
+            beaconScope.applicationId
         ]
     ) {
         const response = await request.get('/api/games/' + application + '/default/unassigned');
@@ -97,6 +100,7 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
             await expectTableRounds(tv, round + 1, round);
             if (round === 1) {
                 await playReunion([page, ...guests], tv, totals);
+                await playBeaconCourt([page, ...guests], tv, totals);
             }
 
             await organizer.reload();
@@ -157,11 +161,11 @@ test('closing the evening cuts off Trivia before the question deadline', async (
 
 async function expectTableRounds(tv: Page, round: number, triviaRound: number) {
     const tables = tv.getByRole('article');
-    const games = ['Checkers', 'Hearts', 'Trivia'];
+    const games = ['Checkers', 'Hearts', 'Trivia', 'Beacon Dash · English'];
     await expect(tables).toHaveCount(games.length);
     for (const [index, game] of games.entries()) {
         const table = tables.filter({ has: tv.getByRole('heading', { name: game, exact: true }) });
-        const label = `Table ${index + 1} · Round ${game === 'Trivia' ? triviaRound : round}`;
+        const label = `Table ${index + 1} · Round ${index >= 2 ? triviaRound : round}`;
         await expect(table.getByText(label, { exact: true })).toBeVisible();
     }
 }

@@ -9,29 +9,51 @@ interface DestinationCourtProps extends EventActions {
     readonly event: RallarRoomEvent;
     readonly view: RoomEvent.View;
     readonly index: number;
+    readonly destination?: CourtDescription;
+}
+
+interface CourtDescription {
+    readonly name: string;
+    readonly app: string;
+    readonly description: string;
+    readonly requireFullCourt: boolean;
 }
 
 const destinations = {
     trivia: {
         name: 'Trivia',
+        requireFullCourt: true,
         app: 'Party',
         description: 'All six players must take their seats before opening Trivia in Party.'
     },
-    hearts: { name: 'Hearts', app: 'Cards', description: 'Four players. Each player opens their own hand in Cards.' },
+    hearts: {
+        requireFullCourt: false,
+        name: 'Hearts',
+        app: 'Cards',
+        description: 'Four players. Each player opens their own hand in Cards.'
+    },
     checkers: {
         name: 'Checkers',
+        requireFullCourt: false,
         app: 'Table',
         description: 'Two players. Open the board in Table from your own seat.'
     }
 };
 
+function fixedDestination(activity: string | undefined, capacity: number): CourtDescription | undefined {
+    if (activity === 'hearts' || activity === 'checkers' || activity === 'trivia' && capacity === 6) {
+        return destinations[activity];
+    }
+}
+
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
     const { activity, capacity, availableSeats, accepted } = view.courts[index];
-    if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
+    const destination = props.destination ?? fixedDestination(activity, capacity);
+    if (!destination) {
         return <p>Unsupported game</p>;
     }
-    const { name, app, description } = destinations[activity];
+    const { name, description } = destination;
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
@@ -39,17 +61,16 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p>{accepted ? name + ' result accepted' : description}</p>
-            <CourtActions {...props} name={name} app={app} />
+            <CourtActions {...props} destination={destination} />
         </section>
     );
 }
 
 interface CourtActionProps extends DestinationCourtProps {
-    readonly name: string;
-    readonly app: string;
+    readonly destination: CourtDescription;
 }
 
-function useDestination({ event, view, index, disabled, app }: CourtActionProps) {
+function useDestination({ event, view, index, disabled, destination: { app } }: CourtActionProps) {
     const { groupId, occurrence } = view.courts[index];
     const offer =
         view.offer?.groupId === groupId && view.offer.occurrence === occurrence && view.offer.deadline === null
@@ -97,10 +118,10 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
 }
 
 function CourtActions(props: CourtActionProps) {
-    const { view, index, name, act } = props;
+    const { view, index, destination: { name, requireFullCourt }, act } = props;
     const { blocked, message, offer, request } = useDestination(props);
-    const { groupId, occurrence, capacity, availableSeats, accepted, activity, allClaimed } = view.courts[index];
-    const waiting = activity === 'trivia' && !allClaimed;
+    const { groupId, occurrence, capacity, availableSeats, accepted, allClaimed } = view.courts[index];
+    const waiting = requireFullCourt && !allClaimed;
     const [confirm, setConfirm] = useState(false);
     function release() {
         act('releasing ' + name, {

@@ -2,10 +2,12 @@ import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-p
 
 import { heartsGame } from '../rallar-cards/server/hearts-game.ts';
 import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.ts';
+import { beaconAuthority, beaconCapacity, beaconProtocol } from '../rallar-party/beacon-protocol.ts';
+import { beaconGame } from '../rallar-party/server/beacon-game.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
 import { triviaProtocol } from '../rallar-party/trivia.ts';
 import { checkersCourt, protocol as checkersProtocol } from '../rallar-table/server/checkers-court.ts';
-import { courtCapacities } from './night-activities.ts';
+import { courtCapacities, typingActivities } from './night-activities.ts';
 
 interface NightOrigins {
     readonly night: string;
@@ -39,7 +41,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             requireFullCourt: true
         }
     ];
-    const courtDestinations = games.map(({ binding, ...game }) => {
+    const fixed = games.map(({ binding, ...game }) => {
         const { applicationId, workspaceId, namespace, storeName } = binding;
         return {
             ...game,
@@ -50,10 +52,25 @@ export function nightEventPolicy(origins: NightOrigins) {
             storeName
         };
     });
+    const { applicationId, workspaceId, namespace, storeName } = beaconGame.binding;
+    const typing = typingActivities.map((activity) => ({
+        activity,
+        destination: { applicationId, workspaceId },
+        namespace,
+        storeName,
+        launchUrl: origins.party + '/beacon-dash',
+        returnUrl: origins.night + '/',
+        protocol: beaconProtocol,
+        authority: beaconAuthority,
+        requireFullCourt: true,
+        minimumCapacity: 2,
+        capacity: beaconCapacity
+    }));
+    const courtDestinations = [...fixed, ...typing];
     return decodeGuestEventPolicy({
         workspaceId: 'default',
         courtActivities: courtDestinations.map(({ activity }) => activity),
-        maximumCourts: courtDestinations.length,
+        maximumCourts: fixed.length + 1,
         defaultCapacity: courtCapacities.trivia,
         maximumCapacity: courtCapacities.trivia,
         courtDestinations

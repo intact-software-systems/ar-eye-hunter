@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
+import { beaconScope } from '../../../rallar-party/beacon-protocol.ts';
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
@@ -33,7 +34,7 @@ describe('private games on the controller API', () => {
         expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
         expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
         expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
-        const stores = ['checkers', 'crazy-eights', 'hearts', 'sketch', 'trivia'];
+        const stores = ['beacon-dash', 'checkers', 'crazy-eights', 'hearts', 'sketch', 'trivia'];
         expect(games.map((game) => game.binding.storeName).sort()).toEqual(stores);
         expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName).sort()).toEqual(stores);
         for (
@@ -41,7 +42,8 @@ describe('private games on the controller API', () => {
                 ['rallar-cards', 4],
                 ['rallar-cards-eights', 4],
                 ['rallar-party', 6],
-                ['rallar-party-sketch', 2]
+                ['rallar-party-sketch', 2],
+                [beaconScope.applicationId, 6]
             ] as const
         ) {
             expect(group.temporaryRoomPoliciesByApplication[application]).toMatchObject({
@@ -72,7 +74,17 @@ describe('private games on the controller API', () => {
                 returnUrl,
                 capacity: 6,
                 requireFullCourt: true
-            }
+            },
+            ...['en', 'nb', 'ja-romaji', 'ja-kana'].map((course) => ({
+                activity: 'beacon-dash-' + course,
+                launchUrl: 'https://party.rallar.app/beacon-dash',
+                returnUrl,
+                capacity: 6,
+                minimumCapacity: 2,
+                requireFullCourt: true,
+                storeName: 'beacon-dash',
+                destination: beaconScope
+            }))
         ]);
     });
 
@@ -94,7 +106,7 @@ describe('private games on the controller API', () => {
     });
 });
 
-it('installs account-only publication endpoints for Hearts and Trivia and keeps every game guest-only', async () => {
+it('installs account-only publication endpoints for Hearts, Trivia and Beacon Dash and keeps every game guest-only', async () => {
     const { games, configuration } = await read();
     const server = await preparePGliteTracedRallarServer({
         group: { roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings.map((binding) => ({ ...binding })) },
@@ -109,7 +121,7 @@ it('installs account-only publication endpoints for Hearts and Trivia and keeps 
             const path = '/api/games/' + binding.applicationId + '/default';
             expect((await server.app.request(path + '/private-room')).status).toBe(401);
             const response = await server.app.request(path + '/publications/unlisted/watch');
-            const supportsPublication = binding.storeName === 'hearts' || binding.storeName === 'trivia';
+            const supportsPublication = ['hearts', 'trivia', 'beacon-dash'].includes(binding.storeName);
             expect(response.status).toBe(supportsPublication ? 401 : 404);
         }
     }

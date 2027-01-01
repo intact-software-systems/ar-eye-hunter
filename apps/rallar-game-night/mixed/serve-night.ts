@@ -3,6 +3,7 @@ import { serveTemporaryGame } from '../../api-v1/src/game/serve-temporary-game.t
 import { createTemporaryGameEnvironment } from '../../api-v1/src/game/temporary-game-environment.ts';
 import { eightsGame } from '../../rallar-cards/server/eights-game.ts';
 import { heartsGame } from '../../rallar-cards/server/hearts-game.ts';
+import { beaconGame } from '../../rallar-party/server/beacon-game.ts';
 import { sketchGame } from '../../rallar-party/server/sketch-game.ts';
 import { triviaGame } from '../../rallar-party/server/trivia-game.ts';
 import { checkersCourt } from '../../rallar-table/server/checkers-court.ts';
@@ -30,7 +31,7 @@ export async function serveNight(hearts: typeof heartsGame) {
             'rallar-game-night': nightEventPolicy(origins)
         })
     });
-    return serveTemporaryGame(checkersCourt, hearts, eightsGame, triviaGame, sketchGame);
+    return serveTemporaryGame(checkersCourt, hearts, eightsGame, triviaGame, sketchGame, beaconGame);
 }
 
 if (import.meta.main) {

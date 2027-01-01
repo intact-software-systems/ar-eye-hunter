@@ -45,6 +45,19 @@ exercise with all four apps. It uses the same ports as the manual setup.
 Only this test uses a fixed Hearts deal near the scoring threshold so a
 single deal can finish a match.
 
+## Choose a Beacon Dash race
+
+Before hosting, choose the course and number of racers for the evening.
+The fourth table seats two to six people. Choose a size everyone can fill.
+The evening still admits six friends. An existing evening keeps its original
+tables. Start a new evening to change the course or size.
+
+Choose **Play Beacon Dash** and **Take seat** on each device. After the last
+claim, open the race in Party. Confirm each keyboard and start the race.
+Return to the lobby after five heats, collect the result and release the
+table. Evening points follow ranks, including ties. An abandoned race earns
+no points. Reopening an active race keeps the same server deadline.
+
 ## Bring all six players to Trivia
 
 After collecting and releasing the two smaller
