@@ -46,7 +46,8 @@ it.each(pairs)('$first + $second offers a seat and recovers both choices after r
     const host = name + '🎲'.repeat(64 - prefix.length - name.length);
     const choices = readHostChoices(form, host);
     assert(typeof choices !== 'string');
-    expect(choices.layout).toBe(secondGame === 'hearts' ? 'hearts' : 'double');
+    const expectedLayout = secondGame === 'hearts' ? 'hearts' : 'double';
+    assert(choices.layout === expectedLayout);
     expect(choices).toMatchObject({ game, secondGame, displayName: host, timed: false });
     expect(typeof readHostChoices(form, host + 'a')).toBe('string');
     const title = nightTitle(choices.game, host, choices);
