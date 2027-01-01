@@ -18,13 +18,20 @@ const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, string>> =
     'list-too-large': tooLong
 };
 
+interface RoomMatchNoticesProps extends Pick<RoomMatch, 'view' | 'reconnect' | 'seatEnd'> {
+    readonly words: RoomMatchWords;
+}
+
 /** What the page of a match waits for, and the way back once the page does not return by itself. */
 export function RoomMatchNotices(
-    { view, reconnect, words }: Pick<RoomMatch, 'view' | 'reconnect'> & { readonly words: RoomMatchWords; }
+    { view, reconnect, seatEnd, words }: RoomMatchNoticesProps
 ) {
     const { status, isConnected, hasRead, error, isFull, ownMove, refusal } = view;
     const isPlaying = status === 'playing';
     const ending = words.endings[status];
+    if (seatEnd) {
+        return <p role="alert">{seatEnd}</p>;
+    }
     return (
         <>
             {ending && <p role="status">{ending}</p>}

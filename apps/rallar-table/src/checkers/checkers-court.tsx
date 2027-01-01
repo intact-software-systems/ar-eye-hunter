@@ -55,7 +55,9 @@ function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
 }
 
 /** The board with what this player may do and what the page waits for. */
-export function CourtBoard({ view, play, reconnect }: Pick<RoomMatch, 'view' | 'play' | 'reconnect'>) {
+export function CourtBoard(
+    { view, play, reconnect, seatEnd }: Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'>
+) {
     const [confirm, setConfirm] = useState(false);
     const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
     const { position, result } = match;
@@ -77,8 +79,8 @@ export function CourtBoard({ view, play, reconnect }: Pick<RoomMatch, 'view' | '
                 <div className="table-head">
                     <h1>Checkers</h1>
                 </div>
-                <p role="status">{toTurnLabel(view, match, seat)}</p>
-                <RoomMatchNotices view={view} reconnect={reconnect} words={words} />
+                {(result || !seatEnd) && <p role="status">{toTurnLabel(view, match, seat)}</p>}
+                <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
                 {result

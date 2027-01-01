@@ -103,6 +103,7 @@ async function showRoom(list: HeartsList, seat: Seat, actions: Partial<HeartsRoo
             play: () => {},
             playAgain: () => {},
             reconnect: null,
+            seatEnd: null,
             ...actions
         }))
     );

@@ -40,6 +40,7 @@ function Table({ seat: played }: { readonly seat: TemporaryGameSeat; }) {
         'div',
         { 'data-status': match?.view.status },
         match?.view.error,
+        match?.seatEnd && createElement('strong', null, match.seatEnd),
         match?.reconnect && createElement('button', { onClick: match.reconnect }, 'Play here')
     );
 }
@@ -73,17 +74,31 @@ async function mount(played: TemporaryGameSeat, list: RoomMoveList | null) {
     return { browser, container, root };
 }
 
+async function endSession() {
+    await act(async () => {
+        session = undefined;
+        authListeners.forEach((listener) => listener({ session, reason: 'expired' } as RallarAuthState));
+    });
+}
+
 it('offers the way back after another tab took the connection, until the sign-in of the seat ends', async () => {
     const { browser, container, root } = await mount(seat, null);
     expect(container.textContent).toBe('');
     await act(async () => browser.reopen('disconnected'));
     expect(container.textContent).toBe('Play here');
-    await act(async () => {
-        session = undefined;
-        authListeners.forEach((listener) => listener({ session, reason: 'expired' } as RallarAuthState));
-    });
-    expect(container.textContent).toContain('Your seat has ended.');
+    await endSession();
+    expect(container.querySelector('strong')?.textContent).toBe('Your seat at this table has ended.');
     expect(container.textContent).not.toContain('Play here');
+    await act(async () => root.unmount());
+});
+
+it('tells a player of a private room how long a room lasts once the seat ended', async () => {
+    const { container, root } = await mount({ ...seat, court: undefined }, null);
+    expect(container.querySelector('strong')).toBeNull();
+    await endSession();
+    expect(container.querySelector('strong')?.textContent).toBe(
+        'Your seat in this room has ended. A room lasts at most 4 hours. Exit the game to host or join another.'
+    );
     await act(async () => root.unmount());
 });
 

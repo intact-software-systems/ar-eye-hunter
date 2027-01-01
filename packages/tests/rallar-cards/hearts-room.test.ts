@@ -6,7 +6,7 @@ import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/co
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { seatNames, seats, type Seat } from '../../../apps/rallar-cards/src/card-seats.ts';
-import { HeartsRoom } from '../../../apps/rallar-cards/src/hearts-room.tsx';
+import { HeartsRoom, type HeartsRoomProps } from '../../../apps/rallar-cards/src/hearts-room.tsx';
 import { HeartsList } from './hearts-list.ts';
 
 const everyone = 'You can play again once all four players are here.';
@@ -19,9 +19,9 @@ beforeEach(() => {
 });
 
 /** The page of this seat, or of somebody who watches, with the list as it is now. */
-function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, isCourt = false): string {
+function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, room: Partial<HeartsRoomProps> = {}): string {
     return renderToStaticMarkup(createElement(HeartsRoom, {
-        isCourt,
+        isCourt: false,
         view: {
             status: 'playing',
             isConnected: true,
@@ -39,7 +39,9 @@ function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, isCourt = 
         pass: () => {},
         play: () => {},
         playAgain: () => {},
-        reconnect: null
+        reconnect: null,
+        seatEnd: null,
+        ...room
     }));
 }
 
@@ -83,6 +85,14 @@ describe('the Hearts page', () => {
         expect(canChoose(after)).toBe(false);
         expect(canPress(after, 'Confirm pass')).toBe(false);
         expect(canChoose(toPage(1))).toBe(true);
+    });
+
+    it('keeps the table of a player whose seat ended, and says only that', () => {
+        list.deal();
+        const page = toPage(null, { isConnected: false, error: 'Sign in to continue.' }, { seatEnd: 'Your seat has ended.' });
+        expect(page).toContain('Your seat has ended.');
+        expect(page).toContain('Hand 1');
+        expect(page).not.toMatch(/Watching|Sign in|Connection lost/);
     });
 
     it('says that the cards are on their way while the page reads them', () => {
@@ -146,10 +156,10 @@ describe('the Hearts page', () => {
         expect(canPress(away, 'Play again')).toBe(false);
         expect(away).toContain(everyone);
         expect(page).not.toContain(everyone);
-        expect(toPage(1, { ...over, isFull: false }, true)).not.toContain(everyone);
+        expect(toPage(1, { ...over, isFull: false }, { isCourt: true })).not.toContain(everyone);
         expect(canPress(toPage(1, { status: 'reporting' }), 'Play again')).toBe(false);
         expect(button(toPage(null, over), 'Play again')).toBeNull();
-        expect(button(toPage(1, over, true), 'Play again')).toBeNull();
+        expect(button(toPage(1, over, { isCourt: true }), 'Play again')).toBeNull();
         expect(button(toPage(1, { status: 'opening' }), 'Play again')).toBeNull();
     });
 });

@@ -34,15 +34,15 @@ export interface HeartsRoomProps extends RoomMatch {
 
 /** The table with what this seat may do and what the page waits for. */
 export function HeartsRoom(room: HeartsRoomProps) {
-    const { view, reconnect } = room;
+    const { view, reconnect, seatEnd } = room;
     const match = replayHeartsMatch(view.moves);
     const seat = view.seat === null ? null : view.seat - 1 as Seat;
-    const problem = toTableProblem(room);
+    const problem = seatEnd ? undefined : toTableProblem(room);
     return (
         <>
             {problem && <p role="status">{problem}</p>}
-            <RoomMatchNotices view={view} reconnect={reconnect} words={words} />
-            {match.handNumber > 0 && <HandTable match={match} seat={seat} />}
+            <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
+            {match.handNumber > 0 && <HandTable match={match} role={toRole(room)} />}
             {seat !== null && (match.phase === 'pass' || match.phase === 'play') && (
                 <ChooseCards
                     key={[match.deal, match.phase, match.playedCards.length].join('-')}
@@ -52,7 +52,7 @@ export function HeartsRoom(room: HeartsRoomProps) {
                 />
             )}
             {!problem && seat !== null && <NextAction {...room} match={match} />}
-            {!problem && seat === null && match.handNumber === 0 && <p>Watching</p>}
+            {!problem && match.handNumber === 0 && seat === null && <p>{toRole(room)}</p>}
         </>
     );
 }
@@ -74,16 +74,23 @@ function canAct({ view }: HeartsRoomProps): boolean {
     return view.status === 'playing' && view.isConnected && view.ownMove === null;
 }
 
-interface SeatedMatch {
-    readonly match: HeartsMatch;
-    readonly seat: Seat | null;
+function toRole({ view: { seat }, seatEnd }: HeartsRoomProps): string | null {
+    if (seatEnd) {
+        return null;
+    }
+    return seat === null ? 'Watching' : 'You are ' + seatNames[seat - 1];
 }
 
-function HandTable({ match, seat }: SeatedMatch) {
+interface HandTableProps {
+    readonly match: HeartsMatch;
+    readonly role: string | null;
+}
+
+function HandTable({ match, role }: HandTableProps) {
     const { table, scores, handNumber, winner } = match;
     return (
         <>
-            <p>Hand {handNumber} · {seat === null ? 'Watching' : 'You are ' + seatNames[seat]}</p>
+            <p>Hand {handNumber}{role && ' · ' + role}</p>
             <section className="table">
                 <ul aria-label="Hand and total scores">
                     {seats.map((player) => (
@@ -121,7 +128,7 @@ function toTableLabel({ phase, table: { direction, turn } }: HeartsMatch): strin
 }
 
 /** Deals the next hand, or starts the next match. Any seat may do both. */
-function NextAction(room: HeartsRoomProps & Pick<SeatedMatch, 'match'>) {
+function NextAction(room: HeartsRoomProps & Pick<HandTableProps, 'match'>) {
     const { match, view, isCourt, deal, playAgain } = room;
     if (match.phase === 'deal') {
         return (
