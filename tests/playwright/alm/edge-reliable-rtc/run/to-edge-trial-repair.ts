@@ -9,6 +9,8 @@ export const EDGE_TRIAL_REPAIR_OPTIONS = {
     'refused-retry': { type: 'string', default: '250' },
     /** As long as today's way takes to hand over. */
     'hand-over': { type: 'string', default: '8000' },
+    /** After this long since the send no copy goes out again, a refused one neither. */
+    'last-try': { type: 'string', default: 'off' },
     /** Of `ends-joining` alone, `on` or `off`. */
     'joining-counts-held': { type: 'string', default: 'off' },
     /** The rest is of `ends-asking` alone, whose `--gap-wait` comes before `--gap-random`. */
@@ -26,6 +28,7 @@ export function toEdgeTrialRepair(
         maxWaitMs: Number(values['max-wait']),
         refusedRetryMs: toOptionalMs(values['refused-retry']),
         handOverAfterMs: toOptionalMs(values['hand-over']),
+        lastTryAfterMs: toOptionalMs(values['last-try']),
         joiningCountsHeld: values['joining-counts-held'] === 'on',
         asking: {
             slowConfirmationMs: Number(values['slow-confirmation']),

@@ -18,6 +18,11 @@ export interface EdgeSenderPolicy {
      * long after the send; undefined for the two ends alone, whose message then fails.
      */
     readonly handOverAfterMs: number | undefined;
+    /**
+     * No copy goes out again later than this after the send, the retry of a refused one among them; the wait that runs
+     * then is the last. Undefined: as long as resends are left. The answer to an ask does not read it.
+     */
+    readonly lastTryAfterMs: number | undefined;
     /** Undefined where receivers do not ask for what they miss. */
     readonly asking: EdgeSenderAskingPolicy | undefined;
 }
@@ -257,8 +262,9 @@ export class EdgeSenderStream<TPayload> {
     }
 
     private isRtcDone(message: EdgeOpenMessage<TPayload>, nowMs: number): boolean {
-        const { maxResends, handOverAfterMs = Infinity } = this.policy;
+        const { maxResends, handOverAfterMs = Infinity, lastTryAfterMs = Infinity } = this.policy;
         return message.stage === 'refused-at-once' || nowMs >= message.sentAtMs + handOverAfterMs ||
+            nowMs > message.sentAtMs + lastTryAfterMs ||
             (message.stage === 'on-rtc' && message.resends >= maxResends);
     }
 

@@ -17,6 +17,7 @@ const POLICY: EdgeSenderPolicy = {
     maxOpenMessages: 256,
     refusedRetryMs: 250,
     handOverAfterMs: 8_000,
+    lastTryAfterMs: undefined,
     asking: undefined
 };
 
@@ -168,6 +169,49 @@ describe('a copy that its carrier refused', () => {
         sender.acceptRefusal(1, 1, 100);
 
         expect(sender.readEarliestDueAtMs()).toBe(30_000);
+    });
+});
+
+describe('the last moment for a try, without the server', () => {
+    const ALONE = { ...POLICY, maxResends: 8, handOverAfterMs: undefined, lastTryAfterMs: 18_000 };
+
+    /** Every time at which a copy goes out again, and the end, of a message that nobody confirms. */
+    function runUnconfirmed(policy: EdgeSenderPolicy, refusesAt: (atMs: number) => boolean) {
+        const sender = new EdgeSenderStream<string>(policy);
+        const resentAtMs: number[] = [];
+        sender.openMessage(SEND, STAYS, 0);
+        if (refusesAt(0)) {
+            sender.acceptRefusal(1, 1, 0);
+        }
+        for (;;) {
+            const atMs = sender.readEarliestDueAtMs()!;
+            const { resends, ends: [end] } = sender.takeDueWork(STAYS, atMs);
+            if (end !== undefined) {
+                return { resentAtMs, endAtMs: atMs, state: end.state };
+            }
+            resentAtMs.push(atMs);
+            resends.filter(() => refusesAt(atMs)).forEach(({ message: { copies } }) => sender.acceptRefusal(1, copies, atMs));
+        }
+    }
+
+    it('lets the wait that runs then end, and with it the message as failed', () => {
+        const nobody = () => false;
+
+        expect(runUnconfirmed(ALONE, nobody)).toEqual({ resentAtMs: [1_000, 3_000, 7_000, 15_000], endAtMs: 23_000, state: 'failed' });
+        expect(runUnconfirmed({ ...ALONE, lastTryAfterMs: 15_000 }, nobody).resentAtMs).toEqual([1_000, 3_000, 7_000, 15_000]);
+        expect(runUnconfirmed({ ...ALONE, lastTryAfterMs: 14_999 }, nobody)).toMatchObject({ resentAtMs: [1_000, 3_000, 7_000], endAtMs: 15_000 });
+    });
+
+    it('holds for the retry of a refused copy too', () => {
+        const { resentAtMs, endAtMs, state } = runUnconfirmed(ALONE, () => true);
+
+        expect([resentAtMs.at(-1), endAtMs, state]).toEqual([18_000, 18_250, 'failed']);
+    });
+
+    it('does not reach a message that has no such limit', () => {
+        const { resentAtMs, state } = runUnconfirmed({ ...ALONE, lastTryAfterMs: undefined }, () => false);
+
+        expect([resentAtMs.at(-1), state]).toEqual([23_000, 'expired']);
     });
 });
 

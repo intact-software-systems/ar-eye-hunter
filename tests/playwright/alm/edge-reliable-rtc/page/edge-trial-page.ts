@@ -189,7 +189,8 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     record.serverMsgId = msgId;
                 }
             },
-            reportResend: ({ payload: { key } }, owed) => resends.push({ key, atMs: Date.now(), owed }),
+            reportResend: ({ payload: { key }, resends: waitsOver }, owed) =>
+                resends.push({ key, atMs: Date.now(), owed, waitsOver }),
             reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
             reportFailure,
@@ -232,15 +233,22 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
 function toSenderPolicy({ arm, ackTimeoutMs, maxResends, repair }: EdgeTrialPageInput): EdgeSenderPolicy {
     const shared = { maxResends, maxOpenMessages: MAX_OPEN_MESSAGES };
     if (arm === 'ends-only' || arm === 'ends-and-cache') {
-        const wait = { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs };
-        return { ...shared, wait, refusedRetryMs: undefined, handOverAfterMs: undefined, asking: undefined };
+        return {
+            ...shared,
+            wait: { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs },
+            refusedRetryMs: undefined,
+            handOverAfterMs: undefined,
+            lastTryAfterMs: undefined,
+            asking: undefined
+        };
     }
-    const { minWaitMs, maxWaitMs, refusedRetryMs, handOverAfterMs } = repair;
+    const { minWaitMs, maxWaitMs, refusedRetryMs, handOverAfterMs, lastTryAfterMs } = repair;
     return {
         ...shared,
         wait: { initialMs: ackTimeoutMs, minMs: minWaitMs, maxMs: maxWaitMs },
         refusedRetryMs,
         handOverAfterMs,
+        lastTryAfterMs,
         asking: arm === 'ends-asking' ? repair.asking : undefined
     };
 }

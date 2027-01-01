@@ -118,7 +118,7 @@ function computeRepairs(
     return computeEdgeTrialRepairs(createTrialRun([
         toParticipant('a', {
             sends: keys.map((key, index) => createTrialSend({ key, atMs: TRIAL_SENT_AT_MS + index * 1_000 })),
-            resends: resends.map(({ key, afterMs, owed }) => ({ key, atMs: TRIAL_SENT_AT_MS + afterMs, owed }))
+            resends: resends.map(({ key, afterMs, owed }) => ({ key, atMs: TRIAL_SENT_AT_MS + afterMs, owed, waitsOver: undefined }))
         }),
         toParticipant('b', { receipts: toReceipts('b') }),
         toParticipant('c', { receipts: toReceipts('c') })
