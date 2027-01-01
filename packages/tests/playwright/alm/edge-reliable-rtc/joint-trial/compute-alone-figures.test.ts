@@ -19,8 +19,8 @@ const ROWS = [
     { atMs: TRIAL_STARTED_AT_MS + 90_000, rows: [{ relname: 'AdmissionRecord', n_tup_ins: 13 }] }
 ];
 
-function toReceipt(afterMs: number, way: Way = 'rtc') {
-    return { key: 'a-1', atMs: TRIAL_SENT_AT_MS + afterMs, way };
+function toReceipt(afterMs: number, way: Way = 'rtc', key = 'a-1') {
+    return { key, atMs: TRIAL_SENT_AT_MS + afterMs, way };
 }
 
 /** Whom the page could send to, from each time after the send on. */
@@ -48,18 +48,18 @@ describe('the players that a message reached without the server', () => {
             createTrialParticipant('f')
         ]);
 
-        expect(reach).toEqual({ pairs: 5, within1s: 0.2, within3s: 0.2, within8s: 0.4, within18s: 0.6, byTheEnd: 0.8 });
+        expect(reach.ofAll).toEqual({ pairs: 5, within1s: 0.2, within3s: 0.2, within8s: 0.4, within18s: 0.6, byTheEnd: 0.8 });
     });
 });
 
 describe('a pair without a way between its two players', () => {
     const toPairs = (links: Readonly<Record<'a' | 'b' | 'c', readonly (readonly [number, readonly string[]])[]>>, c = {}) => {
-        const { reach, withoutWay, reachWithAWay } = toFigures([
+        const { reach, withoutWay } = toFigures([
             createTrialParticipant('a', { sends: [createTrialSend()], ...toLinks(...links.a) }),
             createTrialParticipant('b', { receipts: [toReceipt(100)], ...toLinks(...links.b) }),
             createTrialParticipant('c', { ...toLinks(...links.c), ...c })
         ]);
-        return { withoutWay, shares: [reach.byTheEnd, reachWithAWay?.byTheEnd] };
+        return { withoutWay, shares: [reach.ofAll.byTheEnd, reach.withAWay?.byTheEnd] };
     };
 
     it('is counted apart, and the shares are told without it too', () => {
@@ -91,7 +91,7 @@ describe('a pair without a way between its two players', () => {
         });
     });
 
-    it('does not count a link to a page that had left', () => {
+    it('does not lead through a page that had left', () => {
         const figures = toFigures([
             createTrialParticipant('a', { sends: [createTrialSend({ audience: ['c'] })], ...toLinks([-9_000, ['b']]) }),
             createTrialParticipant('b', { leftAtMs: TRIAL_SENT_AT_MS - 1_000, ...toLinks([-9_000, ['c']]) }),
@@ -107,27 +107,50 @@ describe('a pair without a way between its two players', () => {
             createTrialParticipant('b')
         ]);
 
-        expect([figures.withoutWay, figures.reachWithAWay]).toEqual([undefined, undefined]);
+        expect([figures.withoutWay, figures.reach.withAWay, figures.reach.withAWayAndFirstCopyTaken]).toEqual([undefined, undefined, undefined]);
     });
 });
 
-describe('the retry of a refused first copy', () => {
+describe('a message whose first copy RTC did not take', () => {
     const toResend = (afterMs: number, waitsOver: number) => ({ key: 'a-1', atMs: TRIAL_SENT_AT_MS + afterMs, owed: ['b', 'c'], waitsOver });
-    const toRefused = (resends: EdgeTrialParticipant['resends'], arm: Arm = 'ends-joining') =>
+    const toCopy = (afterMs: number) => ({ frameId: 'f', keys: ['a-1'], toSessionId: 'b', atMs: TRIAL_SENT_AT_MS + afterMs, unsentBytes: 0 });
+    const NO_ROUTE = { handedOver: { atMs: TRIAL_SENT_AT_MS, reason: 'no-route', unconfirmed: [] }, state: 'failed' };
+    const toOfEnds = (resends: EdgeTrialParticipant['resends'], copiesAfterMs: readonly number[] = []) =>
         toFigures([
-            createTrialParticipant('a', { sends: [createTrialSend()], resends }),
+            createTrialParticipant('a', { sends: [createTrialSend()], resends, framesSent: copiesAfterMs.map(toCopy) }),
             createTrialParticipant('b', { receipts: [toReceipt(400, 'resend')] }),
             createTrialParticipant('c', { receipts: [toReceipt(900, 'resend')] })
-        ], arm).refusedFirstCopies;
+        ], 'ends-joining').refusedFirstCopies;
+    const toOfToday = (send: Partial<EdgeTrialParticipant['sends'][number]>, copiesAfterMs: readonly number[] = []) =>
+        toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend(send), createTrialSend({ key: 'a-2' })], framesSent: copiesAfterMs.map(toCopy) }),
+            createTrialParticipant('b', { receipts: [toReceipt(100, 'rtc', 'a-2')] }),
+            createTrialParticipant('c', { receipts: [toReceipt(100, 'rtc', 'a-2')] })
+        ]);
 
-    it('counts the pairs that had the message before the first resend after a wait', () => {
-        expect(toRefused([toResend(250, 0), toResend(800, 1)])).toEqual({ messages: 1, pairs: 2, beforeFirstWaitEnded: 1, broughtByRetry: 1 });
-        expect(toRefused([toResend(250, 0), toResend(500, 0)])).toMatchObject({ pairs: 2, broughtByRetry: 2 });
+    it('is counted under today\'s ways, where it goes no more, and the shares are told without it too', () => {
+        const { refusedFirstCopies, reach } = toOfToday(NO_ROUTE);
+
+        expect(refusedFirstCopies).toEqual({ messages: 1, pairs: 2, arrived: 0, byRetryOfEnds: undefined });
+        expect([reach.ofAll, reach.firstCopyTaken]).toMatchObject([{ pairs: 4, byTheEnd: 0.5 }, { pairs: 2, byTheEnd: 1 }]);
+        expect(toOfToday({ msgId: undefined, state: 'open' }).refusedFirstCopies).toMatchObject({ messages: 1 });
     });
 
-    it('counts none of a message whose first copy RTC took, and nothing for a way without the step', () => {
-        expect(toRefused([toResend(800, 1), toResend(1_050, 1)])).toMatchObject({ messages: 0, pairs: 0 });
-        expect(toRefused([], 'today')).toBeUndefined();
+    it('is counted under the two ends with every pair that arrived, and apart those before a wait had ended', () => {
+        expect(toOfEnds([toResend(250, 0), toResend(800, 1)])).toEqual({
+            messages: 1,
+            pairs: 2,
+            arrived: 2,
+            byRetryOfEnds: { beforeFirstWaitEnded: 1, broughtByRetry: 1 }
+        });
+        expect(toOfEnds([toResend(250, 0), toResend(500, 0)])).toMatchObject({ arrived: 2, byRetryOfEnds: { broughtByRetry: 2 } });
+    });
+
+    it('is none when a neighbour took the first copy, or when only a later one was refused', () => {
+        expect(toOfEnds([toResend(250, 0)], [10, 260])).toMatchObject({ messages: 0, pairs: 0 });
+        expect(toOfEnds([toResend(250, 0)], [260])).toMatchObject({ messages: 1, pairs: 2 });
+        expect(toOfEnds([toResend(800, 1), toResend(1_050, 1)])).toMatchObject({ messages: 0 });
+        expect(toOfToday({ handedOver: NO_ROUTE.handedOver }, [10]).refusedFirstCopies).toMatchObject({ messages: 0 });
     });
 });
 
@@ -160,5 +183,13 @@ describe('the load of a room without the server', () => {
 
         expect(server).toEqual({ copiesToServer: 1, copiesFromServer: 1, arrivalsFromServer: 1 });
         expect(rows?.insertedPerMessageByTable).toEqual({ AdmissionRecord: 3 });
+    });
+
+    it('tells what an open circuit refused, which voids nothing here', () => {
+        const refusals = { '{"kind":"unroutable","reason":"circuit-open"}': 3, '{"kind":"unroutable","reason":"no-route"}': 2 };
+
+        expect(
+            toFigures([createTrialParticipant('a', { sends: [createTrialSend()], refusals }), createTrialParticipant('b', { refusals })]).circuitOpenRefusals
+        ).toBe(6);
     });
 });

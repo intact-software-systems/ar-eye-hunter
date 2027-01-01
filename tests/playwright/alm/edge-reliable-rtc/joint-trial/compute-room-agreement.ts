@@ -109,6 +109,18 @@ export function computeRoomSharing(agreements: readonly RoomAgreement[]): RoomSh
     };
 }
 
+/** Each two ways of one round of one room, the two in the same order in every round. */
+export function toCoursePairs<Course extends RoomCourse & { readonly room: string; readonly round: number; }>(
+    courses: readonly Course[]
+): readonly (readonly [Course, Course])[] {
+    return [...Map.groupBy(courses, ({ room, round }) => `${room} ${round}`).values()].flatMap((ofRound) => {
+        const ordered = ofRound.toSorted((left, right) => left.way < right.way ? -1 : 1);
+        return ordered.flatMap((left, index) =>
+            ordered.slice(index + 1).filter(({ way }) => way !== left.way).map((right) => [left, right] as const)
+        );
+    });
+}
+
 function computeChangeAgreement(
     left: ReadonlyMap<string, number>,
     right: ReadonlyMap<string, number>

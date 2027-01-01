@@ -1,8 +1,16 @@
 import { EDGE_TRIAL_TTL_MS, type EdgeTrialArm, type EdgeTrialWebSocketDirection } from '../edge-trial-contract.ts';
 import { toPageLoads } from '../run/compute-busiest-page.ts';
-import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-message-outcomes.ts';
+import {
+    computeEdgeTrialMessageOutcomes,
+    type EdgeTrialMessageOutcome
+} from '../run/compute-edge-trial-message-outcomes.ts';
 import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
 import { computeReachableSessionIds, toLinkSpans } from './compute-link-chains.ts';
+import {
+    computeRefusedFirstCopyFigures,
+    computeRefusedFirstCopyKeys,
+    type RefusedFirstCopyFigures
+} from './compute-refused-first-copies.ts';
 import { computeRowFigures, type RowFigures, type RowsNote } from './compute-row-figures.ts';
 
 /** Shares of counted pairs, by the time from the send to the first arrival. */
@@ -14,16 +22,6 @@ export interface ReachFigures {
     readonly within18s: number;
     /** Within the 30 s that a message lives. */
     readonly byTheEnd: number;
-}
-
-export interface RefusedFirstCopyFigures {
-    /** RTC did not take their first copy, which then went again after `--refused-retry`. */
-    readonly messages: number;
-    readonly pairs: number;
-    /** Arrived before the message went again after a wait, which T, O, M and M2 would have had to sit out. */
-    readonly beforeFirstWaitEnded: number;
-    /** Of those, by a copy that went again: a neighbour may have taken the first copy that another refused. */
-    readonly broughtByRetry: number;
 }
 
 /**
@@ -41,9 +39,14 @@ export interface AloneFigures {
     readonly arm: EdgeTrialArm;
     readonly condition: string;
     readonly seed: number;
-    readonly reach: ReachFigures;
-    /** Of the pairs that had a way. This and `withoutWay` are undefined when the run did not observe its links. */
-    readonly reachWithAWay: ReachFigures | undefined;
+    readonly reach: {
+        readonly ofAll: ReachFigures;
+        /** Of the pairs that had a way. This and `withoutWay` are undefined when the run did not observe its links. */
+        readonly withAWay: ReachFigures | undefined;
+        /** Without the messages of `refusedFirstCopies`, and undefined where those cannot be told. */
+        readonly firstCopyTaken: ReachFigures | undefined;
+        readonly withAWayAndFirstCopyTaken: ReachFigures | undefined;
+    };
     readonly withoutWay:
         | {
             /** No chain of open links led from the sender to the player while the message lived, and it never arrived. */
@@ -52,8 +55,12 @@ export interface AloneFigures {
             readonly arrivedAllTheSame: number;
         }
         | undefined;
-    /** Undefined for a way that has no such step, and for a run that did not number its resends. */
     readonly refusedFirstCopies: RefusedFirstCopyFigures | undefined;
+    /**
+     * Sends that the product refused since too many before them had failed. The two ends state each copy here, the other
+     * ways each message. It voids nothing in these rooms.
+     */
+    readonly circuitOpenRefusals: number;
     /** Data and confirmations that all pages sent, for each player that got a message, counted pair or not. */
     readonly rtcBytesPerDelivery: number;
     /** Undefined in a run that did not count its WebSocket. */
@@ -62,46 +69,63 @@ export interface AloneFigures {
 }
 
 interface CountedPair {
-    readonly key: string;
     readonly delayMs: number;
-    readonly isByResend: boolean;
     /** Undefined when the run did not observe its links. */
-    readonly hadChain: boolean | undefined;
+    readonly hadWay: boolean | undefined;
+    readonly hasArrivedWithoutChain: boolean;
+    /** Undefined when the run cannot tell it. */
+    readonly wasFirstCopyTaken: boolean | undefined;
 }
 
 export function computeAloneFigures(run: EdgeTrialRun, rowsNotes: readonly RowsNote[] | undefined): AloneFigures {
     const { input: { arm, condition, seed }, participants } = run;
     const messages = participants.flatMap(({ sends }) => sends).filter(({ audience }) => audience.length > 0).length;
-    const pairs = toCountedPairs(run);
-    const isObserved = pairs.every(({ hadChain }) => hadChain !== undefined);
-    const chainless = pairs.filter(({ hadChain }) => hadChain === false);
-    const withoutWay = chainless.filter(({ delayMs }) => delayMs === Infinity);
+    const outcomes = computeEdgeTrialMessageOutcomes(run);
+    const refusedKeys = computeRefusedFirstCopyKeys(run);
+    const pairs = toCountedPairs(run, outcomes, refusedKeys);
+    const isObserved = participants.every(({ linkObservation }) => linkObservation !== undefined);
+    const isRefusalKnown = refusedKeys !== undefined;
+    const ofTaken = pairs.filter(({ wasFirstCopyTaken }) => wasFirstCopyTaken);
+    const toReachWithAWay = (ofPairs: readonly CountedPair[]) => toReachFigures(ofPairs.filter(({ hadWay }) => hadWay));
     return {
         arm,
         condition,
         seed,
-        reach: toReachFigures(pairs),
-        reachWithAWay: isObserved ? toReachFigures(pairs.filter((pair) => !withoutWay.includes(pair))) : undefined,
+        reach: {
+            ofAll: toReachFigures(pairs),
+            withAWay: isObserved ? toReachWithAWay(pairs) : undefined,
+            firstCopyTaken: isRefusalKnown ? toReachFigures(ofTaken) : undefined,
+            withAWayAndFirstCopyTaken: isObserved && isRefusalKnown ? toReachWithAWay(ofTaken) : undefined
+        },
         withoutWay: isObserved
-            ? { pairs: withoutWay.length, arrivedAllTheSame: chainless.length - withoutWay.length }
+            ? {
+                pairs: pairs.filter(({ hadWay }) => !hadWay).length,
+                arrivedAllTheSame: pairs.filter(({ hasArrivedWithoutChain }) => hasArrivedWithoutChain).length
+            }
             : undefined,
-        refusedFirstCopies: computeRefusedFirstCopyFigures(run, pairs),
+        refusedFirstCopies: refusedKeys && computeRefusedFirstCopyFigures(run, outcomes, refusedKeys),
+        circuitOpenRefusals: participants.flatMap(({ refusals }) => Object.entries(refusals))
+            .reduce((sum, [reason, count]) => sum + (reason.includes('circuit-open') ? count : 0), 0),
         rtcBytesPerDelivery: computeRtcBytesPerDelivery(run),
         server: computeServerPart(run),
         rows: rowsNotes && computeRowFigures(rowsNotes, run, messages)
     };
 }
 
-function toCountedPairs(run: EdgeTrialRun): readonly CountedPair[] {
-    const spans = toLinkSpans(run.participants);
-    return computeEdgeTrialMessageOutcomes(run).flatMap(({ key, senderId, sentAtMs, pairOutcomes }) => {
+function toCountedPairs(
+    { participants }: EdgeTrialRun,
+    outcomes: readonly EdgeTrialMessageOutcome[],
+    refusedKeys: ReadonlySet<string> | undefined
+): readonly CountedPair[] {
+    const spans = toLinkSpans(participants);
+    return outcomes.flatMap(({ key, senderId, sentAtMs, pairOutcomes }) => {
         const reachable = spans &&
             computeReachableSessionIds(spans, { senderId, sentAtMs, endsAtMs: sentAtMs + EDGE_TRIAL_TTL_MS });
         return pairOutcomes.map(({ recipientId, arrival }) => ({
-            key,
             delayMs: arrival?.afterMs ?? Infinity,
-            isByResend: arrival?.way === 'resend',
-            hadChain: reachable?.has(recipientId)
+            hadWay: reachable && (arrival !== undefined || reachable.has(recipientId)),
+            hasArrivedWithoutChain: arrival !== undefined && reachable?.has(recipientId) === false,
+            wasFirstCopyTaken: refusedKeys && !refusedKeys.has(key)
         }));
     });
 }
@@ -115,32 +139,6 @@ function toReachFigures(pairs: readonly CountedPair[]): ReachFigures {
         within8s: toShareWithin(8_000),
         within18s: toShareWithin(18_000),
         byTheEnd: toShareWithin(EDGE_TRIAL_TTL_MS)
-    };
-}
-
-function computeRefusedFirstCopyFigures(
-    { input: { arm }, participants }: EdgeTrialRun,
-    pairs: readonly CountedPair[]
-): RefusedFirstCopyFigures | undefined {
-    const hasNumbered = participants.every(({ resends }) => resends.every(({ waitsOver }) => waitsOver !== undefined));
-    if (arm !== 'ends-joining' || !hasNumbered) {
-        return undefined;
-    }
-    const refused = participants.flatMap(({ sends, resends }) =>
-        sends.flatMap(({ key, atMs }) => {
-            const own = resends.filter((resend) => resend.key === key);
-            const firstAfterWait = own.find(({ waitsOver }) => waitsOver !== 0);
-            return own[0]?.waitsOver === 0 ? [[key, (firstAfterWait?.atMs ?? Infinity) - atMs] as const] : [];
-        })
-    );
-    const firstWaitEndedMs = new Map(refused);
-    const ofRefused = pairs.filter(({ key }) => firstWaitEndedMs.has(key));
-    const before = ofRefused.filter(({ key, delayMs }) => delayMs < firstWaitEndedMs.get(key)!);
-    return {
-        messages: refused.length,
-        pairs: ofRefused.length,
-        beforeFirstWaitEnded: before.length,
-        broughtByRetry: before.filter(({ isByResend }) => isByResend).length
     };
 }
 

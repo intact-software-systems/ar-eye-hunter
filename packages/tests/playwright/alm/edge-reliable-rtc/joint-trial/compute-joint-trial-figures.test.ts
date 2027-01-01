@@ -343,6 +343,19 @@ describe('the price of one run', () => {
 });
 
 describe('what voids a run of the joint trial', () => {
+    const OPEN = '{"kind":"unroutable","reason":"circuit-open"}';
+    const LIMITED = '{"kind":"refused","reason":"rate-limited"}';
+    const { input } = createTrialRun([]);
+    const WITH_SERVER = { input: { ...input, arm: 'today-fallback' as const } };
+    const toHandedOver = (reason: string, observed: Partial<EdgeTrialRun>) =>
+        toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend({ handedOver: toHandOver(reason, 1) })] }),
+            createTrialParticipant('b', { receipts: [toReceipt(20, 'ws')] }),
+            createTrialParticipant('c', { receipts: [toReceipt(20, 'ws')] })
+        ], observed).figures.voidReasons;
+    const toRefused = (refusal: string, observed: Partial<EdgeTrialRun>) =>
+        toFigures([createTrialParticipant('a', { refusals: { [refusal]: 1 } })], observed).figures.voidReasons;
+
     it('tells a full channel and voids nothing for it, since the ways do not record it alike', () => {
         const congested = { '{"kind":"refused","reason":"congested"}': 2 };
         const { figures } = toFigures([createTrialParticipant('a', { refusals: congested })]);
@@ -351,18 +364,21 @@ describe('what voids a run of the joint trial', () => {
     });
 
     it('voids today\'s arms for a leg that the rate limit or an open circuit sent to the server, as it voids the two ends', () => {
-        const toVoidReasons = (reason: string) =>
-            toFigures([
-                createTrialParticipant('a', { sends: [createTrialSend({ handedOver: toHandOver(reason, 1) })] }),
-                createTrialParticipant('b', { receipts: [toReceipt(20, 'ws')] }),
-                createTrialParticipant('c', { receipts: [toReceipt(20, 'ws')] })
-            ]).figures.voidReasons;
-        const open = '{"kind":"unroutable","reason":"circuit-open"}';
+        const withServer = { ...input, arm: 'ends-joining' as const, repair: { ...input.repair, handOverAfterMs: 8_000 } };
 
-        expect(toVoidReasons('rate-limited')).toEqual(['1 message(s) handed over as rate-limited']);
-        expect(toVoidReasons('circuit-open')).toEqual(['1 message(s) handed over as circuit-open']);
-        expect(toVoidReasons('no-route')).toEqual([]);
-        expect(toFigures([createTrialParticipant('a', { refusals: { [open]: 1 } })]).figures.voidReasons).toEqual([open]);
+        expect(toHandedOver('rate-limited', WITH_SERVER)).toEqual(['1 message(s) handed over as rate-limited']);
+        expect(toHandedOver('circuit-open', WITH_SERVER)).toEqual(['1 message(s) handed over as circuit-open']);
+        expect(toHandedOver('no-route', WITH_SERVER)).toEqual([]);
+        expect(toRefused(OPEN, { input: withServer })).toEqual([OPEN]);
+    });
+
+    it('voids nothing for an open circuit in a room without the server, and still a rate refusal', () => {
+        for (const arm of ['today', 'ends-joining'] as const) {
+            const withoutServer = { input: { ...input, arm } };
+
+            expect([toRefused(OPEN, withoutServer), toHandedOver('circuit-open', withoutServer)]).toEqual([[], []]);
+            expect(toRefused(LIMITED, withoutServer)).toEqual([LIMITED]);
+        }
     });
 
     it('tells a refused confirmation of the two ends and voids nothing for it, since today\'s are not noted', () => {
@@ -373,9 +389,7 @@ describe('what voids a run of the joint trial', () => {
     });
 
     it('voids a run for a rate refusal', () => {
-        const limited = '{"kind":"refused","reason":"rate-limited"}';
-
-        expect(toFigures([createTrialParticipant('a', { refusals: { [limited]: 1 } })]).figures.voidReasons).toEqual([limited]);
+        expect(toRefused(LIMITED, WITH_SERVER)).toEqual([LIMITED]);
     });
 });
 

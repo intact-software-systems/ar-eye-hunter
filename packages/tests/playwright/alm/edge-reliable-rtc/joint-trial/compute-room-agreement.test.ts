@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     computeRoomAgreement,
     computeRoomSharing,
+    toCoursePairs,
     toRoomCourse
 } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/joint-trial/compute-room-agreement.ts';
 import { createTrialParticipant, createTrialRun, TRIAL_STARTED_AT_MS } from '../edge-trial-run-fixture.ts';
@@ -75,5 +76,21 @@ describe('how far two ways shared the room of a round', () => {
         expect(toSharing(1, 0.8)).toEqual({ ways: ['EB', 'T'], rounds: 10, roundsWithSamePlayers: 9, medianSharedLinkTime: 0.8, sharesTheRoom: true });
         expect(toSharing(2, 0.8).sharesTheRoom).toBe(false);
         expect(toSharing(0, 0.79).sharesTheRoom).toBe(false);
+    });
+
+    it('compares two ways only within one room, though another has the same rounds', () => {
+        const toOne = (room: string, way: string, round: number) => ({ ...toCourse(way, {}), room, round });
+        const pairs = toCoursePairs([
+            toOne('out/poor', 'T', 65_000),
+            toOne('out/poor-alone', 'T', 65_000),
+            toOne('out/poor-alone', 'EB', 65_001),
+            toOne('out/poor-alone', 'EB', 65_000),
+            toOne('out/poor', 'O', 65_000)
+        ]);
+
+        expect(pairs.map((pair) => pair.map(({ room, way, round }) => `${room} ${way} ${round}`))).toEqual([
+            ['out/poor O 65000', 'out/poor T 65000'],
+            ['out/poor-alone EB 65000', 'out/poor-alone T 65000']
+        ]);
     });
 });

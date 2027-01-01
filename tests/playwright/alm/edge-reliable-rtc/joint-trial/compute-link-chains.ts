@@ -16,24 +16,18 @@ export interface MessageLife {
 
 /**
  * The links of a room by what each page noted every 50 ms: to whom it has an open data channel, which is all it needs to
- * send. A link whose other end is gone counts until that end left, also where the page noticed it later. Undefined when
- * a page did not observe its links.
+ * send. A link to a page that left counts until its other end noticed; nothing leads on from there, since that page's own
+ * links end as it leaves. Undefined when a page did not observe its links.
  */
 export function toLinkSpans(participants: readonly EdgeTrialParticipant[]): readonly LinkSpan[] | undefined {
     if (participants.some(({ linkObservation }) => linkObservation === undefined)) {
         return undefined;
     }
-    const leftAtMs = new Map(participants.map((page) => [page.sessionId, page.leftAtMs ?? Infinity]));
-    return participants.flatMap(({ sessionId, linkObservation }) => {
+    return participants.flatMap(({ sessionId, leftAtMs = Infinity, linkObservation }) => {
         const { roomViews } = linkObservation!;
         return roomViews.flatMap(({ atMs, readyPeerIds }, index) => {
-            const untilMs = Math.min(roomViews[index + 1]?.atMs ?? Infinity, leftAtMs.get(sessionId)!);
-            return readyPeerIds.map((to) => ({
-                from: sessionId,
-                to,
-                openAtMs: atMs,
-                closedAtMs: Math.min(untilMs, leftAtMs.get(to) ?? Infinity)
-            }));
+            const closedAtMs = roomViews[index + 1]?.atMs ?? leftAtMs;
+            return readyPeerIds.map((to) => ({ from: sessionId, to, openAtMs: atMs, closedAtMs }));
         });
     });
 }

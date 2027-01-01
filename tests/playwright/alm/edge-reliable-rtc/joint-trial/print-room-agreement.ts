@@ -1,28 +1,24 @@
-import { computeRoomAgreement, computeRoomSharing, toRoomCourse, type RoomCourse } from './compute-room-agreement.ts';
+import { dirname } from 'node:path';
+
+import { computeRoomAgreement, computeRoomSharing, toCoursePairs, toRoomCourse } from './compute-room-agreement.ts';
 import { readJointTrialRun } from './read-joint-trial-run.ts';
 
 /**
  * `node --import tsx tests/playwright/alm/edge-reliable-rtc/joint-trial/print-room-agreement.ts <run files>` prints for
- * each two ways one JSON line for each round, and after them one that says whether the two shared the room.
+ * each two ways one JSON line for each round, and after them one that says whether the two shared the room. The files lie
+ * as the driver writes them, `<room>/<way>/<run>.json`, and the room is told by its directory: `poor` and `poor-alone`
+ * have the same rounds.
  */
-const courses: (RoomCourse & { readonly room: string; readonly seed: number; })[] = [];
-for (const path of process.argv.slice(2)) {
+const courses = process.argv.slice(2).map((path) => {
     const { run, origin: { way } } = readJointTrialRun(path);
-    const { condition, pageCount, sendIntervalMs, seed } = run.input;
-    courses.push({ ...toRoomCourse(run, way), room: `${condition}-${pageCount}p-${sendIntervalMs}ms`, seed });
-}
-const agreements = courses.flatMap((left, index) =>
-    courses.slice(index + 1)
-        .filter(({ room, seed, way }) => room === left.room && seed === left.seed && way !== left.way)
-        // So that the two ways have one order in every round.
-        .map((right) => left.way < right.way ? [left, right] as const : [right, left] as const)
-        .map(([first, second]) => ({
-            room: left.room,
-            // As `--first-round` numbers it.
-            round: left.seed - 1_000,
-            ...computeRoomAgreement(first, second)
-        }))
-);
+    // The seed is a thousand more than the round.
+    return { ...toRoomCourse(run, way), room: dirname(dirname(path)), round: run.input.seed - 1_000 };
+});
+const agreements = toCoursePairs(courses).map(([left, right]) => ({
+    room: left.room,
+    round: left.round,
+    ...computeRoomAgreement(left, right)
+}));
 for (const ofWays of Map.groupBy(agreements, ({ room, ways }) => `${room} ${ways.join(' ')}`).values()) {
     ofWays.forEach((agreement) => console.log(JSON.stringify(agreement)));
     console.log(JSON.stringify({ room: ofWays[0]!.room, ...computeRoomSharing(ofWays) }));
