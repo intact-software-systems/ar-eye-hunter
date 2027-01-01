@@ -6,6 +6,7 @@ import {
 
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 
+import { installPageVisibility, setPageVisibility } from '../../../../../tests/playwright/page-visibility.ts';
 import { checkersTitle, play } from '../../players.ts';
 import {
     admit,
@@ -309,6 +310,7 @@ test('returning to a visible lobby keeps a previously verified alert dismissible
 });
 
 test('a suspended clock keeps the alert until retry can check the deadline', async ({ browser, page }) => {
+    await page.addInitScript(installPageVisibility);
     const host = await browser.newPage();
     await createGameNight(host);
     await admit(page, await copyInvitation(host), 'Bea');
@@ -316,6 +318,8 @@ test('a suspended clock keeps the alert until retry can check the deadline', asy
     await page.getByRole('button', { name: 'Play next' }).click();
     const message = await next;
     await expect(page.getByRole('button', { name: 'Take seat' })).toBeEnabled();
+    // A browser freezes only a page that is out of view; once shown, the page would get its clock back by itself.
+    await setPageVisibility(page, 'hidden');
     await page.evaluate(() => document.dispatchEvent(new Event('freeze')));
     await clickNotification(page, message);
     await expect(page.getByText('Waiting for server time')).toBeVisible();
