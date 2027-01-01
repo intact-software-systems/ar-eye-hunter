@@ -37,14 +37,6 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
     if (command.operation === 'configure' && !isOrganizer) {
         return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or admin can configure the succession.' };
     }
-    const isDirector = state.loss === null && previous?.principalId === actor.principalId && previous.sessionId === actor.sessionId;
-    if (command.operation === 'appoint' && !isOrganizer && !isDirector) {
-        return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner, an admin or the present director can appoint.' };
-    }
-    if (command.operation === 'appoint' && !isOrganizer &&
-        isGroupSpectator(snapshot.members.find(member => member.principalId === command.targetPrincipalId))) {
-        return { rejectionCode: 'group-mutation-rejected', message: 'The present director can appoint only a player.' };
-    }
     if (command.operation === 'configure') {
         if (command.expectedRevision !== (readRoomDirectorSuccession(snapshot.group.metadata)?.revision ?? 0)) return { rejectionCode: 'room-director-changed', message: 'The succession policy has changed.' };
         if (command.deputyPrincipalId !== null && command.deputyPrincipalId === previous?.principalId) return { rejectionCode: 'group-mutation-rejected', message: 'Designate someone other than the director as deputy.' };
@@ -60,6 +52,11 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
         return { metadata: previous && !currentSession && !state.loss ? observeRoomDirectorLoss(configured, nowEpochMs) : configured };
     }
     if (command.operation === 'appoint') {
+        const isDirector = state.loss === null && previous?.principalId === actor.principalId && previous.sessionId === actor.sessionId;
+        const target = snapshot.members.find(member => member.principalId === command.targetPrincipalId);
+        if (!isOrganizer && (!isDirector || isGroupSpectator(target))) {
+            return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or an admin can appoint, and the present director a player.' };
+        }
         return appoint(input, state, { principalId: command.targetPrincipalId, sessionId: command.targetSessionId });
     }
     const { loss } = state;
