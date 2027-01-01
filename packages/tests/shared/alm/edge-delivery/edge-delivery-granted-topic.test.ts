@@ -50,7 +50,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-/** A copy asks for no receipt, so a tab that has not subscribed could not say so and would count as having the message. */
+/** A copy asks for no receipt, so a tab that has not subscribed could not say so and would count as missing it. */
 describe.each(BOTH_SETTINGS)('a receipted send on a granted topic, which goes today\'s way with the setting %s', (_setting, sendingSessionIds) => {
     function createGrantedRoom(subscribedSessionIds: readonly string[], grants = GRANTS): EdgeRoom {
         return new EdgeRoom({ layout: TREE, sendingSessionIds, snapshot: createGrantedSnapshot(grants), subscribedSessionIds });

@@ -58,14 +58,17 @@ describe.each(BOTH_WAYS)('a send to the leader of the room, over %s', (way, send
         });
     });
 
-    it('shows nobody else a gap in what the page sends to the whole room', async () => {
+    it('shows a gap neither to the whole room nor to either of two leaders in turn', async () => {
         const room = createLedRoom('d');
         room.linkDelayMs = 50;
-        for (let index = 0; index < 2; index += 1) {
-            await room.page('a').enqueue(createRoomSend('a', `shot ${index}`, 'group-leader'));
-            await room.page('a').enqueue(createRoomSend('a', `hello ${index}`));
-            await room.run(400, 50);
+        for (const leaderSessionId of ['d', 'e', 'd', 'e']) {
+            room.page('a').acceptSnapshot(toSnapshotLedBy(leaderSessionId));
+            await room.page('a').enqueue(createRoomSend('a', `shot for ${leaderSessionId}`, 'group-leader'));
+            await room.page('a').enqueue(createRoomSend('a', 'hello'));
         }
+        await room.run(600, 50);
+
+        expect(['d', 'e'].map((sessionId) => room.deliveredIds(sessionId).length)).toEqual([6, 6]);
 
         const asks = room.carried.filter(({ message }) => isALEdgeConfirmation(message))
             .flatMap(({ message }) => decodeEdgeStatements(message, 'a')).filter(({ asksThrough }) => asksThrough !== undefined);
@@ -171,6 +174,8 @@ describe.each<[string, (send: ALMessage) => ALMessage]>([
     ['a latest value', (send) => ({ ...send, qos: { supersedence: { algo: 'latest-wins' } } })],
     ['a limit on how many a page passes it on to', (send) => ({ ...send, qos: { fanout: { algo: 'limit', opts: { limit: 1 } } } })],
     ['no resend', (send) => ({ ...send, qos: { retry: { algo: 'none' } } })],
+    ['no more than one attempt', (send) => ({ ...send, qos: { retry: { algo: 'exp-backoff', opts: { maxAttempts: 0 } } } })],
+    ['best-effort delivery, which has no resend', (send) => ({ ...send, delivery: { reliability: 'best-effort', ack: 'receiver' } })],
     ['a queue in the browser\'s store', (send) => ({ ...send, qos: { durability: { algo: 'local-outbox' } } })],
     ['a payload of almost the largest size', (send) => ({
         ...send,

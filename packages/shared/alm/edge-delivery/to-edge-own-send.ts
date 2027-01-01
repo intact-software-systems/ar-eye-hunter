@@ -21,14 +21,15 @@ export interface EdgeOwnSend {
  * message. The carrier has refused an exclusive one before.
  */
 export function toEdgeOwnSend(message: ALMessage, effective: ALQosEffectivePolicy): EdgeOwnSend | undefined {
-    const { ack, durability, fanout, retry, supersedence } = effective;
+    const { ack, durability, fanout, supersedence } = effective;
     const tracking = toALOutboundAckTrackingPlan(effective, []);
     const isSaved = durability.algo === 'local-checkpoint';
-    const isCarried = isALLogicalReceiptMode(ack.algo) && (isSaved || durability.algo === 'volatile') &&
-        supersedence.algo === 'none' && fanout.algo === 'all' && retry.algo !== 'none' &&
+    const isCarried = tracking !== undefined && tracking.maxAttempts > 0 && isALLogicalReceiptMode(ack.algo) &&
+        (isSaved || durability.algo === 'volatile') &&
+        supersedence.algo === 'none' && fanout.algo === 'all' &&
         message.ordering === undefined &&
         (resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds.length ?? 0) > 0;
-    return tracking === undefined || !isCarried
+    return !isCarried
         ? undefined
         : { message, receiptWaitMs: computeALOutboundAttemptsDurationMs(tracking), isSaved };
 }

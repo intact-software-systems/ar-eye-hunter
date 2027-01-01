@@ -487,7 +487,6 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
 
     it.each<[string, number, Partial<ALMessage>]>([
         ['by default', 8_000, {}],
-        ['best-effort', 250, { delivery: { reliability: 'best-effort', ack: 'receiver' } }],
         ['whose receipt time is 500 ms', 2_000, { qos: { ack: { algo: 'receiver', opts: { timeoutMs: 500 } } } }],
         ['with one more attempt', 4_000, { qos: { retry: { algo: 'exp-backoff', opts: { maxAttempts: 1 } } } }]
     ])('ends a message %s after %i ms over both ways', async (_name, endsAfterMs, change) => {

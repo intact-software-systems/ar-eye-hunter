@@ -59,7 +59,7 @@ comparison on `claude/alm-large-room-today`.
 | With a receipt of hops or subtrees                                     | Today's | It is about the relays by meaning                                                                                                                                                                            |
 | With an order that the relays keep (`orderingKey` and `seq`)           | Today's | Each relay sorts by it                                                                                                                                                                                       |
 | A latest value (`latest-wins`)                                         | Today's | A newer one replaces it on the way                                                                                                                                                                           |
-| With a fan-out limit, or without a resend                              | Today's | The relays keep the limit; this way sends again at its own waits                                                                                                                                             |
+| With a fan-out limit or without a resend, so every best-effort one     | Today's | The relays keep the limit; this way sends again at its own waits                                                                                                                                             |
 | Kept in a queue of the browser's store (`local-outbox`, `local-inbox`) | Today's | The ledger saves `local-checkpoint` sends alone                                                                                                                                                              |
 | With a payload within 1,024 bytes of the largest                       | Today's | A copy has no room for its stamp beside it                                                                                                                                                                   |
 | While the page cannot yet freeze its audience                          | Today's | It freezes once the page knows the room                                                                                                                                                                      |
@@ -74,7 +74,7 @@ comes well within the 3 s that the director's output waits for it, so the applic
 
 **Granted topics stay on today's way.** The other way was tried, and not kept. The signed copies, the
 audience of those who hold the grant, one player alone, and a repair to one player worked with about ten more lines. But a player whose
-tab has not subscribed counted as having the message, since a copy asks for no receipt. To go this way it would take:
+tab has not subscribed counted as having the message. Now it would count as missing it, which is not what today's receipt says either, since a copy asks for no receipt. To go this way it would take:
 
 - a word "has it, not subscribed" in the statement, and a third state beside "has it" and "misses it" in both ledgers, the saved row and both receipts;
 - a receipt that stays open when everybody is outside the audience, as today;
@@ -127,7 +127,7 @@ of its own.
 - **A topic that became granted** while pages stay connected. A page that connected before reads it as open and sends this way.
   A player whose page knows the grant and has not subscribed does not get the message, and does not confirm it. A page
   confirms only what it hands its own application. So that send ends `failed` and names the player, or the server takes it over; today's receipt counts the player outside
-  the audience and is complete. It ends when the sender connects again. **This differs from today and is for the maintainer to judge.**
+  the audience and is complete. One who got the message, whose confirmation was lost and who unsubscribed before the next copy, is named as missing too. It ends when the sender connects again. **This differs from today and is for the maintainer to judge.**
 - **An old tab as a relay** cannot read a joined frame, so every confirmation joined towards it is lost. Only an answer to the
   second resend, whose other way leads around the old tab, still arrives.
 
