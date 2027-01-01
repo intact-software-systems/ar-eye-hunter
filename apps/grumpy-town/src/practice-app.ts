@@ -158,7 +158,8 @@ export class PracticeApp {
         const state = this.state;
         this.points.textContent = String(state.town.score);
         this.rescues.textContent = String(state.town.rescues);
-        this.loading.hidden = this.scene.scene.isReady();
+        // Play creates drawings on first use, and the scene is not ready until each has loaded. Only the opening is covered.
+        this.loading.hidden ||= this.scene.scene.isReady();
         this.heat.textContent = `${state.town.heat}/${TOWN_TROUBLE_TARGET}`;
         this.power.textContent = state.power === 'fart'
             ? 'TEAL HOODIE / FART LOADED'

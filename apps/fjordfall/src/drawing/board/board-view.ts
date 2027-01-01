@@ -12,8 +12,35 @@ export interface DrawingView extends View {
     cursor: number;
 }
 
+export interface Contact {
+    x: number;
+    y: number;
+}
+
+interface Pinch extends Contact {
+    readonly d: number;
+}
+
+interface BoardTransform {
+    readonly step: number;
+    readonly x: number;
+    readonly y: number;
+}
+
+interface BoardSurface {
+    readonly pen: CanvasRenderingContext2D;
+    readonly step: number;
+}
+
+interface BoardHints extends BoardSurface {
+    readonly cursor: number | undefined;
+    readonly guide?: Sketch;
+    readonly visible: Sketch;
+    readonly studio: Studio;
+}
+
 export function revealCursor(canvas: HTMLCanvasElement, view: DrawingView) {
-    const { x, y, step } = transform(canvas, view);
+    const { x, y, step } = computeBoardTransform(canvas, view);
     const size = Math.min(canvas.clientWidth, canvas.clientHeight);
     if (!size) {
         return;
@@ -26,10 +53,6 @@ export function revealCursor(canvas: HTMLCanvasElement, view: DrawingView) {
     canvas.toggleAttribute('data-cursor-near-top', row < 32 + padding);
 }
 
-export interface Contact {
-    x: number;
-    y: number;
-}
 export function toBoardContact(canvas: HTMLCanvasElement, event: MouseEvent): Contact {
     const size = Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight));
     return {
@@ -37,7 +60,8 @@ export function toBoardContact(canvas: HTMLCanvasElement, event: MouseEvent): Co
         y: (event.offsetY - canvas.clientHeight / 2) / size
     };
 }
-function transform(canvas: HTMLCanvasElement, view: View) {
+
+function computeBoardTransform(canvas: HTMLCanvasElement, view: View): BoardTransform {
     const size = Math.min(canvas.clientWidth, canvas.clientHeight);
     const step = size * view.zoom / GRID_SIZE;
     return {
@@ -46,8 +70,8 @@ function transform(canvas: HTMLCanvasElement, view: View) {
         y: (canvas.clientHeight - step * GRID_SIZE) / 2 + view.y * size
     };
 }
-// Draw the rim underneath all ink so neighbouring colours and authored cells stay intact.
-function contrastRim(
+
+function drawContrastRim(
     pen: CanvasRenderingContext2D,
     sketch: Sketch,
     { step, light }: { step: number; light: boolean; }
@@ -64,14 +88,38 @@ function contrastRim(
             pen.fillRect(
                 index % GRID_SIZE * step - rim,
                 Math.floor(index / GRID_SIZE) * step - rim,
-                step + .5 + 2 * rim,
-                step + .5 + 2 * rim
+                step + 2 * rim,
+                step + 2 * rim
             );
         }
     });
 }
 
-export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: DrawingOptions; }, sketch: Sketch) {
+function drawInk(pen: CanvasRenderingContext2D, sketch: Sketch, { x, y, step }: BoardTransform) {
+    // Share integer pixel edges so antialiasing cannot expose paper between neighbouring cells.
+    const columns = Array.from({ length: GRID_SIZE + 1 }, (_, i) => Math.round(x + i * step));
+    const rows = Array.from({ length: GRID_SIZE + 1 }, (_, i) => Math.round(y + i * step));
+    pen.save();
+    pen.resetTransform();
+    for (const [index, ink] of sketch.grid.entries()) {
+        if (!ink) {
+            continue;
+        }
+        const column = index % GRID_SIZE;
+        const row = Math.floor(index / GRID_SIZE);
+        const left = columns[column];
+        const top = rows[row];
+        pen.fillStyle = sketch.palette[ink - 1].colour;
+        pen.fillRect(left, top, columns[column + 1] - left, rows[row + 1] - top);
+    }
+    pen.restore();
+}
+
+export function renderBoard(
+    canvas: HTMLCanvasElement,
+    view: View & { options: DrawingOptions; },
+    sketch: Sketch
+): BoardSurface {
     const scale = Math.min(devicePixelRatio, 2);
     const width = Math.round(canvas.clientWidth * scale);
     const height = Math.round(canvas.clientHeight * scale);
@@ -80,20 +128,15 @@ export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: D
         canvas.height = height;
     }
     const pen = canvas.getContext('2d')!;
-    const { step, x, y } = transform(canvas, view);
+    const { step, x, y } = computeBoardTransform(canvas, view);
     pen.resetTransform();
     pen.clearRect(0, 0, canvas.width, canvas.height);
     pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
     pen.fillStyle = view.options.lightPaper ? '#f6f0de' : '#172330';
     pen.fillRect(0, 0, step * GRID_SIZE, step * GRID_SIZE);
-    contrastRim(pen, sketch, { step, light: view.options.lightPaper });
-    sketch.grid.forEach((ink, index) => {
-        if (!ink) {
-            return;
-        }
-        pen.fillStyle = sketch.palette[ink - 1].colour;
-        pen.fillRect(index % GRID_SIZE * step, Math.floor(index / GRID_SIZE) * step, step + 0.5, step + 0.5);
-    });
+    drawContrastRim(pen, sketch, { step, light: view.options.lightPaper });
+    drawInk(pen, sketch, { x: x * scale, y: y * scale, step: step * scale });
+
     const { grid, symmetry } = view.options;
     if (grid) {
         for (let i = 0; i <= GRID_SIZE; i++) {
@@ -114,12 +157,12 @@ export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: D
     return { pen, step };
 }
 export function cell(canvas: HTMLCanvasElement, view: View, event: PointerEvent) {
-    const { step, x, y } = transform(canvas, view);
+    const { step, x, y } = computeBoardTransform(canvas, view);
     const column = Math.floor((event.offsetX - x) / step);
     const row = Math.floor((event.offsetY - y) / step);
     return column < 0 || row < 0 || column >= GRID_SIZE || row >= GRID_SIZE ? -1 : row * GRID_SIZE + column;
 }
-export function midpoint(canvas: HTMLCanvasElement, contacts: Map<number, Contact>) {
+export function midpoint(canvas: HTMLCanvasElement, contacts: Map<number, Contact>): Pinch {
     const [a, b] = Array.from(contacts.values());
     const pixel = 1 / Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight));
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(pixel, Math.hypot(a.x - b.x, a.y - b.y)) };
@@ -163,15 +206,6 @@ export function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colou
     pen.restore();
 }
 
-interface BoardHints {
-    readonly cursor: number | undefined;
-    readonly pen: CanvasRenderingContext2D;
-    readonly step: number;
-    readonly guide?: Sketch;
-    readonly visible: Sketch;
-    readonly studio: Studio;
-}
-
 export function drawHints({ pen, step, guide, visible, studio, cursor }: BoardHints) {
     if (guide) {
         pen.save();
@@ -186,7 +220,8 @@ export function drawHints({ pen, step, guide, visible, studio, cursor }: BoardHi
     const signals = studio.room?.signals;
     const marker = signals?.marking ? signals.markerCell : cursor ?? signals?.latest?.cell;
     if (marker !== undefined && marker >= 0) {
-        const x = (marker % GRID_SIZE + .5) * step, y = (Math.floor(marker / GRID_SIZE) + .5) * step;
+        const x = (marker % GRID_SIZE + .5) * step;
+        const y = (Math.floor(marker / GRID_SIZE) + .5) * step;
         pen.save();
         pen.beginPath();
         pen.arc(x, y, Math.max(11, step * .7), 0, 2 * Math.PI);

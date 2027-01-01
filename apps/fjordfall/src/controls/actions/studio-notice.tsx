@@ -53,3 +53,27 @@ export function StudioNotice({ studio, workshop }: StudioNoticeProps) {
         </div>
     );
 }
+export function DraftNotice({ studio }: Pick<StudioNoticeProps, 'studio'>) {
+    const view = studio.snapshot();
+    return view.draftNotice
+        ? (
+            <div
+                role="status"
+                className="draft-warning"
+                style={view.draftSaveFailed && view.mode === 'Create'
+                    ? { top: '24%', bottom: 'auto' }
+                    : undefined}
+            >
+                {view.draftNotice}
+                {view.draftSaveFailed && !view.testing && view.status === 'Saved' && (
+                    <button
+                        disabled={view.draftSaving}
+                        onClick={() => studio.retryWorkspace()}
+                    >
+                        Retry draft save
+                    </button>
+                )}
+            </div>
+        )
+        : null;
+}

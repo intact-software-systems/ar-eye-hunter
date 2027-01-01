@@ -17,12 +17,16 @@ async function walk(page: Page, destination: { axis: 'x' | 'z'; value: number; }
     await page.keyboard.up(key);
 }
 
-async function dashNorth(page: Page, incident: number): Promise<void> {
+async function dashNorth(page: Page): Promise<void> {
+    const app = page.locator('#app');
     await expect(page.getByRole('button', { name: 'Dash and drop' })).toHaveAttribute('aria-disabled', 'false');
+    // An animal angered by an earlier dash can add a mess during the walk, so a fixed total would be reached too early.
+    const pranks = Number(await app.getAttribute('data-pranks'));
+    const earlier = Number(await app.getAttribute('data-mischief'));
     await page.keyboard.down('KeyW');
     await page.keyboard.press('Space');
-    await expect.poll(async () => Number(await page.locator('#app').getAttribute('data-mischief')))
-        .toBeGreaterThanOrEqual(incident);
+    await expect(app).toHaveAttribute('data-pranks', String(pranks + 1));
+    await expect.poll(async () => Number(await app.getAttribute('data-mischief'))).toBeGreaterThan(earlier);
     await page.keyboard.up('KeyW');
 }
 
@@ -36,28 +40,28 @@ test('six real street messes award the bonus and deploy ten police, then the shi
     const app = page.locator('#app');
     await walk(page, { axis: 'z', value: -3.8 });
     await walk(page, { axis: 'x', value: -3.5 });
-    await dashNorth(page, 1);
+    await dashNorth(page);
     await walk(page, { axis: 'z', value: -4 });
     await walk(page, { axis: 'x', value: 0 });
     await walk(page, { axis: 'z', value: -8 });
     await walk(page, { axis: 'x', value: -5.5 });
-    await dashNorth(page, 2);
+    await dashNorth(page);
     await walk(page, { axis: 'z', value: -8 });
     await walk(page, { axis: 'x', value: -3 });
-    await dashNorth(page, 3);
+    await dashNorth(page);
     await walk(page, { axis: 'z', value: -8 });
     await walk(page, { axis: 'x', value: 5 });
     await walk(page, { axis: 'z', value: -6 });
-    await dashNorth(page, 4);
+    await dashNorth(page);
     await walk(page, { axis: 'x', value: 7 });
     await walk(page, { axis: 'z', value: 0.5 });
     await walk(page, { axis: 'x', value: 5 });
-    await dashNorth(page, 5);
+    await dashNorth(page);
     await walk(page, { axis: 'z', value: 0 });
     await walk(page, { axis: 'x', value: 2.5 });
     await walk(page, { axis: 'z', value: 6 });
     await walk(page, { axis: 'x', value: 0 });
-    await dashNorth(page, 6);
+    await dashNorth(page);
     await expect(app).toHaveAttribute('data-fountain', 'true');
     await expect(app).toHaveAttribute('data-raid', 'alarm');
     await expect(app).toHaveAttribute('data-bonuses', '1');

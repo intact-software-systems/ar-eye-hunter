@@ -1,18 +1,24 @@
 import * as THREE from 'three';
 
-import { baseLevel, type Terrain } from '../../terrain/landscapes.ts';
-import {
-    columnEdits,
-    inside,
-    terrainCell,
-    type Cell
-} from '../../terrain/voxel-world.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
+import { terrainCell, type Cell } from '../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
+import { ChunkColumns } from './chunk-columns.ts';
 import {
     computeTerrainLight,
     corners,
     type TerrainFace
 } from './compute-terrain-light.ts';
+
+interface ChunkGeometry {
+    readonly land: THREE.BufferGeometry;
+    readonly water: THREE.BufferGeometry | undefined;
+}
+
+interface ChunkFaces {
+    readonly land: Faces;
+    readonly water: Faces;
+}
 
 interface BankEdges {
     west: boolean;
@@ -35,7 +41,9 @@ const directions = [[1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [0
 
 class Faces {
     private readonly world: Terrain;
-    constructor(world: Terrain) {
+    private readonly columns: ChunkColumns;
+    constructor(world: Terrain, columns: ChunkColumns) {
+        this.columns = columns;
         this.world = world;
     }
     readonly coordinates: number[] = [];
@@ -50,24 +58,81 @@ class Faces {
     ) {
         const base = this.coordinates.length / 3;
         const { cell } = face;
+        const { offsets, normal } = axes;
+        // A one-step wall vanishes where both ends meet. At a sharp transition
+        // retain just the triangle between the shared midpoint and the vertical edge.
+        if (
+            !normal.y && this.columns.getSlopeHeight(cell.x + offsets[0].x, cell.z + offsets[0].z) &&
+            this.columns.getSlopeHeight(cell.x + offsets[2].x, cell.z + offsets[2].z)
+        ) {
+            return;
+        }
         const { color, light, depth } = computeTerrainLight(face, this.world, axes);
+        let slopingTop = false;
         for (let i = 0; i < 4; i++) {
-            const offset = axes.offsets[i];
-            this.coordinates.push(cell.x + offset.x, cell.y + offset.y, cell.z + offset.z);
-            this.colors.push(color.r * light[i], color.g * light[i], color.b * light[i]);
+            const offset = offsets[i];
+            const x = cell.x + offset.x;
+            const z = cell.z + offset.z;
+            const slope = normal.y < 0 ? 0 : this.columns.getSlopeHeight(x, z);
+            if (slope && !normal.y && offset.y) {
+                continue;
+            }
+            slopingTop ||= normal.y > 0 && slope !== 0;
+            this.coordinates.push(x, slope || cell.y + offset.y, z);
+            // The old step no longer casts ambient occlusion at this corner.
+            const brightness = slope ? 1 : light[i];
+            this.colors.push(color.r * brightness, color.g * brightness, color.b * brightness);
             this.depths.push(depth);
             if (banks) {
-                this.bankDistances.push(
-                    banks.west ? offset.x : 1,
-                    banks.east ? 1 - offset.x : 1,
-                    banks.north ? offset.z : 1,
-                    banks.south ? 1 - offset.z : 1
-                );
+                this.addBankDistances(banks, offset);
             }
         }
+        if (slopingTop) {
+            this.triangulateSlope(base, cell, color);
+        }
+        else {
+            // Join the darker pair so a single shaded corner fades naturally across the face.
+            this.triangulate(base, light[0] + light[2] > light[1] + light[3]);
+        }
+    }
+
+    private triangulateSlope(base: number, cell: Cell, color: THREE.Color) {
+        // A diagonal through the placement height already gives the same surface as a centre fan.
+        const level = cell.y + 1;
+        const y = base * 3 + 1;
+        const positions = this.coordinates;
+        if (positions[y] + positions[y + 6] === 2 * level) {
+            this.triangulate(base, false);
+        }
+        else if (positions[y + 3] + positions[y + 9] === 2 * level) {
+            this.triangulate(base, true);
+        }
+        else {
+            this.coordinates.push(cell.x + .5, level, cell.z + .5);
+            this.colors.push(color.r, color.g, color.b);
+            this.depths.push(0);
+            for (let i = 0; i < 4; i++) {
+                this.indices.push(base + i, base + (i + 1) % 4, base + 4);
+            }
+        }
+    }
+
+    private addBankDistances(banks: BankEdges, offset: THREE.Vector3) {
+        this.bankDistances.push(
+            banks.west ? offset.x : 1,
+            banks.east ? 1 - offset.x : 1,
+            banks.north ? offset.z : 1,
+            banks.south ? 1 - offset.z : 1
+        );
+    }
+
+    private triangulate(base: number, flipDiagonal: boolean) {
         const indices = this.indices;
-        // Join the darker pair so a single shaded corner fades naturally across the face.
-        if (light[0] + light[2] > light[1] + light[3]) {
+        if (this.coordinates.length / 3 === base + 3) {
+            indices.push(base, base + 1, base + 2);
+            return;
+        }
+        if (flipDiagonal) {
             indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
         }
         else {
@@ -88,28 +153,7 @@ class Faces {
     }
 }
 
-function computeColumn(world: Terrain, x: number, z: number) {
-    const level = baseLevel(world, x, z);
-    const candidates = new Set<number>([level - 1, 0, -1]);
-    if (world.landscape === 'Sky Islands') {
-        candidates.add(level - 6);
-    }
-    for (const { normal: { x: dx, z: dz } } of directions) {
-        const neighbor = baseLevel(world, x + dx, z + dz);
-        const bottom = world.landscape === 'Sky Islands' ? level - 6 : Math.max(-256, neighbor);
-        for (let y = bottom; y < level; y++) {
-            candidates.add(y);
-        }
-        for (const y of columnEdits(world, x + dx, z + dz)) {
-            candidates.add(y);
-            candidates.add(y - 1);
-            candidates.add(y + 1);
-        }
-    }
-    return candidates;
-}
-
-function addCellFaces(chunk: { land: Faces; water: Faces; }, world: Terrain, cell: Cell) {
+function addCellFaces(chunk: ChunkFaces, world: Terrain, cell: Cell) {
     const material = terrainCell(world, cell);
     if (material === 'Air') {
         return;
@@ -137,14 +181,12 @@ function addCellFaces(chunk: { land: Faces; water: Faces; }, world: Terrain, cel
     }
 }
 
-export function buildChunk(world: Terrain, origin: GroundPoint) {
-    const chunk = { land: new Faces(world), water: new Faces(world) };
+export function buildChunk(world: Terrain, origin: GroundPoint): ChunkGeometry {
+    const columns = new ChunkColumns(world, origin);
+    const chunk = { land: new Faces(world, columns), water: new Faces(world, columns) };
     for (let x = origin.x; x < origin.x + 16; x++) {
         for (let z = origin.z; z < origin.z + 16; z++) {
-            if (!inside(world, x, z)) {
-                continue;
-            }
-            for (const y of computeColumn(world, x, z)) {
+            for (const y of columns.computeColumn(x, z)) {
                 addCellFaces(chunk, world, { x, y, z });
             }
         }

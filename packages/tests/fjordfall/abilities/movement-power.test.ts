@@ -4,8 +4,10 @@ import { defaults, setAbility } from '../../../../apps/fjordfall/src/abilities/a
 import {
     currentMovements,
     movementPowers,
-    proposePower
+    proposePower,
+    type MovementPower
 } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
+import { hasChallengeAbility } from '../../../../apps/fjordfall/src/drawing/guide/challenge-progress.ts';
 import { swimmingCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import {
@@ -20,7 +22,7 @@ const grid = empty.sketch.grid.map((_, index) => index >= 2080 && index <= 2085 
 const world = { ...empty, sketch: { ...empty.sketch, grid } };
 const drawing = createObject(world, 'drawing', { x: 2, z: 4 });
 
-function change(item: WorldObject, power: typeof movementPowers[number]) {
+function change(item: WorldObject, power: MovementPower) {
     const result = proposePower(world, item, power);
     if (typeof result === 'string') {
         throw Error(result);
@@ -28,8 +30,8 @@ function change(item: WorldObject, power: typeof movementPowers[number]) {
     return result;
 }
 
-it('offers all seven choices on land and switches every pair without changing the source or location', () => {
-    expect(movementPowers).toEqual(['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float']);
+it('switches every pair of movement choices without changing the source or location', () => {
+    expect(movementPowers).toEqual(['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float', 'Follow']);
     for (const previous of movementPowers) {
         const source = change(drawing, previous);
         const original = structuredClone(source);
@@ -43,6 +45,47 @@ it('offers all seven choices on land and switches every pair without changing th
         }
         expect(source).toEqual(original);
     }
+});
+
+it('turns the drawing into a following companion without replacing art, linked rules or effects', () => {
+    const walker = change(setAbility(drawing, 'Light up', true), 'Walk');
+    const source: WorldObject = {
+        ...walker,
+        rules: [{ id: 'ring', trigger: 'Interact', actions: [{ kind: 'Play sound', sound: 'Bell', target: 'friend' }] }]
+    };
+    const companion = change(source, 'Follow');
+    expect(companion).toMatchObject({
+        speed: 3,
+        behavior: { kind: 'Follow', spacing: 2, home: { x: 2, z: 4 } },
+        sketch: source.sketch,
+        travelDesign: source.travelDesign,
+        rules: source.rules,
+        abilities: { enabled: ['Light up'] }
+    });
+    const ability = setAbility(drawing, 'Follow', true);
+    expect(change(ability, 'Follow')).toEqual(ability);
+});
+
+it('credits the Companion challenge for following the player and preserves an explicit target', () => {
+    const follower = change(drawing, 'Follow');
+    expect(hasChallengeAbility(follower, 'Follow')).toBe(true);
+    const targeted = { ...follower, behavior: { ...follower.behavior!, target: 'friend' } };
+    expect(change(targeted, 'Follow')).toEqual(targeted);
+    expect(hasChallengeAbility(targeted, 'Follow')).toBe(false);
+});
+
+it('gives a wide companion room to follow without shrinking it or changing an authored spacing', () => {
+    const grid = drawing.sketch.grid.map((_, index) => index >= 2048 && index < 2096 ? 6 : 0);
+    const wide = { ...drawing, sketch: { ...drawing.sketch, grid } };
+    const follower = change(wide, 'Follow');
+    expect(follower.behavior?.spacing).toBeGreaterThanOrEqual(8);
+    expect(follower.sketch).toEqual(wide.sketch);
+    expect(follower.scale).toBe(wide.scale);
+    const enlarged = change({ ...wide, scale: 2 }, 'Follow');
+    expect(enlarged.behavior!.spacing).toBeGreaterThan(follower.behavior!.spacing);
+    expect(inspectWorld({ ...world, objects: [follower] }).world).toBeDefined();
+    const custom = { ...follower, behavior: { ...follower.behavior!, spacing: 1 } };
+    expect(change(custom, 'Follow')).toEqual(custom);
 });
 
 it('replaces both driving and floating while keeping compatible effects, art and private links', () => {

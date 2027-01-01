@@ -8,10 +8,9 @@ interface EnterWorldProps {
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly entry: 'Play' | 'Resume';
-    readonly secondary?: boolean;
 }
 
-export function EnterWorld({ studio, audio, entry, secondary }: EnterWorldProps) {
+export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
     const resume = entry === 'Resume';
     const room = studio.room;
     const { pending, mode, editing, world, status, testing } = studio.snapshot();
@@ -40,7 +39,7 @@ export function EnterWorld({ studio, audio, entry, secondary }: EnterWorldProps)
 
     return (
         <button
-            className={'enter-world' + (mode === 'Build' && !pending && !exploring && !secondary ? ' primary' : '') +
+            className={'enter-world' + (mode === 'Build' && !pending && !exploring ? ' primary' : '') +
                 (exploring ? ' resume-play exploring' : resume ? ' resume-play' : resident ? ' resident-play' : '')}
             aria-label={friend || resident || exploring ? undefined : action}
             aria-description={description}

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import { createTestCourse, swimmingCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import { idleInput, SoloPlay, type PlayFrame } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
@@ -78,10 +79,10 @@ it('keeps linked targets in a private swimming trial and restores the original e
     expect(validateWorld(copy)).toEqual([]);
 });
 
-function expectWholeFish({ poses, camera }: PlayFrame, aspect: number) {
+function expectWholeFish({ poses, camera }: PlayFrame, aspect: number, halfWidth = 2.25) {
     const planes = frustum({ ...camera, aspect });
     const fish = poses.find((pose) => pose.id === trout.id)!;
-    for (const edge of [-2.25, 2.25]) {
+    for (const edge of [-halfWidth, halfWidth]) {
         const x = fish.x + edge * Math.cos(fish.yaw) - camera.x;
         const z = fish.z - edge * Math.sin(fish.yaw) - camera.z;
         const y = fish.y + .8 - camera.y;
@@ -127,3 +128,25 @@ for (const aspect of [390 / 844, 820 / 1180]) {
         expect(play.advance(.05, { ...input, lookX: 1 }).camera).toMatchObject({ x: start!.x, z: start!.z });
     });
 }
+
+it.each([390 / 844, 844 / 600])('keeps a visited follower in frame beside another resident at aspect %s', (aspect) => {
+    const friend = { ...trout, scale: 2, behavior: { ...defaultBehavior(trout), spacing: 4 } };
+    const neighbour: WorldObject = {
+        ...trout,
+        id: 'neighbour',
+        name: 'Bell',
+        x: 1.2,
+        z: 1.4,
+        scale: .5,
+        height: 1,
+        rules: [{ id: 'ring', trigger: 'Interact', actions: [{ kind: 'Light up', target: 'neighbour' }] }]
+    };
+    const play = new SoloPlay({ ...createWorld('village'), objects: [neighbour, friend] });
+    play.visitCreation(friend.id, aspect, 'nearby');
+
+    const frame = play.advance(.05, { ...idleInput, aspect });
+    expectWholeFish(frame, aspect, 4.5);
+    expect(frame.prompt).toContain('Bell');
+    expect(frame.occupied).toBeUndefined();
+    expect(play.walkingView()!.z).toBeLessThan(4);
+});

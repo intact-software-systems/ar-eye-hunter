@@ -1,4 +1,5 @@
 import {
+    useContext,
     useEffect,
     useState,
     type RefObject
@@ -10,6 +11,8 @@ import { bindBuildGestures } from '../controls/build/bind-build-gestures.ts';
 import { localSculpt } from '../controls/build/build-selection.ts';
 import { ChooseCreation, CreationActions } from '../controls/build/creation-actions.tsx';
 import { PlaySession } from '../controls/play-session.tsx';
+import { SculptTools } from '../controls/profiles/sculpt-tools.tsx';
+import { DrawingModeContext, SpatialTools } from '../controls/profiles/spatial-drawing.tsx';
 import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { WeatherPreview } from '../terrain/authoring/weather-preview.tsx';
@@ -32,6 +35,7 @@ interface StageProps {
     readonly audio: SoundBank;
 }
 export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLantern }: StageProps) {
+    const drawing = useContext(DrawingModeContext);
     const surface = useStageScene(studio, view, onLantern);
     const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = surface;
     const { mode } = view;
@@ -41,35 +45,62 @@ export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLan
         showCamera(false);
     }, [mode, draft?.id]);
     const showTray = mode === 'Create' && !view.target && cameraOpen;
-    const cameraOnly = showTray || !!view.outline;
+    const Tools = drawing?.active === 'Sculpt' ? SculptTools : SpatialTools;
+    const spatial = drawing?.active && draft && scene && !studio.room;
+    const cameraOnly = !!spatial || showTray || !!view.outline;
     const editable = mode === 'Build' || mode === 'Create';
     return (
-        <div className="stage">
-            {mode !== 'Play' && !draft && world.terrain && (
-                <WeatherPreview
-                    weather={world.terrain.weather}
-                    seconds={0}
-                    night={world.terrain.night && !hasMidnightSun(world.terrain)}
+        <>
+            <div className="stage">
+                {mode !== 'Play' && !draft && world.terrain && (
+                    <WeatherPreview
+                        weather={world.terrain.weather}
+                        seconds={0}
+                        night={world.terrain.night && !hasMidnightSun(world.terrain)}
+                    />
+                )}
+                <canvas
+                    key={generation}
+                    ref={canvas}
+                    aria-label={draft ? 'Creation workshop' : 'Fjordfall landscape'}
+                    aria-description={drawing?.active === 'Sculpt'
+                        ? 'Shift and arrows to aim, arrows to shape, Enter to finish. Plus and minus to zoom.'
+                        : spatial
+                        ? 'Arrows to draw or turn, Enter to finish a stroke. Plus and minus to zoom.'
+                        : undefined}
+                    tabIndex={editable ? 0 : undefined}
+                    aria-keyshortcuts={editable && !cameraOnly ? 'Shift+F10' : undefined}
                 />
-            )}
-            <canvas
-                key={generation}
-                ref={canvas}
-                aria-label={draft ? 'Creation workshop' : 'Fjordfall landscape'}
-                tabIndex={editable ? 0 : undefined}
-                aria-keyshortcuts={editable && !cameraOnly ? 'Shift+F10' : undefined}
-            />
-            {editable && scene && (
-                <BuildActions cameraOnly={cameraOnly} canvas={canvas} scene={scene} studio={studio} view={view} />
-            )}
-            {scene && mode === 'Build' && <MachineMarkers scene={scene} />}
-            {from && to && (
-                <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
-                    <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />
-                    <text>{from.name}</text>
-                    <text>{to.name}</text>
-                </svg>
-            )}
+                {editable && scene && !spatial && (
+                    <BuildActions cameraOnly={cameraOnly} canvas={canvas} scene={scene} studio={studio} view={view} />
+                )}
+                {scene && mode === 'Build' && <MachineMarkers scene={scene} />}
+                {from && to && (
+                    <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
+                        <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />
+                        <text>{from.name}</text>
+                        <text>{to.name}</text>
+                    </svg>
+                )}
+                <StageSession {...{ studio, audio, view, home, backHome, returnToPlay, canvas, scene, issue, retry }} />
+                {scene && editable && !spatial && (tool?.gesture && tool.object === from?.id
+                    ? <MotionSurface tool={tool} scene={scene} studio={studio} />
+                    : <ViewTools scene={scene} studio={studio} open={showTray} show={showCamera} />)}
+            </div>
+            {spatial && <Tools item={draft} studio={studio} scene={scene} canvas={canvas} close={drawing.close} />}
+        </>
+    );
+}
+
+interface StageSessionProps
+    extends StageProps, Pick<ReturnType<typeof useStageScene>, 'canvas' | 'scene' | 'issue' | 'retry'> {}
+
+function StageSession(
+    { studio, audio, view, home, backHome, returnToPlay, canvas, scene, issue, retry }: StageSessionProps
+) {
+    const { mode } = view;
+    return (
+        <>
             {issue && mode === 'Play' && home && (
                 <div className="hud top">
                     <HomeButton studio={studio} home={home} />
@@ -89,10 +120,7 @@ export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLan
                     audio={audio}
                 />
             )}
-            {scene && editable && (tool?.gesture && tool.object === from?.id
-                ? <MotionSurface tool={tool} scene={scene} studio={studio} />
-                : <ViewTools scene={scene} studio={studio} open={showTray} show={showCamera} />)}
-        </div>
+        </>
     );
 }
 

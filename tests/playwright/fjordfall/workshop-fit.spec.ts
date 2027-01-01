@@ -183,12 +183,12 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         await button(page, name).tap();
     }
     const canvas = page.getByLabel('Creation workshop', { exact: true });
-    const preview = button(page, 'Play in world').locator('small');
-    await expect(preview).toHaveText('Preview moves', { useInnerText: true, timeout: 2000 });
+    const preview = button(page, 'Play in world');
+    await expect(preview).toHaveText('Play in world', { useInnerText: true, timeout: 2000 });
     await picture(page, 'shape-normal');
     expect.soft((await canvas.boundingBox())!.height).toBeGreaterThan(844 / 2);
     await page.setViewportSize({ width: 844, height: 390 });
-    await expect(preview).toHaveText('Preview moves', { useInnerText: true, timeout: 2000 });
+    await expect(preview).toHaveText('Play in world', { useInnerText: true, timeout: 2000 });
     let right = 0;
     for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Test as is', 'Play in world']) {
         const control = button(page, name);
@@ -202,7 +202,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         await page.setViewportSize({ width, height });
         await picture(page, 'shape-large-' + width);
         if (width === 820) {
-            await expect(preview).toHaveText('Preview moves Swim · Fly · Drive', { useInnerText: true });
+            await expect(preview).toHaveText('Play in world', { useInnerText: true });
         }
         const trial = (await button(page, 'Test as is').boundingBox())!;
         if (width === 844) {

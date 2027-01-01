@@ -61,6 +61,8 @@ away from your drawing hand. Check tiny marks after shrinking a selection.
 
 ### 6 · Sculpt like clay
 
+Choose **Sculpt** on the workshop toolbar. Drag up to pull a patch out or down to push it in. Use **More** for brush width, mirroring or a scarf. Each release is one undo step. Drag beside the drawing to turn it, or pinch to zoom. **Done** brings back the workshop tools.
+
 Pull a snout, push it back, puff a cheek or smooth a ridge. Mirror the
 brush footprint to make matching ears.
 **Shape → Edit details → Stretch** works through the drawing. Stretch and bend a tail,
@@ -96,10 +98,10 @@ while leaving the far side alone.
 Use the arrow keys and Enter in **Shape → Edit details → Edit six views → Face** for
 precise paint on one side.
 
-To add a whisker, choose **Shape → Draw in 3D**. Drag from the cheek
+To add a whisker, choose **Pencil** in Create 3D. Drag from the cheek
 with **Pencil**. Choose **Turn**, drag to the other cheek, switch back
-to **Pencil** and draw again. **Undo** removes one whisker. **Apply**
-keeps the changes together.
+to **Pencil** and draw again. **Undo** removes one whisker. Each stroke
+saves automatically. Choose **Done** to return to the workshop tools.
 
 For precise bends, choose **Shape → Edit details → Draw on a grid**. Pick a block, then draw away from
 the gold anchor in the depth guide. Use Up to curl a handle and Across to

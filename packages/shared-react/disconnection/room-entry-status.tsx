@@ -5,13 +5,17 @@ interface RoomEntryStatusProps {
     readonly entry: RallarRoomEntry.State;
     /** The page lost its connection and goes on trying to get back into its room. */
     readonly rejoining: boolean;
+    /** The page's socket has been closed for long while the platform reconnects it, before the page rejoins. */
+    readonly longReconnect: boolean;
     readonly enteringText: string;
 }
 
 /** What a game's page says of the room its player enters or is in. */
-export function RoomEntryStatus({ entry, rejoining, enteringText }: RoomEntryStatusProps) {
+export function RoomEntryStatus({ entry, rejoining, longReconnect, enteringText }: RoomEntryStatusProps) {
+    // While only the socket reconnects, nothing but the room the player is in is tried again without them.
+    const stillTrying = rejoining || longReconnect && entry.status === 'entered';
     // One attempt's failure is not the last word while the page goes on trying. A session preview enters no room.
-    if (rejoining && entry.destination?.intent === 'join' && !isRoomEntryRefused(entry.failure)) {
+    if (stillTrying && entry.destination?.intent === 'join' && !isRoomEntryRefused(entry.failure)) {
         return <p role="status">No connection to the room right now. Still trying to connect you…</p>;
     }
     return (
