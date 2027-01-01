@@ -165,7 +165,7 @@ Built as slice 4; the choices are in [D1505](../../docs/decisions/alm/d1505.md),
 2. Remove the entry in the friends of others, 50 lists a transaction, and the same friends from the player's own list. The last of them deletes that list.
 3. Leave the party, a match search and the rooms with the existing commands. An owned room goes to another member, or closes.
 4. Remove the personal documents, 5 a transaction.
-5. Take the name off the edits in documents shared with others, 500 a transaction (proposed, question 2).
+5. Take the name off the edits in documents shared with others, 500 a transaction (question 2).
 6. Remove the principal, devices, a friend list that a closing connection stored again, an unused code for a new password and the account, 100 rows a transaction. The
    account and its username go together, last.
 
@@ -329,8 +329,8 @@ The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog an
 
 ## Questions for the maintainer about a removed person
 
-Question 1 has not been asked yet and has a default. Question 2 has been asked and is not answered yet; its recommended option is built as a
-proposal ([D1505](../../docs/decisions/alm/d1505.md)).
+Question 1 has not been asked yet and has a default. Question 2 is answered: on 2027-01-01 the maintainer chose option 2, and it is built
+([D1505](../../docs/decisions/alm/d1505.md)).
 
 ### 1. Tournament results
 
@@ -356,7 +356,7 @@ and the account id (run). One edit cannot be taken out: later edits build on it,
 | 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. No name can be looked up for the edit afterwards |
 | 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                       |
 
-Recommended: 2. It replaces the username and the account id beside the stored edits, a page at a time, as one more step of the removal. What the
+**Chosen: 2.** It replaces the username and the account id beside the stored edits, a page at a time, as one more step of the removal. What the
 person wrote stays; if that itself names the person, an administrator erases the document.
 
 The size of the work, measured on 2026-12-31. The username is only in the column `principal_id`. The account id is in the column `actor_id` and, when the
