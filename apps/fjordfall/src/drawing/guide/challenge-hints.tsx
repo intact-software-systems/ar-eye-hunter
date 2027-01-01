@@ -9,6 +9,7 @@ import {
 import type { StudioView } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { Adventure } from './adventures.ts';
+import { hasChallengeAbility } from './challenge-progress.ts';
 import type { useChallenge } from './use-challenge.ts';
 
 type ChallengeState = ReturnType<typeof useChallenge>;
@@ -52,7 +53,7 @@ export function resolveChallengeGoal(view: StudioView, state: ChallengeState): C
     }
     if (view.mode === 'Create' && view.draft) {
         const ability = state.challenge.ability;
-        return view.draft.abilities?.enabled.includes(ability) ? 'Place in world' : ability;
+        return hasChallengeAbility(view.draft, ability) ? 'Place in world' : ability;
     }
 }
 

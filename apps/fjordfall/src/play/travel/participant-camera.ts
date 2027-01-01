@@ -38,13 +38,15 @@ function subjectCorners(player: Participant, ride: PlayObject, space: PlaySpace)
 }
 
 export function arrivalSubject(player: Participant, space: PlaySpace, target?: PlayObject) {
-    if (target) {
-        return player.framing?.subject === target || target.item.abilities?.enabled.some(isTravelControl)
-            ? target
-            : undefined;
+    const framed = player.framing?.subject;
+    if (target && target === framed) {
+        return target;
+    }
+    // A different interaction prompt should not displace a visible creation on arrival.
+    if (target && player.framing?.kind !== 'Arrival') {
+        return target.item.abilities?.enabled.some(isTravelControl) ? target : undefined;
     }
     const group = space.objects[0]?.item.group;
-    const framed = player.framing?.subject;
     if (framed || space.objects.length === 1 || (group && space.objects.every((part) => part.item.group === group))) {
         return nearestVisible({
             player: player.eyes,

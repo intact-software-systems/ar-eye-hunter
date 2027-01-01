@@ -1,5 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import type { GeometricForm } from '../../drawing/forms/geometric-forms.ts';
 import type { OutlineOption } from '../../drawing/forms/outline-options.ts';
 import { canAdjustOutlineDepth, type OutlineChoice } from '../../drawing/forms/outline-volume.ts';
 import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
@@ -16,7 +17,13 @@ import {
 } from './preview-shapes.ts';
 import type { StudioSession } from './studio-session.ts';
 
-export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band' | 'Full body';
+export type ToyShape = GeometricForm['name'] | 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band' | 'Full body';
+
+export interface ToyOption {
+    readonly name: ToyShape;
+    readonly model: WorldObject;
+    readonly fittedFrom?: number;
+}
 
 export interface OutlinePreview {
     readonly returnToShapes?: OutlinePreview;
@@ -24,7 +31,8 @@ export interface OutlinePreview {
     readonly polish?: ToyChoice & {
         readonly after: WorldObject;
         readonly canProject: boolean;
-        readonly choices: readonly { readonly name: ToyShape; readonly model: WorldObject; }[];
+        readonly fitWarning?: string;
+        readonly choices: readonly ToyOption[];
     };
     readonly options: readonly OutlineOption[];
     readonly choice: OutlineChoice;
@@ -118,23 +126,22 @@ export function outline(session: StudioSession, action: PreviewAction) {
     if (!preview) {
         return;
     }
-    if (
-        action === 'front' || action === 'Sculpt' || action === 'Plush' || action === 'Blocky' ||
-        action === 'Fan out' || action === 'Deep band' || action === 'Full body' || action === 'compare'
-    ) {
-        selectToy(session, preview, action);
+    if (action === 'accept') {
+        if (!preview.polish || preview.model.sketch === preview.polish.after.sketch) {
+            acceptOutline(session, preview, draft);
+        }
         return;
     }
-    if (preview.polish && (action !== 'accept' || preview.model.sketch !== preview.polish.after.sketch)) {
+    if (typeof action === 'object' || action === 'undo' || action === 'join' || action === 'round') {
+        if (!preview.polish) {
+            const next = changeOutlineChoice(preview, draftSource, action);
+            session.publish({ outline: next, notice: '' });
+        }
         return;
     }
-    if (action !== 'accept') {
-        const next = changeOutlineChoice(preview, draftSource, action);
-        session.publish({ outline: next, notice: '' });
-        return;
-    }
-    acceptOutline(session, preview, draft);
+    selectToy(session, preview, action);
 }
+
 function acceptOutline(session: StudioSession, preview: OutlinePreview, draft: WorldObject) {
     if (preview.blocked) {
         session.message(preview.blocked);

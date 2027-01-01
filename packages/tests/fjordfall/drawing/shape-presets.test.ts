@@ -102,7 +102,7 @@ it('lets a player switch profiles without losing colours, disconnected islands o
     grid[AREA - 1] = 12;
     const source = { ...trout, grid };
     const choices = shapePresets(source);
-    expect(choices.map((c) => c.name)).toEqual(['Block', 'Bevel', 'Round', 'Puffy', 'Hollow']);
+    expect(choices.map((c) => c.name)).toEqual(['Block', 'Bevel', 'Round', 'Puffy', 'Hollow', 'Drawn']);
     const volumes = choices.map((c) => computeVolume(c.sketch));
     expect(volumes[0].count).toBeGreaterThan(volumes[1].count);
     expect(volumes[1].count).toBeGreaterThan(volumes[2].count);

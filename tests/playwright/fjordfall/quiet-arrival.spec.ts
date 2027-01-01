@@ -17,7 +17,7 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
         await expect(navigation.getByRole('button', { name, exact: true })).toBeHidden({ timeout: 1200 });
     }
     const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
-    for (const [width, height] of [[320, 568], [390, 780], [568, 320], [1366, 768]]) {
+    for (const [width, height] of [[320, 568], [390, 780], [480, 320], [568, 320], [1366, 768]]) {
         await page.setViewportSize({ width, height });
         for (
             const name of [
@@ -184,8 +184,7 @@ test('a drawing made from Play can learn to fly directly after placement', async
         for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
             await page.setViewportSize({ width, height });
             await expect(powers).toBeInViewport({ ratio: .98 });
-            const hint = stage === 'arrival' ? 'To steer' : 'Stay';
-            await expect(powers.getByText(hint, { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
+            await expect(powers.getByText('Stay', { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
             expect(
                 await powers.evaluate((node) =>
                     node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight
@@ -203,8 +202,8 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await expect(button(page, 'Enter world')).toHaveAccessibleName('Visit nearby', { timeout: 1000 });
     await expect(button(page, 'Resume play')).not.toHaveClass(/primary/);
     await expect(button(page, 'Visit nearby')).toHaveText('Visit nearby');
-    await expect(button(page, 'Visit nearby')).not.toHaveClass(/primary/);
-    await expect(powers).toHaveClass(/primary/);
+    await expect(button(page, 'Visit nearby')).toHaveClass(/primary/);
+    await expect(powers).not.toHaveClass(/primary/);
     await powers.press('Enter');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
@@ -250,4 +249,26 @@ test('visiting a stationary trout leaves the explorer in control and the same re
     const after = (await worldFile(page)).world;
     expect(after.id).toBe(before.id);
     expect(after.objects).toEqual(before.objects);
+});
+
+test('place a follower directly and arrive beside it without opening any dialogs', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers', 'Follow', 'Hide tools']) {
+        await button(page, name).click();
+    }
+    for (const name of ['Choose spot', 'Place here', 'Visit nearby']) {
+        const action = button(page, name);
+        await expect(action).toBeEnabled();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        if (name === 'Visit nearby') {
+            await expect(button(page, 'Powers')).toContainText('Follow', { timeout: 1500 });
+            await expect(button(page, 'Powers')).not.toHaveClass(/primary/);
+        }
+        await expect(action).toHaveClass(/primary/);
+        await action.click();
+    }
+    await expect(button(page, 'Actions for Creation 1')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ behavior: { kind: 'Follow' } }]);
 });

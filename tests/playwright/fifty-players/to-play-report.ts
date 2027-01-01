@@ -1,4 +1,4 @@
-import type { AnswerFigures, GameFigures, PlayVerdict } from './compute-play-verdict.ts';
+import type { AnswerFigures, GameFigures, MessageFigures, PlayVerdict } from './compute-play-verdict.ts';
 import type { MachineRun } from './machine-run.ts';
 
 /** The verdict as a short Markdown page. */
@@ -20,6 +20,10 @@ export function toPlayReport(verdict: PlayVerdict, runs: readonly MachineRun[]):
         '| --- | --- | --- | --- | --- |',
         ...verdict.answers.map(toAnswerRow),
         '',
+        '| Messages between players through the server | Arrived | Seen by no other page | p50 | p95 | Worst |',
+        '| --- | --- | --- | --- | --- | --- |',
+        ...verdict.messages.map(toMessageRow),
+        '',
         '| Machine | Rooms | Players | Processors | Busy on average | Busiest moment |',
         '| --- | --- | --- | --- | --- | --- |',
         ...runs.toSorted((left, right) => left.machine - right.machine).map(toMachineRow),
@@ -37,6 +41,10 @@ function toGameRow(figures: GameFigures): string {
 
 function toAnswerRow({ what, answers, p50Ms, p95Ms, worstMs }: AnswerFigures): string {
     return `| ${[what, answers, ...[p50Ms, p95Ms, worstMs].map(toTime)].join(' | ')} |`;
+}
+
+function toMessageRow({ what, arrivals, unseen, p50Ms, p95Ms, worstMs }: MessageFigures): string {
+    return `| ${[what, arrivals, unseen, ...[p50Ms, p95Ms, worstMs].map(toTime)].join(' | ')} |`;
 }
 
 function toTime(timeMs: number | undefined): string {

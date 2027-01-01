@@ -13,6 +13,35 @@ import {
 } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
+test('Follow brings a drawing to life in Powers and survives undo, redo and placement', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Guide').click();
+    await page.getByRole('searchbox').fill('Companion');
+    for (const name of ['Start companion', 'Make 3D', 'Powers']) {
+        await button(page, name).click();
+    }
+    const picker = page.getByRole('group', { name: 'Movement', exact: true });
+    const follow = picker.getByRole('button', { name: 'Follow', exact: true });
+    await expect(follow).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await follow.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTitle('Dismiss challenge')).toContainText('Choose spot', { timeout: 2000 });
+    await expect(picker.getByText(/choose spot.*explore/i)).toBeInViewport();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Redo').click();
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Walk').click();
+    await expect(button(page, 'Switch to Walk')).toBeVisible();
+    await button(page, 'Cancel switch').click();
+    await button(page, 'Choose spot').click();
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Visit nearby')).toBeVisible();
+    await expect(button(page, 'Companion complete')).toBeVisible();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ behavior: { kind: 'Follow' } }]);
+});
+
 test('Powers explains water and size before a still drawing swims or a car floats', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
@@ -23,6 +52,12 @@ test('Powers explains water and size before a still drawing swims or a car float
     for (const [width, height] of [[320, 568], [844, 390], [568, 320]]) {
         await page.setViewportSize({ width, height });
         await picture(page, 'still-powers-' + width);
+        for (const movement of await picker.getByRole('button').all()) {
+            await expect(movement).toBeInViewport({ ratio: .98 });
+            const bounds = await movement.boundingBox();
+            expect(bounds?.width).toBeGreaterThanOrEqual(44);
+            expect(bounds?.height).toBeGreaterThanOrEqual(44);
+        }
         const more = page.getByRole('group', { name: 'More powers' }).getByRole('button');
         await expect(more).toHaveCount(3);
         for (const action of await more.all()) {

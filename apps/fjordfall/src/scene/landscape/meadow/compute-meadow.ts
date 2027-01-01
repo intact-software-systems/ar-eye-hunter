@@ -1,16 +1,11 @@
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import type { Terrain } from '../../../terrain/landscapes.ts';
-import {
-    columnEdits,
-    groundLevel,
-    inside,
-    terrainCell,
-    type Cell
-} from '../../../terrain/voxel-world.ts';
+import { terrainCell, type Cell } from '../../../terrain/voxel-world.ts';
 import { SPAWN } from '../../../world/cove.ts';
 import type { GroundPoint } from '../../../world/fjord-world.ts';
 import type { Footprint } from '../../../world/geometry/footprint.ts';
+import { ChunkColumns } from '../chunk-columns.ts';
 
 export type Plant = 'Grass' | 'Flowers' | 'Reeds' | 'Pine' | 'Leaf';
 export interface Planting extends GroundPoint {
@@ -23,6 +18,11 @@ interface MeadowSite {
     readonly world: Terrain;
     readonly spawn: GroundPoint;
     readonly clearings: readonly Footprint[];
+}
+
+interface MeadowPatch extends MeadowSite {
+    readonly columns: ChunkColumns;
+    readonly density: number;
 }
 
 export function supportsMeadow(world: Terrain) {
@@ -38,15 +38,18 @@ export function computeMeadow(site: MeadowSite, origin: GroundPoint) {
     if (!supportsMeadow(world)) {
         return beds;
     }
+    const columns = new ChunkColumns(world, origin);
     const flowerChance = world.season === 'Spring' ? .64 : .2;
     const density = Math.sqrt((world.generation?.vegetation ?? 30) / 100);
+    const meadow = { ...site, columns, density };
     for (let x = origin.x; x < origin.x + 16; x++) {
         for (let z = origin.z; z < origin.z + 16; z++) {
-            const plot = computePlot(site, { x, z }, density);
+            const plot = computePlot(meadow, x, z);
             if (!plot) {
                 continue;
             }
-            const { root, patch, bank, species } = plot;
+            const { patch, bank, species } = plot;
+            const root = { ...plot.root, y: columns.computeSurfaceHeight(plot.root) };
             if (world.landscape !== 'Grasslands') {
                 beds.Flowers.push(root);
             }
@@ -60,9 +63,9 @@ export function computeMeadow(site: MeadowSite, origin: GroundPoint) {
             else {
                 const bed = species < flowerChance ? beds.Flowers : beds.Grass;
                 bed.push(root);
-                const extra = { ...root, x: x + .78, z: z + .28, turn: root.turn + 1, scale: root.scale * .72 };
+                const extra = { x: x + .78, z: z + .28, turn: root.turn + 1, scale: root.scale * .72 };
                 if (patch > .35 && !reserved(site, extra)) {
-                    beds.Grass.push(extra);
+                    beds.Grass.push({ ...extra, y: columns.computeSurfaceHeight(extra) });
                 }
             }
         }
@@ -77,12 +80,12 @@ interface MeadowPlot {
     readonly species: number;
 }
 
-function computePlot(site: MeadowSite, { x, z }: GroundPoint, density: number): MeadowPlot | undefined {
-    const { world } = site;
-    if (!inside(world, x, z) || columnEdits(world, x, z).length) {
+function computePlot(meadow: MeadowPatch, x: number, z: number): MeadowPlot | undefined {
+    const { world, columns, density } = meadow;
+    const y = columns.resolveDryLevel(x, z);
+    if (y === undefined) {
         return;
     }
-    const y = groundLevel(world, { x, z });
     const soil = terrainCell(world, { x, y: y - 1, z });
     if (soil !== 'Grass' && !(world.season === 'Spring' && (soil === 'Snow' || soil === 'Sand'))) {
         return;
@@ -91,7 +94,7 @@ function computePlot(site: MeadowSite, { x, z }: GroundPoint, density: number): 
     const root = computeRoot({ x, y, z }, random);
     const patch = Math.sin(x * .72 + z * .34 + world.seed) + Math.sin(z * .94 - x * .41);
     const bank = besideWater(world, { x, y, z });
-    if (random() >= density * (bank ? 1.4 : .96 + patch * .42) || reserved(site, root)) {
+    if (random() >= density * (bank ? 1.4 : .96 + patch * .42) || reserved(meadow, root)) {
         return;
     }
     const species = random();

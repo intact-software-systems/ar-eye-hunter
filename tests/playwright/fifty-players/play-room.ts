@@ -13,6 +13,7 @@ import type { PlayedAction, PlayPlan, RoomRun } from './machine-run.ts';
 import { settleWithin } from './settle-within.ts';
 import { toPublicReason } from './to-public-reason.ts';
 import { watchPage, type PageWatch } from './watch-page.ts';
+import { RoomMessages } from './watch-room-messages.ts';
 
 const GATHER_BY_GAME: Readonly<Record<PlayedGame, GatherRoom>> = {
     'grumpy-town': gatherGrumpyTown,
@@ -48,6 +49,7 @@ interface PlayerSeat {
 
 interface SeatedRoom {
     readonly room: PlayerRoom;
+    readonly messages: RoomMessages;
     readonly seats: readonly PlayerSeat[];
     readonly seatedAfterMs: number | null;
 }
@@ -81,6 +83,7 @@ export async function gatherRoom(
     { origins, accountInvitationCode }: GatherOptions
 ): Promise<GatheredRoom> {
     const seats: PlayerSeat[] = [];
+    const messages = new RoomMessages();
     const startedAtEpochMs = Date.now();
     try {
         for (let player = 0; player < room.players; player++) {
@@ -90,6 +93,7 @@ export async function gatherRoom(
                 viewport: room.game === 'fjordfall' ? FJORDFALL_WINDOW : WINDOW
             });
             page.setDefaultTimeout(SEATED_WITHIN_MS);
+            messages.follow(page);
             seats.push({ browser, page, watch: await watchPage(page) });
         }
         const [first, ...others] = seats.map(({ page }) => page);
@@ -100,11 +104,19 @@ export async function gatherRoom(
             page.setDefaultTimeout(CLICKED_WITHIN_MS);
             watch.stopGathering();
         }
-        return { room, seats, game, seatedAfterMs, failure: null };
+        messages.pause();
+        return { room, messages, seats, game, seatedAfterMs, failure: null };
     }
     catch (error) {
+        messages.pause();
         await recordLostRoom(room, seats);
-        return { room, seats, seatedAfterMs: null, failure: `while gathering, ${toPublicReason(error as Error)}` };
+        return {
+            room,
+            messages,
+            seats,
+            seatedAfterMs: null,
+            failure: `while gathering, ${toPublicReason(error as Error)}`
+        };
     }
 }
 
@@ -112,14 +124,14 @@ export async function prepareFirstTurn(gathered: GatheredRoom, { longestPauseMs 
     if (gathered.failure !== null) {
         return gathered;
     }
-    const { room, seats, seatedAfterMs, game } = gathered;
+    const { room, messages, seats, seatedAfterMs, game } = gathered;
     try {
         const firstTurn = await settleWithin(game.prepareTurn(), longestPauseMs, 'prepare the first action');
         return { ...gathered, firstTurn };
     }
     catch (error) {
         await recordLostRoom(room, seats);
-        return { room, seats, seatedAfterMs, failure: `before play, ${toPublicReason(error as Error)}` };
+        return { room, messages, seats, seatedAfterMs, failure: `before play, ${toPublicReason(error as Error)}` };
     }
 }
 
@@ -128,11 +140,12 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
     if (ready.failure !== null) {
         return closeUnplayedRoom(ready, ready.failure);
     }
-    const { room, seats, seatedAfterMs, game, firstTurn } = ready;
+    const { room, messages, seats, seatedAfterMs, game, firstTurn } = ready;
     const actions: PlayedAction[] = [];
     let { fromEpochMs: untilEpochMs } = window;
     let failure: string | null = null;
     seats.forEach(({ watch }) => watch.startPlay());
+    messages.startPlay();
     try {
         let turn = firstTurn;
         while (Date.now() < window.untilEpochMs) {
@@ -156,20 +169,22 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
         failure = `while playing, after ${actions.length} actions, ${toPublicReason(error as Error)}`;
     }
     seats.forEach(({ watch }) => watch.stopPlay());
+    messages.pause();
     const pages = await closeSeats(seats);
     const inPlay = {
         fromEpochMs: window.fromEpochMs,
         untilEpochMs: Math.min(untilEpochMs, window.untilEpochMs)
     };
-    return { ...room, seatedAfterMs, inPlay, actions, pages, failure };
+    return { ...room, messages: messages.toRecord(), seatedAfterMs, inPlay, actions, pages, failure };
 }
 
 /** Ends a room that never came into play. */
 export async function closeUnplayedRoom(
-    { room, seats, seatedAfterMs }: SeatedRoom,
+    { room, messages, seats, seatedAfterMs }: SeatedRoom,
     failure: string
 ): Promise<RoomRun> {
-    return { ...room, seatedAfterMs, inPlay: null, actions: [], pages: await closeSeats(seats), failure };
+    const pages = await closeSeats(seats);
+    return { ...room, messages: messages.toRecord(), seatedAfterMs, inPlay: null, actions: [], pages, failure };
 }
 
 async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages']> {

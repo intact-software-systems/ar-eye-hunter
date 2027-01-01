@@ -243,3 +243,60 @@ test('zoomed fill cancels at the visible paper boundary', async ({ page }) => {
     await page.mouse.up();
     expect((await worldFile(page)).world.sketch.grid.some(Boolean)).toBe(false);
 });
+
+test('paper starts without a grid and keeps the player’s grid choice', async ({ page }) => {
+    await button(page, 'Drawing options').click();
+    const grid = page.getByLabel('Show drawing grid');
+    await expect(grid).not.toBeChecked({ timeout: 1000 });
+    await grid.check();
+    await button(page, 'Done').click();
+    await button(page, 'Brush').click();
+    await button(page, 'Drawing options').click();
+    await expect(grid).toBeChecked();
+});
+
+test('Snap straightens only the requested stroke from preview through redo', async ({ page, hasTouch, browserName }) => {
+    await button(page, 'Hide drawing tools').click();
+    await button(page, 'Pencil').click();
+    const snap = button(page, 'Snap');
+    await expect(snap).toHaveAttribute('aria-pressed', 'false', { timeout: 1000 });
+    for (const [width, height] of [[320, 568], [568, 320], [820, 1180], [1366, 768]]) {
+        await page.setViewportSize({ width, height });
+        await expect(snap).toBeInViewport({ ratio: 1 });
+        const bounds = (await snap.boundingBox())!;
+        expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
+        await picture(page, 'snap-' + width);
+    }
+    const pointer = browserName === 'chromium' && hasTouch ? 'touch' : 'mouse';
+    await stroke(page, [[10, 10], [24, 11], [42, 10]], pointer);
+    if (hasTouch) {
+        await snap.tap();
+    }
+    else {
+        await snap.press('Space');
+    }
+    await expect(snap).toHaveAttribute('aria-pressed', 'true');
+    await stroke(page, [[10, 20], [24, 21], [42, 20]], pointer);
+    await button(page, 'Undo').click();
+    await button(page, 'Redo').click();
+    const { world } = await worldFile(page);
+    expect(world.sketch.grid[11 * 64 + 24]).toBe(4);
+    expect(world.sketch.grid.slice(20 * 64 + 10, 20 * 64 + 43)).toEqual(Array(33).fill(4));
+    expect(world.sketch.grid.filter(Boolean)).toHaveLength(66);
+});
+
+test('Snap and Pose remain independent beside the expanded shape tools', async ({ page }) => {
+    await button(page, 'Pencil').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Rectangle').click();
+    const snap = button(page, 'Snap');
+    for (const [width, height] of [[320, 568], [390, 780], [480, 320]]) {
+        await page.setViewportSize({ width, height });
+        await expect(snap).toBeInViewport({ ratio: 1, timeout: 1500 });
+        await snap.click();
+        await expect(snap).toHaveAttribute('aria-pressed', 'true');
+        await button(page, 'Pose').click({ trial: true });
+        await picture(page, 'shapes-' + width);
+        await snap.click();
+    }
+});
