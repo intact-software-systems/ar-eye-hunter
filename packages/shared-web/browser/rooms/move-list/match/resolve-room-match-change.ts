@@ -6,23 +6,27 @@ import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts
 import { hasOwnRoomReport } from '../has-own-room-report.ts';
 import {
     isRoomMatchConnected,
+    resolveRoomMatchListId,
     resolveRoomMatchSeat,
     type RoomMatchRules,
     type RoomMatchState
 } from './room-match-state.ts';
 
 /** What a match asks of its list. */
-export type RoomMatchChange = RoomMoveListChange.Open | RoomMoveListChange.Append | RoomMoveListChange.Report;
+export type RoomMatchChange = RoomMoveListChange;
 
 /** The one change that the list still needs from this page, or null. */
 export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMatchChange | null {
-    const { principalId, isFull, list, moves, ownMove } = state;
-    const { matchId: listId, rulesId } = rules;
+    const { principalId, isPlayer, isFull, list, moves, ownChange } = state;
+    const { matchId, rulesId } = rules;
+    const listId = resolveRoomMatchListId(state, rules);
     if (!isRoomMatchConnected(state) || principalId === undefined) {
         return null;
     }
     if (list?.listId !== listId) {
-        return isFull ? { action: 'open', listId, rulesId } : null;
+        // A court's own rule asks for every player. Another room's list must not open without one who just left.
+        const seats = matchId === null ? { seatCount: state.capacity } : {};
+        return isFull && isPlayer ? { action: 'open', listId, rulesId, ...seats } : null;
     }
     if (list.rulesId !== rulesId || resolveRoomMatchSeat(state) === null) {
         return null;
@@ -33,7 +37,7 @@ export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRu
             ? null
             : { action: 'report', listId, lastNumber: list.lastNumber, value: report };
     }
-    return ownMove && { action: 'append', listId, expectedNumber: ownMove.expectedNumber, value: ownMove.value };
+    return ownChange && ownChange.request;
 }
 
 /** What this page reports: each seated player's rank, in seat order. Null while the match goes on. */

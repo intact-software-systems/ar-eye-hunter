@@ -1,7 +1,9 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
 import type { CreateHostedRoomMoveList, createHostedRoomMoveList } from './host/create-hosted-room-move-list.ts';
@@ -37,11 +39,25 @@ export namespace RallarRoomMoveList {
     export interface OpenInput extends ChangeInput {
         /** Names the rules and their version. The server only compares it. */
         readonly rulesId: string;
+        /** Opens only while exactly this many players are present. Absent: with whoever is present. */
+        readonly seatCount?: number;
     }
 
     export interface AppendInput extends ChangeInput {
         readonly expectedNumber: number;
         readonly value: ApiJsonValue;
+        /** What the move says about this seat's own share of a deal. Every member can read it. */
+        readonly proof?: RoomShareProof;
+    }
+
+    /** The server shuffles the values and gives every seat the same number of them. */
+    export interface DealInput extends ChangeInput, RoomDeal {
+        readonly expectedNumber: number;
+    }
+
+    export interface PassInput extends ChangeInput {
+        readonly deal: number;
+        readonly values: readonly string[];
     }
 
     export interface ReportInput extends ChangeInput {
@@ -68,26 +84,37 @@ export class RallarRoomMoveList {
     }
 
     /** Opens a list for the room's present players, or returns the list that already has this id. */
-    open({ listId, rulesId, ...options }: RallarRoomMoveList.OpenInput): RallarRoomMoveList.Answer<'opened'> {
-        return this.change({ action: 'open', listId, rulesId }, 'opened', options);
+    open({ requestId, signal, ...opening }: RallarRoomMoveList.OpenInput): RallarRoomMoveList.Answer<'opened'> {
+        return this.change({ action: 'open', ...opening }, 'opened', { requestId, signal });
     }
 
-    append(
-        { listId, expectedNumber, value, ...options }: RallarRoomMoveList.AppendInput
-    ): RallarRoomMoveList.Answer<'appended'> {
-        return this.change({ action: 'append', listId, expectedNumber, value }, 'appended', options);
+    append({ requestId, signal, ...move }: RallarRoomMoveList.AppendInput): RallarRoomMoveList.Answer<'appended'> {
+        return this.change({ action: 'append', ...move }, 'appended', { requestId, signal });
+    }
+
+    /** Deals hidden values. Only a list on the server takes it. */
+    deal({ requestId, signal, ...deal }: RallarRoomMoveList.DealInput): RallarRoomMoveList.Answer<'appended'> {
+        return this.change({ action: 'deal', ...deal }, 'appended', { requestId, signal });
+    }
+
+    /** Passes values of this seat's share on. Nobody receives any before every seat has passed. */
+    pass({ requestId, signal, ...pass }: RallarRoomMoveList.PassInput): RallarRoomMoveList.Answer<'appended'> {
+        return this.change({ action: 'pass', ...pass }, 'appended', { requestId, signal });
     }
 
     /** Reports the result this seat saw after the list's last move. */
-    report(
-        { listId, lastNumber, value, ...options }: RallarRoomMoveList.ReportInput
-    ): RallarRoomMoveList.Answer<'reported'> {
-        return this.change({ action: 'report', listId, lastNumber, value }, 'reported', options);
+    report({ requestId, signal, ...report }: RallarRoomMoveList.ReportInput): RallarRoomMoveList.Answer<'reported'> {
+        return this.change({ action: 'report', ...report }, 'reported', { requestId, signal });
     }
 
     /** Reads one page of the room's current list. With a host it is this browser's own copy. */
     read({ fromNumber = 1, signal }: RallarRoomMoveList.ReadOptions = {}): Promise<RoomMoveList.Read> {
         return this.place.read(fromNumber, signal);
+    }
+
+    /** Reads what this seat holds of the deal with this entry number. It changes once, when the last seat has passed. */
+    readShare(deal: number, { signal }: { readonly signal?: AbortSignal; } = {}): Promise<RoomShare> {
+        return this.place.readShare(deal, signal);
     }
 
     /** Delivers each move once and in order until the returned function is called. Start it after entering the room. */
@@ -114,7 +141,7 @@ export class RallarRoomMoveList {
     private async change<Accepted extends 'opened' | 'appended' | 'reported'>(
         change: RoomMoveListChange,
         accepted: Accepted,
-        { requestId, signal }: Omit<RallarRoomMoveList.OpenInput, 'listId' | 'rulesId'>
+        { requestId, signal }: Pick<RallarRoomMoveList.OpenInput, 'requestId' | 'signal'>
     ): RallarRoomMoveList.Answer<Accepted> {
         const answer = await this.place.change({ change, requestId, signal });
         if (answer.status !== accepted && answer.status !== 'refused' && answer.status !== 'unanswered') {

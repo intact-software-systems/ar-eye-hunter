@@ -250,7 +250,7 @@ it('shows a missing report until the other player comes back, and reports again 
 
 it('shows different reports', async () => {
     court.open('ada');
-    court.open('ben', (moves) => rankWinner(moves) && [1, 1]);
+    court.open('ben', { computeRanks: (moves) => rankWinner(moves) && [1, 1] });
     await court.advance(1_000);
     await court.play('ada', 'won');
     await court.advance(1_000);

@@ -1,6 +1,7 @@
 import { Either } from '../../resilience/Either.ts';
+import { requireExactKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import type { GroupRef } from '../group-types.ts';
-import type { RoomDeal, RoomPassRule, RoomShareProof } from './room-deal.ts';
+import { decodeRoomDealTexts, type RoomDeal, type RoomPassRule, type RoomShareProof } from './room-deal.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 
 /** What one deal hid. Whoever runs the list keeps it beside the list, and no move, outcome or notice carries it. */
@@ -104,6 +105,17 @@ export function toRoomShare(shares: RoomSharesRecord, seat: number): RoomShare {
         deal: shares.deal,
         values: [...dealt.filter((value) => !passed.includes(value)), ...received],
         passed
+    };
+}
+
+export function decodeRoomShare(value: unknown): RoomShare {
+    const share = requireRecord(value, 'Room share');
+    requireExactKeys(share, ['deal', 'values', 'passed'], 'Room share');
+    requirePositiveInteger(share.deal, 'Room deal number');
+    return {
+        deal: share.deal,
+        values: decodeRoomDealTexts(share.values, 'Share'),
+        passed: share.passed === null ? null : decodeRoomDealTexts(share.passed, 'Passed values')
     };
 }
 

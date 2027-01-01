@@ -245,16 +245,16 @@ opening lists.
 
 ### Dealing values that only their seat may see
 
-A list on Rallar Server can hide values, such as cards. Every other value of a list stays public. These changes have HTTP
-routes only, described in the API-v1 OpenAPI document; `RallarRoomMoveList` does not send them, and a list in the host's
-browser refuses them as `server-only`.
+A list on Rallar Server can hide values, such as cards. Every other value of a list stays public. A list in the host's
+browser refuses these changes as `server-only`.
 
-- A seated player sends a `deal` with texts. The server shuffles them, gives each seat the same number and stores the shares
-  apart from the moves. Every page sees which texts were dealt, and only a seat reads its own share, at
-  `move-list/shares/{deal}`.
-- A deal can ask for one round of passing. Each seat then sends a `pass` with texts from its share. The page shows that the
-  seat passed, not what. The texts change seats once every seat has passed.
-- A move can carry a `proof`: texts that the seat holds, and texts that it does not. Both are public. The server takes the
+- A seated player calls `moveList.deal({ listId, expectedNumber, values, pass, requestId })` with texts. The server shuffles
+  them, gives each seat the same number and stores the shares apart from the moves. Every page sees which texts were dealt, and
+  only a seat reads its own share, with `moveList.readShare(deal)`. `deal` is the number of the deal's entry in the list.
+- A deal can ask for one round of passing, `pass: { count, offset }`. Each seat then calls
+  `moveList.pass({ listId, deal, values, requestId })` with texts from its share. The list shows that the seat passed, not what.
+  The texts change seats once every seat has passed, so read the share again then.
+- A move can carry a `proof: { deal, holds, lacks }`: texts that the seat holds, and texts that it does not. Both are public. The server takes the
   move only when they are true of the share. It does not remove anything from a share, so the app's rules say what was
   played already.
 
@@ -304,7 +304,7 @@ Players trust the host as they trust each other, so use the server for a list wh
 
 ### Playing one match of a full room
 
-`createRallarRoomMatch(rallar, roomRef, { place, matchId, rulesId, computeRanks })` from
+`createRallarRoomMatch(rallar, roomRef, { place, matchId, rulesId, computeRanks, findDeal })` from
 `@shared-web/browser/rooms/move-list/rallar-room-match.ts` plays one match, such as an event's court, over the room's move list.
 Create it after entering the room, on every player's page. The app gives it `computeRanks(moves)`, a pure function that returns each
 seat's rank in seat order, or `null` while the match goes on. It skips a move that the rules do not allow, so that every page gets
@@ -313,6 +313,10 @@ the same answer. Everything else a turn needs comes with the match:
 - It opens the list once `maxMembers` players are present.
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
+- A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
+  `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, proof)` adds a proof. When
+  two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the
+  moves shown. It is read once after the deal and once after the passing, and `null` meanwhile.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
   when it is open again.
 - With `place: 'server'` any page may close, lock or lose its connection at any time, also all at once. It shows every move when it
@@ -330,12 +334,15 @@ the same answer. Everything else a turn needs comes with the match:
 | `rules-differ`                   | The list belongs to another version of the rules.                                    |
 
 Beside it, `isConnected` is false while this page cannot hear of new moves, `isFull` is false while another player is away, and
-`ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page leaves the room. A match
-serves one list id, so a rematch is another match.
+`ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page leaves the room.
 
-In React, `useCourtMatch(seat, options)` from `@shared-react/temporary-game/use-court-match.ts` does this for a seat in an event's court
-with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has nobody who may
-take the host's seat, so its list does not run in a browser.
+A court's match has its own id. In another room give `matchId: null`, and the match follows the room's list. After a
+finished match any seated player's page can then call `match.playAgain()`, which opens the next one for all once the room is full. The
+page of someone who only watches shows the moves, and never opens a list.
+
+In React, `useRoomMatch(seat, options)` from `@shared-react/temporary-game/use-room-match.ts` does this for a seat in a court or in a
+private room with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has
+nobody who may take the host's seat, so its list does not run in a browser.
 
 ## Temporary games and pickup events
 
