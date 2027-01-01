@@ -871,7 +871,33 @@ Per cent of the pairs, but for the last row.
 
 - **What was asked holds.** First copies held for want of a way: O+ 7 messages, M2+ 3, edge 4, and every pair arrived. Edge sent nothing today's way. `circuit-open` did not come. Edge's last try came 16.7 s after the first copy, M2+'s 16.4 s.
 - **Truth:** nothing was given twice or wrongly `acknowledged`. Edge told 42 poor messages as undelivered though everybody had them, T 30, O+ 25, M2+ 5.
-- **The rows reach the limit on the slowed page.** Edge writes 2.5 times T's rows, O+ 1.8 times. But T was the odd one: in the finished test it collapsed there in 16 of 20 rounds and then wrote about 15. One round cannot judge that, so three more pilot rounds of that page are run, 66932 to 66934, before the question is put.
+- **The rows reach the limit on the slowed page.** Edge writes 2.5 times T's rows, O+ 1.8 times. One round could not judge that, so three more were run.
+
+### The slowed page: edge does not recover
+
+Rounds 66932 to 66934 of all four ways on 2027-01-01, and 66933 and 66934 again with edge at 80301107f, the head of #1626 then ([figures](alm-edge-reliable-rtc-joint-trial/pilot-slowed.jsonl), [raw records of five runs and the scripts](alm-edge-reliable-rtc-joint-trial/slowed-trace.tar.xz)). None failed, none was void. All measured.
+
+| Rows a message (c = collapsed) | T      | O+     | M2+   | Edge   | Edge at 80301107f |
+| ------------------------------ | ------ | ------ | ----- | ------ | ----------------- |
+| 66931                          | 6.9    | 12.6 c | 7.6   | 17.1 c | –                 |
+| 66932                          | 16.3 c | 11.9 c | 8.3 c | 14.6 c | –                 |
+| 66933                          | 10.6 c | 7.8    | 8.6 c | 16.5 c | 16.8 c            |
+| 66934                          | 11.3 c | 4.0    | 8.1   | 16.2 c | 16.7 c            |
+
+Messages sent from 15 s after the page was fast again, without that page's own pairs: median and 95th percentile in ms, and the share that came by the server.
+
+| Recovery | T               | O+            | M2+         | Edge               | Edge at 80301107f  |
+| -------- | --------------- | ------------- | ----------- | ------------------ | ------------------ |
+| 66931    | 37, 89, 0 %     | 128, 733, 0 % | 29, 84, 0 % | 8,094, 8,422, 70 % | –                  |
+| 66932    | 574, 2,728, 0 % | 112, 426, 0 % | 30, 62, 0 % | 6,332, 8,251, 35 % | –                  |
+| 66933    | 42, 176, 0 %    | 27, 63, 0 %   | 29, 54, 0 % | 8,112, 8,860, 57 % | 8,094, 8,387, 77 % |
+| 66934    | 50, 174, 0 %    | 26, 64, 0 %   | 29, 74, 0 % | 8,070, 8,314, 65 % | 8,070, 8,289, 65 % |
+
+- **Edge collapsed in every round and stayed down to the end of it.** The other three ways got well again in each of theirs. Nothing was lost, given twice or wrongly `acknowledged` by any way.
+- **Its extra rows are those of ordinary hand-overs:** 512 to 529 of about 635 messages went to the server. So the question of the rows is the question of the collapse.
+- **Where it waits:** in the relay that was slowed, between the arrival of a copy and its admission, and not in a channel. In round 66933 up to 274 copies waited there at once, 85 to 90 s into the run and 40 s after the page was fast again. With T at most 66 waited, with M2+ 53, and both lines were empty about 15 s after.
+- **What feeds it:** a message sends its first copy and three whole resends at 2, 4 and 6 s, and the relay passes on all four, also after the server delivered the message at 8 s. Whether the cap of 2 s on the wait or the copies nobody needs any more keep the room down is not tested.
+- **#1626 is not frozen for that reason.** Its session has half a day to try a repair, by a ruling of the session that owns the plan. **If edge changes, it was tuned on the seeds 66931 to 66934.** Those rounds are in no counted test of any way. M2+ keeps its waits as they are.
 
 ### The counted test without the server
 
@@ -943,6 +969,7 @@ After the test without it, on the same code:
 - **Time:** 8.3 hours (calculated).
 - **The marks are those of [the first trial](#what-decides):** truth first, then later than 8 s and the 99th percentile, later than 3 s, the server's price, the busiest page.
 - **What it decides:** it can take a way out, by truth in any room or by mark 3 in the two bad networks, each against T. It does not turn the order round that the test without the server gave. If the way that was kept there is taken out here, the next by the same rule is kept. Mark 4 between the ways is told.
+- **Recovery is told for the slowed page, for all four ways:** the median and the 95th percentile of the messages sent from 15 s after that page is fast again, and the share the server delivered. Pairs with the slowed page itself are left out. It was **added after the pilots and before any counted round,** since they showed a room that stays down though nothing is lost, which no mark of this room would tell. It is told and takes no way out.
 - **The slowed page has truth as its only mark,** so it can take a way out and ranks none. It runs on a server that reads the oldest message first. In the first trial the server took messages in by the sender's id, and that touched the losses there. The change is a scratch patch of another session, the same for all four ways, and no proposal for `main` from here. The other two rooms run on the server as it is.
 
 **The patch for the slowed page** is [order.patch](alm-edge-reliable-rtc-joint-trial/order.patch), from `claude/alm-large-room-today` at 2fcb48084. It applies to this branch, to e83ba0ea3 and to #1626 (tried). It changes the server's in-memory store alone; pages keep their own order. Its session measured and warns:

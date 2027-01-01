@@ -1,0 +1,42 @@
+import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts';
+
+import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-message-outcomes.ts';
+import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
+
+/** So long after the slowed page is fast again the room has had time to work off what waited. */
+const SETTLED_AFTER_MS = 15_000;
+
+/** Of the messages sent once the room had time to recover, without the pairs of the slowed page itself. */
+export interface RecoveryFigures {
+    readonly pairs: number;
+    readonly medianMs: number | 'never' | undefined;
+    readonly p95Ms: number | 'never' | undefined;
+    readonly shareByServer: number;
+}
+
+/** Undefined when no page was slowed. */
+export function computeRecoveryFigures(run: EdgeTrialRun): RecoveryFigures | undefined {
+    const { slowPage, participants } = run;
+    if (slowPage === undefined) {
+        return undefined;
+    }
+    const slowedId = participants.find(({ name }) => name === slowPage.name)?.sessionId;
+    const pairs = computeEdgeTrialMessageOutcomes(run)
+        .filter(({ senderId, sentAtMs }) => senderId !== slowedId && sentAtMs >= slowPage.freedAtMs + SETTLED_AFTER_MS)
+        .flatMap(({ pairOutcomes }) => pairOutcomes.filter(({ recipientId }) => recipientId !== slowedId));
+    const delaysMs = pairs.map(({ arrival }) => arrival?.afterMs ?? Infinity);
+    return {
+        pairs: pairs.length,
+        medianMs: toRankedDelay(delaysMs, 0.5),
+        p95Ms: toRankedDelay(delaysMs, 0.95),
+        shareByServer: pairs.length === 0
+            ? 0
+            : pairs.filter(({ arrival }) => arrival?.way === 'ws').length / pairs.length
+    };
+}
+
+/** JSON has no infinity. */
+export function toRankedDelay(delaysMs: readonly number[], rank: number): number | 'never' | undefined {
+    const delayMs = computeNearestRank(delaysMs, rank);
+    return delayMs === Infinity ? 'never' : delayMs;
+}

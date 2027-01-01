@@ -10,6 +10,7 @@ import { computeEdgeDeliveryFigures, type EdgeDeliveryFigures } from './compute-
 import { computeHandOverFigures, type HandOverFigures } from './compute-hand-over-figures.ts';
 import { computeJointTrialVoidReasons } from './compute-joint-trial-void-reasons.ts';
 import { toPageLoadsWithoutSetting } from './compute-receipt-setting-bytes.ts';
+import { computeRecoveryFigures, toRankedDelay, type RecoveryFigures } from './compute-recovery-figures.ts';
 import { computeResendFigures, type ResendFigures } from './compute-resend-figures.ts';
 import { computeRowFigures, type RowFigures, type RowsNote } from './compute-row-figures.ts';
 import { computeServerConnectionEnds, type ServerConnectionEnd } from './compute-server-connection-ends.ts';
@@ -52,6 +53,8 @@ export interface JointTrialFigures {
     readonly truth: TruthFigures;
     /** The same for the pairs with the slowed page itself, which count nowhere else; undefined when no page was slowed. */
     readonly ofSlowedPage: TruthFigures & { readonly name: string; readonly shareOfPairs: number; } | undefined;
+    /** Told without a mark: whether the room gets well again. Undefined when no page was slowed. */
+    readonly recovery: RecoveryFigures | undefined;
     /** Of the pages that stayed, told without a mark; undefined where the run did not note them. */
     readonly serverConnectionEnds: readonly ServerConnectionEnd[] | undefined;
     /** Told without a mark: the sender was right. */
@@ -135,6 +138,7 @@ export function computeJointTrialFigures(
                 shareOfPairs: run.slowPage.shareOfPairs,
                 ...toTruthFigures(delays.ofSlowedPage, cases.filter(({ isOfSlowedPage }) => isOfSlowedPage))
             },
+            recovery: computeRecoveryFigures(run),
             serverConnectionEnds: computeServerConnectionEnds(run),
             undeliveredOnlyLeaversLackIt: countUndeliveredOnlyLeaversLack(run),
             lostToALeaver: countLostToALeaver(run),
@@ -223,10 +227,4 @@ function countLostToALeaver({ participants, input: { pairStayMs } }: EdgeTrialRu
             )
         )
     ).length;
-}
-
-/** JSON has no infinity. */
-function toRankedDelay(delaysMs: readonly number[], rank: number): number | 'never' | undefined {
-    const delayMs = computeNearestRank(delaysMs, rank);
-    return delayMs === Infinity ? 'never' : delayMs;
 }
