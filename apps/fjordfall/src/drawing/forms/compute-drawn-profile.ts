@@ -64,9 +64,7 @@ export function largestBody(grid: readonly number[]) {
             continue;
         }
         const body = floodPixels([pixel], (i) => Boolean(grid[i]));
-        for (const member of body) {
-            seen.add(member);
-        }
+        body.forEach((member) => seen.add(member));
         if (body.size > largest.size) {
             largest = body;
         }
@@ -75,45 +73,56 @@ export function largestBody(grid: readonly number[]) {
 }
 
 function computeBodyRows(body: ReadonlySet<number>): BodyRow[] {
-    const columns = Array.from({ length: GRID_SIZE }, () => new Set<number>());
+    const columns = Array.from({ length: GRID_SIZE }, (): number[] => []);
     for (const pixel of body) {
-        columns[Math.floor(pixel / GRID_SIZE)].add(pixel % GRID_SIZE);
+        columns[Math.floor(pixel / GRID_SIZE)].push(pixel % GRID_SIZE);
     }
-    const rows: BodyRow[] = [];
-    for (const [y, painted] of columns.entries()) {
-        if (painted.size) {
-            const left = Math.min(...painted), right = Math.max(...painted);
-            rows.push({ y, left, right, width: right - left + 1, painted: painted.size });
+    return columns.flatMap((painted, y) => {
+        if (!painted.length) {
+            return [];
         }
-    }
-    return rows;
+        const left = Math.min(...painted);
+        const right = Math.max(...painted);
+        return [{ y, left, right, width: right - left + 1, painted: painted.length }];
+    });
 }
 
-// Require a filled pitch widening on both sides above a sustained run of straight walls.
+// Measure both walls above the last two rows, where the baseline can wobble or a door can extend.
 function resolveRoof(rows: readonly BodyRow[]) {
-    // A door brush may cross the baseline by a pixel or two.
-    const base = rows.slice(-3).findLast((row) => row.width >= 9);
-    if (!base) {
+    const aboveBaseline = rows.slice(0, -2);
+    const base = aboveBaseline.at(-1);
+    if (!base || base.width < 9) {
         return;
     }
-    const bottom = rows.indexOf(base);
-    let wall = bottom;
-    while (wall > 0 && rows[wall - 1].left === base.left && rows[wall - 1].right === base.right) {
-        wall--;
-    }
-    if (wall < 3 || bottom - wall < 4 || rows.slice(wall, bottom + 1).some((row) => row.painted < base.width * .7)) {
+    const shoulder = aboveBaseline.findLastIndex((row) =>
+        Math.abs(row.left - base.left) > 2 || Math.abs(row.right - base.right) > 2
+    );
+    if (shoulder < 0) {
         return;
     }
-    const eave = rows[wall - 1];
-    if (eave.left > base.left + 2 || eave.right < base.right - 2) {
+
+    // A flush roof can enter the wall tolerance a couple of steps before reaching full width.
+    const candidates = aboveBaseline.slice(shoulder, shoulder + 4);
+    const eave = candidates.reduce((widest, row) => row.width > widest.width ? row : widest);
+    const pitch = rows.slice(0, rows.indexOf(eave) + 1);
+    const walls = aboveBaseline.slice(pitch.length);
+    // Short runs on a steep triangle can look vertical but never support a substantial wall.
+    if (walls.length < 2 || rows.length - shoulder < 6 || walls.some((row) => row.painted < row.width * .7)) {
         return;
     }
-    const pitch = rows.slice(0, wall);
+    if (walls.length < pitch.length / 3 && walls.some((row) => row.left !== base.left || row.right !== base.right)) {
+        return;
+    }
+    // A dome is already nearly full width halfway down. A pitched roof is still widening.
+    const middle = pitch[Math.floor((pitch.length - 1) / 2)];
+    if (middle.width > eave.width * .72 || rows[0].width >= base.width * .6) {
+        return;
+    }
     const filled = pitch.every((row) => row.painted >= row.width * .75);
     const left = new Set(pitch.filter((row) => row.left > base.left).map((row) => row.left));
     const right = new Set(pitch.filter((row) => row.right < base.right).map((row) => row.right));
-    if (filled && left.size >= 3 && right.size >= 3 && rows[0].width < base.width * .6) {
-        return eave.width < base.width ? rows[wall] : eave;
+    if (filled && left.size >= 3 && right.size >= 3) {
+        return eave;
     }
 }
 

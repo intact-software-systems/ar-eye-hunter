@@ -83,6 +83,70 @@ it.each([0, 4])('projects the pitched roof on both faces of a filled house with 
     }
 });
 
+it('projects a freehand roof over wobbly walls and an uneven baseline without losing paint', () => {
+    const roofEdges = [1, 2, 3, 4, 5, 7, 9, 10, 12, 13, 14, 15, 15, 15, 15];
+    const { shape, layers } = shapedDrawing((x, y) => {
+        const distance = Math.abs(x - 31);
+        if (y <= 28) {
+            return y >= 14 && distance <= roofEdges[y - 14] ? 3 : 0;
+        }
+        if (y > 45 || (y === 45 && (x < 30 || x > 38))) {
+            return 0;
+        }
+        const left = y >= 42 || y === 34 || y === 35 ? 20 : 19;
+        const right = y >= 43 || y === 35 ? 42 : 43;
+        if (x < left || x > right) {
+            return 0;
+        }
+        if (y >= 30 && y <= 35 && ((x >= 23 && x <= 27) || (x >= 36 && x <= 40))) {
+            return 5;
+        }
+        return y >= 34 && y <= 43 && x >= 29 && x <= 34 ? 3 : 7;
+    });
+    const wall = layers(20, 38);
+    expect(wall.length).toBeGreaterThan(10);
+    expect(layers(31, 38)).toEqual(wall);
+    expect(layers(42, 31)).toEqual(wall);
+    expect(layers(33, 45)).toEqual(wall);
+    expect(layers(16, 28)[0]).toBeLessThan(wall[0]);
+    expect(layers(31, 14).at(-1)).toBeGreaterThan(wall.at(-1)!);
+    expect(shapePresets(shape).find((choice) => choice.active)?.name).toBe('Drawn');
+    const resized = shapePresets({ ...shape, depth: 8, overrides: {} }).find((choice) => choice.name === 'Drawn')!;
+    const { cells } = computeVolume(resized.sketch);
+    expect(cells[28 * GRID_SIZE + 16]).toBe(3);
+    expect(cells[38 * GRID_SIZE + 20]).toBe(0);
+    expect(shapePresets(resized.sketch).find((choice) => choice.active)?.name).toBe('Drawn');
+});
+
+it('keeps a five-row wall below flush eaves even when a wide door runs two rows past the base', () => {
+    const { layers } = shapedDrawing((x, y) => {
+        const distance = Math.abs(x - 30);
+        if (y < 16) {
+            return distance <= y ? 3 : 0;
+        }
+        if (distance <= 5 && y < 23) {
+            return 4;
+        }
+        return distance <= 15 && y < 21 ? 7 : 0;
+    });
+    expect(layers(15, 15).length).toBeGreaterThan(layers(15, 16).length);
+    expect(layers(15, 16)).toEqual(layers(30, 22));
+});
+
+it('keeps a squat dome with a painted face curved over its nearly vertical sides', () => {
+    const { layers } = shapedDrawing((x, y) => {
+        const distance = Math.abs(x - 30);
+        if (y > 33 || y < 12 || (y < 22 && (distance / 15) ** 2 + ((22 - y) / 10) ** 2 > 1)) {
+            return 0;
+        }
+        if (distance > (y > 30 ? 44 - y : 15)) {
+            return 0;
+        }
+        return y === 23 && distance === 5 ? 1 : 4;
+    });
+    expect(layers(30, 23).length).toBeGreaterThan(layers(44, 23).length);
+});
+
 it('rounds a creature with a square crest and fans its thin curling arms without breaking their roots', () => {
     const { layers } = shapedDrawing((x, y) => {
         if (x >= 26 && x <= 35 && y >= 4 && y <= 13) {
@@ -142,6 +206,11 @@ it('keeps the full straight legs and diagonal of a right triangle equally deep',
     const triangle = shapedDrawing((x, y) => x + y <= 24 ? 4 : 0);
     expect(triangle.shape.depth).toBe(6);
     expect(triangle.layers(12, 12)).toEqual(triangle.layers(0, 0));
+});
+
+it('does not mistake the short vertical steps of a tall triangle for house walls', () => {
+    const triangle = shapedDrawing((x, y) => y < 45 && Math.abs(x - 30) <= Math.floor(y / 3) ? 4 : 0);
+    expect(triangle.layers(30, 0).length).toBeLessThan(triangle.layers(30, 32).length);
 });
 
 it('offers the Car starter’s Drawn profile without applying it automatically', () => {
