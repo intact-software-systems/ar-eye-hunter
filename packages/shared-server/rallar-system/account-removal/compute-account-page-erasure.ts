@@ -24,6 +24,7 @@ import {
 } from './account-removal-authority.ts';
 import type { AccountPageErased, EraseAccountPageCommand } from './account-removal-command.ts';
 import { LOST_REMOVAL_SESSION_MESSAGE } from './account-removal-session.ts';
+import type { AccountSharedEdit } from './account-shared-edits.ts';
 
 /** A stored row that goes with the account, under the revision it was read at. */
 export interface AccountRow {
@@ -52,6 +53,8 @@ export interface AccountPageRead extends AccountRemovalAuthorityRead {
     readonly rows: readonly AccountRow[];
     /** This page of the documents that belong to the account alone. */
     readonly documents: readonly AccountPersonalDocument[];
+    /** This page of the edits that still name the account in documents shared with others. */
+    readonly sharedEdits: readonly AccountSharedEdit[];
     readonly finished: boolean;
     readonly serviceId: string;
     readonly traceId: string;
@@ -61,6 +64,7 @@ export interface AccountPageRead extends AccountRemovalAuthorityRead {
 export interface AccountPageComputed {
     readonly storage: RuntimeStateGuardedBatchWrite | null;
     readonly documents: readonly AccountPersonalDocument[];
+    readonly sharedEdits: readonly AccountSharedEdit[];
     readonly observations: RuntimeStateObservations;
     readonly outbox: readonly AppOutboxInsert[];
     readonly result: AccountPageErased;
@@ -124,6 +128,7 @@ export function computeAccountPageErasure(
             ]
         }),
         documents: read.documents,
+        sharedEdits: read.sharedEdits,
         observations: computeSessionObservations([
             read.administrator,
             // The last page deletes the removal's session under its revision, which says the same.
