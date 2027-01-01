@@ -548,6 +548,15 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.hasEnded('m1')).toBe(true);
         });
 
+        it('passes over such a time once when another carrier can take the message, and never for a send that goes on after a reload', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1', { hasFallback: true, expiresAtMs: START_MS + 300_000 }), START_MS);
+            ledger.resumeSend({ ...toSend('before', { hasFallback: true }), confirmed: [], isTimeRunning: true }, START_MS);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 20_000).unconfirmed.map(({ msgId }) => msgId)).toEqual(['before']);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 40_000).unconfirmed.map(({ msgId }) => msgId)).toEqual(['m1']);
+        });
+
         it('names a send whose times moved once, also when it stood still twice in a row and is due', () => {
             const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
             open(ledger, toSend('m1'), START_MS);
@@ -590,24 +599,31 @@ describe('the sender ledger of edge delivery', () => {
             expect(unconfirmed).toMatchObject([{ msgId: 'm1', missing: ROOM }]);
         });
 
-        it('goes on sending, and names who is missing long before the message\'s deadline, when every timer is that late', () => {
-            const ledger = createLedger();
-            open(ledger, toSend('m1', { expiresAtMs: START_MS + 300_000, hasFallback: true }), START_MS);
+        it.each([
+            { lateMs: 3_000, copiesBefore: 1 },
+            // The second time is past its end already, so the fallback carrier is the next to send it.
+            { lateMs: 5_000, copiesBefore: 0 }
+        ])(
+            'names who is missing long before the message\'s deadline, after $copiesBefore copies, when every timer is $lateMs ms late',
+            ({ lateMs, copiesBefore }) => {
+                const ledger = createLedger();
+                open(ledger, toSend('m1', { expiresAtMs: START_MS + 300_000, hasFallback: true }), START_MS);
 
-            let copies = 0;
-            let nowMs = START_MS;
-            let missing: readonly string[] = [];
-            while (missing.length === 0 && nowMs < START_MS + 300_000) {
-                nowMs = ledger.getEarliestDueAtMs()! + 5_000;
-                const work = ledger.takeDueWork(everybodyIsPresent, nowMs);
-                copies += work.copies.length;
-                missing = work.unconfirmed.flatMap((receipt) => receipt.missing);
+                let copies = 0;
+                let nowMs = START_MS;
+                let missing: readonly string[] = [];
+                while (missing.length === 0 && nowMs < START_MS + 300_000) {
+                    nowMs = ledger.getEarliestDueAtMs()! + lateMs;
+                    const work = ledger.takeDueWork(everybodyIsPresent, nowMs);
+                    copies += work.copies.length;
+                    missing = work.unconfirmed.flatMap((receipt) => receipt.missing);
+                }
+
+                expect(copies).toBe(copiesBefore);
+                expect(missing).toEqual(ROOM);
+                expect(nowMs).toBeLessThan(START_MS + 20_000);
             }
-
-            expect(copies).toBeGreaterThan(0);
-            expect(missing).toEqual(ROOM);
-            expect(nowMs).toBeLessThan(START_MS + 35_000);
-        });
+        );
     });
 
     it('opens a send of the page before this one for those alone who had not confirmed, past its own bounds', () => {

@@ -425,9 +425,9 @@ describe('a saved room send over RTC whose page reloads', () => {
         { frozenMs: 7_000, runsMs: 2_000 },
         { frozenMs: 10_000, runsMs: 0 }
     ])(
-        'is handed over this way when the page first runs after its 8 s, when it freezes for $frozenMs ms, runs $runsMs ms and reloads, again and again',
+        'is handed over this way after its 8 s and one freeze that does not count, when the page freezes for $frozenMs ms, runs $runsMs ms and reloads, again and again',
         async (cycle) => {
-            expect(await measureHandOverMs(undefined, cycle)).toBeLessThan(8_000 + cycle.frozenMs + 500);
+            expect(await measureHandOverMs(undefined, cycle)).toBeLessThan(8_000 + 2 * cycle.frozenMs + 500);
         }
     );
 

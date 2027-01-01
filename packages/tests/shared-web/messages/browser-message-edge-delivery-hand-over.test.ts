@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 
 import { createRoomSend } from '../../shared/alm/edge-delivery/edge-delivery-room-fixture.ts';
 import { createSendingPage } from './browser-message-edge-room-fixture.ts';
@@ -42,36 +43,37 @@ describe('a room message over RTC with the server as its fallback, whose two end
         expect(page.room.carried.slice(copies).filter(({ message: frame }) => frame.payload.typeId === AL_EDGE_COPY_TYPE_ID)).toEqual([]);
     });
 
-    describe('whose page was frozen for 20 s while everybody confirmed', () => {
-        const sendAndFreeze = async (sendingSessionIds: readonly string[] | undefined) => {
-            const page = createSendingPage({ sendingSessionIds });
+    it.each(toEverybodyHasItCases())(
+        'ends acknowledged over $way, and never goes to the server, which $server, when everybody had it before its page woke with its $first after $frozenMs ms',
+        async ({ sendingSessionIds, serverVerdict, first, frozenMs }) => {
+            const page = createSendingPage({ sendingSessionIds, serverVerdict });
             page.room.linkDelayMs = 20;
             const message = createRoomSend('a', 'hello', 'receiver');
             const handle = page.send(message);
             await page.room.freeze('a');
-            await page.room.run(20_000, 100);
+            await page.room.run(frozenMs, 100);
 
-            await page.room.wake('a', 'timers');
-            await page.room.run(6_000, 100);
-            return { page, message, handle };
-        };
+            await page.room.wake('a', first);
+            await page.room.run(32_000 - frozenMs, 100);
 
-        it('goes to the server once over this way, as its time is over, and does not fail', async () => {
-            const { page, message, handle } = await sendAndFreeze(undefined);
-
-            expect(page.wsMessages.map(({ id }) => id.msgId)).toEqual([message.id.msgId]);
-            expect(handle.lifecycle()).toMatchObject({
-                evidence: { carrierFallback: { from: 'rtc', to: 'ws', reason: 'receipt-exhausted' } }
-            });
-            expect(['failed', 'expired']).not.toContain(handle.lifecycle().state);
-            expect(await page.room.readApplicationsWith(message)).toEqual(['b', 'c', 'd', 'e']);
-        });
-
-        it('does not go to the server over today\'s way', async () => {
-            const { page, handle } = await sendAndFreeze([]);
-
-            expect(page.wsMessages).toEqual([]);
             expect(handle.lifecycle().state).toBe('acknowledged');
-        });
-    });
+            expect(page.wsMessages).toEqual([]);
+            expect(await page.room.readApplicationsWith(message)).toEqual(['b', 'c', 'd', 'e']);
+        }
+    );
 });
+
+/** Each way, each answer of the server, and each thing a browser may give a waking page first. */
+function toEverybodyHasItCases() {
+    const ways = [{ way: 'this way', sendingSessionIds: undefined }, { way: 'today\'s way', sendingSessionIds: [] }];
+    const servers: readonly { readonly server: string; readonly serverVerdict: ALDeliveryAdmissionVerdict | undefined; }[] = [
+        { server: 'has no route', serverVerdict: { kind: 'unroutable', reason: 'no-route', detail: 'no route' } },
+        { server: 'refuses for capacity', serverVerdict: { kind: 'refused', reason: 'capacity', detail: 'full' } },
+        { server: 'never confirms', serverVerdict: undefined }
+    ];
+    return ways.flatMap((way) =>
+        servers.flatMap((server) =>
+            (['timers', 'messages'] as const).flatMap((first) => [10_000, 20_000].map((frozenMs) => ({ ...way, ...server, first, frozenMs })))
+        )
+    );
+}

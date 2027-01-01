@@ -207,19 +207,27 @@ freeze does not make it forget.
 
 - **Over RTC alone** that time does not count, until the message's own deadline. Nothing goes again at waking: whoever is
   still missing gets one copy after one more wait.
-- **With a fallback carrier** the time goes on, and the server takes over when the page first runs after the 8 s. A page that
-  wakes before that sends one copy at once to everybody whose confirmation it has not read.
+- **With a fallback carrier** the same holds once for each send. The next time counts, so the server gets its turn.
+- **After a reload** a send with a fallback has used its one time already. Nothing is saved for this rule.
 
 **Other rules that were measured.**
 
 - No credit at all: over RTC alone a send ended `failed` after a freeze of 10 s, although everybody had the message.
+- No credit with a fallback: after 10 s the page asked the server about a message that everybody had. The sender read `failed` when the
+  server had no route, `rejected` when it was full, and `expired` when nobody confirmed there. After 5 s, 20 such messages made 40 copies.
 - No credit after a reload: a send ended `failed` after 10 s away, although it then arrived.
 - A count of the credits: it ended sends over RTC alone that could still arrive. Without saving it, a page that froze and
   reloaded again and again kept the server out until the deadline.
 
-**What the rule costs, where today's way is better.** Nothing is lost by any of these.
+**What the rule costs, where today's way is better.** In the first two the sender can read a wrong end.
 
-- After more than 8 s the page sends the server one message for each open send. The server brings it to each player whose
+- **A second freeze soon after the first, with a fallback.** Frozen for 10 s, awake for 0.3 s, reloaded and frozen for 10 s again, the page asks
+  the server about a message that everybody has. Without a route there the sender reads `failed`, and `acknowledged` today. With 2.5 s awake, or
+  with freezes of 5 s, both read `acknowledged`.
+- **A freeze near the end of the 8 s**, with a fallback or over RTC alone. The sender reads `failed`, and `acknowledged` today, although
+  the player had the message before the page woke. Measured with 300 ms a link and a player whose first copies were lost: frozen after 6.5 s for
+  1.5 and 3 s, as the page is then less than 2 s late, and after 5 and 6.5 s for 10 s, as the time ends before one more copy is answered. Not repaired.
+- With a fallback, a page that stands still twice asks the server once for each open send. The server brings it to each player whose
   confirmation the page has not read, also to those who have it. Read from the code, not measured: if every page of a room
   wakes with one such send, 30 messages go up and 870 copies down in a room of 30, and 200 and 39,800 in a room of 200.
 - Over RTC alone a page that freezes again and again goes on for a message with a long deadline of its own, one copy each time
@@ -231,7 +239,7 @@ freeze does not make it forget.
 
 - **A relay that wakes passes on every copy that waited.** Each resend of this way is a message of its own, so after 20 s with
   six messages open a relay passed 6 copies of each to each child, and today's 2. In all 82 frames crossed links then, and 90 today.
-- **After the sender woke**, today's way reads the old ACKs at once. Over RTC alone this way needs one more copy and its answer, about 2 s, if the page froze
+- **After the sender woke**, today's way reads the old ACKs at once. This way needs one more copy and its answer, about 2 s, if the page froze
   for more than the 8 s that a confirmation lives.
 - **A confirmation read late** counts as a slow round trip. So the page waits up to 2 s, as today's does, for its next resends.
 - **Two or more relays between sender and player.** Today's way does not repair a copy lost there, over RTC: each resend ends
@@ -380,8 +388,9 @@ it arrived after 0.6 s.
 | A room with an old tab                                       | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
 | A player not subscribed to a topic granted meanwhile         | Outside the audience, the receipt is complete | Named as missing                                                          |
 | A relay that wakes                                           | Passes on 2 waiting copies of a message       | 6                                                                         |
-| A sender that wakes after more than 8 s, RTC alone           | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
-| The same, with a fallback                                    | Reads the waiting ACKs at once                | Asks the server once for each open send                                   |
+| A sender that wakes after more than 8 s                      | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
+| A second freeze soon after the first, with a fallback        | `acknowledged`                                | Asks the server; `failed` if it has no route                              |
+| A freeze near the end of the 8 s                             | `acknowledged`                                | `failed` in the cases measured, although the player has it                |
 | A page that freezes again and again, RTC alone               | `failed` after four waits                     | Goes on until the message's own deadline                                  |
 | Reloads every 1 to 3.5 s behind a link that loses everything | Delivered                                     | `failed`, and the player gets nothing                                     |
 | Rulings in force                                             | Kept                                          | Departs from D1340 and D1406 for saved messages, not approved             |
@@ -496,7 +505,7 @@ and over `rtc` alone it gets none.
 - **Two changes to D1370**: the second resend takes every way, and a frame follows the new layout before the replaced one (D1510).
 - **Players who left.** Over `rtc` alone a message that only misses them ends `failed` and names them, as today. Should it say that they left?
 - **A topic that became granted** while pages stay connected: is "missing" right for a player who has not subscribed, where today's receipt leaves them out?
-- **A sender that stood still.** Over RTC alone the time does not count, until the message's deadline; with a fallback carrier it does (D1510). Today's way stretches both, by its own count of waits.
+- **A sender that stood still.** Over RTC alone the time does not count, until the message's deadline; with a fallback carrier it does not count once (D1510). Today's way stretches both, by its own count of waits.
 - **The modes that stay on today's way.** No app uses them over RTC. Only if they move or go can any of today's code go.
 - **The bundle budget.** `browser/rallar.ts` measures 399.3 KiB. Its limit was 390 and was raised to 399 on this branch without asking.
 - None other yet. A server write that is added, moved or widened is not planned; if one turns out to be needed, that part

@@ -172,6 +172,8 @@ export class EdgeSenderLedger<Message> {
             send,
             ...this.streams.takePosition(send.streamKey, send.msgId),
             endsAtMs: undefined,
+            // The page before this one may have stood still already, which its saved row does not say.
+            standstillCounts: state === 'admitted' && send.hasFallback,
             isAdmitting: state === 'admitting',
             copies: [],
             openFrameIds: new Map(),

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 
 import { createRoomSend, EdgeRoom } from './edge-delivery-room-fixture.ts';
 
@@ -154,18 +155,39 @@ describe('a room send this way whose sender freezes', () => {
         expect(await room.readApplicationsWith(message)).toEqual(EVERYBODY);
     });
 
-    it('is handed over as soon as the page wakes after its 8 s', async () => {
+    it('sends nobody who has it another copy, when the page of 20 messages with a fallback carrier freezes for 5 s', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.linkDelayMs = 20;
+        const messages = Array.from({ length: 20 }, (_, index) => createRoomSend('a', `message ${index}`));
+        for (const message of messages) {
+            await room.page('a').enqueue(message, 'hand-over');
+        }
+        await room.freeze('a');
+        await room.run(5_000, 100);
+        const carriedCount = room.carried.length;
+        await room.wake('a', 'timers');
+        await room.run(3_000);
+
+        expect(room.carried.slice(carriedCount).filter(({ fromPeerId, message }) => fromPeerId === 'a' && message.id.senderId === 'a' && isALEdgeCopy(message)))
+            .toEqual([]);
+        for (const message of messages) {
+            expect(room.readEnds('a', message)).toEqual(['acknowledged']);
+        }
+    });
+
+    it('is handed over when the page freezes a second time, and nobody reaches one of the players', async () => {
         const room = new EdgeRoom({ layout: TREE });
         room.loses = ({ toPeerId }) => toPeerId === 'd';
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message, 'hand-over');
-        await room.run(300, 100);
-
-        await room.freeze('a');
-        await room.run(10_000, 100);
-        await room.wake('a', 'timers');
+        for (let freeze = 0; freeze < 2; freeze += 1) {
+            await room.run(300, 100);
+            await room.freeze('a');
+            await room.run(10_000, 100);
+            await room.wake('a', 'timers');
+        }
         await room.run(100);
 
-        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'receipt-exhausted' });
+        expect(room.readEnds('a', message)).toEqual(['missing d']);
     });
 });

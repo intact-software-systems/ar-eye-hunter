@@ -5,7 +5,7 @@ import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-s
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
@@ -24,11 +24,13 @@ export interface SendingPageInput {
     readonly savedSendsDbName?: string;
     /** What the server does with a message it took; absent, nothing. */
     readonly onServerMessage?: (message: ALMessage) => void;
+    /** What the carrier to the server answers each message; absent, it takes it. */
+    readonly serverVerdict?: ALDeliveryAdmissionVerdict;
 }
 
 export interface SendingPage {
     readonly room: EdgeRoom;
-    /** The messages the server took, in order. */
+    /** The messages that went to the server, in order. */
     readonly wsMessages: readonly ALMessage[];
     /** What the browser pages of `a` stated of the sends they resumed. */
     readonly diagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
@@ -62,7 +64,7 @@ export function createSendingPage(input: SendingPageInput): SendingPage {
         wsMessages.push(message);
         input.onServerMessage?.(message);
         return {
-            verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 },
+            verdict: input.serverVerdict ?? { kind: 'admitted', durable: false, queuedAttempts: 1 },
             message,
             entries: [],
             trackedReceiptAlgo: resolveALDeliveryReceiptAlgo(message)

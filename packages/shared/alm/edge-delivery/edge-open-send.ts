@@ -8,7 +8,7 @@ interface OwedConfirmation {
     readonly lastCopy: number;
     /** Each next hop may refuse the copy, which counts as one refusal. */
     readonly isLastCopyRefused: boolean;
-    /** The copies that left for the recipient; one that the carrier refused does not count. */
+    /** The copies that were offered to the carrier for the recipient by this page; one that it refused does not count. */
     readonly sentCopies: number;
     readonly waitMs: number;
     readonly dueAtMs: number;
@@ -29,6 +29,8 @@ export interface EdgeOpenSend<Message> {
     readonly position: number;
     /** Undefined until a copy left the page: a wait for an open channel takes nothing of the time for confirmations. */
     endsAtMs: number | undefined;
+    /** Whether time in which the page stands still counts from now on, so that the fallback carrier has its turn. */
+    standstillCounts: boolean;
     /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
     isAdmitting: boolean;
     /** By its number less one; refused ones too. */
@@ -87,19 +89,20 @@ export function waitAsEdgeMeasured<Message>(
 }
 
 /**
- * A page that was frozen, or whose device slept, has yet to read what came meanwhile. That time does not count for a send
- * over this carrier alone, which would end as failed: it ends as much later, and whoever is still missing gets a copy
- * after one more wait. Never two such waits in a row, so that a page whose timers are always that late sends too. With a
- * fallback carrier the time goes on, as that one brings the message. Answers whether the send's times moved.
+ * A page that was frozen, or whose device slept, has yet to read what came meanwhile. So that time does not count: the
+ * send ends as much later, and whoever is still missing gets a copy after one more wait. Never two such waits in a row, so
+ * that a page whose timers are always that late sends too. With a fallback carrier this holds once for each send, so that
+ * a page that keeps stopping hands it over. Answers whether the send's times moved.
  */
 export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, maxMs: number, nowMs: number): boolean {
-    if (opened.endsAtMs === undefined || opened.send.hasFallback) {
+    if (opened.endsAtMs === undefined || opened.standstillCounts) {
         return false;
     }
     const standstillMs = nowMs - computeEarliestEdgeDueAtMs([opened]);
     if (standstillMs <= maxMs) {
         return false;
     }
+    opened.standstillCounts = opened.send.hasFallback;
     const endsAtMs = Math.max(opened.endsAtMs + standstillMs, nowMs + maxMs);
     opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
     for (const [recipient, owed] of opened.owed) {
