@@ -64,6 +64,20 @@ it('sends each change under its request id with the captured credential and retu
     ]);
 });
 
+it('names the seats to tell only when there are any', async () => {
+    const bodies: object[] = [];
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return Response.json({ status: 'appended', move });
+    });
+    const append = { listId: 'list-1', expectedNumber: 1, value: 0, requestId };
+    const moveList = createMoveList();
+    await moveList.append({ ...append, alertSeats: [2] });
+    await moveList.append({ ...append, alertSeats: [] });
+    const change = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0 };
+    expect(bodies).toEqual([{ ...change, alertSeats: [2] }, change]);
+});
+
 it('returns a refusal as a value and rejects the answer to another change', async () => {
     const append = { listId: 'list-1', expectedNumber: 1, value: 0, requestId };
     const moveList = createMoveList();

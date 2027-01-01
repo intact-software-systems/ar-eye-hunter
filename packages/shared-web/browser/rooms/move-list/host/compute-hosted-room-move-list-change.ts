@@ -36,6 +36,9 @@ export function computeHostedRoomMoveListChange(
     if (change.action === 'report' && log && computeReportBytes(log) > ROOM_MOVE_LIST_LIMITS.listBytes) {
         return toRefusal('list-too-large');
     }
+    if (change.action === 'append' && change.alertSeats) {
+        return toRefusal('alerts-need-server');
+    }
     const { outcome, write } = computeRoomMoveListChange(
         {
             snapshot: snapshot && toObservedRoomPresence(snapshot, nowEpochMs),

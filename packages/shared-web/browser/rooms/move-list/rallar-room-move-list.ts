@@ -41,6 +41,11 @@ export namespace RallarRoomMoveList {
     export interface AppendInput extends ChangeInput {
         readonly expectedNumber: number;
         readonly value: ApiJsonValue;
+        /**
+         * The seats that wait for this move. The server tells each of them that is away, on the devices it enabled with
+         * `enableRoomTurnAlerts`. A list in the host's browser refuses them with `alerts-need-server`.
+         */
+        readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
     export interface ReportInput extends ChangeInput {
@@ -72,9 +77,10 @@ export class RallarRoomMoveList {
     }
 
     append(
-        { listId, expectedNumber, value, ...options }: RallarRoomMoveList.AppendInput
+        { listId, expectedNumber, value, alertSeats = [], ...options }: RallarRoomMoveList.AppendInput
     ): RallarRoomMoveList.Answer<'appended'> {
-        return this.change({ action: 'append', listId, expectedNumber, value }, 'appended', options);
+        const append = { action: 'append', listId, expectedNumber, value } as const;
+        return this.change(alertSeats.length === 0 ? append : { ...append, alertSeats }, 'appended', options);
     }
 
     /** Reports the result this seat saw after the list's last move. */
