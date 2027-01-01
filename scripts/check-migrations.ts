@@ -37,17 +37,19 @@ function runMigrationCheck(args: readonly string[]): void {
 }
 
 interface MigrationsOnBase {
-    readonly newestName: string;
+    readonly base: string;
+    readonly names: readonly string[];
     readonly mergedPullRequests: ReadonlySet<number>;
 }
 
 /**
- * Reads the files as they are now, committed or not. Migrations that did not change since the merge base are history, and one
+ * Reads the files as they are now, committed or not. Migrations that are on the base as they are here are history, and one
  * that is gone is no matter here: a revert removes it, and the undo still asks for what it did.
  */
 function readCheckedMigrations(repositoryRoot: string, base: string): readonly CheckedMigration[] {
     const onBase: MigrationsOnBase = {
-        newestName: readMigrationNames(repositoryRoot, base).at(-1) ?? '',
+        base,
+        names: readMigrationNames(repositoryRoot, base),
         mergedPullRequests: readMergedPullRequests(repositoryRoot, base)
     };
     return readChangedPaths(repositoryRoot, readMergeBase(repositoryRoot, base, 'HEAD')).flatMap((change) => {
@@ -55,27 +57,41 @@ function readCheckedMigrations(repositoryRoot: string, base: string): readonly C
         if (name === undefined || change.status === 'D') {
             return [];
         }
-        const issue = findIssueOfHistory(name, change, onBase);
-        return issue === undefined
-            ? [checkNewMigration(repositoryRoot, name, onBase)]
-            : [{ name, issues: [issue], statedBreaks: [], worksSince: [] }];
+        const sqlOnMain = readLastSqlOnMain(repositoryRoot, base, change.path);
+        const issue = sqlOnMain === undefined
+            ? findIssueOfPlace(name, change, onBase.names.at(-1) ?? '')
+            : findIssueOfChange(sqlOnMain, readFileSync(path.join(repositoryRoot, change.path), 'utf8'));
+        if (issue !== undefined) {
+            return [{ name, issues: [issue], statedBreaks: [], worksSince: [] }];
+        }
+        return onBase.names.includes(name) ? [] : [checkNewMigration(repositoryRoot, name, onBase)];
     });
 }
 
-function findIssueOfHistory(
+/** What the migration held when it was last on the base, also when a revert removed it since. Undefined when it never was there. */
+function readLastSqlOnMain(repositoryRoot: string, base: string, file: string): string | undefined {
+    const args = ['log', '-1', '--first-parent', '--no-renames', '--diff-filter=AM', '--format=%H', base, '--', file];
+    const commit = readGit(repositoryRoot, args).trim();
+    return commit === '' ? undefined : readGit(repositoryRoot, ['show', `${commit}:${file}`]);
+}
+
+function findIssueOfChange(sqlOnMain: string, sql: string): string | undefined {
+    return sql === sqlOnMain
+        ? undefined
+        : 'was on main with other SQL; databases that ran it will not see the change; write a new migration';
+}
+
+function findIssueOfPlace(
     name: string,
     { status, oldPath }: { readonly status: string; readonly oldPath?: string; },
-    { newestName }: MigrationsOnBase
+    newestName: string
 ): string | undefined {
-    if (status === 'M') {
-        return 'is on main, so databases have it already and do not see the change; write a new migration';
-    }
-    const oldName = status.startsWith('R') ? toMigrationName(oldPath ?? '') : undefined;
+    const oldName = status === 'R100' ? toMigrationName(oldPath ?? '') : undefined;
     if (oldName !== undefined) {
         return `is ${oldName} on main under another name, so databases that have it would run it again; keep the name`;
     }
     return name < newestName
-        ? `sorts before ${newestName}, the newest on main, but runs after it where that one ran already; give it a later time`
+        ? `sorts before ${newestName}, the newest on main; rename its folder to a later time`
         : undefined;
 }
 

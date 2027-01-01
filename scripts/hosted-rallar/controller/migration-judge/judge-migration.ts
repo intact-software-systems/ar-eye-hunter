@@ -17,7 +17,7 @@ export interface MigrationJudgement {
 
 export const WORKS_SINCE_FORM = '-- Works with every build since #<pull request>: <why>';
 const WORKS_SINCE = /^Works with every build since #(\d+): \S/u;
-const LIKE_WORKS_SINCE = /\bworks? with\b.*\bbuilds?\b/iu;
+const LIKE_WORKS_SINCE = /^(?=.*(?:#|\bsince\b)).*\bworks? with\b.*\bbuilds?\b/iu;
 
 /** Judges one migration for the builds before it. `earlierSql` are the migrations that ran before it, in their order. */
 export function judgeMigration(sql: string, earlierSql: readonly string[]): MigrationJudgement {
@@ -121,9 +121,13 @@ function findNewIndexBreaks(statement: SqlStatement, { added }: DatabaseShape): 
     ];
 }
 
-/** Such as a division by zero or a number that gets too large. The arrows that read a JSON value do not fail. */
+/** Such as a division by zero or a number that gets too large. An arrow into a JSON value, `~*` and a negative number do not fail. */
 function isCalculation(part: string, index: number, parts: SqlStatement): boolean {
-    return /^[-+*/%^]$/u.test(part) && !(part === '-' && parts[index + 1] === '>');
+    const [before = '', after = ''] = [parts[index - 1], parts[index + 1]];
+    if (part === '-') {
+        return after !== '>' && !(/^\d/u.test(after) && /^[-+*/<>=~!@#%^&|?(,]$/u.test(before));
+    }
+    return /^[+*/%^]$/u.test(part) && !(part === '*' && before === '~');
 }
 
 function findTableChangeBreaks(statement: SqlStatement, shape: DatabaseShape): readonly string[] {

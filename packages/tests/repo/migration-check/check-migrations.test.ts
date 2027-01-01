@@ -103,7 +103,10 @@ describe('npm run check:migrations', () => {
         writeFixtureFiles(root, { [toFile('20260301000000_long')]: 'ALTER TABLE rooms ALTER title TYPE varchar(64);\n' });
         commitAll(root, 'long');
 
-        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('sorts before 20260601000000_longer, the newest on main') });
+        expect(runCheck(root)).toMatchObject({
+            status: 1,
+            stderr: expect.stringContaining('sorts before 20260601000000_longer, the newest on main; rename its folder to a later time')
+        });
     });
 
     it('fails a reason in another form and says that it saw it, also beside a good one', (context) => {
@@ -122,5 +125,58 @@ describe('npm run check:migrations', () => {
 
         expect(stderr).toContain('A required column needs a default.');
         expect(stderr).toContain('If the change is harmless to every older build, name the oldest pull request you can vouch for.');
+    });
+
+    it('leaves alone what a stacked branch has from a pull request that main took in one commit', (context) => {
+        const root = createBranch(context);
+        const first = toFile('20260401000000_a');
+        const firstSql = 'CREATE TABLE a (b text);\n';
+        writeFixtureFiles(root, { [first]: firstSql, [toFile('20260501000000_c')]: 'CREATE TABLE c (d text);\n' });
+        commitAll(root, 'stacked');
+        runGit(root, ['switch', '--quiet', 'main']);
+        writeFixtureFiles(root, { [first]: firstSql, [toFile('20260501000000_c')]: 'CREATE TABLE c (d text);\n' });
+        commitAll(root, 'Two tables (#14)');
+        runGit(root, ['switch', '--quiet', 'branch']);
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stdout: expect.stringContaining('Migrations: 0 new') });
+        writeFixtureFiles(root, { [first]: 'CREATE TABLE a (b text, e text);\n' });
+        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('databases that ran it will not see the change') });
+    });
+
+    it.for([
+        { case: 'as it was', sql: 'CREATE TABLE a (b text);\n', status: 0 },
+        { case: 'changed', sql: 'CREATE TABLE a (c text);\n', status: 1 }
+    ])('judges a migration that comes back after a revert, $case', ({ sql, status }, context) => {
+        const root = createBranch(context);
+        const reverted = toFile('20260401000000_a');
+        runGit(root, ['switch', '--quiet', 'main']);
+        writeFixtureFiles(root, { [reverted]: 'CREATE TABLE a (b text);\n' });
+        commitAll(root, 'A table (#14)');
+        runGit(root, ['rm', '--quiet', reverted]);
+        writeFixtureFiles(root, { [toFile('20260601000000_newest')]: 'CREATE TABLE n (b text);\n' });
+        commitAll(root, 'Revert and go on (#15)');
+        runGit(root, ['switch', '--quiet', '--force-create', 'branch']);
+        writeFixtureFiles(root, { [reverted]: sql });
+        commitAll(root, 'again');
+
+        const checked = runCheck(root);
+
+        expect(checked.status).toBe(status);
+        expect(checked.stderr.includes('databases that ran it will not see the change; write a new migration')).toBe(status === 1);
+    });
+
+    it('passes a removal beside a new migration that is much like it', (context) => {
+        const root = createBranch(context);
+        const removed = toFile('20260401000000_a');
+        const columns = Array.from({ length: 12 }, (_, index) => `column_${index} text`).join(',\n');
+        runGit(root, ['switch', '--quiet', 'main']);
+        writeFixtureFiles(root, { [removed]: `CREATE TABLE a (\n${columns}\n);\n` });
+        commitAll(root, 'A table (#14)');
+        runGit(root, ['switch', '--quiet', '--force-create', 'branch']);
+        runGit(root, ['rm', '--quiet', removed]);
+        writeFixtureFiles(root, { [newFile]: `CREATE TABLE b (\n${columns}\n);\n` });
+        commitAll(root, 'repaired');
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stdout: expect.stringContaining('Migrations: 1 new') });
     });
 });

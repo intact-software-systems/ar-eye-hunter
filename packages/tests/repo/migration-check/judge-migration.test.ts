@@ -16,6 +16,7 @@ describe('a migration that the build before does not notice', () => {
             'CREATE TABLE a (b int); ALTER TABLE a ADD CONSTRAINT c CHECK (b > 0), ALTER b SET NOT NULL; CREATE UNIQUE INDEX i ON a (b);'
         ],
         ['an index', 'CREATE INDEX i ON rooms (title, (reverse(body)) COLLATE "C") WHERE size > 1;'],
+        ['an index for some rows', 'CREATE INDEX i ON rooms (id) WHERE size = -1 AND size IN (-2, -3) AND title ~* \'x\' AND body IS NULL;'],
         ['a column that may be empty', 'ALTER TABLE "rooms" ADD COLUMN "note" TEXT, ADD IF NOT EXISTS other timestamp(6) with time zone NULL;'],
         [
             'a column with a default',
@@ -68,6 +69,7 @@ describe('a migration that the build before may not stand', () => {
         ['CREATE UNIQUE INDEX i ON rooms (title);', 'a unique index on rooms'],
         ['CREATE INDEX i ON rooms ((body::jsonb));', 'a cast that can fail'],
         ['CREATE INDEX i ON rooms ((1 / size));', 'a calculation that can fail'],
+        ['CREATE INDEX i ON rooms ((size -1));', 'a calculation that can fail'],
         ['CREATE INDEX i ON rooms (id) WHERE size + 1 > 2;', 'a calculation that can fail'],
         ['CREATE TABLE a (b TEXT, FOREIGN KEY(b)REFERENCES "rooms"(title));', 'refers to rooms'],
         ['CREATE TABLE IF NOT EXISTS rooms (id int); CREATE UNIQUE INDEX i ON rooms (title);', 'a unique index on rooms'],
@@ -145,6 +147,10 @@ describe('the reason in a migration', () => {
         'Works with every build since #<12>: nothing reads it.'
     ])('is reported when it is there in another form: %s', (reason) => {
         expect(judgeMigration(`-- ${reason}\n${removal}`, earlier)).toMatchObject({ worksSince: [], misspelledReasons: [reason] });
+    });
+
+    it('is not seen in an ordinary comment', () => {
+        expect(judgeMigration(`-- This column works with the build before.\n${removal}`, earlier).misspelledReasons).toEqual([]);
     });
 
     it('does not count when nobody can tell where the statements end', () => {
