@@ -201,7 +201,7 @@ describe('indivisible party matchmaking', () => {
         const bob = waiting.pool.searching.find((search) => search.principalId === 'bob')!;
         const cancelled = computeMatchmaking({
             ...after(waiting),
-            command: { ...actor('bob'), action: 'cancel', searchId: bob.searchId, capturedAtEpochMs: 1001 }
+            command: { ...actor('bob'), action: 'cancel', searchId: bob.searchId, capturedAtEpochMs: 1001, beganInEndedSession: false }
         });
         expect(cancelled.pool.searching).toEqual([]);
         expect(cancelled.finished.map((search) => search.principalId).sort()).toEqual(['alice', 'bob']);

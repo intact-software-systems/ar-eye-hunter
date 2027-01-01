@@ -1,3 +1,4 @@
+import { PSqlRoomDocumentRepository } from '@shared-server/rallar-system/crdt/persistence/psql-room-document-repository.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import { ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE } from '@shared-server/rallar-system/room-move-lists/room-move-list-storage.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -35,7 +36,8 @@ function createRetention(): GroupRetentionService {
     return new GroupRetentionService({
         runtime: room.runtime,
         repository: room.groups,
-        groupOwnedAppData: { read: async () => [] }
+        groupOwnedAppData: { read: async () => [] },
+        groupDocuments: new PSqlRoomDocumentRepository(room.storage.sql)
     }, { finishedRetentionMs: 60_000, serviceId: 'retention-test', now: Date.now });
 }
 

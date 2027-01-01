@@ -92,7 +92,9 @@ function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
     if (view.waiting) {
         const invitation = view.invitation;
         if (!invitation || invitation.ready) {
-            return <p>Waiting for the next game</p>;
+            return invitation && host
+                ? <StartRematch disabled={pending || !invitation.canRematch} send={send} />
+                : <p>Waiting for the next game</p>;
         }
         const { matchId, position } = invitation;
         return (
@@ -141,11 +143,7 @@ function RoundActions({ host, court, round, pending, send }: RoundActionsProps) 
                 </button>
             )}
             {!court && round.final && round.ready && (host
-                ? (
-                    <button disabled={pending || !round.canRematch} onClick={() => send({ kind: 'start' })}>
-                        Start rematch
-                    </button>
-                )
+                ? <StartRematch disabled={pending || !round.canRematch} send={send} />
                 : <span>Ready for rematch</span>)}
             {round.reveal && !round.final && (host || court
                 ? (
@@ -159,6 +157,14 @@ function RoundActions({ host, court, round, pending, send }: RoundActionsProps) 
                 : <span>Waiting for the host</span>)}
         </footer>
     );
+}
+
+interface StartRematchProps extends Pick<TemporaryGamePlay<TriviaView>, 'send'> {
+    readonly disabled: boolean;
+}
+
+function StartRematch({ disabled, send }: StartRematchProps) {
+    return <button disabled={disabled} onClick={() => send({ kind: 'start' })}>Start rematch</button>;
 }
 
 function Lobby({ view, pending, send }: Pick<TemporaryGamePlay<TriviaView>, 'view' | 'pending' | 'send'>) {

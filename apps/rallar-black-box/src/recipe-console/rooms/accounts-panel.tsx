@@ -5,6 +5,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { toPasswordLink, toPasswordPageAddress } from '../../password-page/password-link.ts';
 import { CopyButton } from './copy-button.tsx';
+import { RemoveAccount, useAccountRemoval } from './remove-account.tsx';
 import { RoomOperatorContext } from './room-operations-provider.tsx';
 import styles from './room-operations.module.css';
 
@@ -25,7 +26,10 @@ function Accounts({ context }: { readonly context: RoomOperatorContext; }) {
     const [username, setUsername] = useState('');
     const [confirmed, setConfirmed] = useState(false);
     const { owner, state } = useAdminAccounts(context);
-    const disabled = state.busy || state.retryPending || state.view === null || username.trim() === '';
+    const removal = useAccountRemoval(context);
+    // A removal that runs or waits to be continued holds the panel, so the name in it is the one being removed.
+    const isRemoving = removal.state.busy || removal.state.retryPending;
+    const disabled = isRemoving || state.busy || state.retryPending || state.view === null || username.trim() === '';
     const submit = (kind: AdminAccounts.Action['kind']) => {
         setConfirmed(false);
         void owner.act({ kind, username: username.trim() });
@@ -36,6 +40,7 @@ function Accounts({ context }: { readonly context: RoomOperatorContext; }) {
                 <label>
                     Account username<input
                         value={username}
+                        disabled={isRemoving}
                         autoCapitalize="none"
                         autoComplete="off"
                         autoCorrect="off"
@@ -71,6 +76,7 @@ function Accounts({ context }: { readonly context: RoomOperatorContext; }) {
                 </button>
             </div>
             <AccountsResult state={state} onRetry={() => void owner.retry()} />
+            <RemoveAccount removal={removal} username={username.trim()} disabled={disabled} />
         </div>
     );
 }

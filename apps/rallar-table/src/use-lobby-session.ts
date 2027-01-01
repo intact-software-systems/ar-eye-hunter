@@ -6,18 +6,20 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
+    /** The lobby is gone, and its table and guest session have been left. */
+    closed(): void;
     setUser(user: string | undefined): void;
     setBusy(busy: boolean): void;
     setError(error: string): void;
     setTable(table: TableRoom): void;
 }
 
-export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbySession) {
+export function useLobbySession({ closed, setUser, setBusy, setError, setTable }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
     const current = useRef<TableRoom | undefined>(undefined);
     useEffect(() => {
-        const closed = Promise.withResolvers<void>();
+        const unmounted = Promise.withResolvers<void>();
         const { signal } = lifetime;
         async function holdSession() {
             if (signal.aborted) {
@@ -34,18 +36,10 @@ export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbyS
                 setTable(table);
             });
             setBusy(false);
-            await closed.promise;
+            await unmounted.promise;
             await pending.current;
             if (current.current) {
-                const table = current.current;
-                try {
-                    await leaveTable(table);
-                }
-                finally {
-                    if (table.temporary) {
-                        gameNightNavigation.returnToLibrary(false);
-                    }
-                }
+                await leaveTable(current.current);
             }
         }
 
@@ -59,11 +53,11 @@ export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbyS
             else {
                 setError('Cannot reach Rallar. Return to the library to play locally.');
             }
-        });
+        }).finally(closed);
         return () => {
             gameNightNavigation.rememberFriendTable(undefined);
             lifetime.abort();
-            closed.resolve();
+            unmounted.resolve();
         };
     }, [lifetime]);
     return { lifetime, pending, current };

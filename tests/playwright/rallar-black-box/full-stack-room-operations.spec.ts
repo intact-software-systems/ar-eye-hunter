@@ -280,6 +280,51 @@ test.describe('operator room inspection through visible controls', () => {
         await expect(page.getByRole('button', { name: 'Close room', exact: true })).toHaveCount(0);
         await page.screenshot({ path: testInfo.outputPath('closed-room.png'), fullPage: true });
     });
+
+    test(
+        'removes an account for good after its username is typed twice on a phone',
+        async ({ page, request }, testInfo) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            const username = `removed-${uniqueSuffix()}`;
+            const credentials = { username, password: 'a-password-for-this-test' };
+            const post = async (operation: 'register' | 'login') =>
+                (await request.post(`${config.apiBaseUrl}/api/auth/${operation}/requests/${crypto.randomUUID()}`, {
+                    data: credentials
+                })).status();
+            expect(await post('register')).toBe(201);
+            expect(await post('login')).toBe(200);
+            await signInOperator(page, 'admin', 'admin');
+            await page.getByText('Player accounts', { exact: true }).click();
+            const remove = page.getByRole('button', { name: 'Remove account for good', exact: true });
+            const confirmation = page.getByLabel('Type the username again to remove the account', { exact: true });
+            await page.getByLabel('Account username', { exact: true }).fill(username);
+            await confirmation.fill(username.slice(0, -1));
+            await expect(remove).toBeDisabled();
+            await confirmation.fill(username);
+            // The answer of the first request is lost; the repeat under the same id gives it.
+            const removals = '**/api/admin/operations/accounts/remove/requests/*';
+            const answered = Promise.withResolvers<void>();
+            await page.route(removals, async (route) => {
+                await answered.promise;
+                await route.fetch();
+                await route.abort('connectionreset');
+            }, { times: 1 });
+            await remove.click();
+            await expectOtherAccountActionsOff(page);
+            answered.resolve();
+            const resume = page.getByRole('button', { name: `Continue the removal of ${username}`, exact: true });
+            await expect(resume).toBeVisible();
+            await expectOtherAccountActionsOff(page);
+            await page.screenshot({ path: testInfo.outputPath('unfinished-removal.png'), fullPage: true });
+            await resume.click();
+            await expect(page.getByText(`${username} is removed.`)).toBeVisible();
+            await expect(page.getByRole('alert')).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Unblock account', exact: true })).toBeEnabled();
+            await page.screenshot({ path: testInfo.outputPath('removed-account.png'), fullPage: true });
+            expect(await post('login')).toBe(401);
+            expect(await post('register')).toBe(201);
+        }
+    );
 });
 
 test.describe('a player sets a new password', () => {
@@ -410,6 +455,15 @@ async function signInOperator(page: Page, username: string, password: string): P
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByText('Room operations and recovery', { exact: true }).click({ timeout: 15_000 });
+}
+
+/** Nobody may unblock an account, or act on another one, while its removal runs or waits to be continued. */
+async function expectOtherAccountActionsOff(page: Page): Promise<void> {
+    for (const name of ['Make a code', 'Unblock account', 'Remove account for good']) {
+        await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+    }
+    await expect(page.getByLabel('Account username', { exact: true })).toBeDisabled();
+    await expect(page.getByLabel(/^To block:/u)).toBeDisabled();
 }
 
 async function blockAccount(page: Page, username: string): Promise<void> {

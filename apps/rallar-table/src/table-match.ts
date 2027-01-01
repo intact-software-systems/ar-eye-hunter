@@ -53,6 +53,9 @@ export function playTurn<P extends TurnState<number>, A>(
         result: position.result
     };
 }
+export function toResultLabel(result: Outcome<number>, seat: number | null) {
+    return result.winner === 'draw' ? 'Draw' : result.winner === seat ? 'You won' : 'You lost';
+}
 export const resignationReason = 'Resignation';
 export function resign<P extends TurnState<number>>(
     match: Match<P>,

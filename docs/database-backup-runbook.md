@@ -131,8 +131,8 @@ If you deployed before you restored, the backups are safe, because pgBackRest re
 ### When the restore fails
 
 It says what is wrong and puts back what was here before, also after Ctrl-C or a lost connection. On a server that had
-its servers, `./05-start-controller.sh` starts them again. Once PostgreSQL has read all changes the restore can only go on, and
-Ctrl-C does nothing any more: the restored database has then begun a new history in the backups.
+its servers, `./05-start-controller.sh` starts them again. Once the restored database has begun a new history in the backups,
+right after PostgreSQL has read all changes, the restore can only go on, and Ctrl-C does nothing any more.
 
 What it says before `==> Reading the WAL files` is about the settings or a backup, and what it says after that is about the
 files with the changes since:

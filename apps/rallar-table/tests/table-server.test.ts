@@ -54,9 +54,9 @@ async function connect(id: string | { reconnect: true; }, autoPong = true) {
 }
 
 async function next(socket: WebSocket) {
-    return new Promise<{ closed?: number; match?: { id: string; }; }>((resolve) => {
+    return new Promise<{ closed?: number; reason?: string; match?: { id: string; }; }>((resolve) => {
         socket.once('message', (frame) => resolve(JSON.parse(frame.toString())));
-        socket.once('close', (code) => resolve({ closed: code }));
+        socket.once('close', (code, reason) => resolve({ closed: code, ...(reason.length && { reason: reason.toString() }) }));
     });
 }
 
@@ -129,7 +129,8 @@ it('expires a silent peer, pauses play and closes the room after the grace perio
         await advanceHeartbeat(first);
     }
     await vi.advanceTimersByTimeAsync(15000);
-    expect((await ended)[0]).toBe(4004);
+    const [code, reason] = await ended;
+    expect([code, String(reason)]).toEqual([4004, 'away']);
 });
 
 it('ends play when leaving during a pending command, even if the tab closes immediately', async () => {
@@ -145,7 +146,7 @@ it('ends play when leaving during a pending command, even if the tab closes imme
     first.close();
     await once(first, 'close');
     delayed.resolve(host);
-    expect(await ended).toEqual({ closed: 4004 });
+    expect(await ended).toEqual({ closed: 4004, reason: 'left' });
 });
 
 it('recovers the same seat while a previous socket still has a command undergoing checks', async () => {

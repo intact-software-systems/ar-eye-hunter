@@ -66,7 +66,12 @@ export type MatchmakingSearchIntent =
     & (
         | Readonly<{ action: 'start-event'; gathering: MatchmakingGathering; }>
         | Readonly<{ action: 'start-party'; party: MatchmakingPartyStart; opponents?: true; }>
-        | Readonly<{ action: 'start' | 'cancel' | 'confirm'; }>
+        | Readonly<{ action: 'start' | 'confirm'; }>
+        | Readonly<{
+            action: 'cancel';
+            /** Another session of the account cancels the search of a gathering only once the one that began it ended. */
+            beganInEndedSession: boolean;
+        }>
     );
 
 export type MatchmakingIntent = Readonly<{ action: 'expire'; }> | MatchmakingSearchIntent;

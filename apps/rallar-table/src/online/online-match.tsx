@@ -110,7 +110,7 @@ function ConnectionControls({ view, offline, failed, reconnect }: ConnectionCont
 }
 
 function useOnlineMatch<P extends TurnState, A>(
-    { table, connection, rules, isAction, isPosition, onEnd }: OnlineMatchProps<P, A>
+    { table, connection, rules, isAction, isPosition }: OnlineMatchProps<P, A>
 ) {
     const [view, setView] = useState<OnlineView<P>>();
     const [session] = useState(() =>
@@ -123,8 +123,9 @@ function useOnlineMatch<P extends TurnState, A>(
             isAction,
             isPosition,
             changed: (next) => {
+                connection.showHosted(next);
                 if (next.ended) {
-                    onEnd({ title: table.game.name, status: next.status });
+                    connection.end(next.status);
                 }
                 else {
                     setView(next);
@@ -137,7 +138,7 @@ function useOnlineMatch<P extends TurnState, A>(
         window.addEventListener('pagehide', () => session.saveForReload(), { signal: lifetime.signal });
         void session.start().catch(() => {
             if (!lifetime.signal.aborted) {
-                onEnd({ title: table.game.name, status: 'Unable to start. Please rejoin the table.' });
+                connection.end('Unable to start. Please rejoin the table.');
             }
         });
         return () => {

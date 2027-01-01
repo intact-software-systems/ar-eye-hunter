@@ -111,6 +111,7 @@ export interface RallarDirectorRelayConfig<TIntent, TOutput, TSnapshot = TOutput
     readonly heartbeatTypeId?: string;
     readonly snapshotTypeId?: string;
     readonly syncRequestTypeId?: string;
+    /** The longest wait between heartbeats. The relay sends sooner when the appointment allows less silence. */
     readonly heartbeatIntervalMs?: number;
     readonly snapshotIntervalMs?: number | false;
     readonly readSnapshot?: () => TSnapshot | undefined | Promise<TSnapshot | undefined>;

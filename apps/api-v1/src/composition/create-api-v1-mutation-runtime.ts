@@ -32,6 +32,7 @@ import {
     createCachedClientStateService
 } from '@shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts';
 import { ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
+import { PSqlRoomDocumentRepository } from '@shared-server/rallar-system/crdt/persistence/psql-room-document-repository.ts';
 import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
 import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { toGroupCommandExclusionKey } from '@shared-server/rallar-system/group-state/inbox/to-group-command-exclusion-key.ts';
@@ -295,6 +296,7 @@ function createMutationGroupStateService(
                 new PSqlAppDataRepository(input.database),
                 input.roomOwnedAppDataBindings
             ),
+            groupDocuments: new PSqlRoomDocumentRepository(input.database),
             runtimeRepository: resources.runtimeStateRepository,
             capacity: input.groupCapacity,
             groupStateEventStore: resources.groupStateEventStore,

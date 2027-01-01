@@ -1,8 +1,6 @@
 import { GameSetup, type SetupProps } from '../game-setup.tsx';
 import { CheckersBoard } from './checkers-board.tsx';
-import { checkers } from './checkers.ts';
-
-export const colours = ['Red', 'Ivory'] as const;
+import { checkers, colours } from './checkers.ts';
 
 function createWorker() {
     return new Worker(new URL('./computer.worker.ts', import.meta.url), { type: 'module' });

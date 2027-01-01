@@ -29,6 +29,7 @@ import {
     readTemporaryGameLink,
     readTemporaryGameReturn
 } from './temporary-game-link.ts';
+import { useInvitationProblem } from './use-invitation-problem.ts';
 
 export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
@@ -64,6 +65,8 @@ export interface TemporaryGameProps<T> {
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
 }
 
+const brokenInvitation =
+    'This invitation is cut off or is for another game. Paste the full link, or ask for a new one.';
 const hostingNotice = privateHostingNotice + ' Only people with your invitation can join.';
 
 export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry | undefined) {
@@ -94,34 +97,11 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
     return <GuestGame {...props} />;
 }
 
-function useInvitationFragment(
-    entry: TemporaryGameEntry | undefined,
-    setLink: (link: string) => void,
-    setError: (error: string) => void
-) {
-    useLayoutEffect(() => {
-        function openInvitation() {
-            if (!location.hash) {
-                return;
-            }
-            const invitation = location.href;
-            history.replaceState(null, '', location.pathname + location.search);
-            if (!entry) {
-                setLink(invitation);
-                setError('');
-            }
-        }
-        window.addEventListener('hashchange', openInvitation);
-        return () => window.removeEventListener('hashchange', openInvitation);
-    }, [entry, setLink, setError]);
-}
-
 function GuestGame<T>(props: TemporaryGameProps<T>) {
     const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() =>
         props.court ?? readSavedRoom(props.scope)
     );
-    const [error, setError] = useState('');
-    useInvitationFragment(entry, setLink, setError);
+    const [problem, setProblem] = useInvitationProblem(entry, props.scope, setLink);
     const field = useRef<HTMLInputElement>(null);
     const invitation = readTemporaryGameLink(link, location.href, props.scope);
     if (entry) {
@@ -131,6 +111,7 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
     const host = () => setEntry({ kind: 'host', capacity: props.capacity });
     return (
         <main className={catalogue && !invitation ? 'catalogue-page' : 'game-entry'}>
+            {problem === 'arrival' && <p role="alert">{brokenInvitation}</p>}
             {!invitation && catalogue && (
                 <GuestLibrary
                     catalogue={catalogue}
@@ -151,7 +132,7 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
                         value={link}
                         onChange={(event) => {
                             setLink(event.target.value);
-                            setError('');
+                            setProblem(undefined);
                         }}
                     />
                 </label>
@@ -159,12 +140,13 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
                     <InvitationPreview publication={!!props.renderPublic} invitation={invitation} key={link} />
                 )}
                 <button
-                    onClick={() =>
-                        invitation ? setEntry(invitation) : setError('Enter a private invitation for this game.')}
+                    onClick={() => invitation ? setEntry(invitation) : setProblem('join')}
                 >
                     {invitation?.kind === 'watch' ? 'Watch' : 'Join game'}
                 </button>
-                {error && <p role="alert">{error}</p>}
+                {problem === 'join' && (
+                    <p role="alert">{link ? brokenInvitation : 'Enter a private invitation for this game.'}</p>
+                )}
             </div>
         </main>
     );
@@ -278,6 +260,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
             {feed && state?.snapshot
                 ? (
                     <>
+                        {state.reconnecting && <p role="status">Connection lost. Trying again…</p>}
                         {state.error && <p role="alert">{state.error}</p>}
                         {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
                         {children({

@@ -1,7 +1,10 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
 export async function revokeWatcher(host: Page, watcher: Page) {
-    const hostView = await host.waitForResponse((response) => response.url().includes('/api/games/') && response.ok());
+    // The page also polls the publication settings below the same room path.
+    const hostView = await host.waitForResponse((response) =>
+        response.url().includes('/api/games/') && !response.url().endsWith('/publication') && response.ok()
+    );
     const pending = Promise.withResolvers<Route>();
     await watcher.route(hostView.url(), (route) => pending.resolve(route), { times: 1 });
     const route = await pending.promise;

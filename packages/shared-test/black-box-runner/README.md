@@ -107,6 +107,12 @@ of your own with links, set it to `mutual-tls`.
   first answer, and that each process answers a cursor in the removed part with `410`. One run takes about two
   and a half minutes. No CI lane runs it.
 
+- [The retirement of a temporary room](./cluster-proofs/room-retirement/api-v1-room-retirement-proof.mts) has no script of
+  its own; the plan `plans/active/stored-data-cleanup.md` has its command. Guests play in one
+  room and signed-in players draw in the shared document of another, on three processes with every worker on. The proof
+  moves the moment of each archive back by seven days, then requires that only the marker of each room is left and that
+  a late edit is refused and stores nothing. One run takes about three minutes. No CI lane runs it.
+
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the
   live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender relays

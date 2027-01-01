@@ -7,8 +7,10 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { catalogue } from '../src/catalogue.ts';
+import type { EndedTable } from '../src/party/group-table.tsx';
 import { ReconnectControls, reconnectFailed } from '../src/party/reconnect-controls.tsx';
 import { useTableConnection } from '../src/party/use-table-connection.ts';
+import type { Match, TurnState } from '../src/table-match.ts';
 import type { TableRoom } from '../src/table-room.ts';
 
 const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'room' };
@@ -19,7 +21,7 @@ class TableSocket {
     readyState = 0;
     onopen: (() => void) | null = null;
     onmessage: ((event: { data: string; }) => void) | null = null;
-    onclose: ((event: { code: number; }) => void) | null = null;
+    onclose: ((event: { code: number; reason: string; }) => void) | null = null;
     constructor() {
         TableSocket.opened.push(this);
     }
@@ -27,13 +29,13 @@ class TableSocket {
     close() {
         this.readyState = 3;
     }
-    answer() {
+    answer(view: object = {}) {
         this.readyState = 1;
-        this.onmessage?.({ data: JSON.stringify({ game: 'ludo', series: 'series', ready: 1 }) });
+        this.onmessage?.({ data: JSON.stringify({ game: 'ludo', series: 'series', ready: 1, ...view }) });
     }
-    end(code: number) {
+    end(code: number, reason = '') {
         this.readyState = 3;
-        this.onclose?.({ code });
+        this.onclose?.({ code, reason });
     }
 }
 
@@ -65,15 +67,17 @@ async function openTablePage() {
         count: 3,
         creator: true
     } as TableRoom;
-    const ends: string[] = [];
-    const ended = () => ends.push('ended');
+    const ends: EndedTable[] = [];
+    const ended = (end: EndedTable) => void ends.push(end);
+    let connection: ReturnType<typeof useTableConnection>;
     function Page() {
-        return <ReconnectControls connection={useTableConnection({ table, onEnd: ended, leave: () => {} })} />;
+        connection = useTableConnection({ table, onEnd: ended, leave: () => {} });
+        return <ReconnectControls connection={connection} />;
     }
     const container = document.createElement('div');
     const root = createRoot(container);
     await act(async () => root.render(<Page />));
-    return { container, ends, close: () => act(async () => root.unmount()) };
+    return { container, ends, connection: () => connection, close: () => act(async () => root.unmount()) };
 }
 
 it('keeps one table connection when the way back starts before the first one has opened', async () => {
@@ -102,6 +106,31 @@ it('does not call a new drop failed because an earlier way back failed', async (
         await act(async () => TableSocket.opened[0].end(1006));
         expect(page.container.textContent).toContain('Reconnect');
         expect(page.container.textContent).not.toContain(reconnectFailed);
+    }
+    finally {
+        await page.close();
+    }
+});
+
+function finishedMatch(reason: string): Match<TurnState> {
+    return { id: reason, position: { side: 0 }, history: [], revision: 1, result: { winner: 0, reason } };
+}
+
+it('ends with the result of the match on the table, not of an earlier game', async () => {
+    const page = await openTablePage();
+    try {
+        const [socket] = TableSocket.opened;
+        await act(async () => socket.answer({ game: 'checkers', series: 'first' }));
+        page.connection().showHosted({ match: finishedMatch('Ivory has no legal moves.'), seat: 0 });
+        const match = finishedMatch('Lower sum wins.');
+        await act(async () => socket.answer({ game: 'black-hole', series: 'second', seat: 1, match }));
+        page.connection().end('Black Hole is over.');
+        await act(async () => socket.answer({ game: 'checkers', series: 'third' }));
+        page.connection().end('The next game did not start.');
+        expect(page.ends.map(({ title, result }) => [title, result])).toEqual([
+            ['Black Hole', 'You lost · Lower sum wins.'],
+            ['Checkers', undefined]
+        ]);
     }
     finally {
         await page.close();

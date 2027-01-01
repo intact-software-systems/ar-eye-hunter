@@ -4,6 +4,8 @@ import { useTableConnection } from './use-table-connection.ts';
 
 export interface EndedTable {
     readonly title: string;
+    /** The finished match, which the closed table no longer shows. */
+    readonly result: string | undefined;
     readonly status: string;
 }
 

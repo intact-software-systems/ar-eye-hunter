@@ -3,9 +3,9 @@ import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary
 import { catalogue, playerCounts } from '../catalogue.ts';
 import { PlayerCount } from '../party/player-count.tsx';
 import type { readPrivateTableLink } from '../read-invitation.ts';
-import { privateTableName } from '../table-participants.ts';
 import type { TableRoom } from '../table-room.ts';
 import type { useLobby } from '../use-lobby.ts';
+import { privateTableName } from './private-table-rules.ts';
 
 interface PrivateEntryProps {
     readonly friends?: boolean;

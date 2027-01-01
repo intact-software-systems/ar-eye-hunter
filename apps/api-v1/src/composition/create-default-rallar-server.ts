@@ -1,3 +1,4 @@
+import type { AccountRemovalService } from '@shared-server/rallar-system/account-removal/account-removal-service.ts';
 import type { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
 
@@ -28,6 +29,7 @@ import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { resolveExposedGarbageCollector } from '@shared/runtime-health/resolve-exposed-garbage-collector.ts';
 
+import { createApiV1AccountRemoval } from '../admin-operations/create-api-v1-account-removal.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
 import { toApiV1PublicConfiguration } from '../configuration/to-api-v1-public-configuration.ts';
 import { createCrdtAdminMutations, type CrdtAdminMutations } from '../crdt/create-crdt-admin-mutations.ts';
@@ -473,6 +475,17 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         tournaments,
         parties,
         roomMoveLists: { change: roomMoveLists.change, moveLists },
+        accountRemoval: createApiV1AccountRemoval({
+            configuration,
+            runtime,
+            runtimeStateRepository,
+            database: rest.input.databaseLifecycle.database,
+            authUserRepository,
+            matchmakingRepository,
+            matchmakingMutation: social.matchmaking.mutation,
+            partyMutation: parties.mutation,
+            nowEpochMs
+        }),
         authUserRepository,
         nowEpochMs
     });
@@ -669,6 +682,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly roomMoveLists: CreateApiV1RouteInstallersInput['roomMoveLists'];
+    readonly accountRemoval: AccountRemovalService;
     readonly nowEpochMs: () => number;
 }
 
@@ -688,6 +702,7 @@ function createDefaultApiV1RouteInstallers({
     tournaments,
     parties,
     roomMoveLists,
+    accountRemoval,
     authUserRepository,
     nowEpochMs
 }: DefaultApiV1RouteInstallersInput) {
@@ -720,6 +735,7 @@ function createDefaultApiV1RouteInstallers({
         tournaments,
         parties,
         roomMoveLists,
+        accountRemoval,
         authUserRepository,
         ...toApiV1RouteConfiguration(configuration, runtime),
         nowEpochMs,

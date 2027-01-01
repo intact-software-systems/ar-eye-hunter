@@ -81,6 +81,35 @@ test('host and guest confirm privately, reload and reveal', async ({ browser, pa
     await second.close();
     await guest.close();
 });
+
+test('the remaining players start and continue after the host exits', async ({ browser, page }) => {
+    test.setTimeout(150000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Host Trivia' }).click();
+    await page.getByText('Invite players').click({ timeout: 25000 });
+    const link = await page.getByLabel('Private link').inputValue();
+    const guests = [await browser.newPage(), await browser.newPage()];
+    for (const guest of guests) {
+        await guest.goto(link);
+        await guest.getByRole('button', { name: 'Join game' }).click();
+        await expect(guest.getByText('Waiting for the host')).toBeVisible({ timeout: 20000 });
+    }
+    const [first, second] = guests;
+    await page.getByRole('link', { name: 'Exit game' }).click();
+    await first.getByRole('button', { name: 'Start game' }).click({ timeout: 60000 });
+    const choice = second.getByRole('radio', { name: 'B Octopus' });
+    await choice.click({ timeout: 15000 });
+    await second.route('**/api/games/**', (route) => route.abort());
+    await expect(second.getByText('Connection lost')).toBeVisible({ timeout: 15000 });
+    await expect(choice).toBeChecked();
+    await second.unroute('**/api/games/**');
+    await second.getByRole('button', { name: 'Confirm answer' }).click();
+    await expect(second.getByText('Your answer · B Octopus')).toBeVisible({ timeout: 30000 });
+    await second.getByRole('button', { name: 'Next question' }).click();
+    await expect(first.getByText('Question 2 of 5')).toBeVisible({ timeout: 15000 });
+    await Promise.all(guests.map((guest) => guest.close()));
+});
+
 test('the development server refuses the private pack', async ({ request }) => {
     const response = await request.get('/server/pilot-pack.ts');
     expect([403, 404]).toContain(response.status());

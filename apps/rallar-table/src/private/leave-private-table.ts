@@ -1,0 +1,39 @@
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { createRoomGuestSecret } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
+
+import type { TableRoom } from '../table-room.ts';
+
+/** Ends the player's guest session, also when the server refuses the rest. */
+export async function leavePrivateTable({ room, creator }: TableRoom) {
+    try {
+        await (creator ? closeRoom(room) : freeSeat(room));
+    }
+    finally {
+        await rallar.disconnect();
+    }
+}
+
+async function freeSeat(room: TableRoom['room']) {
+    await room.leave();
+    await new GuestEventTransfer(room.roomRef).forget();
+}
+
+/** A guest cannot archive a room. The host withdraws the invitation and then ends every other seat. */
+async function closeRoom(room: TableRoom['room']) {
+    const { roomRef } = room;
+    const guestInvitationVerifier = await hashRoomInvitationSecret(createRoomGuestSecret());
+    const { group, members } = await rallar.rooms.update({ roomRef, guestInvitationVerifier });
+    const friends = members.filter(({ principalId, status }) =>
+        status === 'active' && principalId !== group.ownerPrincipalId
+    );
+    // The server orders removals that meet, and every friend is told even when one removal fails.
+    const removals = await Promise.allSettled(
+        friends.map(({ principalId }) => rallar.rooms.removeMember(roomRef, principalId))
+    );
+    const failed = removals.find((removal) => removal.status === 'rejected');
+    if (failed) {
+        throw failed.reason;
+    }
+}
