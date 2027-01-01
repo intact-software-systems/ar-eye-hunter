@@ -388,7 +388,8 @@ of 30 the server took 1 to 8 ms to pass one on in the median, against 30 to 65 m
 ([D1426](decisions/alm/d1426.md#d1426)). `best-effort` alone is no such level: it asks for no receipt, but its message still
 passes the page's outbox and the server's inbox, where a fast one passes neither. Only the values of a `live` channel skip the
 server's inbox too, on every topic and without a permission ([D1518](decisions/alm/d1518.md#d1518)). Between two pages in Chromium that was 29
-to 36 ms against 4 to 5 ms.
+to 36 ms against 4 to 5 ms. The recipient's page hands them on as they arrive as well, over WebSocket and RTC, so a `live`
+listener too can be called again while an earlier call still runs ([D1519](decisions/alm/d1519.md#d1519)).
 
 - **The server must allow the topic.** The operator lists it with `allowsFast: true` in `roomScopedWsTopics`, or a Rallar
   Server application declares it so in `ws.defineTopic`. It must be a `members` topic of a room with the fanout `live-only`

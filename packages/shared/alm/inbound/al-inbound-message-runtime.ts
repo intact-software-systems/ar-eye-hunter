@@ -70,7 +70,7 @@ export interface ALInboundRuntimeStores {
 export interface ALVolatileInboundRuntimeStores extends ALInboundRuntimeStores {
     evictExpired(): void;
     readonly budget: ALVolatileSessionBudget | undefined;
-    /** Both carriers' lanes of the session read it, so an older value is known whichever carrier brought the newest. */
+    /** Both carriers of the session read it, so an older value is known whichever carrier brought the newest. */
     readonly newestLiveValues: ALNewestLiveValues;
 }
 
