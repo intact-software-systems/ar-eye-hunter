@@ -387,9 +387,12 @@ export class SimulatedMoveListRoom {
         }
         const nowMs = this.timers.nowMs();
         const own = { principalId: name, sessionId: name, expiresAtEpochMs: nowMs + LEASE_MS };
+        const succession = readRoomDirectorSuccession(view.group.metadata);
+        // Its renewals never paused, so a lease that this view still shows did not end in between.
+        const renewedAtMs = succession?.loss === null ? Math.min(nowMs, (succession.directorLeaseExpiresAtEpochMs ?? nowMs) - 1) : nowMs;
         return {
             ...view,
-            group: { ...view.group, metadata: observeRoomDirectorPresence(view.group.metadata, own, nowMs) },
+            group: { ...view.group, metadata: observeRoomDirectorPresence(view.group.metadata, own, renewedAtMs) },
             activeSessions: view.activeSessions.map((session) => session.sessionId === name ? { ...session, ...own } : session)
         };
     }

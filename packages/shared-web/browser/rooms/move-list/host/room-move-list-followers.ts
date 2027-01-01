@@ -94,11 +94,11 @@ export class RoomMoveListFollowers {
         return known.length === 0 || known.some((sessionId) => this.holdsAll(sessionId));
     }
 
-    /** Sends the part to every browser that runs the list. The others hear of it with the resends. */
-    publish(part: RoomMoveListPart): void {
+    /** Sends new entries to every browser that runs the list. The others hear of them with the resends. */
+    publish(after: RoomMoveListLog.Position | null, entries: readonly RoomMoveListLog.Entry[]): void {
         for (const sessionId of this.dependencies.readSessionIds()) {
             if (this.hasSpoken(sessionId)) {
-                this.send(part, { sessionId, route: 'direct' });
+                this.send({ after, entries, hasMore: false, lacks: null }, { sessionId, route: 'direct' });
             }
         }
         this.resendAfter(FIRST_RESEND_MS);
@@ -151,7 +151,7 @@ export class RoomMoveListFollowers {
 
     /** Names the newest entry only: a browser that runs the list asks for what it lacks. */
     private toAnnouncement(): RoomMoveListPart {
-        return { after: this.dependencies.copy.position, entries: [], hasMore: false };
+        return { after: this.dependencies.copy.position, entries: [], hasMore: false, lacks: null };
     }
 
     private send(part: RoomMoveListPart, address: RoomMoveListLink.Address): void {

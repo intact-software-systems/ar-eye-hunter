@@ -216,7 +216,7 @@ export class RoomMoveListHost {
         const after = copy.position;
         const entry = { revision: (after?.revision ?? 0) + 1, epoch, change };
         copy.add([entry]);
-        this.followers.publish({ after: change.kind === 'opening' ? null : after, entries: [entry], hasMore: false });
+        this.followers.publish(change.kind === 'opening' ? null : after, [entry]);
     }
 
     private serve(): void {
@@ -241,7 +241,7 @@ export class RoomMoveListHost {
             this.write({ kind: 'successor', principalId: null });
         }
         else {
-            this.followers.publish({ after: copy.position, entries: [], hasMore: false });
+            this.followers.publish(copy.position, []);
         }
     }
 

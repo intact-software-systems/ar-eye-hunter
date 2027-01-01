@@ -2,6 +2,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import {
     computeRoomMoveListPart,
+    isRefusedBy,
     joinRoomMoveListParts,
     type CollectedRoomMoveListPart
 } from './compute-room-move-list-merge.ts';
@@ -69,12 +70,23 @@ export class RoomMoveListPeer {
             return this.asked === ASKS ? this.askOn(route) : undefined;
         }
         this.collected = collected.hasMore ? collected : null;
-        if (collected.hasMore || this.dependencies.copy.merge(collected, 'sender') === 'gap') {
+        if (collected.hasMore) {
             return this.askOn(route);
         }
+        const { copy } = this.dependencies;
+        copy.merge(collected, 'sender');
+        if (copy.position?.digest === collected.end?.digest) {
+            this.cancelAsk?.();
+            this.hasHeard = true;
+            return this.confirm(false, route);
+        }
+        if (!isRefusedBy(collected, copy.position)) {
+            // The part came late or something before it is missing, or the host lacks what this copy holds: it says which.
+            return this.askOn(route);
+        }
+        // The host has no list at all. This copy stays for a host that can take it.
         this.cancelAsk?.();
-        this.hasHeard = true;
-        this.confirm(false, route);
+        this.hasHeard = false;
     }
 
     send(frame: RoomMoveListFrame, route: RoomMoveListLink.Route): void {

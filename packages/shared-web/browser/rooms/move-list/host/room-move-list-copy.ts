@@ -1,3 +1,5 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import {
     computeRoomMoveListMerge,
     type RoomMoveListMerge,
@@ -58,9 +60,11 @@ export class RoomMoveListCopy {
 
     private store(next: RoomMoveListLog, dropped: readonly RoomMoveListLog.Entry[]): void {
         const previous = this.held;
-        const isSameList = previous?.digests[0] === next.digests[0];
+        const stillLost = previous?.digests[0] === next.digests[0]
+            ? this.contradicted.filter((lost) => !next.entries.some((entry) => jsonEquals(entry, lost)))
+            : [];
         this.held = next;
-        this.contradicted = dropped.length > 0 ? dropped : isSameList ? this.contradicted : [];
+        this.contradicted = dropped.length > 0 ? dropped : stillLost;
         this.storage.write(next);
         this.changed();
     }

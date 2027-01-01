@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { openRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
+import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
 import { MemoryStorage, type SimulatedMoveListRoom } from './simulated-move-list-room.ts';
 
 interface ShorterList {
@@ -119,5 +119,93 @@ describe('a browser that returns to a host with an older copy', () => {
         await room.advance(8_000);
         expect(ben.last).toMatchObject({ status: 'diverged', list: { lastNumber: 4 }, lostMoves: [{ number: 4, value: 'move 4' }] });
         expect(valuesOf(room, 'cy')).toEqual([...upTo(3), 'another move 4']);
+    });
+});
+
+describe('a browser that holds more than its host may take from it', () => {
+    it('shows the host’s list and what it lost when it has no seat in that list', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        await room.answer(room.browser('ben').report(2, 'a draw'));
+        await room.advance(1_000);
+        const dan = room.join('dan');
+        await room.advance(1_000);
+        room.carry = ({ to }) => to === 'ben' ? [] : [10];
+        expect(await room.answer(dan.open('list-2'))).toMatchObject({ status: 'opened' });
+        const move = { action: 'append', listId: 'list-2', expectedNumber: 1, value: 'of list 2' } as const;
+        expect(await room.answer(dan.change(move, 'append-to-list-2-00000'))).toMatchObject({ status: 'appended' });
+        const tab = room.vanish('dan');
+        room.vanish('ada');
+        room.carry = () => [10];
+        room.return('ada', new MemoryStorage());
+        await room.advance(8_000);
+        const returned = room.return('dan', tab);
+        await room.advance(8_000);
+        for (const name of ['ada', 'ben']) {
+            expect(room.browser(name).last).toMatchObject({ status: 'current', list: { listId: 'list-1', lastNumber: 2 } });
+        }
+        expect(returned.last).toMatchObject({ status: 'diverged', list: { listId: 'list-1' }, lostMoves: [{ value: 'of list 2' }] });
+    });
+
+    it('does not call its copy current when it watched and the host has no list', async () => {
+        const room = await openRoom(['ada', 'ben'], ['eve']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        await room.advance(1_000);
+        room.leave('ben');
+        room.reload('ada', new MemoryStorage());
+        await room.advance(120_000);
+        const { length } = room.carried;
+        await room.advance(60_000);
+        expect(room.carried.length).toBe(length);
+        expect(room.browser('ada').last).toMatchObject({ status: 'current', list: null });
+        expect(room.browser('eve').last).toMatchObject({ status: 'stale' });
+        expect(await room.answer(room.browser('ada').open('list-2'))).toMatchObject({ status: 'opened' });
+        await room.advance(1_000);
+        expect(room.browser('eve').last).toMatchObject({ status: 'diverged', list: { listId: 'list-2' } });
+    });
+
+    it('shows that reports are missing when the same report was made again in between', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await play(room, ['ada', 'ben', 'cy'], [1, 2]);
+        await room.advance(1_000);
+        room.carry = ({ from, to }) => from === 'ada' && to === 'cy' ? [] : [10];
+        void room.browser('cy').report(2, 'a draw');
+        await room.advance(500);
+        await room.answer(room.browser('ben').report(2, 'a draw'));
+        const tab = room.vanish('ben');
+        room.vanish('ada');
+        room.reload('cy');
+        room.carry = () => [10];
+        room.return('ada', new MemoryStorage());
+        await room.advance(8_000);
+        expect(await room.answer(room.browser('cy').report(2, 'a draw'))).toMatchObject({ status: 'reported' });
+        const ben = room.return('ben', tab);
+        await room.advance(8_000);
+        expect(room.browser('cy').last).toMatchObject({ status: 'current', list: { result: { reports: [{ seat: 3 }] } } });
+        expect(ben.last).toMatchObject({ status: 'diverged', lostMoves: [], list: { result: { reports: [{ seat: 3 }] } } });
+    });
+
+    it('is current again once the host has what it lost', async () => {
+        const room = await openWatchedRoom(['ben', 'cy']);
+        await play(room, ['ben', 'cy'], [1, 2]);
+        await room.advance(1_000);
+        room.join('dan');
+        await room.advance(1_000);
+        room.carry = ({ from, to }) => from === 'ada' && to === 'cy' ? [] : [10];
+        await play(room, ['ben'], [3, 3]);
+        const danTab = room.vanish('dan');
+        const benTab = room.vanish('ben');
+        room.vanish('ada');
+        room.carry = () => [10];
+        room.return('ada', new MemoryStorage());
+        await room.advance(8_000);
+        room.return('dan', danTab);
+        await room.advance(2_000);
+        expect(room.browser('dan').last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 3 }] });
+        room.return('ben', benTab);
+        await room.advance(8_000);
+        for (const name of ['ada', 'ben', 'cy', 'dan']) {
+            expect(room.browser(name).last).toMatchObject({ status: 'current', list: { lastNumber: 3 } });
+        }
     });
 });

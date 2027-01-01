@@ -30,7 +30,7 @@ function createOtherList(room: SimulatedMoveListRoom, entryEpoch: number): RoomM
         { kind: 'report', report: { seat: 2, value: 'it is a draw' } }
     ];
     const entries = changes.map((change, index) => ({ revision: 1_000 + index, epoch: entryEpoch, change }));
-    return { kind: 'part', epoch: 1, after: null, entries, hasMore: false };
+    return { kind: 'part', epoch: 1, after: null, entries, hasMore: false, lacks: null };
 }
 
 function toPosition({ entries }: RoomMoveListFrame.Part): RoomMoveListLog.Position {

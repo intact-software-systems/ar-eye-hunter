@@ -4,6 +4,7 @@ import type { RoomMoveListFrame } from './room-move-list-frame.ts';
 import {
     addRoomMoveListEntries,
     computeRoomMoveListEntryDigest,
+    getRoomMoveListPosition,
     isLaterRoomMoveListPosition,
     toRoomMoveListLog,
     type RoomMoveListLog
@@ -12,7 +13,7 @@ import {
 /** Under the limit of one realtime message, with room for the envelope. */
 const PART_BYTES = 40_000;
 
-export type RoomMoveListPart = Pick<RoomMoveListFrame.Part, 'after' | 'entries' | 'hasMore'>;
+export type RoomMoveListPart = Pick<RoomMoveListFrame.Part, 'after' | 'entries' | 'hasMore' | 'lacks'>;
 
 /** The parts of one log that arrived so far, as one part. */
 export interface CollectedRoomMoveListPart extends RoomMoveListPart {
@@ -37,6 +38,7 @@ export interface RoomMoveListMergeInput {
 
 /** Adds what the part holds beyond the own log. A contradiction is never passed over: it is in `dropped`. */
 export function computeRoomMoveListMerge({ own, part, prevails }: RoomMoveListMergeInput): RoomMoveListMerge {
+    const isRefused = prevails === 'sender' && isRefusedBy(part, getRoomMoveListPosition(own));
     const start = findPartStart(own, part);
     if (start === undefined) {
         return { status: 'gap', log: own, dropped: [] };
@@ -45,11 +47,11 @@ export function computeRoomMoveListMerge({ own, part, prevails }: RoomMoveListMe
         return { status: 'merged', log: own, dropped: [] };
     }
     if (own === null || start === 'other-list') {
-        return toOtherList(own, part.entries);
+        return toOtherList(own, part.entries, isRefused);
     }
     const known = countKnownEntries(own, part, start);
     const added = part.entries.slice(known);
-    const contradicted = added.length === 0 ? [] : own.entries.slice(start + known);
+    const contradicted = added.length === 0 && !isRefused ? [] : own.entries.slice(start + known);
     if (
         contradicted.length > 0 && prevails === 'later' &&
         !isLaterRoomMoveListPosition(added.at(-1), contradicted.at(-1))
@@ -62,6 +64,11 @@ export function computeRoomMoveListMerge({ own, part, prevails }: RoomMoveListMe
         log: kept ? addRoomMoveListEntries(kept, added) : toRoomMoveListLog(added),
         dropped: contradicted
     };
+}
+
+/** Whether the one that runs the list said, of this very position, that its own list does not hold it. */
+export function isRefusedBy({ lacks }: RoomMoveListPart, position: RoomMoveListLog.Position | null): boolean {
+    return position !== null && position.digest === lacks;
 }
 
 /**
@@ -79,6 +86,7 @@ export function joinRoomMoveListParts(
         ? {
             ...part,
             after: collected.after,
+            lacks: collected.lacks,
             entries: [...collected.entries, ...part.entries],
             end: computePartEnd(part)
         }
@@ -91,7 +99,7 @@ export function computeRoomMoveListPart(
     have: RoomMoveListLog.Position | null
 ): RoomMoveListPart {
     if (log === null) {
-        return { after: null, entries: [], hasMore: false };
+        return { after: null, entries: [], hasMore: false, lacks: have && have.digest };
     }
     const held = have === null ? -1 : log.digests.lastIndexOf(have.digest);
     const entries: RoomMoveListLog.Entry[] = [];
@@ -103,7 +111,12 @@ export function computeRoomMoveListPart(
         }
         entries.push(entry);
     }
-    return { after: held < 0 ? null : have, entries, hasMore: held + 1 + entries.length < log.entries.length };
+    return {
+        after: held < 0 ? null : have,
+        entries,
+        hasMore: held + 1 + entries.length < log.entries.length,
+        lacks: held < 0 && have !== null ? have.digest : null
+    };
 }
 
 function computePartEnd({ after, entries }: RoomMoveListPart): RoomMoveListLog.Position | null {
@@ -132,8 +145,12 @@ function findPartStart(
 }
 
 /** A list that replaces another opens after the last entry of that one, so it contradicts nothing. */
-function toOtherList(own: RoomMoveListLog | null, entries: readonly RoomMoveListLog.Entry[]): RoomMoveListMerge {
-    if (own !== null && !isLaterRoomMoveListPosition(entries.at(-1), own.entries.at(-1))) {
+function toOtherList(
+    own: RoomMoveListLog | null,
+    entries: readonly RoomMoveListLog.Entry[],
+    isRefused: boolean
+): RoomMoveListMerge {
+    if (own !== null && !isRefused && !isLaterRoomMoveListPosition(entries.at(-1), own.entries.at(-1))) {
         return { status: 'merged', log: own, dropped: [] };
     }
     return {

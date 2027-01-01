@@ -57,6 +57,8 @@ export namespace RoomMoveListFrame {
         readonly entries: readonly RoomMoveListLog.Entry[];
         /** Whether the sender holds further entries. */
         readonly hasMore: boolean;
+        /** The digest the receiver named as its newest when the sender does not know it; else null. */
+        readonly lacks: string | null;
     }
 }
 
@@ -86,12 +88,16 @@ export function decodeRoomMoveListFrame(value: unknown): RoomMoveListFrame {
         case 'have':
             return { kind, epoch, have: decodePosition(frame.have), asks: frame.asks === true };
         case 'part':
+            if (frame.lacks !== null) {
+                requireString(frame.lacks, 'Room move list digest');
+            }
             return {
                 kind,
                 epoch,
                 after: decodePosition(frame.after),
                 entries: decodeRoomMoveListEntries(frame.entries),
-                hasMore: frame.hasMore === true
+                hasMore: frame.hasMore === true,
+                lacks: frame.lacks
             };
     }
 }
