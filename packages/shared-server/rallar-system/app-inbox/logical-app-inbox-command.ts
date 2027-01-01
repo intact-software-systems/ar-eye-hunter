@@ -306,6 +306,40 @@ function toStableAuthIntent(intent: AuthMutationIntent): JsonWireValue {
             };
         case 'set-account-access':
             return toStableAccountAccess(intent);
+        case 'issue-password-reset':
+        case 'reset-password':
+        case 'change-password':
+            return toStablePasswordIntent(intent);
+    }
+}
+
+/** A password verifier has a random salt, so it is no part of what makes two requests the same. */
+function toStablePasswordIntent(
+    intent: Extract<AuthMutationIntent, { kind: 'issue-password-reset' | 'reset-password' | 'change-password'; }>
+): JsonWireValue {
+    switch (intent.kind) {
+        case 'issue-password-reset':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                administratorClientId: intent.administrator.clientId,
+                target: intent.target,
+                ttlMs: intent.ttlMs
+            };
+        case 'reset-password':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                normalizedUsername: intent.normalizedUsername,
+                codeDigest: intent.codeDigest
+            };
+        case 'change-password':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                clientId: intent.session.clientId,
+                sessionId: intent.session.sessionId
+            };
     }
 }
 

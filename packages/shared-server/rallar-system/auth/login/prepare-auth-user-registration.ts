@@ -92,7 +92,8 @@ function validateUsername(username: string): string {
     return trimmed;
 }
 
-function validatePassword(password: string): void {
+/** The rules for every new password. */
+export function validatePassword(password: string): void {
     if (!password || password.length === 0) {
         throw new TypeError('Password is required');
     }

@@ -1,14 +1,12 @@
-import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
-import type { PersistedAuthSession } from '../../persistence/persisted-auth-session.ts';
 import type { PersistedAuthUser } from '../../persistence/persisted-auth-user.ts';
 import type {
     AuthMutationDomainComputed,
     AuthMutationFacts,
     AuthMutationRead,
-    LogoutAuthSessionCommand,
     SetAuthAccountAccessCommand
 } from '../auth-mutation-contracts.ts';
 import { AuthMutationRejectedError } from '../auth-mutation-rejected-error.ts';
+import { toAccountSessionLogout } from './compute-auth-account-writes.ts';
 import { toAuthLogoutOutbox } from './to-auth-logout-outbox.ts';
 
 export const ADMINISTRATOR_TARGET_REFUSAL = 'An administrator account cannot be blocked or unblocked';
@@ -45,22 +43,6 @@ export function computeAuthAccountAccess(input: ComputeAuthAccountAccessInput): 
             endedSessionCount: read.sessions.length
         },
         outcome: isUnchanged ? 'no-op' : 'write'
-    };
-}
-
-/** A block ends each session as that session's own logout does, under an id that is the session's within the request. */
-export function toAccountSessionLogout(
-    command: SetAuthAccountAccessCommand,
-    session: PersistedAuthSession
-): LogoutAuthSessionCommand {
-    return {
-        version: 1,
-        kind: 'logout-session',
-        requestId: `account-block-${
-            computeSha256CanonicalJson({ requestId: command.requestId, sessionId: session.sessionId })
-        }`,
-        capturedAtEpochMs: command.capturedAtEpochMs,
-        expected: session
     };
 }
 

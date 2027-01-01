@@ -1,5 +1,6 @@
 import type { AuthCredentialIssuer } from '../credentials/auth-credential-issuer.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
+import { hashPasswordResetCode } from '../credentials/password-reset-code.ts';
 import type {
     AuthMutationCommand,
     AuthMutationIntent,
@@ -7,6 +8,7 @@ import type {
     AuthMutationResult
 } from './auth-mutation-contracts.ts';
 import { deriveAuthMutationId } from './derive-auth-mutation-id.ts';
+import { toAuthAccountTargetIdentity } from './to-auth-account-target-identity.ts';
 
 type AuthMutationPublicResultRequest = AuthMutationIntent | AuthMutationCommand;
 
@@ -41,6 +43,13 @@ export async function toAuthMutationPublicResult(
                 blocked: receipt.status === 'disabled',
                 endedSessionCount: receipt.endedSessionCount
             };
+        }
+        case 'issue-password-reset':
+            return await toIssuedPasswordResetPublicResult(request, result, credentialIssuer);
+        case 'change-password':
+        case 'reset-password': {
+            const { username, status, endedSessionCount } = requireResultKind(result, 'password-replaced');
+            return { username, blocked: status === 'disabled', endedSessionCount };
         }
     }
 }
@@ -119,6 +128,22 @@ async function toIssuedWebSocketTicketPublicResult(
         sessionId: receipt.sessionId,
         expiresAtEpochMs: receipt.expiresAtEpochMs
     };
+}
+
+async function toIssuedPasswordResetPublicResult(
+    request: Extract<AuthMutationPublicResultRequest, { kind: 'issue-password-reset'; }>,
+    result: AuthMutationResult,
+    credentialIssuer: AuthCredentialIssuer
+): Promise<AuthMutationPublicResult> {
+    const { clientId, username, codeDigest, expiresAtEpochMs } = requireResultKind(result, 'password-reset-issued');
+    const code = await credentialIssuer.issuePasswordResetCode(
+        request.requestId,
+        toAuthAccountTargetIdentity(request.target)
+    );
+    if (await hashPasswordResetCode(code) !== codeDigest) {
+        throw new Error('Auth password reset result code digest differs');
+    }
+    return { clientId, username, code, expiresAtEpochMs };
 }
 
 async function toConsumedAgentTicketPublicResult(

@@ -9,6 +9,8 @@ import {
     type ReactNode
 } from 'react';
 
+import { FORGOTTEN_PASSWORD_HINT } from '@shared-web/browser/auth/forgotten-password-hint.ts';
+
 import { InvitationCodeField } from '../account/invitation-code-field.tsx';
 import type { AccountEntry } from '../account/sign-in.ts';
 import { useSignInFailure } from '../account/use-sign-in-failure.ts';
@@ -255,7 +257,9 @@ function AccountFields({ asksInvitationCode }: { readonly asksInvitationCode: bo
                     autoComplete={create ? 'new-password' : 'current-password'}
                 />
             </label>
-            {create && <InvitationCodeField asked={asksInvitationCode} />}
+            {create
+                ? <InvitationCodeField asked={asksInvitationCode} />
+                : <small>{FORGOTTEN_PASSWORD_HINT}</small>}
             <small>
                 Keep the host online. The host can change roles. Want to remix? Choose Save local copy before leaving.
             </small>

@@ -127,7 +127,11 @@ function decodeProductionManifestEntries(raw: unknown): Either<string, readonly 
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
         return Either.ofLeft('Invalid production manifest.');
     }
-    const entries = Object.values(raw).filter((value) => value && typeof value === 'object' && value.isEntry === true);
+    const entries = Object.entries(raw)
+        .filter(([page, value]) =>
+            page === 'index.html' && value && typeof value === 'object' && value.isEntry === true
+        )
+        .map(([, value]) => value);
     const files = entries.map((value) => value.file);
     return files.every((path) => typeof path === 'string')
         ? Either.ofRight(files)

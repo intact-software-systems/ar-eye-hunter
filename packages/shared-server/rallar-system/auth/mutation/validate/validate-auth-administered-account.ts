@@ -1,5 +1,8 @@
-import type { AuthMutationRead, SetAuthAccountAccessCommand } from '../auth-mutation-contracts.ts';
-import { ADMINISTRATOR_TARGET_REFUSAL } from '../compute/compute-auth-account-access.ts';
+import type {
+    AuthAdministeredAccountRead,
+    IssueAuthPasswordResetCommand,
+    SetAuthAccountAccessCommand
+} from '../auth-mutation-contracts.ts';
 import {
     equalAuthJson,
     toAuthMutationValidationIssue,
@@ -7,11 +10,15 @@ import {
     type AuthMutationValidationIssue
 } from './auth-mutation-validation.ts';
 
-type AuthAccountAccessRead = Extract<AuthMutationRead, { kind: 'set-account-access'; }>;
+interface ValidateAuthAdministeredAccountInput {
+    readonly command: SetAuthAccountAccessCommand | IssueAuthPasswordResetCommand;
+    readonly read: AuthAdministeredAccountRead;
+    /** Why an administrator cannot be the account that the command names. */
+    readonly administratorRefusal: string;
+}
 
-export function validateAuthAccountAccess(
-    command: SetAuthAccountAccessCommand,
-    read: AuthAccountAccessRead
+export function validateAuthAdministeredAccount(
+    { command, read, administratorRefusal }: ValidateAuthAdministeredAccountInput
 ): readonly AuthMutationValidationIssue[] {
     const issues: AuthMutationValidationIssue[] = [...validateLiveSessionAuthority({
         expected: command.administrator,
@@ -23,7 +30,7 @@ export function validateAuthAccountAccess(
         issues.push(toAuthMutationValidationIssue('command.administrator', 'Admin access required', 403));
     }
     if (read.targetIsAdministrator) {
-        issues.push(toAuthMutationValidationIssue('command.target', ADMINISTRATOR_TARGET_REFUSAL, 409));
+        issues.push(toAuthMutationValidationIssue('command.target', administratorRefusal, 409));
     }
     if (read.byClientId !== null && !equalAuthJson(read.byUsername?.value ?? null, read.byClientId.value)) {
         issues.push(toAuthMutationValidationIssue('read.byUsername', 'Account rows are inconsistent', 500));
