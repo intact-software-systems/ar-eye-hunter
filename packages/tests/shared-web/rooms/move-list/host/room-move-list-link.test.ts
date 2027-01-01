@@ -6,14 +6,28 @@ const FRAME = { kind: 'have', epoch: 1, have: null, asks: false } as const;
 
 function createLink(stateOverRtc: 'transport-accepted' | 'failed' | 'queued', hasDirectWay = true) {
     const sends: string[] = [];
+    let arriveOverWs: (message: object) => void = () => {};
     const channel = {
+        onRtc: () => () => {},
+        onWs: (listener: (payload: object, message: object) => void) => {
+            arriveOverWs = (message) => listener(FRAME, message);
+            return () => {};
+        },
         send: vi.fn(async (_frame: object, { strategy, reliability }: { strategy: string; reliability: string; }) => {
             sends.push(`${strategy} ${reliability}`);
             return { cancel: () => {}, wait: async () => ({ lifecycle: { state: strategy === 'rtc' ? stateOverRtc : 'transport-accepted' } }) };
         })
     };
     const messages = { room: () => channel as never };
-    return { link: new RoomMoveListLink(messages, ROOM, () => hasDirectWay), sends };
+    return { link: new RoomMoveListLink(messages, ROOM, () => hasDirectWay), sends, arrive };
+
+    function arrive(reliability: 'fast' | 'best-effort'): void {
+        arriveOverWs({
+            senderId: 'ben',
+            payload: FRAME,
+            raw: { targets: { mode: 'unicast', groupRef: ROOM }, delivery: { reliability } }
+        });
+    }
 }
 
 describe('the way of a hosted list’s frame', () => {
@@ -33,6 +47,20 @@ describe('the way of a hosted list’s frame', () => {
         const { link, sends } = createLink(state);
         link.send(FRAME, { sessionId: 'ben', route: 'direct' });
         await vi.waitFor(() => expect(sends).toEqual(['rtc best-effort', 'ws fast']));
+    });
+
+    it.each(
+        [
+            { arrived: 'best-effort', hasDirectWay: true, rtc: 'transport-accepted', sent: ['rtc best-effort'] },
+            { arrived: 'best-effort', hasDirectWay: true, rtc: 'failed', sent: ['rtc best-effort', 'ws best-effort'] },
+            { arrived: 'best-effort', hasDirectWay: false, rtc: 'failed', sent: ['ws best-effort'] },
+            { arrived: 'fast', hasDirectWay: true, rtc: 'transport-accepted', sent: ['ws fast'] }
+        ] as const
+    )('of an answer to a $arrived message is $sent', async ({ arrived, hasDirectWay, rtc, sent }) => {
+        const { link, sends, arrive } = createLink(rtc, hasDirectWay);
+        link.listen((_frame, from) => link.send(FRAME, from));
+        arrive(arrived);
+        await vi.waitFor(() => expect(sends).toEqual(sent));
     });
 
     it('is the stored one only from the third attempt on', () => {

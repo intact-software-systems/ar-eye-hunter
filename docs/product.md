@@ -243,7 +243,9 @@ opening lists.
 ### Running a move list in the host's browser
 
 With `{ place: 'host' }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
-Rallar Server takes no part in a move and stores none. The app's calls stay the same, and every page of the room creates the
+Rallar Server takes no part in a move and keeps no list. A browser that does not answer twice gets the third and later
+attempts as ordinary messages, which the server's message store holds until they expire, and so does an answer to one of those
+when no direct way is open. The app's calls stay the same, and every page of the room creates the
 list with the same place. The host is the room's appointed director. When the room has none, the page of an
 owner or admin takes the seat.
 
@@ -257,7 +259,8 @@ owner or admin takes the seat.
 
 A change can also return `{ status: 'unanswered' }` when no host answered in time. Send it again with its original request ID.
 
-A host that loses its connection has 60 seconds to return, and may reload its page meanwhile. A host that wants to stop
+A host that loses its connection has 60 seconds to return, and may reload its page meanwhile. That time holds in a room whose
+succession nobody configured before; a room with another succession policy keeps its own time. A host that wants to stop
 calls `moveList.handOver({ principalId })`, or passes `null` to let the list choose among the present players. The list
 changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. A watching
 host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room, and as the host only after

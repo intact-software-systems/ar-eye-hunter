@@ -309,7 +309,10 @@ export class SimulatedMoveListRoom {
             this.carried.push(carried);
             this.carry(carried).forEach((delayMs) =>
                 this.timers.schedule(() => {
-                    this.browsers.get(to)?.hear?.(decodeRoomMoveListFrame(JSON.parse(text)), { sessionId: from, route });
+                    this.browsers.get(to)?.hear?.(decodeRoomMoveListFrame(JSON.parse(text)), {
+                        sessionId: from,
+                        route: route === 'stored' ? 'direct-or-stored' : route
+                    });
                 }, delayMs)
             );
         }

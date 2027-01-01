@@ -16,16 +16,17 @@ export namespace RoomMoveListLink {
     /**
      * `direct` goes between the browsers, and as `server` when no direct way is open. `server` passes the server, which
      * stores nothing. `stored` passes the server's own message store: it arrives also where the two browsers are on servers
-     * without a link between them, so it is the last resort.
+     * without a link between them, so it is the last resort. `direct-or-stored` answers a stored frame: between the browsers
+     * when a direct way is open, and else the one way that is known to arrive.
      */
-    export type Route = 'direct' | 'server' | 'stored';
+    export type Route = 'direct' | 'server' | 'stored' | 'direct-or-stored';
 
     export interface Address {
         readonly sessionId: string;
         readonly route: Route;
     }
 
-    /** An answer goes to `from`, the way the frame came: that way works. */
+    /** An answer goes to `from`, a way that works because the frame came by it. */
     export type Listener = (frame: RoomMoveListFrame, from: Address) => void;
 }
 
@@ -65,7 +66,7 @@ export class RoomMoveListLink {
         const stops = [
             this.channel.onRtc((_payload, message) => receive(message, 'direct')),
             this.channel.onWs((_payload, message) =>
-                receive(message, message.raw.delivery?.reliability === 'fast' ? 'server' : 'stored')
+                receive(message, message.raw.delivery?.reliability === 'fast' ? 'server' : 'direct-or-stored')
             )
         ];
         return () => stops.forEach((stop) => stop());
@@ -73,11 +74,8 @@ export class RoomMoveListLink {
 
     private async carry(frame: RoomMoveListFrame, { sessionId, route }: RoomMoveListLink.Address): Promise<void> {
         const common = { ack: 'none', ttlMs: FRAME_TTL_MS, peerId: sessionId } as const;
-        if (route === 'stored') {
-            await this.channel.send(frame, { ...common, strategy: 'ws', reliability: 'best-effort' });
-            return;
-        }
-        if (route === 'direct' && this.hasDirectWay()) {
+        const isDirectFirst = route === 'direct' || route === 'direct-or-stored';
+        if (isDirectFirst && this.hasDirectWay()) {
             const sent = await this.channel.send(frame, { ...common, strategy: 'rtc', reliability: 'best-effort' });
             const { lifecycle } = await sent.wait({ timeoutMs: DIRECT_WAIT_MS });
             if (lifecycle.state === 'transport-accepted') {
@@ -85,7 +83,8 @@ export class RoomMoveListLink {
             }
             sent.cancel();
         }
-        await this.channel.send(frame, { ...common, strategy: 'ws', reliability: 'fast' });
+        const reliability = route === 'direct' || route === 'server' ? 'fast' : 'best-effort';
+        await this.channel.send(frame, { ...common, strategy: 'ws', reliability });
     }
 }
 
