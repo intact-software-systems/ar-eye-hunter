@@ -237,7 +237,7 @@ Settings that an owner stored for a room's layout (`group-topology:config*`) are
 **What a player loses, and when: nothing they could still open.** No time changes. A temporary room can be entered again as long as before: 15 minutes
 after the last player left in Dropworks and Grumpy Town, 4 hours at Rallar Table. Then it is archived, and from there on nobody can enter it or open its
 documents. Seven days later it retires, and only now its documents go. An administrator could export them until then.
-A room that its owner deletes is closed to everyone at once, as before.
+Nobody can enter a room after its owner deleted it, as before.
 
 **A Fjordfall family that comes back after days** finds its island. Fjordfall makes persistent rooms (`connect-room.ts` asks for no
 retention), and the timer neither archives nor retires these. The shared island is in the room's document alone, unless a player saved it to
