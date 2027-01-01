@@ -1,4 +1,7 @@
+import type { FriendAuthority } from '../private/private-table-rules.ts';
+
 export interface Offer {
+    readonly authority: FriendAuthority;
     readonly groupId: string;
     readonly owner: string;
     readonly gameId: string;

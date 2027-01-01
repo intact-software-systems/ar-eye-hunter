@@ -1,9 +1,17 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 import { WebSocket } from 'ws';
+
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+
 import { attachTables } from '../server/attach-tables.ts';
 import type { OfferResponse } from '../src/opponents/offer.ts';
 
@@ -11,7 +19,7 @@ const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
 const groupId = 'table';
 const target = 'https://rallar.test';
 const workspace = '/apps/rallar-table/workspaces/default';
-const server = createServer();
+let server: ReturnType<typeof createServer>;
 const unavailable = { state: 'unavailable', offers: [] };
 let snapshot: GroupSnapshot;
 
@@ -66,6 +74,7 @@ beforeEach(async () => {
         }
         return new Response(null, { status: 403 });
     });
+    server = createServer();
     attachTables(server, target);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -74,7 +83,6 @@ beforeEach(async () => {
 afterEach(async () => {
     server.close();
     await once(server, 'close');
-    server.removeAllListeners('upgrade');
     vi.unstubAllGlobals();
     vi.useRealTimers();
 });
@@ -99,7 +107,7 @@ async function request(principalId: string, kind: string, overrides = {}): Promi
 }
 
 it('lists the verified offer only for its named account and requires an active seat before acceptance', async () => {
-    const sent = { state: 'sent', offers: [{ groupId, owner: 'host', gameId: 'reversi', version: 1, expires: Date.now() + 100000 }] };
+    const sent = { state: 'sent', offers: [{ groupId, owner: 'host', authority: 'host', gameId: 'reversi', version: 1, expires: Date.now() + 100000 }] };
     expect(await request('host', 'send', { owner: 'other', gameId: 'chess' })).toEqual(sent);
     expect(await request('guest', 'list', { authorization: 'Bearer other' })).toEqual(unavailable);
     expect(await request('other', 'list')).toEqual({ state: 'sent', offers: [] });
@@ -201,4 +209,14 @@ it('requires the host to still hold an active player session when a guest accept
     const joined = table(true);
     snapshot = { ...joined, onlineMemberCount: 1, activeSessions: joined.activeSessions.slice(1) };
     expect((await request('guest', 'accept')).state).toBe('unavailable');
+});
+
+it('keeps the verified referee choice from invitation to acceptance', async () => {
+    const metadata = { gameId: 'reversi', rulesVersion: 'server-v1', playerCount: 2 };
+    snapshot = { ...snapshot, group: { ...snapshot.group, metadata } };
+    expect((await request('host', 'send')).offers[0]).toMatchObject({ authority: 'server', version: 1 });
+    snapshot = table(true);
+    expect(await request('guest', 'accept')).toEqual(unavailable);
+    snapshot = { ...snapshot, group: { ...snapshot.group, metadata } };
+    expect((await request('guest', 'accept')).state).toBe('accepted');
 });

@@ -1,5 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
 import { verifyPlayer } from '../server/verify-player.ts';
@@ -23,7 +29,7 @@ function room() {
     };
 }
 
-function serve(snapshot: ReturnType<typeof room>, source = 'durable') {
+function serve(snapshot: GroupSnapshot, source = 'durable') {
     vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
         // Workers reject this mode before sending even a direct request.
         if (options.redirect === 'error') {
@@ -56,6 +62,7 @@ it('verifies the active player and reads the owner and game with Cloudflare Work
         groupId: 'table',
         principalId: 'friend',
         owner: 'creator',
+        authority: 'server',
         gameId: 'ludo',
         version: 1,
         count: 4
@@ -134,4 +141,20 @@ it('checks the issued session afresh if the group read was throttled', async () 
         return available(url, request);
     });
     expect(await verifyPlayer(target, ticket)).toBeUndefined();
+});
+
+it('reads the classic referee from the actual room regardless of the supplied ticket', async () => {
+    const snapshot = room();
+    const group = { ...snapshot.group, maxMembers: 2 };
+    const metadata = { gameId: 'chess', rulesVersion: 1, playerCount: 2 };
+    serve({ ...snapshot, group: { ...group, metadata } });
+    expect(await verifyPlayer(target, { ...ticket, authority: 'server' })).toMatchObject({ authority: 'host' });
+    serve({ ...snapshot, group: { ...group, metadata: { ...metadata, rulesVersion: 'server-v1' } } });
+    expect(await verifyPlayer(target, { ...ticket, authority: 'host' })).toMatchObject({
+        authority: 'server',
+        gameId: 'chess',
+        version: 1,
+        count: 2,
+        owner: 'creator'
+    });
 });

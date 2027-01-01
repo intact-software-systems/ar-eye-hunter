@@ -1,18 +1,26 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
+
 import { catalogue } from '../catalogue.ts';
+import { supportsReferee } from '../party/confirm-series.ts';
 import { scope } from '../table-participants.ts';
-import { admitPlayer, openRoom, type TableRoom } from '../table-room.ts';
+import {
+    admitPlayer,
+    openRoom,
+    type TableChoice,
+    type TableRoom
+} from '../table-room.ts';
 import type { Offer } from './offer.ts';
 import { requestOffer } from './request-offer.ts';
 
 export type OpenTable = (signal: AbortSignal) => Promise<Either<string, TableRoom>>;
 
-export function invite(game: TableRoom['game'], recipient: string, cancel: AbortSignal): OpenTable {
+export function invite(choice: TableChoice, recipient: string, cancel: AbortSignal): OpenTable {
     return async (lifetime) => {
         const signal = AbortSignal.any([lifetime, cancel]);
-        const room = await openRoom({ game, signal, playerCount: 2, joinMode: 'invite-only' });
+        const { game, authority } = choice;
+        const room = await openRoom({ ...choice, signal, joinMode: 'invite-only' });
         const { groupId } = room.roomRef;
         let accepted = false;
         try {
@@ -21,7 +29,7 @@ export function invite(game: TableRoom['game'], recipient: string, cancel: Abort
             const response = await awaitDecision(groupId, recipient, signal);
             if (response.state === 'accepted') {
                 accepted = true;
-                return Either.ofRight({ game, room, creator: true, count: 2 });
+                return Either.ofRight({ game, room, authority, creator: true, count: 2 });
             }
             if (response.state === 'declined') {
                 return Either.ofLeft('Invitation declined.');
@@ -60,6 +68,9 @@ async function awaitDecision(groupId: string, recipient: string, signal: AbortSi
 }
 
 export function offeredGame(offer: Offer) {
+    if (!supportsReferee(offer.gameId, offer.authority)) {
+        return;
+    }
     return catalogue.find((game) => game.id === offer.gameId && game.version === offer.version);
 }
 
@@ -78,7 +89,10 @@ export function accept(offer: Offer): OpenTable {
         }
         let accepted = false;
         try {
-            if (group.ownerPrincipalId === offer.owner && group.joinMode === 'invite-only' && table.count === 2) {
+            if (
+                group.ownerPrincipalId === offer.owner && group.joinMode === 'invite-only' && table.count === 2 &&
+                table.authority === offer.authority
+            ) {
                 const response = await requestOffer({ kind: 'accept', groupId }, signal);
                 accepted = response.state === 'accepted';
             }

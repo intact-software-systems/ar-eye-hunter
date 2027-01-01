@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto';
-
 import {
     expect,
     type Page
 } from '@playwright/test';
 import jsQR from 'jsqr';
+import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 
 import type { Invitation } from '../src/table-room.ts';
@@ -44,6 +43,7 @@ export async function readBoard(page: Page, name = 'Checkers board', cellCount =
 }
 
 interface InvitationOptions {
+    readonly referee?: 'server';
     readonly path?: string;
     readonly count?: number;
     /** Absent, the limit of the suite's configuration. */
@@ -53,11 +53,14 @@ interface InvitationOptions {
 export async function createInvitation(
     host: Page,
     title: RegExp,
-    { path = '/', count = 2, shownWithinMs }: InvitationOptions = {}
+    { path = '/', count = 2, shownWithinMs, referee }: InvitationOptions = {}
 ): Promise<Invitation> {
     await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
+    if (referee) {
+        await host.getByRole('combobox', { name: 'Referee', exact: true }).selectOption(referee);
+    }
     await register(host, shownWithinMs);
     await expect(host.getByRole('heading', { name: title })).toBeVisible({ timeout: shownWithinMs });
     if (count > 2) {
@@ -110,7 +113,6 @@ export async function startTable(host: Page, guest: Page, title = checkersTitle)
     const address = new URL(guest.url());
     expect(address.hash === '' && address.search === '', 'The address bar is clear of invitation details').toBe(true);
     expect(await guest.getByLabel('Table link').inputValue() === link).toBe(true);
-    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
     const join = guest.getByRole('button', { name: 'Join table' });
     await guest.getByLabel('Join code').fill('wrongcode');
     await join.click();
@@ -118,6 +120,7 @@ export async function startTable(host: Page, guest: Page, title = checkersTitle)
     await guest.getByLabel('Join code').fill(code);
     await join.click();
     await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
+    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
     await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
     await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
     await guest.getByRole('button', { name: 'Ready' }).click();

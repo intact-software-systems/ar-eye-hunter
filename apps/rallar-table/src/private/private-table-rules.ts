@@ -27,22 +27,70 @@ const titles = [
     wordFerriesMetadata
 ];
 
-/** Players read this name in the invitation, and `tableRules` reads the game and its rules version back from it. */
-export function privateTableName(game: { readonly name: string; readonly version: number; }) {
-    return game.version === 1 ? game.name : game.name + ' v' + game.version;
+export type FriendAuthority = 'host' | 'server';
+
+interface FriendTitle {
+    readonly id: string;
+    readonly name: string;
+    readonly version: number;
 }
 
-// Temporary rooms carry a title and a seat limit. Account tables carry explicit rules metadata.
-export function tableRules(group: GroupSnapshot['group']) {
-    if (!group.temporaryPlayerRoom) {
-        return group.metadata;
+interface FriendRules {
+    readonly gameId: string;
+    readonly rulesVersion: number;
+    readonly playerCount: number;
+    readonly authority: FriendAuthority;
+}
+
+export function isClassic(gameId: string): boolean {
+    return Object.values(classicGames).some((game) => game.id === gameId);
+}
+
+export function resolveAuthority(gameId: string, classic: FriendAuthority): FriendAuthority {
+    return isClassic(gameId) ? classic : 'server';
+}
+
+// Older clients and referees require the numeric version, so they cannot start a second director.
+export function tableMetadata(game: FriendTitle, playerCount: number, authority: FriendAuthority) {
+    const rulesVersion = authority === 'server' && isClassic(game.id) ? 'server-v' + game.version : game.version;
+    return { gameId: game.id, rulesVersion, playerCount };
+}
+
+export function privateTableName(game: FriendTitle, authority: FriendAuthority = 'host') {
+    const name = game.version === 1 ? game.name : game.name + ' v' + game.version;
+    return authority === 'server' && isClassic(game.id) ? name + ' · Server' : name;
+}
+
+export function tableRules(group: GroupSnapshot['group']): FriendRules | undefined {
+    if (group.temporaryPlayerRoom) {
+        if (
+            group.eventRoom || group.joinMode !== 'invite-only' ||
+            toGroupDirectoryListing(group.metadata) !== 'unlisted'
+        ) {
+            return;
+        }
+        const game = titles.find((game) => privateTableName(game) === group.displayName) ??
+            Object.values(classicGames).find((game) => privateTableName(game, 'server') === group.displayName);
+        if (!game || !group.maxMembers || !supportsCount(game, group.maxMembers)) {
+            return;
+        }
+        const authority = group.displayName === privateTableName(game, 'server') ? 'server' : 'host';
+        return { gameId: game.id, rulesVersion: game.version, playerCount: group.maxMembers, authority };
     }
-    const match = titles.find((game) => privateTableName(game) === group.displayName);
-    if (
-        !match || group.eventRoom || group.joinMode !== 'invite-only' ||
-        toGroupDirectoryListing(group.metadata) !== 'unlisted'
-    ) {
+
+    const { gameId, rulesVersion, playerCount } = group.metadata;
+    const game = titles.find((game) => game.id === gameId);
+    if (!game || typeof playerCount !== 'number' || !supportsCount(game, playerCount)) {
         return;
     }
-    return { gameId: match.id, rulesVersion: match.version, playerCount: group.maxMembers };
+    if (rulesVersion === game.version) {
+        return { gameId: game.id, rulesVersion, playerCount, authority: resolveAuthority(game.id, 'host') };
+    }
+    if (isClassic(game.id) && rulesVersion === tableMetadata(game, playerCount, 'server').rulesVersion) {
+        return { gameId: game.id, rulesVersion: game.version, playerCount, authority: 'server' };
+    }
+}
+
+function supportsCount(game: typeof titles[number], count: number) {
+    return 'counts' in game ? game.counts.some((value) => value === count) : count === 2;
 }

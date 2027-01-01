@@ -14,10 +14,15 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { catalogue, playerCounts } from './catalogue.ts';
+import { catalogue } from './catalogue.ts';
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
+import {
+    tableMetadata,
+    tableRules,
+    type FriendAuthority
+} from './private/private-table-rules.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
@@ -26,6 +31,7 @@ export interface Invitation {
     readonly code: string;
 }
 export interface TableRoom {
+    readonly authority: FriendAuthority;
     readonly game: typeof catalogue[number];
     readonly room: RallarRoomSession;
     readonly count: number;
@@ -80,17 +86,21 @@ export async function logout(signal: AbortSignal) {
     await rallar.auth.logout({ signal });
 }
 
-interface RoomOptions {
+export interface TableChoice {
     readonly game: TableRoom['game'];
-    readonly signal: AbortSignal;
     readonly playerCount: number;
+    readonly authority: FriendAuthority;
+}
+
+interface RoomOptions extends TableChoice {
+    readonly signal: AbortSignal;
     readonly joinMode: 'code' | 'invite-only';
 }
-export async function openRoom({ game, signal, playerCount, joinMode }: RoomOptions) {
+export async function openRoom({ game, signal, playerCount, authority, joinMode }: RoomOptions) {
     const created = await rallar.rooms.createAndSwitch({
         ...scope,
         displayName: game.name,
-        metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
+        metadata: tableMetadata(game, playerCount, authority),
         joinMode,
         directoryListing: 'unlisted',
         maxMembers: playerCount,
@@ -101,11 +111,11 @@ export async function openRoom({ game, signal, playerCount, joinMode }: RoomOpti
     return rallar.rooms.session(created.group);
 }
 export async function createTable(
-    game: TableRoom['game'],
-    signal: AbortSignal,
-    playerCount = 2
+    choice: TableChoice,
+    signal: AbortSignal
 ): Promise<Either<string, TableRoom>> {
-    const room = await openRoom({ game, signal, playerCount, joinMode: 'code' });
+    const { game, playerCount, authority } = choice;
+    const room = await openRoom({ ...choice, signal, joinMode: 'code' });
     try {
         const code = await rallar.rooms.rotateJoinCode(room.roomRef, { signal });
         const link = toRoomEntryUrl(invitationBase().href, {
@@ -121,6 +131,7 @@ export async function createTable(
                 room,
                 game,
                 count: playerCount,
+                authority,
                 creator: true,
                 invitation: { link: url.href, code: code.joinCode }
             });
@@ -149,13 +160,14 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
     });
     return admitPlayer(group, game);
 }
-function readPlayerCount(group: GroupSnapshot['group'], game: TableRoom['game']) {
+
+function resolveAccountRules(group: GroupSnapshot['group']) {
+    const rules = tableRules(group);
     if (
-        group.maxMembers !== null && playerCounts(game).includes(group.maxMembers) &&
-        group.metadata.playerCount === group.maxMembers && group.metadata.gameId === game.id &&
-        group.metadata.rulesVersion === game.version
+        rules && !group.temporaryPlayerRoom && rules.playerCount === group.maxMembers &&
+        group.maxSessionsPerMember === 1
     ) {
-        return group.maxMembers;
+        return rules;
     }
 }
 
@@ -164,8 +176,8 @@ export async function admitPlayer(
     game: TableRoom['game']
 ): Promise<Either<string, TableRoom>> {
     const room = rallar.rooms.session(group);
-    const count = readPlayerCount(group, game);
-    if (count === undefined) {
+    const rules = resolveAccountRules(group);
+    if (!rules || rules.gameId !== game.id || rules.rulesVersion !== game.version) {
         await room.leave();
         return Either.ofLeft(
             group.metadata.gameId === game.id
@@ -173,7 +185,7 @@ export async function admitPlayer(
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
-    return Either.ofRight({ room, game, count, creator: false });
+    return Either.ofRight({ room, game, count: rules.playerCount, authority: rules.authority, creator: false });
 }
 
 export async function leaveTable(table: TableRoom) {
@@ -212,9 +224,9 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
         return;
     }
     const { group } = snapshot;
-    const game = catalogue.find((entry) => entry.id === group.metadata.gameId);
-    const count = game && readPlayerCount(group, game);
-    if (!game || count === undefined) {
+    const rules = resolveAccountRules(group);
+    const game = catalogue.find((entry) => entry.id === rules?.gameId);
+    if (!game || !rules || game.version !== rules.rulesVersion) {
         return;
     }
     await rallar.rooms.enter({ roomRef, presenceOnly: true, leaveCurrent: false, signal });
@@ -222,7 +234,8 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
         room,
         game,
         creator: group.ownerPrincipalId === visit.principalId,
-        count,
+        count: rules.playerCount,
+        authority: rules.authority,
         resuming: { series: visit.series }
     };
 }

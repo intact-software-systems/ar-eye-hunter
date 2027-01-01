@@ -8,15 +8,21 @@ import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+
 import { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
-
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
+import { RefereeChoice, RefereeNotice } from './party/referee-choice.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
 import { useClosedRoom } from './party/use-closed-room.ts';
 import { PrivateEntry } from './private/private-entry.tsx';
+import {
+    isClassic,
+    resolveAuthority,
+    type FriendAuthority
+} from './private/private-table-rules.ts';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
 import { scope } from './table-participants.ts';
@@ -83,11 +89,23 @@ interface ActiveLobbyProps extends LobbyProps, LobbyLifecycle {
 
 function ActiveLobby(props: ActiveLobbyProps) {
     const lobby = useLobby(props);
-    const { user, busy, error, table, enter, clearError } = lobby;
+    const { table } = lobby;
     const [ready, setReady] = useState(false);
+    if (table && (ready || table.resuming)) {
+        return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
+    }
+    return <LobbyEntry {...props} lobby={lobby} ready={() => setReady(true)} />;
+}
+
+interface LobbyEntryProps extends ActiveLobbyProps {
+    readonly lobby: ReturnType<typeof useLobby>;
+    ready(): void;
+}
+
+function useLobbyDraft(props: LobbyEntryProps) {
     const [editedLink, setEditedLink] = useState<string>();
     function editLink(value: string) {
-        clearError();
+        props.lobby.clearError();
         setEditedLink(value);
     }
     const link = editedLink ?? props.link;
@@ -96,10 +114,16 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const invitation = link ? readInvitation(link) : undefined;
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
-    const selected = table?.game ?? invitation?.game ?? game;
-    if (table && (ready || table.resuming)) {
-        return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
-    }
+    const [classic, setClassic] = useState<FriendAuthority>('host');
+    const authority = game ? resolveAuthority(game.id, classic) : classic;
+    return { link, editLink, privateLink, invitation, game, choose, count, setCount, authority, setClassic };
+}
+
+function LobbyEntry(props: LobbyEntryProps) {
+    const { lobby } = props;
+    const { user, busy, error, table, enter } = lobby;
+    const draft = useLobbyDraft(props);
+    const { link, privateLink, invitation, game, count, authority, setClassic } = draft;
     return (
         <main className="page lobby">
             <button className="link back" onClick={props.leave}>← Game library</button>
@@ -108,30 +132,27 @@ function ActiveLobby(props: ActiveLobbyProps) {
             {!table && !error && link && !invitation && !privateLink && (
                 <p role="alert">Invalid invitation. Paste the original table link.</p>
             )}
-            <TableNotice selected={selected} />
+            {table && <RefereeNotice authority={table.authority} />}
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
-                {!table && !invitation && (
-                    <PrivateEntry
-                        privateLink={privateLink}
-                        friends={props.friends}
-                        game={game}
-                        choose={choose}
-                        count={count}
-                        setCount={setCount}
-                        link={link}
-                        editLink={editLink}
-                        lobby={lobby}
-                    />
+                {!table && !link && game && (
+                    <>
+                        {isClassic(game.id) && (
+                            <RefereeChoice label="Referee" authority={authority} choose={setClassic} />
+                        )}
+                        <RefereeNotice authority={authority} />
+                    </>
                 )}
+                {!table && !invitation && <PrivateEntry {...draft} friends={props.friends} lobby={lobby} />}
                 {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
-                {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
+                {table && <Waiting table={table} ready={props.ready} onEnd={props.onEnd} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
+                        authority={authority}
                         count={count}
-                        game={props.game}
-                        link={editedLink ?? (invitation ? props.link : '')}
-                        editLink={editLink}
+                        game={link ? undefined : props.game}
+                        link={link}
+                        editLink={draft.editLink}
                         enter={enter}
                     />
                 )}
@@ -139,21 +160,6 @@ function ActiveLobby(props: ActiveLobbyProps) {
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
-    );
-}
-
-function TableNotice({ selected }: { readonly selected?: TableRoom['game']; }) {
-    return (
-        <p>
-            {selected && 'counts' in selected
-                ? 'Rallar verifies every seat. The game server deals each player a separate view. Leaving ends the table.'
-                : (
-                    <>
-                        Play with someone you trust. The host can cheat by modifying the game in their browser. The
-                        match ends if the host closes the tab.
-                    </>
-                )}
-        </p>
     );
 }
 
@@ -237,11 +243,12 @@ function Account({ login, asksInvitationCode }: AccountProps) {
 }
 
 function ChooseTable(
-    { link, editLink, enter, game, count }: {
+    { link, editLink, enter, game, count, authority }: {
+        readonly authority: FriendAuthority;
         readonly count: number;
         readonly link: string;
         readonly editLink: (value: string) => void;
-        readonly enter: (request: FormData | TableRoom['game'], count?: number) => void;
+        readonly enter: ReturnType<typeof useLobby>['enter'];
         readonly game?: TableRoom['game'];
     }
 ) {
@@ -249,7 +256,7 @@ function ChooseTable(
         <>
             {game && (
                 <>
-                    <button onClick={() => enter(game, count)}>Create table</button>
+                    <button onClick={() => enter({ game, playerCount: count, authority })}>Create table</button>
                     <h2>Or join a table</h2>
                 </>
             )}

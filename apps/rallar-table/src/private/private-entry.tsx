@@ -5,9 +5,10 @@ import { PlayerCount } from '../party/player-count.tsx';
 import type { readPrivateTableLink } from '../read-invitation.ts';
 import type { TableRoom } from '../table-room.ts';
 import type { useLobby } from '../use-lobby.ts';
-import { privateTableName } from './private-table-rules.ts';
+import { privateTableName, type FriendAuthority } from './private-table-rules.ts';
 
 interface PrivateEntryProps {
+    readonly authority: FriendAuthority;
     readonly friends?: boolean;
     readonly game?: TableRoom['game'];
     readonly choose: (game: TableRoom['game']) => void;
@@ -20,7 +21,7 @@ interface PrivateEntryProps {
 }
 
 export function PrivateEntry(
-    { friends, game, choose, count, setCount, link, editLink, lobby, privateLink }: PrivateEntryProps
+    { authority, friends, game, choose, count, setCount, link, editLink, lobby, privateLink }: PrivateEntryProps
 ) {
     const { user, enterPrivate } = lobby;
     function chooseGame(id: string) {
@@ -46,7 +47,11 @@ export function PrivateEntry(
                     <button
                         className="primary"
                         onClick={() =>
-                            enterPrivate({ kind: 'host', capacity: count, displayName: privateTableName(game) })}
+                            enterPrivate({
+                                kind: 'host',
+                                capacity: count,
+                                displayName: privateTableName(game, authority)
+                            })}
                     >
                         Host private table
                     </button>

@@ -1,20 +1,11 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
-import { createBackgammon } from '../src/backgammon/backgammon.ts';
-import * as Backgammon from '../src/backgammon/is-position.ts';
-import type { Action } from '../src/backgammon/legal-turns.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
-import { checkers } from '../src/checkers/checkers.ts';
-import { isPath } from '../src/checkers/is-position.ts';
-import { chess } from '../src/chess/chess.ts';
-import * as Chess from '../src/chess/is-position.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
 import * as Dominoes from '../src/dominoes/dominoes.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
-import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
-import * as FourInARow from '../src/four-in-a-row/is-position.ts';
 import {
     type NightGame,
     type PublicPositions,
@@ -22,26 +13,13 @@ import {
 } from '../src/game-night/round.ts';
 import { definitionFor } from '../src/go/go.ts';
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
-import { hex } from '../src/hex/hex.ts';
-import * as Hex from '../src/hex/is-position.ts';
-import { hnefatafl } from '../src/hnefatafl/hnefatafl.ts';
-import * as Hnefatafl from '../src/hnefatafl/is-position.ts';
 import * as LanternCase from '../src/lantern-case/lantern-case.ts';
 import { createLudo, ludo } from '../src/ludo/ludo.ts';
-import * as Mancala from '../src/mancala/is-position.ts';
-import { mancala } from '../src/mancala/mancala.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
-import * as Morris from '../src/morris/is-position.ts';
-import { morris } from '../src/morris/morris.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
-import type { TableDecoder } from '../src/online/table-protocol.ts';
 import { stigespillGames } from '../src/party/games.ts';
-import * as Reversi from '../src/reversi/is-position.ts';
-import { reversi } from '../src/reversi/reversi.ts';
 import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
 import { rollDie } from '../src/roll-die.ts';
-import * as Shogi from '../src/shogi/is-position.ts';
-import { shogi } from '../src/shogi/shogi.ts';
 import {
     createSignalRuns,
     signalRuns,
@@ -54,20 +32,17 @@ import {
     playTurn,
     type Match,
     type Seat,
-    type TableRules,
     type Turn,
     type TurnState
 } from '../src/table-match.ts';
 import * as Waypoints from '../src/waypoints/waypoints.ts';
 import * as WordFerries from '../src/word-ferries/word-ferries.ts';
-import * as Xiangqi from '../src/xiangqi/is-position.ts';
-import { xiangqi } from '../src/xiangqi/xiangqi.ts';
+import {
+    classicRules,
+    createBackgammonRules,
+    type RefereeRules
+} from './classic-rules.ts';
 import type { RoundAccess } from './verify-round.ts';
-
-interface EventRules<P extends TurnState, A> {
-    readonly rules: TableRules<P, A>;
-    readonly isAction: TableDecoder<A>;
-}
 
 interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly game: Game;
@@ -134,7 +109,7 @@ function createPublicMatch(game: keyof PublicPositions, id: string, roll: typeof
         case 'ludo':
             return { game, match: createMatch(createLudo(seats, roll), id) };
         case 'backgammon':
-            return { game, match: createMatch(createBackgammon(roll), id) };
+            return { game, match: createMatch(createBackgammonRules(roll).rules, id) };
         case 'chinese-checkers':
             return { game, match: createMatch(marbleRules, id) };
         case 'night-market':
@@ -151,25 +126,25 @@ function createPublicMatch(game: keyof PublicPositions, id: string, roll: typeof
         case 'black-hole':
             return { game, match: createMatch(blackHole.rules(2), id) };
         case 'checkers':
-            return { game, match: createMatch(checkers, id) };
+            return { game, match: createMatch(classicRules.checkers.rules, id) };
         case 'xiangqi':
-            return { game, match: createMatch(xiangqi, id) };
+            return { game, match: createMatch(classicRules.xiangqi.rules, id) };
         case 'shogi':
-            return { game, match: createMatch(shogi, id) };
+            return { game, match: createMatch(classicRules.shogi.rules, id) };
         case 'chess':
-            return { game, match: createMatch(chess, id) };
+            return { game, match: createMatch(classicRules.chess.rules, id) };
         case 'hex':
-            return { game, match: createMatch(hex, id) };
+            return { game, match: createMatch(classicRules.hex.rules, id) };
         case 'nine-mens-morris':
-            return { game, match: createMatch(morris, id) };
+            return { game, match: createMatch(classicRules.morris.rules, id) };
         case 'mancala':
-            return { game, match: createMatch(mancala, id) };
+            return { game, match: createMatch(classicRules.mancala.rules, id) };
         case 'hnefatafl':
-            return { game, match: createMatch(hnefatafl, id) };
+            return { game, match: createMatch(classicRules.hnefatafl.rules, id) };
         case 'reversi':
-            return { game, match: createMatch(reversi, id) };
+            return { game, match: createMatch(classicRules.reversi.rules, id) };
         case 'four-in-a-row':
-            return { game, match: createMatch(fourInARow, id) };
+            return { game, match: createMatch(classicRules.fourInARow.rules, id) };
     }
 }
 
@@ -202,7 +177,7 @@ export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess)
 function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
     play: EventMatch<Game, P>,
     turn: Turn<ApiJsonValue>,
-    { rules, isAction }: EventRules<P, A>
+    { rules, isAction }: RefereeRules<P, A>
 ): EventMatch<Game, P> {
     const { action } = turn;
     if (!isAction(action)) {
@@ -214,10 +189,6 @@ function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
 
 function isMarbleMove(value: unknown): value is ChineseCheckers.Action {
     return ChineseCheckers.chineseCheckers.isAction(value) && hasExactKeys(value, ['from', 'to']);
-}
-
-function isBackgammonTurn(value: unknown): value is Action {
-    return Backgammon.isAction(value) && value.every((step) => hasExactKeys(step, ['from', 'to', 'die']));
 }
 
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
@@ -253,7 +224,7 @@ function computePublicTurn(play: PublicMatch, turn: Turn<ApiJsonValue>, roll: ty
         case 'ludo':
             return applyRoundTurn(play, turn, { rules: createLudo(seats, roll), isAction: ludo.isAction });
         case 'backgammon':
-            return applyRoundTurn(play, turn, { rules: createBackgammon(roll), isAction: isBackgammonTurn });
+            return applyRoundTurn(play, turn, createBackgammonRules(roll));
         case 'chinese-checkers':
             return applyRoundTurn(play, turn, { rules: marbleRules, isAction: isMarbleMove });
         case 'night-market':
@@ -270,25 +241,25 @@ function computePublicTurn(play: PublicMatch, turn: Turn<ApiJsonValue>, roll: ty
         case 'black-hole':
             return applyRoundTurn(play, turn, { rules: blackHole.rules(2), isAction: blackHole.isAction });
         case 'checkers':
-            return applyRoundTurn(play, turn, { rules: checkers, isAction: isPath });
+            return applyRoundTurn(play, turn, classicRules.checkers);
         case 'xiangqi':
-            return applyRoundTurn(play, turn, { rules: xiangqi, isAction: Xiangqi.isAction });
+            return applyRoundTurn(play, turn, classicRules.xiangqi);
         case 'shogi':
-            return applyRoundTurn(play, turn, { rules: shogi, isAction: Shogi.isAction });
+            return applyRoundTurn(play, turn, classicRules.shogi);
         case 'chess':
-            return applyRoundTurn(play, turn, { rules: chess, isAction: Chess.isAction });
+            return applyRoundTurn(play, turn, classicRules.chess);
         case 'hex':
-            return applyRoundTurn(play, turn, { rules: hex, isAction: Hex.isAction });
+            return applyRoundTurn(play, turn, classicRules.hex);
         case 'nine-mens-morris':
-            return applyRoundTurn(play, turn, { rules: morris, isAction: Morris.isAction });
+            return applyRoundTurn(play, turn, classicRules.morris);
         case 'mancala':
-            return applyRoundTurn(play, turn, { rules: mancala, isAction: Mancala.isAction });
+            return applyRoundTurn(play, turn, classicRules.mancala);
         case 'hnefatafl':
-            return applyRoundTurn(play, turn, { rules: hnefatafl, isAction: Hnefatafl.isAction });
+            return applyRoundTurn(play, turn, classicRules.hnefatafl);
         case 'reversi':
-            return applyRoundTurn(play, turn, { rules: reversi, isAction: Reversi.isAction });
+            return applyRoundTurn(play, turn, classicRules.reversi);
         case 'four-in-a-row':
-            return applyRoundTurn(play, turn, { rules: fourInARow, isAction: FourInARow.isAction });
+            return applyRoundTurn(play, turn, classicRules.fourInARow);
     }
 }
 
@@ -347,7 +318,7 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
 function createStigespillEventRules(
     game: 'stigespill' | 'stigespill-tactical',
     roll: typeof rollDie
-): EventRules<PublicPositions['stigespill'], number> {
+): RefereeRules<PublicPositions['stigespill'], number> {
     const index = game === 'stigespill' ? 0 : 1;
     return {
         rules: createStigespill(stigespillGames[index], seats, roll),

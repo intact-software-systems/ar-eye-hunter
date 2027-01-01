@@ -14,6 +14,7 @@ import {
     createTable,
     joinTable,
     logout,
+    type TableChoice,
     type TableRoom
 } from './table-room.ts';
 import { useLobbySession } from './use-lobby-session.ts';
@@ -48,12 +49,12 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
             });
     }
 
-    function enter(request: FormData | TableRoom['game'] | OpenTable, count?: number) {
+    function enter(request: FormData | TableChoice | OpenTable) {
         run(
             async (signal) => {
                 const result = typeof request === 'function' ? await request(signal) : request instanceof FormData
                     ? await joinTable(request, signal)
-                    : await createTable(request, signal, count);
+                    : await createTable(request, signal);
                 current.current = result.right;
                 if (!signal.aborted) {
                     setError(result.left ?? '');
@@ -69,20 +70,27 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
         run(async (signal) => {
             const result = await openPrivateTable(entry, signal);
             current.current = result;
-            const principalId = rallar.session()?.clientId;
-            if (!signal.aborted && principalId) {
-                gameNightNavigation.rememberFriendTable({
-                    groupId: result.room.roomRef.groupId,
-                    principalId,
-                    series: '',
-                    privateSeat: 'waiting'
-                });
+            if (!signal.aborted && rememberWaitingSeat(result)) {
                 setTable(result);
             }
         }, 'Cannot open this private table. Check your connection or invitation and try again.');
     }
     const account = useAccountEntry({ run, setUser, setError });
     return { user, busy, error, table, enter, enterPrivate, ...account, clearError: () => setError('') };
+}
+
+function rememberWaitingSeat(table: TableRoom) {
+    const principalId = rallar.session()?.clientId;
+    if (!principalId) {
+        return false;
+    }
+    gameNightNavigation.rememberFriendTable({
+        groupId: table.room.roomRef.groupId,
+        principalId,
+        series: '',
+        privateSeat: 'waiting'
+    });
+    return true;
 }
 
 interface AccountEntryPort {
@@ -128,7 +136,7 @@ function accessFailure(error: Error, fallback: string) {
     return fallback;
 }
 
-function entryFailure(request: FormData | TableRoom['game'] | OpenTable) {
+function entryFailure(request: FormData | TableChoice | OpenTable) {
     return typeof request === 'function'
         ? 'Invitation cancelled or unavailable. You can share a QR table instead.'
         : request instanceof FormData

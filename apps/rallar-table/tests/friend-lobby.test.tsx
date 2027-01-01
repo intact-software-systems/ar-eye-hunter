@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { catalogue } from '../src/catalogue.ts';
+import { checkers } from '../src/checkers/checkers.ts';
 import { FriendLobby } from '../src/friend-lobby.tsx';
 import { gameNightNavigation } from '../src/game-night/game-night-navigation.ts';
 import { openPrivateTable } from '../src/private/open-private-table.ts';
@@ -86,7 +93,7 @@ async function openPlayingGuest() {
         }
     };
     vi.mocked(openPrivateTable).mockResolvedValue(
-        { game, room: room as TableRoom['room'], count: 2, creator: false, temporary: {} } as Partial<TableRoom> as TableRoom
+        { game: game!, room: room as TableRoom['room'], count: 2, authority: 'server', creator: false, temporary: {} }
     );
     gameNightNavigation.rememberFriendTable({ groupId: 'room', principalId: 'guest', series: 'series', privateSeat: 'playing' });
     container = document.createElement('div');
@@ -138,7 +145,7 @@ it('keeps the finished result when a friend leaves instead of playing again', as
     const match = { id: 'match', position: blackHole.rules(2).initial(), history: [], revision: 3, result };
     await act(async () =>
         TableSocket.current.onmessage!({
-            data: JSON.stringify({ game: blackHole.id, series: 'series', ready: 2, seat: 1, votes: 0, match })
+            data: JSON.stringify({ game: blackHole.id, authority: 'server', serverClassics: true, series: 'series', ready: 2, seat: 1, votes: 0, match })
         })
     );
     await act(() => vi.dynamicImportSettled());
@@ -165,4 +172,78 @@ it('opens the library after three seconds when the server does not confirm that 
     finally {
         vi.useRealTimers();
     }
+});
+
+async function serverView(fields: object) {
+    const view = { game: 'checkers', series: 'series', seat: 0, ready: 2, votes: 0, authority: 'server', serverClassics: true, ...fields };
+    await act(async () => TableSocket.current.onmessage!({ data: JSON.stringify(view) }));
+    await act(() => vi.dynamicImportSettled());
+}
+
+it('resumes a server classic after a switch and sends the move against the confirmed series', async () => {
+    const match = { id: 'board', position: checkers.initial(), history: [], revision: 0 };
+    await serverView({ match });
+    expect(container.textContent).toContain('Your turn');
+    for (const square of ['a3', 'b4']) {
+        await act(async () => container.querySelector<HTMLButtonElement>('[aria-label^="' + square + ' "]')!.click());
+    }
+    expect(JSON.parse(TableSocket.current.sent.at(-1)!)).toEqual({
+        kind: 'turn',
+        id: 'board',
+        revision: 0,
+        action: ['a3', 'b4'],
+        series: 'series'
+    });
+});
+
+async function clickButton(name: string) {
+    const button = Array.from(container.querySelectorAll('button')).find((item) => item.textContent === name);
+    await act(async () => button!.click());
+}
+
+const finished = {
+    game: 'black-hole',
+    match: { id: 'end', position: blackHole.rules(2).initial(), history: [], revision: 3, result: { winner: 0, reason: 'Resignation' } }
+};
+
+it('keeps Ludo visibly server-only when the next classic would be hosted by a player', async () => {
+    await serverView(finished);
+    await clickButton('Choose another game');
+    const classics = container.querySelector('select')?.closest('fieldset');
+    expect(classics?.textContent).toContain('Suggest Chess');
+    expect(classics?.textContent).not.toContain('Suggest Ludo');
+    const serverOnly = Array.from(container.querySelectorAll('legend')).find((legend) => /server referee only/i.test(legend.textContent));
+    expect(serverOnly?.closest('fieldset')?.textContent).toContain('Suggest Ludo');
+    await clickButton('Suggest Ludo');
+    expect(JSON.parse(TableSocket.current.sent.at(-1)!)).toEqual({
+        kind: 'suggest',
+        id: 'end',
+        revision: 3,
+        game: 'ludo',
+        version: 1,
+        series: 'series'
+    });
+});
+
+it('offers a server classic only when both seats support it and binds agreement to the proposed referee', async () => {
+    await serverView({ ...finished, serverClassics: false });
+    await clickButton('Choose another game');
+    expect(container.querySelector('select')).toBeNull();
+    await serverView(finished);
+    const select = container.querySelector('select');
+    expect(select?.value).toBe('host');
+    await act(async () => {
+        select!.value = 'server';
+        select!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await clickButton('Suggest Chess');
+    const choice = { id: 'end', revision: 3, game: 'chess', version: 1, series: 'series' };
+    expect(JSON.parse(TableSocket.current.sent.at(-1)!)).toEqual({ ...choice, kind: 'suggest-server' });
+    await serverView({
+        ...finished,
+        proposal: { id: 'proposal', game: 'chess', version: 1, matchId: 'end', revision: 3, authority: 'server', votes: 1, agreed: false }
+    });
+    expect(container.textContent).toContain('Server referee');
+    await clickButton('Play Chess');
+    expect(JSON.parse(TableSocket.current.sent.at(-1)!)).toEqual({ ...choice, kind: 'agree-server', proposal: 'proposal' });
 });

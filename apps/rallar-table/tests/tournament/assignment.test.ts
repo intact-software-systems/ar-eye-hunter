@@ -1,8 +1,17 @@
-import { assert, expect, test, vi } from 'vitest';
+import {
+    assert,
+    expect,
+    test,
+    vi
+} from 'vitest';
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { openTable, startTable, type RoundTable } from '../game-night/round-table.ts';
+import {
+    openTable,
+    startTable,
+    type RoundTable
+} from '../game-night/round-table.ts';
 
 const host = 'organizer';
 const lock = { type: 'lock' };

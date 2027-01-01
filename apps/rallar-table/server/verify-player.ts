@@ -4,10 +4,11 @@ import { decodePartyView } from '../../../packages/shared/api/parties/party-view
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
-import { tableRules } from '../src/private/private-table-rules.ts';
+import { tableRules, type FriendAuthority } from '../src/private/private-table-rules.ts';
 import { readTableParticipants, scope } from '../src/table-participants.ts';
 
 export interface VerifiedPlayer {
+    readonly authority: FriendAuthority;
     readonly groupId: string;
     readonly principalId: string;
     readonly owner: string;
@@ -91,14 +92,12 @@ export async function verifySeat(target: string, groupId: string, credentials: T
         if (!rules) {
             return;
         }
-        const { gameId, rulesVersion, playerCount } = rules;
-        if (
-            typeof gameId !== 'string' || typeof rulesVersion !== 'number' || typeof playerCount !== 'number' ||
-            group.maxMembers !== playerCount || group.maxSessionsPerMember !== 1
-        ) {
+        const { gameId, rulesVersion, playerCount, authority } = rules;
+        if (group.maxMembers !== playerCount || group.maxSessionsPerMember !== 1) {
             return;
         }
         const player: VerifiedPlayer = {
+            authority,
             groupId,
             principalId,
             owner: group.ownerPrincipalId,
