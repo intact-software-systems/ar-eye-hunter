@@ -4,26 +4,15 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { LoanedValue } from '@shared/cache/LoanedValue.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 import { Hono } from 'hono';
-import type { ApiV1IceConfiguration, ApiV1MeteredIceConfiguration } from '../configuration/api-v1-configuration.ts';
-import { getMeteredIceCandidates } from '../services/get-metered-ice-candidates.ts';
+import type { ApiV1IceConfiguration } from '../configuration/api-v1-configuration.ts';
+import { readTurnIceServers, type TurnProviderPorts } from '../ice/read-turn-ice-servers.ts';
 import { toAuthErrorResponse } from '../services/request-auth-service.ts';
 
 // The credentials outlive the API's cache window by at least this margin, so a caller always gets a configuration it can still use after the response reaches it.
 const ICE_MIN_ADVERTISED_VALIDITY_MS = 30_000;
 
-class MeteredIceFetchError extends Error {
-    public readonly status: number;
-    public readonly body: string;
-
-    public constructor(
-        status: number,
-        body: string
-    ) {
-        super(`Metered ice fetch failed: ${status} ${body}`);
-        this.status = status;
-        this.body = body;
-    }
-}
+/** Carries a failed read through the cache, which keeps only values. */
+class IceServersUnavailableError extends Error {}
 
 function toJsonResponse<T>(data: T, status = 200): Response {
     return Response.json(
@@ -35,15 +24,12 @@ function toJsonResponse<T>(data: T, status = 200): Response {
     );
 }
 
-export interface RegisterIceRoutesInput {
+export interface RegisterIceRoutesInput extends TurnProviderPorts {
     readonly requireApiAuthSession: (
         request: Readonly<{ header(name: string): string | undefined; }>
     ) => Promise<AuthSession>;
     readonly configuration: ApiV1IceConfiguration;
     readonly nowEpochMs: () => number;
-    readonly readMeteredIceCandidates?: (
-        configuration: ApiV1MeteredIceConfiguration
-    ) => Promise<Response>;
 }
 
 export function registerIceRoutes(app: Hono, input: RegisterIceRoutesInput): void {
@@ -52,12 +38,7 @@ export function registerIceRoutes(app: Hono, input: RegisterIceRoutesInput): voi
         input.configuration.rateLimit.requests
     );
     const cache = new LoanedValue<IceConfig>(
-        () =>
-            readFreshIceConfig(
-                input.configuration,
-                input.nowEpochMs,
-                input.readMeteredIceCandidates ?? getMeteredIceCandidates
-            ),
+        () => readFreshIceConfig(input),
         {
             ttlMs: input.configuration.cacheTtlMs,
             isValid: (value) => value.expiresAtEpochMs > input.nowEpochMs()
@@ -93,41 +74,26 @@ async function readIceConfig(
         return toJsonResponse<IceConfig>(toAdvertisedIceConfig(await cache.get(), nowEpochMs()));
     }
     catch (error) {
-        if (error instanceof MeteredIceFetchError) {
-            return toJsonResponse({ error: error.message }, 502);
+        if (error instanceof IceServersUnavailableError) {
+            return toJsonResponse({ error: 'ICE configuration is temporarily unavailable' }, 502);
         }
 
         throw error;
     }
 }
 
-async function readFreshIceConfig(
-    configuration: ApiV1IceConfiguration,
-    nowEpochMs: () => number,
-    readMeteredIceCandidates: (configuration: ApiV1MeteredIceConfiguration) => Promise<Response>
-): Promise<IceConfig> {
+async function readFreshIceConfig(input: RegisterIceRoutesInput): Promise<IceConfig> {
+    const { configuration, nowEpochMs } = input;
     if (configuration.mode === 'local') {
         return createLocalIceConfig(configuration.cacheTtlMs, nowEpochMs());
     }
 
-    let res: Response;
-    try {
-        res = await readMeteredIceCandidates(configuration);
-    }
-    catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new MeteredIceFetchError(0, message);
-    }
-
-    if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        throw new MeteredIceFetchError(res.status, txt);
-    }
-
-    const iceServers = (await res.json()) as readonly RTCIceServer[];
-    const expiresAtEpochMs = nowEpochMs() + configuration.cacheTtlMs;
-
-    return { iceServers, expiresAtEpochMs };
+    return (await readTurnIceServers(configuration, input)).fold(
+        () => {
+            throw new IceServersUnavailableError();
+        },
+        (iceServers) => ({ iceServers, expiresAtEpochMs: nowEpochMs() + configuration.cacheTtlMs })
+    );
 }
 
 function toAdvertisedIceConfig(cached: IceConfig, nowEpochMs: number): IceConfig {

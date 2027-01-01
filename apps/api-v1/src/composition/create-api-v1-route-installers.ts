@@ -461,7 +461,10 @@ function registerApiV1StateRoutes<
     iceRoutes.registerIceRoutes(app, {
         requireApiAuthSession: requireTransportSession,
         configuration: input.ice,
-        nowEpochMs: input.nowEpochMs
+        nowEpochMs: input.nowEpochMs,
+        fetchTurnProvider: (request) => fetch(request),
+        onTurnProviderFailure: ({ provider, reason }) =>
+            console.error(`TURN provider ${provider} gave no ICE servers: ${reason}`)
     });
     snapshots.client(app);
     snapshots.group(app);

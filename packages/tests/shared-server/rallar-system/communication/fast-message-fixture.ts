@@ -3,6 +3,7 @@ import { DirectMessageRoomCheck } from '@shared-server/rallar-system/communicati
 import { installFastMessageDelivery } from '@shared-server/rallar-system/communication/install-fast-message-delivery.ts';
 import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import type { RallarServerWsRoomAuthorizer } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { GroupPreActivationAppData } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
@@ -49,7 +51,7 @@ export interface FastMessageProcess {
     /** Takes over the answers to the next reads, one for each. */
     readonly answers: Array<() => Promise<GroupSnapshot | undefined>>;
     /** The room as the store holds it. */
-    readonly store: { room: GroupSnapshot | undefined; };
+    readonly store: { room: GroupSnapshot | undefined; preActivationAppData: GroupPreActivationAppData | undefined; };
     connect(sessionId: string): Promise<SimulatedWebSocket>;
     /** Hands the process a message of the connection `sender`; settles once it was delivered, refused or dropped. */
     hand(message: ALMessage): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>>;
@@ -58,6 +60,8 @@ export interface FastMessageProcess {
 interface AddFastMessageProcessOptions {
     readonly decideDelivery?: DecideSessionRouteDelivery;
     readonly ingress?: ServerIngressFixtureOptions;
+    /** What a stored message asks; without it none may be sent. */
+    readonly authorizeRoomMessage?: RallarServerWsRoomAuthorizer;
     /** One room less than these is read at once. */
     readonly databaseConnections?: number;
 }
@@ -67,7 +71,13 @@ export async function addFastMessageProcess(
     cluster: TestCluster,
     streamId: string,
     room: GroupSnapshot | undefined,
-    { decideDelivery = deliverToOpenSocket, ingress: ingressOptions = {}, databaseConnections = 5 }: AddFastMessageProcessOptions = {}
+    {
+        decideDelivery = deliverToOpenSocket,
+        ingress: ingressOptions = {},
+        databaseConnections = 5,
+        // No message that is passed on directly may ask it.
+        authorizeRoomMessage = () => Promise.reject(new Error('A direct message reads its room through the delivery.'))
+    }: AddFastMessageProcessOptions = {}
 ): Promise<FastMessageProcess> {
     const ingress = await createServerIngressFixture(undefined, 'sender', ingressOptions);
     const timers = createManualTimers(0);
@@ -75,12 +85,13 @@ export async function addFastMessageProcess(
     const nowEpochMs = (): number => Date.now() + timeOfDay.offsetMs;
     const reads: string[] = [];
     const answers: FastMessageProcess['answers'] = [];
-    const store = { room };
+    const store: FastMessageProcess['store'] = { room, preActivationAppData: undefined };
     const roomCheck = new DirectMessageRoomCheck({
         readRoom: async ({ groupId }) => {
             reads.push(groupId);
             const currentAtMs = timers.nowMs();
-            return { currentAtMs, snapshot: await (answers.shift()?.() ?? store.room) };
+            const snapshot = await (answers.shift()?.() ?? store.room);
+            return { currentAtMs, snapshot, preActivationAppData: store.preActivationAppData };
         },
         nowEpochMs,
         timers,
@@ -97,8 +108,7 @@ export async function addFastMessageProcess(
     const fastMessages = installFastMessageDelivery(shared);
     const router = new RallarServerWsRouter(ingress.service, {
         grantedTopics: new WsGrantedTopicSet(),
-        // A stored message asks it; no fast one may.
-        authorizeRoomMessage: () => Promise.reject(new Error('A fast message reads its room through the delivery.')),
+        authorizeRoomMessage,
         fastMessages
     }).install().defineTopic({ topicId: FAST_TOPIC, participation: 'members', scope: 'room', allowsFast: true });
     return {
@@ -146,4 +156,18 @@ export function createFastMessage(
     return toPeerId === undefined
         ? newALMulticastMessage({ ...input, groupRef: room, options })
         : newALUnicastMessage({ ...input, toPeerId, options });
+}
+
+/** A topic the server declares nothing for, as the topics of the live channels in this repository are. */
+export const LIVE_TOPIC = 'room.live';
+
+/** A value as a page's live channel sends it: best-effort, volatile, and replaced by the newest of its stream. */
+export function createLiveValue(name: string, options: FastMessageOptions = {}): ALMessage {
+    return {
+        ...createFastMessage(name, { topicId: LIVE_TOPIC, reliability: 'best-effort', ...options }),
+        qos: {
+            durability: { algo: 'volatile' },
+            supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'avatar' } }
+        }
+    };
 }

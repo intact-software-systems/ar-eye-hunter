@@ -1,4 +1,3 @@
-import { load } from 'js-yaml';
 import { createHash } from 'node:crypto';
 import {
     chmod,
@@ -17,13 +16,8 @@ import {
 } from 'vitest';
 import type { TestContext } from 'vitest';
 
-import { formatJsonSchemaValidationErrors, validateJsonSchema } from '../../shared-test/rallar-bb-test/schema/json-schema-validation.ts';
-
 import { runOwnedTestProcess } from './owned-test-process.ts';
-
-interface ControllerWorkflow {
-    readonly jobs: { readonly deploy: { readonly steps: readonly { readonly name: string; readonly if?: string; readonly run?: string; }[]; }; };
-}
+import { readControllerWorkflow } from './read-controller-workflow.ts';
 
 const QUEUE_ANSWER = JSON.stringify({
     resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 7, topic: 'never-print-topic' }],
@@ -33,44 +27,6 @@ const QUEUE_ANSWER = JSON.stringify({
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const controllerDir = path.join(repoRoot, 'scripts/hosted-rallar/controller');
-
-async function readControllerWorkflow(): Promise<ControllerWorkflow> {
-    const workflow: unknown = load(await readFile(path.join(repoRoot, '.github/workflows/deploy-hetzner-controller.yml'), 'utf8'));
-    const validation = validateJsonSchema({
-        type: 'object',
-        required: ['jobs'],
-        properties: {
-            jobs: {
-                type: 'object',
-                required: ['deploy'],
-                properties: {
-                    deploy: {
-                        type: 'object',
-                        required: ['steps'],
-                        properties: {
-                            steps: {
-                                type: 'array',
-                                items: {
-                                    type: 'object',
-                                    required: ['name'],
-                                    properties: {
-                                        name: { type: 'string' },
-                                        if: { type: 'string' },
-                                        run: { type: 'string' }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }, workflow);
-    if (!validation.ok) {
-        throw new Error(formatJsonSchemaValidationErrors(validation.errors));
-    }
-    return workflow as ControllerWorkflow;
-}
 
 async function createInspectCommandPorts(fixture: string) {
     const bin = path.join(fixture, 'bin');
@@ -498,7 +454,7 @@ describe('hosted controller workflow restoration', () => {
         expect(steps.findIndex((step) => step.name === 'Configure SSH')).toBeLessThan(steps.indexOf(inspectStep!));
         expect(inspectStep?.run).toContain('cat scripts/hosted-rallar/controller/rallar-api-effective-env.sh');
         expect(inspectStep?.run).toContain('\'bash -s -- --inspect\'');
-        for (const name of ['Copy controller scripts', 'Sync optional Metered TURN secrets', 'Write the rollout settings', 'Run controlled rollout']) {
+        for (const name of ['Copy controller scripts', 'Sync optional TURN secrets', 'Write the rollout settings', 'Run controlled rollout']) {
             expect(steps.find((step) => step.name === name)?.if).toBe('inputs.action == \'rollout\'');
         }
         const fixture = await inspect(context);

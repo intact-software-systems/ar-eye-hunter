@@ -81,7 +81,8 @@ export async function createRoomProcess(
             const currentAtMs = timers.nowMs() + takeUp.afterMs;
             takeUp.afterMs = 0;
             const stored = store.get(toGroupStateSnapshotRepositoryKey(room));
-            return { currentAtMs, snapshot: await (answers.shift()?.(stored) ?? stored) };
+            const snapshot = await (answers.shift()?.(stored) ?? stored);
+            return { currentAtMs, snapshot, preActivationAppData: undefined };
         },
         nowEpochMs,
         timers,
