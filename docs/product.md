@@ -252,10 +252,11 @@ owner or admin takes the seat.
 `watch` delivers these updates:
 
 - `current`: the list and its new moves.
-- `stale`: the page cannot reach the host now. `hostReturnsByEpochMs` says until when a lost host may return, so the
-  app can show a wait.
+- `stale`: the page cannot reach the host now, or it only watched and holds a list while the host has none.
+  `hostReturnsByEpochMs` says until when a lost host may return, so the app can show a wait.
 - `ended` with `host-left`: the host also played and left, so the game is over.
-- `diverged`: this page holds accepted moves that the host no longer has, in `lostMoves`. Show it; do not play on as if nothing happened.
+- `diverged`: this page held accepted moves that the host does not have, in `lostMoves`. Show it; do not play on as if nothing happened.
+  The page shows it until another list opens or the host gets the moves back. A reload does not keep it.
 
 A change can also return `{ status: 'unanswered' }` when no host answered in time. Send it again with its original request ID.
 

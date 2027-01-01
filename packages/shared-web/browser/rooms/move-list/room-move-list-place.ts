@@ -29,7 +29,10 @@ export namespace RoomMoveListPlace {
             readonly list: RoomMoveList;
             readonly moves: readonly RoomMoveList.Move[];
         }
-        /** The host's list contradicts what this browser saw accepted: `lostMoves` are not in it. It stays so until another list opens. */
+        /**
+         * The host's list contradicts what this browser saw accepted: `lostMoves` are not in it. This page shows it until
+         * another list opens or the host gets them back. It is not stored, so after a reload the host's list is `current`.
+         */
         | {
             readonly status: 'diverged';
             readonly place: 'host';
