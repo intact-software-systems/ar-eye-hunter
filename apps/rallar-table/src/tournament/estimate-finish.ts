@@ -14,6 +14,7 @@ const minutesFor = {
     sugoroku: 10,
     checkers: 15,
     battleship: 15,
+    dominoes: 15,
     hex: 15,
     reversi: 15,
     'nine-mens-morris': 20,

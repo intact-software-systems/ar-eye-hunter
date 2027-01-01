@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { raceGames } from '../../tests/game-night/event-games.ts';
+import { eventGames } from '../../tests/game-night/event-games.ts';
 import { play } from '../players.ts';
 import { prepareDevice } from './alerts/prepare-device.ts';
 import { hostParty } from './gathering/households.ts';
@@ -25,32 +25,7 @@ test('a host can choose a timed game and open two human tables', async ({ page }
     await page.goto('/');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     const games = page.getByRole('combobox', { name: 'Game', exact: true });
-    await expect(games.getByRole('option')).toHaveText(
-        [
-            'Checkers',
-            'Battleship',
-            'Black Hole',
-            'Stigespill Classic',
-            'Mist Patrol',
-            'Signal Runs',
-            'Harbor Tiles',
-            'Sugoroku',
-            'Stigespill Tactical',
-            'Festival Faces',
-            'Ridge Lines',
-            'Night Market',
-            'Waypoints',
-            'Lantern Case',
-            'Word Ferries',
-            'Hex',
-            'Reversi',
-            'Four in a Row',
-            'Nine Men’s Morris',
-            'Mancala',
-            'Hnefatafl',
-            ...raceGames.map(([, title]) => title)
-        ]
-    );
+    await expect(games.getByRole('option')).toHaveText(eventGames.map(([, title]) => title));
     await games.selectOption('four-in-a-row');
     await expect(page.getByRole('checkbox', { name: '30 seconds per turn' }))
         .toBeVisible();

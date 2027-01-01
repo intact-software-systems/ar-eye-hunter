@@ -14,6 +14,7 @@ import {
 import {
     battleshipGame,
     chineseCheckersGame,
+    dominoesGame,
     ludoGame
 } from '../party/games.ts';
 import type { NightGame } from './round.ts';
@@ -41,6 +42,7 @@ const classicGames = [
     hexGame.id,
     reversiGame.id,
     battleshipGame.id,
+    dominoesGame.id,
     morrisGame.id,
     mancalaGame.id,
     hnefataflGame.id,

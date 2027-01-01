@@ -11,8 +11,14 @@ import { openTableSnapshots } from '../../server/persistence/open-table-snapshot
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
 import { navyFleet } from '../battleship/won-battleship-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
+import {
+    blockedDominoes,
+    otherDominoesHandsAndStock,
+    privateDominoesFields
+} from '../tournament/replay/dominoes-round.ts';
 import { mockDice } from '../tournament/replay/mock-dice.ts';
-import { tournamentFinishes } from './tournament-finishes.ts';
+import { mockDominoesDeal } from '../tournament/replay/mock-dominoes-deal.ts';
+import { pendingDominoesDraw, tournamentFinishes } from './tournament-finishes.ts';
 
 interface PendingSave {
     readonly saving: Promise<void>;
@@ -89,6 +95,7 @@ test.each(tournamentFinishes)(
             await tournament(host, 5, { type: 'lock' });
             const attempt = { slot: 1, attempt: 1 };
             using rolls = dice.length ? mockDice(dice) : undefined;
+            using shuffle = game === 'dominoes' ? mockDominoesDeal(blockedDominoes.deal) : undefined;
             await tournament(host, 6, { ...attempt, type: 'call', station: null });
             for (const seat of [0, 1]) {
                 await tournament(players[seat], 0, { ...attempt, type: 'ready', seat });
@@ -97,6 +104,16 @@ test.each(tournamentFinishes)(
             const opening = actions.slice(0, -1);
             for (const [revision, action] of opening.entries()) {
                 const seat = seats[revision];
+                if (game === 'dominoes' && revision === pendingDominoesDraw.match.revision) {
+                    const resumed = await openTable(game, config);
+                    const phone = await resumed.tournament(players[0], 0, { type: 'read' });
+                    expect(phone).toMatchObject({ view: { cup: { assignments: [{ allowed: [0], view: pendingDominoesDraw }] } } });
+                    expect(JSON.stringify(phone)).not.toMatch(otherDominoesHandsAndStock);
+                    const screen = await display(tv);
+                    const publicView = { seat: null, match: { revision, position: { counts: [4, 5], stockCount: 11 } } };
+                    expect(screen).toMatchObject({ tournament: { view: { cup: { assignments: [{ view: publicView }] } } } });
+                    expect(JSON.stringify(screen)).not.toMatch(privateDominoesFields);
+                }
                 expect(await tournament(players[seat], 0, { ...turn, revision, action, seat })).toMatchObject({ error: null });
             }
             const before = await display(tv);
@@ -120,10 +137,12 @@ test.each(tournamentFinishes)(
                 ...(game === 'ludo' && { position: { die: 2, side: 0 } }),
                 ...(game === 'chinese-checkers' && { position: { side: 1, board: { 104: 1 } } }),
                 ...(game === 'backgammon' && { position: { dice: [6, 6], side: 0 } }),
+                ...(game === 'dominoes' && { position: { side: 1, stockCount: 0, opponentCount: 8, hand: [[2, 2], [0, 0], [2, 5], [5, 5]] } }),
                 ...(game === 'battleship' && { position: { fleet: navyFleet } })
             };
             const assignment = { ...attempt, allowed: [seat], view: { game, seat, match } };
-            expect(await recovery.tournament(players[seat], 0, { type: 'read' })).toMatchObject({
+            const recovered = await recovery.tournament(players[seat], 0, { type: 'read' });
+            expect(recovered).toMatchObject({
                 view: { cup: { assignments: [assignment], finishes: [] } }
             });
 
@@ -138,6 +157,10 @@ test.each(tournamentFinishes)(
             expect(published).toMatchObject({ tournament: { view: { revision, cup: { finishes, draw } } } });
             if (game === 'battleship') {
                 expect(JSON.stringify([before, pending, rejected, published])).not.toMatch(/"fleets?"|"attacks"/);
+            }
+            if (game === 'dominoes') {
+                expect(JSON.stringify(recovered)).not.toMatch(otherDominoesHandsAndStock);
+                expect(JSON.stringify([before, pending, rejected, accepted, published])).not.toMatch(privateDominoesFields);
             }
 
             rolls?.mockRestore();

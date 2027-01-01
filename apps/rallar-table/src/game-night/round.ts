@@ -5,6 +5,7 @@ import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
 import type * as ChineseCheckers from '../chinese-checkers/chinese-checkers.ts';
+import type * as Dominoes from '../dominoes/dominoes.ts';
 import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
@@ -35,6 +36,7 @@ import {
     battleshipGame,
     blackHoleGame,
     chineseCheckersGame,
+    dominoesGame,
     ludoGame,
     stigespillGames,
     sugorokuGame
@@ -76,6 +78,7 @@ export interface PublicPositions {
 export const nightGames = {
     [checkersGame.id]: checkersGame.name,
     [battleshipGame.id]: battleshipGame.name,
+    [dominoesGame.id]: dominoesGame.name,
     [blackHoleGame.id]: blackHoleGame.name,
     stigespill: stigespillGames[0].name,
     'mist-patrol': mistPatrolMetadata.name,
@@ -104,6 +107,7 @@ export const nightGames = {
     | 'lantern-case'
     | 'waypoints'
     | 'festival-faces'
+    | 'dominoes'
     | 'battleship'
     | 'signal-runs'
     | 'mist-patrol',
@@ -196,6 +200,7 @@ export type VisibleMatch =
     | { readonly game: 'festival-faces'; readonly match?: Match<FestivalFaces.View<Seat>>; }
     | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }
     | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }
+    | { readonly game: 'dominoes'; readonly match?: Match<Dominoes.View | Dominoes.PublicView>; }
     | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };
 
 export type RoundView = RoundState & VisibleMatch;

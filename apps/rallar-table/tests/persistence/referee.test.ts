@@ -10,12 +10,18 @@ import {
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
+import {
+    blockedDominoes,
+    otherDominoesHandsAndStock,
+    privateDominoesFields
+} from '../tournament/replay/dominoes-round.ts';
 import { mockDice } from '../tournament/replay/mock-dice.ts';
-import { tournamentFinishes } from './tournament-finishes.ts';
+import { mockDominoesDeal } from '../tournament/replay/mock-dominoes-deal.ts';
+import { pendingDominoesDraw, tournamentFinishes } from './tournament-finishes.ts';
 
 test.each(tournamentFinishes)(
     'a restarted $game referee keeps the accepted result but clears grants and recalls an unfinished shared game',
-    async ({ game, actions, seats, dice, winner }) => {
+    async ({ game, actions, seats, dice, winner, position }) => {
         const directory = await mkdtemp(join(tmpdir(), 'table-recovery-'));
         onTestFinished(() => rm(directory, { recursive: true, force: true }));
         const realNow = Date.now;
@@ -36,6 +42,7 @@ test.each(tournamentFinishes)(
             const { code } = await station(tablet);
             await station({ kind: 'pair', code, station: 1 }, host);
             using rolls = dice.length ? mockDice(dice) : undefined;
+            using shuffle = game === 'dominoes' ? mockDominoesDeal(blockedDominoes.deal) : undefined;
             await tournament(host, 6, { type: 'call', slot: 1, attempt: 1, station: 1 });
             const attempt = { slot: 1, attempt: 1 };
             for (const seat of [0, 1]) {
@@ -45,13 +52,18 @@ test.each(tournamentFinishes)(
                 // Allow time for each player's choice while the shared station's action budget refills.
                 clock.mockImplementation(() => realNow() + (revision + 1) * 500);
                 const command = { ...attempt, type: 'turn', seat: seats[revision], id: '6/1/1', revision, action };
-                expect(await station({ ...tablet, command })).toMatchObject({ error: null });
+                const reply = await station({ ...tablet, command });
+                expect(reply).toMatchObject({ error: null });
+                if (game === 'dominoes' && revision + 1 === pendingDominoesDraw.match.revision) {
+                    expect(reply).toMatchObject({ assignment: { view: pendingDominoesDraw } });
+                    expect(JSON.stringify(reply)).not.toMatch(otherDominoesHandsAndStock);
+                }
             }
             rolls?.mockRestore();
             const revision = 9 + actions.length;
             const next = { type: 'call', slot: 2, attempt: 1, station: 1 };
             const finished = await station(tablet);
-            expect(finished).toMatchObject({ assignment: { ...attempt, allowed: [], view: { match: { result: { winner } } } } });
+            expect(finished).toMatchObject({ assignment: { ...attempt, allowed: [], view: { seat: null, match: { position, result: { winner } } } } });
             vi.spyOn(firstStore, 'save').mockResolvedValueOnce(false);
             expect(await tournament(host, revision, next)).toEqual({ closed: 4002 });
             expect.soft(await station(tablet)).toEqual(finished);
@@ -61,6 +73,9 @@ test.each(tournamentFinishes)(
             });
             if (game === 'battleship') {
                 expect(JSON.stringify([finished, afterRejection])).not.toMatch(/"fleets?"|"attacks"/);
+            }
+            if (game === 'dominoes') {
+                expect(JSON.stringify([finished, afterRejection])).not.toMatch(privateDominoesFields);
             }
 
             expect(await tournament(host, revision, next)).toMatchObject({ error: null });

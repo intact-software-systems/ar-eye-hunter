@@ -3,6 +3,7 @@ import type { ApiJsonObject, ApiJsonValue } from '../../../../packages/shared/ap
 import { toBackgammonAction, toBackgammonRolls } from '../../src/backgammon/is-position.ts';
 import { labels } from '../../src/black-hole/black-hole.ts';
 import { holes } from '../../src/chinese-checkers/star.ts';
+import * as Dominoes from '../../src/dominoes/dominoes.ts';
 import { toHexAction } from '../../src/hex/is-position.ts';
 import { toHnefataflAction } from '../../src/hnefatafl/is-position.ts';
 import * as Ludo from '../../src/ludo/ludo.ts';
@@ -16,10 +17,16 @@ import { toWaypointAction } from '../../src/waypoints/waypoints.ts';
 import { toFerryAction } from '../../src/word-ferries/word-ferries.ts';
 import type { RoundMatch } from '../round-match.ts';
 
+const dominoesRules = Dominoes.dominoes.rules(2);
 const ludoRules = Ludo.ludo.rules(2);
 
 export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
     switch (play.game) {
+        case 'dominoes': {
+            const { position } = play.match;
+            const turns = Dominoes.legalTurns(Dominoes.dominoes.view(position, position.side));
+            return recordedChoice(turns.find((turn) => dominoesRules.describe(turn, position) === move));
+        }
         case 'ludo': {
             const { position } = play.match;
             const pawn = Ludo.legalTurns(position).find((choice) => ludoRules.describe(choice, position) === move);
@@ -55,13 +62,7 @@ export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
         case 'ridge-lines':
             return recordedChoice(toRidgeAction(move));
         case 'signal-runs':
-            if (move.endsWith(' drew a tile')) {
-                return 'draw';
-            }
-            if (move.endsWith(' passed')) {
-                return 'pass';
-            }
-            return move.split(' · ')[1]?.split(' / ') ?? [];
+            return toSignalAction(move);
         case 'harbor-tiles':
             return move.split(' · ')[1];
         case 'sugoroku':
@@ -77,6 +78,16 @@ export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
         default:
             throw new TypeError('No public move for this game');
     }
+}
+
+function toSignalAction(move: string) {
+    if (move.endsWith(' drew a tile')) {
+        return 'draw';
+    }
+    if (move.endsWith(' passed')) {
+        return 'pass';
+    }
+    return move.split(' · ')[1]?.split(' / ') ?? [];
 }
 
 function recordedChoice(action: ApiJsonValue | undefined): ApiJsonValue {

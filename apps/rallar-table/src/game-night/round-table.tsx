@@ -15,6 +15,8 @@ import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers.ts';
 import { ChineseCheckersBoard } from '../chinese-checkers/chinese-checkers-board.tsx';
 import { chineseCheckers } from '../chinese-checkers/chinese-checkers.ts';
+import { DominoesBoard } from '../dominoes/dominoes-board.tsx';
+import { dominoes } from '../dominoes/dominoes.ts';
 import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
@@ -58,6 +60,7 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    dominoes: dominoes.colours(2),
     ludo: ludo.colours(2),
     backgammon: Backgammon.colours,
     'chinese-checkers': chineseCheckers.colours(2),
@@ -233,10 +236,11 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     const watching = seat === null;
-    const lastMove = watching ? match.history.at(-1) : undefined;
-    const display = { ...controls, watching, lastMove };
+    const display = { ...controls, watching, lastMove: watching ? match.history.at(-1) : undefined };
     const dice = { ...controls, ended: ended && match.result?.reason !== timeExpired };
     switch (view.game) {
+        case 'dominoes':
+            return <DominoesBoard {...display} position={view.match.position} />;
         case 'ludo':
             return <LudoBoard {...dice} watching={watching || ended} position={view.match.position} />;
         case 'chinese-checkers':
@@ -252,13 +256,13 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
         case 'waypoints':
             return <WaypointsBoard {...display} position={view.match.position} />;
         case 'festival-faces':
-            return <FestivalFacesBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+            return <FestivalFacesBoard {...display} position={view.match.position} />;
         case 'ridge-lines':
             return <RidgeLinesBoard {...display} position={view.match.position} />;
         case 'mist-patrol':
-            return <MistPatrolBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+            return <MistPatrolBoard {...display} position={view.match.position} />;
         case 'signal-runs':
-            return <SignalRunsBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+            return <SignalRunsBoard {...display} position={view.match.position} />;
         case 'harbor-tiles':
             return <HarborTilesBoard {...display} position={view.match.position} history={match.history} />;
         case 'sugoroku':

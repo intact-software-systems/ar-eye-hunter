@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 
 import { wonBattleshipGame } from '../battleship/won-battleship-game.ts';
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
+import { blockedDominoes } from '../tournament/replay/dominoes-round.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 import { raceFinishes } from '../tournament/replay/race-finishes.ts';
@@ -35,8 +36,25 @@ const alternatingFinishes = [
     }
 ] as const;
 
+export const pendingDominoesDraw = {
+    seat: 0,
+    match: {
+        revision: 11,
+        position: { side: 0, stockCount: 11, opponentCount: 5, hand: [[2, 4], [2, 3], [0, 4], [6, 6]] }
+    }
+};
+
 export const tournamentFinishes = [
     ...raceFinishes,
+    {
+        game: 'dominoes',
+        actions: blockedDominoes.turns.map(({ action }) => action),
+        seats: blockedDominoes.turns.map(({ seat }) => seat),
+        dice: [],
+        winner: 1,
+        reason: 'Blocked · Ivory earns 18 points',
+        position: { counts: [8, 4], stockCount: 0, chain: { length: 16 } }
+    } as const,
     ...alternatingFinishes.map((finish) => ({
         ...finish,
         seats: finish.actions.map((_, revision) => revision % 2),

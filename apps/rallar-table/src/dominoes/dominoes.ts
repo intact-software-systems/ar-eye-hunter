@@ -3,13 +3,18 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import { dominoesGame } from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
-import type { Outcome, TableRules, TurnState } from '../table-match.ts';
+import type {
+    Outcome,
+    TableRules,
+    TurnState
+} from '../table-match.ts';
 
 export type Tile = readonly [number, number];
 export type Placement = readonly [number, 'left' | 'right'];
 export type Action = Placement | 'draw' | 'pass';
 
 export interface Position extends TurnState {
+    readonly deal: readonly Tile[];
     readonly chain: readonly Tile[];
     readonly hands: readonly (readonly Tile[])[];
     readonly stock: readonly Tile[];
@@ -20,6 +25,12 @@ export interface View extends TurnState {
     readonly chain: readonly Tile[];
     readonly hand: readonly Tile[];
     readonly opponentCount: number;
+    readonly stockCount: number;
+}
+
+export interface PublicView extends TurnState {
+    readonly chain: readonly Tile[];
+    readonly counts: readonly number[];
     readonly stockCount: number;
 }
 
@@ -47,14 +58,7 @@ export function createDominoes(random: () => number): TableRules<Position, Actio
     return {
         ...dominoesGame,
         initial() {
-            const shuffled = computeShuffledOrder(doubleSix, random);
-            return {
-                side: 0,
-                hands: [shuffled.slice(0, 7), shuffled.slice(7, 14)],
-                stock: shuffled.slice(14),
-                chain: [],
-                passed: false
-            };
+            return toOpening(computeShuffledOrder(doubleSix, random));
         },
         apply,
         describe(action, { side, hands }) {
@@ -69,6 +73,28 @@ export function createDominoes(random: () => number): TableRules<Position, Actio
             return name + ' · ' + hands[side][index].join('–') + ' ' + end;
         }
     };
+}
+
+export function isDeal(value: unknown): value is readonly Tile[] {
+    return Array.isArray(value) && value.length === doubleSix.length &&
+        doubleSix.every(([low, high]) =>
+            value.some((tile) => Array.isArray(tile) && tile.length === 2 && tile[0] === low && tile[1] === high)
+        );
+}
+
+export function toOpening(deal: readonly Tile[]): Position {
+    return {
+        deal,
+        side: 0,
+        hands: [deal.slice(0, 7), deal.slice(7, 14)],
+        stock: deal.slice(14),
+        chain: [],
+        passed: false
+    };
+}
+
+export function toPublicView({ chain, hands, stock, side, result }: Position): PublicView {
+    return { chain, side, result, counts: hands.map((hand) => hand.length), stockCount: stock.length };
 }
 
 function toView({ chain, hands, stock, side, result }: Position, seat: number): View {

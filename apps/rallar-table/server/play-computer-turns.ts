@@ -4,6 +4,8 @@ import * as Battleship from '../src/battleship/choose-turn.ts';
 import * as BlackHole from '../src/black-hole/choose-turn.ts';
 import * as Checkers from '../src/checkers/choose-turn.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/choose-turn.ts';
+import * as Dominoes from '../src/dominoes/choose-turn.ts';
+import { dominoes } from '../src/dominoes/dominoes.ts';
 import { festivalFaces } from '../src/festival-faces/festival-faces.ts';
 import { FestivalPlayer } from '../src/festival-faces/festival-player.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
@@ -50,6 +52,8 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: FestivalPlayer) {
     switch (game) {
+        case 'dominoes':
+            return Dominoes.chooseTurn(dominoes.view(match.position, 1), 'Easy', random());
         case 'ludo':
             return Ludo.chooseTurn(match.position, 'Easy', random());
         case 'chinese-checkers':

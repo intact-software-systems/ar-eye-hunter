@@ -4,12 +4,17 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { Referee } from '../server/referee.ts';
 import { chooseTurn } from '../src/dominoes/choose-turn.ts';
-import { createDominoes, dominoes, type Position } from '../src/dominoes/dominoes.ts';
+import {
+    createDominoes,
+    dominoes,
+    type Position
+} from '../src/dominoes/dominoes.ts';
 
 const rules = dominoes.rules(2);
+const { deal } = createDominoes(createSeededRandom(1)).initial();
 
 it('keeps the next tile and rival hand private, including after a draw and a reconnect', () => {
-    const before: Position = { side: 0, chain: [[2, 3]], hands: [[[0, 0]], [[4, 6]]], stock: [[1, 5], [3, 6]], passed: false };
+    const before: Position = { deal, side: 0, chain: [[2, 3]], hands: [[[0, 0]], [[4, 6]]], stock: [[1, 5], [3, 6]], passed: false };
     const room = new Referee({ ...dominoes, rules: () => ({ ...rules, initial: () => before }) }, 2, 'a');
     room.join('a');
     room.join('b');
@@ -30,7 +35,7 @@ it('keeps the next tile and rival hand private, including after a draw and a rec
 });
 
 it('matches and orients either end, prohibits passing or drawing with a fit, scores the last tile', () => {
-    const start: Position = { side: 0, chain: [[1, 4]], hands: [[[1, 2], [1, 5]], [[2, 4], [6, 6]]], stock: [[0, 2]], passed: false };
+    const start: Position = { deal, side: 0, chain: [[1, 4]], hands: [[[1, 2], [1, 5]], [[2, 4], [6, 6]]], stock: [[0, 2]], passed: false };
     for (const action of ['draw', 'pass', [0, 'right'], [2, 'left']] as const) {
         expect(rules.apply(start, action).left).toBeDefined();
     }
@@ -45,7 +50,7 @@ it('matches and orients either end, prohibits passing or drawing with a fit, sco
 });
 
 it('requires exhausting stock before passing and scores blocked rounds after two forced passes', () => {
-    const start: Position = { side: 0, chain: [[0, 1]], hands: [[[5, 6]], [[2, 4]]], stock: [[1, 6]], passed: false };
+    const start: Position = { deal, side: 0, chain: [[0, 1]], hands: [[[5, 6]], [[2, 4]]], stock: [[1, 6]], passed: false };
     expect(rules.apply(start, 'pass').left).toBeDefined();
     const first = rules.apply({ ...start, stock: [] }, 'pass').right!;
     expect(first.result).toBeUndefined();

@@ -1,12 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+
 import type { View } from '../src/dominoes/dominoes.ts';
+import { dominoesMove, playDominoesTurn } from './dominoes-turn.ts';
+import { test } from './install/library-test.ts';
 import { reconnect } from './players.ts';
 import { observeComputer, observeViews } from './private-views.ts';
 import { startParty } from './start-party.ts';
-
-function move(page: Page) {
-    return page.getByRole('group', { name: 'Dominoes board' }).locator('button:enabled').first();
-}
 
 function checkView(view: View) {
     expect(Object.keys(view).sort()).toEqual(
@@ -24,11 +23,7 @@ test('Friends play a private draw round through recovery and rotate seats', asyn
     for (let ply = 1; ply <= 60; ply++) {
         const position = updates[0].at(-1)!.match!.position;
         const page = pages[position.side];
-        await move(page).press('Enter');
-        const left = page.getByRole('button', { name: 'Play left' });
-        if (await left.isVisible()) {
-            await left.press('Enter');
-        }
+        await playDominoesTurn(page);
         for (const participant of pages) {
             await expect(participant.getByRole('listitem')).toHaveCount(ply);
         }
@@ -57,24 +52,25 @@ test('Friends play a private draw round through recovery and rotate seats', asyn
     await Promise.all(pages.map((page) => page.close()));
 });
 
-test('Dominoes gives the computer its own hand and public information only', async ({ page }) => {
+test('Installed Dominoes gives the offline computer only its hand and public information', async ({ installedPhone: page }) => {
+    test.setTimeout(120000);
     await observeComputer(page);
-    await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto('/');
+    await page.context().setOffline(true);
+    await page.reload();
     await page.getByRole('button', { name: /Dominoes/ }).click();
     await page.getByRole('button', { name: 'Ivory' }).click();
     await page.getByRole('button', { name: /Start game/ }).click();
     const done = page.getByRole('button', { name: 'Rematch' });
-    await expect(move(page)).toBeVisible();
+    await expect(dominoesMove(page)).toBeVisible();
     const request = JSON.parse((await page.locator('body').getAttribute('data-computer'))!);
     checkView(request.position);
     expect(request.position.hand).toHaveLength(7);
     for (let step = 0; step < 100; step++) {
-        await expect(done.or(move(page))).toBeVisible();
+        await expect(done.or(dominoesMove(page))).toBeVisible();
         if (await done.isVisible()) {
             break;
         }
-        await move(page).press('Enter');
+        await playDominoesTurn(page);
     }
     const chain = page.getByRole('group', { name: 'Chain' });
     const tiles = chain.getByRole('img');

@@ -9,6 +9,7 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
+import * as Dominoes from '../../src/dominoes/dominoes.ts';
 import * as FestivalFaces from '../../src/festival-faces/festival-faces.ts';
 import * as LanternCase from '../../src/lantern-case/lantern-case.ts';
 import { tiles } from '../../src/signal-runs/routes.ts';
@@ -160,6 +161,12 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
 function decodeOpening(game: Cup['game'], { deal }: ApiJsonObject, id: string): RoundMatch {
     const seats = [0, 1] as const;
     switch (game) {
+        case 'dominoes':
+            if (Dominoes.isDeal(deal)) {
+                const rules = { ...Dominoes.dominoes.rules(2), initial: () => Dominoes.toOpening(deal) };
+                return { game, match: createMatch(rules, id) };
+            }
+            break;
         case 'lantern-case':
             if (LanternCase.isDeal(deal)) {
                 return { game, match: createMatch(LanternCase.createLanternCase(seats, () => deal), id) };

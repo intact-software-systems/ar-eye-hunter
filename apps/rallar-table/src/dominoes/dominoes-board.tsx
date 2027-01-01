@@ -1,19 +1,43 @@
 import { usePrivateDraft } from '../local/private-turn.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
+    dominoes,
     legalTurns,
     type Action,
+    type PublicView,
     type Tile,
     type View
 } from './dominoes.ts';
 import './dominoes.css';
 
-export function DominoesBoard(
+interface DominoesBoardProps extends BoardProps<View | PublicView, Action, number> {
+    readonly lastMove?: string;
+}
+
+export function DominoesBoard({ position, lastMove, ...controls }: DominoesBoardProps) {
+    const names = dominoes.colours(2);
+    return (
+        <div className="bones" role="group" aria-label="Dominoes board">
+            <div className="bones-counts">
+                {'hand' in position
+                    ? <span>Opponent · {position.opponentCount}</span>
+                    : position.counts.map((count, index) => <span key={names[index]}>{names[index]} · {count}</span>)}
+                <span>Stock · {position.stockCount}</span>
+            </div>
+            <Chain chain={position.chain} />
+            {'hand' in position
+                ? <PlayerHand {...controls} position={position} />
+                : <div className="bones-options">{position.result?.reason ?? lastMove}</div>}
+        </div>
+    );
+}
+
+function PlayerHand(
     { position, disabled, ended, onTurn, onActionPending }: BoardProps<View, Action, number>
 ) {
-    const { chain, stockCount, opponentCount, hand } = position;
+    const { chain, hand } = position;
     const [{ tile: selection }, save] = usePrivateDraft();
-    const selected = selection ? hand.indexOf(selection) : -1;
+    const selected = selection ? hand.findIndex(([low, high]) => low === selection[0] && high === selection[1]) : -1;
     const moves = disabled ? [] : legalTurns(position);
     function choose(tile?: Tile) {
         save({ tile });
@@ -24,12 +48,7 @@ export function DominoesBoard(
         onTurn(action);
     }
     return (
-        <div className="bones" role="group" aria-label="Dominoes board">
-            <div className="bones-counts">
-                <span>Opponent · {opponentCount}</span>
-                <span>Stock · {stockCount}</span>
-            </div>
-            <Chain chain={chain} />
+        <>
             <div className="bones-options" aria-live="polite">
                 {ended ? 'Round over' : disabled ? 'Your hand' : moves[0] === 'draw'
                     ? <button onClick={() => play('draw')}>Draw tile</button>
@@ -62,7 +81,7 @@ export function DominoesBoard(
                     );
                 })}
             </div>
-        </div>
+        </>
     );
 }
 

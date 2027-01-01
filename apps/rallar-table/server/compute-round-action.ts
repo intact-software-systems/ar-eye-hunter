@@ -27,6 +27,7 @@ const strictTurnGames: readonly NightGame[] = [
     'ludo',
     'chinese-checkers',
     'backgammon',
+    'dominoes',
     'mist-patrol',
     'signal-runs',
     'harbor-tiles',

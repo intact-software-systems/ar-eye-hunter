@@ -9,6 +9,7 @@ import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
+import * as Dominoes from '../src/dominoes/dominoes.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';
@@ -66,21 +67,24 @@ interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly match: Match<P>;
 }
 
-const marbleRules = ChineseCheckers.createChineseCheckers([0, 1] as const);
-const lanternRules = LanternCase.createLanternCase([0, 1] as const);
-const ferryRules = WordFerries.createWordFerries([0, 1] as const);
-const marketRules = createNightMarket([0, 1] as const);
-const waypointRules = Waypoints.createWaypoints([0, 1] as const);
-const festivalRules = FestivalFaces.createFestivalFaces([0, 1] as const);
-const ridgeRules = createRidgeLines([0, 1] as const);
-const harborRules = createHarborTiles([0, 1] as const);
+const seats = [0, 1] as const;
+const dominoesRules = Dominoes.dominoes.rules(2);
+const marbleRules = ChineseCheckers.createChineseCheckers(seats);
+const lanternRules = LanternCase.createLanternCase(seats);
+const ferryRules = WordFerries.createWordFerries(seats);
+const marketRules = createNightMarket(seats);
+const waypointRules = Waypoints.createWaypoints(seats);
+const festivalRules = FestivalFaces.createFestivalFaces(seats);
+const ridgeRules = createRidgeLines(seats);
+const harborRules = createHarborTiles(seats);
 const patrolRules = MistPatrol.mistPatrol.rules(2);
-const signalRules = createSignalRuns([0, 1] as const);
+const signalRules = createSignalRuns(seats);
 const navalRules = battleship.rules(2);
 export type RoundMatch =
     | {
         [Game in keyof PublicPositions]: EventMatch<Game, PublicPositions[Game]>;
     }[keyof PublicPositions]
+    | EventMatch<'dominoes', Dominoes.Position>
     | EventMatch<'lantern-case', LanternCase.Position<Seat>>
     | EventMatch<'word-ferries', WordFerries.Position<Seat>>
     | EventMatch<'waypoints', Waypoints.Position<Seat>>
@@ -91,8 +95,10 @@ export type RoundMatch =
 
 export function createRoundMatch(game: NightGame, id: string, roll = rollDie): RoundMatch {
     switch (game) {
+        case 'dominoes':
+            return { game, match: createMatch(dominoesRules, id) };
         case 'ludo':
-            return { game, match: createMatch(createLudo([0, 1] as const, roll), id) };
+            return { game, match: createMatch(createLudo(seats, roll), id) };
         case 'backgammon':
             return { game, match: createMatch(createBackgammon(roll), id) };
         case 'chinese-checkers':
@@ -116,11 +122,11 @@ export function createRoundMatch(game: NightGame, id: string, roll = rollDie): R
         case 'harbor-tiles':
             return { game, match: createMatch(harborRules, id) };
         case 'sugoroku':
-            return { game, match: createMatch(createSugoroku([0, 1] as const, roll), id) };
+            return { game, match: createMatch(createSugoroku(seats, roll), id) };
         case 'stigespill':
         case 'stigespill-tactical': {
             const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
-            return { game, match: createMatch(createStigespill(variant, [0, 1] as const, roll), id) };
+            return { game, match: createMatch(createStigespill(variant, seats, roll), id) };
         }
         case 'black-hole':
             return { game, match: createMatch(blackHole.rules(2), id) };
@@ -189,11 +195,10 @@ function isBackgammonTurn(value: unknown): value is Action {
 
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     switch (play.game) {
+        case 'dominoes':
+            return applyRoundTurn(play, turn, { rules: dominoesRules, isAction: Dominoes.dominoes.isAction });
         case 'ludo':
-            return applyRoundTurn(play, turn, {
-                rules: createLudo([0, 1] as const, roll),
-                isAction: ludo.isAction
-            });
+            return applyRoundTurn(play, turn, { rules: createLudo(seats, roll), isAction: ludo.isAction });
         case 'backgammon':
             return applyRoundTurn(play, turn, { rules: createBackgammon(roll), isAction: isBackgammonTurn });
         case 'chinese-checkers':
@@ -218,13 +223,13 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
             return applyRoundTurn(play, turn, { rules: harborRules, isAction: harborTiles.isAction });
         case 'sugoroku':
             return applyRoundTurn(play, turn, {
-                rules: createSugoroku([0, 1] as const, roll),
+                rules: createSugoroku(seats, roll),
                 isAction: sugoroku.isAction
             });
         case 'stigespill':
         case 'stigespill-tactical': {
             const index = play.game === 'stigespill' ? 0 : 1;
-            const rules = createStigespill(stigespillGames[index], [0, 1] as const, roll);
+            const rules = createStigespill(stigespillGames[index], seats, roll);
             return applyRoundTurn(play, turn, { rules, isAction: stigespillDefinitions[index].isAction });
         }
         case 'black-hole':
@@ -253,6 +258,13 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
         return { game };
     }
     const activeSeat = play.match.result ? null : seat;
+    if (play.game === 'dominoes') {
+        const { match } = play;
+        const position = activeSeat === null
+            ? Dominoes.toPublicView(match.position)
+            : Dominoes.dominoes.view(match.position, activeSeat);
+        return { game: play.game, match: { ...match, position } };
+    }
     if (play.game === 'lantern-case') {
         const { match } = play;
         return { game: play.game, match: { ...match, position: LanternCase.toView(match.position, activeSeat) } };
