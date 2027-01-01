@@ -81,19 +81,19 @@ export const nightGames = {
 export const activityNames = { ...nightGames, hearts: 'Hearts' };
 export type NightGame = keyof typeof nightGames;
 
-export function isNightGame(value: unknown): value is NightGame {
-    return typeof value === 'string' && Object.hasOwn(nightGames, value);
-}
-
 export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
+
+export function clockLabel(game: string, seconds: number) {
+    return seconds + (game === 'battleship' ? ' seconds per shot' : ' seconds per turn');
+}
 
 export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
     const { timed, secondGame } = settings ?? {};
     if (secondGame) {
         return nightGames[game] + ' + ' + activityNames[secondGame] + ' · ' + host;
     }
-    return nightGames[game] + (timed && isEventGame(game) ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
+    return nightGames[game] + (timed ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
 export interface NightTitle {
@@ -115,16 +115,9 @@ export function readNightTitle(value: string): NightTitle | undefined {
                 return { game, secondGame, host: value.slice(prefix.length), timed: false };
             }
         }
-    }
-    for (const game of Object.keys(nightGames)) {
-        if (!isNightGame(game)) {
-            continue;
-        }
-        if (isEventGame(game)) {
-            const timedPrefix = nightTitle(game, '', { timed: true });
-            if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
-                return { game, host: value.slice(timedPrefix.length), timed: true };
-            }
+        const timedPrefix = nightTitle(game, '', { timed: true });
+        if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
+            return { game, host: value.slice(timedPrefix.length), timed: true };
         }
         const prefix = nightTitle(game, '');
         if (value.startsWith(prefix) && value.length > prefix.length) {
@@ -146,7 +139,7 @@ export function readRotation(courts: RoomEvent.View['courts'], title: string): r
     // Table invitation then names the second choice. Room Events enforces the original pair.
     const opening = readNightTitle(title);
     if (
-        opening && isEventGame(opening.game) && isEventGame(opening.secondGame) &&
+        opening && isEventGame(opening.secondGame) &&
         (first === opening.game || first === opening.secondGame)
     ) {
         return [opening.game, opening.secondGame];

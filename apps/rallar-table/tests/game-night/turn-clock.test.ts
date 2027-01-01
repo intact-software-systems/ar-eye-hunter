@@ -1,5 +1,6 @@
 import {
     afterEach,
+    assert,
     expect,
     it,
     vi
@@ -8,6 +9,7 @@ import {
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { nightGames, type NightGame } from '../../src/game-night/round.ts';
+import { goldFleet, navyFleet } from '../battleship/won-battleship-game.ts';
 import { forcedPassOpening } from '../reversi/forced-pass-opening.ts';
 import { openTable, startTable } from './round-table.ts';
 
@@ -317,4 +319,68 @@ it('renews White’s clock after a forced Reversi pass and scores only the next 
         ],
         computer: []
     });
+});
+
+it.each([1, 2] as const)('times only shots on a Battleship court with %i human seats', async (capacity) => {
+    const table = await startTimedTable('battleship', capacity);
+    const navy = await table.connect('player-a', false);
+    if (capacity === 2) {
+        await navy.read();
+        await table.connect('player-b', false);
+    }
+    const initial = await navy.read();
+    expect(initial).not.toHaveProperty('turnDeadline');
+    assert(isApiJsonObject(initial.match));
+    const turn = { kind: 'turn', id: initial.match.id };
+    await vi.advanceTimersByTimeAsync(31000);
+    navy.send({ ...turn, revision: 0, action: navyFleet });
+
+    if (capacity === 2) {
+        const deployed = await navy.read();
+        expect(deployed).not.toHaveProperty('turnDeadline');
+        expect(deployed.match).toMatchObject({ revision: 1 });
+        await vi.advanceTimersByTimeAsync(31000);
+        const gold = await table.connect('player-b', false);
+        const setup = await gold.read();
+        expect(setup).not.toHaveProperty('turnDeadline');
+        expect(setup.match).toMatchObject({ revision: 1, position: { fleet: [] } });
+        navy.socket.close();
+        const paused = await gold.read();
+        expect(paused.paused).toBe(true);
+        gold.send({ ...turn, revision: 1, action: goldFleet });
+        expect(await gold.read()).toEqual(paused);
+        const returned = await table.connect('player-a', false);
+        expect(await returned.read()).toEqual(deployed);
+        gold.send({ ...turn, revision: 1, action: goldFleet });
+        expect(await returned.read()).toMatchObject({ turnDeadline: Date.now() + 30000, match: { revision: 2 } });
+    }
+    else {
+        expect(await navy.read()).toMatchObject({ turnDeadline: Date.now() + 30000, match: { revision: 2 } });
+    }
+
+    await vi.advanceTimersByTimeAsync(5000);
+    const player = await table.connect('player-a', false);
+    const ready = await player.read();
+    expect(ready).toMatchObject({ turnDeadline: Date.now() + 25000, match: { position: { fleet: navyFleet, settingUp: false } } });
+    player.send({ ...turn, revision: 1, action: 50 });
+    expect(await player.read()).toEqual(ready);
+    player.send({ ...turn, revision: 2, action: 50 });
+    const moved = await player.read();
+    const revision = capacity === 1 ? 4 : 3;
+    expect(moved).toMatchObject({ turnDeadline: Date.now() + 30000, match: { revision } });
+    await vi.advanceTimersByTimeAsync(29999);
+    player.send({ ...turn, revision, action: 50 });
+    expect(await player.read()).toEqual(moved);
+    await vi.advanceTimersByTimeAsync(1);
+    const final = await player.read();
+    expect(final).not.toHaveProperty('turnDeadline');
+    expect(final.match).toMatchObject({ revision: revision + 1, result: { winner: capacity === 1 ? 1 : 0, reason: 'Time expired' } });
+    player.send({ ...turn, revision, action: 51 });
+    expect(await player.read()).toEqual(final);
+    const standings = await table.lobby('visitor', { kind: 'standings' });
+    expect(await standings.read()).toMatchObject(
+        capacity === 1
+            ? { people: [], computer: [{ losses: 1 }] }
+            : { people: [{ wins: 1 }, { losses: 1 }], computer: [] }
+    );
 });

@@ -29,6 +29,7 @@ const games = [
     ['four-in-a-row', 'Four in a Row'],
     ['hex', 'Hex'],
     ['reversi', 'Reversi'],
+    ['battleship', 'Battleship'],
     ['festival-faces', 'Festival Faces'],
     ['ridge-lines', 'Ridge Lines'],
     ['night-market', 'Night Market'],
@@ -119,7 +120,7 @@ it('offers each mixed game once for both courts and untimed party matches', () =
     expect(matchedNight).toMatchObject({ layout: 'double', timed: false });
 });
 
-it.each(['hex', 'reversi'])('offers an optional clock for %s with a human or computer', (game) => {
+it.each(['hex', 'reversi', 'battleship'])('offers an optional clock for %s with a human or computer', (game) => {
     const form = new FormData();
     form.set('game', game);
     expect(readHostChoices(form, 'Ada')).toMatchObject({ game, layout: 'single', timed: false });

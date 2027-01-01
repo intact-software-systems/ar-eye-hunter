@@ -13,7 +13,12 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import type { GameNightChoices } from './pending-creation.ts';
-import { activityNames, nightGames, turnSeconds } from './round.ts';
+import {
+    activityNames,
+    clockLabel,
+    nightGames,
+    turnSeconds
+} from './round.ts';
 import { tableLayouts } from './table-layout.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 import { Welcome } from './welcome.tsx';
@@ -187,7 +192,7 @@ function PendingSettings({ choices }: { readonly choices: GameNightChoices; }) {
             A {nightGames[choices.game]}
             {choices.secondGame && ' + ' + activityNames[choices.secondGame]} Game Night is pending for{' '}
             <bdi>{choices.displayName}</bdi> with {tableLayouts[choices.layout].label}
-            {choices.timed && ' and ' + turnSeconds + ' seconds per turn'}. {choices.match
+            {choices.timed && ' and ' + clockLabel(choices.game, turnSeconds)}. {choices.match
                 ? 'Retry can invite the matched party. Discarding won’t cancel an invitation already sent.'
                 : 'Retry to recover this private Game Night.'}
         </>

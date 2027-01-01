@@ -624,14 +624,15 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-Allow five minutes for Four in a Row, ten for Black Hole, Stigespill Classic, Sugoroku,
-Harbor Tiles and Festival Faces, fifteen for Ridge Lines, Night Market, Waypoints, Lantern Case, Word Ferries, Mist Patrol, Signal Runs and Checkers, and twenty for
-Stigespill Tactical. These are planning assumptions. Players can wait for a station without losing on time.
+Allow five minutes for Four in a Row and twenty for Stigespill Tactical.
+Black Hole, Stigespill Classic, Sugoroku, Harbor Tiles and Festival Faces allow ten minutes.
+The other games, including Hex, Reversi and Battleship, allow fifteen minutes.
+These are planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.
 
 Once both seats confirm, a trusted shared station receives the current player's
-view, including any private preview, goal, evidence, cargo, rack or formation.
+view, including any private preview, goal, evidence, cargo, rack, formation or fleet.
 **Ready for turn** uncovers it locally. Hiding the page or submitting a move
 covers it again. Use separate phones when players need stronger privacy.
 The referee stores the initial deal or deployment orders with the active

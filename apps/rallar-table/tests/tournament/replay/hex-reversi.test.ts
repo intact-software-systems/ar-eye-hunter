@@ -87,7 +87,7 @@ test.each(hexReversiFinishes)(
     }
 );
 
-test.each(['hex', 'reversi'] as const)('a mixed %s league budgets fifteen minutes per match and plays Checkers next', (game) => {
+test.each(['hex', 'reversi', 'battleship'] as const)('a mixed %s league budgets fifteen minutes per match and plays Checkers next', (game) => {
     const entrants = [1, 2, 3, 4].map((id) => ({ ...observer.roster.entrants[0], id, owner: 'phone-' + id }));
     const roster = { ...observer.roster, format: 'round-robin' as const, entrants, nextId: 5, mixedGames: true };
     const view = toTournamentView({ ...observer, roster }, null, { game, tableCount: 2, mode: 'auto', showingInvitation: false });
@@ -97,7 +97,7 @@ test.each(['hex', 'reversi'] as const)('a mixed %s league budgets fifteen minute
     expect(preview.draw.matches.map((match) => gameFor(preview, match))).toEqual([game, game, 'checkers', 'checkers', game, game]);
 });
 
-test.each(['hex', 'reversi'] as const)('a witnessed %s knockout draw swaps the next seats while rescheduling keeps them', (game) => {
+test.each(['hex', 'reversi', 'battleship'] as const)('a witnessed %s knockout draw swaps the next seats while rescheduling keeps them', (game) => {
     const entrants = [1, 2, 3, 4].map((id) => ({ ...observer.roster.entrants[0], id, owner: null }));
     const roster = { ...observer.roster, format: 'knockout' as const, entrants, nextId: 5 };
     const host = { ...observer, roster, actor: { ...observer.actor, principalId: 'host' } };

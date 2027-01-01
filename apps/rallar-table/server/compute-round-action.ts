@@ -5,7 +5,7 @@ import {
     timeExpired,
     type NightGame
 } from '../src/game-night/round.ts';
-import { isEventGame, rotatingGames } from '../src/game-night/table-layout.ts';
+import { rotatingGames } from '../src/game-night/table-layout.ts';
 import type { Outcome, Seat } from '../src/table-match.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
@@ -36,7 +36,7 @@ export function computeRoundAction(
     play: RoundMatch,
     { seat, paused, action, turnDeadline, now }: RoundAction
 ): RoundDecision {
-    if (isEventGame(play.game) && turnDeadline !== undefined && now >= turnDeadline) {
+    if (turnDeadline !== undefined && now >= turnDeadline) {
         return { play: expireTurn(play), interrupted: false };
     }
     const unchanged = { play, interrupted: false };

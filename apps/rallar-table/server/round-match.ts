@@ -118,11 +118,15 @@ export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     }
 }
 
+export function isTimedTurn(play: RoundMatch) {
+    return play.game !== 'battleship' || play.match.position.fleets.length === 2;
+}
+
 export function isRoundPaused(play: RoundMatch | undefined, connected: readonly Seat[], timed: boolean) {
     if (!play || play.match.result) {
         return false;
     }
-    return timed ? !connected.includes(play.match.position.side) : connected.length < 2;
+    return timed && isTimedTurn(play) ? !connected.includes(play.match.position.side) : connected.length < 2;
 }
 
 export function compareSeats(left: RoundAccess, right: RoundAccess) {

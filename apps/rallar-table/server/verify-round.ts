@@ -5,7 +5,6 @@ import { decodeRoomEventView } from '../../../packages/shared/api/room-events/de
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 
 import {
-    isNightGame,
     readNightTitle,
     readRotation,
     type NightGame
@@ -105,7 +104,7 @@ export async function verifyRound(
             return await verification.run(() => readRoundAccess(request, kind));
         }
         if (
-            !isNightGame(game) || typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
+            !isEventGame(game) || typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
             typeof occurrence !== 'number' || !Number.isSafeInteger(occurrence) || occurrence < 1 ||
             typeof watch !== 'boolean'
         ) {

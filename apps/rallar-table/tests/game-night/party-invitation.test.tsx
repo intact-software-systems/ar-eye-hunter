@@ -21,7 +21,7 @@ const invitation: EventInvitationView = {
     status: 'pending',
     side: 'sender',
     leader: true,
-    title: 'Battleship · Alex',
+    title: 'Waypoints · Alex',
     available: 5,
     placesNeeded: 4,
     observedAtEpochMs: 10,
@@ -42,13 +42,20 @@ function showInvitation(view: EventInvitationView) {
     });
 }
 
-it.each([['checkers', 'Checkers'], ['black-hole', 'Black Hole'], ['four-in-a-row', 'Four in a Row'], ['hex', 'Hex'], ['reversi', 'Reversi']])(
+it.each([
+    ['checkers', 'Checkers'],
+    ['black-hole', 'Black Hole'],
+    ['four-in-a-row', 'Four in a Row'],
+    ['hex', 'Hex'],
+    ['reversi', 'Reversi'],
+    ['battleship', 'Battleship']
+])(
     'offers only the agreed activity to the recipient even with a misleading title for %s',
     (activity, name) => {
         showInvitation({ ...invitation, matchedActivity: activity, side: 'recipient', admitted: false });
         const html = renderToStaticMarkup(<PartyInvitation source={source} host pairingSecret={undefined} openNight={() => {}} />);
         expect(html).toContain(name);
-        expect(html).not.toContain('Battleship');
+        expect(html).not.toContain('Waypoints');
         expect(html).toContain('Accept invitation');
     }
 );
@@ -57,10 +64,10 @@ it('keeps invitation controls with their own lobby when the same party later hos
     showInvitation(invitation);
     const stale = renderToStaticMarkup(<PartyInvitation source={source} lobby={{ ...lobby, groupId: 'earlier' }} opposing />);
     expect(stale).not.toContain('Revoke invitation');
-    expect(stale).not.toContain('Battleship');
+    expect(stale).not.toContain('Waypoints');
     const current = renderToStaticMarkup(<PartyInvitation source={source} lobby={lobby} opposing={false} />);
     expect(current).toContain('Revoke invitation');
-    expect(current).toContain('Battleship');
+    expect(current).toContain('Waypoints');
 });
 
 it('lets the recipient decline an unsupported activity without accepting it as a private game', () => {

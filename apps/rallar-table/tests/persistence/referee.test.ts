@@ -9,12 +9,14 @@ import {
 } from 'vitest';
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
+import { wonBattleshipGame } from '../battleship/won-battleship-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
 
 test.each(
     [
         ...hexReversiFinishes,
+        { game: 'battleship', actions: wonBattleshipGame },
         { game: 'four-in-a-row', actions: [0, 4, 1, 4, 2, 4, 3] },
         { game: 'black-hole', actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19, 20] }
     ] as const
@@ -52,9 +54,13 @@ test.each(
         vi.spyOn(firstStore, 'save').mockResolvedValueOnce(false);
         expect(await tournament(host, revision, next)).toEqual({ closed: 4002 });
         expect.soft(await station(tablet)).toEqual(finished);
-        expect.soft(await display(tv)).toMatchObject({
+        const afterRejection = await display(tv);
+        expect.soft(afterRejection).toMatchObject({
             tournament: { view: { revision, cup: { assignments: [], finishes: [finished.assignment] } } }
         });
+        if (game === 'battleship') {
+            expect(JSON.stringify([finished, afterRejection])).not.toMatch(/"fleets?"|"attacks"/);
+        }
 
         expect(await tournament(host, revision, next)).toMatchObject({ error: null });
         expect(await station(tablet)).toMatchObject({ assignment: { slot: 2, ready: [] } });

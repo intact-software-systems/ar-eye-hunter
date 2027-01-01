@@ -14,10 +14,11 @@ import type { WelcomeProps } from './lobby.tsx';
 import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
+    clockLabel,
     nightGames,
     turnSeconds
 } from './round.ts';
-import { courtGames, isEventGame } from './table-layout.ts';
+import { courtGames } from './table-layout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
@@ -104,7 +105,10 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                             Join the {nightGames[entry.game]}
                             {entry.secondGame && ' + ' + activityNames[entry.secondGame]} evening started by{' '}
                             <bdi>{entry.host}</bdi>.
-                            {entry.timed && ' Each turn lasts ' + turnSeconds + ' seconds, even if you disconnect.'}
+                            {entry.timed && (entry.game === 'battleship'
+                                ? ' ' + clockLabel(entry.game, turnSeconds) +
+                                    '. Setup is untimed. The clock runs even if you disconnect.'
+                                : ' Each turn lasts ' + turnSeconds + ' seconds, even if you disconnect.')}
                         </>
                     )}
             </p>
@@ -158,10 +162,10 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     </select>
                 </label>
             )}
-            {chooseFormat && !second && isEventGame(first) && (
+            {chooseFormat && !second && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
-                    {turnSeconds} seconds per turn
+                    {clockLabel(first, turnSeconds)}
                 </label>
             )}
             <label>
@@ -181,7 +185,6 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
 
 function SecondTableFields({ first, second, setSecond, busy }: SecondTableFieldsProps) {
     const [twoTables, setTwoTables] = useState(false);
-    const chooseSecond = twoTables && isEventGame(first);
     return (
         <>
             <label className="night-size">
@@ -197,7 +200,7 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                 />
                 Two tables · up to {second === 'hearts' ? 'six' : 'four'} playing at once
             </label>
-            {chooseSecond && (
+            {twoTables && (
                 <label>
                     Game at Table 2
                     <select

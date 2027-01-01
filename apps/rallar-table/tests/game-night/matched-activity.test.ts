@@ -20,11 +20,12 @@ it.each([
     'signal-runs',
     'harbor-tiles',
     'hex',
-    'reversi'
+    'reversi',
+    'battleship'
 ])(
     'opens the agreed game %s even when a host names another game in the lobby title',
     async (activity) => {
-        const table = await openTable('battleship');
+        const table = await openTable(activity === 'battleship' ? 'checkers' : 'battleship');
         table.event.matchedActivity = activity;
         const organizer = await table.lobby('organizer');
         expect(await organizer.read()).toEqual({ game: activity });
@@ -38,7 +39,7 @@ it('rejects an unsupported match instead of starting the private game named in t
     expect(await organizer.read()).toEqual({ closed: 4001 });
 });
 
-it.each(['four-in-a-row', 'hex', 'reversi'].flatMap((game) => [true, false].map((watch) => ({ game, watch }))))(
+it.each(['four-in-a-row', 'hex', 'reversi', 'battleship'].flatMap((game) => [true, false].map((watch) => ({ game, watch }))))(
     'verifies the requested game against $game for watch=$watch',
     async ({ game, watch }) => {
         const table = await openTable('checkers');

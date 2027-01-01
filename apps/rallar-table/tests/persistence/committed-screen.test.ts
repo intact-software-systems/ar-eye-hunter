@@ -9,6 +9,7 @@ import {
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
+import { navyFleet, wonBattleshipGame } from '../battleship/won-battleship-game.ts';
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
@@ -69,6 +70,12 @@ test('the TV keeps the invitation until the draw lock commits', async () => {
 test.each(
     [
         ...hexReversiFinishes,
+        {
+            game: 'battleship',
+            actions: wonBattleshipGame,
+            reason: 'Navy sank all five ships.',
+            position: { shots: expect.arrayContaining([{ cell: 91, mark: 'Sunk' }]) }
+        },
         {
             game: 'four-in-a-row',
             actions: [0, 4, 1, 4, 2, 4, 3],
@@ -132,7 +139,12 @@ test.each(
         expect(rejected.tournament).toEqual(before.tournament);
 
         const recovery = await openTable(game, config);
-        const assignment = { ...attempt, allowed: [seat], view: { game, seat, match: { id: turn.id, revision: opening.length } } };
+        const match = {
+            id: turn.id,
+            revision: opening.length,
+            ...(game === 'battleship' && { position: { fleet: navyFleet } })
+        };
+        const assignment = { ...attempt, allowed: [seat], view: { game, seat, match } };
         expect(await recovery.tournament(players[seat], 0, { type: 'read' })).toMatchObject({
             view: { cup: { assignments: [assignment], finishes: [] } }
         });
@@ -144,7 +156,11 @@ test.each(
         const revision = 9 + actions.length;
         expect(accepted).toMatchObject({ view: { revision, cup: { finishes, draw } } });
         expect(await tournament(players[seat], 0, winningMove)).toMatchObject({ error: expect.any(String) });
-        expect(await display(tv)).toMatchObject({ tournament: { view: { revision, cup: { finishes, draw } } } });
+        const published = await display(tv);
+        expect(published).toMatchObject({ tournament: { view: { revision, cup: { finishes, draw } } } });
+        if (game === 'battleship') {
+            expect(JSON.stringify([before, pending, rejected, published])).not.toMatch(/"fleets?"|"attacks"/);
+        }
 
         const restarted = await openTable(game, config);
         expect(await restarted.tournament(host, 0, { type: 'read' })).toMatchObject({

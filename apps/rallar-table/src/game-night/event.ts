@@ -35,7 +35,6 @@ import {
     type PendingGameNight
 } from './pending-creation.ts';
 import {
-    isNightGame,
     nightTitle,
     readNightTitle,
     turnSeconds,
@@ -271,7 +270,7 @@ async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<Ga
         { kind: 'lobby', lobbyId: lobby.groupId },
         signal
     );
-    if (!isApiJsonObject(selection) || !isNightGame(selection.game)) {
+    if (!isApiJsonObject(selection) || !isEventGame(selection.game)) {
         return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
     }
     const event = await startGuestEvent(lobby, signal);

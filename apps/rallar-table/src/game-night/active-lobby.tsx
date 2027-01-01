@@ -14,7 +14,11 @@ import { Court } from './court.tsx';
 import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { useCourts } from './lobby/use-courts.ts';
-import { activityNames, type NightGame } from './round.ts';
+import {
+    activityNames,
+    clockLabel,
+    type NightGame
+} from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
 import { isEventGame } from './table-layout.ts';
@@ -93,7 +97,7 @@ export function ActiveLobby(
         );
     }
     const canWatch = !view.queue && !view.offer;
-    const canEnterTournament = canWatch && !view.courts[0]?.activity && isEventGame(game);
+    const canEnterTournament = canWatch && !view.courts[0]?.activity;
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight
@@ -116,7 +120,7 @@ export function ActiveLobby(
     }
     return (
         <NightDiagnostics value={courts.night}>
-            <LobbyHeading view={view} visit={visit} turnSeconds={turnSeconds} />
+            <LobbyHeading game={game} view={view} visit={visit} turnSeconds={turnSeconds} />
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
             {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
@@ -133,16 +137,22 @@ export function ActiveLobby(
 }
 
 interface LobbyHeadingProps {
+    readonly game: NightGame;
     readonly view: RoomEvent.View;
     readonly visit: GameNightVisit;
     readonly turnSeconds?: number;
 }
 
-function LobbyHeading({ view, visit, turnSeconds }: LobbyHeadingProps) {
+function LobbyHeading({ game, view, visit, turnSeconds }: LobbyHeadingProps) {
     return (
         <>
             <h1>Game Night lobby</h1>
-            {turnSeconds && <p>{turnSeconds} seconds per turn. The clock runs even if you disconnect.</p>}
+            {turnSeconds && (
+                <p>
+                    {clockLabel(game, turnSeconds)}.{game === 'battleship' && ' Setup is untimed.'}{' '}
+                    The clock runs even if you disconnect.
+                </p>
+            )}
             <p>
                 Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}

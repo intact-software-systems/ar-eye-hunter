@@ -72,7 +72,6 @@ test('a host can lock only a complete, checked-in draw with no unconfirmed phone
         const entrants = roster.entrants.with(3, { ...roster.entrants[3], ...change });
         expect(createCup({ ...roster, entrants }, 'checkers', 2).left).toEqual(expect.any(String));
     }
-    expect(createCup(roster, 'battleship', 1).left).toEqual(expect.any(String));
     expect(createCup(roster, 'checkers', 3).left).toEqual(expect.any(String));
     expect(createCup({ ...roster, entrants: [] }, 'checkers', 1).left).toEqual(expect.any(String));
 });

@@ -16,6 +16,7 @@ import {
     compareSeats,
     createRoundMatch,
     isRoundPaused,
+    isTimedTurn,
     resolveSeat,
     toVisibleMatch,
     type RoundMatch
@@ -181,13 +182,14 @@ export class TableRound {
         }
     }
 
-    private updateTurn({ match }: RoundMatch) {
+    private updateTurn(play: RoundMatch) {
+        const { match } = play;
         this.cancelExpiry?.();
         this.turnDeadline = undefined;
         if (match.result) {
             this.config.scores.record(this.roster, match.result);
         }
-        else if (this.config.timed && !this.interrupted) {
+        else if (this.config.timed && !this.interrupted && isTimedTurn(play)) {
             this.turnDeadline = this.config.timers.nowMs() + turnSeconds * 1000;
             this.scheduleExpiry(this.turnDeadline);
         }

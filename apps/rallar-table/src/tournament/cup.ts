@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
 import type { NightGame, RoundView } from '../game-night/round.ts';
-import { rotatingGames, type eventGames } from '../game-night/table-layout.ts';
+import { rotatingGames } from '../game-night/table-layout.ts';
 import type { Seat, Turn } from '../table-match.ts';
 import type { Draw, DrawMatch } from './draw.ts';
 
@@ -24,7 +24,7 @@ export type CupCommand =
 
 export interface CupState {
     readonly mixedGames: boolean;
-    readonly game: typeof eventGames[number];
+    readonly game: NightGame;
     readonly tableCount: number;
     readonly draw: Draw;
 }

@@ -1,4 +1,8 @@
-import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../packages/shared/api/api-json-value.ts';
 import {
     requirePositiveInteger,
     requireRecord,
@@ -102,17 +106,15 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     ) {
         throw new TypeError('Invalid tournament match');
     }
-    const privateMoves = game === 'lantern-case' || game === 'mist-patrol' || game === 'festival-faces';
-    const orders = privateMoves ? requireRecord(match.position, 'Private position').orders : history;
-    if (!Array.isArray(orders) || orders.length !== history.length) {
-        throw new TypeError('Invalid order count');
+    const { position } = match;
+    if (!isApiJsonObject(position)) {
+        throw new TypeError('Invalid position');
     }
-    let play = decodeOpening(game, match.position, id);
+    const orders = toPrivateOrders(game, position, history.length);
+    let play = decodeOpening(game, position, id);
     for (const [revision, move] of history.entries()) {
         requireString(move, 'Move');
-        const action = privateMoves
-            ? orders[revision]
-            : toRecordedAction(play, move);
+        const action = orders ? orders[revision] : toRecordedAction(play, move);
         play = computeRoundTurn(
             play,
             { seat: play.match.position.side, id, revision, action },
@@ -140,9 +142,8 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
     return result;
 }
 
-function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatch {
+function decodeOpening(game: Cup['game'], { deal }: ApiJsonObject, id: string): RoundMatch {
     const seats = [0, 1] as const;
-    const { deal } = requireRecord(value, 'Position');
     switch (game) {
         case 'lantern-case':
             if (LanternCase.isDeal(deal)) {
@@ -173,4 +174,42 @@ function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatc
             return createRoundMatch(game, id);
     }
     throw new TypeError('Invalid tournament deal');
+}
+
+function toPrivateOrders(
+    game: Cup['game'],
+    position: ApiJsonObject,
+    count: number
+): readonly ApiJsonValue[] | undefined {
+    if (game === 'battleship') {
+        const { fleets, attacks } = position;
+        if (
+            !Array.isArray(fleets) || fleets.length !== Math.min(2, count) ||
+            !Array.isArray(attacks) || attacks.length !== 2 || !attacks.every(Array.isArray)
+        ) {
+            throw new TypeError('Invalid naval deployment');
+        }
+        const shots = count - fleets.length;
+        const [navy, gold] = attacks;
+        if (navy.length !== Math.ceil(shots / 2) || gold.length !== Math.floor(shots / 2)) {
+            throw new TypeError('Invalid shot count');
+        }
+        const orders = [...fleets];
+        for (let index = 0; index < shots; index++) {
+            const shot = attacks[index % 2][Math.floor(index / 2)];
+            const { cell } = requireRecord(shot, 'Shot');
+            if (typeof cell !== 'number') {
+                throw new TypeError('Invalid shot');
+            }
+            orders.push(cell);
+        }
+        return orders;
+    }
+    if (game === 'lantern-case' || game === 'mist-patrol' || game === 'festival-faces') {
+        const { orders } = position;
+        if (!Array.isArray(orders) || orders.length !== count) {
+            throw new TypeError('Invalid order count');
+        }
+        return orders;
+    }
 }

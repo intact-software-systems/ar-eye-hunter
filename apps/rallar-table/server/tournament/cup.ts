@@ -1,7 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import type { NightGame } from '../../src/game-night/round.ts';
-import { isEventGame } from '../../src/game-night/table-layout.ts';
 import {
     gameFor,
     type AssignmentView,
@@ -56,9 +55,6 @@ interface DigitalAction {
 }
 
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
-    if (!isEventGame(game)) {
-        return Either.ofLeft('Choose a game that supports Tournament Night.');
-    }
     if (!tables.includes(tableCount)) {
         return Either.ofLeft('Choose one or two tables.');
     }

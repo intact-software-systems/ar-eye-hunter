@@ -7,6 +7,7 @@ import {
     hexGame,
     reversiGame
 } from '../games.ts';
+import { battleshipGame } from '../party/games.ts';
 import type { NightGame } from './round.ts';
 
 export const rotatingGames = [
@@ -27,14 +28,13 @@ const unpairedGames = [
     'stigespill-tactical'
 ] as const satisfies readonly NightGame[];
 
-const classicGames = [checkersGame.id, hexGame.id, reversiGame.id] as const;
+const classicGames = [checkersGame.id, hexGame.id, reversiGame.id, battleshipGame.id] as const;
 
 // The second-table picker and the party picker present the same games in different orders.
 export const courtGames = [...classicGames, ...rotatingGames, ...unpairedGames, fourInARowGame.id] as const;
-export const eventGames = [...classicGames, fourInARowGame.id, ...unpairedGames, ...rotatingGames] as const;
 export const gameNightCapacity = 6;
 export const matchedNight = {
-    games: eventGames,
+    games: [...classicGames, fourInARowGame.id, ...unpairedGames, ...rotatingGames],
     layout: 'double',
     timed: false
 } as const;
@@ -46,8 +46,8 @@ export const tableLayouts = {
     mixed: { capacities: [2, 1], label: 'two tables with a computer at Table 2' }
 } as const;
 
-export function isEventGame(activity: string | null | undefined): activity is typeof eventGames[number] {
-    return eventGames.some((game) => game === activity);
+export function isEventGame(activity: ApiJsonValue | undefined): activity is typeof courtGames[number] {
+    return courtGames.some((game) => game === activity);
 }
 
 export function readLayout(capacities: ApiJsonValue | undefined) {
