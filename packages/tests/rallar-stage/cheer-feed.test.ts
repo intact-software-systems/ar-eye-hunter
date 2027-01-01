@@ -62,12 +62,13 @@ it('shows the sender only a cheer that has left', async () => {
 
 it('loses a cheer that cannot go, and sends it once', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const sendRtc = vi.fn(async () => {
+    const tries: string[] = [];
+    const { feed } = openFeed(async () => {
+        tries.push('try');
         throw new Error('No device is connected.');
     });
-    const { feed } = openFeed(sendRtc);
     await feed.send('star');
     vi.advanceTimersByTime(60_000);
     expect(feed.getShown()).toEqual([]);
-    expect(sendRtc).toHaveBeenCalledTimes(1);
+    expect(tries).toEqual(['try']);
 });

@@ -79,12 +79,13 @@ describe('a vote on its way to the host', () => {
     });
 
     it('is tried again after the platform refused it', async () => {
-        const { toHost, sendWs } = openPhone(poll);
+        const { toHost, sent, sendWs } = openPhone(poll);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         sendWs.mockRejectedValueOnce(new Error('No connection.'));
         toHost.vote(2, 1);
+        expect(sent).toEqual([]);
         await vi.advanceTimersByTimeAsync(5_000);
-        expect(sendWs).toHaveBeenCalledTimes(2);
+        expect(sent).toEqual([{ message: toHost.getKept().vote, to: HOST_PAGE }]);
     });
 });
 
