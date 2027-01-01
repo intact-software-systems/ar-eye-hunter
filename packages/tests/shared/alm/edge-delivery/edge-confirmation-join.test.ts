@@ -6,6 +6,7 @@ import {
 } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
 import { toEdgeConfirmationMessage } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
+import type { JsonObject } from '@shared/alm/edge-delivery/edge-wire-json.ts';
 import type { ALOutboundPreparedSendResult, ALOutboundSettledSendResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -61,7 +62,8 @@ describe('the join of the confirmations that a page passes on', () => {
         await vi.advanceTimersByTimeAsync(1);
 
         expect(written.map(({ peerId, atMs }) => [peerId, atMs])).toEqual([['up', 1_000_025], ['side', 1_000_025]]);
-        expect(decodeEdgeConfirmationBundle(written[0]!.frame)!.map(({ id }) => id.senderId)).toEqual(['bob', 'dan']);
+        const wire: JsonObject = JSON.parse(JSON.stringify(written[0]!.frame));
+        expect(decodeEdgeConfirmationBundle(wire).right!.map(({ id }) => id.senderId)).toEqual(['bob', 'dan']);
         expect(await Promise.all(settled)).toEqual([SENT, SENT, SENT]);
     });
 

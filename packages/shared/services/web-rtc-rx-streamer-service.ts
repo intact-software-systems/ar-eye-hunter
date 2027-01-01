@@ -14,7 +14,10 @@ import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
 import { isALEdgeDeliveryFrame } from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
-import { decodeEdgeConfirmationBundle } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
+import {
+    decodeEdgeConfirmationBundle,
+    isEdgeConfirmationBundle
+} from '../alm/edge-delivery/edge-confirmation-bundle.ts';
 import type { EdgeDelivery } from '../alm/edge-delivery/edge-delivery.ts';
 import {
     ALInboundMessageRuntime,
@@ -302,17 +305,17 @@ export class WebRtcRxStreamerService {
         if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value) || isRtcRouteNeed(value)) {
             return;
         }
-        const confirmations = decodeEdgeConfirmationBundle(value);
-        if (confirmations !== undefined) {
-            await Promise.all(confirmations.map((confirmation) => this.admitPeerMessage(peer, confirmation)));
-            return;
-        }
-        const decoded = decodeALMessageValue(value);
+        const decoded = isEdgeConfirmationBundle(value)
+            ? decodeEdgeConfirmationBundle(value)
+            : decodeALMessageValue(value).mapRight((message) => [message]);
         if (decoded.left) {
             this.recordUndecodedRejection(peer.peerId, decoded.left);
             return;
         }
-        const message = decoded.right!;
+        await Promise.all(decoded.right!.map((message) => this.admitPeerMessageInTurn(peer, message)));
+    }
+
+    private async admitPeerMessageInTurn(peer: WebRtcConnectionService.Peer, message: ALMessage): Promise<void> {
         // Judged before the message can wait for its room. A control of an unknown version is refused by the admission.
         if (!message.payload.typeId.startsWith('al.control.') && !isPageMadeALMessageId(message.id.msgId)) {
             this.recordUndecodedRejection(peer.peerId, UNKNOWN_MESSAGE_ID_FORM);
@@ -641,14 +644,14 @@ export class WebRtcRxStreamerService {
     /** A copy of edge delivery waits for a listener of the message in it; a frame with no message in it waits for nobody. */
     private canDispatchFrame(frame: ALMessage): boolean {
         if (this.dependencies.edgeDelivery === undefined || !isALEdgeDeliveryFrame(frame)) {
-            return this.hasInboxConsumer(frame);
+            return this.hasInboxConsumer(frame.payload.typeId);
         }
-        const message = this.dependencies.edgeDelivery.readCopiedMessage(frame);
-        return message === undefined || this.hasInboxConsumer(message);
+        const typeId = this.dependencies.edgeDelivery.readCopiedTypeId(frame);
+        return typeId === undefined || this.hasInboxConsumer(typeId);
     }
 
-    private hasInboxConsumer(message: ALMessage): boolean {
-        return this.onInboxMessageCallbacks.has(message.payload.typeId) ||
+    private hasInboxConsumer(typeId: string): boolean {
+        return this.onInboxMessageCallbacks.has(typeId) ||
             this.onInboxMessageCallbacks.has(WebRtcRxStreamerService.ALL_IN);
     }
 

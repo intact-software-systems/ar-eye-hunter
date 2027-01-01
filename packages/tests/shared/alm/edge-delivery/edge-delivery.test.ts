@@ -217,6 +217,16 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.readReceipts('a', message)).toMatchObject([{ confirmedRecipientPeerIds: ['b'] }]);
     });
 
+    it('records a joined frame that no page makes as it records any other malformed frame', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+
+        await room.page('a').receiveFrame(JSON.stringify({ type: 'edge-confirmations', first: {}, others: [] }), 'b');
+
+        expect(room.page('a').diagnostics).toMatchObject([
+            { kind: 'undecoded-rejection', carrier: 'rtc', fromPeerId: 'b', rejection: 'malformed' }
+        ]);
+    });
+
     describe('to a page that joined while earlier messages are still open', () => {
         /** `e` joins after two messages, which stay open as the page `c` never confirms. */
         async function createRoomWithLateJoiner(policy: EdgeDeliveryPolicy) {

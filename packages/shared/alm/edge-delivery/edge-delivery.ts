@@ -20,11 +20,11 @@ import type { ALDeliveryAdmissionVerdict, ALDeliverySettlementSink } from '../de
 import type { ALOutboundEnqueueResult } from '../outbound/al-outbound-message-runtime.ts';
 import type { EdgeCopyOutcomes } from './edge-copy-outcomes.ts';
 import {
-    decodeEdgeCopy,
+    decodeEdgeCopiedMessage,
+    decodeEdgeCopyHead,
     decodeEdgeStatements,
     toEdgeConfirmationMessages,
-    toEdgeCopyMessage,
-    type EdgeDecodedCopy
+    toEdgeCopyMessage
 } from './edge-delivery-frames.ts';
 import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
 import { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
@@ -169,20 +169,25 @@ export class EdgeDelivery {
         this.runDueWork();
     }
 
-    /** The message in a copy, or undefined for any other frame and for a copy that no page makes. */
+    /** The type of the message in a copy, or undefined for any other frame and for a copy that no page makes. */
+    readCopiedTypeId(frame: ALMessage): string | undefined {
+        return frame.payload.typeId === AL_EDGE_COPY_TYPE_ID ? decodeEdgeCopyHead(frame)?.typeId : undefined;
+    }
+
+    /** The message in a copy; undefined as for its type. */
     readCopiedMessage(frame: ALMessage): ALMessage | undefined {
-        return frame.payload.typeId === AL_EDGE_COPY_TYPE_ID ? decodeEdgeCopy(frame)?.message : undefined;
+        return frame.payload.typeId === AL_EDGE_COPY_TYPE_ID ? decodeEdgeCopiedMessage(frame) : undefined;
     }
 
     private acceptCopy(frame: ALMessage): void {
-        const copy = decodeEdgeCopy(frame);
+        const stamp = decodeEdgeCopyHead(frame)?.stamp;
         const groupRef = readALTargetGroupRef(frame);
-        if (copy === undefined || groupRef === undefined) {
+        if (stamp === undefined || groupRef === undefined) {
             return;
         }
         const roomKey = toALGroupTargetKey(groupRef);
         this.roomRefs.set(roomKey, groupRef);
-        this.receiver.acceptCopy(toReceivedCopy(copy, roomKey), this.dependencies.nowMs());
+        this.receiver.acceptCopy({ ...stamp, roomKey, senderId: frame.id.senderId }, this.dependencies.nowMs());
     }
 
     private acceptConfirmation(frame: ALMessage): void {
@@ -324,10 +329,6 @@ function isPayloadWithRoomForStamp({ payload }: ALMessage): boolean {
 
 function isNamed(frame: ALMessage, sessionId: string): boolean {
     return resolveALFrozenMulticastAudience(frame.targets)?.recipientPeerIds.includes(sessionId) ?? false;
-}
-
-function toReceivedCopy({ stamp, message }: EdgeDecodedCopy, roomKey: string): EdgeReceiverLedger.Copy {
-    return { ...stamp, roomKey, senderId: message.id.senderId };
 }
 
 function toCapacityRefusal(message: ALMessage, limit: EdgeSenderLedger.Limit): ALOutboundEnqueueResult {

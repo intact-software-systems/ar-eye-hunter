@@ -1,7 +1,7 @@
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { decodeEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
+import { decodeEdgeConfirmationBundle, isEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
@@ -125,8 +125,8 @@ export class EdgeRoom {
         this.readCounts.set(key, sent.length);
         for (const text of fresh) {
             const value = JSON.parse(text);
-            const joined = decodeEdgeConfirmationBundle(value);
-            const frames = (joined ?? [value as ALMessage]).map((message) => ({ fromPeerId, toPeerId, message }));
+            const messages = isEdgeConfirmationBundle(value) ? decodeEdgeConfirmationBundle(value).right! : [value as ALMessage];
+            const frames = messages.map((message) => ({ fromPeerId, toPeerId, message }));
             this.carried.push(...frames);
             this.linkFrameCount += 1;
             if (!frames.some((frame) => this.loses(frame))) {

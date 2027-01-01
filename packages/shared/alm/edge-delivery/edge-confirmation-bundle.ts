@@ -1,10 +1,22 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { decodeALMessageValue } from '../../al-contracts/al-message-persistence-validation.ts';
+import {
+    decodeALMessageValue,
+    type ALMessageRejection
+} from '../../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
-import { AL_EDGE_CONFIRMATION_TYPE_ID } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { isALEdgeConfirmation } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { Either } from '../../resilience/Either.ts';
 import type { JsonObject } from './edge-wire-json.ts';
 
-export const EDGE_CONFIRMATION_BUNDLE_TYPE = 'edge-confirmations';
+const EDGE_CONFIRMATION_BUNDLE_TYPE = 'edge-confirmations';
+
+/** What the confirmations of one frame may come to before they are joined; as many as it may hold, of ordinary size, fit. */
+const MAX_WHOLE_BYTES = 256 * 1024;
+
+const MALFORMED_BUNDLE: ALMessageRejection = {
+    code: 'malformed',
+    message: 'A joined frame must hold confirmations, each under its own id'
+};
 
 /**
  * Several confirmations for one neighbour in one frame: the first whole, and of each other only what differs from it. It
@@ -27,6 +39,7 @@ interface OpenBundle {
     readonly others: JsonObject[];
     readonly confirmations: ALMessage[];
     bytes: number;
+    wholeBytes: number;
 }
 
 /** In their order. One whose fields differ from the first's, or that would fill the frame, starts the next frame. */
@@ -41,14 +54,22 @@ export function toEdgeConfirmationFrames(confirmations: readonly ALMessage[]): r
         if (
             last === undefined || difference === undefined ||
             last.others.length >= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1 ||
-            last.bytes + addedBytes > AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
+            last.bytes + addedBytes > AL_MESSAGE_RESOURCE_LIMITS.payloadBytes ||
+            last.wholeBytes + text.length > MAX_WHOLE_BYTES
         ) {
-            bundles.push({ first: value, others: [], confirmations: [confirmation], bytes: text.length });
+            bundles.push({
+                first: value,
+                others: [],
+                confirmations: [confirmation],
+                bytes: text.length,
+                wholeBytes: text.length
+            });
         }
         else {
             last.others.push(difference);
             last.confirmations.push(confirmation);
             last.bytes += addedBytes;
+            last.wholeBytes += text.length;
         }
     }
     return bundles.map(({ first, others, confirmations: joined }) => ({
@@ -57,28 +78,36 @@ export function toEdgeConfirmationFrames(confirmations: readonly ALMessage[]): r
     }));
 }
 
-/**
- * Each confirmation as it was before it was joined. Undefined for a value that is no bundle; empty for a bundle that no
- * page makes, which is then lost like any malformed frame.
- */
-export function decodeEdgeConfirmationBundle(value: unknown): readonly ALMessage[] | undefined {
-    if (!isJsonObject(value) || value.type !== EDGE_CONFIRMATION_BUNDLE_TYPE) {
-        return undefined;
-    }
-    const { first, others } = value;
+/** Whether a frame says that it joins confirmations; its contents are not checked yet. */
+export function isEdgeConfirmationBundle(value: unknown): value is JsonObject {
+    return isJsonObject(value) && value.type === EDGE_CONFIRMATION_BUNDLE_TYPE;
+}
+
+/** Each confirmation as it was before it was joined, or why no page makes such a frame, which is then lost whole. */
+export function decodeEdgeConfirmationBundle(
+    { first, others }: JsonObject
+): Either<ALMessageRejection, readonly ALMessage[]> {
     if (
         !isJsonObject(first) || !Array.isArray(others) ||
         others.length >= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries || !others.every(isJsonObject)
     ) {
-        return [];
+        return Either.ofLeft(MALFORMED_BUNDLE);
     }
-    const confirmations = [first, ...others.map((difference) => toWhole(first, difference))]
-        .map((confirmation) => decodeALMessageValue(confirmation).right);
-    return confirmations.every(isConfirmation) ? confirmations : [];
-}
-
-function isConfirmation(message: ALMessage | undefined): message is ALMessage {
-    return message?.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID;
+    const confirmations = new Map<string, ALMessage>();
+    let wholeBytes = 0;
+    for (const difference of [{}, ...others]) {
+        const whole = toWhole(first, difference);
+        wholeBytes += JSON.stringify(whole).length;
+        if (wholeBytes > MAX_WHOLE_BYTES) {
+            return Either.ofLeft({ code: 'oversized', message: 'A joined frame holds more than a page joins' });
+        }
+        const message = decodeALMessageValue(whole).right;
+        if (message === undefined || !isALEdgeConfirmation(message) || confirmations.has(message.id.msgId)) {
+            return Either.ofLeft(MALFORMED_BUNDLE);
+        }
+        confirmations.set(message.id.msgId, message);
+    }
+    return Either.ofRight([...confirmations.values()]);
 }
 
 /** Also in the same order, so that the text comes out as it was. */

@@ -42,8 +42,9 @@ export interface EdgeCopyStamp {
 }
 
 /**
- * What a copy carries in `payload.resource`. The rest of the message, its sender, time, trace, route, deadline and room,
- * is that of the copy's own envelope. Most of a large room's traffic is these two frames, so they name little.
+ * The head of a copy, the first of the two values in its `payload.resource`. The second, on a line of its own, is the
+ * message's own payload as its sender wrote it. The rest of the message, its sender, time, trace, route, deadline and
+ * room, is that of the copy's own envelope. Most of a large room's traffic is these two frames, so they name little.
  */
 interface EdgeCopyWire {
     /** The stream, the position, the lowest open position, and 1 for a copy that goes again. */
@@ -56,11 +57,6 @@ interface EdgeCopyWire {
     readonly actions?: ALActions;
 }
 
-/** The message's own payload, which the frame carries as it is beside the rest of the wire. */
-interface EdgeCopiedPayload {
-    readonly payload: JsonValue;
-}
-
 /** A statement on the wire: the sender answered, its stream, the ranges, the last arrival with its hold, and 1 for an ask. */
 type EdgeStatementWire = readonly [
     senderId: string,
@@ -71,12 +67,15 @@ type EdgeStatementWire = readonly [
     asks: 0 | 1
 ];
 
+/** JSON text that JSON.stringify writes holds no line break, so the first one in a copy ends its head. */
+const HEAD_END = ',\n';
+
 const DEFAULT_DELIVERY: ALDelivery = { reliability: 'at-least-once', ack: 'all-logical-recipients' };
 
-/** A copy taken apart: its place, and the message as its sender gave it, under its own id. */
-export interface EdgeDecodedCopy {
+/** What a page reads of a copy before it hands the message on: its place, and the type of the message. */
+export interface EdgeCopyHead {
     readonly stamp: EdgeCopyStamp;
-    readonly message: ALMessage;
+    readonly typeId: string;
 }
 
 export interface ToEdgeCopyMessageInput {
@@ -114,8 +113,7 @@ export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): AL
         delivery: { reliability: 'best-effort', ack: 'none' },
         payload: {
             typeId: AL_EDGE_COPY_TYPE_ID,
-            // The message's payload is JSON text already, so the frame adds its own bytes only.
-            resource: `${JSON.stringify(wire).slice(0, -1)},"payload":${message.payload.resource}}`
+            resource: `[${JSON.stringify(wire)}${HEAD_END}${message.payload.resource}]`
         }
     };
 }
@@ -176,28 +174,38 @@ export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput)
     };
 }
 
-/** Undefined for a frame that no page makes: it is then no message at all. */
-export function decodeEdgeCopy(frame: ALMessage): EdgeDecodedCopy | undefined {
-    const wire = parseJson(frame.payload.resource);
-    if (!isEdgeCopyWire(wire)) {
+/** Undefined for a frame that no page makes. */
+export function decodeEdgeCopyHead({ payload }: ALMessage): EdgeCopyHead | undefined {
+    const wire = decodeEdgeCopyWire(payload.resource);
+    if (wire === undefined) {
+        return undefined;
+    }
+    const [stream, position, lowestOpenPosition, isResend] = wire.at;
+    return { stamp: { stream, position, lowestOpenPosition, isResend: isResend === 1 }, typeId: wire.type };
+}
+
+/** The message as its sender gave it, under its own id. Undefined for a frame that no page makes. */
+export function decodeEdgeCopiedMessage(frame: ALMessage): ALMessage | undefined {
+    const { resource } = frame.payload;
+    const wire = decodeEdgeCopyWire(resource);
+    const payload = resource.slice(resource.indexOf(HEAD_END) + HEAD_END.length, -1);
+    if (wire === undefined || parseJson(payload) === undefined) {
         return undefined;
     }
     const { proof: _proof, diagnostics: _diagnostics, ...envelope } = frame;
-    const [stream, position, lowestOpenPosition, isResend] = wire.at;
     return {
-        stamp: { stream, position, lowestOpenPosition, isResend: isResend === 1 },
-        message: {
-            ...envelope,
-            id: { ...frame.id, msgId: `${wire.id}.${frame.id.senderId}` },
-            delivery: wire.delivery ?? DEFAULT_DELIVERY,
-            ...(wire.actions === undefined ? {} : { actions: wire.actions }),
-            payload: {
-                typeId: wire.type,
-                contentType: 'application/json',
-                resource: JSON.stringify(wire.payload)
-            }
-        }
+        ...envelope,
+        id: { ...frame.id, msgId: `${wire.id}.${frame.id.senderId}` },
+        delivery: wire.delivery ?? DEFAULT_DELIVERY,
+        ...(wire.actions === undefined ? {} : { actions: wire.actions }),
+        payload: { typeId: wire.type, contentType: 'application/json', resource: payload }
     };
+}
+
+function decodeEdgeCopyWire(resource: string): EdgeCopyWire | undefined {
+    const headEnd = resource.indexOf(HEAD_END);
+    const wire = headEnd < 0 ? undefined : parseJson(resource.slice(1, headEnd));
+    return isEdgeCopyWire(wire) ? wire : undefined;
 }
 
 /** The statements that speak to `selfSessionId`; none from a frame that no page makes. */
@@ -235,8 +243,8 @@ function isObject(value: unknown): value is JsonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isEdgeCopyWire(value: unknown): value is EdgeCopyWire & EdgeCopiedPayload {
-    return isObject(value) && 'payload' in value && isCopyPlace(value.at) &&
+function isEdgeCopyWire(value: unknown): value is EdgeCopyWire {
+    return isObject(value) && isCopyPlace(value.at) &&
         typeof value.id === 'string' && value.id.length === MESSAGE_ID_LENGTH && isPageMadeALMessageId(value.id) &&
         typeof value.type === 'string' && value.type.length > 0 && value.type.length <= MAX_TYPE_ID_LENGTH &&
         !isALControlTypeId(value.type) &&
