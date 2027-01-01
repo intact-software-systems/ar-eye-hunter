@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { RallarServerWsTopicDefinition } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { A, B, createCluster, startAll } from '../replica-link/replica-link-test-cluster.ts';
@@ -16,7 +17,7 @@ import {
 } from './fast-message-fixture.ts';
 import { createRtcSignalingRoom, NO_DIRECT_MESSAGE_COUNTS } from './rtc-signaling-fixture.ts';
 
-const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => JSON.stringify(message));
+const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => toALWireText(message));
 
 function expectNothingStored({ ingress }: FastMessageProcess): void {
     expect(ingress.admission.data.size).toBe(0);

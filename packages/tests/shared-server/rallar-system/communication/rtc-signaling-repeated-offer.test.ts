@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { createRoomProcess, type RoomProcess } from './rtc-signal-room-fixture.ts';
@@ -16,7 +17,7 @@ async function sendOffer(
 ): Promise<string> {
     const message = createRtcSignalingMessage('offer-1', options);
     await process.hand(message);
-    return JSON.stringify(message);
+    return toALWireText(message);
 }
 
 describe('the RTC signal delivery and an offer that is sent again', () => {

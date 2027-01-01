@@ -44,6 +44,7 @@ import {
 } from 'vitest';
 import { configureTestCacheRepositories } from '../../../../configure-test-cache-repositories.ts';
 import { createTestGroup } from '../../../../create-test-group.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { createOutboundRuntimeWithWorkTask, runOutboundWorkTask } from '../../../../shared/alm/outbound-runtime-test-fixture.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
@@ -430,7 +431,7 @@ class FakeSocket extends EventTarget implements WebSocket {
         if (typeof data !== 'string') {
             throw new TypeError('RTC topology publication tests require JSON text messages');
         }
-        this.sent.push(decodePersistedALMessage(data));
+        this.sent.push(decodeSentALMessage(data));
         return data.length;
     }
 

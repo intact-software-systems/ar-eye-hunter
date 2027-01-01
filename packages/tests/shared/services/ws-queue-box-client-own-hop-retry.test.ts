@@ -8,7 +8,6 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import {
@@ -48,6 +47,7 @@ import { createOutboundRuntimeWithWorkTask, holdOutboundClaims, runOutboundWorkT
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const SERVER_PEER_ID = 'server';
@@ -111,7 +111,7 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
             return fixture.sentFrames.length;
         }).toBe(2);
 
-        expect(fixture.sentFrames.map((frame) => decodePersistedALMessage(frame).id.msgId))
+        expect(fixture.sentFrames.map((frame) => decodeSentALMessage(frame).id.msgId))
             .toEqual([command.id.msgId, command.id.msgId]);
     });
 
@@ -171,7 +171,7 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
         await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 4);
         await runOutboundWorkTask(fixture.service);
 
-        expect(fixture.sentFrames.map((frame) => decodePersistedALMessage(frame).id.msgId))
+        expect(fixture.sentFrames.map((frame) => decodeSentALMessage(frame).id.msgId))
             .toEqual([roomSend.id.msgId, roomSend.id.msgId]);
     });
 
@@ -192,7 +192,7 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
             await vi.advanceTimersByTimeAsync(10);
             return fixture.sentFrames.length;
         }, { timeout: 5_000 }).toBe(4);
-        expect(decodePersistedALMessage(fixture.sentFrames[3]).id.msgId).toBe(sends[1].id.msgId);
+        expect(decodeSentALMessage(fixture.sentFrames[3]).id.msgId).toBe(sends[1].id.msgId);
     });
 
     it('retransmits the missing sequence of an ordered room send at the browser defaults, which track no receipt, on the server gap NACK', async () => {
@@ -212,7 +212,7 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
             await vi.advanceTimersByTimeAsync(10);
             return fixture.sentFrames.length;
         }, { timeout: 5_000 }).toBe(4);
-        expect(decodePersistedALMessage(fixture.sentFrames[3]).id.msgId).toBe(sends[1].id.msgId);
+        expect(decodeSentALMessage(fixture.sentFrames[3]).id.msgId).toBe(sends[1].id.msgId);
     });
 
     it('retries a checkpointed command the next service of the session restores, with the same msgId, once its acknowledgement times out', async () => {
@@ -231,7 +231,7 @@ describe('WS client retry of its own hop after an acknowledgement timeout', () =
         const restored = createCheckpointedOwnHopRetryFixture(dbName);
 
         await vi.waitFor(() => expect(restored.sentFrames).toHaveLength(1), { timeout: 5_000 });
-        expect(decodePersistedALMessage(restored.sentFrames[0]).id.msgId).toBe(command.id.msgId);
+        expect(decodeSentALMessage(restored.sentFrames[0]).id.msgId).toBe(command.id.msgId);
         expect(reloaded.sentFrames).toHaveLength(1);
         expect(restored.storage.filter((event) => event.kind === 'recovery').at(-1))
             .toMatchObject({ kind: 'recovery', storeId: 'ws-client-own-hop-retry', outcome: { kind: 'restored', expired: 0 } });

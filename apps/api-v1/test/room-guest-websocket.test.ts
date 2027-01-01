@@ -1,9 +1,9 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { toALSlimWireText } from '../../../packages/tests/shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { allowsGuestRoomFrame } from '../src/runtime/room-guest-frame-policy.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from './group-state/group-state-route-test-runtime.ts';
 
@@ -124,9 +124,9 @@ test('guest reliability controls can acknowledge only messages delivered on this
         assert.equal(await socket.allowsInbound(ack(source.id.msgId, 'server')), false);
         assert.equal(transport.send(JSON.stringify(source)), 1);
         assert.equal(await socket.allowsInbound(ack(source.id.msgId, 'server')), true);
-        assert.equal(transport.send(toALSlimWireText(slimSource)), 1);
+        assert.equal(transport.send(toALWireText(slimSource)), 1);
         assert.equal(await socket.allowsInbound(ack(slimSource.id.msgId, 'server')), true);
-        assert.equal(transport.send(toALSlimWireText({ ...slimSource, targets: { mode: 'broadcast', scope: 'world' } })), 0);
+        assert.equal(transport.send(toALWireText({ ...slimSource, targets: { mode: 'broadcast', scope: 'world' } })), 0);
         assert.equal(transport.send('al5{}'), 0);
         assert.equal(await socket.allowsInbound(ack('unknown', 'server')), false);
         assert.equal(await socket.allowsInbound(ack(source.id.msgId, 'other-room')), false);

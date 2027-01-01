@@ -646,7 +646,9 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
   that build, and it goes. `02-deploy-controller.sh` removes older folders in the same way.
 - A build takes about 1 GB. The host keeps the running and the previous one, on `api` also the one that an undo
   returned to or would return to (at most three in all), and one more while the headless workers' unit names an older one.
-- To go back on `api`: [Undo API Update](#going-back-on-the-api). Elsewhere, roll out the older commit. A commit from before the build folders uses
+- To go back on `api`: [Undo API Update](#going-back-on-the-api). Elsewhere, roll out the older commit, but none behind 59d6e29a14
+  ([why](../../../docs/rallar-alm-upgrade-rule.md#the-rule), rule 1): an older page or
+  server drops the messages that current ones send it. A commit from before the build folders uses
   its own scripts, which install in `/opt/rallar/ar-eye-hunter` and run from there.
   The next rollout of a newer commit starts from that state by itself.
 
@@ -1401,7 +1403,8 @@ output of the last rollout is on the server in `~/rallar-controller-rollout.log`
 
 **To go back**, run the workflow with the commit on the summary's "Running on"
 lines before the run. If they name none, use the "after this run" commit of the
-last green run. Database
+last green run. Take none behind 59d6e29a14
+([why](../../../docs/rallar-alm-upgrade-rule.md#the-rule), rule 1). Database
 migrations are not undone, and going back does not repair a failed one: that
 game stays stopped until someone fixes it on the server. A commit from before the servers
 stated their build answers `not stated`, so a run to such a commit ends red in

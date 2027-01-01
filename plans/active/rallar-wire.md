@@ -29,7 +29,7 @@ The maintainer decided the following on 2026-12-01 (RW1 to RW4 in `docs/decision
 - **The ALM envelope changes as planned work.** No migration code is written and no app needs a
   migration. The repository stays consistent: every producer, decoder, test, recipe and document
   moves to the new envelope in the same change. RW30 amends this: only the text on the socket and the
-  data channel changes, in three releases.
+  data channel changes. Release 1 read the new text, PR 1656 writes it (RW31).
 
 The maintainer ruled the following on 2026-12-23, accepting four recommendations from a review of
 this plan ("record all four recommendations as rulings in the plan"; RW5 to RW8):
@@ -393,25 +393,27 @@ wire. The other traffic rows are provisional: the maintainer confirms the number
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
 | Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal                                                                               | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
 | Platform traffic to an idle member, default 20 s renewal | 0.33 KiB/s before compression, 0.03 on the wire; HTTP 0.44 more                                                                         | not proposed yet                     | not proposed yet                     |
-| Envelope around a small room message                     | ~1,150 B; 670 B with PR 1656, not merged                                                                                                | ≤ 700 B (RW30)                       | reported, no budget                  |
+| Envelope around a small room message                     | ~1,150 B; 670 B with PR 1656                                                                                                            | ≤ 700 B (RW30)                       | reported, no budget                  |
 | Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                                                                                                           | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | 8,350 to 8,430 B before compression, 414 to 426 B on the wire a match frame                                                             | not proposed yet (RW5)               | ≤ 460 B per match frame (RW28)       |
+| Grumpy Town guest in a round, app protocol unchanged     | 8,350 to 8,430 B before compression, 414 to 426 B on the wire a match frame; 5,660 to 5,690 and 365 to 366 B with PR 1656               | not proposed yet (RW5)               | ≤ 460 B per match frame (RW28)       |
 | Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
-platform alone reaches (RW5). Since RW30 that is the slim form: 5,650 B a match frame where the same
-build had 8,370 B (Measured in PR 1656, not merged). The number is proposed once release 2 is on `main`.
+platform alone reaches (RW5). Since RW30 that is the slim form: 5,662 to 5,687 B a match frame
+(Measured, PR 1656 at 331365614d, three runs), where it was 8,350 to 8,430 B. The number is proposed once PR 1656 is on `main`.
 
 ## Next two slices
 
-1. **Release 2 of the slim message form (RW30): in draft, PR 1656.** Every connection whose other end is known to read
-   the slim form gets it. What it must meet and the rollout's condition are under "The envelope version" below.
-   - Measured in the pull request: a moving Town guest receives 368 to 380 B a match frame instead of 417 to 427, a host sends
-     216 to 222 B instead of 285 to 286, and a note's envelope is under 700 B.
-   - Left before it is ready: a whole old page against the whole new API, several API replicas, the games' browser lanes and
-     both wire budgets.
-2. **Release 3: one way to write a message (RW31, decided 2027-01-01).** It deletes the writer of today's form and the choice
-   for each connection. The reader of today's form stays. Nothing waits for old tabs: a tab from before release 1 must be reloaded.
+1. **Every message in the slim form (RW30, RW31): PR 1656.** Releases 2 and 3 are one change: a page, a server and a data channel write
+   the slim form from a connection's first message, with one writer and no choice for each connection. The reader of JSON stays.
+   Nothing waits for old tabs: a tab from before release 1 must be reloaded, an installed Fjordfall closed and opened again, and
+   no page or server goes back behind 59d6e29a14.
+   - Measured with the budgets' own runs (331365614d, three each): a moving Town guest receives 365 to 366 B a match frame instead of
+     414 to 426, limit 460. An idle room gains nothing: 2,077 to 2,086 B a renewal, limit 2,250.
+   - Measured on an earlier head, which still chose a form for each connection: a Town host sends 216 to 222 B a match frame instead of
+     285 to 286, and a small note's envelope is 670 characters instead of 1,194.
+2. **The same figures on the live servers after the rollout,** with the wire meter's captured bytes, and then a proposal for the
+   Town budget before compression.
 
 ## Finished slices
 
@@ -549,8 +551,8 @@ slice's evidence select it.
   compression is worked out anew before anything is built.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
   10% bar, and nothing after silent liveness. The meter decides if they return.
-- **The envelope version: being built as RW30's three releases.** The first design, one change of about 250 files with the
-  payload as a value, is dropped. What follows is how RW30 came about and what its releases need.
+- **The envelope version: built as RW30 and RW31 say.** The first design, one change of about 250 files with the
+  payload as a value, is dropped. What follows is how RW30 came about.
   - **Proposal of 2026-12-30: a small version, in this order. Decided on 2026-12-31 (RW30).** Worked out on `main` at ba8373f579 from the recorded frames, with
     today's longer message ids put in. All figures are Derived, as shares of the bytes before compression and on the wire.
     1. _Shared ids, no change of format._ A message carries three unrelated random ids. When the trace and resource id default to the message
@@ -583,34 +585,17 @@ slice's evidence select it.
       absent field and never writes the payload anew.
     - Header size: a small note's envelope goes from 1,151 to 654 B with readable keys, so RW9's 300 B becomes 700 B (RW30).
     - The switch is the main cost. For PR 1574 the pages were live 1 h 43 min before the API, so with a strict switch games would fail for about
-      that long. Three releases (RW30): the first reads both forms and still writes today's, the second writes the lean one, the third deletes
-      the old reader.
+      that long. So the reader went first (RW30).
     - **Release 1 is pull request 1611, merged on 2027-01-01.** The hosted API runs it since 10:56 UTC that day, the pages
-      since 11:29 and the games server since 11:44 (59d6e29a). Every product receiver reads both forms; nothing writes the slim one.
-    - Before release 2 writes it:
-      - the API and the game servers run release 1 (met on 2027-01-01) and never go back behind it. Pages and headless agents need not: a slim
-        text goes to them only once they are known to read it. The control server receives none
-      - the test and measuring tools that match raw text read the slim form too. Done: pull request 1643, merged on 2027-01-01 (b08b0d85). Needed first were: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
-        green. Tools that fail loudly may wait
-      - the writer makes the slim text after the scripted fault decision, in the carrier's own send. So the fault port keeps reading today's text, and
-        nothing for it goes into the page. Two sends on the socket client (direct and delayed), one on the data channel, which also carries other text
-      - the room-send measurement keeps measuring today's form until its stand-in socket says that it reads the slim one
-      - only ALM messages get the slim form; heartbeats and app JSON share the RTC channel. The browser socket sends a stored row's text today
-      - `browser/rallar.ts` needs room: a writer with the choice below takes about 460 B (Measured, prototype). PR 1624 took 1.4 to 2 KiB out of the
-        page (D1506, merged on 2027-01-01). With PR 1611 on top it is 388.3 KiB of 390, which leaves about 1.7 KiB (Measured)
-    - **A tab from before release 1, tested on 2026-12-31** (prototype, real sockets, RTC in Chromium):
-      - what it does with a slim text: one console error, that message is lost, the connection stays open. A strict switch would lose it every ALM message.
-        The page reload removes such a tab only when it reaches a safe point, and some games have no reload
-      - so a side writes the slim form to a connection only once it knows the other end reads it, one boolean a connection:
-        - socket: a release 2 page always writes slim, and the server answers slim once it has read slim there. In 24 recorded pages this
-          took 3 or 4 server messages
-        - data channel: the side that opens it sets the channel's `protocol` field to `al5`; the other side then writes slim, and the opener does
-          once it has read slim
-      - all four pairs of old and new lost nothing, provided every API and game server runs release 1 before any page of release 2 is live, and is
-        not rolled back below it. That is the condition for the rollout
-      - not run yet: a whole old page against a whole API, Firefox and Safari for `protocol`, guest sockets, a cluster
-      - **For release 3:** release 1 pages always write today's form, and heartbeats on the data channel need the same `JSON.parse`. Decided on
-        2027-01-01: release 3 deletes the writer of today's form and the choice for each connection, and keeps that one reading branch (RW31)
+      since 11:29 and the games server since 11:44 (59d6e29a). Every product receiver reads both forms.
+    - **The writer is pull request 1656.** It makes the slim text in the carrier's own send, after the scripted fault decision, so a fault
+      keeps reading JSON. Only ALM messages get the slim form; heartbeats and app JSON share the RTC channel and the same `JSON.parse`. The test
+      and measuring tools read it since pull request 1643, merged on 2027-01-01 (b08b0d85). The room-send measurement now measures the slim
+      text, so its bytes and times from before do not compare.
+    - **What a page from before release 1 does with a slim text** (tested on 2026-12-31 with a prototype, real sockets, RTC in Chromium): one
+      console error, that message is lost, the connection stays open. An earlier head of PR 1656 therefore wrote the slim form only to an
+      end known to read it, one boolean a connection. RW31 gave that up and it was taken out before the merge. The cost is a stated limit
+      in `docs/rallar-alm-limits.md`.
     - A room of 200 over RTC gains little: a frozen audience list makes a small note 7,930 B, 7,483 B slim (6%; a room of two 45%; Derived, before
       compression, and RTC has none). A shorter audience list is separate work and is measured first.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
@@ -647,8 +632,8 @@ slice's evidence select it.
   later design wants the server to renew a lease from socket activity, that is a new write path
   and needs the question, the options and the maintainer's answer the mutation doctrine requires
   before any code.
-- **The ALM upgrade rule applies, with RW30's exception.** The text of a message changes in three releases, so an older
-  page and a newer server understand each other while they meet (`docs/rallar-alm-upgrade-rule.md`, rule 1). Stored rows
+- **The ALM upgrade rule applies.** Release 1 and every later build understand each other. An older page or server loses the messages
+  sent to it (RW31; `docs/rallar-alm-upgrade-rule.md`, rule 1). Stored rows
   keep their form, so none is refused or migrated. Each release states its skew cost in the Upgrade skew
   section of `docs/rallar-alm-limits.md`. The Cloudflare apps and the API
   go out on a `main` push by two workflows, so the window between the two is the skew to state.

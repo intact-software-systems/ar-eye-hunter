@@ -9,9 +9,9 @@ import {
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
 
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { RoomSendObservationLog } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/room-send-observation-log.ts';
 import { toRoomSendMessage } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/to-room-send-message.ts';
-import { toALSlimWireText } from '../../../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 
 const ROOM = { applicationId: 'room-send-cell', workspaceId: 'default', groupId: 'room-run-1' };
 const PUBLISHER = 'session-01-a';
@@ -133,7 +133,7 @@ describe('RoomSendObservationLog', () => {
     ])('records a $name in the slim form as the same read', ({ frame }) => {
         const readFrame = (text: string) => new RoomSendObservationLog(() => 5).recordSocketFrame('session-02-b', text);
 
-        expect(readFrame(toALSlimWireText(JSON.parse(frame)))).toEqual(readFrame(frame));
+        expect(readFrame(toALWireText(JSON.parse(frame)))).toEqual(readFrame(frame));
     });
 
     it('records a copy its own publisher read, and owes no ACK for it', () => {

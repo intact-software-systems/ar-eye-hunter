@@ -37,6 +37,7 @@ import {
     type RallarCrdtUpdateEnvelope,
     type WsServerTargetResolver
 } from '@shared/mod.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createRecordingLiveWsPublication } from '../../websocket/router/recording-live-ws-publication.ts';
@@ -804,7 +805,7 @@ class RecordingJsonWebSocketServer extends JsonWebSocketServer {
     override sendEncoded(connectionId: string, encoded: EncodedJsonWebSocketMessage): void {
         this.sent.push({
             connectionId,
-            data: JSON.parse(encoded.text) as ALMessage
+            data: decodeSentALMessage(encoded.text)
         });
     }
 }

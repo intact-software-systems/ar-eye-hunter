@@ -4,7 +4,7 @@ import { computeWireFigures, type WireDirectionFigures } from '@shared-test/wire
 import type { WireExchange, WireFrame, WireMember } from '@shared-test/wire-meter/wire-window.ts';
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 
-import { toALSlimWireText } from '../../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 
 const NOTE = toFrameText('room.note', 'note', JSON.stringify(JSON.stringify({ text: 'å' })));
 
@@ -197,7 +197,7 @@ it('names no topic for a message without one, and keeps the words of a frame it 
     ]);
 });
 
-it('names the message in the slim form as in today\'s, and counts each form\'s own bytes', async () => {
+it('names the message in the slim form as in its JSON, and counts each form\'s own bytes', async () => {
     const message = newALUntargetedMessage({
         createdAtEpochMs: 1,
         senderId: 'a',
@@ -206,7 +206,7 @@ it('names the message in the slim form as in today\'s, and counts each form\'s o
         resource: { text: 'å' }
     });
     const text = JSON.stringify(message);
-    const slimText = toALSlimWireText(message);
+    const slimText = toALWireText(message);
 
     const { messages, captured, platformUnnested } = await computeReceived([text, slimText]);
 

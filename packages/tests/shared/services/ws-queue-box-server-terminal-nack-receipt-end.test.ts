@@ -3,7 +3,6 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -15,6 +14,7 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { settleQueueEngine } from './ws-queue-box-server-receipt-fixture.ts';
 
@@ -279,7 +279,7 @@ function receiverAck(fixture: RelayFixture, recipient: 'b' | 'c'): ALMessage {
 }
 
 function readCopies(socket: SimulatedWebSocket): number {
-    return socket.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === MSG_ID).length;
+    return socket.sent.filter((frame) => decodeSentALMessage(frame).id.msgId === MSG_ID).length;
 }
 
 /** `a`'s receiver room send, admitted and fanned out through the server's own outbound row to `b` and `c`. */
@@ -314,5 +314,5 @@ function readReceiptFacts(fixture: RelayFixture): readonly ALDeliverySettlement[
 }
 
 function readOriginFrameTypes(fixture: RelayFixture): readonly string[] {
-    return fixture.sockets.a.sent.map((frame) => decodePersistedALMessage(frame).payload.typeId);
+    return fixture.sockets.a.sent.map((frame) => decodeSentALMessage(frame).payload.typeId);
 }

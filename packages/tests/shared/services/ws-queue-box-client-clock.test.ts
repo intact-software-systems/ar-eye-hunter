@@ -7,6 +7,7 @@ import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 afterEach(() => {
@@ -49,7 +50,7 @@ it.each([-20_000, 20_000])('uses its supplied epoch for WS admission and deliver
     expect((await service.acceptIncomingMessage(incoming)).right?.kind).toBe('admitted');
     await expect.poll(() => delivered).toEqual([incoming.id.msgId]);
     expect((await service.enqueueOutboxIfAbsent(outgoing)).verdict.kind).toBe('admitted');
-    await expect.poll(() => native.sent.map((value) => JSON.parse(value).id.msgId)).toEqual([outgoing.id.msgId]);
+    await expect.poll(() => native.sent.map((value) => decodeSentALMessage(value).id.msgId)).toEqual([outgoing.id.msgId]);
     serverNow = 10_000_100;
     const expiredIncoming = clockMessage('peer', 'self');
     const expiredOutgoing = clockMessage('self', 'peer');
@@ -57,7 +58,7 @@ it.each([-20_000, 20_000])('uses its supplied epoch for WS admission and deliver
     expect((await service.acceptIncomingMessage(expiredIncoming)).right).toMatchObject({ kind: 'not-admitted', reason: 'expired' });
     expect((await service.enqueueOutboxIfAbsent(expiredOutgoing)).verdict).toMatchObject({ kind: 'expired' });
     expect(delivered).toEqual([incoming.id.msgId]);
-    expect(native.sent.map((value) => JSON.parse(value).id.msgId)).toEqual([outgoing.id.msgId]);
+    expect(native.sent.map((value) => decodeSentALMessage(value).id.msgId)).toEqual([outgoing.id.msgId]);
 });
 
 function clockMessage(senderId: string, toPeerId: string): ALMessage {

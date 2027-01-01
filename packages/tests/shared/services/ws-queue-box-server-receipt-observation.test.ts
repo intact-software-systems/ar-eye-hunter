@@ -48,6 +48,7 @@ import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } fr
 import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { commitCompetingOutboundMessageCommit } from '../alm/outbound-runtime-test-fixture.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { readReceiptAggregationVerdicts, refuseNextNativeSend } from './ws-queue-box-server-receipt-fixture.ts';
@@ -187,7 +188,7 @@ async function readCompleteReceipts(service: WsQueueBoxServerService): Promise<r
 }
 
 function readSentReceipts(service: WsQueueBoxServerService): readonly ALMessage[] {
-    return readOriginSocket(service).sent.map(decodePersistedALMessage).filter((message) => decodeALControlMessage(message).right?.type === 'receipt');
+    return readOriginSocket(service).sent.map(decodeSentALMessage).filter((message) => decodeALControlMessage(message).right?.type === 'receipt');
 }
 
 function readOriginSocket(service: WsQueueBoxServerService): SimulatedWebSocket {

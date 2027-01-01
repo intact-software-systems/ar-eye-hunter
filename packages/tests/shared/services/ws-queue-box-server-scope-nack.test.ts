@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createRoomMessage,
     createServerIngressFixture
@@ -33,7 +33,7 @@ describe('WS ingress scope refusal', () => {
             code: 'unauthorized',
             message: 'AL message message-1 addresses app/workspace, outside its connection\'s authenticated scope'
         });
-        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
         expect(controls).toMatchObject([{
             id: { senderId: 'server' },
             targets: { mode: 'unicast', toPeerId: 'session-1' },
@@ -63,7 +63,7 @@ describe('WS ingress scope refusal', () => {
             code: 'malformed',
             message: 'AL message message-1 addresses the world on room topic room.notification'
         });
-        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
         expect(controls).toHaveLength(1);
         expect(decodeALNackPayload(JSON.parse(controls[0]!.payload.resource))).toMatchObject({
             toPeerId: 'session-1',
@@ -102,7 +102,7 @@ describe('WS ingress scope refusal', () => {
             'AL message message-1 addresses app/workspace, outside its connection\'s authenticated scope'
         );
         expect(authorized).toEqual([]);
-        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
         expect(controls).toHaveLength(1);
         const nack = decodeALNackPayload(JSON.parse(controls[0]!.payload.resource));
         expect(nack).toMatchObject({ msgId: 'message-1', reason: 'unauthorized' });

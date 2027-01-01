@@ -29,6 +29,7 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { createOutboundTestRuntimeFor } from '../alm/outbound-runtime-test-fixture.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 
@@ -531,14 +532,14 @@ async function runRounds(instances: readonly ControlInstance[], rounds: number):
 
 function readAcks(socket: SimulatedWebSocket): readonly ALAckPayload[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)
         .map((message) => decodeALAckPayload(JSON.parse(message.payload.resource)));
 }
 
 function readNackReasons(socket: SimulatedWebSocket): readonly string[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
         .map((message) => decodeALNackPayload(JSON.parse(message.payload.resource)).reason);
 }
