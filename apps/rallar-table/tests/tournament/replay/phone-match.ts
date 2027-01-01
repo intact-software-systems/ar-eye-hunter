@@ -9,7 +9,7 @@ import {
     type Cup,
     type CupAccess
 } from '../../../server/tournament/cup.ts';
-import { decodeTournamentSnapshot } from '../../../server/tournament/decode-tournament-snapshot.ts';
+import { decodeTournamentSnapshot, toStoredCup } from '../../../server/tournament/decode-tournament-snapshot.ts';
 import type { Seat } from '../../../src/table-match.ts';
 import type { CupAssignment, CupState } from '../../../src/tournament/cup.ts';
 
@@ -72,7 +72,7 @@ export function play(cup: Cup, seat: Seat, action: ApiJsonValue) {
     return next.right;
 }
 
-export function restart(cup: Cup, recorded: RecordedCup = cup) {
+export function restart(cup: Cup, recorded: RecordedCup = toStoredCup(cup)) {
     const saved = JSON.parse(
         JSON.stringify({
             roster: { ...roster, revision: roster.revision + 3 + (cup.assignments[0]?.play?.match.revision ?? 0) },

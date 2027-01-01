@@ -10,6 +10,7 @@ import {
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
 import { createRoundMatch } from '../../server/round-match.ts';
+import type { Assignment, Cup } from '../../server/tournament/cup.ts';
 import { decodeTournamentSnapshot } from '../../server/tournament/decode-tournament-snapshot.ts';
 import { TournamentJournal } from '../../server/tournament/tournament-journal.ts';
 import { definitionFor } from '../../src/go/go.ts';
@@ -28,11 +29,20 @@ function savedTournament() {
             { slot: 2, attempt: 1, round: 'Semifinal', players: [3, 4], sources: null, winner: null, drawn: false, evidence: null },
             { slot: 3, attempt: 1, round: 'Final', players: [null, null], sources: [1, 2], winner: null, drawn: false, evidence: null }
         ]
-    };
+    } as const;
     const match = { id: '6/1/1', revision: 1, history: ['1'], position: { side: 1, columns: [[0], [], [], [], [], [], []] } };
-    const assignment = { physical: null, slot: 1, attempt: 1, table: 1, station: 1, players: [1, 2], ready: [0, 1], play: { game: 'four-in-a-row', match } };
+    const assignment = {
+        physical: null,
+        slot: 1,
+        attempt: 1,
+        table: 1,
+        station: 1,
+        players: [1, 2],
+        ready: [0, 1] as const,
+        play: { game: 'four-in-a-row', match }
+    };
     return {
-        roster: { format: 'knockout', mixedGames: false, title: 'Friday', revision: 10, nextId: 5, entrants },
+        roster: { format: 'knockout' as const, mixedGames: false, title: 'Friday', revision: 10, nextId: 5, entrants },
         cup: { mixedGames: false, game: 'four-in-a-row', tableCount: 2, draw, assignments: [assignment] }
     };
 }
@@ -60,16 +70,18 @@ test('two full-length 19×19 phone games recover distinct superko histories and 
         const entrants = saved.roster.entrants.map((entrant, index) => ({ ...entrant, owner: owners[index] }));
         const roster = { ...saved.roster, entrants, revision: 912 };
         const matches = [createLongGoMatch('6/1/1', 3), createLongGoMatch('7/2/1', 17)];
-        const assignments = matches.map((match, index) => ({
+        expect(matches[0].position.history).not.toEqual(matches[1].position.history);
+        const assignments = matches.map((match, index): Assignment => ({
             ...saved.cup.assignments[0],
             slot: index + 1,
             table: index + 1,
             station: null,
-            players: saved.cup.draw.matches[index].players,
+            players: index === 0 ? [1, 2] : [3, 4],
             play: { game, match }
         }));
-        const cup = { ...saved.cup, game, assignments };
-        expect(await store.save({ lobbyId: 'night', closesAt, expectedRevision: 0, value: JSON.stringify({ roster, cup }) })).toBe(true);
+        const cup: Cup = { ...saved.cup, game, assignments };
+        const journal = new TournamentJournal({ ...storage, game, closesAt, snapshots: async () => store });
+        await journal.run({ recover: () => {}, snapshot: () => ({ roster, cup }) }, () => true);
 
         const { event, tournament } = await openTable(game, { closesAt, snapshots: async () => store });
         const view = event.view.bind(event);

@@ -201,13 +201,15 @@ test.each(goGames)('%s restores a disputed ko on phones without losing the earli
     } as const;
     expect(computeCup(restored, recapture, phones[1]).left).toBeDefined();
     expect(play(restored, 1, 0).assignments[0].play?.match.revision).toBe(11);
+    const { history, ...position } = match.position;
     for (
         const fields of [
             { history: [...match.history.slice(0, -1), 'Black · Resume play'] },
-            { position: { ...match.position, history: match.position.history.slice(1) } }
+            { position: { ...position, board: position.board.with(0, 0) } },
+            { position: { ...position, history: history.slice(1) } }
         ]
     ) {
-        const altered = { ...active, match: { ...match, ...fields } };
+        const altered = { ...active, match: { ...match, position, ...fields } };
         expect(() => restart(cup, { ...cup, assignments: [{ ...assignment, play: altered }] })).toThrow(TypeError);
     }
 });

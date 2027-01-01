@@ -8,11 +8,28 @@ import { jsonEquals } from '../../../../packages/shared/repository/state-utils.t
 
 import { entrantLimit } from '../../src/tournament/roster.ts';
 import type { Roster } from './compute-roster.ts';
-import { createCup, type Assignment, type Cup } from './cup.ts';
+import {
+    createCup,
+    type Assignment,
+    type Cup
+} from './cup.ts';
 import { decodeAssignment } from './decode-assignment.ts';
 import { decodeDraw } from './decode-draw.ts';
 import { isTournamentCommand } from './is-tournament-command.ts';
 import type { TournamentSnapshot, TournamentStorage } from './tournament-journal.ts';
+
+// Go's accepted moves reconstruct every superko key. Keep the final board for the replay comparison.
+export function toStoredCup(cup: Cup) {
+    const assignments = cup.assignments.map((assignment) => {
+        const { play } = assignment;
+        if (play?.game !== 'go' && play?.game !== 'go-13' && play?.game !== 'go-19') {
+            return assignment;
+        }
+        const { history, ...position } = play.match.position;
+        return { ...assignment, play: { ...play, match: { ...play.match, position } } };
+    });
+    return { ...cup, assignments };
+}
 
 export function decodeTournamentSnapshot(value: unknown, storage: TournamentStorage): TournamentSnapshot {
     const snapshot = requireRecord(value, 'Tournament');
@@ -44,7 +61,7 @@ export function decodeTournamentSnapshot(value: unknown, storage: TournamentStor
         assignments.push(assignment);
     }
     const recovered = { ...cup, assignments };
-    if (!jsonEquals(raw, recovered)) {
+    if (!jsonEquals(raw, toStoredCup(recovered))) {
         throw new TypeError('Inconsistent tournament settings or game state');
     }
     return { roster, cup: recovered };

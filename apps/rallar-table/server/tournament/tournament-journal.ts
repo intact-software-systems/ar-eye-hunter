@@ -4,7 +4,7 @@ import type { NightGame } from '../../src/game-night/round.ts';
 import type { TableSnapshotStore } from '../persistence/table-snapshot-store.ts';
 import type { Roster } from './compute-roster.ts';
 import type { Cup } from './cup.ts';
-import { decodeTournamentSnapshot } from './decode-tournament-snapshot.ts';
+import { decodeTournamentSnapshot, toStoredCup } from './decode-tournament-snapshot.ts';
 
 export interface TournamentSnapshot {
     readonly roster: Roster;
@@ -72,7 +72,7 @@ export class TournamentJournal {
                 lobbyId,
                 closesAt,
                 expectedRevision,
-                value: JSON.stringify(state)
+                value: serializeTournamentSnapshot(state)
             });
             if (!saved) {
                 throw new Error('Tournament changed during save.');
@@ -91,9 +91,16 @@ export class TournamentJournal {
             return { revision: 0, snapshot: undefined };
         }
         // Only this exact commit can carry the public boards omitted from the durable snapshot.
-        if (saved.revision === this.committed?.revision && saved.value === JSON.stringify(this.committed.snapshot)) {
+        if (
+            saved.revision === this.committed?.revision && this.committed.snapshot &&
+            saved.value === serializeTournamentSnapshot(this.committed.snapshot)
+        ) {
             return this.committed;
         }
         return { revision: saved.revision, snapshot: decodeTournamentSnapshot(JSON.parse(saved.value), this.storage) };
     }
+}
+
+function serializeTournamentSnapshot({ roster, cup }: TournamentSnapshot) {
+    return JSON.stringify({ roster, cup: cup && toStoredCup(cup) });
 }
