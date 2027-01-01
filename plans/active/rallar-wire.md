@@ -571,10 +571,11 @@ slice's evidence select it.
     - The switch is the main cost. For PR 1574 the pages were live 1 h 43 min before the API, so with a strict switch games would fail for about
       that long. Three releases (RW30): the first reads both forms and still writes today's, the second writes the lean one, the third deletes
       the old reader.
-    - **Release 1 is pull request 1611, merged on 2027-01-01.** Every product receiver reads both forms; nothing writes the slim one.
+    - **Release 1 is pull request 1611, merged on 2027-01-01.** The hosted API runs it since 10:56 UTC that day, the pages
+      since 11:29 and the games server with the same deployment (59d6e29a). Every product receiver reads both forms; nothing writes the slim one.
     - Before release 2 writes it:
       - the API, the game servers, all pages, the headless agents, the controller and the control server run release 1
-      - the test and measuring tools that match raw text read the slim form too. Pull request 1643, in draft. Needed first: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
+      - the test and measuring tools that match raw text read the slim form too. Done: pull request 1643, merged on 2027-01-01 (b08b0d85). Needed first were: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
         green. Tools that fail loudly may wait
       - the writer makes the slim text after the scripted fault decision, in the carrier's own send. So the fault port keeps reading today's text, and
         nothing for it goes into the page. Two sends on the socket client (direct and delayed), one on the data channel, which also carries other text
@@ -669,6 +670,7 @@ slice's evidence select it.
      Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
    - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again at 460 B. A "not measured" run neither counts nor
      resets, but is reported.
+     Two so far for both budgets: 139d6f1a (2026-12-31) and f986c98a (2027-01-01: 414 to 426 B a match frame, 2,073 to 2,087 B a renewal).
    - A match frame costs a walking guest 375 to 392 B, and everything else 380 to 436 B a second at any pace (Derived from 33
      recorded runs since PR 1474 and 1574). So the figure falls when the game sends more often, and one limit a frame cannot tell pace
      from cost.
