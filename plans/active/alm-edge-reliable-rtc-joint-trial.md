@@ -740,6 +740,83 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 
 **To repeat it,** as for #1626 beside T: the rounds ran from commit 3a341b1ad, and `open-joint-trial-checkouts.ts` makes each way's checkout of it. Poor is 65000 to 65019, mobile-like 65100 to 65111, seeds and options as `run-joint-trial.ts` has them. Since the rounds are over, the harness of M and M2 and its tests lie in [`m.patch`](alm-edge-reliable-rtc-joint-trial/m.patch) with their product, and no longer on the branch itself, so that the branch passes its type check. The checkouts of M and M2 get the same files as before, compared as whole trees. One line came after that comparison, in the simulated bench alone: its page lacked a function that newer product code of `main` calls.
 
+## The third test: today's way with the missing step, beside the complete edge version
+
+Written on 2027-01-01, before anything of it was built or run. The session that owns the plan asked for it. Measurement only: nothing for `main`, no pull request, no hosted run.
+
+**Why.** On poor most of the gain came from the aimed and sooner resend (O to M2). What EB has over M2 cannot be told apart from one step that every way could have: a first copy that the page itself refuses is sent again. So the strongest simple way has to stand beside the complete edge version.
+
+**The ways:**
+
+| Way      | What it is                                                                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **T**    | Today, as `main` is                                                                                                                           |
+| **O+**   | O with the step                                                                                                                               |
+| **M2+**  | M2 with the step, and with D1370's path rule as #1626 corrected it: the new layout's path, the old one only where the new one has no open way |
+| **Edge** | #1626 at its frozen commit, which the session that owns the plan names                                                                        |
+
+### The step
+
+**What is refused today** (measured in the finished rounds): under T, O and M2 a first copy is refused for one reason only, `no-route`: no link is open that leads to anybody. That happened 58 and 59 times under O and M2 in the 12 mobile-like rounds. About half of these were within 0.6 s of the page's joining. A full channel refuses nothing there; the copy waits in the page's own queue.
+
+**The product already has the wait** (read in the code). A message that is stored is held while the room has no route: it is looked at again every 50 ms in the page's memory, sends nothing meanwhile, and leaves when a link opens. Only a message that is not stored is refused at once. So the smallest step is to hold a message that asks for a receipt as well.
+
+- **No growing wait is needed for it,** though one was asked for. Looking again in memory is no try to send, so it cannot count towards `circuit-open`. And a `no-route` refusal does not count there today either. This is to be shown by a test, not assumed.
+- **It ends** 16.5 s after the send, as the last try of the others. Then the message is refused as today.
+- **With a server to hand over to nothing changes:** a send that the server can take goes there at once, as today.
+- **If the hold does not fit an unstored message,** the next smallest shape is a retry with a doubling wait, 250 ms to 2 s. It is then named here with the reason.
+- **Told for O+ and for M2+:** lines added and taken out, of the product and of tests, and what becomes needless.
+
+### The pilot, which does not count
+
+On this trial's base and harness, O+, M2+, M2 and EB in turn: mobile-like rounds 66900 to 66902, poor 66910 and 66911. 20 runs, about 50 minutes (calculated from 2.4 minutes a run).
+
+It answers two questions, each with its limit set now:
+
+1. **Does the step bring back what was lost?** M2 lost 154 pairs on mobile-like, all of refused first copies. **Yes** if under O+ and M2+ no message is refused that had a link open at some time in its first 16.5 s, and the pairs of messages that were held arrive as often as M2's others, within 2 points.
+2. **Is the stop gone?** **Yes** if `circuit-open` is 0 in every run of O+ and M2+.
+
+If either is no, the step is mended and the pilot repeated on 66903 on and 66912 on. It ranks no way.
+
+### The counted test without the server
+
+- **One `main` for all four:** the one that #1626's frozen commit stands on, today e83ba0ea3. O's patch applies to it without a conflict (tried). M2's needs the path rule's file, which #1626 brings in its corrected form. If #1626 moves, all move with it.
+- **All settings as in the second test:** `rtc` alone, 8 resends at most, the last try 16 s after the send, the same rooms, pace and payload. #1626's own ends are set to the same last try in the trial's page alone. Its waits stay its own. If it cannot be set without changing it, that is told and asked first.
+- **Fresh seeds,** four ways in turn in every round: poor 66000 to 66059, mobile-like 66100 to 66111. In place of a void or failed round 66500 on and 66520 on.
+- **60 poor rounds.** That shows a true lead of 3 points at 18 s in 8 of 10 trials and one of 4 points in 9 of 10. 20 rounds show them in 3 and 5 of 10, and 40 in 6 and 8. At the message's end 60 rounds show a lead of 2 points in 9 of 10 (all calculated, by drawing from the 20 rounds of M2 and EB and shifting their distance). 80 rounds would hardly show more.
+- **12 mobile-like rounds,** since O, M2 and EB were near 100 % there. With the step the lead left to see may be less than the 1 point that the rule asks for. Then "close" or "not settled" is the honest answer.
+- **Time:** poor 9.6 hours, mobile-like 1.9 (calculated).
+- **No look at the marks before the last round.** Only failed and void runs are read on the way. No round is added after the marks are seen.
+
+**The rules are those [fixed for the second test](#when-one-way-is-better-fixed-before-any-figure),** with these settled beforehand, since the last round left them open:
+
+- **Told undelivered though all had it:** a case is counted apart when anybody on the list had left before the sender was told. The harness counts it so from now on, for all ways.
+- **The retry question falls away,** as every way but T has the step now. Messages whose first copy was held or refused are told beside the marks for each way.
+- **Six pairs of ways on two networks** are asked again without a correction. A single result near its limit is called that.
+- **The order of simplicity counts here,** and edge has its place in it. It goes by four counts that are taken from the code before the first counted round: product lines added to `main`, states kept at relays and at the sender, timers, and new words on the wire. #1626's page has that list for edge. Expected is T, O+, M2+, edge, each more than the one before. Where the four counts disagree for two ways, product lines decide. The counts and the order are written here before the first counted round.
+- **What a way lets `main` delete** is told beside the order and does not change it.
+
+### The same four ways with the server
+
+After the test without it, as a fourth run on the same code:
+
+| Room        | Pages, a page sends every | Rounds | Number on | In place of a void one |
+| ----------- | ------------------------: | -----: | --------- | ---------------------- |
+| Poor        |                    7, 4 s |     20 | 66200     | 66540 on               |
+| Mobile-like |                    7, 1 s |     12 | 66300     | 66560 on               |
+| Slowed page |                 10, 1.5 s |     20 | 66400     | None, as before        |
+
+- **Time:** 8.3 hours (calculated).
+- **The marks are those of [the first trial](#what-decides):** truth first, then later than 8 s and the 99th percentile, later than 3 s, the server's price, the busiest page.
+- **The slowed page runs on a server that reads the oldest message first.** In the first trial the server took messages in by the sender's id, and that touched the losses there. The change is a scratch patch of another session, the same for all four ways, and no proposal for `main` from here. The other two rooms run on the server as it is.
+- **Every way hands over when today does,** after 8 s, or at once without a route.
+
+**This adds no write at the server as far as is known.** No way here adds a write place or a kind of row, and none hands over sooner than today. The scratch patch changes the order of reading. The rows inserted for a message are counted by table for every way. If one writes clearly more than T, that is told and asked before anything is built on it.
+
+### The raw records
+
+The records of the second test are kept, compressed. Their size, and what they hold that should not be published, is told here once it is known.
+
 ## Writes outside AppInbox
 
 **This writes outside AppInbox.** The rule is "AppInbox is mandatory for every incoming database mutation". No way here adds a write place or a kind of row. But whatever hands over more often than today makes the registered ALM stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) write more often on an incoming path, partly for messages that would have arrived anyway.
