@@ -1,12 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 
 import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../signature/publication-crypto-fixtures.ts';
-import { createFrozenGrantedMulticast, createPublicationRoomSnapshot, signPublication } from './rtc-publication-proof-fixtures.ts';
+import {
+    createFrozenGrantedMulticast,
+    createPublicationRoomSnapshot,
+    PUBLICATION_TOPIC_ID,
+    PUBLISH_ONLY,
+    signPublication,
+    SUBSCRIBE_ONLY,
+    type PublicationRoomInput
+} from './rtc-publication-proof-fixtures.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
+import { createRtcTopicSubscriptionsFixture } from './rtc-topic-subscription-reader-fixtures.ts';
 
 const START_MS = Date.parse('2026-01-01T00:00:00Z');
+const TOPIC_GRANTED_BY_NAME = 'room.granted.poses';
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: START_MS });
@@ -65,19 +76,47 @@ describe('a live value that arrives over RTC', () => {
         await vi.waitFor(() => expect(page.delivered.map(readText)).toEqual(['1']));
         expect(page.diagnostics.flatMap((event) => event.kind === 'admission-outcome' ? [event.outcome] : [])).toEqual(['unauthorized', 'committed']);
     });
+
+    it.each([
+        { grants: { a: PUBLISH_ONLY, self: SUBSCRIBE_ONLY }, heard: ['1'], passedOn: ['1'] },
+        { grants: { a: PUBLISH_ONLY }, heard: [], passedOn: ['1'] },
+        { grants: { self: SUBSCRIBE_ONLY }, heard: [], passedOn: [] }
+    ])('on a topic granted by its name alone answers to its rights: $grants', async ({ grants, heard, passedOn }) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const page = openRelayingPage(async () => {}, grants);
+        const value = createValue(1);
+
+        await page.arrive(await sign({ ...value, route: { ...value.route, topicId: TOPIC_GRANTED_BY_NAME } }), 'a');
+        await page.arrive(await sign(createChat('chat')), 'a');
+
+        await vi.waitFor(() => expect(page.delivered.map(readText)).toEqual([...heard, 'chat']));
+        await vi.waitFor(() => expect(page.getSent('b').map(readText)).toEqual([...passedOn, 'chat']));
+    });
 });
 
-/** `self` between `a`, which its copies come from, and `b`, which it passes them on to. */
-function openRelayingPage(listen: (message: ALMessage) => Promise<void>): RtcRelayOverlayFixture {
+/** `self` between `a`, which its copies come from, and `b`, which it passes them on to; `grants` are the room's, on the topic granted by its name. */
+function openRelayingPage(
+    listen: (message: ALMessage) => Promise<void>,
+    grants: PublicationRoomInput['grants'] = {}
+): RtcRelayOverlayFixture {
+    const snapshot = createPublicationRoomSnapshot({
+        sessionIds: ['a', 'b', 'self'],
+        snapshotVersion: 1,
+        keys: { a: ROOM_PUBLICATION_KEY },
+        grants
+    });
     return createRtcRelayOverlayFixture({
         selfPeerId: 'self',
-        snapshot: createPublicationRoomSnapshot({
-            sessionIds: ['a', 'b', 'self'],
-            snapshotVersion: 1,
-            keys: { a: ROOM_PUBLICATION_KEY },
-            grants: {}
-        }),
+        snapshot: {
+            ...snapshot,
+            publicationGrants: snapshot.publicationGrants.map((grant) => ({
+                ...grant,
+                topics: { [TOPIC_GRANTED_BY_NAME]: grant.topics[PUBLICATION_TOPIC_ID]! }
+            }))
+        },
         neighbourPeerIds: ['a', 'b'],
+        grantedTopics: { isGrantedTopic: (_groupRef, topicId) => isRallarServerWsGrantedTopic([], topicId) },
+        topicSubscriptions: createRtcTopicSubscriptionsFixture([TOPIC_GRANTED_BY_NAME]),
         listen
     });
 }

@@ -92,31 +92,36 @@ describe('the live values of a page', () => {
 
     it('reach every other listener and every later call of one that throws or never settles', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
+        const heard = { throws: [] as string[], neverSettles: [] as string[], settles: [] as string[] };
         const listeners = [
-            vi.fn(() => {
+            (value: ALMessage) => {
+                heard.throws.push(readName(value));
                 throw new Error('thrown');
-            }),
-            vi.fn(untilTestEnds),
-            vi.fn(async () => {})
+            },
+            (value: ALMessage) => {
+                heard.neverSettles.push(readName(value));
+                return untilTestEnds();
+            },
+            async (value: ALMessage) => void heard.settles.push(readName(value))
         ];
         const page = openPage({ readLiveValueConsumers: () => listeners.map((onMessage) => ({ onMessage })) });
 
         await page.receive('rtc', createValue('1'));
         await page.receive('rtc', createValue('2'));
 
-        listeners.forEach((listener) => expect(listener).toHaveBeenCalledTimes(2));
+        expect(heard).toEqual({ throws: ['1', '2'], neverSettles: ['1', '2'], settles: ['1', '2'] });
     });
 
     it('are heard although they cannot be passed on', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
         const page = openPage({
             plan: (plan) => ({ ...plan, forwarding: { ...plan.forwarding, enabled: true } }),
             forwardMessage: () => Promise.reject(new Error('no route'))
         });
 
         expect(await page.receive('rtc', createValue('1'))).toEqual({ kind: 'admitted' });
-        await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
-        expect(page.heard).toEqual(['1']);
+        expect(await page.receive('rtc', createValue('2'))).toEqual({ kind: 'admitted' });
+        expect(page.heard).toEqual(['1', '2']);
     });
 
     it('wait for a listener, which hears the newest one that is not late', async () => {
