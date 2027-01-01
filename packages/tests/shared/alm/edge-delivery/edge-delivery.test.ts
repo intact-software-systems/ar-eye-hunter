@@ -701,6 +701,17 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'congested' });
         });
 
+        it.each(['hold', 'hand-over'] as const)('refuses a best-effort message that asks for a receipt (%s)', async (carrierGap) => {
+            const { room, drain } = await createFullRoom();
+            const message: ALMessage = { ...createRoomSend('a', 'hello'), delivery: { reliability: 'best-effort', ack: 'receiver' } };
+            const refused = await room.page('a').enqueue(message, carrierGap);
+            drain();
+            await room.run(300);
+
+            expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'congested' });
+            expect(room.deliveredIds('b')).toEqual([]);
+        });
+
         it('goes on sending for a page whose strict message was lost before its channel filled', async () => {
             const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
             room.loses = () => true;
