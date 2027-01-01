@@ -98,8 +98,8 @@ server secret in `SECRET_SETTING_KEYS`. The sections below explain how to config
 
 Keep `DATABASE_URL`, `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY` and
 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` in the process secret store. The optional
-`RALLAR_WEB_PUSH_VAPID_JSON` belongs there too. It enables Web Push for court alerts and
-must contain exactly `subject`, `publicKey` and `privateKey`. Use a `mailto:` or HTTPS subject
+`RALLAR_WEB_PUSH_VAPID_JSON` belongs there too. It enables Web Push for court, seat and turn
+alerts and must contain exactly `subject`, `publicKey` and `privateKey`. Use a `mailto:` or HTTPS subject
 and a matching VAPID key pair. Omit this secret to leave push disabled. Keep all secrets
 out of committed profiles and browser builds.
 

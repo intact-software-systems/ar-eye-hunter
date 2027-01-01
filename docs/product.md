@@ -240,6 +240,29 @@ Do not use it where a player could gain by an agreement between players. Every m
 do not put a secret in one. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
 opening lists.
 
+### Telling an away player that it is their turn
+
+In a slow game a player locks the phone between moves. With the list on the server, the mover's page can name the seats that
+now wait: `moveList.append({ …, alertSeats: [2] })`. The server does not know the rules, so it takes the page's word for it. It refuses
+a seat the list does not have, and the mover's own, as `alert-seat-invalid`. A list in the host's browser refuses every alert as
+`alerts-need-server`.
+
+Each player decides for their own device and this room. Read the key with `readCourtAlertPublicKey()` from
+`@shared-web/browser/rooms/events/court-ready-notifications.ts` while the page mounts; `null` means that the server sends no alerts. From
+the player's tap, call `enableRoomTurnAlerts(rallar, roomRef, { manager: registration.pushManager, applicationServerKey, requestId })` from
+`@shared-web/browser/rooms/move-list/turn-alerts/room-turn-alerts.ts`. It returns `enabled`, `denied` when the person refuses
+notifications, or `refused` with `not-present-player` or `too-many-devices`, which means more than eight. `disableRoomTurnAlerts` withdraws
+this room's consent on this device. Guests and accounts do the same.
+
+Ten seconds after the move the server looks again. It sends a Web Push only when the player is still a member of the open room, has
+no live session in it, that move is still the last one, and the result is not agreed. The push service may deliver it until 24
+hours after the move. The app's service worker decodes it with `decodeRoomTurnAlertMessage` from
+`@shared/api/room-move-lists/turn-alerts/room-turn-alert-message.ts`: the room, the list id, the move number and a `tag` that is the
+same for every alert of this player in this room, so that a newer alert replaces an older one. It holds no name and no move.
+
+The consent ends when the player turns it off, leaves the room or is removed from it, when a guest's time is over, when the push service
+says that the device is gone, and with the room or the account. Deploy turn-alert-aware API processes everywhere before a page sends `alertSeats`.
+
 ### Running a move list in the host's browser
 
 With `{ place: 'host' }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
