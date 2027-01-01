@@ -1,8 +1,16 @@
 import { useState } from 'react';
 
 import { seatColours } from '../party/seat-colours.ts';
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
-import { categories, choices, leads, toConclusion, toStory, type Evidence } from './evidence.ts';
+import {
+    categories,
+    choices,
+    leads,
+    toConclusion,
+    toStory,
+    type Evidence
+} from './evidence.ts';
 import { type Action, type View } from './lantern-case.ts';
 import './lantern-case.css';
 
@@ -27,7 +35,7 @@ export function LanternCaseBoard(props: LanternProps) {
     return (
         <div className="lantern-case" role="group" aria-label="Lantern Case board">
             <div className="lantern-roster">
-                {records.map(({ count, sealed }, seat) => (
+                {toSeatRows(records, props.orientation).map(([seat, { count, sealed }]) => (
                     <b key={seat} className={'colour' + seat}>
                         {seatColours[seat]} · {count}
                         {correct.length ? correct[seat] ? ' ✓ Correct' : ' ✕ Miss' : sealed ? ' sealed' : ' / 6'}

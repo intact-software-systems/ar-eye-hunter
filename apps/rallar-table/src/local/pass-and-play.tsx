@@ -5,35 +5,11 @@ import {
     type ComponentType
 } from 'react';
 
-import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type { SetupProps } from '../game-setup.tsx';
 import { History, MatchActions } from '../game-table.tsx';
-import {
-    backgammonGame,
-    checkersGame,
-    chessGame,
-    fourInARowGame,
-    hexGame,
-    hnefataflGame,
-    mancalaGame,
-    morrisGame,
-    reversiGame,
-    shogiGame,
-    xiangqiGame
-} from '../games.ts';
-import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
-import {
-    battleshipGame,
-    chineseCheckersGame,
-    dominoesGame,
-    goGames,
-    ludoGame,
-    stigespillGames,
-    sugorokuGame
-} from '../party/games.ts';
+import { backgammonGame } from '../games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
-import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import type {
     BoardProps,
     Match,
@@ -135,35 +111,6 @@ export function PassAndPlay<P extends TurnState<number>, A, V extends TurnState<
     );
 }
 
-function canRotateBoard(id: string, count: number) {
-    if (count !== 2) {
-        return false;
-    }
-    return [
-        checkersGame,
-        chessGame,
-        fourInARowGame,
-        hexGame,
-        hnefataflGame,
-        morrisGame,
-        reversiGame,
-        ...goGames,
-        battleshipGame,
-        dominoesGame,
-        festivalFacesMetadata,
-        mistPatrolMetadata,
-        chineseCheckersGame,
-        ludoGame,
-        ...stigespillGames,
-        sugorokuGame,
-        backgammonGame,
-        mancalaGame,
-        shogiGame,
-        xiangqiGame,
-        ridgeLinesMetadata
-    ].some((game) => game.id === id);
-}
-
 function SetupScreen(
     { game, id, navigation, ...players }: Pick<SetupProps, 'game'> & {
         readonly id: string;
@@ -225,7 +172,7 @@ function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayer
                 select={(count) =>
                     change({
                         ...setup,
-                        rotate: setup.rotate && canRotateBoard(id, count),
+                        rotate: setup.rotate && count === 2,
                         names: computeRoster(setup.names, count)
                     })}
             />
@@ -245,7 +192,7 @@ function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayer
             <LayoutChoice
                 {...setup}
                 locked={false}
-                canRotate={canRotateBoard(id, names.length)}
+                canRotate={names.length === 2}
                 change={(options) => change({ ...setup, ...options })}
             />
             <p aria-live="polite">
@@ -371,7 +318,7 @@ function LocalControls<P extends TurnState<number>, A, V extends TurnState<numbe
                 <LayoutChoice
                     {...setup}
                     locked={pending}
-                    canRotate={canRotateBoard(definition.id, setup.names.length)}
+                    canRotate={setup.names.length === 2}
                     change={change}
                 />
             )}

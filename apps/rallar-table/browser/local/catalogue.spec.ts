@@ -60,6 +60,14 @@ for (const [game, counts] of Object.entries(games)) {
                 await test.step(layout, async () => {
                     await expect(page.getByRole('textbox')).toHaveCount(count);
                     await page.getByRole('button', { name: layout, exact: true }).tap();
+                    const facing = page.getByLabel('Face the active player');
+                    if (count === 2 && layout === 'Pass and play') {
+                        await expect(facing).toBeVisible();
+                        await expect(facing).not.toBeChecked();
+                    }
+                    else {
+                        await expect(facing).toHaveCount(0);
+                    }
                     await page.getByRole('button', { name: /Start game/ }).tap();
 
                     if (

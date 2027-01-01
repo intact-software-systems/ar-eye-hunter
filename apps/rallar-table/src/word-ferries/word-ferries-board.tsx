@@ -1,8 +1,15 @@
 import { useState } from 'react';
 
 import { seatColours } from '../party/seat-colours.ts';
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
-import { delivery, findTiles, ports, toCargoWord, vocabulary } from './ports.ts';
+import {
+    delivery,
+    findTiles,
+    ports,
+    toCargoWord,
+    vocabulary
+} from './ports.ts';
 import { type Action, type View } from './word-ferries.ts';
 import './word-ferries.css';
 
@@ -22,7 +29,7 @@ export function WordFerriesBoard(props: WordFerriesProps) {
             </div>
             <b>Crossing {crossing} of 6 · {port.name}</b>
             <div className="ferry-scores">
-                {scores.map((score, seat) => (
+                {toSeatRows(scores, props.orientation).map(([seat, score]) => (
                     <b key={seat} className={'colour' + seat}>{seatColours[seat]} · {score} pts</b>
                 ))}
             </div>

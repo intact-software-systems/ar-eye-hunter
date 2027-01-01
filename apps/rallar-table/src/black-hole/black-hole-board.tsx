@@ -9,7 +9,12 @@ import {
 } from './black-hole.ts';
 import './black-hole.css';
 
-export function BlackHoleBoard({ position, disabled, ended, onTurn }: BoardProps<Position, number, number>) {
+const blueRows = rows.toReversed().map((row) => row.toReversed());
+
+export function BlackHoleBoard(
+    { position, orientation, disabled, ended, onTurn }: BoardProps<Position, number, number>
+) {
+    const displayRows = orientation === 1 ? blueRows : rows;
     const { board, last, side, next, result } = position;
     const hole = result ? board.indexOf(0) : undefined;
     const totals = hole === undefined ? undefined : computeSums(board, hole);
@@ -40,7 +45,7 @@ export function BlackHoleBoard({ position, disabled, ended, onTurn }: BoardProps
     return (
         <div className="black-hole">
             <div className="black-hole-sky" role="group" aria-label="Black Hole board">
-                {rows.map((row) => <div key={row[0]}>{row.map(cellButton)}</div>)}
+                {displayRows.map((row) => <div key={row[0]}>{row.map(cellButton)}</div>)}
             </div>
             <p aria-live="polite">
                 {totals && hole !== undefined

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
     computeBuild,
@@ -33,7 +34,7 @@ export function SignalRunsBoard(props: SignalBoardProps) {
                 {!ended && position.rack.length > 0 && (
                     <button onClick={() => setZoom(!zoom)}>{zoom ? 'Fit board' : 'Zoom in'}</button>
                 )}
-                {position.scores.map((score, index) => (
+                {toSeatRows(position.scores, props.orientation).map(([index, score]) => (
                     <b key={index} className={'colour' + index}>
                         {colours[index]} · {score} pts · {position.counts[index]} left
                     </b>
