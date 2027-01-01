@@ -198,7 +198,12 @@ export type BrowserWebSocketCarrier = Pick<
 
 export type BrowserRtcOverlayCarrier = Pick<
     rtcEngine.InitialiseRtcOverlayMulticastManagerInput,
-    'webRtcConnectionService' | 'qboxEngine' | 'replacedLayoutOverlapMs' | 'outboundSettlements' | 'confirmationJoin'
+    | 'webRtcConnectionService'
+    | 'qboxEngine'
+    | 'replacedLayoutOverlapMs'
+    | 'outboundSettlements'
+    | 'outboundDiagnostics'
+    | 'confirmationJoin'
 >;
 
 export interface BrowserMiddlewareCreation {
@@ -626,7 +631,6 @@ export function toRtcOverlayMulticastManagerInput(
         // Every browser composition registers the delivery lifecycle, whose `resumed-fallback-sends` participant
         // watches the connect's resumed sends and so lets the durable and checkpoint lanes claim (P4).
         holdsResumedFallbacks: true,
-        outboundDiagnostics: input.linkEstimates.diagnostics,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
         // The advertised policy alone makes a topic granted, whether or not the frame names a room.
         grantedTopics: {
@@ -784,6 +788,8 @@ async function initialiseBrowserRtcTransport(
                 qboxEngine: input.webSocketTransport.qboxEngine,
                 replacedLayoutOverlapMs: input.replacedLayoutOverlapMs,
                 outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
+                outboundDiagnostics: (event) =>
+                    input.linkEstimates.diagnostics(edgeOutcomes.toMessageDiagnostic(event)),
                 confirmationJoin
             })
         );

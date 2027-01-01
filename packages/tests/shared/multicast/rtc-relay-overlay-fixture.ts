@@ -783,7 +783,7 @@ function createDefaultRelayOverlayResources(
                 ? input.qosProvider
                 : toALVolatileSessionQosProvider(input.qosProvider ?? {}, input.volatileBudget, Date.now)
         ),
-        outboundDiagnostics: (event) => outboundDiagnostics.push(event),
+        outboundDiagnostics: (event) => outboundDiagnostics.push(edgeOutcomes.toMessageDiagnostic(event)),
         outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
         outboundRuntime: outboundResources,
         circuitBreaker: toCircuitBreaker(),

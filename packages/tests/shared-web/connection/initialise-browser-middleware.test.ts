@@ -633,7 +633,8 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         const { budget, qosProvider } = input.volatileBound;
@@ -687,7 +688,8 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         expect(ws.orderedTrackRate).toBe(input.orderedTrackRate);
@@ -905,7 +907,8 @@ describe('the durable work claim a connect hands its carriers', () => {
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         expect(ws.durableWorkOwnership).toBe(OPTIONS.durableWorkOwnership);
@@ -925,7 +928,8 @@ describe('the transport faults a connect hands its RTC overlay', () => {
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         expect(rtc.faultPort).toBe(OPTIONS.diagnosticsPorts.transportFaultPort);
@@ -945,7 +949,8 @@ describe('the page key a connect hands its RTC overlay', () => {
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         expect(rtc.publicationCrypto).toBe(publicationCrypto);
@@ -962,7 +967,8 @@ describe('the page key a connect hands its RTC overlay', () => {
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         expect(rtc.publicationVerifier).toBe(KEYLESS_PUBLICATION_VERIFIER);
@@ -993,7 +999,8 @@ describe('the checkpoint stores a connect hands its carriers', () => {
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
-            outboundSettlements: () => {}
+            outboundSettlements: () => {},
+            outboundDiagnostics: () => {}
         });
 
         expect(ws.checkpointStores).toBe(input.checkpointStores.wsClient);
