@@ -4,8 +4,6 @@ import type { ALMessageRejection } from '../../../al-contracts/al-message-persis
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { isKeysEqual, type Key } from '../../../queuebox/ResourceEntry.ts';
 import type { ALOutboundDequeueAuthority, ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
-import type { ALOutboundComputeIntent } from '../compute-al-outbound-dispatch.ts';
-import { toALOutboundFallbackLegPlan } from '../fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
 import { toALMessageWithAppliedSupersedence } from '../supersedence/to-al-message-with-applied-supersedence.ts';
 import {
     validateALOutboundAdmittedMessage,
@@ -13,11 +11,7 @@ import {
     validateALOutboundPlannedServedRecipients
 } from '../validate-al-outbound-dispatch.ts';
 import type { ALOutboundOutgoingReadInput } from './al-outbound-admission-store.ts';
-import {
-    applyALOutboundCapturedPolicy,
-    type ALOutboundCapturedPolicy,
-    type ALStoredOutboundMessage
-} from './al-outbound-admission-validation.ts';
+import { applyALOutboundCapturedPolicy, type ALStoredOutboundMessage } from './al-outbound-admission-validation.ts';
 
 /** Applies the planned message's captured authority before the read owner fetches its fences. */
 export function computeALOutboundDispatchPlan<TPrepared>(
@@ -52,28 +46,13 @@ export function computeALOutboundDispatchPlan<TPrepared>(
     const planned = canonical && !isALFreezeOfMessage(canonical, selected.msg)
         ? { ...selected, msg: canonical }
         : selected;
-    const captured = toALOutboundCapturedPlan(planned, stored?.policy, intent);
+    const captured = intent !== 'repair' && stored ? applyALOutboundCapturedPolicy(planned, stored.policy) : planned;
     // Before the read mints, records and signs, so the proof covers the stamp; a signed or requested one stays.
     const plan = outgoing.stampsAppliedSupersedence
         ? { ...captured, msg: toALMessageWithAppliedSupersedence(captured.msg, captured.supersedenceTracking) }
         : captured;
     requireALOutboundAdmittedMessage(msg, plan.msg);
     return plan;
-}
-
-/** A sent message's plan under its captured policy; a repair keeps its own, held to the receipt of the leg it repairs. */
-function toALOutboundCapturedPlan<TPrepared>(
-    planned: ALOutboundDispatchPlan<TPrepared>,
-    policy: ALOutboundCapturedPolicy | undefined,
-    intent: ALOutboundComputeIntent
-): ALOutboundDispatchPlan<TPrepared> {
-    if (policy === undefined) {
-        return planned;
-    }
-    if (intent !== 'repair') {
-        return applyALOutboundCapturedPolicy(planned, policy);
-    }
-    return policy.fallbackCarrier === null ? planned : toALOutboundFallbackLegPlan(planned);
 }
 
 /**
