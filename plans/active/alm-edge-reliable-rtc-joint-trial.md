@@ -98,7 +98,7 @@ One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 
 | **Truth in this room, by the rules** |      — | **undecided** | **passes** | **passes** |
 
 - **F stays in the other rooms.** It lost nothing among the pages that were not slowed.
-- **O is undecided, not failed:** one round more with a loss than T (one-sided p 0.50), and more cases of both kinds. 375 of its 469 lost pairs are of round 65303, in which T, EB and the slowed page under F lost messages too. [The trace](#the-losses-with-the-slowed-page-traced) finds the cause at the stalled server, for T and O alike.
+- **O is undecided, not failed:** one round more with a loss than T (one-sided p 0.50), and more cases of both kinds. 375 of its 469 lost pairs are of round 65303, in which T, EB and the slowed page under F lost messages too. [The trace](#the-losses-with-the-slowed-page-traced) finds the loss at the overloaded server, for T and O alike.
 - **A fault of `main` that every way shares was looked for in that trace and plays no part in these losses.** While a page connects or connects again, only the state cache reads what comes in from the server. A room message sent to it then is confirmed `delivered`, and the application never gets it. Another session found this, with a failing test at 4759ee07f on `claude/alm-narrow-resend-trial`.
 - **3 rounds started unlike** (65312, 65314, 65316): the slowed page served shares that differ by more than 0.15 between two ways. Without them the verdicts are the same.
 
@@ -117,6 +117,7 @@ Told, and no mark in this room:
 | … `resource_inbox`                                  |      4.9 |      4.8 |     3.8 |      3.1 |
 | … all other tables together                         |      0.4 |      0.4 |     0.4 |      0.4 |
 
+- **Collapsed by the page's measure,** more than 1,000 pairs later than 3 s: T in 16 of 20 rounds, O in 19, EB in 14, F in 1. So with today's hand-over a room stays down while one page is slow, and with F's it mostly does not.
 - **The slowed page's lost connection is not special to O.** `main` has it in 12 of 20 rounds. In 79 of the 80 runs a message was lost if and only if that connection ended. The one exception is a single message of the slowed page under EB, to a player who had joined 1 s before; its end was told as expired.
 - **Why it ends:** the page closes it itself, with the reason `server-clock-unavailable`, 58 to 82 s after the slowing begins and 18 to 49 s after the page has its full speed again. That fits `main`'s rule that a page ends its connection when clock requests over an open socket have failed for 50 s (D1199). The record keeps the reason and not the single requests, so the 50 s are inferred.
 - **That is a finding about `main`, apart from this trial.** A repair would first need a failing test: clock requests fail while the page is slow, the page recovers, and its connection should stay. Nothing is begun for it.
@@ -185,7 +186,7 @@ Told, and no mark:
 | Told: 99th percentile           |   5.5 s |                             5.1 s |                                  5.3 s |                                     2.6 s |
 | Told: median                    |  435 ms |                            360 ms |                                 348 ms |                                    336 ms |
 
-- **EB holds mark 4 here, O does not.** With both bad networks held, the question "the two ends on a bad network" reads **better there** by the rules, unless a later room fails EB. The gain is small and its p is close to the limit. With a correction for the two networks looked at it would not pass; the rules ask for none.
+- **EB holds mark 4 here, O does not.** With both bad networks held, the question "the two ends on a bad network" reads **better there** by the rules. The gain is small and its p is close to the limit. With a correction for the two networks looked at it would not pass; the rules ask for none.
 - **Between O and EB there is no gain** (EB 0.8 points less, p 0.21). They are close on both bad networks, so the bench's figures and simplicity decide between them.
 
 **What came peer to peer, and what the server brought:**
@@ -255,14 +256,17 @@ Told, and no mark:
 
 Read on 2027-01-01 from the raw records and the server's log of each run, after the last counted round. Measured, but where marked.
 
-**The server did not get the copies out in time, under T, O and EB alike.** All 533 lost pairs, 62, 469 and 2, went the same way:
+**The server took the messages in and did not get the copies out before they ended, under T, O and EB alike.** All 533 lost pairs, 62, 469 and 2, went the same way:
 
 1. The sender got no confirmation through the slowed page and handed the message over after about 8 s, naming the player who lacked it.
 2. The server took the message in (`admitted`), for all 533.
 3. No confirmation of that player ever came back, and the server's own receipt for the message ended as `timed-out`.
 4. The player's connection to the server had been whole all the time.
 
-- **The server was stalled meanwhile.** It runs in one process, with its database inside. In the worst stretch of round 65304 under O it stood still for up to 4.6 s at a time, and its copies came 2 to 18 s after it had taken the messages in. The lost ones then reached the end of their 30 s (inferred: the log does not name the copy that is dropped).
+- **The server was overloaded and stood still for up to 4.6 s at a time** in the worst stretch of round 65304 under O. It runs in one process, with its database inside.
+- **That alone does not explain the losses.** A stall stops every sender alike. But the server held some senders' messages for up to about 30 s, while it delivered newer ones of others within seconds. In 65304 under O all 50 lost pairs are ten messages in a row of one sender. In 65302, 41 of O's 44 are of one sender.
+- **Why it held those is not found.** The order in which it works off its queue has a part. Nothing of it is changed here; a repair would first need a test that shows one sender waiting while others pass.
+- **All losses lie in three neighbouring rounds,** 65302 to 65304, in six runs within 20 minutes. The machine was 78 to 89 % busy in them. Other runs were as busy and lost nothing.
 - **It follows the load of the hand-over.** Nearly the whole room hands over every message while the page is slow:
 
 | A run of the slowed room, mean of 20                        |      T |          O |     F |    EB |
@@ -272,10 +276,10 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 | Seconds the server stood still, in stalls of 0.5 s and more |     38 |         40 |    31 |    18 |
 | … in the rounds that lost pairs                             | 49; 62 | 52; 57; 63 |     — |    66 |
 
-- **Nothing of it is O's own design.** O hands over as often as T, by the same rule, and its server is stalled as long. Its 375 lost pairs of round 65303 fall into its longest stall. Under T, F and EB that round has one of the two longest stalls too.
-- **A long stall alone does not lose a pair.** F had 65 s in round 65302 and lost none. F's copies reach the server after 2 s and not 8, so they have 6 s more until the message ends (the reason is assumed).
+- **There is no sign that O's own design causes it.** O hands over as often as T, by the same rule, and its server stands still as long. T and F show the same held messages. O had more messages than T that no named player ever confirmed to the server, 256 against 134, which is not beyond chance by round (p about 0.12). Since the cause is not found, more cannot be said.
+- **Much standing still alone does not lose a pair.** F had 65 s in round 65302 and lost none. F's copies reach the server after 2 s and not 8, so they have 6 s more until the message ends (the reason is assumed).
 - **Told undelivered though all had it** has the same cause: the server had taken in every one of these messages, under all four ways, and confirmations came too late or not at all.
-- **The fault of `main` at a page that connects again plays no part in these losses.** No player who lacked a message had lost its connection, and the server had a confirmation for none of them.
+- **The fault of `main` at a page that connects again plays no part in these losses.** No player who lacked a message had lost its connection, and the server had a confirmation for none of them. Most copies cannot have been lost at the player's page either: the data messages that came in there, against the confirmations sent back, leave room for at most 83 of the 533. EB's two lost pairs are of a player who finished joining 5 to 7 s after the send.
 - **What it means outside this machine is open.** A server with a database of its own and processors to itself may stand more (assumed, not measured).
 
 **What came peer to peer in this room,** of all counted pairs, pages that were not slowed:
@@ -288,11 +292,11 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 | Messages handed over                 |         76 % |         75 % |         43 % |         _54 %_ |
 | … median after the send              |        8.1 s |        8.1 s |        8.0 s |        _2.1 s_ |
 
-**For O's truth: undecided by count; traced, one cause shared with today, none of its own.** So the session that owns the plan put it on 2027-01-01, and the rule stands as committed.
+**For O's truth: undecided by count; traced to the server as under today's way; no cause of its own found.** The rule stands as committed.
 
 ### How much of the server's load was needless
 
-A hand-over is needless when everybody it names already had the message and only the confirmation was missing. Measured, means of a run:
+A hand-over is needless when everybody it names already had the message over RTC at the moment it was handed over, and only the confirmation was missing. Measured, means of a run:
 
 | With one slowed page, 10 pages        |     T |     O |    EB |     _F_ |
 | ------------------------------------- | ----: | ----: | ----: | ------: |
@@ -335,11 +339,11 @@ A hand-over is needless when everybody it names already had the message and only
 
 ## What the rounds say
 
-| Way    | Truth                                                     | Collapses          | Not later                | By itself                                                                    |
-| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | ---------------------------------------------------------------------------- |
-| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided by count;** traced, one cause shared with today, none of its own |
-| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                                                    |
-| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking                                     |
+| Way    | Truth                                                     | Collapses          | Not later                | By itself                                                                                    |
+| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------- |
+| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided by count;** traced to the server as under today's way; no cause of its own found |
+| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                                                                    |
+| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking                                                     |
 
 - **F's collapses: cleared up to 22 %.** The old 2 in 7 is not seen again. In 20 rounds of a room this size and in 20 with a slowed page F lost nothing of the pages that were not slowed.
 - **The two ends on a bad network: better there,** by a small gain on the mobile-like network alone.
@@ -528,9 +532,9 @@ This page decides nothing about rooms above 15, phones, `live`, ordered or store
 - **What goes to the server at once today has no other way then:** a first copy with no route, refused by a full channel, or not ready three times.
 - **EB as judged would give up sooner,** since it resends once and then relies on the server. Without a server its harness also sends a refused first copy again after 250 ms; T and O have no such step in the code read so far. That is part of the design and is told, not levelled.
 
-**What must be the same for all three:**
+**What must be the same for all** (M2 and M as further down):
 
-| Setting                       | For all three                               | Why, and what it takes                                                                                                                                                        |
+| Setting                       | For all                                     | Why, and what it takes                                                                                                                                                        |
 | ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Carrier                       | `rtc` alone                                 | T and O: the harness has it, as the arm `today`. EB: `--hand-over off`, which the harness has too                                                                             |
 | Most resends of a message     | 8                                           | 8 is the most that `main` lets a message ask for. T and O: an option of the harness, no change of the product. EB: `--resends 8`                                              |
@@ -558,23 +562,27 @@ T, O, M2 and EB are compared two by two, on each network by itself, by the marks
 | 3. Truth: rounds with a case, by kind          | Fisher, one-sided, p at most 0.05                           | No way has more than another                    |
 
 - **Everything between is "not settled",** and that word is used. It is not called close.
-- **The first mark that shows a clear difference decides between two ways on that network.** Mark 2 is clear for a way if one of its three shares is and none is clear against it. Mark 3 can also take a way out by itself: clearly more wrong `acknowledged` or messages given twice than T.
-- **If the two networks point opposite ways, neither wins,** and both are told.
-- **Where no mark is clear between T, O and M2, the simpler one wins.** Ordered is only what can be measured now: T before O before M2, each being the one before it plus code. **EB has no place in that order.** As an algorithm it may be the simpler one, and its real size and what it would let the product delete come from the complete edge version (#1626). Where EB is not clearly better or worse than another way, the answer is "close; simplicity is settled when #1626 stands", or "not settled" with the same words, and no winner is named.
+- **A mark with several shares** is clear for a way if one of them is and none is clear against it. If two are clear in opposite directions, the mark decides nothing and the next one is read.
+- **Taking out is read first.** A way with clearly more wrong `acknowledged` or messages given twice than T is out on both networks, whatever its other marks. Against another way, mark 3 counts only in its turn.
+- **The first mark that shows a clear difference decides between two ways on that network.**
+- **Only a clear difference points a way.** Clear on one network, and close or not settled on the other: better on that one, and no more is said. Clear in opposite directions: neither wins, and both are told.
+- **Where no mark is clear between two of T, O and M2:** if all marks are close, the simpler one wins. If one is not settled, the simpler one is kept for now, and "not settled" is written beside it. Ordered is only what can be measured now: T before O before M2, each being the one before it plus code. **EB has no place in that order.** As an algorithm it may be the simpler one, and its real size and what it would let the product delete come from the complete edge version (#1626). Where EB is not clearly better or worse than another way, the answer is "close; simplicity is settled when #1626 stands", or "not settled" with the same words, and no winner is named.
 - **The price is told beside each result:** the busiest page's bytes, and the bytes for a delivered pair. A way that is clearly better and costs the busiest page more than a quarter more is named as bought.
-- **The ranges** come from 4,000 redraws of the rounds. Rounds are compared one by one only if the ways share the room, as the next part says; else each way's rounds are redrawn by themselves.
-- **Delivered pairs are counted without those that had no way between them,** and with them beside it.
+- **The ranges** come from 4,000 redraws of the rounds. Rounds are compared one by one only if the ways share the room: in nine of ten rounds the same players leave and join within 1 s, and of the time that links were in use under either of two ways at least 80 % is common to both, in the median of the rounds. Else each way's rounds are redrawn by themselves. This is worked out before any mark is read.
+- **Void and failed runs, their replacements and the least number of rounds** (14 and 8) hold as above, with the same blocks of seeds. A failed run sets its round aside for all ways and is told by way. A rate refusal voids a round here too, and which way met it is told, since more tries may cause it.
+- **M in the pilot:** told are the data frames a message and the share within 3 s, for M and for O. The session that owns the plan decides from them.
+- **Delivered pairs are counted without those that had no way between them.** The shares with them, and the number of such pairs for each way, stand beside it: a way that loads the links may close some itself.
 - **Six pairs of ways are asked on two networks, and no correction is made.** A single clear result near its limit is said to be that.
 
 The 1 point and the 3 points are chosen, not measured: 1 point is about 110 of the 10,900 pairs that 20 poor rounds held, and the ranges of the shares on poor were about 2 to 4 points wide either way.
 
 **Three things to settle before the first counted round:**
 
-- **Do the three run in the same room in the same round?** On the large-room bench rooms drifted apart by way though the seed was equal. How far leavers, joiners and layout agree is stated first, and rounds are compared one by one only if they do.
+- **Do the ways run in the same room in the same round?** On the large-room bench rooms drifted apart by way though the seed was equal. How far leavers, joiners and layout agree is stated first, and rounds are compared one by one only if they do.
 - **Pairs without any way between them:** where no link was ever open between the two players while the message lived, over others included, no design can repair. They are counted apart, for all alike.
 - **EB's new try 250 ms after a refused copy,** which T and O lack, stays. The pairs that only this step brought are counted, so that it can be told from the design. Counted are the pairs of a message whose first copy was refused, if they arrived before the message's first resend after a wait. If it makes the difference, it is an adjustment that T and O could have too.
 
-**Time** (calculated from 2.4 minutes a run): poor 20 rounds of three ways 2.4 hours, mobile-like 12 rounds 1.4 hours, a pilot of one round each a quarter of an hour. **About 4 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit of 18 s, test first.
+**Time** (calculated from 2.4 minutes a run): poor 20 rounds of four ways 3.2 hours, mobile-like 12 rounds 1.9 hours, a pilot of one round each of five ways 25 minutes. **About 5.5 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit, test first.
 
 **M2 joins the counted rounds, M runs in the pilot only.** The session that owns the plan passed on on 2027-01-01 that the maintainer said "Build the trial" to M. **M** is O whose resend goes only to the players who are missing, as EB's does, and is passed on by relays that have finished. **M2** is M with EB's sooner wait as well. Another session built both on this trial's base, as options that are off: branch `claude/alm-narrow-resend-trial`, commit 2bf8e2fad. Nothing of it is laid on this branch before the counted rounds above are done.
 
