@@ -122,6 +122,50 @@ Told, and no mark in this room:
 
 **The poor room was begun twice.** A run of the repository's tests had been started beside its first two runs, T and O of round 65000. They were stopped and set aside before anybody had read a figure of them.
 
+## The counted rounds: the poor network
+
+20 rounds of the four ways, 80 runs, on 2026-12-31 and 2027-01-01 (code c9bb3445f, `poor.jsonl` in this page's folder). No run failed, none was void, none collapsed, and nobody lost a server connection. All figures are measured. Brackets hold 95 % of 4,000 redraws of the rounds.
+
+**Truth: no case of any kind, in any way.** No pair of about 10,900 a way was missed, nothing was given twice, no outcome was told wrongly. F, O and EB pass here.
+
+| Against T, by round             |       T |                                 O |                                EB |                                      F |
+| ------------------------------- | ------: | --------------------------------: | --------------------------------: | -------------------------------------: |
+| Mark 3, later than 8 s          |    21 % |         -1.3 points (-3.3 to 0.7) |        -3.6 points (-6.5 to -0.9) |                -21 points (-24 to -18) |
+| Mark 3, 99th percentile         |  11.1 s |                 -2 % (-6 to +2 %) |                -6 % (-12 to -1 %) |                   -44 % (-47 to -41 %) |
+| **Mark 3, not later**           |       — |                         **holds** |                         **holds** |                              **holds** |
+| **Mark 4,** later than 3 s      |    48 % | -0.4 points (-2.3 to 1.6), p 0.34 | -1.4 points (-4.4 to 1.3), p 0.18 | -32 points (-34 to -30), p below 0.001 |
+| Mark 5, server copies a message |     3.3 |                              -9 % |                             -34 % |                                  +18 % |
+| Mark 5, rows inserted a message |    24.9 |                              -2 % |                              -9 % |                                   +7 % |
+| Mark 6, busiest page, bytes     | 15.2 KB |                             -18 % |                             -33 % |                                  -52 % |
+| Mark 6, its processor share     |    30 % |                              19 % |                               9 % |                                    5 % |
+
+- **O and EB hold, and neither is sooner than today by mark 4.** Between the two it is no gain either (p 0.22), so they are close here.
+- **All stay within the limit on the server's price.** F is the only one that costs the server more than today.
+
+**What came peer to peer, and what the server brought** (T, O and EB ranked with each other, F told apart):
+
+| Of all counted pairs                        |            T |            O |           EB |             _F_ |
+| ------------------------------------------- | -----------: | -----------: | -----------: | --------------: |
+| **First copy over RTC**                     |       55.5 % |       61.5 % |       79.3 % |        _53.4 %_ |
+| … of these within 1 s; 3 s; 8 s             | 27; 59; 97 % | 29; 60; 97 % | 28; 64; 98 % | _54; 99; 100 %_ |
+| … within 3 s, of all pairs                  |       32.5 % |       36.7 % |       50.7 % |        _53.1 %_ |
+| First copy from the server                  |       44.5 % |       38.5 % |       20.7 % |        _46.6 %_ |
+| … its median after the send                 |        4.8 s |        6.1 s |        8.5 s |         _2.7 s_ |
+| Messages handed over                        |         87 % |         84 % |         76 % |          _98 %_ |
+| … when: 10th percentile, median             |   0.2; 8.1 s |   0.2; 8.1 s |   3.0; 8.0 s |    _2.0; 2.1 s_ |
+| … at once, since RTC refused the first copy |          527 |          419 |           11 |           _157_ |
+
+- **Here it is T and O that get the sooner help, not EB.** They hand a message over at once when its first copy finds no route or no ready channel, about one in five of theirs. EB tries RTC again. So EB brings more over RTC, and as many pairs in time, with less of the server.
+- **These shares are not what RTC could do alone.** A pair that the server served first might have come over RTC later. The test without the server's help answers that.
+
+Told, and no mark:
+
+- **The server answered 100 of EB's hand-overs with `unauthorized`.** As many, and by round nearly the same number, went out when everybody still missing had left. So there was most likely nobody to serve. For T, O and F such an answer is not recorded.
+- **Lost to a leaver** (pairs of a sender who left): T 218, O 223, EB 217, F 96.
+- **`acknowledged` though a player who left lacks it:** T 19, O 20, EB 1, F 14 messages. In each one the player had left before the message was told as acknowledged.
+- **Told undelivered though all had it, where one had left:** T 69, O 76, EB 101, F 15 messages.
+- **A full channel answered** 1.0 million times under T, 0.5 million under O, 0.1 million under EB and 360 times under F. The product asks again and again while a channel is full. That goes with the busiest page's processor share, and why it asks so often is not traced.
+
 ## How many rounds
 
 ### What is known at 15 pages
