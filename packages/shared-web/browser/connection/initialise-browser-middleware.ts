@@ -787,28 +787,8 @@ async function initialiseBrowserRtcTransport(
             })
         );
         acquired.webRtcOverlayMulticastManager = webRtcOverlayMulticastManager;
-        const rtcRxStreamer = rtcEngine.initialiseRtcRxStreamer(
-            {
-                webRtcOverlayMulticastManager,
-                nowEpochMs: input.nowEpochMs,
-                rttCreationNowEpochMs: input.rttCreationNowEpochMs,
-                workNowEpochMs: input.workNowEpochMs,
-                publicationCrypto: input.publicationCrypto,
-                qboxEngine: input.webSocketTransport.qboxEngine,
-                clientData: input.clientData,
-                inboundStores: input.inboundStores,
-                inboundVolatileStores: input.inboundVolatileStores,
-                durableWorkOwnership: input.options.durableWorkOwnership,
-                roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
-                inboundDiagnostics: input.inboundOrderingCounters.sink,
-                onDataAdmission: (message, admission) =>
-                    input.webSocketTransport.webSocketQueueBox.recordDataAdmission(message, admission),
-                onResyncRequired: input.options.onResyncRequired,
-                onOrderingSkip: input.options.onOrderingSkip,
-                appHandOvers: input.appHandOvers,
-                edgeDelivery: createBrowserEdgeDelivery(input, webRtcOverlayMulticastManager, edgeOutcomes)
-            }
-        );
+        const edgeDelivery = createBrowserEdgeDelivery(input, webRtcOverlayMulticastManager, edgeOutcomes);
+        const rtcRxStreamer = initialiseBrowserRtcRxStreamer(input, webRtcOverlayMulticastManager, edgeDelivery);
         acquired.rtcRxStreamer = rtcRxStreamer;
         registerBrowserRttEgress(input, rtcRxStreamer);
         registerBrowserRtcPeerStreaming(webRtcConnectionService, rtcRxStreamer);
@@ -831,6 +811,33 @@ async function initialiseBrowserRtcTransport(
             .catch((failure) => reportBrowserConnectionCleanupFailure(toError(failure)));
         throw caught;
     }
+}
+
+function initialiseBrowserRtcRxStreamer(
+    input: InitialiseBrowserRtcTransportInput,
+    webRtcOverlayMulticastManager: WebRtcOverlayMulticastManager,
+    edgeDelivery: EdgeDelivery
+): WebRtcRxStreamerService {
+    return rtcEngine.initialiseRtcRxStreamer({
+        webRtcOverlayMulticastManager,
+        nowEpochMs: input.nowEpochMs,
+        rttCreationNowEpochMs: input.rttCreationNowEpochMs,
+        workNowEpochMs: input.workNowEpochMs,
+        publicationCrypto: input.publicationCrypto,
+        qboxEngine: input.webSocketTransport.qboxEngine,
+        clientData: input.clientData,
+        inboundStores: input.inboundStores,
+        inboundVolatileStores: input.inboundVolatileStores,
+        durableWorkOwnership: input.options.durableWorkOwnership,
+        roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
+        inboundDiagnostics: input.inboundOrderingCounters.sink,
+        onDataAdmission: (message, admission) =>
+            input.webSocketTransport.webSocketQueueBox.recordDataAdmission(message, admission),
+        onResyncRequired: input.options.onResyncRequired,
+        onOrderingSkip: input.options.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
+        edgeDelivery
+    });
 }
 
 /** Every page reads the frames of edge delivery, so a room may hold pages with the setting and without it. */

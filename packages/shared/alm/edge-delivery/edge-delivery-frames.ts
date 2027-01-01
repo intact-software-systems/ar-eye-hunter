@@ -20,6 +20,7 @@ import type { GroupRef } from '../../api/group-types.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
 import type { EdgeSenderLedger } from './edge-sender-ledger.ts';
+import type { JsonObject, JsonValue } from './edge-wire-json.ts';
 import type { PositionRange } from './position-ranges.ts';
 
 /** The topic of every confirmation: no room grants it, so each member may send one whatever topic it answers for. */
@@ -53,6 +54,11 @@ interface EdgeCopyWire {
     /** Absent for the delivery that a notification channel asks for. */
     readonly delivery?: ALDelivery;
     readonly actions?: ALActions;
+}
+
+/** The message's own payload, which the frame carries as it is beside the rest of the wire. */
+interface EdgeCopiedPayload {
+    readonly payload: JsonValue;
 }
 
 /** A statement on the wire: the sender answered, its stream, the ranges, the last arrival with its hold, and 1 for an ask. */
@@ -173,7 +179,7 @@ export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput)
 /** Undefined for a frame that no page makes: it is then no message at all. */
 export function decodeEdgeCopy(frame: ALMessage): EdgeDecodedCopy | undefined {
     const wire = parseJson(frame.payload.resource);
-    if (!isEdgeCopyWire(wire) || !('payload' in wire)) {
+    if (!isEdgeCopyWire(wire)) {
         return undefined;
     }
     const { proof: _proof, diagnostics: _diagnostics, ...envelope } = frame;
@@ -216,7 +222,7 @@ function toStatement(wire: EdgeStatementWire): EdgeReceiverLedger.Statement {
     return { senderId, stream, ranges, latest: { position: latestPosition, heldMs }, asks: asks === 1 };
 }
 
-function parseJson(text: string): unknown {
+function parseJson(text: string): JsonValue | undefined {
     try {
         return JSON.parse(text);
     }
@@ -225,12 +231,12 @@ function parseJson(text: string): unknown {
     }
 }
 
-function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+function isObject(value: unknown): value is JsonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isEdgeCopyWire(value: unknown): value is EdgeCopyWire & Readonly<Record<string, unknown>> {
-    return isObject(value) && isCopyPlace(value.at) &&
+function isEdgeCopyWire(value: unknown): value is EdgeCopyWire & EdgeCopiedPayload {
+    return isObject(value) && 'payload' in value && isCopyPlace(value.at) &&
         typeof value.id === 'string' && value.id.length === MESSAGE_ID_LENGTH && isPageMadeALMessageId(value.id) &&
         typeof value.type === 'string' && value.type.length > 0 && value.type.length <= MAX_TYPE_ID_LENGTH &&
         !isALControlTypeId(value.type) &&
@@ -262,25 +268,19 @@ function isStatementWire(value: unknown): value is EdgeStatementWire {
 }
 
 function isFlag(value: unknown): value is 0 | 1 {
-    return value === 0 || value === 1;
+    return typeof value === 'number' && (value === 0 || value === 1);
 }
 
 /** Rising ranges that do not touch. */
 function isPositionRanges(value: unknown): value is readonly PositionRange[] {
-    if (!Array.isArray(value) || value.length > AL_MESSAGE_RESOURCE_LIMITS.repairRanges) {
-        return false;
-    }
-    let lowestStart = 1;
-    return value.every((range: unknown) => {
-        if (
-            !Array.isArray(range) || range.length !== 2 || !isPosition(range[0]) || !isPosition(range[1]) ||
-            range[0] < lowestStart || range[1] < range[0]
-        ) {
-            return false;
-        }
-        lowestStart = range[1] + 2;
-        return true;
-    });
+    return Array.isArray(value) && value.length <= AL_MESSAGE_RESOURCE_LIMITS.repairRanges &&
+        value.every(isPositionRange) &&
+        value.every(([from], index) => index === 0 || from > value[index - 1]![1] + 1);
+}
+
+function isPositionRange(value: unknown): value is PositionRange {
+    return Array.isArray(value) && value.length === 2 && isPosition(value[0]) && isPosition(value[1]) &&
+        value[0] <= value[1];
 }
 
 function isStreamId(value: unknown): value is string {

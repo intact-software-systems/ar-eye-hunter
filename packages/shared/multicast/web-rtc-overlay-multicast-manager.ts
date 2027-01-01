@@ -330,14 +330,7 @@ export class WebRtcOverlayMulticastManager {
         this.clock = dependencies.outboundRuntime.clock;
         this.canVerify = dependencies.publicationCrypto.kind === 'available';
         this.selfPrincipalId = dependencies.selfPrincipalId;
-        this.submission = new RtcOutboundSubmission({
-            connectionService: dependencies.connectionService,
-            clock: this.clock,
-            faultPort: dependencies.faultPort,
-            qosProvider: dependencies.qosProvider,
-            diagnostics: dependencies.outboundDiagnostics,
-            confirmationJoin: dependencies.confirmationJoin
-        });
+        this.submission = createRtcOutboundSubmission(dependencies);
         this.#heldRouteForwards = new RtcHeldRouteForwards(dependencies.outboundRuntime.workClock);
         this.#ownLateChildren = new RtcOwnLateChildren({
             selfPeerId: dependencies.connectionService.input.sessionId,
@@ -1274,4 +1267,15 @@ export class WebRtcOverlayMulticastManager {
             submit: async () => await this.submitChildCopy(msg, lifecycle, ingressPeerId === null)
         });
     }
+}
+
+function createRtcOutboundSubmission(dependencies: WebRtcOverlayMulticastManager.Dependencies): RtcOutboundSubmission {
+    return new RtcOutboundSubmission({
+        connectionService: dependencies.connectionService,
+        clock: dependencies.outboundRuntime.clock,
+        faultPort: dependencies.faultPort,
+        qosProvider: dependencies.qosProvider,
+        diagnostics: dependencies.outboundDiagnostics,
+        confirmationJoin: dependencies.confirmationJoin
+    });
 }

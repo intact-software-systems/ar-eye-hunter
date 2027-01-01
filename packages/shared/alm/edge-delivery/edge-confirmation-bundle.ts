@@ -2,14 +2,9 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '../../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import { AL_EDGE_CONFIRMATION_TYPE_ID } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import type { JsonObject } from './edge-wire-json.ts';
 
 export const EDGE_CONFIRMATION_BUNDLE_TYPE = 'edge-confirmations';
-
-type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject;
-
-interface JsonObject {
-    readonly [key: string]: JsonValue;
-}
 
 /**
  * Several confirmations for one neighbour in one frame: the first whole, and of each other only what differs from it. It
