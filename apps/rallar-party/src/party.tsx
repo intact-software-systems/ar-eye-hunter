@@ -10,6 +10,7 @@ import { publicArtwork, publicDescription } from '../public-description.ts';
 import {
     capacity,
     decodeTriviaView,
+    minimumPlayers,
     questionCount,
     receivedTriviaAction,
     triviaScope,
@@ -88,6 +89,13 @@ function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
     const { round, host } = view;
     if (view.screen) {
         return <Question key={view.screen.opens} round={view.screen} />;
+    }
+    if (view.missed) {
+        return (
+            <p role="status">
+                This quiz started without you. Return to Game Night to follow the evening and play the next one.
+            </p>
+        );
     }
     if (view.waiting) {
         const invitation = view.invitation;
@@ -169,23 +177,32 @@ function StartRematch({ disabled, send }: StartRematchProps) {
 
 function Lobby({ view, pending, send }: Pick<TemporaryGamePlay<TriviaView>, 'view' | 'pending' | 'send'>) {
     const { host, roster, court } = view;
+    const playersNeeded = Math.max(0, minimumPlayers - roster.length);
     return (
         <main>
             <h1>{publicDescription.name}</h1>
             <p>
                 {court
-                    ? 'Game Night · All six players must join'
+                    ? 'Game Night · ' + minimumPlayers + ' to ' + capacity + ' players'
                     : 'Private · Invitation only · Up to ' + capacity + ' players'}
             </p>
             <p>{publicDescription.objective}</p>
             <p>Five questions · 20 seconds each</p>
             <h2>Players ({roster.length})</h2>
             <ul>{roster.map((name) => <li key={name}>{name}</li>)}</ul>
+            {court && (
+                <p role="status">
+                    {playersNeeded
+                        ? playersNeeded + ' more ' + (playersNeeded === 1 ? 'player' : 'players') +
+                            ' must open Trivia before the quiz can start.'
+                        : 'Anyone here can start. Nobody can join after the quiz starts.'}
+                </p>
+            )}
             {host || court
                 ? (
                     <button
                         className="confirm"
-                        disabled={pending || (court ? roster.length !== capacity : roster.length < 2)}
+                        disabled={pending || playersNeeded > 0}
                         onClick={() => send({ kind: 'start' })}
                     >
                         Start game

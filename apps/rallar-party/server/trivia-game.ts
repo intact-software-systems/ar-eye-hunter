@@ -5,7 +5,7 @@ import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { setRallarGameRematchReady } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { capacity, letters, triviaScope } from '../trivia.ts';
+import { capacity, letters, minimumPlayers, triviaScope } from '../trivia.ts';
 import { pilotPack } from './pilot-pack.ts';
 import { toTriviaPublication, toTriviaView } from './trivia-projection.ts';
 import { computeTriviaRoster, matchesTriviaAssignment, type TriviaRoster } from './trivia-roster.ts';
@@ -105,7 +105,9 @@ function startMatch(
     if (!roster.canStart) {
         return Either.ofLeft(
             destination
-                ? 'All six assigned players must join before starting one game.'
+                ? turn.state
+                    ? 'This quiz has already started.'
+                    : 'At least ' + minimumPlayers + ' players must be here before the quiz can start.'
                 : 'A game needs two to six players, and everyone must confirm a rematch.'
         );
     }

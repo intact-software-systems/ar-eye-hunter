@@ -71,9 +71,10 @@ describe('private games on the controller API', () => {
                 launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
-                requireFullCourt: true
+                minimumPlayers: 2
             }
         ]);
+        expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2]);
     });
 
     it('leaves local API processes with their own application policies', async () => {
