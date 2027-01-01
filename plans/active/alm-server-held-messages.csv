@@ -1,12 +1,17 @@
 run,server,cores kept busy,slowed page,inbound rows begun,begun again after the claim ran out,longest wait until begun ms,waits over 3 s,passed by 3 or more newer (1 s margin both ways),passed at most (1 s margin both ways),lost pairs without the slowed page,lost pairs with it,wrongly acknowledged,room messages taken in and never begun,begun and not ended
 T-65303,as it is,0,p6,583,0,2799,0,0,0,0,0,0,0,0
 H1-65302,as it is,1,p3,564,0,8971,56,26,38,0,90,0,0,0
-S1-65302,in order,1,p4,551,0,4639,14,0,0,0,70,3,0,0
+S1-65302,in order at the server and in the pages,1,p4,551,0,4639,14,0,0,0,70,3,0,0
 H1-65303,as it is,1,p3,562,0,9629,69,17,28,0,0,0,0,0
-S1-65303,in order,1,p2,556,0,4868,52,0,0,0,148,6,0,0
+S1-65303,in order at the server and in the pages,1,p2,556,0,4868,52,0,0,0,148,6,0,0
 H1-65304,as it is,1,p3,602,0,19773,169,107,95,8,0,0,1,0
-S1-65304,in order,1,p6,546,0,5461,50,0,0,0,78,3,0,0
+S1-65304,in order at the server and in the pages,1,p6,546,0,5461,50,0,0,0,78,3,0,0
 H2-65302,as it is,2,p1,474,1,17917,105,62,73,431,123,0,72,24
-S2-65302,in order,2,p4,553,0,15799,304,0,0,10,197,0,1,28
+S2-65302,in order at the server and in the pages,2,p4,553,0,15799,304,0,0,10,197,0,1,28
 H2-65304,as it is,2,p3,483,2,19460,178,105,53,260,184,0,82,28
-S2-65304,in order,2,p2,567,0,18017,420,0,0,29,215,2,0,20
+S2-65304,in order at the server and in the pages,2,p2,567,0,18017,420,0,0,29,215,2,0,20
+V1-65302,in order at the server alone,1,p3,587,0,8269,269,0,0,22,116,0,0,3
+V1-65303,in order at the server alone,1,p4,533,0,9422,342,0,0,4,197,2,0,4
+V1-65304,in order at the server alone,1,p3,529,1,9781,226,0,0,0,88,0,0,2
+V2-65302,in order at the server alone,2,p4,525,0,14931,230,0,0,119,181,9,20,22
+V2-65304,in order at the server alone,2,p4,488,0,16119,277,0,0,455,281,1,18,38
