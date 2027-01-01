@@ -354,7 +354,10 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         this.activePageLifecycle = new BrowserPageLifecycleFlush({
             page: readBrowserPageLifecycle(),
             ownership: connection.durableWork,
-            checkpoints: connected.checkpoints
+            held: [
+                ...connected.checkpoints,
+                { flush: () => connected.middleware.middleware.rtcRxStreamer.flushConfirmations() }
+            ]
         });
         const endClockConnection = (): void => {
             if (this.activeConnection === connectionResult) {

@@ -67,6 +67,20 @@ describe('the join of the confirmations that a page passes on', () => {
         expect(await Promise.all(settled)).toEqual([SENT, SENT, SENT]);
     });
 
+    it('writes at once what it holds when the page goes, and holds nothing of what that page still signs', async () => {
+        const settled = hold('up', 'bob', SENT);
+        join.flush();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(written.map(({ atMs }) => atMs)).toEqual([1_000_010]);
+        expect(await settled).toEqual(SENT);
+        expect(join.isHeld(createConfirmation('bob'), 2)).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(written).toHaveLength(1);
+        expect(join.isHeld(createConfirmation('bob'), 2)).toBe(true);
+    });
+
     it('tells each confirmation that the channel had no room, so each is tried again', async () => {
         const settled = [hold('up', 'bob', FULL), hold('up', 'cat', FULL)];
         await vi.advanceTimersByTimeAsync(25);

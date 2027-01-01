@@ -13,9 +13,17 @@ import {
 } from './edge-confirmation-bundle.ts';
 import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
 
+/** How long a page that is about to go joins nothing: what it still has to say waits for its signatures alone. */
+const FLUSH_LASTS_MS = 250;
+
 interface HeldConfirmation {
     readonly message: ALMessage;
     readonly settle: (result: ALOutboundSettledSendResult) => void;
+}
+
+interface HeldFrame {
+    readonly write: EdgeConfirmationFrameWriter;
+    readonly confirmations: HeldConfirmation[];
 }
 
 /** Writes one frame to the neighbour's channel, by the channel's own limit. */
@@ -47,11 +55,12 @@ export function createDefaultEdgeConfirmationJoin(
 
 /**
  * Holds the confirmations for one neighbour until the next mark and sends them in one frame, the page's own among them. It
- * decides nothing about a delivery: what it holds when the page goes is asked for again by a resend.
+ * decides nothing about a delivery: what is lost here is asked for again by a resend.
  */
 export class EdgeConfirmationJoin {
     private readonly dependencies: EdgeConfirmationJoin.Dependencies;
-    private readonly heldByPeerId = new Map<string, HeldConfirmation[]>();
+    private readonly heldByPeerId = new Map<string, HeldFrame>();
+    private joinsFromMs = 0;
 
     constructor(dependencies: EdgeConfirmationJoin.Dependencies) {
         this.dependencies = dependencies;
@@ -62,7 +71,8 @@ export class EdgeConfirmationJoin {
      * links its own waits for the next mark too.
      */
     isHeld(message: ALMessage, openLinkCount: number): boolean {
-        return isALEdgeConfirmation(message) && openLinkCount > 1;
+        return isALEdgeConfirmation(message) && openLinkCount > 1 &&
+            this.dependencies.timers.nowMs() >= this.joinsFromMs;
     }
 
     /** Holds the confirmation and answers once its frame was written. */
@@ -71,18 +81,28 @@ export class EdgeConfirmationJoin {
         const settled = new Promise<ALOutboundSettledSendResult>((settle) => {
             const held = this.heldByPeerId.get(peerId);
             if (held !== undefined) {
-                held.push({ message, settle });
+                held.confirmations.push({ message, settle });
                 return;
             }
-            this.heldByPeerId.set(peerId, [{ message, settle }]);
+            this.heldByPeerId.set(peerId, { write, confirmations: [{ message, settle }] });
             const untilMarkMs = markMs - timers.nowMs() % markMs;
-            timers.schedule(async () => await this.writeHeld(peerId, write), untilMarkMs);
+            timers.schedule(async () => await this.writeHeld(peerId), untilMarkMs);
         });
         return { status: 'queued', settled };
     }
 
-    private async writeHeld(peerId: string, write: EdgeConfirmationFrameWriter): Promise<void> {
-        const held = this.heldByPeerId.get(peerId) ?? [];
+    /** Sends what it holds now and joins nothing for a while, for a page that may run no timer again. */
+    flush(): void {
+        this.joinsFromMs = this.dependencies.timers.nowMs() + FLUSH_LASTS_MS;
+        [...this.heldByPeerId.keys()].forEach((peerId) => void this.writeHeld(peerId));
+    }
+
+    private async writeHeld(peerId: string): Promise<void> {
+        const frame = this.heldByPeerId.get(peerId);
+        if (frame === undefined) {
+            return;
+        }
+        const { write, confirmations: held } = frame;
         this.heldByPeerId.delete(peerId);
         const settleByMessage = new Map(held.map(({ message, settle }) => [message, settle]));
         for (const { frame, confirmations } of toEdgeConfirmationFrames(held.map(({ message }) => message))) {

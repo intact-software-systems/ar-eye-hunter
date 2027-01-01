@@ -174,6 +174,8 @@ export interface RtcRelayOverlayFixture {
     readonly heard: readonly string[];
     /** Admits a message this session sends, as the browser sender hands it to the RTC carrier; a leg holds by default. */
     enqueue(message: ALMessage, carrierGap?: RtcCarrierGapAdmission): Promise<ALOutboundEnqueueResult>;
+    /** As the browser asks of a page that hides, freezes, goes or leaves its room. */
+    flushConfirmations(): void;
     /** Replaces the room this relay sees, as a membership change reaches it. */
     acceptSnapshot(snapshot: GroupSnapshot): void;
     /** Adds another room of this relay, with the layout it holds accepted there. */
@@ -383,6 +385,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     async enqueue(message: ALMessage, carrierGap: RtcCarrierGapAdmission = 'hold'): Promise<ALOutboundEnqueueResult> {
         await this.ready;
         return await this.dependencies.service.enqueueOutboxIfAbsent(message, carrierGap);
+    }
+
+    flushConfirmations(): void {
+        this.dependencies.service.flushConfirmations();
     }
 
     acceptSnapshot(snapshot: GroupSnapshot): void {

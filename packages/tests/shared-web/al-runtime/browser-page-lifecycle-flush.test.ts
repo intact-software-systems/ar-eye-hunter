@@ -11,7 +11,7 @@ import { ObservableLatestValue } from '@shared/cache/observable/observable-lates
 import { FakePageLifecycle } from './fake-page-lifecycle.ts';
 
 describe('the page lifecycle flush of a connect', () => {
-    it('flushes the checkpoints when the page hides, is hidden away or freezes', () => {
+    it('flushes what the connect holds when the page hides, is hidden away or freezes', () => {
         const page = new FakePageLifecycle();
         const flushes = openFlush(page, ALWAYS_OWNED_AL_DURABLE_WORK);
 
@@ -76,7 +76,7 @@ interface FlushHandle {
 
 function openFlushHandle(page: BrowserPageLifecycleFlush.Page, ownership: ALDurableWorkOwnership): FlushHandle {
     let count = 0;
-    const flush = new BrowserPageLifecycleFlush({ page, ownership, checkpoints: [{ flush: () => count += 1 }] });
+    const flush = new BrowserPageLifecycleFlush({ page, ownership, held: [{ flush: () => count += 1 }] });
     return { flush, count: () => count };
 }
 

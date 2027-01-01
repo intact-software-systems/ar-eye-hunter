@@ -289,6 +289,34 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.carried.filter(isConfirmation).length).toBeLessThan(6);
     });
 
+    describe('from a page that is about to go while it holds confirmations', () => {
+        const LONG_HOLD: EdgeDeliveryPolicy = {
+            ...EDGE_DELIVERY_DEFAULT_POLICY,
+            sender: { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, confirmationHoldMs: 5_000 },
+            receiver: { ...EDGE_DELIVERY_DEFAULT_POLICY.receiver, confirmationHoldMs: 5_000 }
+        };
+
+        it('hears at once of every message the page has, also of those of a burst, and of what it passes on', async () => {
+            const room = new EdgeRoom({ layout: TREE, policy: LONG_HOLD });
+            const first = createRoomSend('a', 'one');
+            const second = createRoomSend('a', 'two');
+            await room.page('a').enqueue(first, 'hand-over');
+            await room.run(50);
+            await room.page('a').enqueue(second, 'hand-over');
+            await room.run(50);
+            expect(room.readReceipts('a', second)).toEqual([]);
+
+            for (const leaver of ['d', 'e', 'b', 'c']) {
+                room.page(leaver).flushConfirmations();
+                await room.exchange();
+            }
+
+            for (const message of [first, second]) {
+                expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
+            }
+        });
+    });
+
     describe('to a page that joined while earlier messages are still open', () => {
         /** `e` joins after two messages, which stay open as the page `c` never confirms. */
         async function createRoomWithLateJoiner(policy: EdgeDeliveryPolicy) {
@@ -593,13 +621,28 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
         });
 
-        it('refuses a message whose application asks for that', async () => {
+        it.each(['hold', 'hand-over'] as const)('refuses a message whose application asks for that (%s)', async (carrierGap) => {
             const { room, drain } = await createFullRoom();
             const message: ALMessage = { ...createRoomSend('a', 'hello'), qos: { congestion: { algo: 'reject' } } };
-            const refused = await room.page('a').enqueue(message, 'hand-over');
+            const refused = await room.page('a').enqueue(message, carrierGap);
             drain();
 
             expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'congested' });
+        });
+
+        it('goes on sending for a page whose strict message was lost before its channel filled', async () => {
+            const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+            room.loses = () => true;
+            await room.page('a').enqueue({ ...createRoomSend('a', 'strict'), qos: { congestion: { algo: 'reject' } } });
+            await room.run(100);
+            const drain = fillLane(room, 'a', 'b');
+            await room.run(4_000, 100);
+            drain();
+            room.loses = () => false;
+            await room.page('a').enqueue(createRoomSend('a', 'next'));
+            await room.run(3_000, 100);
+
+            expect(room.deliveredIds('b')).toHaveLength(2);
         });
     });
 

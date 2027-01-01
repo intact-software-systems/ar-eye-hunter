@@ -108,8 +108,9 @@ export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): AL
     };
     return {
         ...envelope,
-        // How a full channel treats the message holds for its copies; the rest of its policy is for its two ends.
-        ...(qos?.congestion === undefined ? {} : { qos: { congestion: qos.congestion } }),
+        // How a full channel treats the message holds for the send itself. A copy that goes again waits for room: refused
+        // each time, it would open the page's circuit breaker. The rest of the policy is for the two ends.
+        ...(qos?.congestion === undefined || copy.number > 1 ? {} : { qos: { congestion: qos.congestion } }),
         id: { ...message.id, msgId: copy.frameId },
         targets: message.targets?.mode === 'multicast'
             ? { ...message.targets, recipientPeerIds: copy.recipients }

@@ -607,6 +607,11 @@ export class WebRtcOverlayMulticastManager {
         return result!;
     }
 
+    /** Sends the confirmations that wait for others to one neighbour. */
+    flushConfirmations(): void {
+        this.submission.flushConfirmations();
+    }
+
     private async enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
         return this.refuseIfCarrierClosed(msgs) ??
             await this.enqueueThroughCircuitBreaker(

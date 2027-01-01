@@ -46,6 +46,8 @@ export namespace EdgeDelivery {
         /** Admits a frame that an earlier send or an arrival caused, which spends no send quota. */
         enqueueUncharged(frame: ALMessage): Promise<ALOutboundEnqueueResult>;
         cancel(frameId: string, traceId: string): void;
+        /** Sends the confirmations that wait for others to one neighbour, the page's own among them. */
+        flushConfirmations(): void;
         /** Undefined while the page does not know who is in the room. */
         readRoomSessionIds(message: ALMessage): ReadonlySet<string> | undefined;
     }
@@ -152,6 +154,13 @@ export class EdgeDelivery {
         }
         this.sender.withdrawSend(copy.msgId);
         return { ...result, message: original, trackedReceiptAlgo: 'none' };
+    }
+
+    /** Says what this page has, and passes on what it holds of others, without a timer: a page that goes may run none again. */
+    flushConfirmations(): void {
+        const atMs = this.dependencies.nowMs();
+        this.dependencies.carrier.flushConfirmations();
+        this.receiver.takeHeldConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
     }
 
     /** Ends an own send that the page cancelled or handed to another carrier, also one that it did not offer yet. */
@@ -356,8 +365,7 @@ function isCarrierOwned({ kind }: ALDeliveryAdmissionVerdict): boolean {
     return kind === 'admitted' || kind === 'duplicate' || kind === 'pending';
 }
 
-/** No way just now, or a full channel. A spent send quota is the application's to hear of. */
+/** No way just now. A spent send quota, or a full channel that the message may not wait for, is the application's to hear of. */
 function isWorthAnotherTry(verdict: ALDeliveryAdmissionVerdict): boolean {
-    return verdict.kind === 'deferred' || (verdict.kind === 'unroutable' && verdict.reason !== 'rate-limited') ||
-        (verdict.kind === 'refused' && verdict.reason === 'congested');
+    return verdict.kind === 'deferred' || (verdict.kind === 'unroutable' && verdict.reason !== 'rate-limited');
 }

@@ -504,6 +504,11 @@ export class WebRtcRxStreamerService {
         }
     }
 
+    /** For a page that hides, freezes, goes or leaves its room: the senders hear now what it has of their messages. */
+    flushConfirmations(): void {
+        this.dependencies.edgeDelivery?.flushConfirmations();
+    }
+
     async dispose(): Promise<void> {
         this.disposed = true;
         this.dependencies.edgeDelivery?.dispose();

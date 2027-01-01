@@ -23,7 +23,10 @@ comparison on `claude/alm-large-room-today`.
 - **One stream for one audience.** A page numbers the sends to the whole room in one stream and those to a fixed list in
   another. So a gap is nearly always a loss. A cancelled message leaves one too; the sender ignores the rest.
 - **Repairs cost the application nothing.** A copy that goes again and a confirmation spend no send quota and take no place
-  in the page's volatile budget. A message is counted once, at its first copy.
+  in the page's volatile budget. A message is counted once at its sender. The relays and
+  receivers count each copy as an arrival, which they never refuse.
+- **Before it goes.** A page that hides, freezes, closes or leaves its room confirms at once what it has, and passes on what
+  it holds of others. A hidden page's timers are late and a closed one has none, so no timer is in that path.
 - **Once.** A message that ended or was cancelled is not sent again. The page remembers the last 4,096 of them.
 - **The application sees no difference.** A receiver gets the same message with the same id on either carrier and in every
   copy, so the record that already drops a second copy works for all of them.
@@ -48,6 +51,8 @@ comparison on `claude/alm-large-room-today`.
 - **One path for the first resend.** A link that is open and loses everything costs each message on that path two copies,
   about 1.5 s, before the second resend goes around it. That one goes every way, so it costs as much as one of today's sends
   to the same players. When it is lost as well, the later ones take one path again until the time over RTC ends.
+- **Leaving.** A page that crashes, or that disconnects within the hold after an arrival without leaving its room, does not
+  confirm that arrival. Nor does one that closes before the copy arrives.
 - **Two layouts in force.** While a room changes its layout, a frame may take the paths of both, which is extra frames.
 - **A hostile sender** can make up streams and push those of others out of the 4,096 that a page remembers. Those senders
   then hear of fewer positions and send again.
@@ -67,9 +72,11 @@ comparison on `claude/alm-large-room-today`.
    always on, sending follows the setting. Proof: a mesh of real carriers in memory with lost frames, a closed link and a
    hand-over; then the first bench run beside today's way.
 3. **Confirmations joined at relays** (built). Those for one neighbour share one frame, each as its author signed it.
+4. **Honest leaving** (built, not yet measured). What a page holds goes out before it goes. The end for a message that only
+   misses players who left stays as today until the maintainer answers.
 
-After that, in this order and not yet in detail: honest leaving; `local-checkpoint`; the other recipient modes and ordered messages;
-joins, crashes and frozen pages; measuring the hold; the conformance lane; the count of what could be deleted.
+After that, in this order and not yet in detail: `local-checkpoint`; the other recipient modes and ordered messages;
+measuring the hold; joins, crashes, hidden and frozen pages; the conformance lane; the count of what could be deleted.
 
 ## Rulings it touches
 
