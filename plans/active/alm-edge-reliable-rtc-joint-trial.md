@@ -265,7 +265,7 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 
 - **The server was overloaded and stood still for up to 4.6 s at a time** in the worst stretch of round 65304 under O. It runs in one process, with its database inside.
 - **That alone does not explain the losses.** A stall stops every sender alike. But the server held some senders' messages for up to about 30 s, while it delivered newer ones of others within seconds. In 65304 under O all 50 lost pairs are ten messages in a row of one sender. In 65302, 41 of O's 44 are of one sender.
-- **Why it held those is not found.** The order in which it works off its queue has a part. Nothing of it is changed here; a repair would first need a test that shows one sender waiting while others pass.
+- **Why it held those is not found.** The order in which it works off its queue has a part. Nothing of it is changed here; a repair would first need a test that shows one sender waiting while others pass. Another session looks into it, from [an extract of the six runs](alm-edge-reliable-rtc-joint-trial/held-messages/README.md).
 - **All losses lie in three neighbouring rounds,** 65302 to 65304, in six runs within 20 minutes. The machine was 78 to 89 % busy in them. Other runs were as busy and lost nothing.
 - **It follows the load of the hand-over.** Nearly the whole room hands over every message while the page is slow:
 
