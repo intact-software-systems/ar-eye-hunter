@@ -20,6 +20,7 @@ export interface ALMessageId {
     readonly senderId: string; // stable sender identity (clientId / principalId / nodeId)
     readonly sessionId?: string; // reconnect/session tracing
     readonly traceId: string; // the operation it belongs to; the builder takes its random part when none is named
+    readonly resendsMsgId?: string; // the sender's own earlier message this one brings to recipients still missing it
 }
 
 // -------------------------------------------------------

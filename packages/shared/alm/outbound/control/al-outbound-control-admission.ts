@@ -108,6 +108,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
     /** This owner's own peer when it relays others' copies; undefined when it never relays. */
     readonly relayPeerId: string | undefined;
+    /** The message whose receipt a control about its narrow resend moves; undefined for any other control. */
+    readonly readReceiptMsgId: ((control: ALPeerControlMessage) => string | undefined) | undefined;
     /** Where the store pair counts its lost writes: this admission's count there too. */
     readonly commitConflicts: ALOutboundCommitConflictTally;
 }
@@ -136,6 +138,7 @@ export class ALOutboundControlAdmission<TPrepared> {
     private readonly hopPeerIds: readonly string[] | undefined;
     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
     private readonly relayPeerId: string | undefined;
+    private readonly readReceiptMsgId: CreateALOutboundControlAdmissionInput<TPrepared>['readReceiptMsgId'];
     private readonly commitConflicts: ALOutboundCommitConflictTally;
 
     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
@@ -153,6 +156,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.hopPeerIds = input.hopPeerIds;
         this.recipientAuthentication = input.recipientAuthentication;
         this.relayPeerId = input.relayPeerId;
+        this.readReceiptMsgId = input.readReceiptMsgId;
         this.commitConflicts = input.commitConflicts;
     }
 
@@ -202,8 +206,10 @@ export class ALOutboundControlAdmission<TPrepared> {
     /** One read, compute, validate and conditional write; `conflict` when the commit lost and wrote nothing. */
     private async admitAttempt(
         msg: ALMessage,
-        read: ALControlAdmissionRead
+        surface: ALControlAdmissionRead
     ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
+        // Its recipient signed the id it was sent, so the control names the message of the receipt only from here on.
+        const read = { ...surface, parsed: toALControlAbout(surface.parsed, surface.targetMsgId) };
         const computed = computeALOutboundControlAdmission(read, this.retention);
         const issues = validateALOutboundControlAdmission(computed);
         if (issues.length > 0) {
@@ -289,7 +295,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         arrival: ALOutboundControlArrival & Pick<ALControlAdmissionRead, 'nowMs'>
     ): Promise<Omit<ALControlAdmissionRead, 'recipientProof'>> {
         const { parsed, source, nowMs, notYetInSyncRetryPolicy } = arrival;
-        const targetMsgId = controlTargetMsgId(parsed);
+        const targetMsgId = this.readReceiptMsgId?.(parsed) ?? controlTargetMsgId(parsed);
         // The owner key gates the rest of the surface, so this callback awaits inside itself and
         // spends a microtask turn a chain handed the session directly would not. A control
         // admission is its own caller's work, never a turn taken from a drain being settled.
@@ -314,7 +320,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 nowMs,
                 owner,
                 ...ownerSurface,
-                ...await this.readSentSurface(session, parsed, ownerSurface.pending),
+                ...await this.readSentSurface(session, { parsed, targetMsgId, pending: ownerSurface.pending }),
                 ...await this.readControlHistories(session, parsed, targetMsgId),
                 notYetInSyncRetry: notYetInSyncRetryPolicy === undefined
                     ? undefined
@@ -329,10 +335,8 @@ export class ALOutboundControlAdmission<TPrepared> {
      */
     private async readSentSurface(
         session: ALAdmissionReadSession,
-        parsed: ALPeerControlMessage,
-        pending: ALControlAdmissionRead['pending']
+        { parsed, targetMsgId: msgId, pending }: Pick<ALControlAdmissionRead, 'parsed' | 'targetMsgId' | 'pending'>
     ): Promise<Pick<ALControlAdmissionRead, 'sent' | 'unreceiptedRepairAudience' | 'isRoomRepairedRelayedGapNack'>> {
-        const msgId = controlTargetMsgId(parsed);
         const sent = await this.reads.readStoredMessage(session, msgId);
         const msg = readsALOutboundCanonicalRepairFacts({ sent, pending }, parsed)
             ? (await this.reads.readSentMessage(session, msgId))?.msg
@@ -477,4 +481,16 @@ function toEffectWrites<TPrepared>(
         ...(computed.repairEffect ? [computed.repairEffect] : []),
         ...(retry.kind === 'schedule' ? [retry.effect] : [])
     ];
+}
+
+/** The control as it speaks of `msgId`, whichever copy of that message its recipient answered. */
+function toALControlAbout(control: ALPeerControlMessage, msgId: string): ALPeerControlMessage {
+    switch (control.type) {
+        case 'ack':
+            return { type: 'ack', payload: { ...control.payload, ackedMsgId: msgId } };
+        case 'nack':
+            return { type: 'nack', payload: { ...control.payload, msgId } };
+        case 'repair':
+            return control;
+    }
 }

@@ -66,7 +66,8 @@ export const AL_PUBLICATION_PROOF_FIELD_CLASSES = {
         ts: 'signed',
         senderId: 'signed',
         sessionId: 'signed',
-        traceId: 'excluded'
+        traceId: 'excluded',
+        resendsMsgId: 'signed-when-present'
     } as const satisfies Record<keyof ALMessageId, SignedFieldClass>,
     route: {
         topicId: 'signed',

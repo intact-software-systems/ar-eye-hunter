@@ -18,6 +18,11 @@ export function isALMessageIdOfAnotherSender(msgId: string, senderId: string): b
     return SENDER_NAMING_MESSAGE_ID.test(msgId) && msgId.slice(UUID_LENGTH + 1) !== senderId;
 }
 
+/** Whether the id names `senderId` as its sender. */
+export function isALMessageIdOfSender(msgId: string, senderId: string): boolean {
+    return SENDER_NAMING_MESSAGE_ID.test(msgId) && msgId.slice(UUID_LENGTH + 1) === senderId;
+}
+
 /** Whether a page made the id: `newALMessageId`'s form, or the random part alone, which pages made before it. */
 export function isPageMadeALMessageId(msgId: string): boolean {
     return PAGE_MADE_MESSAGE_ID.test(msgId);

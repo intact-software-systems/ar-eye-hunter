@@ -1,6 +1,12 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
-import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
+import {
+    decodeALControlMessage,
+    type ALNackPayload,
+    type ALPeerControlMessage,
+    type ALReceiptPayload
+} from '../../al-contracts/al-control.ts';
 import {
     type ALAckAlgo,
     type ALReceiptMode,
@@ -489,6 +495,14 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
+    | Readonly<{
+        /** The retry of a receipt went out as a new message to the recipients it still misses. */
+        kind: 'narrow-resend';
+        msgId: string;
+        resendMsgId: string;
+        recipientPeerIds: readonly string[];
+        outcome: ALDeliveryAdmissionVerdict['kind'];
+    }>
     | ALOutboundLateChildLeftOutDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic
@@ -768,6 +782,8 @@ export namespace ALOutboundMessageRuntime {
                 request: ALOutboundRepairRequest
             ) => Promise<ALOutboundDispatchPlan<TPrepared> | undefined>)
             | undefined;
+        /** The message whose receipt a control about its narrow resend moves; undefined for any other control. */
+        readonly readReceiptMsgId?: (control: ALPeerControlMessage) => string | undefined;
         /**
          * The peers every frame of this composition passes through, whether or not the send tracks a receipt
          * with them: a WS client names its server. Absent, the composition has no fixed hop (an RTC mesh plans
@@ -1130,7 +1146,13 @@ export class ALOutboundMessageRuntime<TPrepared> {
     /** An undecodable control goes to the durable lane, which answers it `not-handled`. */
     private async readLaneForControl(control: ALMessage): Promise<ALOutboundStoreLane<TPrepared>> {
         const decoded = decodeALControlMessage(control).right;
-        return decoded === undefined ? this.durable : await this.readLaneForMessage(controlTargetMsgId(decoded));
+        if (decoded === undefined) {
+            return this.durable;
+        }
+        const receiptMsgId = isALServerControlMessage(decoded)
+            ? undefined
+            : this.dependencies.readReceiptMsgId?.(decoded);
+        return await this.readLaneForMessage(receiptMsgId ?? controlTargetMsgId(decoded));
     }
 
     /** The store that holds the message: the one its controls reach and its repairs run from. */

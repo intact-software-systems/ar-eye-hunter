@@ -1,6 +1,7 @@
 import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage, type ALPeerControlMessage } from '../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { ALWorkClaimRun } from '../work/al-work-loop.ts';
@@ -20,6 +21,7 @@ import type {
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
+import type { ALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
 import { readALOutboundReceiptDeadline } from './attempt-deadline/read-al-outbound-receipt-deadline.ts';
 import { toALOutboundAckTimeoutRepairHintEffectId } from './attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
@@ -51,6 +53,8 @@ import {
     toALOutboundReadMessageEndBundle,
     type ALOutboundMessageEndRead
 } from './message-end/to-al-outbound-message-end-bundle.ts';
+import { NARROW_RESEND } from './narrow-resend/narrow-resend-setting.ts';
+import { toALOutboundNarrowResendWindow } from './narrow-resend/to-al-outbound-narrow-resend-window.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import { toALOutboundNotInSyncChildPeerIds } from './relay-forward/to-al-outbound-not-in-sync-child-peer-ids.ts';
 import type { ALOutboundNotYetInSyncRetryPolicy } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
@@ -298,13 +302,17 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitRefusedReceipt(msg, read, refusal);
             return;
         }
-        const deadline = await readALOutboundReceiptDeadline(this.admissionStore, {
+        const deadline = this.toNarrowResendDeadline(
             msg,
-            read,
             pending,
-            nowMs: this.readNowMs(),
-            planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
-        });
+            await readALOutboundReceiptDeadline(this.admissionStore, {
+                msg,
+                read,
+                pending,
+                nowMs: this.readNowMs(),
+                planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
+            })
+        );
         if (deadline.kind === 'exhausted') {
             await this.commitReceiptExhausted(msg, read, pending);
             return;
@@ -313,6 +321,25 @@ export class ALOutboundRepairAdmission<TPrepared> {
             read,
             retriedPeerIds: deadline.kind === 'retry' ? this.toRetriedPeerIds(msg, read, pending) : undefined
         });
+    }
+
+    /** The windows of an own RTC receipt whose narrow resends follow the round trip; any other's stay as they are. */
+    private toNarrowResendDeadline(
+        msg: ALMessage,
+        pending: ALOutboundPendingAckSnapshot,
+        deadline: ALOutboundAttemptDeadline
+    ): ALOutboundAttemptDeadline {
+        const wait = NARROW_RESEND?.wait;
+        const isOwnRtcReceipt = this.dependencies.relayPeerId === msg.id.senderId && pending.mode === 'receiver';
+        return wait === undefined || !isOwnRtcReceipt || msg.ordering !== undefined
+            ? deadline
+            : toALOutboundNarrowResendWindow({
+                deadline,
+                pending,
+                wait,
+                sentAtMs: toALMessageCreatedAtMs(msg),
+                nowMs: this.readNowMs()
+            });
     }
 
     /** Commits the receipt's next window, `receipt.pending` as the window writes it. */

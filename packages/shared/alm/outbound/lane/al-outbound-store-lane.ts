@@ -888,7 +888,8 @@ function createALOutboundLaneAdmissions<TPrepared>(
         carrier: runtime.carrier,
         hopPeerIds: runtime.hopPeerIds,
         recipientAuthentication: runtime.recipientAuthentication,
-        relayPeerId: runtime.relayForward?.peerId
+        relayPeerId: runtime.relayForward?.peerId,
+        readReceiptMsgId: runtime.readReceiptMsgId
     });
     return {
         dispatchAdmission,

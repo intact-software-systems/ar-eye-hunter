@@ -1,4 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
+import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     ALMessageHandlingPlan,
@@ -28,6 +29,7 @@ import {
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
     type ALOutboundPreparedSendResult,
+    type ALOutboundRepairRequest,
     type ALOutboundRtcHandoffRefusal,
     type ALOutboundRuntimeDiagnosticsSink,
     type ALOutboundSettledSendResult
@@ -39,6 +41,7 @@ import {
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
+import { NARROW_RESEND } from '../alm/outbound/narrow-resend/narrow-resend-setting.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
 import {
@@ -105,6 +108,7 @@ import {
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
+import { RtcNarrowResends } from './narrow-resend/rtc-narrow-resends.ts';
 import {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
@@ -170,6 +174,7 @@ type RtcOutboundMessageHooks = Pick<
     | 'relayForward'
     | 'sendPreparedMessage'
     | 'planRepairMessage'
+    | 'readReceiptMsgId'
 >;
 
 /**
@@ -285,6 +290,7 @@ export class WebRtcOverlayMulticastManager {
     readonly #repairs: RtcRepairPlanner;
     readonly #originDispatches: RtcOriginDispatchPlanner;
     readonly #dispatchAuthority: RtcDispatchAuthority;
+    readonly #narrowResends: RtcNarrowResends;
     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
     private readonly canVerify: boolean;
     private readonly selfPrincipalId: string;
@@ -371,6 +377,11 @@ export class WebRtcOverlayMulticastManager {
             replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan'),
             readClosedChildPeerIds: (msg) => this.#originDispatches.readClosedChildPeerIds(msg)
         });
+        this.#narrowResends = new RtcNarrowResends({
+            selfPeerId: dependencies.connectionService.input.sessionId,
+            clock: this.clock,
+            setting: NARROW_RESEND
+        });
         this.outboundRuntime = this.createOutboundRuntime(dependencies);
     }
 
@@ -384,6 +395,7 @@ export class WebRtcOverlayMulticastManager {
             diagnostics: dependencies.outboundDiagnostics,
             settlements: (settlement) => {
                 this.lateChildCopies.acceptSettlement(settlement);
+                this.#narrowResends.acceptSettlement(settlement);
                 dependencies.outboundSettlements?.(settlement);
             }
         });
@@ -436,7 +448,12 @@ export class WebRtcOverlayMulticastManager {
                     lifecycle,
                     prepared.ingressPeerId
                 ),
+            readReceiptMsgId: (control) => this.#narrowResends.readReceiptMsgId(control),
             planRepairMessage: async (msg, request) => {
+                const resend = this.toNarrowResend(msg, request);
+                if (resend !== undefined) {
+                    return resend === 'none' ? undefined : await this.sendNarrowResend(resend);
+                }
                 const lateChildPeerIds = await this.readOwnLateChildPeerIds(msg);
                 const unsentChildPeerIds = this.isHopReceiptMessage(msg)
                     ? await this.#ownLateChildren.readUnsentPeerIds(msg, request.failedPeerIds)
@@ -455,6 +472,38 @@ export class WebRtcOverlayMulticastManager {
                 );
             }
         };
+    }
+
+    private toNarrowResend(msg: ALMessage, request: ALOutboundRepairRequest): ALMessage | 'none' | undefined {
+        if (NARROW_RESEND === undefined) {
+            return undefined;
+        }
+        const { effective } = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
+        let resend: ALMessage | 'none' | undefined;
+        this.#publications.planRepair(msg, request, (isRepairTargetAdmitted) => {
+            resend = this.#narrowResends.toResend({
+                msg,
+                effective,
+                request,
+                isRecipientAdmitted: (peerId) => isRepairTargetAdmitted(peerId, effective.ack.algo, undefined)
+            });
+            return undefined;
+        });
+        return resend;
+    }
+
+    /** A message of its own, so the retry of the one it resends has nothing left to send. */
+    private async sendNarrowResend(resend: ALMessage): Promise<undefined> {
+        const plan = this.planOutgoingMessage(resend, 'replan');
+        const result = await this.outboundRuntime.enqueueIfAbsent(plan.msg, plan);
+        writeALOutboundRuntimeDiagnostic(this.outboundDiagnostics, {
+            kind: 'narrow-resend',
+            msgId: resend.id.resendsMsgId!,
+            resendMsgId: resend.id.msgId,
+            recipientPeerIds: resolveALFrozenMulticastAudience(resend.targets)?.recipientPeerIds ?? [],
+            outcome: result.verdict.kind
+        });
+        return undefined;
     }
 
     /** The late children every repair of this session's own message keeps expected, under a receipt that counts hops. */
@@ -1042,8 +1091,10 @@ export class WebRtcOverlayMulticastManager {
             toRtcFrozenAudienceDispatchPlan(toRtcEmptyAudienceDispatchPlan(plan, policy.effective), selfPeerId),
             { room: this.readOutboundObservation(msg).room, selfPeerId, nowMs: this.clock.nowMs() }
         );
-        const planned = toRtcSentPositionRecordingPlan(
-            toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)
+        const planned = this.#narrowResends.toTrackedPlan(
+            toRtcSentPositionRecordingPlan(toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)),
+            policy.effective,
+            this.readOutboundObservation(msg).room?.activeSessions.map(({ sessionId }) => sessionId) ?? []
         );
         this.#publications.assertSignedPlanKept(original, planned);
         return planned;

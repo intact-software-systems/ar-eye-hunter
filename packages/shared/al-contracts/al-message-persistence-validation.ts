@@ -21,7 +21,7 @@ import {
     validateSerializedALMessageSize,
     type ALMessageByteLimits
 } from './al-message-resource-limits.ts';
-import { isALMessageIdOfAnotherSender } from './message-id/al-message-id.ts';
+import { isALMessageIdOfAnotherSender, isALMessageIdOfSender } from './message-id/al-message-id.ts';
 import { decodeALTraceId } from './trace/al-trace-id.ts';
 
 /** `capacity`: the WS server's capacity gates refused it, and its sender reads an `overloaded` NACK. */
@@ -295,7 +295,7 @@ function assertProofBindsExpiry(message: PersistedALRecord): void {
 
 function assertId(value: PersistedALValue): void {
     const id = requirePersistedALRecord(value, 'id');
-    requirePersistedALFields(id, ['v', 'msgId', 'ts', 'senderId', 'sessionId', 'traceId'], [
+    requirePersistedALFields(id, ['v', 'msgId', 'ts', 'senderId', 'sessionId', 'traceId', 'resendsMsgId'], [
         'v',
         'msgId',
         'ts',
@@ -312,6 +312,10 @@ function assertId(value: PersistedALValue): void {
         throw new TypeError('Persisted AL id names another sender');
     }
     requireOptionalPersistedALNonEmptyString(id.sessionId, 'id session');
+    requireOptionalPersistedALNonEmptyString(id.resendsMsgId, 'id resent message');
+    if (id.resendsMsgId !== undefined && !isALMessageIdOfSender(String(id.resendsMsgId), String(id.senderId))) {
+        throw new TypeError('Persisted AL id resends a message of another sender');
+    }
     const traceIssue = decodeALTraceId(id.traceId).left;
     if (traceIssue !== undefined) {
         throw new TypeError(`Persisted AL id trace is invalid: ${traceIssue.message}`);

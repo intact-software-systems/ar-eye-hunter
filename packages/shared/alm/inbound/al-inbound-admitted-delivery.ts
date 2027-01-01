@@ -2,6 +2,7 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALFirstSentMessage } from '../../al-contracts/narrow-resend/al-narrow-resend.ts';
 import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-trace.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -382,8 +383,8 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         const entry = toALInboundDispatchEntry(
-            this.dependencies.effectPreparation.createInboxEntry(msg),
-            msg,
+            this.dependencies.effectPreparation.createInboxEntry(toALFirstSentMessage(msg)),
+            toALFirstSentMessage(msg),
             effect.deliverableUntilMs
         );
         if (this.resolveEnd({ observed, effect, claim }, 'claimed') === undefined) {

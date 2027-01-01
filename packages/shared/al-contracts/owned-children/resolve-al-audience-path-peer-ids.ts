@@ -1,4 +1,4 @@
-import type { ALMessage } from '../al-contract.ts';
+import type { ALMessage, ALMessageId } from '../al-contract.ts';
 import { resolveALRequestedAckAlgo } from '../normalize-al-qos-policy.ts';
 import { isALSessionPlaced } from './is-al-session-placed.ts';
 import type { ALLayoutChildCandidates, ALOverlayAdjacency } from './resolve-al-owned-child-peer-ids.ts';
@@ -15,7 +15,7 @@ export interface ResolveALAudiencePathPeerIdsInput {
 }
 
 /**
- * The next hops of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
+ * The next hops of a narrow resend, and of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
  * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
  * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
  * left. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for any
@@ -23,10 +23,10 @@ export interface ResolveALAudiencePathPeerIdsInput {
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { layouts, msg, recipientPeerIds } = input;
-    if ((resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
+    if (msg.id.resendsMsgId === undefined && (resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
         return undefined;
     }
-    const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id.senderId, recipientPeerIds, layout));
+    const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id, recipientPeerIds, layout));
     const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.pathPeerIds ?? []));
     const [acceptedPathPeerIds, replacedPathPeerIds] = layoutPaths.map((paths) =>
         paths && resolveLayoutPathPeerIds(input, paths, onPathPeerIds)
@@ -46,7 +46,7 @@ interface LayoutPaths {
 
 /** Undefined when the layout does not place this peer, the origin or any recipient, or when half of it or more is named. */
 function toLayoutPaths(
-    originPeerId: string,
+    { senderId: originPeerId, resendsMsgId }: Pick<ALMessageId, 'senderId' | 'resendsMsgId'>,
     recipientPeerIds: readonly string[],
     { ownablePeerIds, adjacency }: ALLayoutChildCandidates
 ): LayoutPaths | undefined {
@@ -56,7 +56,7 @@ function toLayoutPaths(
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
     if (
-        recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length ||
+        (resendsMsgId === undefined && recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length) ||
         !isALSessionPlaced(nextHopsBySessionId, originPeerId) ||
         !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
         placedPeerIds.length === 0

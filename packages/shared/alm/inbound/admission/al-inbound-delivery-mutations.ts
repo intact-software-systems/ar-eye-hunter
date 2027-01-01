@@ -65,16 +65,19 @@ export function toALInboundAdmittedMessageMutations(
             snapshot: toALInboundSnapshotPastReplaced(read, read.orderingAcceptance.nextSnapshot, replaced)
         });
     }
-    mutations.push({
-        kind: 'set-dedup',
-        dedupKey: read.plan.dedupKey,
-        expireAtTimestamp: computeALInboundDedupExpiryMs({
-            nowMs: read.nowMs,
-            dedup: read.plan.effective.dedup,
-            messageDeadlineAtMs,
-            msgOwnerTtlMs: read.retention.msgOwnerTtlMs
-        })
-    });
+    // A relay that only passes a resend on has not been given its message.
+    if (read.msg.id.resendsMsgId === undefined || isALInboundDeliveringPlan(read.plan)) {
+        mutations.push({
+            kind: 'set-dedup',
+            dedupKey: read.plan.dedupKey,
+            expireAtTimestamp: computeALInboundDedupExpiryMs({
+                nowMs: read.nowMs,
+                dedup: read.plan.effective.dedup,
+                messageDeadlineAtMs,
+                msgOwnerTtlMs: read.retention.msgOwnerTtlMs
+            })
+        });
+    }
     if (read.observations.claim !== undefined) {
         mutations.push({
             kind: 'set-claim',

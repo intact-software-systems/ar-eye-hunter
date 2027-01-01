@@ -20,6 +20,7 @@ import type {
     ALQosPolicyRequest,
     ALRequestedAlgorithm
 } from './al-policy.ts';
+import { toALFirstSentMsgId } from './narrow-resend/al-narrow-resend.ts';
 import { toALNormalizableAckAlgos } from './validate-al-ack-support.ts';
 
 interface ALDefaultDeliveryPolicy
@@ -124,16 +125,16 @@ export function toDefaultALSupersedenceKey(msg: ALMessage): string {
     return `${msg.id.senderId}:${msg.route.topicId}/${msg.route.contextId}/${msg.route.resourceId}`;
 }
 
-/** The key an admission files a message under for deduplication, by the effective dedup mode. */
+/** The key an admission files a message under for deduplication, by the effective dedup mode: a resend's is its message's. */
 export function toALDedupKey(
     msg: ALMessage,
     effective: ALQosEffectivePolicy
 ): string {
     switch (effective.dedup.algo) {
         case 'msg-id':
-            return msg.id.msgId;
+            return toALFirstSentMsgId(msg.id);
         case 'msg-id+sender':
-            return `${msg.id.senderId}:${msg.id.msgId}`;
+            return `${msg.id.senderId}:${toALFirstSentMsgId(msg.id)}`;
     }
 }
 

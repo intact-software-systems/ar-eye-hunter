@@ -43,6 +43,7 @@ import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts'
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
+import { isALInboundBroughtUnderOtherId } from './narrow-resend/is-al-inbound-brought-under-other-id.ts';
 import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
 import {
     isALSessionBrokenConversation,
@@ -146,6 +147,9 @@ export function computeALInboundPlanningObservations(
 }
 
 function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInboundDuplicateCause | undefined {
+    if (isALInboundBroughtUnderOtherId({ ...read, ackAlgo: read.prePlan.effective.ack.algo })) {
+        return undefined;
+    }
     if (read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs) {
         return 'dedup-row';
     }

@@ -682,7 +682,14 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     readonly createControlAdmission: (
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
+            | 'port'
+            | 'clock'
+            | 'settlements'
+            | 'carrier'
+            | 'hopPeerIds'
+            | 'recipientAuthentication'
+            | 'relayPeerId'
+            | 'readReceiptMsgId'
         >
     ) => ALOutboundControlAdmission<TPrepared>;
 }
@@ -770,7 +777,14 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     createControlAdmission(
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
+            | 'port'
+            | 'clock'
+            | 'settlements'
+            | 'carrier'
+            | 'hopPeerIds'
+            | 'recipientAuthentication'
+            | 'relayPeerId'
+            | 'readReceiptMsgId'
         >
     ): ALOutboundControlAdmission<TPrepared> {
         return new ALOutboundControlAdmission({

@@ -39,6 +39,7 @@ import {
     isALInboundGapNackIntent,
     toALInboundGapRenewalEffects
 } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { isALInboundBroughtUnderOtherId } from '../narrow-resend/is-al-inbound-brought-under-other-id.ts';
 import {
     prepareALInboundCommitBundle,
     type ALInboundEffectFacts
@@ -209,6 +210,13 @@ function computeALInboundAdmissionChanges(
     const acknowledgements = computeIncomingAcknowledgements(read, shouldForward);
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
         ? toALInboundNegativeControlEffects(controls)
+        : isALInboundBroughtUnderOtherId({
+                nowMs: read.nowMs,
+                dedupExpiresAt: read.observations.dedup?.expiresAtTimestamp,
+                observations: read.observations,
+                ackAlgo: read.plan.ack.algo
+            })
+        ? []
         : toALInboundLocalDeliveryEffects(controls);
     const gapNack = delivery.find(isALInboundGapNackIntent);
     const replaced = toALInboundReplacedHeldSlots(read);
