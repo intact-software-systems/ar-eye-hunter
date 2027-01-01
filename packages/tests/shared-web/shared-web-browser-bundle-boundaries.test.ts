@@ -309,6 +309,16 @@ describe('shared-web browser bundle boundaries', () => {
         }
     );
 
+    it.each(['rallar-room-move-list.ts', 'rallar-room-match.ts'])(
+        'keeps the code of a hosting browser out of %s, so a page whose list runs on the server does not load it',
+        (file) => {
+            const entry = { label: file, entry: `packages/shared-web/browser/rooms/move-list/${file}`, output: file };
+            const inputs = Object.keys(bundleForBoundary(entry).metafile.inputs);
+            expect(inputs).not.toContainEqual(expect.stringContaining('host/room-move-list-host.ts'));
+            expect(inputs).toContainEqual(expect.stringContaining('server-room-move-list.ts'));
+        }
+    );
+
     // The receipt record is server state: no browser entry may bundle it.
     it.each(budgetedEntries)('keeps the receipt record out of $label', (entry) => {
         const inputs = Object.keys(bundleForBoundary(entry).metafile.inputs);
@@ -373,13 +383,13 @@ describe('shared-web browser bundle boundaries', () => {
     });
 });
 
-function bundleForBoundary(entry: BundleBoundary): BrowserBundle {
+function bundleForBoundary(entry: Omit<BundleBoundary, 'brotliBudgetKiB'>): BrowserBundle {
     const bundled = bundlesByEntry.get(entry.entry) ?? buildBrowserBundle(entry);
     bundlesByEntry.set(entry.entry, bundled);
     return bundled;
 }
 
-function buildBrowserBundle(entry: BundleBoundary): BrowserBundle {
+function buildBrowserBundle(entry: Omit<BundleBoundary, 'brotliBudgetKiB'>): BrowserBundle {
     mkdirSync(outputDir, { recursive: true });
     const outputPath = path.join(outputDir, entry.output);
     const metafilePath = `${outputPath}.meta.json`;

@@ -214,8 +214,9 @@ every writer before saving checkpoints.
 
 A turn-based app can keep a room's moves without a server of its own. Use `RallarRoomMoveList` from
 `@shared-web/browser/rooms/move-list/rallar-room-move-list.ts` and create
-`new RallarRoomMoveList(rallar, roomRef, { place: 'server' })`. Rallar Server then runs the list. With `place: 'host'` the browser of the
-room's director runs it by the same rules; see "Running a move list in the host's browser" below.
+`new RallarRoomMoveList(rallar, roomRef, { place: 'server' })`. Rallar Server then runs the list. With
+`place: createHostedRoomMoveList` the browser of the room's director runs it by the same rules; see "Running a move list in the
+host's browser" below.
 A present player calls `moveList.open({ listId, rulesId, requestId })`. The server seats the players present at that moment,
 in the order they joined; spectators get no seat and nobody can name one. `rulesId` names the app's rules and their version.
 Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
@@ -262,7 +263,8 @@ Deploy API processes that know shares everywhere before the first deal.
 
 ### Running a move list in the host's browser
 
-With `{ place: 'host' }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
+Import `createHostedRoomMoveList` from `@shared-web/browser/rooms/move-list/host/create-hosted-room-move-list.ts`. A page whose list
+runs on the server does not load that code. With `{ place: createHostedRoomMoveList }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
 Rallar Server takes no part in a move and keeps no list. A browser that does not answer twice gets the third and later
 attempts as ordinary messages, which the server's message store holds until they expire, and so does an answer to one of those
 when no direct way is open. The app's calls stay the same, and every page of the room creates the

@@ -4,7 +4,7 @@ import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-l
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
-import { createHostedRoomMoveList, type CreateHostedRoomMoveList } from './host/create-hosted-room-move-list.ts';
+import type { CreateHostedRoomMoveList, createHostedRoomMoveList } from './host/create-hosted-room-move-list.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
 import { ServerRoomMoveList } from './server-room-move-list.ts';
 
@@ -14,10 +14,11 @@ export namespace RallarRoomMoveList {
 
     export interface Options {
         /**
-         * Where the list runs. `server`: Rallar Server keeps every move. `host`: the browser of the room's director runs
-         * it and the moves go between the players. Every page of one room chooses the same.
+         * Where the list runs. `server`: Rallar Server keeps every move. With `createHostedRoomMoveList` from
+         * `./host/create-hosted-room-move-list.ts` the browser of the room's director runs it and the moves go between
+         * the players; only a page that imports it loads that code. Every page of one room chooses the same.
          */
-        readonly place: RoomMoveListPlace.Name;
+        readonly place: 'server' | typeof createHostedRoomMoveList;
     }
 
     export type Answer<Accepted extends RoomMoveListChange.Outcome['status']> = Promise<
@@ -63,7 +64,7 @@ export class RallarRoomMoveList {
         const roomRef = explicitRoomRef(room);
         this.place = place === 'server'
             ? new ServerRoomMoveList(browser, roomRef)
-            : createHostedRoomMoveList(browser, roomRef);
+            : place(browser, roomRef);
     }
 
     /** Opens a list for the room's present players, or returns the list that already has this id. */
