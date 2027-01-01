@@ -45,7 +45,7 @@ function render(tournament: TournamentView) {
 test('names that look like entrant codes cannot impersonate seats on the phone or TV', () => {
     const labels = ['Alex', '#1 · Alex', 'Alex', 'Cam', 'Alexandra Johnson', '#5 · Alexandra…', 'Bo', 'Ari'];
     const roster = entrants.map((entry, i) => ({ ...entry, label: labels[i], publicName: true }));
-    const tournament = { ...view, entrants: roster, preview: null, cup: { ...preview, assignments: [] } };
+    const tournament = { ...view, entrants: roster, preview: null, cup: { ...preview, assignments: [], finishes: [] } };
     expect.soft(render(tournament)).toContain('#1 · Alex vs #2 · #1 · Alex');
     const tv = renderToStaticMarkup(<Television screen={{ view: tournament, mode: 'bracket', invitation: null }} />);
     expect.soft(tv).toContain('#2 · #1');
@@ -79,6 +79,7 @@ test('the draw list follows the board through a pause and reconnection', () => {
             preview: null,
             cup: {
                 ...preview,
+                finishes: [],
                 assignments: [{
                     slot: 1,
                     attempt: 1,
@@ -116,6 +117,7 @@ test('the TV calls a known semifinal before a placeholder and keeps out-of-order
             cup: {
                 ...preview,
                 draw,
+                finishes: [],
                 assignments: [{
                     slot,
                     attempt: 1,

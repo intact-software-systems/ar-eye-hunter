@@ -13,7 +13,8 @@ export class PointerVisibility {
         const { access, identity, reviews, leases } = this.room;
         const item = this.exposed(hit);
         if (
-            !item || !access.canEdit(sender) || (sender !== identity.director && reviews.required) ||
+            !item || !access.members.has(sender) || !access.canEdit(sender) ||
+            (sender !== identity.director && reviews.required) ||
             leases.list.some((lease) => lease.object === hit.id || lease.owner === sender)
         ) {
             return false;

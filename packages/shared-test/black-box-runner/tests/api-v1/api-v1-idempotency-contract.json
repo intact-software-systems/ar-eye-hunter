@@ -1705,6 +1705,7 @@
         "body": { "username": "admin", "password": "admin" },
         "outputs": {
           "logoutProbeClientId": "body.clientId",
+          "logoutProbeSessionId": "body.sessionId",
           "logoutProbeAccessToken": { "path": "body.accessToken", "secret": true }
         }
       },
@@ -1742,9 +1743,32 @@
         "headers": {
           "Authorization": "{logoutProbeHeader}",
           "x-client-id": "{logoutProbeClientId}"
-        }
+        },
+        "body": { "sessionId": "{logoutProbeSessionId}" }
       },
       "expect": { "status": 200, "body": { "loggedOut": true } }
+    },
+    {
+      "name": "replayLogoutWithoutSessionId",
+      "type": "http",
+      "connection": "apiSecondary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/logout/requests/idem-contract-logout-replay-{runId}",
+        "headers": {
+          "Authorization": "{logoutProbeHeader}",
+          "x-client-id": "{logoutProbeClientId}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "authentication-required",
+          "status": 401
+        }
+      }
     },
     {
       "name": "exposeStateWriteEvidence",

@@ -337,7 +337,7 @@ export const RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES = {
     messagesCarrier: ['ws', 'rtc', 'rtc-with-ws-fallback'],
     messagesPurpose: AL_CHANNEL_PURPOSES,
     messagesScope: ['room', 'world', 'principal'],
-    messagesReliability: ['best-effort', 'at-least-once'],
+    messagesReliability: ['fast', 'best-effort', 'at-least-once'],
     messagesAck: ['none', 'receiver', 'all-logical-recipients', 'group-leader'],
     messagesDurability: AL_DURABILITY_ALGOS,
     messagesOnStorageUnavailable: ['refuse', 'volatile'],

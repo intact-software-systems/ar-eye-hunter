@@ -7,11 +7,12 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
-import { courtGames } from './table-layout.ts';
+import { tableRollout } from './table-rollout.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {
     readonly game: NightGame;
+    readonly rotation?: readonly NightGame[];
     readonly view: RoomEvent.View;
     readonly event: RallarRoomEvent;
     readonly index: number;
@@ -19,7 +20,7 @@ interface CourtProps extends EventActions {
     select(round?: RoundSelection): void;
 }
 
-export function Court({ view, game, event, index, selection, select, ...actions }: CourtProps) {
+export function Court({ view, game, rotation = [], event, index, selection, select, ...actions }: CourtProps) {
     const [interrupted, setInterrupted] = useState(false);
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
@@ -31,7 +32,10 @@ export function Court({ view, game, event, index, selection, select, ...actions 
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;
     const canWatch = occupied > 0 && !seated && !visible;
-    const canRelease = view.isOrganizer && (occupied > 0 || !fixed && !!court.activity);
+    const available = rotation.filter((game) =>
+        tableRollout.hostExtraGames || game === 'checkers' || game === court.activity
+    );
+    const canRelease = view.isOrganizer && (occupied > 0 || !fixed && available.length > 1);
     const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
@@ -64,6 +68,7 @@ export function Court({ view, game, event, index, selection, select, ...actions 
                         <ReleaseTable
                             key={occupied ? 'release' : 'change'}
                             court={fixed ? { ...court, activity: undefined } : court}
+                            available={available}
                             interrupted={interrupted}
                             {...actions}
                         />
@@ -77,9 +82,10 @@ export function Court({ view, game, event, index, selection, select, ...actions 
 interface ReleaseProps extends EventActions {
     readonly court: RoomEvent.View['courts'][number];
     readonly interrupted: boolean;
+    readonly available: readonly NightGame[];
 }
 
-function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
+function ReleaseTable({ court, interrupted, disabled, act, available }: ReleaseProps) {
     const [activity, setActivity] = useState<string>();
     const empty = court.capacity === court.availableSeats;
     if (activity === undefined) {
@@ -108,11 +114,11 @@ function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
                         : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
                 </p>
             )}
-            {activity && (
+            {activity && available.length > 1 && (
                 <label>
                     Next game
                     <select disabled={disabled} value={activity} onChange={(event) => setActivity(event.target.value)}>
-                        {courtGames.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
+                        {available.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
                     </select>
                 </label>
             )}

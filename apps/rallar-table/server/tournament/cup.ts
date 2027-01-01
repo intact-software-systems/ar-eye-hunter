@@ -15,13 +15,20 @@ import {
     toVisibleMatch,
     type RoundMatch
 } from '../round-match.ts';
-import { callMatch, isPaused, resolveAllowed, tables } from './call-match.ts';
+import {
+    callMatch,
+    finishes,
+    isPaused,
+    resolveAllowed,
+    tables
+} from './call-match.ts';
 import type { Roster } from './compute-roster.ts';
 import { computeDraw, createDraw } from './draw.ts';
 import { computePhysicalReport } from './physical.ts';
 
 export interface Cup extends CupState {
     readonly assignments: readonly Assignment[];
+    readonly [finishes]?: readonly AssignmentView[];
 }
 
 export interface Assignment extends CupAssignment {
@@ -50,7 +57,7 @@ interface DigitalAction {
 
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
     if (!isCupGame(game)) {
-        return Either.ofLeft('Choose Four in a Row or Checkers.');
+        return Either.ofLeft('Choose a game that supports Tournament Night.');
     }
     if (!tables.includes(tableCount)) {
         return Either.ofLeft('Choose one or two tables.');
@@ -122,11 +129,26 @@ function playDigital({ cup, assignment, command, access }: DigitalAction): Eithe
     if (next.match === play.match) {
         return Either.ofLeft('That move is no longer available.');
     }
-    if (next.match.result) {
-        const { winner } = next.match.result;
-        return releaseAssignment(cup, assignment, winner === 'draw' ? winner : players[winner]);
+    if (!next.match.result) {
+        return updateAssignment(cup, { ...assignment, play: next });
     }
-    return updateAssignment(cup, { ...assignment, play: next });
+
+    const { winner } = next.match.result;
+    const outcome = winner === 'draw' ? winner : players[winner];
+    const released = releaseAssignment(cup, assignment, outcome);
+    if (next.game === 'checkers' || next.game === 'four-in-a-row') {
+        return released;
+    }
+    const { play: _play, ...details } = assignment;
+    const finish: AssignmentView = {
+        ...details,
+        allowed: [],
+        view: { ...toVisibleMatch(next.game, next, null), seat: null, ready: 2, paused: false, interrupted: false }
+    };
+    return released.mapRight((updated) => ({
+        ...updated,
+        [finishes]: [...(cup[finishes] ?? []), finish].sort((a, b) => a.table - b.table)
+    }));
 }
 
 function updateAssignment(cup: Cup, updated: Assignment): Either<string, Cup> {
@@ -165,5 +187,5 @@ export function toCupView(cup: Cup, access: CupAccess): CupView {
         };
         return { ...publicAssignment, allowed, view };
     });
-    return { game, tableCount, draw, assignments, mixedGames: cup.mixedGames };
+    return { game, tableCount, draw, assignments, finishes: cup[finishes] ?? [], mixedGames: cup.mixedGames };
 }

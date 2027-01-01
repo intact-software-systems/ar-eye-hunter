@@ -1,17 +1,41 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
+import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
 import { checkersGame, hexGame } from '../games.ts';
+import type { NightGame } from './round.ts';
 
-export const courtGames = [checkersGame.id, hexGame.id] as const;
+export const rotatingGames = [
+    'festival-faces',
+    'ridge-lines',
+    'night-market',
+    'waypoints',
+    'lantern-case',
+    'word-ferries'
+] as const satisfies readonly NightGame[];
+export const courtGames = [checkersGame.id, hexGame.id, ...rotatingGames] as const;
 export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {
     return courtGames.some((game) => game === value);
 }
 
 export const gameNightCapacity = 6;
-export const matchedNight = { game: checkersGame.id, layout: 'double', timed: false } as const;
+export const matchedNight = {
+    games: [
+        checkersGame.id,
+        'black-hole',
+        'stigespill',
+        'mist-patrol',
+        'signal-runs',
+        'harbor-tiles',
+        'sugoroku',
+        'stigespill-tactical',
+        ...rotatingGames
+    ] as const satisfies readonly NightGame[],
+    layout: 'double',
+    timed: false
+} as const;
 
-export function supportsNightActivity(matchedActivity: string | undefined) {
-    return matchedActivity === undefined || matchedActivity === matchedNight.game;
+export function isMatchedGame(activity: string | null | undefined): activity is typeof matchedNight.games[number] {
+    return matchedNight.games.some((game) => game === activity);
 }
 
 export const tableLayouts = {
@@ -30,4 +54,14 @@ export function readLayout(capacities: ApiJsonValue | undefined) {
             }
         }
     }
+}
+
+export function supportsCourtActivities(courts: readonly RoomEvent.CourtSetup[]) {
+    if (courts.every((court) => court.activity === undefined)) {
+        return true;
+    }
+    if (readLayout(courts.map((court) => court.capacity)) === 'hearts') {
+        return courts[0].activity === 'checkers' && courts[1].activity === 'hearts';
+    }
+    return courts.length === 2 && courts.every((court) => court.capacity === 2 && isCourtGame(court.activity));
 }

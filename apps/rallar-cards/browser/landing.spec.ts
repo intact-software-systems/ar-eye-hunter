@@ -6,19 +6,9 @@ test('public entry ignores caller-supplied return targets and cannot redeem a co
     await checkPublicEntry(page);
 });
 
-test('direct links open only the configured titles', async ({ page }) => {
-    if (!process.env.CARDS_RECOVERY) {
-        await page.goto('/eights');
-        await expect(page.getByRole('button', { name: 'Host Crazy Eights' })).toBeVisible();
-        return;
-    }
-    await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Host Hearts' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Crazy Eights' })).toHaveCount(0);
+test('a direct Crazy Eights link offers temporary hosting', async ({ page }) => {
     await page.goto('/eights');
-    await expect(page.getByRole('alert')).toContainText('unavailable');
-    await page.getByRole('link', { name: 'Hearts' }).click();
-    await expect(page.getByRole('button', { name: 'Host Hearts' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Host Crazy Eights' })).toBeVisible();
 });
 
 test('players can check the rules and paste an invitation without hosting', async ({ page }) => {

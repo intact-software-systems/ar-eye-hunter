@@ -1,12 +1,12 @@
-import type { Browser, BrowserContext } from '@playwright/test';
+import type { BrowserContext } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { MIN_COMPRESSED_FRAME_CHARACTERS } from '../../../apps/api-v1/src/runtime/to-compressing-server-socket.ts';
 import { BrowserWireRecorder } from '../../../packages/shared-test/wire-meter/browser-wire-recorder.ts';
 import { computeWireFigures } from '../../../packages/shared-test/wire-meter/compute-wire-figures.ts';
-import { WireByteProxy } from '../../../packages/shared-test/wire-meter/wire-byte-proxy.ts';
 import type { WireMember } from '../../../packages/shared-test/wire-meter/wire-window.ts';
+import type { MeteredConnections, MeteredContext } from './metered-connections.ts';
 import { computeEgressGrowth, ServerEgressReader } from './server-egress-reader.ts';
 import { WIRE_FIGURES_DIRECTORY, type WireMeterApi } from './wire-meter-services.ts';
 
@@ -22,33 +22,33 @@ export interface WireWindowInput {
     readonly pacingTopicId: string | null;
 }
 
+interface MeteredMember extends MeteredContext {
+    readonly recorder: BrowserWireRecorder;
+}
+
 /** Measures one API's traffic with the pages of the contexts it opened, and nothing else, connected to it. */
 export class WireMeter {
-    readonly #api: WireMeterApi;
-    readonly #proxy: WireByteProxy;
+    readonly #apiHost: string;
+    readonly #connections: MeteredConnections;
     readonly #serverEgress: ServerEgressReader;
-    readonly #recorders: BrowserWireRecorder[] = [];
-    readonly #contexts: BrowserContext[] = [];
+    readonly #members: MeteredMember[] = [];
 
-    private constructor(api: WireMeterApi, proxy: WireByteProxy, serverEgress: ServerEgressReader) {
-        this.#api = api;
-        this.#proxy = proxy;
+    private constructor(api: WireMeterApi, connections: MeteredConnections, serverEgress: ServerEgressReader) {
+        this.#apiHost = `localhost:${api.advertisedPort}`;
+        this.#connections = connections;
         this.#serverEgress = serverEgress;
     }
 
-    static async open(api: WireMeterApi): Promise<WireMeter> {
-        const serverEgress = await ServerEgressReader.open(api);
-        const proxy = await WireByteProxy.open({ listenPort: api.advertisedPort, upstreamPort: api.listenPort });
-        return new WireMeter(api, proxy, serverEgress);
+    /** Closes the connections with itself. */
+    static async open(api: WireMeterApi, connections: MeteredConnections): Promise<WireMeter> {
+        return new WireMeter(api, connections, await ServerEgressReader.open(api));
     }
 
-    async openMemberContext(browser: Browser, role: string): Promise<BrowserContext> {
-        const context = await browser.newContext();
-        this.#contexts.push(context);
-        this.#recorders.push(
-            new BrowserWireRecorder({ context, role, apiHost: `localhost:${this.#api.advertisedPort}` })
-        );
-        return context;
+    async openMemberContext(role: string): Promise<BrowserContext> {
+        const metered = await this.#connections.openContext();
+        const recorder = new BrowserWireRecorder({ context: metered.context, role, apiHost: this.#apiHost });
+        this.#members.push({ ...metered, recorder });
+        return metered.context;
     }
 
     /** Measures the next `windowMs` and writes the figures. The recorded frames are not kept. */
@@ -68,7 +68,7 @@ export class WireMeter {
             serverBytesByTopicId: computeEgressGrowth(bytesBefore, bytesAfter),
             serverCompressesFromCharacters: MIN_COMPRESSED_FRAME_CHARACTERS,
             pacingTopicId,
-            members: await Promise.all(this.#recorders.map((recorder) => this.#readMember(recorder, fromMs, toMs)))
+            members: await Promise.all(this.#members.map((member) => readMember(member, { fromMs, toMs })))
         });
         await mkdir(WIRE_FIGURES_DIRECTORY, { recursive: true });
         await writeFile(
@@ -79,23 +79,21 @@ export class WireMeter {
     }
 
     async close(): Promise<void> {
-        await Promise.all(this.#contexts.map((context) => context.close()));
-        await this.#proxy.close();
+        await this.#connections.close();
     }
+}
 
-    async #readMember(recorder: BrowserWireRecorder, fromMs: number, toMs: number): Promise<WireMember> {
-        const { target, earlierFrames, frames } = recorder.resolveSteadyConnection(fromMs, toMs)
-            .fold(failWindow, (connection) => connection);
-        const connectionBytes = this.#proxy.computeByteLength({ target, fromMs, toMs })
-            .fold(failWindow, (byteLength) => byteLength);
-        return {
-            role: recorder.role,
-            earlierFrames,
-            frames,
-            exchanges: await recorder.readExchanges(fromMs, toMs),
-            connectionBytes
-        };
-    }
+async function readMember({ recorder, computeConnectionBytes }: MeteredMember, span: WindowSpan): Promise<WireMember> {
+    const { fromMs, toMs } = span;
+    const { target, earlierFrames, frames } = recorder.resolveSteadyConnection(fromMs, toMs)
+        .fold(failWindow, (connection) => connection);
+    return {
+        role: recorder.role,
+        earlierFrames,
+        frames,
+        exchanges: await recorder.readExchanges(fromMs, toMs),
+        ...computeConnectionBytes({ target, ...span }).fold(failWindow, (connectionBytes) => connectionBytes)
+    };
 }
 
 function failWindow(reason: string): never {

@@ -126,11 +126,35 @@ test('a logout replayed by credential proof names no session, so it closes no so
     const response = await app.request(`/api/auth/logout/requests/${REQUEST_ID}`, {
         method: 'POST',
         headers: { authorization: `Bearer ${SESSION.accessToken}`, 'x-client-id': SESSION.clientId },
-        body: JSON.stringify({})
+        body: JSON.stringify({ sessionId: SESSION.sessionId })
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { loggedOut: true });
     assert.deepEqual(closedSessionIds, []);
+});
+
+test('a logout retried without the session id discloses no recorded logout and stays the plain auth failure', async () => {
+    let replays = 0;
+    const app = createTracedApiTestApp();
+    configRoutes.registerConfigRoutes(
+        app,
+        createConfigRouteTestDependencies({
+            requireApiAuthSession: () => Promise.reject(authenticationRequired('Session cannot be used any longer')),
+            appAuthInbox: ({
+                replayLogoutSessionWithCredentialProof: () => {
+                    replays += 1;
+                    return Promise.resolve(Either.ofRight({ loggedOut: true }));
+                }
+            }) as never
+        })
+    );
+
+    const response = await app.request(`/api/auth/logout/requests/${REQUEST_ID}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${SESSION.accessToken}`, 'x-client-id': SESSION.clientId },
+        body: JSON.stringify({})
+    });
+    assert.deepEqual({ status: response.status, replays }, { status: 401, replays: 0 });
 });
 
 test('a logout whose session is denied, not unauthenticated, is never answered from a recorded logout', async () => {

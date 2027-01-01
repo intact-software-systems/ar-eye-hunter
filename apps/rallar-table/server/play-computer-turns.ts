@@ -1,16 +1,35 @@
 import { battleship } from '../src/battleship/battleship.ts';
 import * as Battleship from '../src/battleship/choose-turn.ts';
+import * as BlackHole from '../src/black-hole/choose-turn.ts';
 import * as Checkers from '../src/checkers/choose-turn.ts';
+import { festivalFaces } from '../src/festival-faces/festival-faces.ts';
+import { FestivalPlayer } from '../src/festival-faces/festival-player.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
+import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
+import * as LanternCase from '../src/lantern-case/choose-turn.ts';
+import { lanternCase } from '../src/lantern-case/lantern-case.ts';
+import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
+import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
+import * as NightMarket from '../src/night-market/choose-turn.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
+import * as RidgeLines from '../src/ridge-lines/choose-turn.ts';
+import * as SignalRuns from '../src/signal-runs/choose-turn.ts';
+import { signalRuns } from '../src/signal-runs/signal-runs.ts';
+import * as Stigespill from '../src/stigespill/choose-turn.ts';
+import * as Sugoroku from '../src/sugoroku/choose-turn.ts';
+import * as Waypoints from '../src/waypoints/choose-turn.ts';
+import { waypoints } from '../src/waypoints/waypoints.ts';
+import * as WordFerries from '../src/word-ferries/choose-turn.ts';
+import { wordFerries } from '../src/word-ferries/word-ferries.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
-// A forced pass in Reversi can give the computer consecutive turns.
+// A forced pass can give the computer consecutive turns.
 export function playComputerTurns(play: RoundMatch, random: () => number): RoundMatch {
+    const memory = new FestivalPlayer();
     let current = play;
     while (!current.match.result && current.match.position.side === 1) {
-        const action = chooseTurn(current, random);
+        const action = chooseTurn(current, random, memory);
         if (action === undefined) {
             throw new Error('Computer has no move on its turn');
         }
@@ -23,8 +42,33 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
     return current;
 }
 
-function chooseTurn({ game, match }: RoundMatch, random: () => number) {
+function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: FestivalPlayer) {
     switch (game) {
+        case 'lantern-case':
+            return LanternCase.chooseTurn(lanternCase.view(match.position, 1), 'Easy', random());
+        case 'word-ferries':
+            return WordFerries.chooseTurn(wordFerries.view(match.position, 1), 'Easy', random());
+        case 'night-market':
+            return NightMarket.chooseTurn(match.position, 'Easy', random());
+        case 'waypoints':
+            return Waypoints.chooseTurn(waypoints.view(match.position, 1), 'Easy', random());
+        case 'festival-faces':
+            return memory.chooseTurn(festivalFaces.view(match.position, 1), 'Easy', random());
+        case 'ridge-lines':
+            return RidgeLines.chooseTurn(match.position, 'Easy', random());
+        case 'mist-patrol':
+            return MistPatrol.chooseTurn(mistPatrol.view(match.position, 1), 'Easy', random());
+        case 'signal-runs':
+            return SignalRuns.chooseTurn(signalRuns.view(match.position, 1), 'Easy', random());
+        case 'harbor-tiles':
+            return HarborTiles.chooseTurn(match.position, 'Easy', random());
+        case 'sugoroku':
+            return Sugoroku.chooseTurn(match.position, 'Easy', random());
+        case 'stigespill':
+        case 'stigespill-tactical':
+            return Stigespill.chooseTurn(match.position, 'Easy', random());
+        case 'black-hole':
+            return BlackHole.chooseTurn(match.position, 'Easy', random());
         case 'checkers':
             return Checkers.chooseTurn(match.position, 'Easy', random());
         case 'hex':

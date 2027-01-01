@@ -7,6 +7,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
+import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
 import {
     createManagedReplicaLinkEnvironment
 } from '../../../shared-test/black-box-runner/managed-api/create-managed-replica-link-environment.mts';
@@ -165,6 +166,8 @@ function createApiOptions(port: number, environment: Readonly<Record<string, str
             HOME: process.env.HOME,
             PORT: String(port),
             RALLAR_API_CONFIGURATION_PROFILE: 'prod',
+            CORS_ORIGINS: ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party']
+                .flatMap(publicOrigins).join(','),
             RALLAR_ICE_MODE: 'local',
             RALLAR_HTTP_HOSTNAME: '127.0.0.1',
             RALLAR_API_REPLICA_COUNT: String(API_PORTS.length),

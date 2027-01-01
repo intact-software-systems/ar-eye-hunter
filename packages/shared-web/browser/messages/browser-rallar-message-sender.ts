@@ -610,12 +610,12 @@ export class BrowserRallarMessageSender {
             onStorageUnavailable: resolveBrowserStorageUnavailablePolicy(channel),
             admittedCopy: false
         };
-        const { serverTime } = delivery.context;
         const handle = this.input.deliveries.open({
             message: delivery.message,
             carrier: delivery.carrier,
             rtcCapture: delivery.rtcCapture,
-            readDeadlineEpochMs: () => serverTime.readWindow().right?.latestEpochMs
+            readDeadlineEpochMs: (lifecycle) =>
+                this.input.sessionDeliveries.readDeadlineEpochMs(delivery.context, lifecycle)
         });
         this.input.dispatch.send(delivery);
         edgeOrderSend?.observe(handle);

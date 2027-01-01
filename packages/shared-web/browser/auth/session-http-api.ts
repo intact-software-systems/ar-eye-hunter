@@ -1,6 +1,7 @@
 import type {
     LoginRequest,
     LoginResponse,
+    LogoutRequest,
     LogoutResponse,
     RegisterRequest,
     RegisterResponse
@@ -10,6 +11,7 @@ import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-requ
 import { readApiBaseUrl } from '../api-client-config.ts';
 import {
     isolatedAccountRequest,
+    readApiRequestSession,
     sendApiHttpRequest,
     type ApiMutationRequestOptions
 } from '../api/send-api-http-request.ts';
@@ -46,12 +48,12 @@ export async function logoutFromApi(
     options: ApiMutationRequestOptions,
     isolatedBaseUrl?: string
 ): Promise<LogoutResponse> {
-    return await sendApiHttpRequest<Record<string, never>, LogoutResponse>({
+    return await sendApiHttpRequest<LogoutRequest, LogoutResponse>({
         baseUrl: isolatedBaseUrl ?? readApiBaseUrl(),
         isolated: isolatedBaseUrl === undefined ? undefined : isolatedAccountRequest,
         path: toApiMutationRequestPath('/api/auth/logout', options.requestId),
         method: 'POST',
-        body: {},
+        body: { sessionId: readApiRequestSession(options)?.sessionId },
         options
     });
 }

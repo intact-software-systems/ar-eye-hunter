@@ -5,7 +5,7 @@ import { GameBoard } from '../../tournament/game-board.tsx';
 import type { StationView } from '../../tournament/station-view.ts';
 import { Television } from '../../tournament/television.tsx';
 import { RoundBoard, turnLabel } from '../round-table.tsx';
-import { activityNames, nightGames } from '../round.ts';
+import { activityNames, nightGames, timeExpired } from '../round.ts';
 import { ScoreTables } from '../standings/scoreboard.tsx';
 import { idleTableLabel, type DisplayView, type LiveDisplay } from './display-view.ts';
 import { ExitStation } from './exit-station.tsx';
@@ -138,6 +138,7 @@ function LiveTables({ view }: { readonly view: LiveDisplay; }) {
                             <strong>
                                 {round ? turnLabel(round) : idleTableLabel(activity)}
                             </strong>
+                            {round?.match?.result?.reason === timeExpired && <p>{timeExpired}</p>}
                             {round?.turnDeadline !== undefined && (
                                 <span className="turn-clock">
                                     {Math.max(0, Math.ceil((round.turnDeadline - view.now) / 1000))}s to move

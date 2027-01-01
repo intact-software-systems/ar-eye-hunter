@@ -57,7 +57,7 @@ PostgreSQL and PostgreSQL pub/sub, exact HTTPS/WSS public URLs and CORS origins,
 authorization, Metered TURN, and the explicit black-box operator-token issuer. A new account needs
 the invitation code or an administrator, and the server accepts no bundled demo login and no session of
 a bundled client ([hosted accounts](../../docs/hosted-accounts.md)). It starts without an administrator;
-`AUTH_ADMIN_CLIENT_IDS` names one, and neither that list nor the operator list may hold a bundled identity.
+`AUTH_ADMIN_CLIENT_IDS` names one ([how](../../docs/hosted-accounts.md#name-the-administrator)), and neither that list nor the operator list may hold a bundled identity.
 
 Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for forced production hardening: it does not start
 without a named administrator, Metered TURN and exact HTTPS origins. Both profiles require a stable

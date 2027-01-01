@@ -8,8 +8,8 @@
   {
     "paths": ["apps/rallar-game-night/mixed"],
     "owner": "Knut-Helge Vik",
-    "command": "VITE_GAME_NIGHT_HEARTS=true npm run test:mixed -w rallar-game-night",
-    "reason": "This six-player integration suite requires both Game Night and Cards in the checkout. It runs three independent origins against one local API with a fixed Hearts deal."
+    "command": "npm run test:mixed -w rallar-game-night",
+    "reason": "This six-player suite runs Game Night, Table, Cards and Party on four independent origins against one local API with a fixed Hearts deal."
   },
   {
     "paths": ["tests/playwright/game-assets"],
@@ -43,7 +43,7 @@
   {
     "paths": ["apps/rallar-arena/browser"],
     "owner": "Knut-Helge Vik",
-    "command": "npm --workspace rallar-arena run test:browser && RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_ARENA_FULL_STACK=1 RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser",
+    "command": "npm --workspace rallar-arena run test:browser && RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_ARENA_PUBLIC_GAMES=1 npm --workspace rallar-arena run test:browser && RALLAR_ARENA_FULL_STACK=1 RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser",
     "reason": "Local Chromium checks for anonymous browsing, independent game catalogues and cross-site launches from the standalone Arena build. The game lanes cover play after arrival."
   },
   {
@@ -119,7 +119,7 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "npm run perf:wire",
-    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself. The Grumpy Town workload also runs once a day against its accepted budget (RW26): npm run perf:wire:budgets in wire-budget-observation.yml, which reports and blocks nothing."
+    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself. The Grumpy Town workload, and the idle room behind the hosted Caddy (Docker) that only the budgets use, also run once a day against their accepted budgets (RW26, RW28): npm run perf:wire:budgets in wire-budget-observation.yml, which reports and blocks nothing."
   },
   {
     "paths": ["packages/tests/hetzner/live-alerts"],

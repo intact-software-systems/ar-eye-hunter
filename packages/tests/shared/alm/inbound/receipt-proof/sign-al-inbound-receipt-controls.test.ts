@@ -341,7 +341,7 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         }
     );
 
-    it.each(['not-subscribed', 'before-entry', 'resync-required', 'expired'] as const)(
+    it.each(['not-subscribed', 'resync-required', 'expired'] as const)(
         'a counted recipient\'s %s NACK carries a proof that verifies',
         async (reason) => {
             const fixture = createSigningRuntime({ name: `nack-${reason}`, plan: withNackPlan(reason) });

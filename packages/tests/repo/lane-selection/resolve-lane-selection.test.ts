@@ -45,21 +45,9 @@ describe('lane selection by changed path', () => {
     });
 
     it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
-        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual([
-            'unit',
-            'bun',
-            'e2e-app',
-            'alm-smoke',
-            'alm-full',
-            'black-box',
-            'e2e-live-recipes',
-            'postgres-proofs',
-            'checks-games',
-            'fjordfall-multiplayer',
-            'e2e-rallar-table',
-            'dropworks',
-            'grumpy-town'
-        ]);
+        const consumers = everyLaneExcept('bun-games', ...AR_EYE_ROOMS, 'relic', 'relic-continuity', 'relic-tournaments');
+        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual(consumers);
+        expect(select('apps/rallar-table/public-description.ts')).toEqual(consumers);
         expect(select('apps/rallar-table/src/checkers/checkers-board.tsx')).toEqual(['unit', 'checks-games', 'e2e-rallar-table']);
     });
 
@@ -94,15 +82,8 @@ describe('lane selection by changed path', () => {
         expect(select(changedPath)).toEqual(lanes);
     });
 
-    it('adds only the game lanes that read the public root through the API', () => {
-        expect(select('scripts/public-apps/public-root.ts').filter((lane) => GAME_LANES.some((game) => game === lane))).toEqual([
-            'checks-games',
-            'fjordfall-smoke',
-            'fjordfall-multiplayer',
-            'e2e-rallar-table',
-            'dropworks',
-            'grumpy-town'
-        ]);
+    it('runs every lane but the game servers\' Bun tests when the public addresses change, which every web app reads', () => {
+        expect(select('scripts/public-apps/public-root.ts')).toEqual(everyLaneExcept('bun-games'));
     });
 
     it('adds up the lanes of every changed path, so an app with its own tests needs no rule of its own', () => {

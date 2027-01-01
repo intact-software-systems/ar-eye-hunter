@@ -1,5 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-import { play, reconnect, startTable } from '../players.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    play,
+    reconnect,
+    startTable
+} from '../players.ts';
 import { startParty } from '../start-party.ts';
 
 async function finish(page: Page) {
@@ -77,9 +86,27 @@ test('Four players reconnect during a vote and move to a compatible game', async
     await choose.hover();
     await expect.soft(choose).toHaveCSS('color', ink, { timeout: 1000 });
     await choose.click();
-    await expect.soft(phone.getByRole('group', { name: 'Next game for 4' })).toHaveCSS('color', ink, { timeout: 1000 });
-    const suggestion = phone.getByRole('button', { name: /^Suggest / });
-    await expect(suggestion).toHaveCount(1);
+    const choices = phone.getByRole('group', { name: 'Next game for 4' });
+    await expect.soft(choices).toHaveCSS('color', ink, { timeout: 1000 });
+    const compatible = [
+        'Ludo',
+        'Stigespill Classic',
+        'Stigespill Tactical',
+        'Sugoroku',
+        'Harbor Tiles',
+        'Festival Faces',
+        'Ridge Lines',
+        'Night Market',
+        'Waypoints',
+        'Lantern Case',
+        'Word Ferries',
+        'Signal Runs'
+    ];
+    await expect(choices.getByRole('button', { name: /^Suggest / })).toHaveCount(compatible.length);
+    for (const title of compatible) {
+        await expect(choices.getByRole('button', { name: 'Suggest ' + title, exact: true })).toBeVisible();
+    }
+    const suggestion = choices.getByRole('button', { name: 'Suggest Ludo', exact: true });
     await suggestion.hover();
     await expect(suggestion).toHaveCSS('color', ink, { timeout: 1000 });
     await pages[0].getByRole('button', { name: 'Game library' }).click();

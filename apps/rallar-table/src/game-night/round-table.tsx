@@ -1,19 +1,41 @@
 import { useEffect, useState } from 'react';
+import { seatColours } from '../party/seat-colours.ts';
 
 import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
 
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
+import { BlackHoleBoard } from '../black-hole/black-hole-board.tsx';
+import * as BlackHole from '../black-hole/black-hole.ts';
+import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers-game.tsx';
+import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
+import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
+import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
+import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
+import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
+import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
+import { NightMarketBoard } from '../night-market/night-market-board.tsx';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
-import { nightGames, timeExpired, type RoundView } from './round.ts';
+import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
+import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
+import * as SignalRuns from '../signal-runs/signal-runs.ts';
+import * as Stigespill from '../stigespill/stigespill.ts';
+import * as Sugoroku from '../sugoroku/sugoroku.ts';
+import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
+import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
+import {
+    nightGames,
+    timeExpired,
+    type RoundView
+} from './round.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {
@@ -21,6 +43,19 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'lantern-case': seatColours,
+    'word-ferries': seatColours,
+    'night-market': seatColours,
+    waypoints: seatColours,
+    'festival-faces': seatColours,
+    'ridge-lines': seatColours,
+    'mist-patrol': MistPatrol.colours,
+    'signal-runs': SignalRuns.colours,
+    'harbor-tiles': HarborTiles.colours,
+    sugoroku: Sugoroku.colours,
+    stigespill: Stigespill.colours,
+    'stigespill-tactical': Stigespill.colours,
+    'black-hole': BlackHole.colours,
     checkers: Checkers.colours,
     battleship: battleship.colours(2),
     hex: Hex.colours,
@@ -35,14 +70,14 @@ export function turnLabel({ game, seat, match, paused, interrupted }: RoundView)
     if (!match) {
         return 'Waiting for opponent';
     }
-    if (match.result) {
-        const winner = match.result.winner;
-        if (winner === 'draw') {
-            return 'Draw';
-        }
-        if (seat === null) {
-            return sides[game][winner] + ' won';
-        }
+    const winner = match.result?.winner;
+    if (winner === 'draw') {
+        return 'Draw';
+    }
+    if (winner !== undefined && seat === null) {
+        return sides[game][winner] + ' won';
+    }
+    if (winner !== undefined) {
         return seat === winner ? 'You won' : 'You lost';
     }
     if (paused) {
@@ -87,16 +122,12 @@ function TurnClock({ deadline }: { readonly deadline: number; }) {
 
 function RoundStatus({ round, mode }: RoundStatusProps) {
     const { view, status, retry } = round;
-    const seat = view?.seat;
+    const player = view?.seat != null ? 'You · ' + sides[view.game][view.seat] : 'Player';
     const label = status === 'online' ? view && turnLabel(view) : connectionLabels[status];
     return (
         <>
             <div className="round-status" role="status">
-                <span>
-                    {mode === 'play'
-                        ? (view && seat != null ? 'You · ' + sides[view.game][seat] : 'Player')
-                        : 'Watching'}
-                </span>
+                <span>{mode === 'play' ? player : 'Watching'}</span>
                 <strong>{label}</strong>
             </div>
             {view?.turnDeadline !== undefined && <TurnClock key={view.turnDeadline} deadline={view.turnDeadline} />}
@@ -180,7 +211,41 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const { seat, paused, match } = view;
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
+    const watching = seat === null;
+    const lastMove = watching ? match.history.at(-1) : undefined;
+    const display = { ...controls, watching, lastMove };
     switch (view.game) {
+        case 'lantern-case':
+            return <LanternCaseBoard {...display} position={view.match.position} />;
+        case 'word-ferries':
+            return <WordFerriesBoard {...display} position={view.match.position} />;
+        case 'night-market':
+            return <NightMarketBoard {...display} position={view.match.position} />;
+        case 'waypoints':
+            return <WaypointsBoard {...display} position={view.match.position} />;
+        case 'festival-faces':
+            return <FestivalFacesBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+        case 'ridge-lines':
+            return <RidgeLinesBoard {...display} position={view.match.position} />;
+        case 'mist-patrol':
+            return <MistPatrolBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+        case 'signal-runs':
+            return <SignalRunsBoard {...controls} position={view.match.position} lastMove={lastMove} />;
+        case 'harbor-tiles':
+            return (
+                <HarborTilesBoard
+                    {...controls}
+                    position={view.match.position}
+                    watching={watching}
+                    history={match.history}
+                />
+            );
+        case 'sugoroku':
+        case 'stigespill':
+        case 'stigespill-tactical':
+            return <RaceBoard {...controls} match={view.match} watching={watching} />;
+        case 'black-hole':
+            return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'checkers':
             return <CheckersBoard {...controls} position={view.match.position} />;
         case 'hex':

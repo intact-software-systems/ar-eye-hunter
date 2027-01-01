@@ -163,6 +163,7 @@ function createFilters(connectedPeerIds: readonly string[]): WsCapturedRecipient
         durable: keepAll,
         local: keepAll,
         socket: keepAll,
+        keptCopy: keepAll,
         roomAudience: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => connectedPeerIds.includes(sessionId))
     };
 }

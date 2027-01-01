@@ -1,14 +1,151 @@
 # Rallar Table
 
-Choose a classic from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
+Choose a game from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
 
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
-Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
-leaves openings for practice. Expert searches more replies before choosing a move.
+Black Hole, Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs,
+Harbor Tiles, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert.
+Where a move offers a choice, the level changes the computer’s strategy. Dice stay fair.
+
+## Six games for two to four players
+
+These six games support five computer levels, Same Screen and Friend. Game Night
+and Tournament Night use two seats. Each paragraph pair also gives the two
+games that alternate in a mixed league, starting with the host's choice.
+
+**Festival Faces** gives everyone the same mask for each of three rounds.
+Memorize the five features and choose **Hide mask**. Place them in separate
+squares by touch or keyboard. An exact match earns two points and an adjacent
+square in the same row or column earns one. Everyone can compare their guesses
+once the round ends. Reconnecting after Hide resumes placement with the same deadline.
+
+**Ridge Lines** gives you two supply for one order. Use the map or **Site list**
+to reinforce your camp, hold a connected post or challenge a neighbour. Equal
+forces clear the post. Review the projected points before **Send order**. At
+the end of each of eight rounds, each ridge linked to your camp scores one.
+The opener rotates, so the same person may act twice in a row.
+
+**Night Market** lasts six days. Check the forecast before selling a crate.
+Only the first seller at a stall each day gets the sale. Invest for three
+extra coins on each later sale there, or restock three crates for free.
+The first seller rotates daily. Most coins wins.
+
+**Waypoints** gives each traveller eight choices. Learn skills, rest for three
+hours or spend two hours on a project. The first contribution earns five
+points and later contributions earn three. Your private goal adds six if you
+reach both targets. Compare routes and goals after the last choice.
+
+**Lantern Case** asks who returned the lantern, where and with which relic.
+Inspect a private lead or seal a conclusion. After six inspections you must
+seal. Everyone sees the solution once the last investigator finishes. Fewest
+leads among correct answers wins. No correct answers or tied leaders draw.
+
+**Word Ferries** gives you eight letters for each of six ports. Include the
+marked vowel and use at least three letters, four on the last three crossings.
+Tap tiles or type a word. Each tile can be used once. Earn a point per letter
+or pass for zero. Deliveries are public. Open **Word list** offline for the
+145 English words in [rules version 1](src/word-ferries/ports.ts). The list
+was written for Table and uses no third-party dictionary or licence. Surrounding
+whitespace is ignored. Only A–Z in either case is accepted.
+
+## Other games
+
+**Black Hole** is a two-player game on a triangle of 21 cells. Red circles start.
+Take turns placing your next number, from 1 through 10, in any empty cell.
+The last empty cell becomes the black hole. Add up only your highlighted
+neighbours. The lower total wins and equal totals draw. For example, Red’s
+3 and 8 beat Blue’s 6 and 7 by 11 to 13.
+
+**Stigespill Classic** and **Stigespill Tactical** each support two to four players.
+Roll once, starting from 0. Follow the numbers and take one ladder up or slide down
+when you land on its start. Pawns may share any square. Land exactly on 100 to finish.
+If every pawn would overshoot, you stay put and pass automatically.
+
+Classic moves your only pawn for you. All five levels use the same fair die, with identical
+odds. Tactical lets you choose one of two pawns after each roll. Bring both home to win.
+Beginner favours smaller gains and Expert estimates which move takes fewer turns to finish.
+The referee keeps the roll while you choose, including when a friend reconnects.
+Each variant has its own invitations, favorites and recent setup.
+
+**Sugoroku** is a two- to four-player picture journey from Port 0 to Summit 24.
+After each roll, choose River to advance by the die or Ridge to go two steps farther.
+Ridge stops at gates 8 and 16 even if steps remain. Landing on a Ridge detour (−3)
+sends you back three stops. Landing at an inn costs your next turn. River ignores
+all signs. Share any stop. Reach or pass 24 to win. Beginner takes slower routes
+and Expert compares expected turns, including rests. Every level uses the same die.
+
+Game Night and Tournament Night use two seats. The Game Night clock covers both
+the roll and the choice. Reconnect to finish the same roll before time runs out.
+
+**Mist Patrol** is a two-player contest for two beacons in a foggy valley.
+Red starts on row 1 and Blue on row 5. Choose **Change formation** to cycle
+through the six arrangements of Lark, Reed and Tide. **Deploy patrol** locks
+your choice. Your opponent sees question marks until a unit is revealed.
+An open circle marks a unit known only to you. A filled circle means everyone
+knows its identity.
+
+Tap a unit or press Space or Enter. Step one square up, down, left or right,
+or choose **Scout** and reveal one hidden rival within two such steps. Scouting
+works through other units and uses the entire turn. Step onto a rival to reveal
+both units and contest the square. Lark beats Reed, Reed beats Tide and Tide
+beats Lark. The winner occupies the square and the loser leaves. Equal units
+both leave, except on a beacon where the defender stays.
+
+Occupy both gold stars at A3 and C3 until your next turn to win. If neither
+patrol has two units left, draw. Otherwise eliminating the last rival also
+wins. Dusk ends the game in a draw after 20 rounds if nobody has won.
+Computer opponents see only their own patrol and public markers. Beginner
+picks any legal move. Expert weighs possible rival formations and replies.
+
+On Game Night the optional 30-second clock includes each deployment.
+Previewing formations or choosing a unit leaves the deadline unchanged.
+Spectators and paired TVs see only markers, public reveals and public moves.
+For a shared Tournament Night station, hand it over before **Ready for turn**.
+The station receives the active seat’s view and covers it between turns.
+The referee replays private orders after a tournament restart and checks
+the entire position before resuming.
+
+**Signal Runs** is a private tile game for two to four players. Each colour, marked
+A–D, has one signal of each number 1–7. Take five apiece and leave the rest
+face down. Red starts. Make a run of three or more consecutive numbers of
+one colour, or a group of three or four colours showing the same number.
+
+Tap or use Space to select signals from your rack or the table. Choose
+**New route** or **Add to** a row. Undo steps until the preview works.
+Commit all routes together, keeping every public tile and adding at least
+one of your own. You can draw one tile instead, discarding the preview.
+When the supply is empty you may pass.
+
+Each tile added scores two. Each of three public goals pays five once to
+the first builder. Express needs a run of four or more, Junction needs a
+group and Hub needs a group of four. One build can earn several bonuses.
+Going out earns six extra points and ends the game. A full circuit of passes
+also ends play. Highest score wins and tied leaders draw. Beginner makes
+small independent routes, Easy samples single routes, Medium favours length,
+Hard scores goals and Expert also considers splitting into two routes.
+
+**Harbor Tiles** is a public strategy game for two to four players. Each player
+has one Pier, Hook, Wake, Bend and Raft. Build from the dock in your corner.
+A ring on either end of the new shape must share an edge with your dock or
+one of your existing rings. Touching other tiles is fine, overlapping is illegal.
+Select a shape, rotate or flip it and click a dashed square to preview the full
+placement. The solid dot in the shape marks the starting square. Keyboard players
+can use Tab and Enter or Space. Use Zoom in and scroll for a closer look.
+
+Each covered square scores one point. Add the printed bonuses on lighthouses
+(two near the centre, three along each shore and five at the centre). Start with
+Pier at B1 for six points. Red builds first, so in two-player matches Blue starts
+with six points, the value of the central lighthouse square. Blocked seats pass
+automatically. Once nobody can build, the highest score wins. Tied leaders draw.
+
+Beginner prefers small gains. Easy chooses a random placement. Medium builds
+large shapes, Hard favours lighthouse bonuses and Expert also compares the next
+player’s opportunities with its own. Both event formats use two seats. Only
+Place submits a move and renews a timed turn, even after a forced pass.
 
 Star a game to pin it. **Play again** remembers up to three games after a move and opens
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
@@ -63,7 +200,8 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-Go, larger tables and private games run in memory outside player browsers. Everyone must vote
+For the six games above, Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+referees play and keeps each match in memory. Everyone must vote
 to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
 In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
 the table, and a move made while the other player is away is sent when that player is back.
@@ -78,9 +216,10 @@ invitation there. An installed app may have separate storage from the browser.
 If you already joined elsewhere, return there to avoid taking a second place.
 
 Serve the production build at the origin root with the manifest and icons.
-Serve `/table-worker.js` as JavaScript. The worker handles failed home page
-navigations with **Retry**. You need a connection to launch the app. Close all
-Table windows after play to let a waiting worker update take effect.
+Serve `/table-worker.js` as JavaScript. Once the worker has cached the library,
+you can launch it offline for local games. If the cache is missing, reconnect
+and choose **Retry**. Friend and event play need a connection. Close all Table
+windows after play to let a waiting worker update take effect.
 
 ## Table-ready alerts
 
@@ -109,14 +248,18 @@ These build settings default to enabled inside Game Night. Each `false` setting
 changes the controls shown by the next client build. The referee and Rallar still
 validate every move and event action. Already open clients keep their prior settings.
 
-| Build setting                  | What pauses                                       | What remains available                     |
-| ------------------------------ | ------------------------------------------------- | ------------------------------------------ |
-| `VITE_TABLE_ALERTS=false`      | New alert enrollment                              | Opt-out and verification of pending clicks |
-| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                        | Cancel or redeem an existing code          |
-| `VITE_TABLE_EXTRA_GAMES=false` | Hosting new Hex, Reversi and Four in a Row nights | Existing invitations and rounds            |
-| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2              | Existing computer tables                   |
-| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                          | Ordinary watching and referee scoring      |
-| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                        | Existing deadlines and results             |
+| Build setting                  | What pauses                                  | What remains available                     |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------ |
+| `VITE_TABLE_ALERTS=false`      | New alert enrollment                         | Opt-out and verification of pending clicks |
+| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                   | Cancel or redeem an existing code          |
+| `VITE_TABLE_EXTRA_GAMES=false` | Extra games for hosts and new party searches | Existing invitations and rounds            |
+| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2         | Existing computer tables                   |
+| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                     | Ordinary watching and referee scoring      |
+| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                   | Existing deadlines and results             |
+
+With extra games paused, hosts can start Checkers and Battleship nights. New party
+searches offer Checkers only. A matched invitation already issued for another supported
+game can still be accepted. Keep parties and event invitations enabled for this.
 
 After deployment reopen from the Home Screen. Confirm **Resume Game Night**
 restores the same guest, check an outstanding alert, and verify **Turn off alerts**
@@ -154,13 +297,48 @@ check see [two households](field-test.md#connect-two-households).
 ### Find an opponent
 
 To enable public matching for parties, also set `VITE_TABLE_MATCHMAKING=true` and start
-the local API with `TABLE_MATCHMAKING=true`. In deployment use the
-[platform settings](../api-v1/src/configuration/README.md) with strict reads, application
-`rallar-table`, activity `checkers`, capacity 6 and court capacities `[2, 2]`. The local API
-and host form use the layout in `src/game-night/table-layout.ts`. Omit the activity and
-disable the switch to pause new searches. Existing visits and private invitations still work.
+the local API with `TABLE_MATCHMAKING=true` alongside the party settings above.
+Keep `RALLAR_STATE_STRICT_READ_AUTH=true` throughout the lifetime of matched rooms.
+On each API replica merge this entry into `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON`
+with the [platform settings](../api-v1/src/configuration/README.md) above.
 
-The hosts choose **Find another party**. The earlier host selects **Host matched Game Night**
+```json
+{
+  "rallar-table": {
+    "players": 2,
+    "searchTimeoutMs": 120000,
+    "confirmationTimeoutMs": 90000,
+    "maxSearching": 256,
+    "eventFormats": [
+      { "activity": "checkers", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "signal-runs", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "harbor-tiles", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "sugoroku", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "festival-faces", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "ridge-lines", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "night-market", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "waypoints", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "lantern-case", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "word-ferries", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "stigespill-tactical", "capacity": 6, "courtCapacities": [2, 2] }
+    ]
+  }
+}
+```
+
+The local API uses the same formats from `src/game-night/table-layout.ts`.
+To pause new searches, rebuild with `VITE_TABLE_MATCHMAKING=false` and omit
+`eventFormats` on the API. Keep guest events and invitations enabled for existing
+visits and private invitations.
+
+Both hosts pick the same **Match game** for two untimed human tables. Choose
+Checkers (the default), Black Hole, Stigespill Classic, Stigespill Tactical,
+Sugoroku, Harbor Tiles, Signal Runs, Mist Patrol or any of the six games above. Both hosts choose **Find another party**.
+The game stays fixed during search and retry. Use **Cancel search** to start over.
+The earlier host selects **Host matched Game Night**
 and **Create**. The second host can decline or accept. Each guest chooses whether to play.
 Select **Play next** to face a player from the other party. To move an offer, open the
 **Transfer link** on a new device and enter the separate code before the seat expires.
@@ -177,9 +355,10 @@ Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-choose Checkers, Battleship, Hex, Reversi or Four in a Row, enter a name and
-optionally select **Two tables** for four
-simultaneous players. The game applies to both tables for the evening. A guest can check
+then select Checkers, Battleship, Black Hole, Stigespill Classic, Stigespill Tactical,
+Sugoroku, Mist Patrol, Signal Runs, Harbor Tiles, Hex, Reversi, Four in a Row or any of the six games above.
+Enter a name and optionally select **Two tables** for four simultaneous players.
+The game applies to both tables for the evening. A guest can check
 the game before joining, then accept or decline the seat separately. The short code by
 each guest's name helps the host distinguish guests who chose the same name.
 Share the participant QR or copied link. Visitors choose a name
@@ -197,7 +376,8 @@ when no successors have been nominated. The first claim the server accepts wins.
 Choose **Play next**, then **Take seat** before the offer expires. **Watch** leaves
 your place in the queue intact. Use **Resume seat** after a reload. **Leave round**
 interrupts play without a winner. The host can release even a partially filled table.
-Each release starts a fresh round for the next pair. In Battleship only the player can see
+Each release starts a fresh round for the next pair. In Signal Runs, spectators see only
+committed routes, scores, counts and public moves. In Battleship only the player can see
 their fleet. Watchers can switch between Navy and Gold shots. A seated host sees the other
 table's turn and result without leaving their own board.
 
@@ -215,14 +395,17 @@ the API controls guest creation. Use trusted HTTPS on a shared network for camer
 
 ## Add a game
 
-Define a stable ID and rules version in `src/games.ts` for a host-run game or `src/party/games.ts` for a server-run game. Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID
+Define a stable ID and rules version in `src/games.ts` for a host-run game.
+For a server-run game, see `src/party/games.ts` or the game's own metadata
+such as `src/harbor-tiles/harbor-tiles-metadata.ts`. Register lazy setup, rules
+and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the
 rules, board, colours and worker factory to ComputerMatch. Use runComputer in the worker and useBoardScene for WebGL lifecycle. GameTable renders the common
 controls. Give OnlineMatch the board, colours, rules and decoders. It connects the controls
 to OnlineTable for seat checks, retries and snapshots.
 
-For more than two seats or hidden information, implement PartyGame with supported counts,
+For server-run games, including two-seat games such as Black Hole, implement PartyGame with supported counts,
 a rules factory, public move descriptions and a view for each seat. Use PartySetup and
 PartyMatch. Only the acting seat's view goes to the computer worker. Register the game in
 server/create-referee.ts as well as the catalogue. Keep server rules independent of browser
@@ -268,34 +451,41 @@ Keep the code private. **Cancel transfer** revokes an unused code. If a reply is
 lost, retry on the same device with the same code. After a successful move the old
 device loses the place. Choose notifications again on the receiving device.
 
-## Checkers and Hex together
+## Mixed two-seat tables
 
-Update every API server and Table referee before enabling new mixed evenings.
-Add `"courtActivities":["checkers","hex"]` to Table's guest event policy,
-then build Table with `VITE_TABLE_COURT_GAMES=true` and extra games enabled.
-Leave this setting off during a rolling update. Earlier readers reject the new
-rooms. Existing single-game invitations and saved requests keep their format.
+Table’s guest event policy uses `courtActivities` to list the games available
+for mixed tables. The local API includes Checkers, Hex, Festival Faces,
+Ridge Lines, Night Market, Waypoints, Lantern Case and Word Ferries.
 
-Choose Checkers or Hex, then **Two tables** and a different **Game at Table 2**.
-Each player selects **Play Checkers** or **Play Hex**. Only a matching table
-can offer the player a seat. The host may select **Next game** on release.
+Choose one of those games, then **Two tables** and a different **Game at Table 2**.
+Each player chooses a game to queue for. Only a matching table
+can offer the player a seat. The host may select **Next game** from the original pair on release.
 If both tables now play the same game, waiting players keep their original
 choice until it returns or they leave the queue. Use **Same as Table 1** when
 hosting to keep the ordinary queue, computer and tournament options.
 
 ## Checkers and Hearts together
 
-Keep `VITE_TABLE_HEARTS` off until every event server supports destination
-grants and receipts. Deploy both origins with the same API and an explicit
+For local play, run these three commands in separate terminals at the repository root.
+The Table API serves both games on the port used by Cards.
+
+```sh
+TABLE_API_PORT=18381 npm --workspace rallar-table run dev:api
+TABLE_API_TARGET=http://127.0.0.1:18381 VITE_GAME_NIGHT=true npm --workspace rallar-table run dev -- --host 127.0.0.1
+npm --workspace rallar-cards run dev -- --host 127.0.0.1
+```
+
+Open Table at `http://127.0.0.1:5181` and leave Cards running on port 5381.
+
+Use the same API for both origins with an explicit
 Table guest-event policy for workspace `default`. Allow `hearts` in
 `courtActivities` and register its four-seat `courtDestinations` entry with
 the trusted Cards launch URL, Table return URL, Cards scope, server authority,
 protocol and room-owned save binding. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 
-Build Table with `VITE_GAME_NIGHT=true`, `VITE_TABLE_COURT_GAMES=true` and
-`VITE_TABLE_HEARTS=true`, leaving extra games enabled. Choose Checkers,
-**Two tables**, then Hearts. Each player chooses **Play Hearts**, **Take seat**
+Choose Checkers, **Two tables**, then Hearts.
+Each player chooses **Play Hearts**, **Take seat**
 and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
 reopen the event on the original device and choose **Open Hearts** again.
 The return link selects an existing local visit. It cannot transfer a seat.
@@ -316,7 +506,7 @@ shows Hearts points separately and has no combined ranking.
 Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers
 the two human places at Table 1 first. A third player can choose **Play against
 computer** or decline before play begins. The computer uses Easy difficulty.
-It sees only its own Battleship view. Later guests can watch or wait for a
+It sees only its own Mist Patrol, Battleship or Signal Runs view. Later guests can watch or wait for a
 place. Releasing either table leaves the other game alone.
 
 ## Standings and TV view
@@ -331,11 +521,14 @@ follow the current pair through releases. The screen uses spectator views and
 omits guest names, invitations and hosting controls. Select **Exit TV view** to
 return to the lobby.
 
-## Timed Four in a Row
+## Timed turns
 
-The host can select **30 seconds per turn** when creating a Four in a Row
-evening. The default is untimed. The clock starts when both sides are ready
-and resets after a legal move. The same rule applies at a computer table.
+The host can select **30 seconds per turn** for Four in a Row, Black Hole,
+Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs and
+Harbor Tiles and the six games above. The default is untimed. The clock starts when both sides are ready
+and resets only after a completed turn. A roll that still needs a pawn or route
+choice leaves the deadline unchanged. So does previewing a tile placement.
+The same rule applies at a computer table.
 A disconnect does not stop the clock. The player whose turn it is can still
 move if the other player disconnects. Rejoin using **Resume seat**. When
 everyone disconnects, the referee settles an elapsed turn once someone
@@ -368,8 +561,10 @@ their own deadlines. Releasing an unfinished table awards no points.
 ## Same Screen
 
 Open a game and choose **Same Screen**. Every game starts with two seats.
-Ludo also supports three or four players. Chinese Checkers supports three,
-four or six. Keep the suggested names or enter a different name for each
+Black Hole and Mist Patrol keep two seats. The six games above, Signal Runs, Harbor Tiles, Sugoroku,
+Stigespill Classic, Stigespill Tactical and Ludo also support three or four players.
+Chinese Checkers supports three, four or six.
+Keep the suggested names or enter a different name for each
 player, then choose **Start game**. No account is needed. Once the board
 has loaded, play can continue offline.
 
@@ -378,8 +573,8 @@ has loaded, play can continue offline.
 device to the named player and wait for them to press **Ready**. Where
 available, **Face the active player** rotates the board after Ready.
 
-In Battleship and Dominoes, every layout requires **Ready** before revealing
-a player's fleet or hand. Ask everyone else to look away. A shared TV cannot
+In Festival Faces, Waypoints, Lantern Case, Word Ferries, Mist Patrol, Signal Runs, Battleship and Dominoes, every layout requires **Ready** before revealing
+a player’s private board. Ask everyone else to look away. A shared TV cannot
 prevent someone from watching. For more privacy, pass a handheld device.
 
 **Rematch** moves everyone one seat forward. Choose **Stay** to cancel an
@@ -387,7 +582,9 @@ exit. Leaving or reloading discards the round.
 
 ## Tournament Night
 
-For a group, host a Game Night with either game and open **Tournament Night** in the lobby.
+Host a Game Night with Checkers, Four in a Row, Black Hole, Stigespill Classic,
+Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs, Harbor Tiles or any of the six games above.
+Open **Tournament Night** in the lobby. Each match has two seats.
 Open registration and add people by name. Only give a name permission to appear in public
 after the player agrees. People who join later by phone can request an entry using its
 number. Compare the code on the phone before approving.
@@ -399,7 +596,8 @@ Choose **Show join QR** only when everyone in sight may join. Hide it again befo
 leaving the room. Locking the draw hides it automatically.
 
 Players using a tablet should check both names and seat numbers before confirming.
-They take turns openly. The referee checks which seat may move, but cannot tell whose
+For Festival Faces, Waypoints, Lantern Case, Word Ferries, Mist Patrol and Signal Runs, pass the device before revealing each private turn.
+The referee checks which seat may move, but cannot tell whose
 finger touched the screen. Confirming station exit clears the assignment for replay.
 A dropped connection pauses play without awarding a point.
 
@@ -413,10 +611,18 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-The estimate allows five minutes for Four in a Row and fifteen for Checkers. These are
-planning assumptions. Players can wait for a station without losing on time.
+Allow five minutes for Four in a Row, ten for Black Hole, Stigespill Classic, Sugoroku,
+Harbor Tiles and Festival Faces, fifteen for Ridge Lines, Night Market, Waypoints, Lantern Case, Word Ferries, Mist Patrol, Signal Runs and Checkers, and twenty for
+Stigespill Tactical. These are planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.
+
+Once both seats confirm, a trusted shared station receives the current player's
+view, including any private preview, goal, evidence, cargo, rack or formation.
+**Ready for turn** uncovers it locally. Hiding the page or submitting a move
+covers it again. Use separate phones when players need stronger privacy.
+The referee stores the initial deal or deployment orders with the active
+assignment so it can check the position on restart.
 
 For a physical board, each phone user reports their own result. Ask each player without
 a phone for their answer and record it separately. Correct any disagreement before
@@ -435,6 +641,11 @@ reloaded or closed. Follow the [eight-person field exercise](field-test.md#run-a
 to check the setup with friends.
 
 ### Referee operations
+
+Deploy the Table referee before publishing the new browser build. Both the bracket and
+paired TV require the referee to send `cup.finishes`, even when no games have finished.
+If you roll back the browser build, keep the current referee running. Open tabs and
+installed apps may still run the newer client.
 
 One referee process owns the private database in `~/.rallar/table/referee-<port>`.
 The referee opens it on demand. Keep the same server account and port for recovery.

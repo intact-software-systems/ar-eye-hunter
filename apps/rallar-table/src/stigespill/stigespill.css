@@ -1,0 +1,21 @@
+@import "../board/race.css";
+
+.race-window {
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: auto;
+    border: 5px solid #c48342;
+    border-radius: 12px;
+    box-shadow: 0 5px #704121, 0 10px 20px #0005;
+    user-select: none;
+}
+
+.race-window svg {
+    display: block;
+    width: 100%;
+}
+
+.race-window.zoom svg {
+    width: 190%;
+    cursor: grab;
+}

@@ -17,7 +17,6 @@ vi.mock('@shared-web/browser/rooms/events/guest-lobby.ts', () => ({
 
 afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
 });
 
@@ -60,18 +59,12 @@ it('recovers a verified invitation after a failed night write without accepting 
     await expect(enterEvening(replacement, 'Taylor', signal)).resolves.toMatchObject(verified);
 });
 
-it.each([
-    { hearts: 'false', trivia: 'true', activities: ['checkers'], capacities: [2] },
-    { hearts: 'true', trivia: 'false', activities: ['checkers', 'hearts'], capacities: [2, 4] },
-    { hearts: 'true', trivia: 'true', activities: ['checkers', 'hearts', 'trivia'], capacities: [2, 4, 6] }
-])('creates a six-person lobby with $activities', async ({ hearts, trivia, activities, capacities }) => {
-    vi.stubEnv('VITE_GAME_NIGHT_HEARTS', hearts);
-    vi.stubEnv('VITE_GAME_NIGHT_TRIVIA', trivia);
+it('creates a six-person lobby with Checkers, Hearts and Trivia', async () => {
     let proposal;
     vi.stubGlobal('fetch', async (_url: string, request: RequestInit) => {
         proposal = JSON.parse(String(request.body));
         return new Response(null, { status: 400 });
     });
     await expect(enterEvening({ kind: 'host' }, 'Robin', new AbortController().signal)).rejects.toMatchObject({ status: 400 });
-    expect(proposal).toMatchObject({ capacity: 6, courtActivities: activities, courtCapacities: capacities });
+    expect(proposal).toMatchObject({ capacity: 6, courtActivities: ['checkers', 'hearts', 'trivia'], courtCapacities: [2, 4, 6] });
 });

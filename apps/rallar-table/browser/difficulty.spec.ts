@@ -7,6 +7,7 @@ test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
 for (
     const { game, opening } of [
         { game: 'Hex', opening: ['D6'] },
+        { game: 'Black Hole', opening: ['A1'] },
         { game: 'Checkers', opening: ['a3', 'b4'] },
         { game: 'Reversi', opening: ['c4'] },
         { game: 'Four in a Row', opening: ['Column 4'] }

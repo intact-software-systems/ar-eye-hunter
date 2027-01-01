@@ -6,6 +6,7 @@ import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-mess
 import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
 import { scope } from '../table-participants.ts';
+import { isMatchedGame, type matchedNight } from './table-layout.ts';
 
 export type RoomVisitKind = 'game-night' | 'party';
 
@@ -25,11 +26,17 @@ export interface FriendVisit {
     readonly privateSeat?: 'waiting' | 'playing';
 }
 
+interface MatchedHost {
+    readonly match: GuestEventMatch;
+    readonly activity: typeof matchedNight.games[number];
+}
+
 interface Destination {
     readonly friendTable?: FriendVisit;
     readonly gameNight?: string;
     readonly sourceParty?: string;
     readonly match?: GuestEventMatch;
+    readonly activity?: string;
     readonly pausedGameNight?: string;
     readonly pausedParty?: string;
     readonly alert?: CourtAlertMessage;
@@ -61,6 +68,10 @@ class GameNightNavigation {
         if (this.current.match !== undefined) {
             return decodeGuestEventMatch(this.current.match, scope);
         }
+    }
+
+    get matchedGame() {
+        return isMatchedGame(this.current.activity) ? this.current.activity : undefined;
     }
 
     get sourceParty() {
@@ -123,8 +134,8 @@ class GameNightNavigation {
         this.replace({}, '?party=' + encodeURIComponent(groupId));
     }
 
-    hostFromParty(source: string | GuestEventMatch) {
-        this.replace(typeof source === 'string' ? { sourceParty: source } : { match: source });
+    hostFromParty(source: string | MatchedHost) {
+        this.replace(typeof source === 'string' ? { sourceParty: source } : source);
     }
 
     getPausedVisit(kind: RoomVisitKind) {

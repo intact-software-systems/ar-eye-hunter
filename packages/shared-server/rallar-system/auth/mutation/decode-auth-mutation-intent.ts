@@ -5,6 +5,7 @@ import {
 } from '../../protocol/json-wire-identity.ts';
 import { decodePersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { AuthMutationIntent } from './auth-mutation-contracts.ts';
+import { decodeAuthAccountAccess } from './decode-auth-account-access.ts';
 import {
     decodeAuthPasswordVerifier,
     decodeAuthUserVerifierUpgradeExpected
@@ -55,6 +56,10 @@ function validateAuthMutationIntent(intent: JsonWireObject): void {
         case 'consume-agent-ticket':
             requireExactKeys(intent, ['version', 'kind', 'requestId', 'ticketDigest']);
             requireString(intent.ticketDigest, 'Auth agent ticket digest');
+            return;
+        case 'set-account-access':
+            requireExactKeys(intent, ['version', 'kind', 'requestId', 'administrator', 'target', 'status']);
+            decodeAuthAccountAccess(intent);
             return;
         default:
             throw new TypeError('Auth mutation intent kind is invalid');

@@ -45,7 +45,10 @@ exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BA
                 { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
                 { topicId: 'room.publication-workload.granted', fanout: 'live-only', serverProducerIds: [] }
             ],
-            roomScopedTopics: [{ topicId: 'app.alm-conformance-room-scoped', fanout: 'none' }]
+            roomScopedTopics: [
+                { topicId: 'app.alm-conformance-room-scoped', fanout: 'none' },
+                { topicId: 'app.alm-conformance-fast', fanout: 'live-only', allowsFast: true }
+            ]
         });
     });
 });

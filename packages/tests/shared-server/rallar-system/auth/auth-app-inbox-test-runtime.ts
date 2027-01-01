@@ -40,6 +40,7 @@ interface CreateAuthInboxTestRuntimeInput {
     readonly nowEpochMs?: () => number;
     readonly newAuthMessageId?: () => string;
     readonly wakeOwningQueue?: () => void;
+    readonly adminClientIds?: readonly string[];
     /** Present, the service records its phase lines into it. */
     readonly timing?: RallarTimingSink;
 }
@@ -72,6 +73,7 @@ export function createAuthInboxTestRuntime({
     nowEpochMs,
     newAuthMessageId,
     wakeOwningQueue,
+    adminClientIds,
     timing
 }: CreateAuthInboxTestRuntimeInput): AuthInboxTestRuntime {
     const queue = new TestResourceInbox();
@@ -89,7 +91,7 @@ export function createAuthInboxTestRuntime({
             resourceInboxRepository: queue,
             resourceInboxResultsRepository: results,
             database: database,
-            authMutationService: createAuthMutationService({ runtimeRepository, serviceId }),
+            authMutationService: createAuthMutationService({ runtimeRepository, serviceId, adminClientIds }),
             credentialIssuer: credentialIssuer,
             passwordDerivationAdmission: passwordDerivationAdmission ??
                 new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 2 })

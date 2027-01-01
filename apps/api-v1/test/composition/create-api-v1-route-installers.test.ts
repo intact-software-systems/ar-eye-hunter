@@ -480,7 +480,8 @@ function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxS
             writeTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
             writeGuestAdmissionUntilCompletion: rejectUnusedOperation,
             writeQuickJoinUntilCompletion: rejectUnusedOperation,
-            writeGroupMoveUntilCompletion: rejectUnusedOperation
+            writeGroupMoveUntilCompletion: rejectUnusedOperation,
+            closeGroupUntilCompletion: rejectUnusedOperation
         },
         topologyInboxService: {
             writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
@@ -501,7 +502,8 @@ function createAuthRuntime(): Pick<ApiV1RouteInstallerRuntime, 'authSessionRepos
             replayLogoutSessionWithCredentialProof: rejectUnusedOperation,
             issueWebSocketTicket: rejectUnusedOperation,
             issueAgentSessionTickets: rejectUnusedOperation,
-            consumeAgentSessionTicket: rejectUnusedOperation
+            consumeAgentSessionTicket: rejectUnusedOperation,
+            setAccountAccess: rejectUnusedOperation
         },
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
     };

@@ -45,11 +45,16 @@ export namespace WorkshopConnection {
         /** Answers whether the board dropped the stroke it was drawing, which the other players still preview. */
         showProblem(problem: Problem): boolean;
         showMotion(motion: WorldMotion): void;
-        /** The seat lost its connection or its host: the board waits for the round again. */
-        showWaitingForHost(): void;
+        /** The board waits for the round again; `missing` is what has to come back first. */
+        showWaiting(missing: Missing): void;
+        /** The seat's own connection is back, or is not tried again: a board that waited for it waits for the host. */
+        stopWaitingForConnection(): void;
         /** The seat itself has ended, so the board waits for nothing more. */
         showSeatEnded(): void;
     }
+
+    /** The seat's own connection, while the page still tries to get it back, or the room's host. */
+    export type Missing = 'connection' | 'host';
 
     export interface Problem {
         readonly message: string;
@@ -237,8 +242,9 @@ export class WorkshopConnection {
             transport.listen((reception) => this.receiver.receive(this.role, reception)),
             rallar.rooms.onChange(() => this.rosterChanged()),
             rallar.ws.onLifecycle((event) => {
-                if (isLostConnectionEnd(event)) {
-                    this.needsRoomConnection = true;
+                this.needsRoomConnection ||= isLostConnectionEnd(event);
+                if (event.kind === 'disconnected' && !this.needsRoomConnection) {
+                    this.events.stopWaitingForConnection();
                 }
             }, { emitCurrent: false }),
             rallar.ws.onStatus(({ isOpen }) => this.followSocket(isOpen)),
@@ -249,7 +255,7 @@ export class WorkshopConnection {
             for (const stop of stops) {
                 stop();
             }
-            this.pause();
+            this.pause('host');
             void drafts.close();
             void rallar.disconnect().catch(() => {});
         }, { once: true });
@@ -298,7 +304,7 @@ export class WorkshopConnection {
             return;
         }
         this.director = director;
-        this.pause();
+        this.pause('host');
         this.role?.retire();
         this.receiver.clearPreviews();
         this.role = this.createRole(director);
@@ -371,24 +377,27 @@ export class WorkshopConnection {
         }
     }
 
-    private pause(): void {
+    private pause(missing: WorkshopConnection.Missing): void {
         this.role?.detach();
         this.input.reset();
-        this.events.showWaitingForHost();
+        this.events.showWaiting(missing);
     }
 
     private followSocket(isOpen: boolean): void {
         if (!isOpen) {
-            this.pause();
+            this.pause('connection');
         }
-        else if (!this.isConnected() && !this.flights.isInFlight('seat') && !this.needsRoomConnection) {
-            void this.reconnect();
+        else if (!this.needsRoomConnection) {
+            this.events.stopWaitingForConnection();
+            if (!this.isConnected()) {
+                void this.reconnect();
+            }
         }
     }
 
     private beat(): void {
         if (this.needsRoomConnection) {
-            if (this.dependencies.isOnline() && !this.flights.isInFlight('seat')) {
+            if (this.dependencies.isOnline()) {
                 void this.flights.run('seat', () => this.restoreSeat());
             }
             return;
@@ -402,7 +411,7 @@ export class WorkshopConnection {
         }
         else if (role instanceof WorkshopGuest) {
             if (role.beat() === 'host-silent') {
-                this.pause();
+                this.pause('host');
             }
         }
         else {
@@ -421,6 +430,7 @@ export class WorkshopConnection {
             await rallar.rooms.join(session.roomRef, { presenceOnly: true, signal });
             await this.reconnect();
             this.needsRoomConnection = false;
+            this.events.stopWaitingForConnection();
         }
         catch (error) {
             this.showProblem(toError(error).message, undefined);

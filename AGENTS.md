@@ -86,6 +86,14 @@ Python is permitted only for `scripts/prepare-game-assets/blender/export-glb.py`
 It runs only inside Blender and uses its bundled modules to export a staged
 GLB. Keep orchestration, validation, optimisation and publication in TypeScript.
 
+## Configuration approval
+
+Obtain explicit maintainer approval before adding, changing or removing any
+environment variable, feature toggle, configuration setting or default.
+This includes build, deployment and runtime settings. If the maintainer has
+already requested the specific change, that request is sufficient. Otherwise,
+describe the proposed change and its effect and wait for approval.
+
 ## Current Standards And Historical Plans
 
 The authoritative repo standard and active skills govern current code. Plans,

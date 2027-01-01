@@ -8,17 +8,13 @@ import type {
     AlmConformanceStartGrant,
     AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import {
-    ALM_CONFORMANCE_GRANTED_TOPIC_ID,
-    toCommandId,
-    toConnectionName,
-    toScenarioTypeId
-} from '../../alm-conformance-step-identities.ts';
+import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { toAlmCellGroupPath } from '../../cell/to-alm-cell-group-read.ts';
 import { SUBSCRIPTION_COMMAND_TIMEOUT_MS } from '../../granted-topic/subscription-phase-budgets.ts';
 import { toSubscribeUntilActiveCommand } from '../../granted-topic/to-subscribe-until-active-command.ts';
 import { toTopicRequestId } from '../../granted-topic/to-topic-grant-command.ts';
 import { toResultFact } from '../../poll/alm-conformance-poll-commands.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 
 /**
  * The granted-topic proof's carriers, which a cell narrows only for a reason of its own: over ws the server's

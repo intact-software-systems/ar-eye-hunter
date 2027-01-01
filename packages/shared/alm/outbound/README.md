@@ -1232,10 +1232,11 @@ mints again when it commits, replacing the retained request in the canonical row
 change a pending canonical row accepts). An admission of a `msgId` that already has its sent row mints nothing and
 answers with the stored message. The head row keeps the receivers' track retention: a durable pair keeps it
 `max(deadline, repositoryTtlMs, controlHistoryTtlMs)` past the mint, and a receiver's ordering-track TTL defaults to
-the repository TTL (60 minutes), so a receiver remembers a track as long as its sender keeps the head. Two limits
+the repository TTL (60 minutes), counted from the last copy's arrival, so a receiver remembers a track for as long after
+its sender dropped the head as that copy was on its way (D1495). Two limits
 remain: sequences follow commit order, so under contention two publications of one track can commit out of publish order
 (a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts at
-1 on both sides. Each browser carrier marks the first admission of its own room send that names an ordering key
+1, where a send that falls between the two ends is refused as old. Each browser carrier marks the first admission of its own room send that names an ordering key
 (`toALOutboundMintingPlan`): a key alone takes the next sequence, and a stated `seq` at or below the head is refused
 `unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). Both carriers' durable pairs of one
 session keep one head per track under the pair input `orderingHeadNamespace` (the session's
@@ -1309,8 +1310,11 @@ leg from its RTC admission, while it can still hand over later, until its hand-o
 started its hand-over stays takeable while that hand-over waits its turn, so a WS first admission that runs before it
 takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, and records its own `carrier-fallback`
 (reason `track-order` for a leg taken with another). A watched leg whose deadline is past, or that no server-clock
-reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. A leg
-already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
+reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. So is
+a leg of an ended connection that the new one has not taken over yet (D1493). The `carrier-fallback` is stated when the
+leg is taken: a receipt that comes over RTC while the hand-over waits its turn still settles the send, and nothing goes
+to WS, while an exhausted receipt or a relay's refusal over RTC is dropped, since WS is to answer for the send. A leg
+already handing over is taken without a look at its deadline: its WS admission judges that
 again, and with no clock reading one that states a deadline fails there, so its handle reads `failed`. A fallback send's first RTC leg, with its admission-time
 fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
 mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver
@@ -1321,7 +1325,7 @@ admits nothing on WS, and each leg it still had to admit there settles `failed`.
 past that read when the bound passes, stalled in the WS pair's `ready()` or its commit: it cannot be called back, so it
 can commit behind a later sequence of its track, which the server then drops as stale with no answer (ruling 8's open
 item; slice 2 answers it). A recipient that already took a lower sequence
-over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
+over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (one let go above, or a
 plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
 **The ordered track rate (R1).** The browser sender charges an eligible ordered send before it waits for a
@@ -1581,8 +1585,10 @@ An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among the
 straight to an open socket -- the message as its caller built it, without the expiry policy and the default 30 s deadline
 that the outbox adds; the RTC signaling transport sets that deadline itself -- with no
 admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
-that holds 256 KiB unsent (`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
-case. What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
+that holds 256 KiB unsent (`AL_WS_SIGNAL_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
+case. What an application sends, through the outbox or as a fast message with `sendLive`, stops at 128 KiB
+(`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`), the size of the largest frame. The last one of it begins below 128 KiB and so ends
+below 256 KiB: an application's messages alone never bring a signal to be refused (D1429). What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
 tries its report again after a second, and an RTC connection keeps the signals that met a closed socket and sends them
 when it is open.
 `sendLive` also bypasses the WS submission-readiness fault port, so a harness `not-ready` hold
@@ -1748,7 +1754,7 @@ before the plan, so a refused send still spends one: a burst of refused sends ca
 Channel backpressure is the policy's second live input (D184). A carrier reads it only when it first plans one of the
 session's own new data admissions: the RTC overlay for a room send when the reliable channel of every ready next hop
 holds at least its `flowControl.highWatermarkBytes` buffered (`computeRtcBackpressure`), the WS client when the socket's
-`bufferedAmount` is at least `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (256 KiB). A control, a receipt, a relay forward,
+`bufferedAmount` is at least `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (128 KiB, D1429). A control, a receipt, a relay forward,
 a retransmission, a replan, an inbound plan, an RTC unicast and an unaddressed RTC send never read it, and a scripted
 transport fault's `backpressure` action holds a carrier backpressured for the frames it matches. The congestion policy
 applies when the live state is `overloaded` or `backpressured`, and the drop names its cause (D185): `overloaded` first,
@@ -2179,8 +2185,8 @@ Every `not-ready` either carrier returns names `retryAfterMs`
 `AL_SUBMISSION_NOT_READY_RETRY_MS` (50 ms). Backpressure is one of them: on RTC the
 channel's synchronous `dropped` result at or above its high watermark (a lane that
 queues on overflow keeps queueing), on WS a socket at or above
-`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message, controls
-included. Each such deferral states a `congestion` `defer` diagnostic.
+`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message of the outbox,
+controls included. Each such deferral states a `congestion` `defer` diagnostic.
 
 A readiness wait that falls due inside its batch runs again there, uncharged, with no queue write (D1146). Otherwise
 readiness uses the existing `RETRY` and future `nextTs`: release refunds only the
@@ -2420,7 +2426,9 @@ A `not-subscribed` NACK speaks for one recipient, as an ACK does: under a logica
 under `hop` and `subtree` only from the recipient itself. It comes from a next hop of the message or from a peer a repair may come from (a recipient the receipt expects, a unicast's addressee,
 a hop every frame passes), and a WS session's NACK speaks only for itself; it moves a recipient the receipt still owes
 into the row's `outsideAudiencePeerIds` and is refused for any other peer, a repeat or a confirmed one, and no ACK
-confirms a recipient after it. A dishonest peer can thus remove itself. Under a `receiver` or `leader` receipt on RTC
+confirms a recipient after it. A recipient that gave an ordered message up sends none, so it stays unconfirmed and the
+retries run on until the receipt is spent (D1494). A dishonest peer can thus remove itself. Under a
+`receiver` or `leader` receipt on RTC
 a NACK for a counted recipient must carry that recipient's verified signature, so a next hop can no longer remove a
 recipient it claims to relay for, though the origin does not know a hop's subtree. The recipient's own
 `subtree-complete-not-subscribed` ACK, from a next hop, is admitted as that hop's completion and confirms nobody;
@@ -2524,9 +2532,10 @@ keyed by the message.
 owner: it remembers the id for `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), aborts the live attempt (which still settles its own
 `attempt-settled`), completes every later effect of the message silently, ends the message on the carrier it
 leaves and deletes its receipt row there (below), and states no settlement -- the message is not cancelled.
-RTC reaches it through `WebRtcRxStreamerService.handOverOutbox` -> `WebRtcOverlayMulticastManager.handOver`. Only the page's live
-handles hand over: a durable RTC message resumed after a reload is not handed over (D64), and one that handed
-over before the reload stays ended on RTC, so the reloaded page sends nothing for it there.
+RTC reaches it through `WebRtcRxStreamerService.handOverOutbox` -> `WebRtcOverlayMulticastManager.handOver`. The page's live
+handles hand over, and so does a stored RTC message that a reload or a reconnect resumed, `local-checkpoint` included,
+once the page owns the session's stored work (D879, D1096, D1493). One that handed over before
+the reload stays ended on RTC, so the reloaded page sends nothing for it there.
 
 ### A cancel and a hand-over end the message
 

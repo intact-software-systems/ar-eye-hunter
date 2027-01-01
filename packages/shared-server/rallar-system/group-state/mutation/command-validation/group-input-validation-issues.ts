@@ -10,6 +10,8 @@ export interface GroupInputFieldRule {
     readonly allowed?: readonly string[];
     /** The most characters of a string. */
     readonly maxLength?: number;
+    /** The largest value an integer field may carry. */
+    readonly max?: number;
     readonly label?: string;
 }
 
@@ -54,13 +56,15 @@ function resolveGroupInputFieldIssue(value: unknown, rule: GroupInputFieldRule, 
         case 'boolean':
             return typeof value === 'boolean' ? undefined : `${label} must be a boolean`;
         case 'positive-integer':
-            return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-                ? undefined
-                : `${label} must be a positive safe integer`;
+            if (!(typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) {
+                return `${label} must be a positive safe integer`;
+            }
+            return rule.max === undefined || value <= rule.max ? undefined : `${label} must be at most ${rule.max}`;
         case 'nonnegative-integer':
-            return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-                ? undefined
-                : `${label} must be a non-negative safe integer`;
+            if (!(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)) {
+                return `${label} must be a non-negative safe integer`;
+            }
+            return rule.max === undefined || value <= rule.max ? undefined : `${label} must be at most ${rule.max}`;
         case 'object':
             return isGroupInputRecord(value) ? undefined : `${label} must be an object`;
         case 'enum':

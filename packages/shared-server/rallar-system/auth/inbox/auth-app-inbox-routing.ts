@@ -1,5 +1,9 @@
 import { AppInboxType } from '../../app-inbox/app-inbox-contracts.ts';
-import type { AuthMutationCommand, AuthMutationIntent } from '../mutation/auth-mutation-contracts.ts';
+import type {
+    AuthAccountTarget,
+    AuthMutationCommand,
+    AuthMutationIntent
+} from '../mutation/auth-mutation-contracts.ts';
 
 export const AUTH_STATE_APP_INBOX_TOPIC = 'app-inbox.auth-state';
 
@@ -21,6 +25,8 @@ export function toAuthAppInboxType(
             return AppInboxType.AUTH_AGENT_SESSION_TICKETS_ISSUE;
         case 'consume-agent-ticket':
             return AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME;
+        case 'set-account-access':
+            return AppInboxType.AUTH_ACCOUNT_ACCESS_SET;
     }
 }
 
@@ -39,6 +45,8 @@ export function toAuthIntentContextId(intent: AuthMutationIntent): string {
             return toAuthSessionContextId(intent.authority.clientId, intent.authority.sessionId);
         case 'consume-agent-ticket':
             return toAuthCredentialContextId(intent.ticketDigest);
+        case 'set-account-access':
+            return toAuthAccountTargetContextId(intent.target);
     }
 }
 
@@ -57,6 +65,8 @@ export function toAuthIntentSenderId(intent: AuthMutationIntent): string {
             return intent.authority.clientId;
         case 'consume-agent-ticket':
             return intent.ticketDigest;
+        case 'set-account-access':
+            return intent.administrator.clientId;
     }
 }
 
@@ -79,6 +89,8 @@ export function toAuthCommandContextId(command: AuthMutationCommand): string {
             return toAuthSessionContextId(command.authority.clientId, command.authority.sessionId);
         case 'consume-agent-ticket':
             return toAuthCredentialContextId(command.ticketDigest);
+        case 'set-account-access':
+            return toAuthAccountTargetContextId(command.target);
     }
 }
 
@@ -96,6 +108,13 @@ export function toAuthSessionContextId(clientId: string, sessionId: string): str
     return toContextId([
         ['client', clientId],
         ['session', sessionId]
+    ]);
+}
+
+export function toAuthAccountTargetContextId(target: AuthAccountTarget): string {
+    return toContextId([
+        ['operation', 'set-account-access'],
+        target.kind === 'username' ? ['username', target.normalizedUsername] : ['client', target.clientId]
     ]);
 }
 
@@ -123,5 +142,7 @@ export function toAuthCommandSenderId(command: AuthMutationCommand): string {
             return command.authority.clientId;
         case 'consume-agent-ticket':
             return command.ticketDigest;
+        case 'set-account-access':
+            return command.administrator.clientId;
     }
 }

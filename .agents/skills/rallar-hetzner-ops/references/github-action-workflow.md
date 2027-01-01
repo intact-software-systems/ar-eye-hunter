@@ -176,6 +176,7 @@ expiry; recipe cleanup must never delete or reset unrelated data.
 - `RALLAR_BLACK_BOX_USERNAME`
 - `RALLAR_BLACK_BOX_PASSWORD`
 - `RALLAR_BLACK_BOX_INVITATION_CODE`: the server's current invitation code, for registering the agents' users
+- `RALLAR_API_ADMIN_CLIENT_IDS`, optional: the ids of the API's administrators, which a rollout writes to the API
 - `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN`: the control server's admin token, for reading runs and issuing run tokens
 
 ## Remote Behavior

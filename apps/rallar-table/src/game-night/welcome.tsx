@@ -15,7 +15,7 @@ import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
     nightGames,
-    timedGame,
+    supportsTurnClock,
     turnSeconds
 } from './round.ts';
 import { courtGames, isCourtGame } from './table-layout.ts';
@@ -90,14 +90,19 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
 export function Welcome(props: WelcomeProps<'host' | 'join'>) {
     const { entry } = props;
     const { error, busy, setBusy, submit } = useAdmission(props);
+    const matchedGame = gameNightNavigation.matchedGame;
+    if (entry.kind === 'host' && gameNightNavigation.match && !matchedGame) {
+        return <p role="alert">Unsupported activity. Return to your party to find another match.</p>;
+    }
+    const hostPrompt = matchedGame
+        ? nightGames[matchedGame] + ' on two tables. Create your lobby to invite the other party.'
+        : 'Invite up to five friends to a private lobby.';
     return (
         <>
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
             <p>
                 {entry.kind === 'host'
-                    ? gameNightNavigation.match
-                        ? 'Checkers on two tables. Create your lobby to invite the other party.'
-                        : 'Invite up to five friends to a private lobby.'
+                    ? hostPrompt
                     : (
                         <>
                             Join the {nightGames[entry.game]}
@@ -157,7 +162,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     </select>
                 </label>
             )}
-            {tableRollout.hostTimedGames && first === timedGame && (
+            {tableRollout.hostTimedGames && chooseFormat && !second && supportsTurnClock(first) && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn
@@ -180,7 +185,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
 
 function SecondTableFields({ first, second, setSecond, busy }: SecondTableFieldsProps) {
     const [twoTables, setTwoTables] = useState(false);
-    const chooseSecond = twoTables && tableRollout.hostCourtGames && tableRollout.hostExtraGames && isCourtGame(first);
+    const chooseSecond = twoTables && tableRollout.hostExtraGames && isCourtGame(first);
     return (
         <>
             <label className="night-size">
@@ -189,7 +194,10 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                     name="twoTables"
                     disabled={busy}
                     checked={twoTables}
-                    onChange={(event) => setTwoTables(event.target.checked)}
+                    onChange={(event) => {
+                        setTwoTables(event.target.checked);
+                        setSecond('');
+                    }}
                 />
                 Two tables · up to {second === 'hearts' ? 'six' : 'four'} playing at once
             </label>
@@ -203,7 +211,7 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                         onChange={(event) => setSecond(event.target.value)}
                     >
                         <option value="">Same as Table 1</option>
-                        {first === 'checkers' && tableRollout.hostHearts && <option value="hearts">Hearts</option>}
+                        {first === 'checkers' && <option value="hearts">Hearts</option>}
                         {courtGames.filter((id) => id !== first).map((id) => (
                             <option key={id} value={id}>{nightGames[id]}</option>
                         ))}

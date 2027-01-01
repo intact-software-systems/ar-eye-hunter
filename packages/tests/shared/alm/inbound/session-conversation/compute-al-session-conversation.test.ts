@@ -744,6 +744,25 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
     ])('$name', expectDue);
 });
 
+describe('a look that only forgets a delivered copy whose time is up', () => {
+    it('writes the record without the copy and keeps the time of its last write, from which the record ends', () => {
+        const delivered = { seq: 2, expiresAtMs: NOW_MS - 10_000, deliverableUntilMs: NOW_MS, message: STORED_MESSAGE };
+        const before: ALSessionConversation = { ...conversation(2, [], []), arrived: [delivered] };
+
+        const step = computeALSessionDue({
+            handedUnrecorded: [],
+            conversation: before,
+            liveHeldWaitedSeqs: {},
+            completedThrough: 2,
+            carrier: 'ws',
+            maySkip: true,
+            nowMs: NOW_MS
+        });
+
+        expect({ changed: step.changed, next: step.next }).toEqual({ changed: true, next: { ...before, arrived: [] } });
+    });
+});
+
 describe('an arrival far along its conversation', () => {
     // A page addressed rarely on a long track: the copy's prior is the page's own position, however far the copy is.
     it.each([10 ** 4, 10 ** 7, 2 ** 32 + 10, 2 ** 40])('takes copy %i, whose prior is the position', (seq) => {

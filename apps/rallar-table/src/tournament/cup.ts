@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
 import type { NightGame, RoundView } from '../game-night/round.ts';
+import { rotatingGames } from '../game-night/table-layout.ts';
 import type { Seat, Turn } from '../table-match.ts';
 import type { Draw, DrawMatch } from './draw.ts';
 
@@ -23,13 +24,24 @@ export type CupCommand =
 
 export interface CupState {
     readonly mixedGames: boolean;
-    readonly game: 'four-in-a-row' | 'checkers';
+    readonly game:
+        | typeof rotatingGames[number]
+        | 'mist-patrol'
+        | 'signal-runs'
+        | 'harbor-tiles'
+        | 'sugoroku'
+        | 'four-in-a-row'
+        | 'checkers'
+        | 'black-hole'
+        | 'stigespill'
+        | 'stigespill-tactical';
     readonly tableCount: number;
     readonly draw: Draw;
 }
 
 export interface CupView extends CupState {
     readonly assignments: readonly AssignmentView[];
+    readonly finishes: readonly AssignmentView[];
 }
 
 export interface PhysicalReport {
@@ -53,13 +65,39 @@ export interface AssignmentView extends CupAssignment {
 export function gameFor(cup: CupState, match: DrawMatch) {
     const rounds = [...new Set(cup.draw.matches.map((entry) => entry.round))];
     if (cup.mixedGames && rounds.indexOf(match.round) % 2 === 1) {
-        return cup.game === 'checkers' ? 'four-in-a-row' : 'checkers';
+        return alternateGame(cup.game);
     }
     return cup.game;
 }
 
+const partners = {
+    'night-market': 'waypoints',
+    waypoints: 'night-market',
+    'festival-faces': 'ridge-lines',
+    'ridge-lines': 'festival-faces',
+    'lantern-case': 'word-ferries',
+    'word-ferries': 'lantern-case'
+} as const satisfies Record<typeof rotatingGames[number], typeof rotatingGames[number]>;
+
+function isRotatingGame(game: NightGame): game is typeof rotatingGames[number] {
+    return rotatingGames.some((id) => id === game);
+}
+
+export function alternateGame(game: CupState['game']) {
+    if (isRotatingGame(game)) {
+        return partners[game];
+    }
+    return game === 'checkers' ? 'four-in-a-row' : 'checkers';
+}
+
 export function isCupGame(game: NightGame): game is CupState['game'] {
-    return game === 'four-in-a-row' || game === 'checkers';
+    return isRotatingGame(game) || game === 'mist-patrol' || game === 'signal-runs' ||
+        game === 'harbor-tiles' || game === 'sugoroku' ||
+        game === 'four-in-a-row' ||
+        game === 'checkers' ||
+        game === 'black-hole' ||
+        game === 'stigespill' ||
+        game === 'stigespill-tactical';
 }
 
 export function physicalStatus({ reports: [first, second] }: PhysicalReport) {
