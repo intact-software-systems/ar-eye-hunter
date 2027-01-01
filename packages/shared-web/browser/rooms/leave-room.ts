@@ -176,7 +176,7 @@ async function departRoom(
     const { input, context, target, leaveOptions } = departure;
     const clearCurrent = leaveOptions.clearCurrent ?? true;
     // While the page is still a member: the room takes no frame of it afterwards.
-    context.middleware.rtcRxStreamer.flushConfirmations();
+    void context.middleware.rtcRxStreamer.flushConfirmations();
     // Before the request: its answer can be lost, or the membership kept, although the presence ended.
     const withdrawn = target.roomRef && input.withdrawPresence(target.roomRef);
     const snapshot = await leaveStateGroup({

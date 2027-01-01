@@ -504,9 +504,12 @@ export class WebRtcRxStreamerService {
         }
     }
 
-    /** For a page that hides, freezes, goes or leaves its room: the senders hear now what it has of their messages. */
-    flushConfirmations(): void {
-        this.dependencies.edgeDelivery?.flushConfirmations();
+    /**
+     * For a page whose connection ends or that leaves its room: the senders hear now what it has of their messages.
+     * Undefined when there is nothing to say, else settles once all of it was handed to its channels or given up.
+     */
+    flushConfirmations(): Promise<void> | undefined {
+        return this.dependencies.edgeDelivery?.flushConfirmations();
     }
 
     async dispose(): Promise<void> {

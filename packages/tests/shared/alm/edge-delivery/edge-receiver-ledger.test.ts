@@ -48,6 +48,20 @@ describe('the receiver ledger of edge delivery', () => {
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
 
+    it('holds nothing for a while once the page is about to go, and holds again when it stayed', () => {
+        const ledger = createLedger();
+        ledger.acceptCopy(toCopy(1), START_MS);
+        ledger.takeDueConfirmations(START_MS);
+        ledger.acceptCopy(toCopy(2), START_MS + 10);
+        expect(ledger.takeHeldConfirmations(START_MS + 20, START_MS + 120)).toHaveLength(1);
+
+        ledger.acceptCopy(toCopy(3), START_MS + 30);
+        expect(ledger.takeDueConfirmations(START_MS + 30)).toHaveLength(1);
+
+        ledger.acceptCopy(toCopy(4), START_MS + 120);
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 230);
+    });
+
     it('answers all that arrives within the hold after a confirmation in one frame, each sender for itself', () => {
         const ledger = createLedger();
         ledger.acceptCopy(toCopy(1), START_MS);

@@ -1,6 +1,7 @@
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import { SynchronousNotifications } from '../../cache/synchronous-notifications.ts';
 import type { ALDeliverySettlement, ALDeliverySettlementSink } from '../delivery/al-delivery-lifecycle.ts';
+import { EdgeConfirmationsUnderway } from './edge-confirmations-underway.ts';
 
 /** Far more than the frames of one page that wait in its carrier at once. */
 const MAX_FOLLOWED_FRAMES = 8_192;
@@ -20,8 +21,10 @@ export namespace EdgeCopyOutcomes {
 export class EdgeCopyOutcomes {
     /** The carrier gave a copy up that it had admitted. */
     readonly refusals: SynchronousNotifications<EdgeCopyOutcomes.FollowedCopy>;
+    /** A confirmation carries no message, so nobody is told of it; only a page that goes waits for it to leave. */
+    readonly confirmations = new EdgeConfirmationsUnderway();
     private readonly settlements: ALDeliverySettlementSink;
-    /** By frame id. A confirmation carries no message, so nobody follows it further. */
+    /** By frame id. */
     private readonly frames = new LatestRepository<string, EdgeCopyOutcomes.FollowedCopy | 'confirmation'>({
         maxEntries: MAX_FOLLOWED_FRAMES
     });
@@ -33,8 +36,13 @@ export class EdgeCopyOutcomes {
         });
     }
 
-    followFrame(frameId: string, frame: EdgeCopyOutcomes.FollowedCopy | 'confirmation'): void {
-        this.frames.set(frameId, frame);
+    followCopy(frameId: string, copy: EdgeCopyOutcomes.FollowedCopy): void {
+        this.frames.set(frameId, copy);
+    }
+
+    followConfirmation(frameId: string): void {
+        this.frames.set(frameId, 'confirmation');
+        this.confirmations.start(frameId);
     }
 
     accept(settlement: ALDeliverySettlement): void {
@@ -44,6 +52,7 @@ export class EdgeCopyOutcomes {
             return;
         }
         if (frame === 'confirmation') {
+            this.confirmations.acceptSettlement(settlement);
             return;
         }
         if (settlement.kind === 'attempt-started' || settlement.kind === 'attempt-settled') {

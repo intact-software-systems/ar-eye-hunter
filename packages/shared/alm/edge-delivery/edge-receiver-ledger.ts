@@ -74,6 +74,7 @@ export class EdgeReceiverLedger {
     /** By stream, when its new gap has lasted longer than reordering explains. */
     private readonly gapDueAtMsByStream = new Map<string, number>();
     private readonly rooms = new Map<string, OwedRoom>();
+    private holdsFromMs = 0;
 
     constructor({ policy, random }: EdgeReceiverLedger.Dependencies) {
         this.policy = policy;
@@ -92,7 +93,7 @@ export class EdgeReceiverLedger {
         const room = this.getRoom(copy.roomKey);
         room.streamKeys.add(key);
         room.answersOtherWay ||= copy.takesEveryWay;
-        const heldUntilMs = room.lastConfirmedAtMs + this.policy.confirmationHoldMs;
+        const heldUntilMs = nowMs < this.holdsFromMs ? nowMs : room.lastConfirmedAtMs + this.policy.confirmationHoldMs;
         room.dueAtMs = Math.min(room.dueAtMs ?? Infinity, Math.max(nowMs, heldUntilMs));
     }
 
@@ -119,8 +120,9 @@ export class EdgeReceiverLedger {
         return this.takeConfirmations((dueAtMs) => dueAtMs <= nowMs, nowMs);
     }
 
-    /** Takes every confirmation still held, for a page that is about to go. */
-    takeHeldConfirmations(nowMs: number): readonly EdgeReceiverLedger.Confirmation[] {
+    /** Takes every confirmation still held, and holds none before `holdsFromMs`, for a page that is about to go. */
+    takeHeldConfirmations(nowMs: number, holdsFromMs: number): readonly EdgeReceiverLedger.Confirmation[] {
+        this.holdsFromMs = holdsFromMs;
         return this.takeConfirmations(() => true, nowMs);
     }
 

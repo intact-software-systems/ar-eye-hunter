@@ -37,6 +37,9 @@ const ENGINE_TASK_ID = 'edge-delivery';
 /** As long as a sender waits for its receipts by default; one that waits longer sends again and gets another. */
 const CONFIRMATION_LIFETIME_MS = 8_000;
 
+/** How long a page that is about to go holds no confirmation: what still reaches it is confirmed at once. */
+const GOING_LASTS_MS = 250;
+
 export namespace EdgeDelivery {
     /** The RTC carrier, as far as edge delivery needs it. */
     export interface Carrier {
@@ -157,11 +160,19 @@ export class EdgeDelivery {
         return { ...result, message: original, trackedReceiptAlgo: 'none' };
     }
 
-    /** Says what this page has, and passes on what it holds of others, without a timer: a page that goes may run none again. */
-    flushConfirmations(): void {
-        const atMs = this.dependencies.nowMs();
-        this.dependencies.confirmationJoin?.flush();
-        this.receiver.takeHeldConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
+    /**
+     * Says what this page has, and passes on what it holds of others, without a timer: a page that goes may run none again.
+     * Undefined when no confirmation is held or on its way, else settles once each was handed to its channel or given up.
+     */
+    flushConfirmations(): Promise<void> | undefined {
+        const { confirmationJoin, outcomes, nowMs } = this.dependencies;
+        const atMs = nowMs();
+        const holdsFromMs = atMs + GOING_LASTS_MS;
+        const passedOn = confirmationJoin?.flush(holdsFromMs);
+        this.receiver.takeHeldConfirmations(atMs, holdsFromMs)
+            .forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
+        const own = outcomes.confirmations.waitForEnd();
+        return passedOn === undefined ? own : Promise.all([passedOn, own]).then(() => undefined);
     }
 
     /** Ends an own send that the page cancelled or handed to another carrier, also one that it did not offer yet. */
@@ -228,7 +239,7 @@ export class EdgeDelivery {
         const { copies, unconfirmed } = this.sender.takeDueWork((message) => carrier.readRoomSessionIds(message), atMs);
         for (const copy of copies) {
             this.cancelFrames(copy.message, copy.replacedFrameIds);
-            this.sendFrame(this.toFrame(copy), copy);
+            this.sendCopy(copy);
         }
         unconfirmed.forEach((receipt) => this.settleUnconfirmed(receipt));
         this.receiver.takeDueConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
@@ -249,20 +260,24 @@ export class EdgeDelivery {
             expiresAtMs: atMs + CONFIRMATION_LIFETIME_MS
         });
         for (const frame of frames) {
-            outcomes.followFrame(frame.id.msgId, 'confirmation');
-            this.sendFrame(frame, undefined);
+            outcomes.followConfirmation(frame.id.msgId);
+            // A refused one is lost, and asked for by a resend.
+            this.sendFrame(frame, (verdict) => outcomes.confirmations.acceptVerdict(frame.id.msgId, verdict));
         }
     }
 
-    /** Nobody waits for it: a copy that the carrier refuses goes again, and a lost confirmation is asked for by a resend. */
-    private sendFrame(frame: ALMessage, copy: EdgeSenderLedger.Copy<ALMessage> | undefined): void {
-        const { carrier, nowMs } = this.dependencies;
-        void carrier.enqueueUncharged(frame).then(({ verdict }) => {
-            if (copy !== undefined && !isCarrierOwned(verdict)) {
-                this.sender.acceptRefusal(copy.msgId, copy.number, nowMs());
+    private sendCopy(copy: EdgeSenderLedger.Copy<ALMessage>): void {
+        this.sendFrame(this.toFrame(copy), (verdict) => {
+            if (!isCarrierOwned(verdict)) {
+                this.sender.acceptRefusal(copy.msgId, copy.number, this.dependencies.nowMs());
                 this.wakeAtEarliestDue();
             }
-        }).catch((error) => console.error('Error sending an edge delivery frame', toError(error)));
+        });
+    }
+
+    private sendFrame(frame: ALMessage, acceptVerdict: (verdict: ALDeliveryAdmissionVerdict) => void): void {
+        void this.dependencies.carrier.enqueueUncharged(frame).then(({ verdict }) => acceptVerdict(verdict))
+            .catch((error) => console.error('Error sending an edge delivery frame', toError(error)));
     }
 
     /** The carrier may hold a frame for a channel that is not open, and would send it once the channel is. */
@@ -272,7 +287,7 @@ export class EdgeDelivery {
 
     private toFrame(copy: EdgeSenderLedger.Copy<ALMessage>): ALMessage {
         const frame = toEdgeCopyMessage({ message: copy.message, copy });
-        this.dependencies.outcomes.followFrame(frame.id.msgId, { msgId: copy.msgId, number: copy.number });
+        this.dependencies.outcomes.followCopy(frame.id.msgId, { msgId: copy.msgId, number: copy.number });
         return frame;
     }
 

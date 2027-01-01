@@ -13,9 +13,6 @@ import {
 } from './edge-confirmation-bundle.ts';
 import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
 
-/** How long a page that is about to go joins nothing: what it still has to say waits for its signatures alone. */
-const FLUSH_LASTS_MS = 250;
-
 interface HeldConfirmation {
     readonly message: ALMessage;
     readonly settle: (result: ALOutboundSettledSendResult) => void;
@@ -60,7 +57,7 @@ export function createDefaultEdgeConfirmationJoin(
 export class EdgeConfirmationJoin {
     private readonly dependencies: EdgeConfirmationJoin.Dependencies;
     private readonly heldByPeerId = new Map<string, HeldFrame>();
-    private joinsFromMs = 0;
+    private holdsFromMs = 0;
 
     constructor(dependencies: EdgeConfirmationJoin.Dependencies) {
         this.dependencies = dependencies;
@@ -72,7 +69,7 @@ export class EdgeConfirmationJoin {
      */
     isHeld(message: ALMessage, openLinkCount: number): boolean {
         return isALEdgeConfirmation(message) && openLinkCount > 1 &&
-            this.dependencies.timers.nowMs() >= this.joinsFromMs;
+            this.dependencies.timers.nowMs() >= this.holdsFromMs;
     }
 
     /** Holds the confirmation and answers once its frame was written. */
@@ -91,10 +88,14 @@ export class EdgeConfirmationJoin {
         return { status: 'queued', settled };
     }
 
-    /** Sends what it holds now and joins nothing for a while, for a page that may run no timer again. */
-    flush(): void {
-        this.joinsFromMs = this.dependencies.timers.nowMs() + FLUSH_LASTS_MS;
-        [...this.heldByPeerId.keys()].forEach((peerId) => void this.writeHeld(peerId));
+    /**
+     * Sends what it holds now and holds nothing before `holdsFromMs`, for a page that is about to go. Undefined when it
+     * held nothing, else settles once each frame was handed to its channel or given up.
+     */
+    flush(holdsFromMs: number): Promise<void> | undefined {
+        this.holdsFromMs = holdsFromMs;
+        const written = [...this.heldByPeerId.keys()].map(async (peerId) => await this.writeHeld(peerId));
+        return written.length === 0 ? undefined : Promise.all(written).then(() => undefined);
     }
 
     private async writeHeld(peerId: string): Promise<void> {
