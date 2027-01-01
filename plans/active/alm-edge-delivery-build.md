@@ -332,10 +332,11 @@ and a sender that some members no longer hold for a member.
 
 ## Saving who confirmed, or sending to everybody again
 
-**This departs from two rulings in force, and is not approved.** D1340 rules that the ledger writes nothing to browser storage. D1406
-rules that the message is saved and the ledger is not, and that it goes to its whole audience again. The question is with the maintainer.
+[D1518](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373) allows this for a saved message in this draft: the page also stores who has confirmed, whether a copy left, when the time over
+RTC ends, when the row was saved and whether the server may take over. It amends D1340 and D1406. It was built before it was asked.
+Anything more in the row is a new question.
 
-D1406 says that the page sends the saved message to its whole audience again. Both were measured on the in-memory room: one
+D1406 said that the page sends the saved message to its whole audience again. Both were measured on the in-memory room: one
 player missed the message, and the sender reloaded 1.2 s after the send. Frames are counted on every link, confirmations too.
 
 | Pages | Frames after the reload, to the missing alone | To everybody | Today's way |
@@ -357,7 +358,7 @@ counts as time away.
 **Open: the number of copies starts again after a reload.** The third copy takes every way, past a link that is open and loses everything.
 A page that reloads after 1 s and then every 1 to 3.5 s never sends a third one. In a room with such a link its send ended `failed`, and the player never got it,
 where today's way delivered. With one reload it arrived after 5.3 s. Not repaired: either the row saves the number in place of
-`hasLeft`, which waits for the question above, or the first copy after a reload takes every way, which costs frames.
+`hasLeft`, which D1518 does not name, or the first copy after a reload takes every way, which costs frames.
 
 ## Against today's way
 
@@ -393,7 +394,6 @@ it arrived after 0.6 s.
 | A freeze near the end of the 8 s                             | `acknowledged`                                | `failed` in the cases measured, although the player has it                |
 | A page that freezes again and again, RTC alone               | `failed` after four waits                     | Goes on until the message's own deadline                                  |
 | Reloads every 1 to 3.5 s behind a link that loses everything | Delivered                                     | `failed`, and the player gets nothing                                     |
-| Rulings in force                                             | Kept                                          | Departs from D1340 and D1406 for saved messages, not approved             |
 | A round trip longer than 2 s                                 | Every message goes twice                      | The same                                                                  |
 | CPU on a phone, real networks, a long stay                   | Not measured here                             | Not measured                                                              |
 
@@ -485,8 +485,7 @@ server takes over, and a leaver it counts as outside).
 
 **Narrowed here:** D1370, as the table above says.
 
-**Departed from, and not approved:** D1340 and D1406, for saved messages: the page also saves who confirmed, whether a copy left and when the
-time ends, and sends again to the missing alone.
+**Amended for it:** D1340 and D1406, by [D1518](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373), for saved messages.
 
 **Would have to be amended if this way replaced today's**, because they describe receipts that relays keep or carry: D25,
 D582, D587, D596, D601, D686, D756, D1126, D1161, D1215, D1218. Nothing of them changes in this pull request.
@@ -500,13 +499,11 @@ and over `rtc` alone it gets none.
 
 - **The setting itself.** `AGENTS.md` asks for the maintainer's explicit approval of a new setting. It is described in the pull
   request, is off, and ships nothing until that is given.
-- **Saved messages after a reload.** May the page remember in the browser who already confirmed a saved message, so that it goes again only
-  to those who are missing? D1340 and D1406 say that only the message is saved, and that it goes to everybody again.
 - **Two changes to D1370**: the second resend takes every way, and a frame follows the new layout before the replaced one (D1510).
 - **Players who left.** Over `rtc` alone a message that only misses them ends `failed` and names them, as today. Should it say that they left?
 - **A topic that became granted** while pages stay connected: is "missing" right for a player who has not subscribed, where today's receipt leaves them out?
 - **A sender that stood still.** Over RTC alone the time does not count, until the message's deadline; with a fallback carrier it does not count once (D1510). Today's way stretches both, by its own count of waits.
 - **The modes that stay on today's way.** No app uses them over RTC. Only if they move or go can any of today's code go.
-- **The bundle budget.** `browser/rallar.ts` measures 399.3 KiB. Its limit was 390 and was raised to 399 on this branch without asking.
+- **The bundle budget.** `browser/rallar.ts` measures 399.4 KiB and its limit is 390, as on `main`. So that check fails in this draft.
 - None other yet. A server write that is added, moved or widened is not planned; if one turns out to be needed, that part
   stops and the question comes here.
