@@ -24,23 +24,22 @@ import {
     type EdgeTrialReceiptRecord,
     type EdgeTrialRepairInput,
     type EdgeTrialResendRecord,
-    type EdgeTrialSendRecord,
-    type EdgeTrialSettlement
+    type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
-import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
 import { EdgeReliableRoomChannel, type EdgeFrameKind } from './edge-reliable-room-channel.ts';
 import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
 import { observeFullChannels } from './observe-full-channels.ts';
-import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
+import { observeNarrowResends } from './observe-narrow-resends.ts';
+import { observeOutboundSettlements, toTrialSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { replaceChannelLimit } from './replace-channel-limit.ts';
+import { toSenderPolicy } from './to-sender-policy.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
 const FORGET_STREAM_AFTER_MS = 60_000;
 const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer: 64 };
-const MAX_OPEN_MESSAGES = 1_000;
 /** More than any trial room has pages, so a newcomer finds a place beside one that just left. RTC takes 256 recipients. */
 const MAX_ROOM_MEMBERS = 257;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
@@ -55,6 +54,7 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
 const settlements = observeOutboundSettlements();
+const narrowResends = observeNarrowResends();
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
@@ -188,7 +188,8 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     record.serverMsgId = msgId;
                 }
             },
-            reportResend: ({ payload: { key } }, owed) => resends.push({ key, atMs: Date.now(), owed }),
+            reportResend: ({ payload: { key }, resends: waitsOver }, owed) =>
+                resends.push({ key, atMs: Date.now(), owed, waitsOver }),
             reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
             reportFailure,
@@ -225,22 +226,6 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
         else {
             recordByPosition.set(position, record);
         }
-    };
-}
-
-function toSenderPolicy({ arm, ackTimeoutMs, maxResends, repair }: EdgeTrialPageInput): EdgeSenderPolicy {
-    const shared = { maxResends, maxOpenMessages: MAX_OPEN_MESSAGES };
-    if (arm === 'ends-only' || arm === 'ends-and-cache') {
-        const wait = { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs };
-        return { ...shared, wait, refusedRetryMs: undefined, handOverAfterMs: undefined, asking: undefined };
-    }
-    const { minWaitMs, maxWaitMs, refusedRetryMs, handOverAfterMs } = repair;
-    return {
-        ...shared,
-        wait: { initialMs: ackTimeoutMs, minMs: minWaitMs, maxMs: maxWaitMs },
-        refusedRetryMs,
-        handOverAfterMs,
-        asking: arm === 'ends-asking' ? repair.asking : undefined
     };
 }
 
@@ -298,16 +283,6 @@ function startLinkFaults(): LinkFaults {
 function readLinkObservation(): EdgeTrialLinkObservation | undefined {
     const probed = linkFaults?.probe.readRecord() ?? { probeSends: [], probeReceipts: [] };
     return linkObserver && { ...linkObserver.readObservation(), ...probed };
-}
-
-/** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
-function readTrialSettlements(): readonly EdgeTrialSettlement[] {
-    const arrived = peerConnections.readRecord().framesArrived.map(({ frameId }) => frameId);
-    const known = new Set<string | undefined>([
-        ...arrived,
-        ...sends.flatMap(({ msgId, serverMsgId }) => [msgId, serverMsgId])
-    ]);
-    return settlements.filter(({ msgId }) => known.has(msgId));
 }
 
 const page: EdgeTrialPage = {
@@ -382,15 +357,18 @@ const page: EdgeTrialPage = {
     stopProbe: () => linkFaults!.probe.stopSending(),
     readRecord: () => {
         todaySendEnds.readOpenHandles();
+        const connections = peerConnections.readRecord();
+        const { framesArrived } = connections;
         return {
             linkObservation: readLinkObservation(),
             sessionId,
             sends,
             receipts,
             ...cost,
-            ...peerConnections.readRecord(),
-            settlements: readTrialSettlements(),
+            ...connections,
+            settlements: toTrialSettlements(settlements, { sends, framesArrived, narrowResends }),
             fullChannels,
+            narrowResends,
             cache: cacheCounts,
             refusals,
             confirmationRefusals,

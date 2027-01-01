@@ -14,6 +14,7 @@ const POLICY: EdgeSenderPolicy = {
     maxOpenMessages: 100,
     refusedRetryMs: 250,
     handOverAfterMs: 8_000,
+    lastTryAfterMs: undefined,
     asking: undefined
 };
 

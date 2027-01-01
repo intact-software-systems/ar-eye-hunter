@@ -57,13 +57,16 @@ beforeEach(() => {
     commit();
     write(repository, 'packages/shared/kept.ts', 'bundled\n');
     const patch = `${git('diff')}\n`;
+    write(repository, 'packages/shared/kept.ts', 'bundled and narrow\n');
+    const narrowPatch = `${git('diff')}\n`;
     git('checkout', '-q', '--', '.');
     write(repository, 'plans/o.patch', patch);
+    write(repository, 'plans/m.patch', narrowPatch);
     harnessCommit = commit();
     rules = {
         mainCommit,
         productPaths: ['packages/shared', 'apps'],
-        patchPath: 'plans/o.patch',
+        patchPathByWay: { O: 'plans/o.patch', M: 'plans/m.patch', M2: 'plans/m.patch' },
         importOnMain: { path: 'tests/harness.ts', branch: '@shared/new/rule.ts', main: '@shared/rule.ts' }
     };
 });
@@ -72,7 +75,7 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-describe('the checkouts of the four ways', () => {
+describe('the checkouts of the ways', () => {
     it('gives T the product of main and the one import it needs, O the patch, and F and EB the branch', async () => {
         const read = (checkout: string, path: string) => execFileSync('cat', [join(checkout, path)], { encoding: 'utf8' });
         const [today, bundled, early, ends] = [await open('T'), await open('O'), await open('F'), await open('EB')];
@@ -98,6 +101,17 @@ describe('the checkouts of the four ways', () => {
         const hashes = origins.map(({ productHash }) => productHash);
         expect(new Set(hashes).size).toBe(3);
         expect(hashes[2]).toBe(hashes[3]);
+    });
+
+    it('gives M and M2 one product, which is not that of O', async () => {
+        const hashes = [];
+        for (const way of ['O', 'M', 'M2'] as const) {
+            const proof = await proveWayCheckout({ checkout: await open(way), commit: harnessCommit, way, rules });
+            hashes.push(proof.right!.productHash);
+        }
+
+        expect(hashes[1]).toBe(hashes[2]);
+        expect(hashes[1]).not.toBe(hashes[0]);
     });
 
     it('refuses T in the place of O, and a changed, a new and a deleted file', async () => {

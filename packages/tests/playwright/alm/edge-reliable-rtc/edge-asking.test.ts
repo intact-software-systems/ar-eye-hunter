@@ -22,6 +22,7 @@ const POLICY: EdgeSenderPolicy = {
     maxOpenMessages: 256,
     refusedRetryMs: 250,
     handOverAfterMs: 8_000,
+    lastTryAfterMs: undefined,
     asking: { slowConfirmationMs: SLOW_MS, joinMs: JOIN_MS }
 };
 

@@ -46,6 +46,7 @@ export function createTrialParticipant(
         errors: [],
         settlements: [],
         fullChannels: [],
+        narrowResends: [],
         linkObservation: undefined,
         ...observed
     };
@@ -93,6 +94,7 @@ export function createTrialRun(
                 maxWaitMs: 2_000,
                 refusedRetryMs: undefined,
                 handOverAfterMs: undefined,
+                lastTryAfterMs: undefined,
                 joiningCountsHeld: false,
                 asking: { slowConfirmationMs: 0, gapRandomMs: 0, joinMs: 0 }
             },

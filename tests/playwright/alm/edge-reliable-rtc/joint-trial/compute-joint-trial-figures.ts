@@ -211,14 +211,22 @@ function countLostToALeaver({ participants, input: { pairStayMs } }: EdgeTrialRu
     ).length;
 }
 
-/** The ledger of the two ends notes its own resends; those of today's arms are read from what the carrier states. */
+/**
+ * The ledger of the two ends notes its own resends, and the harness those that go as a message of their own; the others
+ * of today's arms are read from what the carrier states.
+ */
 function computeResendFigures(run: EdgeTrialRun): ResendFigures {
     const byLedger = run.participants.flatMap(({ resends }) => [...Map.groupBy(resends, ({ key }) => key).values()]);
-    // A copy that was refused goes again until one is sent, and the ledger counts them all as one resend.
-    const toWaited = (resends: readonly EdgeTrialResendRecord[]) => Math.min(resends.length, run.input.maxResends);
+    // A copy that was refused goes again until one is sent, and the ledger counts them all as one resend. The rooms with
+    // one resend at most were recorded without its number.
+    const toWaited = (resends: readonly EdgeTrialResendRecord[]) =>
+        resends.some(({ waitsOver }) => waitsOver === undefined)
+            ? Math.min(resends.length, run.input.maxResends)
+            : new Set(resends.map(({ waitsOver }) => waitsOver).filter((waitsOver) => waitsOver !== 0)).size;
+    const narrowly = run.participants.flatMap(({ narrowResends }) => narrowResends ?? []).length;
     const byCarrier = computeSenderHistories(run).flatMap(({ messages }) => messages);
     return {
-        afterWait: byLedger.reduce((sum, resends) => sum + toWaited(resends), 0) +
+        afterWait: narrowly + byLedger.reduce((sum, resends) => sum + toWaited(resends), 0) +
             byCarrier.reduce((sum, { resends }) => sum + resends.length, 0),
         afterRefusal: byLedger.reduce((sum, resends) => sum + resends.length - toWaited(resends), 0) +
             byCarrier.reduce((sum, { repairedAfterMs }) => sum + repairedAfterMs.length, 0)

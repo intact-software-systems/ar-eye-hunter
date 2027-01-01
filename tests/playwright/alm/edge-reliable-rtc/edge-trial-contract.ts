@@ -75,6 +75,8 @@ export interface EdgeTrialRepairInput {
     readonly refusedRetryMs: number | undefined;
     /** Undefined: the server gets nothing. */
     readonly handOverAfterMs: number | undefined;
+    /** Undefined: a copy goes again as long as resends are left. In a run recorded before the option it is missing. */
+    readonly lastTryAfterMs: number | undefined;
     /** Of the arm `ends-joining` alone: the product's check of a full channel sees what the joining holds. */
     readonly joiningCountsHeld: boolean;
     /** Of the arm `ends-asking` alone. */
@@ -154,6 +156,19 @@ export interface EdgeTrialResendRecord {
     readonly key: string;
     readonly atMs: number;
     readonly owed: readonly string[];
+    /**
+     * How many waits for confirmations had run out by then. A retry of a refused copy adds none, so it is 0 until a first
+     * copy that RTC took went unanswered. Undefined in a run recorded before it was noted.
+     */
+    readonly waitsOver: number | undefined;
+}
+
+/** A resend that the product sent as a message of its own, to the recipients still missing. */
+export interface EdgeTrialNarrowResend {
+    readonly atMs: number;
+    readonly msgId: string;
+    readonly resendMsgId: string;
+    readonly recipients: readonly string[];
 }
 
 /** One data or lent frame this page put on a data channel, its own or one it relayed. */
@@ -320,6 +335,8 @@ export interface EdgeTrialPageRecord {
     /** Of the trial's messages alone. */
     readonly settlements: readonly EdgeTrialSettlement[];
     readonly fullChannels: readonly EdgeTrialFullChannel[];
+    /** Empty where the product sends the same message again; undefined in a run recorded before they were noted. */
+    readonly narrowResends: readonly EdgeTrialNarrowResend[] | undefined;
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;

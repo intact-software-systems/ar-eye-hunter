@@ -1,5 +1,6 @@
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
 
 import { runClosedLink, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
 import type { EdgeTrialPage } from '../edge-trial-contract.ts';
@@ -40,6 +41,7 @@ export interface RoomBenchInput extends
         | 'slowStretch'
     > {
     readonly senders: 'every-page' | 'first-page';
+    readonly narrowResend: NarrowResendSetting | undefined;
     readonly peerTimes: SimulatedPeerTimes;
     /** From the time a page is noted as gone until its tab is. A browser run reads the page in that time, and it still relays. */
     readonly tabCloseMs: number;
@@ -92,7 +94,7 @@ export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun>
             realm: new SimulatedRealm('server', clock, input.seed),
             log: createServerLog(serverLog)
         }),
-        compileSimulatedPagePrograms(input.arm)
+        compileSimulatedPagePrograms(input.arm, input.narrowResend)
     ]);
     return { ...await new SimulatedRoom(input, { clock, server, programs }).run(), serverLog };
 }

@@ -43,8 +43,9 @@ const { values } = parseArgs({
         out: { type: 'string' },
         /** Holds one checkout for each way, under the way's name. */
         checkouts: { type: 'string' },
+        /** `poor-alone` and `mobile-like-alone` are those without the server's help. */
         rooms: { type: 'string', default: 'slowed,poor,mobile-like,good-15' },
-        /** The order that turns; a way that is out is left out here. */
+        /** The order that turns; a way that is out is left out here. A room takes those of them that it knows. */
         ways: { type: 'string', default: JOINT_TRIAL_WAYS.join(',') },
         /**
          * In place of the table's own, as for a pilot or a round that takes the place of a void one: one number for each
@@ -60,7 +61,7 @@ const { values } = parseArgs({
 
 const { out, checkouts } = values;
 if (out === undefined || checkouts === undefined) {
-    stop('--out names the directory for the results, and --checkouts that of the four checkouts');
+    stop('--out names the directory for the results, and --checkouts that of the checkouts');
 }
 const outDirectory = resolve(out);
 const rooms = values.rooms.split(',').map((name) => resolveNamed('--rooms', JOINT_TRIAL_ROOMS, name));
@@ -80,7 +81,7 @@ const runs = rooms.flatMap((room, index) =>
     })
 );
 const commit = await runGit(import.meta.dirname, ['rev-parse', 'HEAD']);
-for (const way of ways) {
+for (const way of new Set(runs.map((run) => run.way))) {
     const { productHash } = await proveCheckout(way);
     console.log(`# ${way}: harness ${commit}, product ${productHash}`);
 }

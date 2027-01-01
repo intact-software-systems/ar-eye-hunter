@@ -15,6 +15,7 @@ function createSender(maxOpenMessages = 256): EdgeSenderStream<string> {
         maxOpenMessages,
         refusedRetryMs: undefined,
         handOverAfterMs: undefined,
+        lastTryAfterMs: undefined,
         asking: undefined
     });
 }

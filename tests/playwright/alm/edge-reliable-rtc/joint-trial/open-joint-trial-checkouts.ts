@@ -7,22 +7,30 @@ import { JOINT_TRIAL_TREE_RULES, openWayCheckout, runGit } from './way-trees.ts'
 
 /**
  * `node --import tsx tests/playwright/alm/edge-reliable-rtc/joint-trial/open-joint-trial-checkouts.ts --out <directory>`
- * makes a git worktree for each way from one commit, `<directory>/T`, `/O`, `/F` and `/EB`, and installs the packages of
+ * makes a git worktree for each way from one commit, in `<directory>` under the way's name, and installs the packages of
  * each: a borrowed `node_modules` would lead to another way's code. `run-joint-trial.ts` proves them before it runs.
  */
 const { values } = parseArgs({
     options: {
         out: { type: 'string' },
         /** Of the harness and the branch's product. */
-        commit: { type: 'string', default: 'HEAD' }
+        commit: { type: 'string', default: 'HEAD' },
+        ways: { type: 'string', default: JOINT_TRIAL_WAYS.join(',') }
     }
 });
 if (values.out === undefined) {
-    throw new Error('--out names the directory for the four checkouts');
+    throw new Error('--out names the directory for the checkouts');
 }
+const ways = values.ways.split(',').map((name) => {
+    const known = JOINT_TRIAL_WAYS.find((way) => way === name);
+    if (known === undefined) {
+        throw new Error(`--ways knows ${JOINT_TRIAL_WAYS.join(', ')}, and not ${name}`);
+    }
+    return known;
+});
 const repository = await runGit(import.meta.dirname, ['rev-parse', '--show-toplevel']);
 const commit = await runGit(repository, ['rev-parse', `${values.commit}^{commit}`]);
-for (const way of JOINT_TRIAL_WAYS) {
+for (const way of ways) {
     const checkout = join(resolve(values.out), way);
     await openWayCheckout({ repository, checkout, commit, way, rules: JOINT_TRIAL_TREE_RULES });
     const { status } = spawnSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: checkout, stdio: 'inherit' });
