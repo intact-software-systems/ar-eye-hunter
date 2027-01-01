@@ -393,14 +393,14 @@ wire. The other traffic rows are provisional: the maintainer confirms the number
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
 | Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal                                                                               | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
 | Platform traffic to an idle member, default 20 s renewal | 0.33 KiB/s before compression, 0.03 on the wire; HTTP 0.44 more                                                                         | not proposed yet                     | not proposed yet                     |
-| Envelope around a small room message                     | ~1,150 B; 670 B on an earlier head of PR 1656                                                                                           | ≤ 700 B (RW30)                       | reported, no budget                  |
+| Envelope around a small room message                     | ~1,150 B; 670 B with PR 1656                                                                                                            | ≤ 700 B (RW30)                       | reported, no budget                  |
 | Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                                                                                                           | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | 8,350 to 8,430 B before compression, 414 to 426 B on the wire a match frame                                                             | not proposed yet (RW5)               | ≤ 460 B per match frame (RW28)       |
+| Grumpy Town guest in a round, app protocol unchanged     | 8,350 to 8,430 B before compression, 414 to 426 B on the wire a match frame; 5,660 to 5,690 and 365 to 366 B with PR 1656               | not proposed yet (RW5)               | ≤ 460 B per match frame (RW28)       |
 | Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
-platform alone reaches (RW5). Since RW30 that is the slim form: 5,650 B a match frame where the same
-build had 8,370 B (Measured on an earlier head of PR 1656, db2090abaa or before, which still wrote JSON first). The number is proposed once PR 1656 is on `main`.
+platform alone reaches (RW5). Since RW30 that is the slim form: 5,662 to 5,687 B a match frame
+(Measured, PR 1656 at 331365614d, three runs), where it was 8,350 to 8,430 B. The number is proposed once PR 1656 is on `main`.
 
 ## Next two slices
 
@@ -408,8 +408,10 @@ build had 8,370 B (Measured on an earlier head of PR 1656, db2090abaa or before,
    the slim form from a connection's first message, with one writer and no choice for each connection. The reader of JSON stays.
    Nothing waits for old tabs: a tab from before release 1 must be reloaded, an installed Fjordfall closed and opened again, and
    no page or server goes back behind 59d6e29a14.
-   - Measured in the pull request while it still chose a form for each connection: a moving Town guest receives 368 to 380 B a match
-     frame instead of 417 to 427, a host sends 216 to 222 B instead of 285 to 286, and a note's envelope is under 700 B.
+   - Measured with the budgets' own runs (331365614d, three each): a moving Town guest receives 365 to 366 B a match frame instead of
+     414 to 426, limit 460. An idle room gains nothing: 2,077 to 2,086 B a renewal, limit 2,250.
+   - Measured on an earlier head, which still chose a form for each connection: a Town host sends 216 to 222 B a match frame instead of
+     285 to 286, and a small note's envelope is 670 characters instead of 1,194.
 2. **The same figures on the live servers after the rollout,** with the wire meter's captured bytes, and then a proposal for the
    Town budget before compression.
 
