@@ -843,6 +843,33 @@ Neither pilot ranks the ways.
 - **Nothing in the product becomes needless by it.** It adds no state at relays, no timer and no word on the wire.
 - **Reviewed by an agent that did not write it.** It found no fault in the step, and one in M2's clock: the round trip was counted from the send also where the copy left later, so the next message could wait 8 s in place of 0.5 s. **M2+ has that mended since the pilot** (1bdbd0ba3, 7 lines more, the failing test first), as the edge version counts it from the copy's leaving too. M2 stays as it was counted.
 
+### The second pilot: all four ways run
+
+16 runs on 2027-01-01, rounds as planned, harness 61dcb5fa7, edge at bf7e875ba, figures by the repaired harness ([figures](alm-edge-reliable-rtc-joint-trial/pilot-edge.jsonl)). One run was broken off by a restart of the machine and run again. None failed, none was void. All measured. **One round a room: it ranks nothing.**
+
+| Without the server      | T     | O+    | M2+  | Edge  |
+| ----------------------- | ----- | ----- | ---- | ----- |
+| Mobile-like, within 3 s | 40.8  | 46.8  | 93.5 | 85.4  |
+| Mobile-like, at the end | 97.5  | 98.6  | 100  | 100   |
+| Poor, within 3 s        | 30.0  | 33.1  | 57.1 | 32.3  |
+| Poor, at 18 s           | 82.5  | 75.4  | 98.4 | 88.4  |
+| Poor, at the end        | 92.9  | 92.6  | 99.2 | 97.4  |
+| Poor, bytes a delivery  | 12.8k | 12.2k | 7.8k | 13.7k |
+
+Per cent of the pairs, but for the last row.
+
+| With the server                | T    | O+   | M2+  | Edge |
+| ------------------------------ | ---- | ---- | ---- | ---- |
+| Poor, later than 3 s, per cent | 44.2 | 41.0 | 35.1 | 45.9 |
+| Poor, rows a message           | 23.1 | 23.2 | 19.8 | 24.3 |
+| Slowed page, later than 3 s    | 3.6  | 27.7 | 17.0 | 68.8 |
+| Slowed page, rows a message    | 6.9  | 12.6 | 7.6  | 17.1 |
+| Slowed page, collapsed         | no   | yes  | no   | yes  |
+
+- **What was asked holds.** First copies held for want of a way: O+ 7 messages, M2+ 3, edge 4, and every pair arrived. Edge sent nothing today's way. `circuit-open` did not come. Edge's last try came 16.7 s after the first copy, M2+'s 16.4 s.
+- **Truth:** nothing was given twice or wrongly `acknowledged`. Edge told 42 poor messages as undelivered though everybody had them, T 30, O+ 25, M2+ 5.
+- **The rows reach the limit on the slowed page.** Edge writes 2.5 times T's rows, O+ 1.8 times. But T was the odd one: in the finished test it collapsed there in 16 of 20 rounds and then wrote about 15. One round cannot judge that, so three more pilot rounds of that page are run, 66932 to 66934, before the question is put.
+
 ### The counted test without the server
 
 - **One `main` for all four:** the one that #1626's frozen commit stands on, today e83ba0ea3. O's patch applies to it without a conflict (tried). M2's has to be moved to the place where #1626 has the path rule. If #1626 moves, all move with it.
