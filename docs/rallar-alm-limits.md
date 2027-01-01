@@ -986,6 +986,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `ws`, for messages sent as fast; every deployment.
   - Removed by: Nothing planned; it is what the level is. Ruled 2026-12-28 ([D1425](decisions/alm/d1425.md#d1425)): "App picks, server allows (Recommended)"; the details: [D1426](decisions/alm/d1426.md#d1426).
   - Source: `installFastMessageDelivery` in [`install-fast-message-delivery.ts`](../packages/shared-server/rallar-system/communication/install-fast-message-delivery.ts); matrix rows `fast-message` and `fast-message-on-topic-without-permission`; `fast-message-delivery.test.ts`; `resolveRallarServerWsFastRefusal` in [`resolve-rallar-server-ws-fast-refusal.ts`](../packages/shared/api/ws-topic-policy/resolve-rallar-server-ws-fast-refusal.ts).
+- **Stated; not ruled.** A `live` value sent over WebSocket does not take the direct path. The server stores it like any other message before it sends it on, also where the topic allows `fast`, because a `live` channel refuses `fast`. One value costs about 31 database statements for one recipient and about 59 for three, and on a busy server a value older than about 1 s expires there.
+  - Applies to: `ws`, and the WS leg of `rtc-with-ws-fallback`; `live` channels.
+  - Removed by: The entry on live values over the fast path in [the backlog](../plans/backlog.md), which waits for the maintainer's answer.
+  - Source: [D1426](decisions/alm/d1426.md#d1426) for the refusal; the statements were counted on 2026-12-30 with one sender, one API process on PostgreSQL and 40 values at 2 a second, less those of the idle system, on a busy 4-core machine ([the finished plan, "After step 7"](https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#after-step-7)); the expiry from the backlog's entry on Fjordfall rooms.
 - **Stated limit for 1.0.** A page hands an RTC signal to its connection in the turn the frame arrived, or not at all: it stores none and tries none again.
   - What is lost: a signal past 1,000 messages or 4 MiB whose handling has not ended, for all peers together, and one whose handling throws. The page that answers (the lower session id) keeps the signals of a peer it does not take yet, for example because its room layout has not come: 64 of one peer, 256 of all, 4 MiB, each until its own deadline and 30 s at most. A new one past a limit is dropped. All of this is memory only: a reload or the end of the connect drops it.
   - What the page notices: an unanswered offer comes again after about 3 s ([RTC3](decisions/rtc.md#rtc3), [D1504](decisions/alm/d1504.md#d1504)). A lost candidate does not. A refused peer that is admitted without a change of the page's rooms or connections is taken up to 1 s later.
@@ -1330,7 +1334,10 @@ who looks for it finds where it went.
   again, three processes and PostgreSQL on one 4-core machine, the mean of a run over 8 runs: 0.18 to 0.56 ms from its arrival to the
   recipient's socket on the same process, and 0.47 to 1.04 ms for the handoff to another process; while 30 more sessions joined, 0.45 to 1.30 and
   2.31 to 3.94 ms. A timer was 2.57 ms late at most in the mean. The objectives, which are no gates
-  ([D1124](decisions/alm/d962-onwards.md#d1124)), are below 1, 5 and 20 ms. With the 30 browser pages on the same four cores it was 13 to 39, 43 to 96 and 19 to 34 ms (#1596, #1610).
+  ([D1124](decisions/alm/d962-onwards.md#d1124)), are below 1, 5 and 20 ms. Signals alone met all three. While others joined, the time on the same
+  process was above 1 ms in one of 8 runs. With 30 browser pages on the same four cores the means were 13 to 39, 43 to 96 and 19 to 34 ms: there the first
+  two were not met, and the third not in every process. An offer then took 533 to 684 ms from page to page, and 1,765 to 3,915 ms before the
+  direct path (mean of a run, five runs each) (#1596, #1610).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
 - **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its

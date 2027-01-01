@@ -1287,11 +1287,16 @@ fault that was only read before building its repair.
     and up to 1 % loss, and 4 in 0.8 link-hours with 160 ms and 1 %. How a real network drops out is not measured.
   - Does the signed hello stay (D1268)? The session chose it; the maintainer has not ruled on it.
 
-  [run: [the live delivery plan, slice 3][live-delivery-links]]
+  The questions as they were put, with their options: [the plan's rulings][live-delivery-rulings]. [run: [the live delivery plan, slice 3][live-delivery-links]]
+- Nobody notices when the listener for the links to other API processes stops after the start. The process stays up and keeps its lease, and its
+  peers show the link as down and dial in vain. It has not been seen. [read in code, not run]
+- A camera switched on while the page's socket is closed for 5 s is seen by the other player only after 14.3 to 14.8 s. Its offer is repaired only by the
+  next copy, and the wait for that copy doubles while the socket is closed. Measured when the first copy of an offer came after 2 s; with the first
+  wait of 3 s (D1504) it may take longer, which is not measured. [run: D1427]
 - **Waits for the maintainer's answer.** Live values over the server take the fast path. A `live` value sent over WebSocket is paced in the page and then
   stored like any other message: about 31 database statements for one recipient and 59 for three. After pacing it would go the way of a message sent
-  as `fast` and be stored nowhere. Fjordfall first, which sends its live values over WebSocket only and whose topic must then allow `fast`; after it an application without
-  RTC, and the WebSocket top-up that Grumpy Town and Dropworks share.
+  as `fast` and be stored nowhere. Fjordfall first: it sends its live values over WebSocket only, and its topic must then allow `fast`. After it the
+  WebSocket top-up that Grumpy Town and Dropworks share.
   - To answer first: who picks it for a `live` channel. The app picks for each message (D1425), and a `live` channel refuses `fast` (D1426), so one of
     the two changes.
   - To settle with it: the mark that the newest value wins, the `onNoneKept` report (D1432), and channels with an order.
@@ -2116,4 +2121,5 @@ fault that was only read before building its repair.
 
 [live-delivery-after]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#after-step-7
 [live-delivery-links]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#steps
+[live-delivery-rulings]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#ruled-on-review-and-still-to-be-asked
 [live-delivery-step-6]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#step-6-as-it-is-built
