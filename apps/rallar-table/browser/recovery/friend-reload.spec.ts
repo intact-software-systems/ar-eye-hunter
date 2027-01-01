@@ -187,11 +187,13 @@ async function playClassicTurn(players: [Page, Page], round: typeof classics[num
 async function recoverClassic(host: Page, guest: Page, round: typeof classics[number]) {
     const history = await movesList(host).allTextContents();
     const dice = round.game === 'backgammon' ? await readRoll(host) : undefined;
-    // Keep the tab's room history but unload the app. A second reload cannot restore a cached live document.
-    await host.route(host.url(), (route) => route.fulfill({ contentType: 'text/html', body: '<p>Away</p>' }), {
+    // The library worker handles root navigations before Playwright can intercept them.
+    const tableUrl = host.url();
+    const awayUrl = new URL('/friend-away', tableUrl).href;
+    await host.route(awayUrl, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Away</p>' }), {
         times: 1
     });
-    await host.reload();
+    await host.goto(awayUrl);
     await expect(host.getByText('Away', { exact: true })).toBeVisible();
     expect(await host.evaluate(() => Object.keys(sessionStorage).some((key) => key.startsWith('["rallar-table:host"'))))
         .toBe(false);
@@ -200,6 +202,9 @@ async function recoverClassic(host: Page, guest: Page, round: typeof classics[nu
     await expect(movesList(guest)).toHaveText(history);
     await expect(guest.getByRole('button', { name: 'Resign', exact: true })).toBeDisabled();
 
+    // Back restores the room's history entry. Reload forces a fresh document even with the back-forward cache.
+    await host.goBack({ waitUntil: 'commit' });
+    await expect(host).toHaveURL(tableUrl);
     await host.reload();
     for (const page of [host, guest]) {
         await expect(page.getByText(/^(Your turn|Friend’s turn)$/)).toBeVisible();
