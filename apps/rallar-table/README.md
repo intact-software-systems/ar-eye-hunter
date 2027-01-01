@@ -301,6 +301,9 @@ with the [platform settings](../api-v1/src/configuration/README.md) above.
       { "activity": "nine-mens-morris", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mancala", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "hnefatafl", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "ludo", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "chinese-checkers", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "backgammon", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
@@ -459,12 +462,15 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
   "checkers", "hex", "festival-faces", "ridge-lines", "night-market",
   "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
   "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
-  "four-in-a-row", "reversi", "battleship", "nine-mens-morris", "mancala", "hnefatafl"
+  "four-in-a-row", "reversi", "battleship", "nine-mens-morris", "mancala", "hnefatafl",
+  "ludo", "chinese-checkers", "backgammon"
 ]
 ```
 
 Keep `hearts` and its destination where Checkers and Hearts is enabled.
 Mixed two-seat games use two human tables without a turn clock.
+Ludo and Chinese Checkers use two seats in events. Larger groups can still play
+Same Screen or Friend with up to four in Ludo and six in Chinese Checkers.
 
 Choose one of those games, then **Two tables** and a different **Game at Table 2**.
 Each player chooses a game to queue for. Only a matching table
@@ -628,8 +634,8 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-Allow five minutes for Four in a Row, twenty for Stigespill Tactical and Nine Men’s Morris,
-and thirty for Hnefatafl.
+Allow five minutes for Four in a Row, twenty for Stigespill Tactical, Nine Men’s Morris
+and Backgammon, and thirty for Hnefatafl, Ludo and Chinese Checkers.
 Black Hole, Stigespill Classic, Sugoroku, Harbor Tiles and Festival Faces allow ten minutes.
 The other games, including Hex, Reversi and Battleship, allow fifteen minutes.
 These are planning assumptions. Players can wait for a station without losing on time.
