@@ -1,12 +1,19 @@
-import type { Page } from '@playwright/test';
-
 import { parseALWireText } from '../../../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import type { GroupRef } from '../../../packages/shared/api/group-types.ts';
 import type { MessageTimes } from './machine-run.ts';
 
+interface FrameSource {
+    on(event: 'framesent' | 'framereceived', listener: (frame: { readonly payload: string | Buffer; }) => void): void;
+}
+
+/** The part of a Playwright page that the times need. */
+interface SocketSource {
+    on(event: 'websocket', listener: (socket: FrameSource) => void): void;
+}
+
 interface SentMessage {
     /** The sender, and each page the message reached. */
-    readonly seenBy: Set<Page>;
+    readonly seenBy: Set<SocketSource>;
     readonly atEpochMs: number;
     readonly times: MessageTimesDraft;
 }
@@ -32,7 +39,7 @@ export class RoomMessages {
     private readonly whilePlaying = createMessageTimes();
     private times: MessageTimesDraft | undefined = this.whileGathering;
 
-    follow(page: Page): void {
+    follow(page: SocketSource): void {
         page.on('websocket', (socket) => {
             socket.on('framesent', ({ payload }) => this.noteSent(page, payload));
             socket.on('framereceived', ({ payload }) => this.noteReceived(page, payload));
@@ -52,7 +59,7 @@ export class RoomMessages {
         return { whileGathering: this.whileGathering, whilePlaying: this.whilePlaying };
     }
 
-    private noteSent(sender: Page, payload: string | Buffer): void {
+    private noteSent(sender: SocketSource, payload: string | Buffer): void {
         const { times } = this;
         const message = toMessageFrame(payload);
         const msgId = message?.id?.msgId;
@@ -65,7 +72,7 @@ export class RoomMessages {
         }
     }
 
-    private noteReceived(receiver: Page, payload: string | Buffer): void {
+    private noteReceived(receiver: SocketSource, payload: string | Buffer): void {
         const message = this.sent.get(toMessageFrame(payload)?.id?.msgId ?? '');
         if (message === undefined || message.seenBy.has(receiver)) {
             return;

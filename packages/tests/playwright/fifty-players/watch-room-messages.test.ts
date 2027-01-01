@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +7,7 @@ import { RoomMessages } from '../../../../tests/playwright/fifty-players/watch-r
 function createPage(messages: RoomMessages): EventEmitter {
     const page = new EventEmitter();
     const socket = new EventEmitter();
-    messages.follow(page as unknown as Page);
+    messages.follow(page);
     page.emit('websocket', socket);
     return socket;
 }
