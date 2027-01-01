@@ -304,6 +304,7 @@ with the [platform settings](../api-v1/src/configuration/README.md) above.
       { "activity": "ludo", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "chinese-checkers", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "backgammon", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "dominoes", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
@@ -463,7 +464,7 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
   "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
   "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
   "four-in-a-row", "reversi", "battleship", "nine-mens-morris", "mancala", "hnefatafl",
-  "ludo", "chinese-checkers", "backgammon"
+  "ludo", "chinese-checkers", "backgammon", "dominoes"
 ]
 ```
 
@@ -553,6 +554,9 @@ In Mancala, landing in your store earns a fresh clock for the bonus turn if the 
 In Ludo, a bonus roll starts a fresh clock. In Chinese Checkers, choose the
 destination of the entire jump sequence within the turn. In Backgammon,
 play all required dice before the deadline. Resetting a preview keeps the same roll and clock.
+In Dominoes, draw until you can play or the stock runs out. Drawing keeps the
+same deadline. A placement or a pass ends the turn. Viewers can see the chain
+and tile counts. Only the player can see their hand on a personal device.
 The same rule applies at a computer table.
 A disconnect does not stop the clock. The player whose turn it is can still
 move if the other player disconnects. Rejoin using **Resume seat**. When
@@ -640,13 +644,13 @@ Check attendance and review the pairings and estimated duration before locking t
 Allow five minutes for Four in a Row, twenty for Stigespill Tactical, Nine Men’s Morris
 and Backgammon, and thirty for Hnefatafl, Ludo and Chinese Checkers.
 Black Hole, Stigespill Classic, Sugoroku, Harbor Tiles and Festival Faces allow ten minutes.
-The other games, including Hex, Reversi and Battleship, allow fifteen minutes.
+The other games, including Hex, Reversi, Battleship and Dominoes, allow fifteen minutes.
 These are planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.
 
 Once both seats confirm, a trusted shared station receives the current player's
-view, including any private preview, goal, evidence, cargo, rack, formation or fleet.
+view, including any private preview, goal, evidence, cargo, rack, formation, fleet or hand.
 **Ready for turn** uncovers it locally. Hiding the page or submitting a move
 covers it again. Use separate phones when players need stronger privacy.
 The referee stores the initial deal or deployment orders with the active
