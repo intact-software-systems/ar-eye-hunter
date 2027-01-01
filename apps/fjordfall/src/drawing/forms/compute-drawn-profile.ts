@@ -94,9 +94,8 @@ function resolveRoof(rows: readonly BodyRow[]) {
     if (!base || base.width < 9) {
         return;
     }
-    const shoulder = aboveBaseline.findLastIndex((row) =>
-        Math.max(Math.abs(row.left - base.left), Math.abs(row.right - base.right)) > 2
-    );
+    const wallOffset = (row: BodyRow) => Math.max(Math.abs(row.left - base.left), Math.abs(row.right - base.right));
+    const shoulder = aboveBaseline.findLastIndex((row) => wallOffset(row) > 2);
     const supported = aboveBaseline.slice(0, -2);
     if (!supported[shoulder]) {
         return;
@@ -104,7 +103,7 @@ function resolveRoof(rows: readonly BodyRow[]) {
 
     // Compare the last step before a straight wall to the widest point within the two-cell wobble.
     // A one-cell slope crosses five rows from two cells inside the wall to two cells beyond it.
-    const lastStep = supported.findLastIndex((row) => row.left !== base.left || row.right !== base.right);
+    const lastStep = supported.findLastIndex((row) => wallOffset(row) > 0);
     const candidates = [...supported.slice(lastStep, lastStep + 2), ...supported.slice(shoulder, shoulder + 6)];
     const eave = candidates.reduce((widest, row) => row.width > widest.width ? row : widest);
     const pitch = rows.slice(0, rows.indexOf(eave) + 1);
@@ -114,7 +113,7 @@ function resolveRoof(rows: readonly BodyRow[]) {
         return;
     }
     const flaresAtBase = rows.slice(-2).some((row) => row.left < base.left && row.right > base.right);
-    const unevenWall = walls.some((row) => row.left !== base.left || row.right !== base.right);
+    const unevenWall = walls.some((row) => wallOffset(row) > 0);
     if (walls.length < pitch.length / 3 && (unevenWall || flaresAtBase)) {
         return;
     }
