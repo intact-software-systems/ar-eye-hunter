@@ -1,6 +1,9 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import type { WsServerInboundAuthorization } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+
 import { isGroupSnapshotSessionLive } from '../../presence/snapshot-presence.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { filterLiveWsRoomRecipientSessionIds } from '../../queue-pubsub/live-ws-audience.ts';
@@ -89,6 +92,23 @@ export async function readRallarServerWsPublicationAudience(
     return audience?.left === undefined
         ? Either.ofRight({ frozen: audience?.right })
         : Either.ofLeft({ reason: audience.left.logMessage, refusal: audience.left.code });
+}
+
+/** The answer that admits a client's message, with the sessions of its room it is fixed to, when it names a room. */
+export function toRallarServerWsAdmission(
+    message: ALMessage,
+    audience: RallarServerWsRoomAudience | undefined
+): WsServerInboundAuthorization {
+    return audience === undefined ? { authorized: true } : {
+        authorized: true,
+        roomAudience: {
+            recipientPeerIds: resolveALAdmittedRoomAudience(
+                message,
+                audience.sessions.map((session) => session.sessionId)
+            ),
+            snapshotVersion: audience.snapshotVersion
+        }
+    };
 }
 
 /** A client's room send reaches the audience it was admitted to, never its own origin session. */

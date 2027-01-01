@@ -4,6 +4,7 @@ import { createGroupRoomWsAuthorizer } from '@shared-server/rallar-system/websoc
 import type {
     GroupLifecyclePolicyRead
 } from '@shared-server/rallar-system/group-state/persistence/group-lifecycle-policy-repository.ts';
+import type { GroupPreActivationAppData } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 export interface ApiV1RoomWsAuthorizerDependencies {
@@ -18,20 +19,23 @@ export function createApiV1RoomWsAuthorizer(
         readGroupSnapshot: async (ref) => await groupStateService.readCurrentSnapshot(ref),
         readPublicationAuthority: async (ref, topicId) =>
             await groupStateService.readCurrentPublicationAuthority(ref, topicId),
-        readPreActivationAppData: async (ref) => {
-            const read = await dependencies.readLifecyclePolicy(ref);
-            // Absent preserves the workstream invariant: a group with no policy
-            // document behaves exactly as it does on main. Corrupt fails closed --
-            // an unreadable stored policy must not read as permissive, and this
-            // value is only consulted before activation.
-            if (read.status === 'absent') {
-                return 'allowed';
-            }
-            if (read.status === 'corrupt') {
-                return 'blocked-until-active';
-            }
-            return read.policy.data.preActivationAppData;
-        },
+        readPreActivationAppData: async (ref) => toPreActivationAppData(await dependencies.readLifecyclePolicy(ref)),
         nowEpochMs: Date.now
     });
+}
+
+/**
+ * Absent preserves the workstream invariant: a group with no policy document behaves exactly as it does on main. Corrupt
+ * fails closed: an unreadable stored policy must not read as permissive, and this value is only consulted before
+ * activation.
+ */
+export function toPreActivationAppData(read: GroupLifecyclePolicyRead): GroupPreActivationAppData {
+    switch (read.status) {
+        case 'absent':
+            return 'allowed';
+        case 'corrupt':
+            return 'blocked-until-active';
+        default:
+            return read.policy.data.preActivationAppData;
+    }
 }

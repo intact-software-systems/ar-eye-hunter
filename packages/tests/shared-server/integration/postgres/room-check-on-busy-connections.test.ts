@@ -30,7 +30,7 @@ postgresIt('every room is read in time while transactions hold all connections b
         readRoom: async (room) => {
             const { sentAtMs } = await readDated((query) => query`select pg_sleep(${READ_MS / 1000}::float8)`);
             const snapshot = createGroupSnapshot({ ...room, sessionIds: ['sender', 'recipient'], snapshotVersion: 1 });
-            return { snapshot, currentAtMs: sentAtMs };
+            return { snapshot, currentAtMs: sentAtMs, preActivationAppData: undefined };
         },
         nowEpochMs: Date.now,
         timers: createDefaultElapsedTimers(),
@@ -40,7 +40,7 @@ postgresIt('every room is read in time while transactions hold all connections b
     const answers = await Promise.all(Array.from({ length: ROOMS }, (_, index) =>
         check.check({
             room: { applicationId: 'busy', workspaceId: 'busy', groupId: `room-${index}` },
-            judge: (snapshot) => snapshot?.activeSessions.map((session) => session.sessionId),
+            judge: ({ snapshot }) => snapshot?.activeSessions.map((session) => session.sessionId),
             readsStartedBefore: 0,
             expiresAtEpochMs: Date.now() + 30_000,
             isReadFirst: true
