@@ -170,6 +170,13 @@ describe('reporting a result', () => {
         expect((await readPage()).list?.result?.status).toBe('agreed');
     });
 
+    it('stays unconfirmed by the one report of a player whose opponent left after the opening', async () => {
+        await room.leave('ben');
+        expect(await room.report('ada', 1, { winner: 1 })).toMatchObject({
+            result: { status: 'unconfirmed', trust: 'player-reported', reports: [{ seat: 1 }] }
+        });
+    });
+
     it('is disputed when two reports differ, and no seat changes its report for the same move', async () => {
         await room.report('ada', 1, { winner: 1 });
         expect(await room.report('ben', 1, { winner: 2 })).toMatchObject({ result: { status: 'disputed', trust: 'player-reported' } });

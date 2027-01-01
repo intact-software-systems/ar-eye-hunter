@@ -54,7 +54,7 @@ test.describe('a move list that a player hosts', () => {
             await play(players, { from: 4, to: 9 });
             await expectMoves(players, 9);
             for (const player of players) {
-                expect(new Set(await player.state.evaluate(({ carriers }) => carriers))).toEqual(new Set(['rtc']));
+                await expectMainCarrier(player, 'rtc');
             }
 
             await expectHandOver(guest, other.principalId);
@@ -65,18 +65,13 @@ test.describe('a move list that a player hosts', () => {
 
             expect(players.flatMap((player) => player.serverListRequests)).toEqual([]);
             expect(await readServerList(owner, room)).toEqual({ list: null, moves: [] });
-            await recordResult(remaining, room);
-            expect(await readServerList(owner, room)).toMatchObject({
-                list: { lastNumber: 0, result: { status: 'agreed', trust: 'player-agreed' } },
-                moves: []
-            });
         }
         finally {
             await Promise.all(contexts.map((context) => context.close()));
         }
     });
 
-    test('runs over the WebSocket when no direct way opens', async ({ page, browser, baseURL }) => {
+    test('runs over the WebSocket when no direct way opens, and the server keeps only the result', async ({ page, browser, baseURL }) => {
         test.setTimeout(120_000);
         const context = await browser.newContext({ baseURL });
         try {
@@ -86,13 +81,29 @@ test.describe('a move list that a player hosts', () => {
             const guest = await enterRoom(await context.newPage(), room, await inviteGuests(owner, room));
             await expectHandOver(owner, guest.principalId);
             await open(owner);
+            await openRecord(owner, room);
+            owner.serverListRequests.splice(0);
             await play([owner, guest], { from: 1, to: 2 });
             await forgetCarriers([owner, guest]);
             await play([owner, guest], { from: 3, to: 8 });
             await expectMoves([owner, guest], 8);
-            expect(new Set(await owner.state.evaluate(({ carriers }) => carriers))).toEqual(new Set(['ws']));
+            for (const player of [owner, guest]) {
+                await expectMainCarrier(player, 'ws');
+                expect(await player.state.evaluate(({ carriers }) => carriers)).not.toContain('rtc');
+            }
             expect([owner, guest].flatMap((player) => player.serverListRequests)).toEqual([]);
-            expect(await readServerList(owner, room)).toEqual({ list: null, moves: [] });
+            expect(await readServerList(owner, room)).toMatchObject({
+                list: { lastNumber: 0, result: null },
+                moves: []
+            });
+            expect(await reportOnRecord(owner, room)).toMatchObject({ result: { status: 'unconfirmed' } });
+            expect(await reportOnRecord(guest, room)).toMatchObject({
+                result: { status: 'agreed', trust: 'player-agreed' }
+            });
+            expect(await readServerList(owner, room)).toMatchObject({
+                list: { lastNumber: 0, result: { status: 'agreed' } },
+                moves: []
+            });
         }
         finally {
             await context.close();
@@ -205,6 +216,12 @@ async function forgetCarriers(players: readonly Player[]): Promise<void> {
     await Promise.all(players.map(({ state }) => state.evaluate(({ carriers }) => void carriers.splice(0))));
 }
 
+/** A lost frame may take another way once, so the way of most frames counts. */
+async function expectMainCarrier({ state }: Player, carrier: Carrier): Promise<void> {
+    const carriers = await state.evaluate(({ carriers }) => carriers);
+    expect(carriers.filter((used) => used === carrier).length, carriers.join(' ')).toBeGreaterThan(carriers.length / 2);
+}
+
 async function play(
     players: readonly Player[],
     { from, to }: { readonly from: number; readonly to: number; }
@@ -246,23 +263,27 @@ async function readServerList({ state }: Player, room: GroupRef) {
     }, { room, sharedWeb });
 }
 
-/** One list without moves on the server, and one report of each player. */
-async function recordResult(players: readonly Player[], room: GroupRef): Promise<void> {
-    for (const { state } of players) {
-        const report = await state.evaluate(async ({ rallar }, { room, sharedWeb }) => {
-            const { RallarRoomMoveList }:
-                typeof import('@shared-web/browser/rooms/move-list/rallar-room-move-list.ts') = await import(
-                    `${sharedWeb}rooms/move-list/rallar-room-move-list.ts`
-                );
-            const record = new RallarRoomMoveList(rallar, room, { place: 'server' });
-            await record.open({ listId: 'list-1', rulesId: 'rules@1', requestId: crypto.randomUUID() });
-            return await record.report({
+/** A list on the server that gets no move, opened while every player is present, so that each has a seat in it. */
+async function openRecord({ state }: Player, room: GroupRef): Promise<void> {
+    const opened = await state.evaluate(async ({ rallar }, { room, sharedWeb }) => {
+        const { RallarRoomMoveList }: typeof import('@shared-web/browser/rooms/move-list/rallar-room-move-list.ts') =
+            await import(`${sharedWeb}rooms/move-list/rallar-room-move-list.ts`);
+        return await new RallarRoomMoveList(rallar, room, { place: 'server' })
+            .open({ listId: 'list-1', rulesId: 'rules@1', requestId: crypto.randomUUID() });
+    }, { room, sharedWeb });
+    expect(opened).toMatchObject({ status: 'opened', list: { seats: [{ seat: 1 }, { seat: 2 }] } });
+}
+
+async function reportOnRecord({ state }: Player, room: GroupRef) {
+    return await state.evaluate(async ({ rallar }, { room, sharedWeb }) => {
+        const { RallarRoomMoveList }: typeof import('@shared-web/browser/rooms/move-list/rallar-room-move-list.ts') =
+            await import(`${sharedWeb}rooms/move-list/rallar-room-move-list.ts`);
+        return await new RallarRoomMoveList(rallar, room, { place: 'server' })
+            .report({
                 listId: 'list-1',
                 lastNumber: 0,
-                value: { winner: 1, moves: 13 },
+                value: { winner: 1, moves: 8 },
                 requestId: crypto.randomUUID()
             });
-        }, { room, sharedWeb });
-        expect(report.status).toBe('reported');
-    }
+    }, { room, sharedWeb });
 }

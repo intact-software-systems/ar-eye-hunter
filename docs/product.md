@@ -266,8 +266,12 @@ changes the host only after the next one confirmed every move, and returns `hand
 host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room, and as the host only after
 the hand-over: a host that just closes leaves the room without one. A closed list takes no further call.
 
-To keep the final result on the server, create a second list with `{ place: 'server' }`, open it, and let every seated
-player report with `lastNumber: 0`. The record shows an agreed result of a list without moves, because the server saw none.
+To keep the final result on the server, create a second list with `{ place: 'server' }` and open it when the game starts,
+while every player is present. After the game let every seated player report on it with `lastNumber: 0`. The record shows an
+agreed result of a list without moves, because the server saw none. Do not open it after the game: it seats only the
+players present at that moment, so a player left alone would record an `agreed` result. Opened at the start, one report
+alone stays `unconfirmed`. Report on a broken-off game too, because the next record can open only after a report or when none
+of the seats is present.
 Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
 
 ## Temporary games and pickup events
