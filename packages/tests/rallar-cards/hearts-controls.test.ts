@@ -12,7 +12,7 @@ import {
 
 import { ranks, toSortedHand } from '../../../apps/rallar-cards/src/card-deck.ts';
 import { seats, type Seat } from '../../../apps/rallar-cards/src/card-seats.ts';
-import HeartsEntry from '../../../apps/rallar-cards/src/hearts-entry.tsx';
+import { HeartsEntry } from '../../../apps/rallar-cards/src/hearts-entry.tsx';
 import { HeartsRoom, type HeartsRoomProps } from '../../../apps/rallar-cards/src/hearts-room.tsx';
 import { HeartsList } from './hearts-list.ts';
 
@@ -39,7 +39,6 @@ it('explains the opening lead, pass rotation and penalties in the library rules'
     expect(dialog?.textContent).toContain('2 of clubs');
     expect(dialog?.textContent).toContain('left, right, then across');
     expect(dialog?.textContent).toContain('queen of spades costs 13');
-    expect(dialog?.textContent).toContain('Crazy Eights');
 });
 
 it('sorts the dealt hand by suit and rank and reports progress beside selected cards until the player can confirm a pass', async () => {

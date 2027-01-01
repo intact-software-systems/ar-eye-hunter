@@ -1,4 +1,4 @@
-import { CatalogueBrand, CatalogueCard } from '@shared-react/game-catalogue/game-catalogue.tsx';
+import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
 import { GuestEntry, SeatedGame } from '@shared-react/temporary-game/temporary-game.tsx';
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
@@ -13,7 +13,7 @@ import { computeHeartsRanks, findHeartsDeal } from './hearts/replay-hearts-match
 
 const court = readTemporaryGameCourt();
 
-export default function HeartsEntry() {
+export function HeartsEntry() {
     if (court === null) {
         return <main role="alert">This link is invalid. Reopen Hearts from Game Night.</main>;
     }
@@ -63,28 +63,11 @@ const matchOptions = { rulesId: heartsRulesId, computeRanks: computeHeartsRanks,
 const cardLibrary = {
     title: 'Card library',
     actions: <a href="/?practice">Solo practice</a>,
-    rules: (
-        <>
-            <h2>Hearts</h2>
-            <HeartsRules />
-            <h2>Crazy Eights</h2>
-            <p>Match the rank or suit, or play an eight to choose a suit. Empty your hand first to win.</p>
-        </>
-    ),
+    rules: <HeartsRules />,
     host: {
         title: publicDescription.name,
         category: 'Trick-taking · ' + publicDescription.capacity + ' players',
         image: publicArtwork,
         description: 'Pass three cards and dodge the queen.'
-    },
-    otherGames: (
-        <CatalogueCard
-            image="/eights.webp"
-            title="Crazy Eights"
-            category="Shedding · 4 players"
-            description="Match a suit or play a wild eight."
-            action="Open Crazy Eights"
-            href="/eights"
-        />
-    )
+    }
 };

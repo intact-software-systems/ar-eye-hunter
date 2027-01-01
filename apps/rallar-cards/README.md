@@ -1,6 +1,6 @@
 # Rallar Cards
 
-Hearts and Crazy Eights use temporary accounts for private tables. No registration is required. Reopen the game in the same browser to recover an active seat. Arena publication requires separate consent.
+Hearts uses temporary accounts for private tables. No registration is required. Reopen the game in the same browser to recover an active seat. Arena publication requires separate consent.
 
 ## Play with four people
 
@@ -34,28 +34,7 @@ standard API configuration, strict read authorization, a persistent database and
 secrets. Configure a temporary room policy for `rallar-cards` with four
 players and `spectatorCapacity` set to 1. Register its room-owned app data
 binding with workspace `default`, namespace `rallar-cards` and store `hearts`.
-For Crazy Eights, add the same room policy for `rallar-cards-eights` and
-a binding in the same workspace and namespace with store `crazy-eights`.
-Serve the SPA at both paths with a same-origin proxy for `/api` and WebSocket upgrades.
-
-## Crazy Eights
-
-Choose **Crazy Eights** or open `/eights` directly. Choose **Host Crazy Eights**,
-share the same kinds of private links and deal when all four players arrive.
-After scoring, **Exit game** returns to the title screen. Start a new room for
-another game. Game Night, public listings and solo practice remain Hearts-only.
-
-[The rules](src/eights/eights-rules.ts) deal five cards each. South opens.
-Play a matching rank or suit, or choose a new suit with an eight. An opening
-eight keeps its suit. When blocked, draw once and end your turn, or pass if
-the stock is empty. An empty hand or four consecutive passes ends the game.
-Lowest penalty wins, with shared first place on ties. Eights cost 50, face
-cards 10, aces 1 and other cards their number.
-
-[The server](server/eights-game.ts) replays only accepted moves on the
-private deal. The [shared table](server/card-table.ts) owns secure shuffling,
-seat continuity, expiry and server-validated standings for both titles.
-[Entry](src/main.tsx) loads just the selected title.
+Serve the SPA with a same-origin proxy for `/api` and WebSocket upgrades.
 
 ## Game Night
 
