@@ -2,16 +2,15 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
+import { isAccessEnded } from '../../api/read-api-view.ts';
 import type { RallarWsFacade, RallarWsLifecycleEvent } from '../../rallar-realtime-facade.ts';
 import type { RallarFacade } from '../../rallar.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
 import type { RallarRoomEvent } from '../events/rallar-room-event.ts';
 import type { RallarRoomPresenceRestoreEvent } from '../rallar-room-contracts.ts';
-import { RoomConnection } from './room-connection.ts';
-
-/** Ends a connection without naming a fault: the page goes to another room, or the guest's seat has ended. */
-const DISCONNECT_REASON = 'rallar-disconnect';
+import { DISCONNECT_REASON, RoomConnection } from './room-connection.ts';
 
 export namespace GuestLobbyConnection {
     export interface Browser {
@@ -107,21 +106,34 @@ export class GuestLobbyConnection {
     }
 
     private async enterRoom(signal: AbortSignal): Promise<void> {
-        const { browser, lobby, event } = this.input;
-        const room = browser.session()?.guestRoom;
+        const room = this.input.browser.session()?.guestRoom;
         if (!room) {
             throw new Error('The guest has no room to return to.');
         }
-        if (!isSameGroupRef(room, lobby) && !await this.readSeatedAt(room.groupId, signal)) {
-            await event.returnToLobby();
+        if (await this.readPlaceIn(room, signal)) {
+            await this.joinRoom(room, signal);
         }
         else {
+            await this.input.event.returnToLobby();
+        }
+        signal.throwIfAborted();
+        this.confirmPresence();
+    }
+
+    private async joinRoom(room: GroupRef, signal: AbortSignal): Promise<void> {
+        const { browser, event } = this.input;
+        try {
             await browser.connect({ signal });
             signal.throwIfAborted();
             await browser.rooms.join(room, { signal, presenceOnly: true, preserveCurrentMembership: true });
         }
-        signal.throwIfAborted();
-        this.confirmPresence();
+        catch (error) {
+            // The host can release the table between the look at the lobby and the entry.
+            if (!isAccessEnded(toError(error)) || await this.readPlaceIn(room, signal)) {
+                throw error;
+            }
+            await event.returnToLobby();
+        }
     }
 
     /** The guest is present in the room. If the socket has closed again meanwhile, the platform's word follows. */
@@ -130,16 +142,19 @@ export class GuestLobbyConnection {
         this.returns += this.isReopening ? 0 : 1;
     }
 
-    /** The table may have been released meanwhile. Its room then refuses the guest, whose place in the lobby stands. */
-    private async readSeatedAt(groupId: string, signal: AbortSignal): Promise<boolean> {
-        const { event } = this.input;
+    /** A table may have been released meanwhile. Its room then refuses the guest, whose place in the lobby stands. */
+    private async readPlaceIn(room: GroupRef, signal: AbortSignal): Promise<boolean> {
+        const { event, lobby } = this.input;
+        if (isSameGroupRef(room, lobby)) {
+            return true;
+        }
         await event.refresh();
         signal.throwIfAborted();
         const { view } = event.getState();
         if (!view) {
             throw new Error('The lobby could not be read.', { cause: event.getReadFailure() });
         }
-        return view.offer?.deadline === null && view.offer.groupId === groupId;
+        return view.offer?.deadline === null && view.offer.groupId === room.groupId;
     }
 
     private observeSocket({ kind, intentional, reason }: RallarWsLifecycleEvent): void {

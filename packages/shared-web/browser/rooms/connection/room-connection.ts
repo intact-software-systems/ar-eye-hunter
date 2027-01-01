@@ -7,6 +7,9 @@ import {
 import type { RallarWsFacade, RallarWsLifecycleEvent } from '../../rallar-realtime-facade.ts';
 import { LONG_OUTAGE_MS, onLongReconnect } from '../../websocket/on-long-reconnect.ts';
 
+/** Ends a connection without naming a fault: the page or its session goes, or the seat of an event's guest has ended. */
+export const DISCONNECT_REASON = 'rallar-disconnect';
+
 export namespace RoomConnection {
     export type State =
         /** Nothing to tell the player. */
@@ -151,7 +154,7 @@ export class RoomConnection {
         if (reason === CONNECTION_REPLACED_CLOSE.reason) {
             this.change({ kind: 'replaced' });
         }
-        else if (reason === 'rallar-disconnect' && this.state.kind === 'returning') {
+        else if (reason === DISCONNECT_REASON && this.state.kind === 'returning') {
             this.change({ kind: 'lost', error: new Error('The connection was ended during the way back.') });
         }
     }

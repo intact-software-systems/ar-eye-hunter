@@ -204,6 +204,22 @@ it.each([
     expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
 });
 
+it('goes on to the lobby when the table was released just before the guest enters its room', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.enter(court.groupId);
+    page.view = { ...view, offer: seat };
+    page.hide();
+    page.onConnect = () => {
+        page.view = view;
+        page.join = 403;
+        page.onConnect = () => page.join = 'answered';
+    };
+    page.show();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.joins).toEqual([lobby]);
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+});
+
 it('tells nothing of an old cut once the guest is in the lobby after the table was released', async () => {
     const { page, started: { connection } } = await openLobby();
     page.enter(court.groupId);

@@ -102,13 +102,21 @@ export class GuestLobbyPage {
 
     /** The network is gone, and the platform starts to reopen the socket by itself. */
     cut(): void {
-        this.read = this.change = this.connect = this.join = 'unreachable';
+        this.read =
+            this.change =
+            this.connect =
+            this.join =
+                'unreachable';
         this.changeStatus(WS_STATUS.dropped);
         this.tell({ kind: 'close', code: 1006, intentional: false });
     }
 
     restoreNetwork(): void {
-        this.read = this.change = this.connect = this.join = 'answered';
+        this.read =
+            this.change =
+            this.connect =
+            this.join =
+                'answered';
     }
 
     /** The platform's own way back after a cut, up to the server's word that the guest is present again. */
@@ -141,7 +149,11 @@ export class GuestLobbyPage {
 
     /** The host removed the guest, or the evening is over: the server takes the seat away. */
     endAccess(): void {
-        this.read = this.change = this.connect = this.join = 403;
+        this.read =
+            this.change =
+            this.connect =
+            this.join =
+                403;
         this.session = undefined;
         this.authentications.forEach((listener) => listener({ authenticated: false, reason: 'unauthorized' }));
     }
