@@ -1,3 +1,6 @@
+import '@shared-web/browser/app-install/save-app-offer.css';
+import { startSaveAppOffer } from '@shared-web/browser/app-install/start-save-app-offer.ts';
+
 import { readBoardPage } from './board/board-page.ts';
 import type { BoardPage } from './board/board-page.ts';
 import { DropworksBoard } from './board/dropworks-board.ts';
@@ -37,4 +40,5 @@ function createScene(page: BoardPage): DrawingScene | undefined {
     }
 }
 
+startSaveAppOffer();
 startDropworks();

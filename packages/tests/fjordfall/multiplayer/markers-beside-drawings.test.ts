@@ -163,13 +163,36 @@ it('shows a pointer that crossed the drawing quickly where it stopped, and hides
     expect(shared.server.refused).toEqual([]);
 }, 60_000);
 
-it('shows where a guest points now after they went from the board back to the scene', async () => {
+// The host's heartbeats are 500 ms apart.
+it.each([0, 100, 200, 300, 400])('shows where a guest points now after they went from the board back to the scene, begun %i ms later', async (laterMs) => {
     const { shared, host, viewers: [guest] } = await openRoomFor(1, await createWorldOfParts(1));
+    await pass(laterMs);
     sendParts(guest, 40);
     guest.room.pointers.pointFace(faceAt(3));
     guest.room.pointers.pointFace(false);
     guest.room.pointers.point('painted', 5);
     guest.room.pointers.point('painted', -1);
+    guest.room.pointers.pointFace(faceAt(7));
+    await pass(1700);
+
+    expect(host.room.pointers.faces()).toEqual([expect.objectContaining(faceAt(7))]);
+    expect(shared.server.refused).toEqual([]);
+}, 60_000);
+
+it('shows where a guest points after they fetched the newest drawing slowly', async () => {
+    const { shared, host, viewers: [guest] } = await openRoomFor(1, await createWorldOfParts(1));
+    const { document } = guest.room;
+    const sync = document.sync.bind(document);
+    let fetched = false;
+    vi.spyOn(document, 'sync').mockImplementation(async (revision) => {
+        await sync(revision);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        fetched = true;
+    });
+    rename(host, 'Named');
+    await pass(5000, () => fetched);
+
+    sendParts(guest, 40);
     guest.room.pointers.pointFace(faceAt(7));
     await pass(1700);
 

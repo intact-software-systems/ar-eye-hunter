@@ -7,6 +7,7 @@
     <title>Dropworks</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon-180.png">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="./src/dropworks.css">
   </head>
   <body>
@@ -15,7 +16,9 @@
         <span class="brand"><span class="brand-mark" aria-hidden="true">∿</span>
           Dropworks</span><div class="challenge-controls">
           <button id="open-workshop" type="button">Play with friends</button>
-          <button id="sharing" type="button" popovertarget="invite-panel" hidden>Invite players</button>
+          <button id="sharing" type="button" popovertarget="invite-panel" hidden>
+            Invite players
+          </button>
           <button id="shuffle-relay" type="button" hidden>Shuffle layout</button>
           <button id="surprise" type="button">Surprise me</button><label
             class="board-picker"
@@ -80,8 +83,9 @@
             </nav>
             <div id="drawing-options">
               <label class="edition" id="difficulty-label" hidden>Difficulty<select id="difficulty">
-                <option value="standard">Standard</option><option value="hard">One-Line Hard</option>
-              </select></label>
+                  <option value="standard">Standard</option>
+                  <option value="hard">One-Line Hard</option>
+                </select></label>
               <fieldset>
                 <legend>Drawing style</legend>
                 <div class="brushes"></div>
@@ -93,6 +97,11 @@
                 </select></label>
             </div>
             <div class="actions">
+              <save-app-offer
+                app="Dropworks"
+                without="your workshop seat"
+                note="On iPhone or iPad, invitation links open in the browser, not in the saved app."
+              ></save-app-offer>
               <button id="undo" disabled>Undo</button>
               <button id="drop" class="primary" disabled>Drop shapes ↓</button>
             </div>
@@ -117,7 +126,9 @@
           <label>Invitation link <input id="invite" readonly></label>
           <div class="entry-actions">
             <button id="copy-invite">Copy link</button>
-            <button type="button" popovertarget="invite-panel" popovertargetaction="hide">Hide QR code</button>
+            <button type="button" popovertarget="invite-panel" popovertargetaction="hide">
+              Hide QR code
+            </button>
           </div>
         </section>
         <button id="leave-room" hidden>Back to solo</button>

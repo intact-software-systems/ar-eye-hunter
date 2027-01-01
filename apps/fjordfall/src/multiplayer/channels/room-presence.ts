@@ -14,7 +14,7 @@ export class RoomPresence {
     lastPulse = 0;
     lastBeat = 0;
     private syncing = false;
-    pendingPulse?: Extract<Signal, { kind: 'pulse'; }>;
+    pendingPulse?: Extract<Signal, { kind: 'pulse'; }> & { readonly arrivedAt: number; };
     admitGuest(sender: string) {
         const admission = this.room.access.admit(sender, !!this.room.play);
         if (admission === undefined) {
@@ -39,7 +39,7 @@ export class RoomPresence {
             return;
         }
         this.lastPulse = performance.now();
-        this.pendingPulse = data;
+        this.pendingPulse = { ...data, arrivedAt: this.lastPulse };
         if (!this.room.document.head || data.revision > this.room.head.revision) {
             void this.room.document.confirm(data.revision, data.digest, data.restoredAt).catch(() => this.room.pause());
         }
@@ -66,7 +66,7 @@ export class RoomPresence {
             this.room.transition(data.round, data.playing);
         }
         if (data.round === this.room.round && !this.room.play) {
-            this.room.pointers.pulse(data.stamp ?? 0);
+            this.room.pointers.pulse(data.stamp ?? 0, data.arrivedAt);
             this.room.leases.pulse(data.stamp ?? 0, data.leases ?? []);
             this.room.edits.reviewing(data.reviews ?? []);
         }

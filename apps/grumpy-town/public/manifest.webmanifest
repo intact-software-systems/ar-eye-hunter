@@ -1,0 +1,16 @@
+{
+    "id": "/",
+    "name": "Grumpy Town",
+    "short_name": "Grumpy Town",
+    "description": "Dash through town, set off pranks and dodge the neighbours chasing you.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#d8d0b7",
+    "background_color": "#d8d0b7",
+    "icons": [
+        { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+        { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+        { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+    ]
+}

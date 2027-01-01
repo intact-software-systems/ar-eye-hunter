@@ -11,14 +11,18 @@ test('a hand-drawn weight opens the bridge and can be edited and mixed with anot
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/');
+    const offer = page.getByRole('button', { name: 'Save as an app' });
     await page.getByRole('button', { name: 'Need a hint?' }).click();
     await expect(page.locator('#hint-text')).toBeVisible();
     const board = await readBoundingBox(page.locator('#drawing'));
     await drawBoardPath(page, [[2.6, 5.4], [3.3, 5.8], [3.4, 5.35], [2.7, 5.35]], 5);
     await expect(page.getByText('1 shape', { exact: true })).toBeVisible();
+    await expect(offer).toBeHidden();
     await page.getByRole('button', { name: 'Drop shapes' }).click();
     await expect(page.getByText('The tug made it to the buoy!')).toBeVisible({ timeout: 28000 });
+    await expect(offer).toBeVisible();
     await page.getByRole('button', { name: 'Edit & retry' }).click();
+    await expect(offer).toBeHidden();
     await page.getByLabel('Scenery').selectOption('blueprint');
     await page.getByRole('button', { name: 'Pencil' }).click();
     await page.mouse.click(board.x + board.width / 2, board.y + board.height / 3);

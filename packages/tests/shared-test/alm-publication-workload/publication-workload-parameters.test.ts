@@ -108,8 +108,8 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         issue: { path: '$.publication.retainNewest', code: 'invalid-retain-newest' }
     },
     {
-        bound: '51 agents',
-        change: { participantCount: 51 },
+        bound: '101 agents',
+        change: { participantCount: 101 },
         issue: { path: '$.participantCount', code: 'invalid-participant-count' }
     },
     {
@@ -209,14 +209,14 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         issue: { path: '$.groups[0].applicationId', code: 'required' }
     },
     {
-        bound: 'six rooms of ten, which are 60 agents',
-        change: { groups: toRooms(6), participantCount: 10 },
+        bound: 'eleven rooms of ten, which are 110 agents',
+        change: { groups: toRooms(11), participantCount: 10 },
         issue: { path: '$.groups', code: 'agent-count-above-limit' }
     },
     {
-        // Two rooms of 51 are 102 agents, and the agents of a room are the wrong value: a room has at most 50.
-        bound: 'two rooms of 51 agents, which the rooms are then not held to',
-        change: { groups: toRooms(2), participantCount: 51 },
+        // Two rooms of 101 are 202 agents, and the agents of a room are the wrong value: a room has at most 100.
+        bound: 'two rooms of 101 agents, which the rooms are then not held to',
+        change: { groups: toRooms(2), participantCount: 101 },
         issue: { path: '$.participantCount', code: 'invalid-participant-count' }
     },
     {
@@ -484,13 +484,13 @@ describe('publication workload parameters', () => {
         expect(
             validatePublicationWorkloadParameters({
                 ...POINT,
-                participantCount: 50,
-                publisherCount: 49,
+                participantCount: 100,
+                publisherCount: 99,
                 payloadBytes: 65_536
             })
         ).toEqual([]);
-        // Five rooms of ten are the 50 agents a point may have.
-        expect(validatePublicationWorkloadParameters({ ...POINT, groups: toRooms(5), participantCount: 10 }))
+        // Ten rooms of ten are the 100 agents a point may have.
+        expect(validatePublicationWorkloadParameters({ ...POINT, groups: toRooms(10), participantCount: 10 }))
             .toEqual([]);
     });
 

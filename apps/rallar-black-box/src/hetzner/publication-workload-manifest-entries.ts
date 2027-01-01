@@ -168,6 +168,13 @@ const STRETCH_RUNG_PARAMETERS: PublicationWorkloadParameters = {
     loss: { kind: 'none' }
 };
 
+/** The sizes of one large room whose live values go over the WebSocket, and where their manifests stand in the order. */
+const LARGE_ROOM_WS_SIZES = [
+    { orderIndex: 34, participantCount: 50 },
+    { orderIndex: 35, participantCount: 75 },
+    { orderIndex: 36, participantCount: 100 }
+] as const;
+
 /**
  * The hosted points of the family. A point of several rooms gives the rooms after the manifest's group in
  * `metadata.furtherRooms`, which the materializer moves with the group and the judge reads. A granted point's grantees are
@@ -195,7 +202,10 @@ export const PUBLICATION_WORKLOAD_HOSTED_POINTS: readonly PublicationWorkloadHos
             parameters: STRETCH_RUNG_PARAMETERS
         },
         apiReplicaFault: null
-    }
+    },
+    ...LARGE_ROOM_WS_SIZES.map(({ orderIndex, participantCount }) =>
+        toLargeRoomWsHostedPoint(orderIndex, participantCount)
+    )
 ];
 
 export function createPublicationWorkloadManifestEntries(): readonly HetznerDistributedManifestEntry[] {
@@ -205,6 +215,32 @@ export function createPublicationWorkloadManifestEntries(): readonly HetznerDist
         }, (valid) => valid);
         return createPublicationWorkloadManifestEntry({ ...hosted, recipes });
     });
+}
+
+/** One room on `ws` with the first rung's rate, payload and window. The API's defaults plan these sizes as a mesh. */
+function toLargeRoomWsHostedPoint(orderIndex: number, participantCount: number): PublicationWorkloadHostedPoint {
+    return {
+        filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[orderIndex],
+        title: `Publication workload ws ${participantCount}-agent 5m 2hz`,
+        distributedRunId: `hetzner-publication-workload-ws-${participantCount}-agent-5m-2hz`,
+        point: {
+            name: `large-room-${participantCount}-ws`,
+            description: `One room of ${participantCount} on ws, in steady state, on the API's default topology, ` +
+                'which its owner checks before the first frame.',
+            parameters: {
+                ...FIRST_RUNG_PARAMETERS,
+                participantCount,
+                carrier: 'ws',
+                loss: { kind: 'none' },
+                topology: {
+                    kind: 'stated',
+                    effective: PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG,
+                    layout: 'mesh'
+                }
+            }
+        },
+        apiReplicaFault: null
+    };
 }
 
 function toFirstRungHostedPoint(

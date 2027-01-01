@@ -1,0 +1,39 @@
+/* The buttons take the game's own look. A game sets the dialog's colours: --save-app-paper and --save-app-ink. */
+save-app-offer {
+    display: contents;
+}
+
+save-app-offer dialog {
+    box-sizing: border-box;
+    width: min(90vw, 25rem);
+    max-height: calc(95dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: auto;
+    padding: clamp(18px, 6vw, 32px);
+    border: 1px solid;
+    border-radius: 16px;
+    background: var(--save-app-paper);
+    color: var(--save-app-ink);
+    text-align: start;
+}
+
+save-app-offer dialog::backdrop {
+    background: #0009;
+}
+
+save-app-offer :is(dialog[open], .save-app-steps) {
+    display: grid;
+    gap: 1rem;
+}
+
+save-app-offer dialog :is(h2, p, button) {
+    margin: 0;
+}
+
+save-app-offer dialog button {
+    width: 100%;
+}
+
+save-app-offer[hidden],
+save-app-offer dialog [hidden] {
+    display: none;
+}

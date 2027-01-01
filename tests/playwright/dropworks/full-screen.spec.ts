@@ -67,6 +67,12 @@ test('a portrait touch player can solve the expanded drawbridge with native full
         await page.setViewportSize({ width: 844, height: 390 });
         await page.getByRole('button', { name: 'Drop shapes' }).tap();
         await expect(page.locator('#outcome')).toHaveText('The tug made it to the buoy!', { timeout: 28000 });
+        await page.getByRole('button', { name: 'Save as an app' }).tap();
+        const dialog = page.getByRole('dialog', { name: 'Save Dropworks as an app' });
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
     }
