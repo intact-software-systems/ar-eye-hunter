@@ -1,36 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { rallar } from '@shared-web/browser/rallar.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
-import { forgetRoomVisit } from './game-night/game-night-visits.ts';
-import { resolveKeptBoard } from './kept-table/kept-table.ts';
-import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
-
-/** The table of this lobby, and what becomes of it when the player leaves the page. */
-export interface HeldTable {
-    readonly table: TableRoom;
-    readonly onLeave: 'close' | 'keep' | 'ended';
-}
-
-/** A player who continues a kept game keeps it also when they leave before its board is there. */
-export function toHeldTable(table: TableRoom): HeldTable {
-    return { table, onLeave: table.resuming && resolveKeptBoard(table.game) ? 'keep' : 'close' };
-}
+import type { HeldTable } from './kept-table/held-table.ts';
+import { resumeTable, startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
+    readonly held: HeldTable;
     /** The lobby is gone, and its table and guest session have been left. */
     closed(): void;
     setUser(user: string | undefined): void;
     setBusy(busy: boolean): void;
     setError(error: string): void;
-    setTable(table: TableRoom): void;
+    /** Shows the table, or says why there is none. */
+    open(opened: Either<string, TableRoom>): void;
 }
 
-export function useLobbySession({ closed, setUser, setBusy, setError, setTable }: LobbySession) {
+export function useLobbySession({ held, closed, setUser, setBusy, setError, open }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
-    const current = useRef<HeldTable | undefined>(undefined);
     useEffect(() => {
         const unmounted = Promise.withResolvers<void>();
         const { signal } = lifetime;
@@ -44,14 +33,14 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
                 return;
             }
             setUser(username);
-            await restoreVisit(signal, setError, (table) => {
-                current.current = toHeldTable(table);
-                setTable(table);
-            });
+            const visit = gameNightNavigation.friendTable;
+            if (visit) {
+                open(await resumeTable(visit, signal));
+            }
             setBusy(false);
             await unmounted.promise;
             await pending.current;
-            await leaveHeldTable(current.current);
+            await held.leave();
         }
 
         void requestSession(signal, setError, holdSession).catch((cause) => {
@@ -71,21 +60,7 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
             unmounted.resolve();
         };
     }, [lifetime]);
-    return { lifetime, pending, current };
-}
-
-async function leaveHeldTable(held: HeldTable | undefined) {
-    if (held?.onLeave === 'keep') {
-        // The server tells only a player about a move who has no open session in the room.
-        await rallar.disconnect();
-        return;
-    }
-    if (held?.table.temporary) {
-        await forgetRoomVisit('friend-table', held.table.room.roomRef.groupId);
-    }
-    if (held?.onLeave === 'close') {
-        await leaveTable(held.table);
-    }
+    return { lifetime, pending };
 }
 
 async function requestSession(
@@ -108,27 +83,4 @@ async function requestSession(
         setError('Friend play is already open in another tab. Waiting for it to close.');
         return navigator.locks.request(name, { signal }, holdSession);
     });
-}
-
-async function restoreVisit(
-    signal: AbortSignal,
-    setError: LobbySession['setError'],
-    setTable: LobbySession['setTable']
-) {
-    const visit = gameNightNavigation.friendTable;
-    if (!visit) {
-        return;
-    }
-    const { left, right } = await resumeTable(visit, signal);
-    signal.throwIfAborted();
-    if (right) {
-        setTable(right);
-    }
-    else {
-        gameNightNavigation.rememberFriendTable(undefined);
-        if (visit.privateSeat) {
-            await forgetRoomVisit('friend-table', visit.groupId);
-        }
-        setError(left ?? '');
-    }
 }

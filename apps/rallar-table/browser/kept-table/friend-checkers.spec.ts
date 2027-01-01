@@ -1,8 +1,10 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
+import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/api-config.ts';
+import type { Invitation } from '../../src/table-room.ts';
 import { openPrivateLobby } from '../invitations/private-lobby.ts';
-import { checkersTitle, play, startTable } from '../players.ts';
-import { endGame } from './end-game.ts';
+import { checkersTitle, createInvitation, play, register, startTable, type Account } from '../players.ts';
+import { closeTable, endGame } from './end-game.ts';
 
 const friendAway = 'Your friend is away. The game waits for them, and your own move still counts.';
 const friendEnded = 'Your friend ended the game. The table has closed.';
@@ -61,6 +63,129 @@ async function takeRematch(player: BrowserContext) {
     await expect(page.getByRole('listitem')).toHaveText(['c3–d4']);
     await page.close();
 }
+
+const board = (page: Page) => page.getByRole('group', { name: 'Checkers board' });
+const waitsForFriend = 'Waiting for your friend. The game starts when you are both here.';
+const waitsForCreator = 'Ask your friend to open the game. It starts when you are both here.';
+
+/** A page of the player at the table that waits for its friend. */
+async function returnToWaitingTable(player: BrowserContext): Promise<Page> {
+    const page = await player.newPage();
+    await page.goto('/');
+    await continueButton(page).click({ timeout: 30000 });
+    await expect(page.getByText(waitsForFriend)).toBeVisible({ timeout: 30000 });
+    return page;
+}
+
+async function joinWithCode(page: Page, { link, code }: Invitation) {
+    await page.goto(link);
+    await page.getByLabel('Join code').fill(code, { timeout: 30000 });
+    await page.getByRole('button', { name: 'Join table' }).click();
+    await expect(page.getByText(waitsForCreator)).toBeVisible({ timeout: 30000 });
+}
+
+test('an account leaves the waiting table, and its friend can come, go and come again before the game', async ({ browser }) => {
+    test.setTimeout(180000);
+    const host = await browser.newContext();
+    const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const creating = await host.newPage();
+    const invitation = await createInvitation(creating, checkersTitle);
+    await creating.getByRole('button', { name: 'Game library' }).click();
+    await expect(continueButton(creating)).toBeVisible({ timeout: 15000 });
+    await creating.close();
+
+    const visiting = await guest.newPage();
+    await visiting.goto(invitation.link);
+    await register(visiting);
+    await joinWithCode(visiting, invitation);
+    await closeTable(visiting);
+    await expect(continueButton(visiting)).toHaveCount(0);
+
+    const waiting = await returnToWaitingTable(host);
+    await expect(waiting.getByText(/Your friend can use the invitation you sent/)).toBeVisible();
+    await waiting.close();
+    await joinWithCode(visiting, invitation);
+    await visiting.close();
+
+    await returnToWaitingTable(host);
+    await continueGame(guest);
+    await expect(board(host.pages()[0])).toBeVisible({ timeout: 30000 });
+    await host.close();
+    await guest.close();
+});
+
+test('a guest closes the page of the waiting table, returns for the friend and can close the table', async ({ browser }) => {
+    test.setTimeout(180000);
+    const host = await browser.newContext();
+    const guest = await browser.newContext();
+    const creating = await host.newPage();
+    const link = await openPrivateLobby(creating, checkersTitle);
+    await creating.close();
+
+    const visiting = await guest.newPage();
+    await visiting.goto(link);
+    await visiting.getByRole('button', { name: 'Join private table' }).click();
+    await expect(visiting.getByText(waitsForCreator)).toBeVisible({ timeout: 30000 });
+    const opening = await host.newPage();
+    await opening.goto('/');
+    await continueButton(opening).click({ timeout: 30000 });
+    await expect(board(opening)).toBeVisible({ timeout: 30000 });
+    await expect(board(visiting)).toBeVisible({ timeout: 30000 });
+    await endGame(visiting);
+
+    const other = await browser.newPage();
+    await openPrivateLobby(other, checkersTitle);
+    await closeTable(other);
+    await expect(continueButton(other)).toHaveCount(0);
+    await Promise.all([host.close(), guest.close(), other.close()]);
+});
+
+async function signIn(page: Page, { name, password }: Account) {
+    await page.getByLabel('Username').fill(name);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+test('a second device learns that the game is open elsewhere, and continues it once it is not', async ({ browser }) => {
+    test.setTimeout(120000);
+    const phone = await browser.newPage();
+    await phone.goto('/');
+    await phone.getByRole('button', { name: 'Join with code' }).click();
+    const account = await register(phone);
+    await phone.getByRole('button', { name: 'Game library' }).click();
+    await phone.getByRole('button', { name: checkersTitle }).first().click();
+    await phone.getByRole('button', { name: 'Friend' }).click();
+    await phone.getByRole('button', { name: 'Create table' }).click();
+    await expect(phone.getByText(waitsForFriend)).toBeVisible({ timeout: 30000 });
+
+    const laptop = await browser.newPage();
+    await laptop.goto('/');
+    await laptop.getByRole('button', { name: 'Join with code' }).click();
+    await signIn(laptop, account);
+    await continueButton(laptop).click({ timeout: 30000 });
+    await expect(laptop.getByRole('alert')).toHaveText(
+        'This game is open on another device. Close it there, or try again in two minutes.',
+        { timeout: 30000 }
+    );
+    await phone.getByRole('button', { name: 'Game library' }).click();
+    await expect(continueButton(phone)).toBeVisible({ timeout: 15000 });
+    await expect(async () => {
+        await continueButton(laptop).click();
+        await expect(laptop.getByText(waitsForFriend)).toBeVisible({ timeout: 5000 });
+    }).toPass({ timeout: 30000 });
+    await laptop.close();
+
+    // The server no longer accepts the login that the browser kept.
+    await phone.evaluate((key) => {
+        const session = JSON.parse(localStorage.getItem(key)!);
+        localStorage.setItem(key, JSON.stringify({ ...session, accessToken: 'ended' }));
+    }, AUTH_SESSION_STORAGE_KEY);
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Sign in to continue your games' }).click();
+    await signIn(phone, account);
+    await expect(continueButton(phone)).toBeVisible({ timeout: 15000 });
+    await phone.close();
+});
 
 test('two accounts play, rematch and end without both pages open, and return through the library', async ({ browser }) => {
     test.setTimeout(240000);

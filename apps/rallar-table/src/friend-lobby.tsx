@@ -13,7 +13,7 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
-import type { KeptGame } from './kept-table/create-kept-game.ts';
+import type { HeldTable } from './kept-table/held-table.ts';
 import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { useRunningTables } from './kept-table/running-tables.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
@@ -94,10 +94,11 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
     const selected = table?.game ?? invitation?.game ?? game;
+    const account = rallar.session()?.clientId;
     const Kept = selected && resolveKeptBoard(selected);
-    const running = useRunningTables(user);
+    const running = useRunningTables(user, lobby.attempt);
     if (table && Kept) {
-        return <KeptLobbyTable {...props} Kept={Kept} table={table} kept={lobby.kept} />;
+        return <KeptLobbyTable {...props} Kept={Kept} table={table} held={lobby.held} />;
     }
     if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
@@ -112,7 +113,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                 isInvalid={!!link && !invitation && !privateLink}
                 error={error}
             />
-            {!table && !busy && <ContinueButtons tables={running} open={lobby.resume} />}
+            {!table && !busy && <ContinueButtons tables={running.tables} open={lobby.resume} />}
             <fieldset disabled={busy}>
                 {!table && !invitation && (
                     <PrivateEntry
@@ -140,7 +141,9 @@ function ActiveLobby(props: ActiveLobbyProps) {
                 )}
                 {user && !table && props.friends && tableRollout.parties && <AccountParty key={user} />}
             </fieldset>
-            {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
+            {user && !table && props.friends && account && (
+                <OpponentsPanel key={account} owner={account} enter={enter} busy={busy} />
+            )}
         </main>
     );
 }
@@ -171,21 +174,20 @@ function useTableLink(opened: string, clearError: () => void): TableLink {
 interface KeptLobbyTableProps extends Pick<ActiveLobbyProps, 'leave' | 'onEnd'> {
     readonly Kept: NonNullable<ReturnType<typeof resolveKeptBoard>>;
     readonly table: TableRoom;
-    readonly kept: KeptGame;
+    readonly held: HeldTable;
 }
 
-function KeptLobbyTable({ Kept, table, kept, leave, onEnd }: KeptLobbyTableProps) {
+function KeptLobbyTable({ Kept, table, held, leave, onEnd }: KeptLobbyTableProps) {
     return (
         <Kept
             table={table}
             leave={leave}
-            started={kept.started}
-            endGame={async () => {
-                await kept.end();
+            endTable={async (isWaiting) => {
+                await held.end(isWaiting);
                 leave();
             }}
             onEnd={(ended) => {
-                if (kept.close()) {
+                if (held.close()) {
                     onEnd(ended);
                 }
             }}
@@ -218,14 +220,14 @@ function TableNotice({ selected }: { readonly selected?: TableRoom['game']; }) {
     return (
         <p>
             {selected && resolveKeptBoard(selected)
-                ? 'Your game is kept for both of you. Close the page whenever you like and continue from the library. ' +
-                    'A private table ends after 4 hours, and earlier when you have both been away for a while.'
+                ? 'Your game is kept for both of you, from the moment the table is open. Close the page whenever you ' +
+                    'like and continue from the library. A private table ends 4 hours after it was opened.'
                 : selected && 'counts' in selected
                 ? 'Rallar verifies every seat. The game server deals each player a separate view. Leaving ends the table.'
                 : (
                     <>
-                        Play with someone you trust. The host can cheat by modifying the game in their browser. The
-                        match ends if the host closes the tab.
+                        Play with someone you trust. {selected && 'The host can cheat by modifying the game in their ' +
+                                'browser. The match ends if the host closes the tab.'}
                     </>
                 )}
         </p>

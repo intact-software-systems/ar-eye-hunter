@@ -2,13 +2,12 @@ import { useState } from 'react';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { needsInvitationCode } from '@shared-web/browser/auth/to-sign-in-failure.ts';
-import { rallar } from '@shared-web/browser/rallar.ts';
 import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
-import { createKeptGame } from './kept-table/create-kept-game.ts';
+import type { FriendVisit } from './game-night/game-night-navigation.ts';
+import { HeldTable } from './kept-table/held-table.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
 import {
@@ -19,7 +18,7 @@ import {
     resumeTable,
     type TableRoom
 } from './table-room.ts';
-import { toHeldTable, useLobbySession } from './use-lobby-session.ts';
+import { useLobbySession } from './use-lobby-session.ts';
 
 export interface LobbyLifecycle {
     /** The page now runs as a guest instead of the stored login. */
@@ -36,7 +35,19 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
     const [table, setTable] = useState<TableRoom>();
-    const { lifetime, pending, current } = useLobbySession({ closed, setUser, setBusy, setError, setTable });
+    // The library of this page reads the running tables again after each try to open one.
+    const [attempt, setAttempt] = useState(0);
+    const [held] = useState(() => new HeldTable());
+    const { lifetime, pending } = useLobbySession({ held, closed, setUser, setBusy, setError, open });
+    function open({ left, right }: Either<string, TableRoom>) {
+        const isShown = !lifetime.signal.aborted;
+        held.hold(right, isShown);
+        if (isShown) {
+            setError(left ?? '');
+            setTable(right);
+            setAttempt((count) => count + 1);
+        }
+    }
     function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
         const { signal } = lifetime;
         setError('');
@@ -54,25 +65,14 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
             });
     }
 
-    const entry = createTableEntry({
-        run,
-        becameGuest,
-        open({ left, right }, signal) {
-            current.current = right && toHeldTable(right);
-            if (!signal.aborted) {
-                setError(left ?? '');
-                setTable(right);
-            }
-        }
-    });
+    const entry = createTableEntry({ run, becameGuest, open });
     const account = useAccountEntry({ run, setUser, setError });
-    const kept = createKeptGame(current);
-    return { user, busy, error, table, kept, ...entry, ...account, clearError: () => setError('') };
+    return { user, busy, error, table, attempt, held, ...entry, ...account, clearError: () => setError('') };
 }
 
 interface TableEntryPort extends Pick<LobbyLifecycle, 'becameGuest'> {
     run: LobbyRun;
-    open(result: Either<string, TableRoom>, signal: AbortSignal): void;
+    open(result: Either<string, TableRoom>): void;
 }
 
 interface TableEntry {
@@ -88,28 +88,20 @@ function createTableEntry({ run, becameGuest, open }: TableEntryPort): TableEntr
                 const result = typeof request === 'function' ? await request(signal) : request instanceof FormData
                     ? await joinTable(request, signal)
                     : await createTable(request, signal, count);
-                open(result, signal);
+                open(result);
             },
             entryFailure(request)
         );
     }
 
     function resume(visit: FriendVisit) {
-        run(async (signal) => open(await resumeTable(visit, signal), signal), 'Cannot reach Rallar. Try again.');
+        run(async (signal) => open(await resumeTable(visit, signal)), 'Cannot reach Rallar. Try again.');
     }
 
     function enterPrivate(entry: TemporaryGameEntry) {
         becameGuest();
         run(async (signal) => {
-            const result = await openPrivateTable(entry, signal);
-            open(result, signal);
-            if (!signal.aborted && result.right) {
-                gameNightNavigation.rememberFriendTable({
-                    groupId: result.right.room.roomRef.groupId,
-                    series: '',
-                    privateSeat: 'waiting'
-                });
-            }
+            open(await openPrivateTable(entry, signal));
         }, 'Cannot open this private table. Check your connection or invitation and try again.');
     }
     return { enter, resume, enterPrivate };

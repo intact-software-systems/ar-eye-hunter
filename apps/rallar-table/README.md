@@ -186,15 +186,25 @@ Share its link and join code separately. The recipient signs in and enters the c
 The server keeps the moves of friend Checkers in the room's move list. Nobody hosts, so either
 phone can lock and either page can close, also both at once. The page says whose turn it is and
 when your friend is away. Your own move still counts. Return with **Continue Checkers** in the library: with an
-account on any device where you are signed in, as a guest in the same browser.
+account on any device where you are signed in, as a guest in the same browser. The button names the friend if you
+remembered them on this device, and says when the table was opened. When your stored sign-in has ended, the library
+offers **Sign in to continue your games**.
 
-**← Library** leaves the page and keeps the game. **End game** asks once more and ends it for both.
+The table is kept from the moment you create or join it. Create it, send the link, close the page and come back later:
+a friend who opens the link first reads that you have to open the game too. One device at a time holds your seat. A second
+one tells you so, and can take over after the first left, or about two minutes after it lost its connection.
+
+**← Library** leaves the page and keeps the game. It waits for a move that is still on its way, and you can leave at once.
+**End game** asks once more and ends it for both. Before the start the button reads **Close table**: the creator closes the table
+with it, and a friend only gives up the seat, so the creator keeps waiting and the link still works.
 A friend who is away reads so when they continue. You can have several games at once. A rematch is a move in the
 same list: it can wait for an away friend, the seats stay and the colours swap.
 
 - Both players must be there together once, for the start.
-- An account table stays until somebody ends it. A private table lasts up to 4 hours, and by the server's default
-  only 15 minutes while both players are away (`emptyReturnWindowMs`).
+- An account table stays until somebody ends it. A private table ends 4 hours after it was opened, and not earlier
+  when both players are away.
+- The link and code of an account table show only on the page that created it. Keep what you sent, or close the table
+  and create a new one.
 - A table takes 2,000 moves over all its games. After that the page asks you to end the game and open a new table.
 - **Choose another game** neither offers Checkers nor appears in it, because its moves belong to one room and one game.
 

@@ -4,14 +4,20 @@ import { leaveTable, type TableRoom } from '../table-room.ts';
 
 /**
  * Ends the table for both players. An owner cannot leave a room, and an archived room is gone without a word for a
- * friend who is away. So the owner hands it over first: the friend finds an empty seat, and closes the room.
+ * friend who is away. So the owner hands a game over first: the friend finds an empty seat, and closes the room.
+ * While the table waits for its game there is nothing to hand over: an owner closes it, and a friend frees the seat.
  */
-export async function endKeptTable(table: TableRoom): Promise<void> {
+export async function endKeptTable(table: TableRoom, isWaiting: boolean): Promise<void> {
     const { room, temporary } = table;
-    const snapshot = room.snapshot();
+    if (temporary || isWaiting) {
+        await leaveTable(table);
+        return;
+    }
+    // The page forgets a room that it heard nothing of for a while.
+    const snapshot = room.snapshot() ?? (await room.refresh()).snapshot();
     const me = rallar.session()?.clientId;
     const friend = snapshot?.members.find(({ principalId, status }) => principalId !== me && status === 'active');
-    if (!temporary && friend && snapshot?.group.ownerPrincipalId === me) {
+    if (friend && snapshot?.group.ownerPrincipalId === me) {
         await rallar.rooms.transferOwnership(room.roomRef, friend.principalId);
         await room.leave();
         return;

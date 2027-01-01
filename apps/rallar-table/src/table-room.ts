@@ -1,4 +1,4 @@
-import { ApiHttpError, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { ApiHttpError, hasApiDenialCode, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
@@ -16,7 +16,8 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { catalogue } from './catalogue.ts';
-import type { FriendVisit } from './game-night/game-night-navigation.ts';
+import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
+import { forgetRoomVisit } from './game-night/game-night-visits.ts';
 import { resolveJoinedTable, resolvePlayerCount } from './kept-table/kept-table.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
@@ -177,7 +178,7 @@ export async function leaveTable(table: TableRoom) {
     if (table.temporary) {
         await leavePrivateTable(table);
     }
-    else if (table.room.snapshot()?.group.ownerPrincipalId === rallar.session()?.clientId) {
+    else if (isOwner(table)) {
         await rallar.rooms.archive(table.room.roomRef);
     }
     else {
@@ -185,26 +186,47 @@ export async function leaveTable(table: TableRoom) {
     }
 }
 
-/** Left says why there is no way back to the table, in words for the player. */
+/** The page forgets a room that it heard nothing of for a while, and then knows only who created the table. */
+function isOwner({ room, creator }: TableRoom): boolean {
+    const owner = room.snapshot()?.group.ownerPrincipalId;
+    return owner === undefined ? creator : owner === rallar.session()?.clientId;
+}
+
+/** Left says why there is no way back to the table now, in words for the player. A table that is gone is forgotten. */
 export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<Either<string, TableRoom>> {
     try {
         return (visit.privateSeat
             ? await resumePrivateTable(visit, signal)
             : await resumeAccountTable(visit, signal)) ??
-            Either.ofLeft(tableIsGone);
+            await forgetTable(visit);
     }
     catch (cause) {
         const error = toError(cause);
+        if (signal.aborted) {
+            // The player left while the page entered the room. Nobody holds the table yet, so the connection ends here.
+            await rallar.disconnect();
+            throw error;
+        }
+        if (hasApiDenialCode(error, 'member-session-limit-reached')) {
+            return Either.ofLeft('This game is open on another device. Close it there, or try again in two minutes.');
+        }
         // A guest whose room is closed is no longer signed in.
         const statuses = visit.privateSeat ? [401, ...goneStatuses] : goneStatuses;
-        if (!signal.aborted && statuses.some((status) => hasApiErrorStatus(error, status))) {
-            return Either.ofLeft(tableIsGone);
+        if (statuses.some((status) => hasApiErrorStatus(error, status))) {
+            return await forgetTable(visit);
         }
         throw error;
     }
 }
 
-const tableIsGone = 'Cannot resume this table. It was ended, or its time is over.';
+async function forgetTable({ groupId, privateSeat }: FriendVisit): Promise<Either<string, TableRoom>> {
+    gameNightNavigation.rememberFriendTable(undefined);
+    if (privateSeat) {
+        await forgetRoomVisit('friend-table', groupId);
+    }
+    return Either.ofLeft('Cannot resume this table. It was ended, or its time is over.');
+}
+
 const goneStatuses = [403, 404, 410];
 
 async function resumePrivateTable({ groupId, privateSeat, series }: FriendVisit, signal: AbortSignal) {

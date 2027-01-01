@@ -5,7 +5,7 @@ import { catalogue } from '../catalogue.ts';
 import type { TableRoom } from '../table-room.ts';
 import { accept, invite, offeredGame, type OpenTable } from './direct-invitation.ts';
 import type { Offer } from './offer.ts';
-import { opponents } from './opponents.ts';
+import { opponents, readOpponents } from './opponents.ts';
 import { requestOffer } from './request-offer.ts';
 import './opponents.css';
 
@@ -14,30 +14,35 @@ interface PanelProps {
     readonly enter: (request: OpenTable | TableRoom['game']) => void;
 }
 
+interface OpponentsPanelProps extends PanelProps {
+    /** The account whose opponents these are. */
+    readonly owner: string;
+}
+
 interface Waiting {
     readonly name: string;
     readonly cancel: AbortController;
 }
 
-export function OpponentsPanel({ busy, enter }: PanelProps) {
+export function OpponentsPanel({ owner, busy, enter }: OpponentsPanelProps) {
     const [waiting, setWaiting] = useState<Waiting>();
     const [saved, setSaved] = useState<readonly (readonly [string, string])[]>([]);
     const [failed, setFailed] = useState(false);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         let active = true;
-        void opponents().then((store) => store.getEntries()).then((entries) => {
+        void readOpponents(owner).then((entries) => {
             if (active) {
-                setSaved(entries.filter(([id, name]) => id && typeof name === 'string' && name.trim()));
+                setSaved(entries);
             }
         }).catch(() => setFailed(true));
         return () => {
             active = false;
         };
-    }, [revision]);
+    }, [owner, revision]);
     async function forget(id?: string) {
         try {
-            const store = await opponents();
+            const store = await opponents(owner);
             if (id) {
                 await store.delete(id);
             }

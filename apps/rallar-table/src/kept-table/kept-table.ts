@@ -9,12 +9,10 @@ import type { TableRoom } from '../table-room.ts';
 /** What the board of a table gets whose game stays in the room's move list, so it goes on while both pages are closed. */
 export interface KeptTableProps {
     readonly table: TableRoom;
-    /** Back to the library. The game stays. */
+    /** Back to the library. The table and its game stay. */
     leave(): void;
-    /** Ends the game for both players and opens the library; rejects when it could not. */
-    endGame(): Promise<void>;
-    /** The game can no longer be lost by leaving the page. */
-    started(): void;
+    /** Ends the game for both players, or closes the table that waits for it, and opens the library; rejects when it could not. */
+    endTable(isWaiting: boolean): Promise<void>;
     onEnd(ended: EndedTable): void;
 }
 
@@ -51,10 +49,4 @@ export function resolvePlayerCount(
             metadata.gameId === game.id && metadata.rulesVersion === game.version
         ? maxMembers
         : undefined;
-}
-
-/** Whether a friend took the other seat and gave it up again. */
-export function hasFriendLeft({ members }: GroupSnapshot, principalId: string): boolean {
-    const friends = members.filter((member) => member.principalId !== principalId);
-    return friends.length > 0 && friends.every(({ status }) => status !== 'active');
 }
