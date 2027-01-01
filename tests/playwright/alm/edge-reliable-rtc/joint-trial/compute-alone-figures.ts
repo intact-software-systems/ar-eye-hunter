@@ -44,7 +44,7 @@ export interface AloneFigures {
         readonly ofAll: ReachFigures;
         /** Of the pairs that had a way. This and `withoutWay` are undefined when the run did not observe its links. */
         readonly withAWay: ReachFigures | undefined;
-        /** Without the messages of `refusedFirstCopies`, and undefined where those cannot be told. */
+        /** Without the messages of `refusedFirstCopies` and `heldFirstCopies`, and undefined where the first cannot be told. */
         readonly firstCopyTaken: ReachFigures | undefined;
         readonly withAWayAndFirstCopyTaken: ReachFigures | undefined;
     };
@@ -85,7 +85,9 @@ export function computeAloneFigures(run: EdgeTrialRun, rowsNotes: readonly RowsN
     const messages = participants.flatMap(({ sends }) => sends).filter(({ audience }) => audience.length > 0).length;
     const outcomes = computeEdgeTrialMessageOutcomes(run);
     const refusedKeys = computeRefusedFirstCopyKeys(run);
-    const pairs = toCountedPairs(run, outcomes, refusedKeys);
+    const heldFirstCopies = computeHeldFirstCopyFigures(run, outcomes);
+    const notTakenKeys = refusedKeys?.union(new Set(heldFirstCopies.held.map(({ key }) => key)));
+    const pairs = toCountedPairs(run, outcomes, notTakenKeys);
     const isObserved = participants.every(({ linkObservation }) => linkObservation !== undefined);
     const isRefusalKnown = refusedKeys !== undefined;
     const ofTaken = pairs.filter(({ wasFirstCopyTaken }) => wasFirstCopyTaken);
@@ -107,7 +109,7 @@ export function computeAloneFigures(run: EdgeTrialRun, rowsNotes: readonly RowsN
             }
             : undefined,
         refusedFirstCopies: refusedKeys && computeRefusedFirstCopyFigures(run, outcomes, refusedKeys),
-        heldFirstCopies: computeHeldFirstCopyFigures(run, outcomes),
+        heldFirstCopies,
         circuitOpenRefusals: participants.flatMap(({ refusals }) => Object.entries(refusals))
             .reduce((sum, [reason, count]) => sum + (reason.includes('circuit-open') ? count : 0), 0),
         rtcBytesPerDelivery: computeRtcBytesPerDelivery(run),
@@ -119,7 +121,7 @@ export function computeAloneFigures(run: EdgeTrialRun, rowsNotes: readonly RowsN
 function toCountedPairs(
     { participants }: EdgeTrialRun,
     outcomes: readonly EdgeTrialMessageOutcome[],
-    refusedKeys: ReadonlySet<string> | undefined
+    notTakenKeys: ReadonlySet<string> | undefined
 ): readonly CountedPair[] {
     const spans = toLinkSpans(participants);
     return outcomes.flatMap(({ key, senderId, sentAtMs, pairOutcomes }) => {
@@ -129,7 +131,7 @@ function toCountedPairs(
             delayMs: arrival?.afterMs ?? Infinity,
             hadWay: reachable && (arrival !== undefined || reachable.has(recipientId)),
             hasArrivedWithoutChain: arrival !== undefined && reachable?.has(recipientId) === false,
-            wasFirstCopyTaken: refusedKeys && !refusedKeys.has(key)
+            wasFirstCopyTaken: notTakenKeys && !notTakenKeys.has(key)
         }));
     });
 }
