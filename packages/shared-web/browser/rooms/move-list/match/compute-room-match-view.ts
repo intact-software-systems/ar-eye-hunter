@@ -1,7 +1,8 @@
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import { computeRoomMatchReport, hasRoomMatchReport } from './resolve-room-match-change.ts';
+import { hasOwnRoomReport } from '../has-own-room-report.ts';
+import { computeRoomMatchReport } from './resolve-room-match-change.ts';
 import {
     isRoomMatchConnected,
     resolveRoomMatchSeat,
@@ -74,5 +75,5 @@ function computeStatus(state: RoomMatchState, rules: RoomMatchRules): RoomMatchV
     if (computeRoomMatchReport(list, state.moves, rules) === null) {
         return 'playing';
     }
-    return hasRoomMatchReport(state) ? 'report-missing' : 'reporting';
+    return hasOwnRoomReport(list, state.principalId) ? 'report-missing' : 'reporting';
 }

@@ -1,4 +1,4 @@
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -8,6 +8,7 @@ import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidations.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import { notifyListener } from '../../messages/rallar-listener-delivery.ts';
+import { hasOwnRoomReport } from './has-own-room-report.ts';
 import { readRoomMoveListPage } from './room-move-list-http-api.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
 import type { ServerRoomMoveList } from './server-room-move-list.ts';
@@ -55,7 +56,7 @@ export function watchRoomMoveList({ browser, room, listener, signal, onAnswer }:
     // A wait that ends after the watch stopped asks for nothing: a stopped resource reads no more.
     const stopAnswers = onAnswer((answer) => {
         createDefaultTimers().schedule(() => {
-            if (!isAnswerShown(known, answer)) {
+            if (!isAnswerShown(known, browser.session()?.clientId, answer)) {
                 void resource.refresh();
             }
         }, NOTICE_WAIT_MS);
@@ -157,19 +158,59 @@ function isSameList(left: RoomMoveList, right: RoomMoveList): boolean {
     return left.listId === right.listId && left.openedAtEpochMs === right.openedAtEpochMs;
 }
 
-/** Whether the list read so far has what the server accepted, or the move that came before a refused one. */
-function isAnswerShown(known: RoomMoveList | null, { change, outcome }: RoomMoveListAnswer): boolean {
+/** Whether the list read so far has what the answer tells about it. */
+function isAnswerShown(
+    known: RoomMoveList | null,
+    principalId: PrincipalId | undefined,
+    { change, outcome }: RoomMoveListAnswer
+): boolean {
     switch (outcome.status) {
         case 'opened':
             return known !== null && isSameList(known, outcome.list);
         case 'appended':
             return known?.listId === change.listId && known.lastNumber >= outcome.move.number;
         case 'reported':
-            return known?.listId === change.listId && jsonEquals(known.result, outcome.result);
+            return isOwnReportShown(known, principalId, change);
         case 'refused':
-            return outcome.code !== 'number-conflict' ||
-                known?.listId === change.listId && known.lastNumber > toPreviousNumber(change);
+            return isRefusalShown(known, principalId, { change, code: outcome.code });
     }
+}
+
+interface RefusedChange {
+    readonly change: RoomMoveListChange;
+    readonly code: RoomMoveListChange.Refusal;
+}
+
+/** Whether the list read so far has what the change was refused for; most refusals are not about the list. */
+function isRefusalShown(
+    known: RoomMoveList | null,
+    principalId: PrincipalId | undefined,
+    { change, code }: RefusedChange
+): boolean {
+    switch (code) {
+        case 'number-conflict':
+            return isLaterMoveShown(known, change);
+        case 'rules-differ':
+            return known?.listId === change.listId;
+        case 'already-reported':
+            return isOwnReportShown(known, principalId, change);
+        default:
+            return true;
+    }
+}
+
+/** A later move removed the reports before it. */
+function isOwnReportShown(
+    known: RoomMoveList | null,
+    principalId: PrincipalId | undefined,
+    change: RoomMoveListChange
+): boolean {
+    return isLaterMoveShown(known, change) ||
+        known?.listId === change.listId && hasOwnRoomReport(known, principalId);
+}
+
+function isLaterMoveShown(known: RoomMoveList | null, change: RoomMoveListChange): boolean {
+    return known?.listId === change.listId && known.lastNumber > toPreviousNumber(change);
 }
 
 /** The number of the last move that the page knew when it asked for the change. */

@@ -293,3 +293,40 @@ it('reads nothing after an answer that the shown list explains', async () => {
         expect(stored.reads).toEqual([1]);
     }
 });
+
+it('reads nothing more after its report when the opponent reports within the same second', async () => {
+    const own = { seat: 1, value: 'won' };
+    stored.append(1);
+    const stop = await changeUnnoticed({ action: 'report', listId: 'list-1', lastNumber: 1, value: 'won' }, () => {
+        stored.result = { status: 'unconfirmed', trust: 'player-reported', lastNumber: 1, reports: [own] };
+        const outcome = { status: 'reported', result: stored.result } as const;
+        setTimeout(() => {
+            stored.result = { status: 'agreed', trust: 'player-agreed', lastNumber: 1, reports: [own, { seat: 2, value: 'won' }] };
+            notify();
+        }, 200);
+        return outcome;
+    });
+    expect(updates.at(-1)).toMatchObject({ list: { result: { status: 'agreed' } } });
+    expect(stored.reads).toEqual([1, 2]);
+    stop();
+});
+
+it.each<readonly [string, RoomMoveListChange, RoomMoveListChange.Refusal, () => void]>([
+    ['another version of the game opened the list', { action: 'open', listId: 'list-2', rulesId: 'rules@2' }, 'rules-differ', () => stored.replace('list-2')],
+    ['another page of the player reported', { action: 'report', listId: 'list-1', lastNumber: 0, value: 'lost' }, 'already-reported', () => {
+        stored.result = { status: 'unconfirmed', trust: 'player-reported', lastNumber: 0, reports: [{ seat: 1, value: 'won' }] };
+    }]
+])('reads the list once after a refusal that tells that %s, although no notice came', async (_name, change, code, happen) => {
+    const stop = await changeUnnoticed(change, () => {
+        happen();
+        return { status: 'refused', code };
+    });
+    const { listId, result } = stored;
+    expect(updates.at(-1)).toMatchObject({ list: { listId, result } });
+    stop();
+
+    stored.reads.length = 0;
+    updates = [];
+    (await changeUnnoticed(change, () => ({ status: 'refused', code })))();
+    expect(stored.reads).toEqual([1]);
+});

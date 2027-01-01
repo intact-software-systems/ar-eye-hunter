@@ -3,6 +3,7 @@ import type { RoomMatchReport } from '@shared/api/room-move-lists/room-match-rep
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
+import { hasOwnRoomReport } from '../has-own-room-report.ts';
 import {
     isRoomMatchConnected,
     resolveRoomMatchSeat,
@@ -25,7 +26,7 @@ export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRu
     }
     const report = computeRoomMatchReport(list, moves, rules);
     if (report !== null) {
-        return hasRoomMatchReport(state)
+        return hasOwnRoomReport(list, principalId)
             ? null
             : { action: 'report', listId, lastNumber: list.lastNumber, value: report };
     }
@@ -45,10 +46,4 @@ export function computeRoomMatchReport(
     return ranks && {
         standings: seats.map(({ principalId }, index) => ({ principalId, rank: ranks[index] }))
     } satisfies RoomMatchReport;
-}
-
-/** Whether the list has this player's report on its last move. */
-export function hasRoomMatchReport(state: RoomMatchState): boolean {
-    const seat = resolveRoomMatchSeat(state);
-    return state.list?.result?.reports.some((report) => report.seat === seat) ?? false;
 }
