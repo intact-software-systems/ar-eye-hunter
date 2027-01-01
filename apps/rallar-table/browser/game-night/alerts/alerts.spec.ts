@@ -309,7 +309,7 @@ test('returning to a visible lobby keeps a previously verified alert dismissible
     }
 });
 
-test('a suspended clock keeps the alert until retry can check the deadline', async ({ browser, page }) => {
+test('a suspended clock offers no seat, and the alert opens by itself once the page is shown', async ({ browser, page }) => {
     await page.addInitScript(installPageVisibility);
     const host = await browser.newPage();
     await createGameNight(host);
@@ -318,16 +318,19 @@ test('a suspended clock keeps the alert until retry can check the deadline', asy
     await page.getByRole('button', { name: 'Play next' }).click();
     const message = await next;
     await expect(page.getByRole('button', { name: 'Take seat' })).toBeEnabled();
-    // A browser freezes only a page that is out of view; once shown, the page would get its clock back by itself.
+    // A browser freezes only a page that is out of view.
     await setPageVisibility(page, 'hidden');
     await page.evaluate(() => document.dispatchEvent(new Event('freeze')));
     await clickNotification(page, message);
     await expect(page.getByText('Waiting for server time')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Decline', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Take seat', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Retry table alert' }).click({ timeout: 3000 });
+    let loads = 0;
+    page.on('load', () => loads += 1);
+    await setPageVisibility(page, 'visible');
     await expect(page.getByText('Table alert opened.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Take seat', exact: true })).toBeEnabled();
+    expect(loads).toBe(0);
     await host.close();
 });
 
