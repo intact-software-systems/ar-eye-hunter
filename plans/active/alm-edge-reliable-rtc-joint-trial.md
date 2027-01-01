@@ -587,7 +587,7 @@ The 1 point and the 3 points are chosen, not measured: 1 point is about 110 of t
 
 - **Do the ways run in the same room in the same round?** On the large-room bench rooms drifted apart by way though the seed was equal. How far leavers, joiners and layout agree is stated first, and rounds are compared one by one only if they do.
 - **Pairs without any way between them:** where no link was ever open between the two players while the message lived, over others included, no design can repair. They are counted apart, for all alike.
-- **A first copy that RTC did not take at once** (no route, or a refusal) is lost for good under T, O and M2, since without the server nothing sends it again. EB tries again after 250 ms and stays as it is. For every way the messages with such a first copy are counted, with their pairs and how many of them arrived. **Marks 1 and 2 are given with and without these messages.** If a way is clearly better only with them, the retry makes the difference and not the design, and it is an adjustment that the others could have too.
+- **A first copy that never left the page,** mostly since it found no route, is lost for good under T, O and M2, since without the server nothing sends it again. EB tries again after 250 ms and stays as it is. For every way the messages with such a first copy are counted, with their pairs and how many of them arrived. **Marks 1 and 2 are given with and without these messages.** If a way is clearly better only with them, the retry makes the difference and not the design, and it is an adjustment that the others could have too.
 
 **Time** (calculated from 2.4 minutes a run): poor 20 rounds of four ways 3.2 hours, mobile-like 12 rounds 1.9 hours, a pilot of one round each of five ways 25 minutes. **About 5.5 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit, test first.
 
@@ -599,6 +599,21 @@ The 1 point and the 3 points are chosen, not measured: 1 point is about 110 of t
 - **What M2 is for:** O against M2 shows what the aimed and sooner resend brings together, M2 against EB what is left of the design itself. The aim alone is seen in M's pilot only.
 - **Settings of M2:** `--narrow-resend early --today-receipt 2000x8 --narrow-ends-after 16500`, so its last try is by 16 s as for the others.
 - **The complete edge version** (#1626) joins only if it is frozen before the first counted round. Else it gets a round of its own later on the same seeds. So the commits, the options and the seeds of this test are written down and its raw records are kept.
+
+### The pilot of this test, which does not count
+
+One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1ad ([figures](alm-edge-reliable-rtc-joint-trial/pilot-alone.jsonl)). Ten runs, none failed, none void, no room message at the server. The largest record had 158 MB. **One run a cell ranks nothing.** All measured.
+
+| Network     | Figure                                  |             T |             O |             M |           M2 |             EB |
+| ----------- | --------------------------------------- | ------------: | ------------: | ------------: | -----------: | -------------: |
+| Poor        | Delivered within 3 s; 18 s; at the end  |  24; 67; 81 % |  45; 85; 92 % |  22; 61; 81 % | 42; 96; 99 % |   56; 97; 99 % |
+|             | Data frames a message; bytes a delivery | 14.1; 12.9 KB | 13.3; 10.5 KB | 16.4; 13.8 KB |  9.8; 8.5 KB |    8.8; 6.8 KB |
+| Mobile-like | Delivered within 3 s; 18 s; at the end  |  43; 89; 98 % |  90; 98; 98 % |  30; 74; 89 % | 86; 98; 98 % | 94; 100; 100 % |
+|             | Data frames a message; bytes a delivery | 10.9; 10.7 KB |   6.2; 5.5 KB | 14.1; 12.9 KB |  6.3; 5.6 KB |    5.7; 4.9 KB |
+
+- **M does worse than O in browsers too,** on both networks: less delivered in time and more data frames a message. So it is left out of the counted rounds, as decided before.
+- **EB met the product's stop after too many refusals** 156 times on poor. By the rule above that voids nothing.
+- **The counted rounds began** on 2027-01-01 at 08:31 UTC with that code, T, O, M2 and EB in turn.
 
 **This adds no write at the server.** Room messages do not reach it, so its ALM stores should get fewer rows than today (assumed, to be counted).
 
