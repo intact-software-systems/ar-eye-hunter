@@ -18,7 +18,9 @@ describe('the runs of the joint trial', () => {
             ['poor', 65_000, 80],
             ['mobile-like', 65_100, 48],
             ['good-15', 65_200, 80],
-            ['good-15-more', 65_220, 50]
+            ['good-15-more', 65_220, 50],
+            ['poor-alone', 65_000, 100],
+            ['mobile-like-alone', 65_100, 60]
         ]);
     });
 
@@ -53,5 +55,36 @@ describe('the runs of the joint trial', () => {
     it('slows a page only in the room where nobody leaves', () => {
         expect(toRuns('slowed')[0]!.options.join(' ')).toContain('--churn 0 --slow 8 --slow-from 15 --slow-seconds 30');
         expect(toRuns('good-15')[0]!.options.join(' ')).not.toContain('--slow');
+    });
+});
+
+describe('the rooms without the server\'s help', () => {
+    it('are those of the finished rounds, with the ways M and M2 and without F', () => {
+        const toRoom = (options: readonly string[]) => options.slice(0, options.indexOf('--churn') + 2).slice(2).join(' ');
+        for (const [alone, finished] of [['poor-alone', 'poor'], ['mobile-like-alone', 'mobile-like']] as const) {
+            expect(toRoom(toRuns(alone)[0]!.options)).toBe(toRoom(toRuns(finished)[0]!.options));
+        }
+        expect(toRuns('poor-alone').slice(0, 10).map(({ way }) => way).join(' ')).toBe('T O M M2 EB O M M2 EB T');
+        expect(toRuns('mobile-like-alone', ['T', 'O', 'M2', 'EB']).slice(0, 8).map(({ way }) => way).join(' ')).toBe('T O M2 EB O M2 EB T');
+    });
+
+    it('give every way rtc alone, up to eight resends and no try after 16 s, and observe its links', () => {
+        const toOwn = ({ options }: ReturnType<typeof toRuns>[number]) =>
+            [options[1], ...options.slice(options.indexOf('--churn') + 2, options.indexOf('--port'))].join(' ');
+
+        expect(Object.fromEntries(toRuns('poor-alone').slice(0, 5).map((run) => [run.way, toOwn(run)]))).toEqual({
+            T: 'today --today-receipt 2000x8 --observe',
+            O: 'today --today-receipt 2000x8 --observe',
+            M: 'today --today-receipt 2000x8 --narrow-resend today-times --observe',
+            M2: 'today --today-receipt 2000x8 --narrow-resend early --narrow-ends-after 16000 --observe',
+            EB: 'ends-joining --ack-timeout 500 --min-wait 500 --max-wait 8000 --resends 8 --refused-retry 250 --hand-over off ' +
+                '--last-try 16000 --observe --ack-delay 50 --confirmation-ttl 30000 --joining-counts-held on'
+        });
+    });
+
+    it('write where the finished rooms did not', () => {
+        const [today] = toRuns('poor-alone');
+
+        expect([today!.directory, today!.name]).toEqual(['/out/poor-alone/T', 'poor-7p-4000ms-65000-today']);
     });
 });

@@ -1,0 +1,2673 @@
+diff --git a/packages/shared/al-contracts/al-ack-bundle.ts b/packages/shared/al-contracts/al-ack-bundle.ts
+new file mode 100644
+index 000000000..cd90941bd
+--- /dev/null
++++ b/packages/shared/al-contracts/al-ack-bundle.ts
+@@ -0,0 +1,149 @@
++import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
++import { fnv1a64 } from '../queuebox/AppQueueIdentity.ts';
++import { Either } from '../resilience/Either.ts';
++import type { ALMessage } from './al-contract.ts';
++import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, AL_CONTROL_ACK_TYPE_ID } from './al-control-type-ids.ts';
++import { decodeALAckBundlePayload } from './al-control-value-codec.ts';
++import {
++    decodeALControlMessage,
++    newALAckControlMessage,
++    parseALControlMessage,
++    type ALAckPayload
++} from './al-control.ts';
++import type { ALMessageRejection } from './al-message-persistence-validation.ts';
++import { AL_MESSAGE_RESOURCE_LIMITS } from './al-message-resource-limits.ts';
++
++/** What one ACK of a bundle says for itself, its author's signature among it. */
++export type ALBundledAck = Pick<ALAckPayload, 'logicalRecipientPeerId' | 'status' | 'observedAtEpochMs' | 'proof'>;
++
++/**
++ * Several ACKs of one message that one peer sends one neighbour over RTC, in one frame. The envelope names both peers.
++ * A relay admits the ACKs of a frame in one step (`decodeALAcks`), a lone ACK as a bundle of one.
++ */
++export interface ALAckBundlePayload extends Pick<ALAckPayload, 'ackedMsgId' | 'originPeerId'> {
++    readonly confirmations: readonly ALBundledAck[];
++}
++
++interface ToALAckMessagesInput {
++    readonly id: ALMessage['id'];
++    /** Of one message, from one peer to one neighbour, over RTC when they are several; never none. */
++    readonly acks: readonly ALAckPayload[];
++}
++
++/** The controls to send, with the RTC ACKs of one message to one neighbour in one frame, in the place of their first. */
++export function toALAckBundles(controls: readonly ALMessage[]): readonly ALMessage[] {
++    const groups = new Map<string, { readonly msgs: ALMessage[]; readonly acks: ALAckPayload[]; }>();
++    for (const msg of controls) {
++        const acks = readRtcAcks(msg);
++        const [first] = acks;
++        const key = first === undefined
++            ? JSON.stringify([msg.id.msgId])
++            : JSON.stringify([first.fromPeerId, first.toPeerId, first.originPeerId, first.ackedMsgId]);
++        const group = groups.get(key) ?? { msgs: [], acks: [] };
++        group.msgs.push(msg);
++        group.acks.push(...acks);
++        groups.set(key, group);
++    }
++    return [...groups.values()].flatMap(({ msgs, acks }) =>
++        msgs.length === 1 ? msgs : toALAckMessages({ id: { ...msgs[0]!.id, msgId: toFrameId(msgs) }, acks })
++    );
++}
++
++/** One message for all the ACKs, or halves of them while that one would pass a limit; a lone one in its own form. */
++export function toALAckMessages({ id, acks }: ToALAckMessagesInput): readonly ALMessage[] {
++    if (acks.length === 1) {
++        return [newALAckControlMessage(id, acks[0]!)];
++    }
++    const bundle = toBundle(id, acks);
++    if (
++        acks.length <= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries &&
++        computeUtf8ByteLength(bundle.payload.resource) <= AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
++    ) {
++        return [bundle];
++    }
++    const half = Math.ceil(acks.length / 2);
++    return [
++        ...toALAckMessages({ id: { ...id, msgId: `${id.msgId}:0` }, acks: acks.slice(0, half) }),
++        ...toALAckMessages({ id: { ...id, msgId: `${id.msgId}:1` }, acks: acks.slice(half) })
++    ];
++}
++
++/** The ACKs an ACK message states, a lone one as a bundle of one; any other message is refused `unsupported`. */
++export function decodeALAcks(msg: ALMessage): Either<ALMessageRejection, readonly ALAckPayload[]> {
++    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
++        return decodeALBundledAcks(msg);
++    }
++    return decodeALControlMessage(msg).fold<Either<ALMessageRejection, readonly ALAckPayload[]>>(
++        (rejection) => Either.ofLeft(rejection),
++        (control) =>
++            control.type === 'ack'
++                ? Either.ofRight([control.payload])
++                : Either.ofLeft({ code: 'unsupported', message: 'AL control states no acknowledgement' })
++    );
++}
++
++/** The ACKs of one bundle, each as its peer would have sent it alone. */
++export function decodeALAckBundle(msg: ALMessage): Either<ALMessageRejection, readonly ALMessage[]> {
++    return decodeALBundledAcks(msg).mapRight((acks) =>
++        acks.map((ack, index) => newALAckControlMessage({ ...msg.id, msgId: `${msg.id.msgId}:${index}` }, ack))
++    );
++}
++
++function decodeALBundledAcks(msg: ALMessage): Either<ALMessageRejection, readonly ALAckPayload[]> {
++    try {
++        if (msg.targets?.mode !== 'unicast') {
++            throw new TypeError('ACK bundle is addressed to no single receiver');
++        }
++        const { toPeerId } = msg.targets;
++        const { ackedMsgId, originPeerId, confirmations } = decodeALAckBundlePayload(JSON.parse(msg.payload.resource));
++        return Either.ofRight(
++            confirmations.map((confirmation) => ({
++                ...confirmation,
++                ackedMsgId,
++                originPeerId,
++                fromPeerId: msg.id.senderId,
++                toPeerId,
++                carrier: 'rtc'
++            }))
++        );
++    }
++    catch (error) {
++        return Either.ofLeft({
++            code: 'malformed',
++            message: error instanceof TypeError ? error.message : 'ACK bundle must contain valid JSON'
++        });
++    }
++}
++
++function readRtcAcks(msg: ALMessage): readonly ALAckPayload[] {
++    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
++        return decodeALBundledAcks(msg).right ?? [];
++    }
++    const control = msg.payload.typeId === AL_CONTROL_ACK_TYPE_ID ? parseALControlMessage(msg) : undefined;
++    return control?.type === 'ack' && control.payload.carrier === 'rtc' ? [control.payload] : [];
++}
++
++/** Named by the messages in it, so handing the same ones over again names the same frame. */
++function toFrameId(msgs: readonly ALMessage[]): string {
++    return `acks:${fnv1a64(JSON.stringify(msgs.map(({ id }) => id.msgId)))}`;
++}
++
++function toBundle(id: ALMessage['id'], acks: readonly ALAckPayload[]): ALMessage {
++    const [first] = acks;
++    const { ackedMsgId, originPeerId } = first!;
++    const payload: ALAckBundlePayload = {
++        ackedMsgId,
++        originPeerId,
++        confirmations: acks.map(({ logicalRecipientPeerId, status, observedAtEpochMs, proof }) => ({
++            logicalRecipientPeerId,
++            status,
++            observedAtEpochMs,
++            proof
++        }))
++    };
++    const lone = newALAckControlMessage(id, first!);
++    return {
++        ...lone,
++        payload: { ...lone.payload, typeId: AL_CONTROL_ACK_BUNDLE_TYPE_ID, resource: JSON.stringify(payload) }
++    };
++}
+diff --git a/packages/shared/al-contracts/al-contract.ts b/packages/shared/al-contracts/al-contract.ts
+index a8d292e0e..95f067ce0 100644
+--- a/packages/shared/al-contracts/al-contract.ts
++++ b/packages/shared/al-contracts/al-contract.ts
+@@ -20,6 +20,7 @@ export interface ALMessageId {
+     readonly senderId: string; // stable sender identity (clientId / principalId / nodeId)
+     readonly sessionId?: string; // reconnect/session tracing
+     readonly traceId: string; // the operation it belongs to; the builder takes its random part when none is named
++    readonly resendsMsgId?: string; // the sender's own earlier message this one brings to recipients still missing it
+ }
+ 
+ // -------------------------------------------------------
+diff --git a/packages/shared/al-contracts/al-control-type-ids.ts b/packages/shared/al-contracts/al-control-type-ids.ts
+index 29f7bb981..567402a62 100644
+--- a/packages/shared/al-contracts/al-control-type-ids.ts
++++ b/packages/shared/al-contracts/al-control-type-ids.ts
+@@ -1,6 +1,8 @@
+ import type { ALParsedControlMessage, ALServerControlMessage } from './al-control.ts';
+ 
+ export const AL_CONTROL_ACK_TYPE_ID = 'al.control.ack.v3';
++/** Several ACKs in one RTC frame (`al-ack-bundle.ts`), read by `decodeALAcks` alone: `decodeALControlMessage` refuses it. */
++export const AL_CONTROL_ACK_BUNDLE_TYPE_ID = 'al.control.ack.bundle.v1';
+ export const AL_CONTROL_NACK_TYPE_ID = 'al.control.nack.v5';
+ export const AL_CONTROL_REPAIR_TYPE_ID = 'al.control.repair.v3';
+ export const AL_CONTROL_RECEIPT_TYPE_ID = 'al.control.receipt.v1';
+@@ -15,12 +17,18 @@ export const AL_CONTROL_ORDERING_REPORT_TYPE_ID = 'al.control.ordering-report.v1
+  */
+ export function isALControlTypeId(typeId: string): boolean {
+     return typeId === AL_CONTROL_ACK_TYPE_ID ||
++        typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID ||
+         typeId === AL_CONTROL_NACK_TYPE_ID ||
+         typeId === AL_CONTROL_REPAIR_TYPE_ID ||
+         typeId === AL_CONTROL_RECEIPT_TYPE_ID ||
+         typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID;
+ }
+ 
++/** A lone ACK's type id, or a bundle's: `decodeALAcks` reads both. */
++export function isALAckTypeId(typeId: string): boolean {
++    return typeId === AL_CONTROL_ACK_TYPE_ID || typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID;
++}
++
+ /** The WS server's own word to an origin (a receipt or an ordering report), which no peer may speak or relay. */
+ export function isALServerControlMessage(control: ALParsedControlMessage): control is ALServerControlMessage {
+     return control.type === 'receipt' || control.type === 'ordering-report';
+diff --git a/packages/shared/al-contracts/al-control-value-codec.ts b/packages/shared/al-contracts/al-control-value-codec.ts
+index fe2492e4a..b05c8e0b7 100644
+--- a/packages/shared/al-contracts/al-control-value-codec.ts
++++ b/packages/shared/al-contracts/al-control-value-codec.ts
+@@ -1,6 +1,7 @@
+ import { isBase64UrlOfByteLength } from '../encoding/base64url.ts';
+ import { ECDSA_P256_KEY_ID_BYTES, ECDSA_P256_SIGNATURE_BYTES } from '../signature/ecdsa-p256-signature.ts';
+ import type { SignatureProof } from '../signature/signature-proof.ts';
++import type { ALAckBundlePayload, ALBundledAck } from './al-ack-bundle.ts';
+ import type {
+     ALAckPayload,
+     ALAckStatus,
+@@ -49,6 +50,39 @@ export function decodeALAckPayload(value: unknown): ALAckPayload {
+     };
+ }
+ 
++export function decodeALAckBundlePayload(value: unknown): ALAckBundlePayload {
++    const record = decodeControlRecord(value, ['ackedMsgId', 'originPeerId', 'confirmations']);
++    const { confirmations } = record;
++    if (
++        !Array.isArray(confirmations) || confirmations.length === 0 ||
++        confirmations.length > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries
++    ) {
++        throw new TypeError('ACK bundle confirmations are invalid');
++    }
++    return {
++        ackedMsgId: decodeControlIdentifier(
++            record.ackedMsgId,
++            'ACK message ID',
++            AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
++        ),
++        originPeerId: decodeControlIdentifier(record.originPeerId, 'ACK origin identity'),
++        confirmations: confirmations.map(decodeALBundledAck)
++    };
++}
++
++function decodeALBundledAck(value: unknown): ALBundledAck {
++    const record = decodeControlRecord(value, ['logicalRecipientPeerId', 'status', 'observedAtEpochMs', 'proof']);
++    return {
++        logicalRecipientPeerId: decodeControlIdentifier(
++            record.logicalRecipientPeerId,
++            'ACK logical recipient identity'
++        ),
++        status: decodeAckStatus(record.status),
++        observedAtEpochMs: decodeControlNumber(record.observedAtEpochMs, 'ACK observation time'),
++        proof: decodeControlProof(record.proof)
++    };
++}
++
+ export function decodeALReceiptPayload(value: unknown): ALReceiptPayload {
+     const record = decodeControlRecord(value, [
+         'msgId',
+diff --git a/packages/shared/al-contracts/al-control.ts b/packages/shared/al-contracts/al-control.ts
+index f35e2c4d5..0ba8a766a 100644
+--- a/packages/shared/al-contracts/al-control.ts
++++ b/packages/shared/al-contracts/al-control.ts
+@@ -7,6 +7,7 @@ import { Either } from '../resilience/Either.ts';
+ import type { SignatureProof } from '../signature/signature-proof.ts';
+ import { readALTargetGroupRef, type ALMessage } from './al-contract.ts';
+ import {
++    AL_CONTROL_ACK_BUNDLE_TYPE_ID,
+     AL_CONTROL_ACK_TYPE_ID,
+     AL_CONTROL_NACK_TYPE_ID,
+     AL_CONTROL_ORDERING_REPORT_TYPE_ID,
+@@ -285,7 +286,7 @@ export function decodeALControlMessage(msg: ALMessage): Either<ALMessageRejectio
+     if (decodedEnvelope.left) {
+         return Either.ofLeft(decodedEnvelope.left);
+     }
+-    if (!isALControlTypeId(msg.payload.typeId)) {
++    if (!isALControlTypeId(msg.payload.typeId) || msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+         return Either.ofLeft({ code: 'unsupported', message: 'AL control type is unsupported' });
+     }
+     try {
+diff --git a/packages/shared/al-contracts/al-message-persistence-validation.ts b/packages/shared/al-contracts/al-message-persistence-validation.ts
+index 522bb961e..7c61a73fc 100644
+--- a/packages/shared/al-contracts/al-message-persistence-validation.ts
++++ b/packages/shared/al-contracts/al-message-persistence-validation.ts
+@@ -21,7 +21,7 @@ import {
+     validateSerializedALMessageSize,
+     type ALMessageByteLimits
+ } from './al-message-resource-limits.ts';
+-import { isALMessageIdOfAnotherSender } from './message-id/al-message-id.ts';
++import { isALMessageIdOfAnotherSender, isALMessageIdOfSender } from './message-id/al-message-id.ts';
+ import { decodeALTraceId } from './trace/al-trace-id.ts';
+ 
+ /** `capacity`: the WS server's capacity gates refused it, and its sender reads an `overloaded` NACK. */
+@@ -295,7 +295,7 @@ function assertProofBindsExpiry(message: PersistedALRecord): void {
+ 
+ function assertId(value: PersistedALValue): void {
+     const id = requirePersistedALRecord(value, 'id');
+-    requirePersistedALFields(id, ['v', 'msgId', 'ts', 'senderId', 'sessionId', 'traceId'], [
++    requirePersistedALFields(id, ['v', 'msgId', 'ts', 'senderId', 'sessionId', 'traceId', 'resendsMsgId'], [
+         'v',
+         'msgId',
+         'ts',
+@@ -312,6 +312,10 @@ function assertId(value: PersistedALValue): void {
+         throw new TypeError('Persisted AL id names another sender');
+     }
+     requireOptionalPersistedALNonEmptyString(id.sessionId, 'id session');
++    requireOptionalPersistedALNonEmptyString(id.resendsMsgId, 'id resent message');
++    if (id.resendsMsgId !== undefined && !isALMessageIdOfSender(String(id.resendsMsgId), String(id.senderId))) {
++        throw new TypeError('Persisted AL id resends a message of another sender');
++    }
+     const traceIssue = decodeALTraceId(id.traceId).left;
+     if (traceIssue !== undefined) {
+         throw new TypeError(`Persisted AL id trace is invalid: ${traceIssue.message}`);
+diff --git a/packages/shared/al-contracts/message-id/al-message-id.ts b/packages/shared/al-contracts/message-id/al-message-id.ts
+index 944c78a8f..c36eb6a63 100644
+--- a/packages/shared/al-contracts/message-id/al-message-id.ts
++++ b/packages/shared/al-contracts/message-id/al-message-id.ts
+@@ -18,6 +18,11 @@ export function isALMessageIdOfAnotherSender(msgId: string, senderId: string): b
+     return SENDER_NAMING_MESSAGE_ID.test(msgId) && msgId.slice(UUID_LENGTH + 1) !== senderId;
+ }
+ 
++/** Whether the id names `senderId` as its sender. */
++export function isALMessageIdOfSender(msgId: string, senderId: string): boolean {
++    return SENDER_NAMING_MESSAGE_ID.test(msgId) && msgId.slice(UUID_LENGTH + 1) === senderId;
++}
++
+ /** Whether a page made the id: `newALMessageId`'s form, or the random part alone, which pages made before it. */
+ export function isPageMadeALMessageId(msgId: string): boolean {
+     return PAGE_MADE_MESSAGE_ID.test(msgId);
+diff --git a/packages/shared/al-contracts/narrow-resend/al-narrow-resend.ts b/packages/shared/al-contracts/narrow-resend/al-narrow-resend.ts
+new file mode 100644
+index 000000000..e5655dd0e
+--- /dev/null
++++ b/packages/shared/al-contracts/narrow-resend/al-narrow-resend.ts
+@@ -0,0 +1,25 @@
++import type { ALMessage, ALMessageId } from '../al-contract.ts';
++import { resolveALFrozenMulticastAudience, toALFrozenMulticastMessage } from '../al-frozen-multicast-audience.ts';
++import { newALMessageId } from '../message-id/al-message-id.ts';
++
++/** The id the message was first sent under: what a recipient knows it by, whichever copy reaches it first. */
++export function toALFirstSentMsgId({ msgId, resendsMsgId }: Pick<ALMessageId, 'msgId' | 'resendsMsgId'>): string {
++    return resendsMsgId ?? msgId;
++}
++
++/** The message as the application gets it: under the id it was first sent with. */
++export function toALFirstSentMessage(message: ALMessage): ALMessage {
++    const { resendsMsgId, ...id } = message.id;
++    return resendsMsgId === undefined ? message : { ...message, id: { ...id, msgId: resendsMsgId } };
++}
++
++/** A new message with the payload and deadline of `message`, to `recipientPeerIds` of its frozen audience alone. */
++export function toALNarrowResendMessage(message: ALMessage, recipientPeerIds: readonly string[]): ALMessage {
++    const frozen = resolveALFrozenMulticastAudience(message.targets);
++    if (frozen === undefined) {
++        throw new TypeError(`Message ${message.id.msgId} has no frozen audience to resend it to a part of.`);
++    }
++    const { proof: _proof, diagnostics: _diagnostics, forwarding: _forwarding, ...unsent } = message;
++    const id = { ...message.id, msgId: newALMessageId(message.id.senderId), resendsMsgId: message.id.msgId };
++    return toALFrozenMulticastMessage({ ...unsent, id }, { ...frozen, recipientPeerIds });
++}
+diff --git a/packages/shared/al-contracts/normalize-al-qos-policy.ts b/packages/shared/al-contracts/normalize-al-qos-policy.ts
+index c16f8793b..712d65a3d 100644
+--- a/packages/shared/al-contracts/normalize-al-qos-policy.ts
++++ b/packages/shared/al-contracts/normalize-al-qos-policy.ts
+@@ -20,6 +20,7 @@ import type {
+     ALQosPolicyRequest,
+     ALRequestedAlgorithm
+ } from './al-policy.ts';
++import { toALFirstSentMsgId } from './narrow-resend/al-narrow-resend.ts';
+ import { toALNormalizableAckAlgos } from './validate-al-ack-support.ts';
+ 
+ interface ALDefaultDeliveryPolicy
+@@ -124,16 +125,16 @@ export function toDefaultALSupersedenceKey(msg: ALMessage): string {
+     return `${msg.id.senderId}:${msg.route.topicId}/${msg.route.contextId}/${msg.route.resourceId}`;
+ }
+ 
+-/** The key an admission files a message under for deduplication, by the effective dedup mode. */
++/** What an admission files a message under for deduplication, by the effective dedup mode: a resend as its message. */
+ export function toALDedupKey(
+     msg: ALMessage,
+     effective: ALQosEffectivePolicy
+ ): string {
+     switch (effective.dedup.algo) {
+         case 'msg-id':
+-            return msg.id.msgId;
++            return toALFirstSentMsgId(msg.id);
+         case 'msg-id+sender':
+-            return `${msg.id.senderId}:${msg.id.msgId}`;
++            return `${msg.id.senderId}:${toALFirstSentMsgId(msg.id)}`;
+     }
+ }
+ 
+diff --git a/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts b/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts
+index 4c4203c31..e61e4dcd3 100644
+--- a/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts
++++ b/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts
+@@ -1,4 +1,4 @@
+-import type { ALMessage } from '../al-contract.ts';
++import type { ALMessage, ALMessageId } from '../al-contract.ts';
+ import { resolveALRequestedAckAlgo } from '../normalize-al-qos-policy.ts';
+ import { isALSessionPlaced } from './is-al-session-placed.ts';
+ import type { ALLayoutChildCandidates, ALOverlayAdjacency } from './resolve-al-owned-child-peer-ids.ts';
+@@ -15,18 +15,19 @@ export interface ResolveALAudiencePathPeerIdsInput {
+ }
+ 
+ /**
+- * The next hops of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
+- * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
+- * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
+- * left. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for any
+- * other message, and when no open neighbour leads to a recipient this peer owes, which leaves the choice to the caller.
++ * The next hops of a narrow resend, and of an unreceipted multicast that names fewer than half of the sessions its
++ * layout places: one shortest path to each recipient instead of every way there is, which in a mesh is the whole room
++ * (D1370). The accepted layout decides. A replaced one still in force only adds its path, as its way to a recipient may
++ * lead through a session that left. A neighbour whose link is closed stays in the answer when no other way leads to its
++ * recipient. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which
++ * leaves the choice to the caller.
+  */
+ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
+     const { layouts, msg, recipientPeerIds } = input;
+-    if ((resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
++    if (msg.id.resendsMsgId === undefined && (resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
+         return undefined;
+     }
+-    const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id.senderId, recipientPeerIds, layout));
++    const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id, recipientPeerIds, layout));
+     const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.pathPeerIds ?? []));
+     const [acceptedPathPeerIds, replacedPathPeerIds] = layoutPaths.map((paths) =>
+         paths && resolveLayoutPathPeerIds(input, paths, onPathPeerIds)
+@@ -46,7 +47,7 @@ interface LayoutPaths {
+ 
+ /** Undefined when the layout does not place this peer, the origin or any recipient, or when half of it or more is named. */
+ function toLayoutPaths(
+-    originPeerId: string,
++    { senderId: originPeerId, resendsMsgId }: Pick<ALMessageId, 'senderId' | 'resendsMsgId'>,
+     recipientPeerIds: readonly string[],
+     { ownablePeerIds, adjacency }: ALLayoutChildCandidates
+ ): LayoutPaths | undefined {
+@@ -56,7 +57,7 @@ function toLayoutPaths(
+     const { selfPeerId, nextHopsBySessionId } = adjacency;
+     const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
+     if (
+-        recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length ||
++        (resendsMsgId === undefined && recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length) ||
+         !isALSessionPlaced(nextHopsBySessionId, originPeerId) ||
+         !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
+         placedPeerIds.length === 0
+diff --git a/packages/shared/al-contracts/publication-proof/al-publication-proof.ts b/packages/shared/al-contracts/publication-proof/al-publication-proof.ts
+index cbda27c20..f064b0b17 100644
+--- a/packages/shared/al-contracts/publication-proof/al-publication-proof.ts
++++ b/packages/shared/al-contracts/publication-proof/al-publication-proof.ts
+@@ -66,7 +66,8 @@ export const AL_PUBLICATION_PROOF_FIELD_CLASSES = {
+         ts: 'signed',
+         senderId: 'signed',
+         sessionId: 'signed',
+-        traceId: 'excluded'
++        traceId: 'excluded',
++        resendsMsgId: 'signed-when-present'
+     } as const satisfies Record<keyof ALMessageId, SignedFieldClass>,
+     route: {
+         topicId: 'signed',
+diff --git a/packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts b/packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts
+index cebc2ea7e..18d4d43ab 100644
+--- a/packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts
++++ b/packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts
+@@ -65,16 +65,7 @@ export function toALInboundAdmittedMessageMutations(
+             snapshot: toALInboundSnapshotPastReplaced(read, read.orderingAcceptance.nextSnapshot, replaced)
+         });
+     }
+-    mutations.push({
+-        kind: 'set-dedup',
+-        dedupKey: read.plan.dedupKey,
+-        expireAtTimestamp: computeALInboundDedupExpiryMs({
+-            nowMs: read.nowMs,
+-            dedup: read.plan.effective.dedup,
+-            messageDeadlineAtMs,
+-            msgOwnerTtlMs: read.retention.msgOwnerTtlMs
+-        })
+-    });
++    mutations.push(...toALInboundDedupMutations(read, messageDeadlineAtMs));
+     if (read.observations.claim !== undefined) {
+         mutations.push({
+             kind: 'set-claim',
+@@ -86,6 +77,27 @@ export function toALInboundAdmittedMessageMutations(
+     return mutations;
+ }
+ 
++/** A narrow resend that this peer only passes on writes neither row: its message may still come to be delivered here. */
++function toALInboundDedupMutations(
++    { msg, plan, nowMs, retention }: ALInboundMessageReadDto,
++    messageDeadlineAtMs: number | undefined
++): readonly ALInboundAdmissionMutation[] {
++    const { senderId, resendsMsgId } = msg.id;
++    const expireAtTimestamp = computeALInboundDedupExpiryMs({
++        nowMs,
++        dedup: plan.effective.dedup,
++        messageDeadlineAtMs,
++        msgOwnerTtlMs: retention.msgOwnerTtlMs
++    });
++    const dedup: ALInboundAdmissionMutation = { kind: 'set-dedup', dedupKey: plan.dedupKey, expireAtTimestamp };
++    if (resendsMsgId === undefined) {
++        return [dedup];
++    }
++    return isALInboundDeliveringPlan(plan)
++        ? [dedup, { kind: 'set-resent', msgId: resendsMsgId, senderId, expireAtTimestamp }]
++        : [];
++}
++
+ /** What an owner row's lifetime is computed from: the store's durability and retention, and when it is written. */
+ export type ALInboundOwnerExpiryBasis = Pick<ALInboundMessageReadDto, 'durability' | 'nowMs' | 'retention'>;
+ 
+diff --git a/packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts b/packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts
+index 70a2b371c..a4c299822 100644
+--- a/packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts
++++ b/packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts
+@@ -209,6 +209,8 @@ function computeALInboundAdmissionChanges(
+     const acknowledgements = computeIncomingAcknowledgements(read, shouldForward);
+     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
+         ? toALInboundNegativeControlEffects(controls)
++        : read.observations.firstSent?.deliveredLocally === true
++        ? []
+         : toALInboundLocalDeliveryEffects(controls);
+     const gapNack = delivery.find(isALInboundGapNackIntent);
+     const replaced = toALInboundReplacedHeldSlots(read);
+diff --git a/packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts b/packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts
+index d94f3a127..d865bc777 100644
+--- a/packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts
++++ b/packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts
+@@ -278,6 +278,7 @@ function isKnownOtherInboundKey(key: string, namespace: string): boolean {
+         'msg-owner:',
+         'live-id:',
+         'dedup:',
++        'resent:',
+         'claim:',
+         'ordering:',
+         'supersedence:',
+diff --git a/packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts b/packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts
+index 65b77632d..37c0d9f41 100644
+--- a/packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts
++++ b/packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts
+@@ -102,6 +102,8 @@ function matchesOriginalObservation(
+             return mutation.senderId === observed.senderId && isObservedSlotDeleted(mutation.msgId, bundle);
+         case 'set-dedup':
+             return mutation.dedupKey === observed.dedup?.key;
++        case 'set-resent':
++            return mutation.msgId === observed.firstSent?.msgId && mutation.senderId === observed.senderId;
+         case 'set-claim':
+             return mutation.claimKey === observed.claim?.key;
+         case 'set-ordering':
+diff --git a/packages/shared/alm/inbound/al-inbound-admission-store.ts b/packages/shared/alm/inbound/al-inbound-admission-store.ts
+index 829eff150..95dde6958 100644
+--- a/packages/shared/alm/inbound/al-inbound-admission-store.ts
++++ b/packages/shared/alm/inbound/al-inbound-admission-store.ts
+@@ -7,6 +7,7 @@ import type {
+ } from '../../al-contracts/al-policy.ts';
+ import type { ALOrderingTrackSnapshot, ALReadyable, ALSeqRange } from '../../al-contracts/al-runtime.ts';
+ import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
++import { toALFirstSentMsgId } from '../../al-contracts/narrow-resend/al-narrow-resend.ts';
+ import type { Unsubscribe } from '../../cache/RepositoryInterfaces.ts';
+ import {
+     PersistenceWriteExpiredError,
+@@ -89,9 +90,15 @@ import {
+ import {
+     markALInboundVolatileOwnerTerminal,
+     readALInboundLiveIdMarker,
++    toALInboundFirstAdmission,
+     type ALInboundLiveIdMarker,
+     type ALInboundLiveIdMarkerRead
+ } from './lane/al-inbound-live-id-marker.ts';
++import {
++    readALInboundFirstSent,
++    toALInboundResentKey,
++    type ALInboundFirstSentRead
++} from './narrow-resend/al-inbound-first-sent.ts';
+ import {
+     ALSessionConversationChanges,
+     decodeALInboundOrderingRecord,
+@@ -203,6 +210,8 @@ export interface ALInboundAdmissionObservations {
+     readonly storedMessage: ALInboundStoredMessageRetention | undefined;
+     /** Read only for an arriving copy on the volatile lane: its id's marker, which outlives a reclaimed owner row. */
+     readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
++    /** Read only for an arriving copy. */
++    readonly firstSent: ALInboundFirstSentRead | undefined;
+ }
+ 
+ export interface ALInboundMessageReadDto {
+@@ -340,6 +349,13 @@ export type ALInboundAdmissionMutation =
+         dedupKey: string;
+         expireAtTimestamp: number;
+     }>
++    | Readonly<{
++        /** A narrow resend delivered the message first sent as `msgId` here. */
++        kind: 'set-resent';
++        msgId: string;
++        senderId: string;
++        expireAtTimestamp: number;
++    }>
+     | Readonly<{
+         kind: 'set-claim';
+         claimKey: string;
+@@ -593,6 +609,7 @@ export namespace ProviderBackedALInboundAdmissionStore {
+         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
+         readonly storedMessage?: ALInboundStoredMessageRetention;
+         readonly liveIdMarker?: ALInboundLiveIdMarkerRead;
++        readonly firstSent?: ALInboundFirstSentRead;
+     }
+ 
+     /** A message's supersedence rows: its sender's latest-wins row for `key`, and its own replacement row. */
+@@ -700,12 +717,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
+             const liveIdMarker = this.durability === 'volatile'
+                 ? { held: await readALInboundLiveIdMarker(rows) }
+                 : undefined;
++            const firstSent = await readALInboundFirstSent(rows, {
++                firstSentMsgId: toALFirstSentMsgId(msg.id),
++                dedupExpiresAt,
++                firstAdmission: toALInboundFirstAdmission({ messageOwner, liveIdMarker })
++            });
+             return toALInboundAdmissionRead({
+                 namespace: this.namespace,
+                 request: input,
+                 messageOwner,
+                 storedMessage,
+                 liveIdMarker,
++                firstSent,
+                 dedupExpiresAt,
+                 claim,
+                 ordering,
+@@ -1074,6 +1097,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
+         const { msgId, senderId, dedup, ordering, buffered } = rows;
+         const reference = { database, namespace: this.namespace, msgId, senderId };
+         const messageOwner = await readALInboundMessageOwner(reference);
++        const dedupExpiresAt = dedup && await database.read(this.toDedupKey(dedup.key), decodeALAdmissionNumber);
++        const liveIdMarker = rows.liveIdMarker && { held: await readALInboundLiveIdMarker(reference) };
+         return {
+             msgId,
+             senderId,
+@@ -1081,10 +1106,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
+             ...await readStoredAcknowledgements(reference),
+             controlOwners: await readStoredControlOwnerIndex(database, this.namespace, msgId),
+             supersedence: await this.readSupersedenceState(database, { senderId, key: rows.supersedence?.key, msgId }),
+-            dedup: dedup && {
+-                key: dedup.key,
+-                expiresAtTimestamp: await database.read(this.toDedupKey(dedup.key), decodeALAdmissionNumber)
+-            },
++            dedup: dedup && { key: dedup.key, expiresAtTimestamp: dedupExpiresAt },
+             claim: await this.readClaim(database, rows.claim?.key),
+             ordering: ordering && {
+                 ...await this.readOrderingState(database, {
+@@ -1097,7 +1119,12 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
+             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),
+             deliveryProgress: await this.readDeliveryProgress(database, rows.deliveryProgress?.trackKey),
+             storedMessage: rows.storedMessage && await readALInboundStoredMessageRetention(reference, messageOwner),
+-            liveIdMarker: rows.liveIdMarker && { held: await readALInboundLiveIdMarker(reference) }
++            liveIdMarker,
++            firstSent: rows.firstSent && await readALInboundFirstSent(reference, {
++                firstSentMsgId: rows.firstSent.msgId,
++                dedupExpiresAt,
++                firstAdmission: toALInboundFirstAdmission({ messageOwner, liveIdMarker })
++            })
+         };
+     }
+ 
+@@ -1132,7 +1159,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
+     ): Promise<void> {
+         if (
+             mutation.kind === 'set-msg-owner' || mutation.kind === 'set-inbound-message' ||
+-            mutation.kind === 'mark-terminal-volatile-msg-owner'
++            mutation.kind === 'mark-terminal-volatile-msg-owner' || mutation.kind === 'set-resent'
+         ) {
+             return await this.writeMessageProvenance(tx, mutation);
+         }
+@@ -1190,12 +1217,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
+     private async writeMessageProvenance(
+         tx: ALAdmissionWriteContext,
+         mutation: Extract<ALInboundAdmissionMutation, {
+-            kind: 'set-msg-owner' | 'set-inbound-message' | 'mark-terminal-volatile-msg-owner';
++            kind: 'set-msg-owner' | 'set-inbound-message' | 'mark-terminal-volatile-msg-owner' | 'set-resent';
+         }>
+     ): Promise<void> {
+         switch (mutation.kind) {
+             case 'mark-terminal-volatile-msg-owner':
+                 return await markALInboundVolatileOwnerTerminal(tx, this.namespace, mutation);
++            case 'set-resent':
++                return await tx.set(
++                    toALInboundResentKey(this.namespace, mutation.msgId, mutation.senderId),
++                    mutation.expireAtTimestamp,
++                    mutation.expireAtTimestamp
++                );
+             case 'set-msg-owner':
+                 return await tx.set(
+                     toALInboundMessageOwnerKey(this.namespace, mutation.value.msgId, mutation.value.senderId),
+diff --git a/packages/shared/alm/inbound/al-inbound-admitted-delivery.ts b/packages/shared/alm/inbound/al-inbound-admitted-delivery.ts
+index 442c9dace..f8832943a 100644
+--- a/packages/shared/alm/inbound/al-inbound-admitted-delivery.ts
++++ b/packages/shared/alm/inbound/al-inbound-admitted-delivery.ts
+@@ -2,6 +2,7 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
+ import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
+ import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+ import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
++import { toALFirstSentMessage } from '../../al-contracts/narrow-resend/al-narrow-resend.ts';
+ import { toALMessageTraceOrNull } from '../../al-contracts/trace/to-al-message-trace.ts';
+ import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+ import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
+@@ -382,8 +383,8 @@ export class ALInboundAdmittedDelivery {
+             return 'retry';
+         }
+         const entry = toALInboundDispatchEntry(
+-            this.dependencies.effectPreparation.createInboxEntry(msg),
+-            msg,
++            this.dependencies.effectPreparation.createInboxEntry(toALFirstSentMessage(msg)),
++            toALFirstSentMessage(msg),
+             effect.deliverableUntilMs
+         );
+         if (this.resolveEnd({ observed, effect, claim }, 'claimed') === undefined) {
+diff --git a/packages/shared/alm/inbound/al-inbound-planner-snapshot.ts b/packages/shared/alm/inbound/al-inbound-planner-snapshot.ts
+index 9abb871bc..faa141696 100644
+--- a/packages/shared/alm/inbound/al-inbound-planner-snapshot.ts
++++ b/packages/shared/alm/inbound/al-inbound-planner-snapshot.ts
+@@ -43,6 +43,7 @@ import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts'
+ import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
+ import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
+ import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
++import type { ALInboundFirstSentRead } from './narrow-resend/al-inbound-first-sent.ts';
+ import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
+ import {
+     isALSessionBrokenConversation,
+@@ -71,9 +72,10 @@ export interface ALInboundPlannerSnapshot {
+     readonly dedupExpiresAt: number | undefined;
+     /**
+      * Holds the owner row of the copy's id and sender, and on the volatile lane its live-id marker, which outlives an
+-     * unreceipted owner row; a read never returns either past its expiry.
++     * unreceipted owner row; a read never returns either past its expiry. `firstSent` holds what came of the message
++     * under another id.
+      */
+-    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner' | 'liveIdMarker'>;
++    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner' | 'liveIdMarker' | 'firstSent'>;
+     /** The session holding a live claim on an exclusive message's resource key; never read for any other message. */
+     readonly claimHolderPeerId: string | undefined;
+     readonly supersedence: ALInboundSupersedenceReadState;
+@@ -146,6 +148,10 @@ export function computeALInboundPlanningObservations(
+ }
+ 
+ function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInboundDuplicateCause | undefined {
++    // Confirmed and passed on like a new message, and handed to the application only when nothing was before.
++    if (read.observations.firstSent?.deliveredLocally !== undefined) {
++        return undefined;
++    }
+     if (read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs) {
+         return 'dedup-row';
+     }
+@@ -345,6 +351,7 @@ export interface ToALInboundAdmissionReadInput {
+     readonly messageOwner: ALInboundMessageOwner | undefined;
+     readonly storedMessage: ALInboundStoredMessageRetention;
+     readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
++    readonly firstSent: ALInboundFirstSentRead;
+     readonly dedupExpiresAt: number | undefined;
+     readonly claim: ALInboundAdmissionObservations['claim'];
+     readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
+@@ -420,7 +427,8 @@ function toALInboundAdmissionObservations(observed: ToALInboundAdmissionReadInpu
+         nacks,
+         controlOwners,
+         storedMessage: observed.storedMessage,
+-        liveIdMarker: observed.liveIdMarker
++        liveIdMarker: observed.liveIdMarker,
++        firstSent: observed.firstSent
+     };
+ }
+ 
+@@ -466,7 +474,8 @@ export function toALInboundBufferedReleaseReadDto(
+             nacks,
+             controlOwners,
+             storedMessage: undefined,
+-            liveIdMarker: undefined
++            liveIdMarker: undefined,
++            firstSent: undefined
+         },
+         snapshot,
+         supersedence,
+diff --git a/packages/shared/alm/inbound/al-inbound-runtime-diagnostics.ts b/packages/shared/alm/inbound/al-inbound-runtime-diagnostics.ts
+index dc07cdb8f..88d50c2f1 100644
+--- a/packages/shared/alm/inbound/al-inbound-runtime-diagnostics.ts
++++ b/packages/shared/alm/inbound/al-inbound-runtime-diagnostics.ts
+@@ -1,5 +1,6 @@
++import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
+ import type { ALMessage } from '../../al-contracts/al-contract.ts';
+-import { AL_CONTROL_ACK_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
++import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, AL_CONTROL_ACK_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
+ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+ import { parseALControlMessage } from '../../al-contracts/al-control.ts';
+ import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
+@@ -480,6 +481,9 @@ export function toALInboundClaimTrace(payload: ALInboundDurableEffect): ALMessag
+ 
+ /** An ACK names the message it acknowledges; a NACK and a repair name the message they concern. */
+ function toALControlSubjectMsgId(msg: ALMessage): string | null {
++    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
++        return decodeALAcks(msg).right?.[0]?.ackedMsgId ?? null;
++    }
+     const control = parseALControlMessage(msg);
+     if (control === undefined) {
+         return null;
+diff --git a/packages/shared/alm/inbound/al-inbound-work-entry.ts b/packages/shared/alm/inbound/al-inbound-work-entry.ts
+index be0ad554f..649550af8 100644
+--- a/packages/shared/alm/inbound/al-inbound-work-entry.ts
++++ b/packages/shared/alm/inbound/al-inbound-work-entry.ts
+@@ -5,7 +5,10 @@ import { decodeALInboundMessageReference } from './al-inbound-canonical-message.
+ import { toALInboundPendingAdmissionId, toALInboundPendingControlId } from './al-inbound-pending-admission.ts';
+ import { decodeALInboundSource } from './al-inbound-source-validation.ts';
+ 
+-import { decodeALControlMessage } from '../../al-contracts/al-control.ts';
++import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
++import type { ALMessage } from '../../al-contracts/al-contract.ts';
++import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
++import { decodeALControlMessage, parseALControlMessage } from '../../al-contracts/al-control.ts';
+ import {
+     decodePersistedALMessageValue,
+     type ALMessageRejection
+@@ -15,6 +18,7 @@ import {
+     requirePersistedALFields,
+     type PersistedALValue
+ } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
++import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
+ import { fnv1a64, toAppQueueKey } from '../../queuebox/AppQueueIdentity.ts';
+ import {
+     EntityStatus,
+@@ -40,6 +44,8 @@ import type { ALInboundDurableEffect, ALInboundGapRenewalEffect } from './al-inb
+ import { decodeALDeadlinedMessage } from './al-inbound-message-deadline.ts';
+ 
+ export const AL_INBOUND_WORK_LEASE_MS = 10_000;
++/** At most this long an ACK waits at each relay on its way. */
++const AL_INBOUND_RTC_ACK_MARK_MS = 25;
+ 
+ /**
+  * The batch age at which an inbound batch stops handing a completed delivery's place on: half its lease, so that the
+@@ -115,6 +121,25 @@ export function toALInboundWorkKey(namespace: string, effectId: string): Key {
+     });
+ }
+ 
++/**
++ * An RTC ACK that a relay sends waits for the next mark of the clock, so all that one stretch made leave in one round,
++ * and those of one message to one neighbour in one frame (`al-ack-bundle.ts`). Every other work is ready at once.
++ */
++function computeALInboundReadyAtMs({ payload, carrier, observedAtMs }: ALInboundWorkEntryInput): number {
++    return carrier === 'rtc' && payload.kind === 'send-control' && isALRelayAck(payload.msg)
++        ? Math.ceil(observedAtMs / AL_INBOUND_RTC_ACK_MARK_MS) * AL_INBOUND_RTC_ACK_MARK_MS
++        : observedAtMs;
++}
++
++/** Any ACK but a leaf's own `delivered`, which has nobody below it whose ACK could come along. */
++function isALRelayAck(msg: ALMessage): boolean {
++    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
++        return true;
++    }
++    const control = parseALControlMessage(msg);
++    return control?.type === 'ack' && !(control.payload.status === 'delivered' && isALOwnWord(control.payload));
++}
++
+ /** Completes the encoded QueueBox value before admission enters its conditional write. */
+ export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInboundDurableEffectWrite {
+     return {
+@@ -134,7 +159,7 @@ export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInb
+                 ...(input.deliverableUntilMs === undefined ? {} : { deliverableUntilMs: input.deliverableUntilMs })
+             }),
+             observedAtMs: input.observedAtMs,
+-            readyAtMs: input.observedAtMs,
++            readyAtMs: computeALInboundReadyAtMs(input),
+             expireAtTimestamp: input.expireAtTimestamp
+         })
+     };
+@@ -249,6 +274,18 @@ function decodeALInboundWorkCarrier(entry: ResourceEntry, namespace: string): AL
+     return carrier;
+ }
+ 
++/** A control a row holds: one message, or a bundle of ACKs. */
++function decodeALStoredControl(value: PersistedALValue): ALMessage {
++    const msg = decodePersistedALMessageValue(value);
++    const rejection = msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID
++        ? decodeALAcks(msg).left
++        : decodeALControlMessage(msg).left;
++    if (rejection) {
++        throw new TypeError(rejection.message);
++    }
++    return msg;
++}
++
+ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEffect {
+     const effect = decodeALAdmissionRecord(value, ['kind'], [
+         'msg',
+@@ -286,11 +323,7 @@ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEf
+         }
+         case 'admit-control': {
+             decodeALAdmissionRecord(effect, ['kind', 'msg', 'carrier', 'expiresAtMs']);
+-            const msg = decodePersistedALMessageValue(effect.msg);
+-            const validated = decodeALControlMessage(msg);
+-            if (validated.left) {
+-                throw new TypeError(validated.left.message);
+-            }
++            const msg = decodeALStoredControl(effect.msg);
+             return {
+                 kind: effect.kind,
+                 msg,
+@@ -300,11 +333,7 @@ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEf
+         }
+         case 'send-control': {
+             decodeALAdmissionRecord(effect, ['kind', 'msg']);
+-            const msg = decodePersistedALMessageValue(effect.msg);
+-            const validated = decodeALControlMessage(msg);
+-            if (validated.left) {
+-                throw new TypeError(validated.left.message);
+-            }
++            const msg = decodeALStoredControl(effect.msg);
+             return { kind: effect.kind, msg };
+         }
+         case 'forward-message': {
+diff --git a/packages/shared/alm/inbound/control/al-inbound-control-admission.ts b/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
+index 441492846..409573edc 100644
+--- a/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
++++ b/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
+@@ -1,4 +1,6 @@
++import { decodeALAcks } from '../../../al-contracts/al-ack-bundle.ts';
+ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
++import { isALAckTypeId } from '../../../al-contracts/al-control-type-ids.ts';
+ import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+ import type { ALAckPayload, ALControlAcceptance } from '../../../al-contracts/al-control.ts';
+ import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
+@@ -221,10 +223,15 @@ export class ALInboundControlAdmission {
+         arrival: ALInboundControlArrival,
+         evidence: ALInboundAcknowledgementEvidence | undefined
+     ): Promise<ALInboundControlAdmissionResult> {
+-        const control = decodeALControlMessage(arrival.msg).right;
+-        if (control?.type === 'ack') {
+-            return await this.admitAcknowledgement(arrival, { ...control.payload, carrier: arrival.carrier }, evidence);
++        if (isALAckTypeId(arrival.msg.payload.typeId)) {
++            const acks = decodeALAcks(arrival.msg).right;
++            return acks === undefined ? { kind: 'not-handled' } : await this.admitAcknowledgements(
++                arrival,
++                acks.map((ack) => ({ ...ack, carrier: arrival.carrier })),
++                evidence
++            );
+         }
++        const control = decodeALControlMessage(arrival.msg).right;
+         return control?.type === 'nack' && isALRelayedNackReason(control.payload.reason)
+             ? await this.admitRelayedNack(
+                 arrival,
+@@ -234,13 +241,17 @@ export class ALInboundControlAdmission {
+             : { kind: 'not-handled' };
+     }
+ 
+-    private async admitAcknowledgement(
++    /**
++     * The acknowledgements of one control in one read and one commit: a refused one leaves the others theirs, and a
++     * conflict retains the whole control, so all of it is judged again.
++     */
++    private async admitAcknowledgements(
+         arrival: ALInboundControlArrival,
+-        ack: ALAckPayload,
++        arrived: readonly ALAckPayload[],
+         evidence: ALInboundAcknowledgementEvidence | undefined
+     ): Promise<ALInboundControlAdmissionResult> {
+         const nowMs = this.clock.nowMs();
+-        const read = await this.readControlAdmission(arrival, ack, nowMs);
++        const read = await this.readControlAdmission(arrival, arrived, nowMs);
+         if (read === undefined) {
+             return { kind: 'not-handled' };
+         }
+@@ -541,13 +552,15 @@ export class ALInboundControlAdmission {
+      */
+     private async readControlAdmission(
+         arrival: ALInboundControlArrival,
+-        ack: ALAckPayload,
++        arrived: readonly ALAckPayload[],
+         nowMs: number
+     ): Promise<ALInboundControlAdmissionRead | undefined> {
+-        const surface = await this.readDecisionSurface({ msgId: ack.ackedMsgId, fromPeerId: ack.fromPeerId });
++        // One envelope names their message and their sender.
++        const { ackedMsgId, fromPeerId } = arrived[0]!;
++        const surface = await this.readDecisionSurface({ msgId: ackedMsgId, fromPeerId });
+         return surface === undefined ? undefined : {
+             namespace: this.admissionStore.namespace,
+-            ack,
++            arrived,
+             controlOwners: surface.controlOwners,
+             owner: surface.owner,
+             pending: surface.pendingAck,
+diff --git a/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts b/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts
+index 339f844f7..6387bf1fc 100644
+--- a/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts
++++ b/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts
+@@ -1,9 +1,11 @@
+ import type {
+     ALAckPayload,
++    ALCompletedPendingAck,
+     ALControlAcceptance,
+     ALNackPayload,
+     ALPendingAckSnapshot
+ } from '../../../al-contracts/al-control.ts';
++import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
+ import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
+ import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
+ import { resolveExpireAtTimestampWithFallback, toExpireAtTimestampFromNow } from '../../ALStoreRetention.ts';
+@@ -14,14 +16,23 @@ import type {
+     ALInboundMessageOwner
+ } from '../al-inbound-admission-store.ts';
+ import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
+-import { acceptALPendingAckPayload, type ALPendingAckTransition } from '../transition-al-pending-ack.ts';
++import { acceptALPendingAckPayload } from '../transition-al-pending-ack.ts';
+ import type { AcksControlValue, PendingControlValue } from './al-inbound-control-rows.ts';
++import {
++    toALReceiptAckSubject,
++    toALReceiptStatementHistory,
++    type ALReceiptStatementHistory
++} from './is-al-same-receipt-statement.ts';
+ import { toALInboundUpwardControlWork, type ALInboundUpwardControl } from './to-al-inbound-upward-control-work.ts';
++import { validateALInboundAcknowledgement } from './validate-al-inbound-control-admission.ts';
+ 
+ export interface ALInboundControlAdmissionRead {
+     readonly namespace: string;
+-    /** The acknowledgement as this store received it, stamped with the carrier it arrived on. */
+-    readonly ack: ALAckPayload;
++    /**
++     * The acknowledgements one child stated about one message in one control, stamped with the carrier it arrived on:
++     * one or more.
++     */
++    readonly arrived: readonly ALAckPayload[];
+     readonly controlOwners: ALInboundControlOwnerIndex;
+     readonly owner: ALInboundMessageOwner;
+     readonly pending: ALPendingAckSnapshot | undefined;
+@@ -34,59 +45,102 @@ export interface ALInboundControlAdmissionRead {
+ 
+ export interface ALInboundControlAdmissionCandidate {
+     readonly read: ALInboundControlAdmissionRead;
++    /** Why each refused acknowledgement was refused; the others are admitted without it. */
++    readonly refusals: readonly (readonly ALMessageRejection[])[];
+     readonly acks: AcksControlValue;
+     readonly pending: PendingControlValue | undefined;
+-    /** The controls this admission sends toward the origin: the child ACK it forwards, then its own if it completed. */
++    /** The controls this admission sends toward the origin: the child ACKs it forwards, then its own if it completed. */
+     readonly upwardEffects: readonly ALInboundDurableEffectWrite[];
+     readonly acceptance: ALControlAcceptance;
+     readonly controlExpireAtTimestamp: number;
+     readonly pendingExpireAtTimestamp: number;
+ }
+ 
++/**
++ * What the acknowledgements judged so far left: the row's state and history, and what goes upward. The history keeps
++ * its subjects, so one frame encodes the signed content of a statement at most once.
++ */
++interface ALInboundAcknowledgementFold {
++    readonly pending: ALPendingAckSnapshot | undefined;
++    readonly history: ALReceiptStatementHistory;
++    readonly forwarded: readonly ALAckPayload[];
++    readonly completed: ALCompletedPendingAck | undefined;
++    readonly refusals: readonly (readonly ALMessageRejection[])[];
++}
++
+ export function computeALInboundControlAdmission(
+     read: ALInboundControlAdmissionRead,
+     retention: NormalizedALRuntimeStoreRetentionConfig
+ ): ALInboundControlAdmissionCandidate {
+-    const retainedAcks = read.acks.slice(-(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1));
+-    const acks = [...retainedAcks, read.ack];
+-    const transition = acceptALPendingAckPayload({
+-        current: read.pending,
+-        acks: read.acks,
+-        nacks: read.nacks,
+-        ack: read.ack
+-    });
+-    const completed = transition.completed;
++    const { pending, history, forwarded, completed, refusals } = read.arrived.reduce(
++        (fold, ack) => foldAcknowledgement(read, fold, ack),
++        {
++            pending: read.pending,
++            history: toALReceiptStatementHistory(read.acks, read.nacks),
++            forwarded: [],
++            completed: undefined,
++            refusals: []
++        } as ALInboundAcknowledgementFold
++    );
+     return {
+         read,
+-        acks: { kind: 'acks', values: acks },
+-        pending: transition.pending === undefined ? undefined : { kind: 'pending', value: transition.pending },
+-        upwardEffects: computeUpwardAcknowledgementWork(read, transition, retention),
++        refusals,
++        acks: { kind: 'acks', values: history.acks.map(({ control }) => control.payload) },
++        pending: pending === undefined ? undefined : { kind: 'pending', value: pending },
++        upwardEffects: computeUpwardAcknowledgementWork(read, { pending, forwarded, completed }, retention),
+         acceptance: {
+             handled: true,
+             completedPendingAcks: completed ? [completed] : []
+         },
+         controlExpireAtTimestamp: toExpireAtTimestampFromNow(retention.controlHistoryTtlMs, read.nowMs),
+         pendingExpireAtTimestamp: resolveExpireAtTimestampWithFallback(
+-            transition.pending?.expireAtTimestamp,
++            pending?.expireAtTimestamp,
+             retention.controlPendingTtlMs,
+             read.nowMs
+         )
+     };
+ }
+ 
++/** One acknowledgement judged against what those before it left, as if each had come alone. */
++function foldAcknowledgement(
++    read: ALInboundControlAdmissionRead,
++    fold: ALInboundAcknowledgementFold,
++    ack: ALAckPayload
++): ALInboundAcknowledgementFold {
++    const { pending, history } = fold;
++    const subject = toALReceiptAckSubject(ack);
++    const issues = validateALInboundAcknowledgement({ ack: subject, pending, history, owner: read.owner });
++    if (issues.length > 0) {
++        return { ...fold, refusals: [...fold.refusals, issues] };
++    }
++    const transition = acceptALPendingAckPayload({ current: pending, history, ack: subject });
++    const forwards = transition.relayedRecipientPeerIds.length > 0 || transition.relayedOutsidePeerIds.length > 0;
++    return {
++        ...fold,
++        pending: transition.pending,
++        history: {
++            ...history,
++            acks: [...history.acks.slice(-(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1)), subject]
++        },
++        forwarded: forwards ? [...fold.forwarded, ack] : fold.forwarded,
++        completed: transition.completed ?? fold.completed
++    };
++}
++
+ /** One conditional commit: the acknowledgement history, its pending row, and the controls sent upstream. */
+ export function toALInboundControlCommitBundle(
+     candidate: ALInboundControlAdmissionCandidate
+ ): ALInboundCommitBundle {
+-    const { ack, owner } = candidate.read;
++    const { arrived: [first], owner } = candidate.read;
++    const msgId = first!.ackedMsgId;
+     return {
+         admissionExpiresAtMs: null,
+         senderId: owner.senderId,
+-        observations: toALInboundControlObservations(ack.ackedMsgId, candidate.read),
++        observations: toALInboundControlObservations(msgId, candidate.read),
+         mutations: [
+             {
+                 kind: 'set-control-acks',
+-                msgId: ack.ackedMsgId,
++                msgId,
+                 senderId: owner.senderId,
+                 value: candidate.acks,
+                 expireAtTimestamp: candidate.controlExpireAtTimestamp
+@@ -94,7 +148,7 @@ export function toALInboundControlCommitBundle(
+             // A candidate without a row never validates: an acknowledgement is admitted only against its row.
+             ...(candidate.pending === undefined ? [] : [{
+                 kind: 'set-control-pending' as const,
+-                msgId: ack.ackedMsgId,
++                msgId,
+                 senderId: owner.senderId,
+                 value: candidate.pending,
+                 expireAtTimestamp: candidate.pendingExpireAtTimestamp
+@@ -128,36 +182,35 @@ export function toALInboundControlObservations(
+         nacks: surface.nacks,
+         controlOwners: surface.controlOwners,
+         storedMessage: undefined,
+-        liveIdMarker: undefined
++        liveIdMarker: undefined,
++        firstSent: undefined
+     };
+ }
+ 
+ /**
+- * The relay forwards the child's ACK when it relays a recipient or records one outside, the hop-end that implies its
+- * `not-subscribed` NACK; the two never coincide. Then its own terminal ACK once its row completed (D40).
++ * The relay forwards a child's ACK when it relays a recipient or records one outside, the hop-end that implies its
++ * `not-subscribed` NACK; the two never coincide. All it forwards of one control goes in one work row, then its own
++ * terminal ACK, which it signs, in another once its row completed (D40).
+  */
+ function computeUpwardAcknowledgementWork(
+     read: ALInboundControlAdmissionRead,
+-    transition: ALPendingAckTransition,
++    { pending, forwarded, completed }: Pick<ALInboundAcknowledgementFold, 'pending' | 'forwarded' | 'completed'>,
+     retention: NormalizedALRuntimeStoreRetentionConfig
+ ): readonly ALInboundDurableEffectWrite[] {
+-    const pending = transition.pending;
+     if (pending === undefined) {
+         return [];
+     }
+-    const forwards = transition.relayedRecipientPeerIds.length > 0 || transition.relayedOutsidePeerIds.length > 0;
++    const { ackedMsgId, toPeerId } = read.arrived[0]!;
+     const controls: readonly ALInboundUpwardControl[] = [
+-        ...(forwards ? [{ kind: 'forwarded' as const, control: { type: 'ack' as const, payload: read.ack } }] : []),
+-        ...(transition.completed === undefined
+-            ? []
+-            : [{ kind: 'own-ack' as const, status: transition.completed.status }])
++        ...(forwarded.length === 0 ? [] : [{ kind: 'forwarded-acks' as const, acks: forwarded }]),
++        ...(completed === undefined ? [] : [{ kind: 'own-ack' as const, status: completed.status }])
+     ];
+     return toALInboundUpwardControlWork(
+         {
+             namespace: read.namespace,
+-            msgId: read.ack.ackedMsgId,
++            msgId: ackedMsgId,
+             owner: read.owner,
+-            relayPeerId: read.ack.toPeerId,
++            relayPeerId: toPeerId,
+             pending,
+             nowMs: read.nowMs,
+             controlMsgId: read.controlMsgId,
+diff --git a/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts b/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts
+index 80fd0c7d0..01cbe57b1 100644
+--- a/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts
++++ b/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts
+@@ -148,13 +148,13 @@ export function resolveALInboundGapNackRelayGrant(route: ALInboundGapNackRoute |
+  */
+ function toALInboundRelayedNackControls(nack: ALNackPayload, relayGrant: number): readonly ALInboundUpwardControl[] {
+     if (nack.relayHopsLeft === undefined) {
+-        return [{ kind: 'forwarded', control: { type: 'nack', payload: nack } }];
++        return [{ kind: 'forwarded-nack', nack }];
+     }
+     const relayHopsLeft = computeALRelayedGapNackHops(nack.relayHopsLeft, relayGrant);
+     // Validation alone refuses this case; the guard only keeps the discarded candidate buildable, as no control encodes -1.
+     return relayHopsLeft < 0
+         ? []
+-        : [{ kind: 'forwarded', control: { type: 'nack', payload: { ...nack, relayHopsLeft } } }];
++        : [{ kind: 'forwarded-nack', nack: { ...nack, relayHopsLeft } }];
+ }
+ 
+ /** A child's gap NACK about a stored message that asked for no receipt, for which the relay keeps no row (6c). */
+diff --git a/packages/shared/alm/inbound/control/is-al-origin-acknowledgement.ts b/packages/shared/alm/inbound/control/is-al-origin-acknowledgement.ts
+index d075042e1..4eeb96944 100644
+--- a/packages/shared/alm/inbound/control/is-al-origin-acknowledgement.ts
++++ b/packages/shared/alm/inbound/control/is-al-origin-acknowledgement.ts
+@@ -1,8 +1,9 @@
++import { decodeALAcks } from '../../../al-contracts/al-ack-bundle.ts';
+ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+-import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
++import { isALAckTypeId } from '../../../al-contracts/al-control-type-ids.ts';
+ 
+ /** The origin of a message keeps no inbound decision surface for it, so its own acknowledgements are outbound's. */
+ export function isALOriginAcknowledgement(msg: ALMessage, selfPeerId: string): boolean {
+-    const control = decodeALControlMessage(msg).right;
+-    return control?.type === 'ack' && control.payload.originPeerId === selfPeerId;
++    // Every ACK of one control names the same origin.
++    return isALAckTypeId(msg.payload.typeId) && decodeALAcks(msg).right?.[0]?.originPeerId === selfPeerId;
+ }
+diff --git a/packages/shared/alm/inbound/control/is-al-same-receipt-statement.ts b/packages/shared/alm/inbound/control/is-al-same-receipt-statement.ts
+index 83d02c701..230e77219 100644
+--- a/packages/shared/alm/inbound/control/is-al-same-receipt-statement.ts
++++ b/packages/shared/alm/inbound/control/is-al-same-receipt-statement.ts
+@@ -13,22 +13,31 @@ export interface ALReceiptStatementSubject {
+     readonly readSignedContent: () => string;
+ }
+ 
++/** An ACK as such a subject. */
++export type ALReceiptAckSubject = ALReceiptStatementSubject & {
++    readonly control: Extract<ALReceiptControl, Readonly<{ type: 'ack'; }>>;
++};
++
+ /** The child controls a relay row admitted before: its ACKs and its outside-audience NACKs. */
+ export interface ALReceiptStatementHistory {
+-    readonly acks: readonly ALReceiptStatementSubject[];
++    readonly acks: readonly ALReceiptAckSubject[];
+     readonly nacks: readonly ALReceiptStatementSubject[];
+ }
+ 
+ /** Only an ACK carries `ackedMsgId`; the strict decoders admit no other key. */
+ export function toALReceiptStatementSubject(payload: ALAckPayload | ALNackPayload): ALReceiptStatementSubject {
+-    return toSubject('ackedMsgId' in payload ? { type: 'ack', payload } : { type: 'nack', payload });
++    return 'ackedMsgId' in payload ? toALReceiptAckSubject(payload) : toSubject({ type: 'nack', payload });
++}
++
++export function toALReceiptAckSubject(payload: ALAckPayload): ALReceiptAckSubject {
++    return toSubject({ type: 'ack', payload });
+ }
+ 
+ export function toALReceiptStatementHistory(
+     acks: readonly ALAckPayload[],
+     nacks: readonly ALNackPayload[]
+ ): ALReceiptStatementHistory {
+-    return { acks: acks.map(toALReceiptStatementSubject), nacks: nacks.map(toALReceiptStatementSubject) };
++    return { acks: acks.map(toALReceiptAckSubject), nacks: nacks.map(toALReceiptStatementSubject) };
+ }
+ 
+ /**
+@@ -95,7 +104,7 @@ export function toFirstOfEachALReceiptStatement(controls: readonly ALReceiptCont
+     return controls.filter((_control, index) => firsts.has(index));
+ }
+ 
+-function toSubject(control: ALReceiptControl): ALReceiptStatementSubject {
++function toSubject<C extends ALReceiptControl>(control: C): ALReceiptStatementSubject & { readonly control: C; } {
+     let signedContent: string | undefined;
+     return { control, readSignedContent: () => (signedContent ??= toALReceiptProofSigningInput(control)) };
+ }
+diff --git a/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts b/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts
+index 9cf2e17d5..d4338396e 100644
+--- a/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts
++++ b/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts
+@@ -1,10 +1,12 @@
++import { toALAckMessages } from '../../../al-contracts/al-ack-bundle.ts';
+ import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
+ import {
+     newALAckControlMessage,
++    type ALAckPayload,
+     type ALAckStatus,
++    type ALNackPayload,
+     type ALPendingAckSnapshot
+ } from '../../../al-contracts/al-control.ts';
+-import type { ALReceiptControl } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
+ import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
+ import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
+ import type { ALInboundMessageOwner } from '../al-inbound-admission-store.ts';
+@@ -15,7 +17,10 @@ import {
+     type ALInboundDurableEffectWrite
+ } from '../al-inbound-work-entry.ts';
+ import { isALInboundRelayRecipientReceipt } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
+-import { toALForwardedReceiptControlMessage } from './to-al-forwarded-receipt-control-message.ts';
++import {
++    toALForwardedReceiptControlMessage,
++    type ALForwardedReceiptControlHop
++} from './to-al-forwarded-receipt-control-message.ts';
+ 
+ /** The relay a child's control reached, and the message it is about: whom its upward controls name. */
+ export interface ALInboundUpwardControlContext {
+@@ -33,10 +38,12 @@ export interface ALInboundUpwardControlContext {
+     readonly traceId: string;
+ }
+ 
+-/** One control a relay sends toward the origin: its own ACK, or a child's control it forwards readdressed. */
++/** What a relay sends toward the origin: its own ACK, or a child's control it forwards readdressed. */
+ export type ALInboundUpwardControl =
+     | Readonly<{ kind: 'own-ack'; status: ALAckStatus; }>
+-    | Readonly<{ kind: 'forwarded'; control: ALReceiptControl; }>;
++    | Readonly<{ kind: 'forwarded-nack'; nack: ALNackPayload; }>
++    /** The ACKs of one child's control, in one message; one or more. */
++    | Readonly<{ kind: 'forwarded-acks'; acks: readonly ALAckPayload[]; }>;
+ 
+ /** The relay sends each control to its row's parent, over the carrier the message arrived on (D40). */
+ export function toALInboundUpwardControlWork(
+@@ -45,42 +52,38 @@ export function toALInboundUpwardControlWork(
+     retention: NormalizedALRuntimeStoreRetentionConfig
+ ): readonly ALInboundDurableEffectWrite[] {
+     const carrier = toALDeliveryCarrier(context.owner.source);
+-    return controls.map((control, index) => {
+-        const controlMsgId = `${context.controlMsgId}:${index}`;
+-        return computeALInboundWorkEntry({
+-            namespace: context.namespace,
+-            observedAtMs: context.nowMs,
+-            effectId: toALInboundEffectId([
+-                control.kind,
+-                context.msgId,
+-                context.pending.toPeerId,
+-                control.kind === 'own-ack' ? control.status : control.control.payload.logicalRecipientPeerId,
+-                controlMsgId
+-            ]),
+-            expireAtTimestamp: resolveExpireAtTimestampWithFallback(
+-                context.pending.expireAtTimestamp,
+-                retention.durableEffectTtlMs,
+-                context.nowMs
+-            ),
+-            carrier,
+-            payload: { kind: 'send-control', msg: toUpwardControlMessage(context, control, controlMsgId) },
+-            signsForRecipient: isALInboundRelayRecipientReceipt({
+-                controlKind: control.kind,
++    return controls.flatMap((control, index) =>
++        toUpwardControlMessages(context, control, `${context.controlMsgId}:${index}`).map((msg) =>
++            computeALInboundWorkEntry({
++                namespace: context.namespace,
++                observedAtMs: context.nowMs,
++                effectId: toALInboundEffectId([control.kind, context.msgId, context.pending.toPeerId, msg.id.msgId]),
++                expireAtTimestamp: resolveExpireAtTimestampWithFallback(
++                    context.pending.expireAtTimestamp,
++                    retention.durableEffectTtlMs,
++                    context.nowMs
++                ),
+                 carrier,
+-                relayPeerId: context.relayPeerId,
+-                upwardAudiencePeerIds: context.pending.upwardAudiencePeerIds
++                payload: { kind: 'send-control', msg },
++                signsForRecipient: isALInboundRelayRecipientReceipt({
++                    controlKind: control.kind,
++                    carrier,
++                    relayPeerId: context.relayPeerId,
++                    upwardAudiencePeerIds: context.pending.upwardAudiencePeerIds
++                })
+             })
+-        });
+-    });
++        )
++    );
+ }
+ 
+-function toUpwardControlMessage(
++/** One message for each control; ACKs of one child's control share one, or a few where one would pass a limit. */
++function toUpwardControlMessages(
+     context: ALInboundUpwardControlContext,
+     control: ALInboundUpwardControl,
+     controlMsgId: string
+-): ALMessage {
+-    const { relayPeerId, nowMs } = context;
+-    const carrier = toALDeliveryCarrier(context.owner.source);
++): readonly ALMessage[] {
++    const { relayPeerId, nowMs, pending: { toPeerId } } = context;
++    const hop = { fromPeerId: relayPeerId, toPeerId, carrier: toALDeliveryCarrier(context.owner.source) };
+     const id = {
+         v: AL_MESSAGE_ENVELOPE_VERSION,
+         msgId: controlMsgId,
+@@ -88,22 +91,32 @@ function toUpwardControlMessage(
+         ts: nowMs,
+         traceId: context.traceId
+     };
+-    if (control.kind === 'forwarded') {
+-        return toALForwardedReceiptControlMessage(id, control.control, {
+-            fromPeerId: relayPeerId,
+-            toPeerId: context.pending.toPeerId,
+-            carrier
+-        });
++    switch (control.kind) {
++        case 'forwarded-nack':
++            return [toALForwardedReceiptControlMessage(id, { type: 'nack', payload: control.nack }, hop)];
++        case 'forwarded-acks':
++            return toALForwardedAcks(id, control.acks, hop);
++        case 'own-ack':
++            return [newALAckControlMessage(id, {
++                ...hop,
++                observedAtEpochMs: nowMs,
++                ackedMsgId: context.msgId,
++                originPeerId: context.owner.senderId,
++                logicalRecipientPeerId: relayPeerId,
++                status: control.status,
++                proof: null
++            })];
+     }
+-    return newALAckControlMessage(id, {
+-        fromPeerId: relayPeerId,
+-        toPeerId: context.pending.toPeerId,
+-        observedAtEpochMs: nowMs,
+-        ackedMsgId: context.msgId,
+-        originPeerId: context.owner.senderId,
+-        logicalRecipientPeerId: relayPeerId,
+-        carrier,
+-        status: control.status,
+-        proof: null
+-    });
++}
++
++/** The recipients' ACKs in a new envelope. A bundle exists over RTC alone, so another carrier gets one message each. */
++function toALForwardedAcks(
++    id: ALMessage['id'],
++    acks: readonly ALAckPayload[],
++    hop: ALForwardedReceiptControlHop
++): readonly ALMessage[] {
++    const forwarded = acks.map((ack) => ({ ...ack, ...hop }));
++    return hop.carrier === 'rtc' || forwarded.length === 1
++        ? toALAckMessages({ id, acks: forwarded })
++        : forwarded.map((ack, index) => newALAckControlMessage({ ...id, msgId: `${id.msgId}:${index}` }, ack));
+ }
+diff --git a/packages/shared/alm/inbound/control/validate-al-inbound-control-admission.ts b/packages/shared/alm/inbound/control/validate-al-inbound-control-admission.ts
+index 62ced861d..6f66f7d3c 100644
+--- a/packages/shared/alm/inbound/control/validate-al-inbound-control-admission.ts
++++ b/packages/shared/alm/inbound/control/validate-al-inbound-control-admission.ts
+@@ -1,26 +1,36 @@
+-import { isALHopCompletionAck } from '../../../al-contracts/al-control.ts';
++import {
++    isALHopCompletionAck,
++    type ALPendingAckSnapshot
++} from '../../../al-contracts/al-control.ts';
+ import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
+ import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
+ import { isALRecipientConfirmationAck } from '../../delivery/is-al-recipient-confirmation-ack.ts';
++import type { ALInboundMessageOwner } from '../al-inbound-admission-store.ts';
+ import type { ALInboundControlAdmissionCandidate } from './compute-al-inbound-control-admission.ts';
+ import {
+     hasALOutsideStatement,
+     isALSameReceiptStatement,
+-    toALReceiptStatementHistory,
+-    toALReceiptStatementSubject,
++    type ALReceiptAckSubject,
++    type ALReceiptStatementHistory,
+     type ALReceiptStatementSubject
+ } from './is-al-same-receipt-statement.ts';
+ 
++/** One acknowledgement, and what the relay holds of its message once those before it were judged. */
++export interface ALInboundAcknowledgementJudgement {
++    readonly ack: ALReceiptAckSubject;
++    readonly pending: ALPendingAckSnapshot | undefined;
++    readonly history: ALReceiptStatementHistory;
++    readonly owner: ALInboundMessageOwner;
++}
++
+ /** Every reason this acknowledgement may not be admitted; an absent obligation makes the rest moot. */
+-export function validateALInboundControlAdmission(
+-    candidate: ALInboundControlAdmissionCandidate
++export function validateALInboundAcknowledgement(
++    { ack: subject, pending, history, owner }: ALInboundAcknowledgementJudgement
+ ): readonly ALMessageRejection[] {
+-    const { ack, pending, acks, nacks, owner } = candidate.read;
+     if (!pending) {
+         return [rejectInboundControl('Inbound acknowledgement sender has no pending obligation')];
+     }
+-    const history = toALReceiptStatementHistory(acks, nacks);
+-    const subject = toALReceiptStatementSubject(ack);
++    const ack = subject.control.payload;
+     const issues: ALMessageRejection[] = [];
+     if (!pending.expectedFromPeerIds.includes(ack.fromPeerId)) {
+         issues.push(rejectInboundControl('Inbound acknowledgement sender has no pending obligation'));
+@@ -38,16 +48,23 @@ export function validateALInboundControlAdmission(
+             rejectInboundControl('Inbound acknowledgement names a recipient that answered it is not subscribed')
+         );
+     }
+-    if (
+-        candidate.acks.values.length > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries ||
+-        !Number.isSafeInteger(candidate.controlExpireAtTimestamp) ||
+-        !Number.isSafeInteger(candidate.pendingExpireAtTimestamp)
+-    ) {
+-        issues.push(rejectInboundControl('Inbound acknowledgement candidate exceeds persistence limits'));
+-    }
+     return issues;
+ }
+ 
++/** Why nothing of this control may be admitted: every acknowledgement of it was refused, or the rows pass a limit. */
++export function validateALInboundControlAdmission(
++    candidate: ALInboundControlAdmissionCandidate
++): readonly ALMessageRejection[] {
++    const { refusals, read: { arrived } } = candidate;
++    const refused = refusals.length === arrived.length ? refusals.flat() : [];
++    const exceedsLimits = candidate.acks.values.length > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries ||
++        !Number.isSafeInteger(candidate.controlExpireAtTimestamp) ||
++        !Number.isSafeInteger(candidate.pendingExpireAtTimestamp);
++    return exceedsLimits
++        ? [...refused, rejectInboundControl('Inbound acknowledgement candidate exceeds persistence limits')]
++        : refused;
++}
++
+ /**
+  * A recipient relay speaks for itself twice: `accepted` once it delivered, then its terminal ACK once its
+  * subtree completed. Only the terminal one completes its hop, so the two never duplicate each other. A word a child
+diff --git a/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts b/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts
+index 91a38fedb..ae78e268f 100644
+--- a/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts
++++ b/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts
+@@ -600,8 +600,9 @@ export class ALInboundStoreLane {
+      * The first control claim of a batch sends every control message that batch reserved, and the
+      * rest await that one send. The round is the array the selection returned, so a retried row in a later
+      * batch never joins a finished round, and a claim absent from the selected batch sends
+-     * alone. A batch failure retries each message alone: idempotent admission answers `duplicate` for a
+-     * message the round already admitted, so partially admitted claims settle independently.
++     * alone. A batch failure retries each message alone, so partially admitted claims settle independently:
++     * idempotent admission answers `duplicate` for one the round already admitted, but an ACK the round sent in a
++     * bundle goes out once more by itself.
+      */
+     private async sendControlInRound(
+         effect: ALPersistedInboundEffect,
+diff --git a/packages/shared/alm/inbound/narrow-resend/al-inbound-first-sent.ts b/packages/shared/alm/inbound/narrow-resend/al-inbound-first-sent.ts
+new file mode 100644
+index 000000000..91fb57832
+--- /dev/null
++++ b/packages/shared/alm/inbound/narrow-resend/al-inbound-first-sent.ts
+@@ -0,0 +1,43 @@
++import { decodeALAdmissionNumber } from '../../al-admission-value-validation.ts';
++import { readALInboundMessageOwner, type ALInboundMessageRowsRead } from '../al-inbound-source-validation.ts';
++import type { ALInboundLiveIdMarker } from '../lane/al-inbound-live-id-marker.ts';
++
++/** What an arriving copy finds of its message when something of its dedup key came, and nothing under its own id. */
++export interface ALInboundFirstSentRead {
++    /** The id the message was first sent under, which a narrow resend names beside its own. */
++    readonly msgId: string;
++    /** Whether the application got it. Undefined with no record of this sender's message: the copy is a duplicate. */
++    readonly deliveredLocally: boolean | undefined;
++}
++
++export interface ReadALInboundFirstSentInput {
++    readonly firstSentMsgId: string;
++    readonly dedupExpiresAt: number | undefined;
++    /** What is known of the copy's own id. */
++    readonly firstAdmission: ALInboundLiveIdMarker | undefined;
++}
++
++/** The row a narrow resend that delivers here writes beside its dedup row, for the copies that come under other ids. */
++export function toALInboundResentKey(namespace: string, msgId: string, senderId: string): string {
++    return `${namespace}:resent:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
++}
++
++/**
++ * A receipt needs a record that this peer took the message in (D1390), and the dedup row is none: it can name a bare id,
++ * which another sender's message may share. The record is the row of a resend that delivered here or, for a resend, the
++ * owner row of the first id.
++ */
++export async function readALInboundFirstSent(
++    copy: ALInboundMessageRowsRead,
++    { firstSentMsgId: msgId, dedupExpiresAt, firstAdmission }: ReadALInboundFirstSentInput
++): Promise<ALInboundFirstSentRead> {
++    if (dedupExpiresAt === undefined || firstAdmission !== undefined) {
++        return { msgId, deliveredLocally: undefined };
++    }
++    const resentKey = toALInboundResentKey(copy.namespace, msgId, copy.senderId);
++    if (await copy.database.read(resentKey, decodeALAdmissionNumber) !== undefined) {
++        return { msgId, deliveredLocally: true };
++    }
++    const owner = msgId === copy.msgId ? undefined : await readALInboundMessageOwner({ ...copy, msgId });
++    return { msgId, deliveredLocally: owner?.deliveredLocally };
++}
+diff --git a/packages/shared/alm/inbound/read-al-inbound-message-authorization.ts b/packages/shared/alm/inbound/read-al-inbound-message-authorization.ts
+index 04019cdd3..a58405c4c 100644
+--- a/packages/shared/alm/inbound/read-al-inbound-message-authorization.ts
++++ b/packages/shared/alm/inbound/read-al-inbound-message-authorization.ts
+@@ -1,6 +1,7 @@
++import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
+ import { isALRoomSend } from '../../al-contracts/al-audience-narrowing.ts';
+ import type { ALMessage } from '../../al-contracts/al-contract.ts';
+-import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
++import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
+ import {
+     decodeALControlMessage,
+     toALControlRecipientPeerId,
+@@ -112,6 +113,12 @@ async function readALInboundControlRejection(
+     source: ALInboundMessageRuntime.Source,
+     receiver: ALInboundReceiver
+ ): Promise<ALMessageRejection | undefined> {
++    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
++        // A bundle speaks for its envelope's sender to its envelope's target, both bound to the peer channel above.
++        return source.kind === 'rtc-peer'
++            ? decodeALAcks(msg).left
++            : { code: 'unsupported', message: 'AL acknowledgement bundle travels only between RTC peers' };
++    }
+     const decoded = decodeALControlMessage(msg);
+     if (decoded.left) {
+         return decoded.left;
+diff --git a/packages/shared/alm/inbound/receipt-proof/is-al-inbound-recipient-receipt.ts b/packages/shared/alm/inbound/receipt-proof/is-al-inbound-recipient-receipt.ts
+index 58afa78f5..21291e0b4 100644
+--- a/packages/shared/alm/inbound/receipt-proof/is-al-inbound-recipient-receipt.ts
++++ b/packages/shared/alm/inbound/receipt-proof/is-al-inbound-recipient-receipt.ts
+@@ -4,11 +4,12 @@ import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
+ import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
+ import { resolveALDeliveryReceiptAlgo } from '../../delivery/resolve-al-delivery-receipt-algo.ts';
+ import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
++import type { ALInboundUpwardControl } from '../control/to-al-inbound-upward-control-work.ts';
+ 
+ /** What the relay's mark rule reads of one upward control and the row it answers for. */
+ export interface ALInboundRelayReceiptMark {
+     /** A forwarded child control already carries its author's proof, or none, and is never signed again. */
+-    readonly controlKind: 'own-ack' | 'forwarded';
++    readonly controlKind: ALInboundUpwardControl['kind'];
+     readonly carrier: ALDeliveryCarrier;
+     readonly relayPeerId: string;
+     readonly upwardAudiencePeerIds: readonly string[] | undefined;
+diff --git a/packages/shared/alm/inbound/transition-al-pending-ack.ts b/packages/shared/alm/inbound/transition-al-pending-ack.ts
+index 7f803ec0b..c7f425b52 100644
+--- a/packages/shared/alm/inbound/transition-al-pending-ack.ts
++++ b/packages/shared/alm/inbound/transition-al-pending-ack.ts
+@@ -2,7 +2,6 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
+ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+ import {
+     isALHopCompletionAck,
+-    type ALAckPayload,
+     type ALAckStatus,
+     type ALCompletedPendingAck,
+     type ALNackPayload,
+@@ -16,8 +15,7 @@ import {
+     hasALConfirmedStatement,
+     hasALOutsideStatement,
+     isALSameReceiptStatement,
+-    toALReceiptStatementHistory,
+-    toALReceiptStatementSubject,
++    type ALReceiptAckSubject,
+     type ALReceiptStatementHistory,
+     type ALReceiptStatementSubject
+ } from './control/is-al-same-receipt-statement.ts';
+@@ -43,11 +41,9 @@ export interface MarkALPendingAckLocalReadySnapshotInput {
+ 
+ export interface AcceptALPendingAckPayloadInput {
+     readonly current: ALPendingAckSnapshot | undefined;
+-    /** The child ACKs the row admitted before this one. */
+-    readonly acks: readonly ALAckPayload[];
+-    /** The outside-audience NACKs the row admitted before this ACK. */
+-    readonly nacks: readonly ALNackPayload[];
+-    readonly ack: ALAckPayload;
++    /** The child ACKs and the outside-audience NACKs the row admitted before this ACK. */
++    readonly history: ALReceiptStatementHistory;
++    readonly ack: ALReceiptAckSubject;
+ }
+ 
+ export interface ALPendingAckTransition {
+@@ -142,12 +138,11 @@ export function isALPendingAckUpwardRecipient(pending: ALPendingAckSnapshot, rec
+ export function acceptALPendingAckPayload(
+     input: AcceptALPendingAckPayloadInput
+ ): ALPendingAckTransition {
+-    const { current, ack } = input;
++    const { current, history, ack: subject } = input;
++    const ack = subject.control.payload;
+     if (current === undefined) {
+         return NO_AL_PENDING_ACK_TRANSITION;
+     }
+-    const history = toALReceiptStatementHistory(input.acks, input.nacks);
+-    const subject = toALReceiptStatementSubject(ack);
+     const ackedFromPeerIds = isALHopCompletionAck(ack)
+         ? [...new Set([...current.ackedFromPeerIds, ack.fromPeerId])]
+         : current.ackedFromPeerIds;
+diff --git a/packages/shared/alm/outbound/admission/al-outbound-admission-store.ts b/packages/shared/alm/outbound/admission/al-outbound-admission-store.ts
+index 506a19315..f5b971f48 100644
+--- a/packages/shared/alm/outbound/admission/al-outbound-admission-store.ts
++++ b/packages/shared/alm/outbound/admission/al-outbound-admission-store.ts
+@@ -682,7 +682,14 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
+     readonly createControlAdmission: (
+         owner: Pick<
+             CreateALOutboundControlAdmissionInput<TPrepared>,
+-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
++            | 'port'
++            | 'clock'
++            | 'settlements'
++            | 'carrier'
++            | 'hopPeerIds'
++            | 'recipientAuthentication'
++            | 'relayPeerId'
++            | 'readReceiptMsgId'
+         >
+     ) => ALOutboundControlAdmission<TPrepared>;
+ }
+@@ -770,7 +777,14 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
+     createControlAdmission(
+         owner: Pick<
+             CreateALOutboundControlAdmissionInput<TPrepared>,
+-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
++            | 'port'
++            | 'clock'
++            | 'settlements'
++            | 'carrier'
++            | 'hopPeerIds'
++            | 'recipientAuthentication'
++            | 'relayPeerId'
++            | 'readReceiptMsgId'
+         >
+     ): ALOutboundControlAdmission<TPrepared> {
+         return new ALOutboundControlAdmission({
+diff --git a/packages/shared/alm/outbound/al-outbound-message-runtime.ts b/packages/shared/alm/outbound/al-outbound-message-runtime.ts
+index 1f4e4d1c1..7146cdf99 100644
+--- a/packages/shared/alm/outbound/al-outbound-message-runtime.ts
++++ b/packages/shared/alm/outbound/al-outbound-message-runtime.ts
+@@ -1,6 +1,12 @@
+ import type { ALMessage } from '../../al-contracts/al-contract.ts';
++import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
+ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+-import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
++import {
++    decodeALControlMessage,
++    type ALNackPayload,
++    type ALPeerControlMessage,
++    type ALReceiptPayload
++} from '../../al-contracts/al-control.ts';
+ import {
+     type ALAckAlgo,
+     type ALReceiptMode,
+@@ -768,6 +774,8 @@ export namespace ALOutboundMessageRuntime {
+                 request: ALOutboundRepairRequest
+             ) => Promise<ALOutboundDispatchPlan<TPrepared> | undefined>)
+             | undefined;
++        /** The message whose receipt a control about its narrow resend moves; undefined for any other control. */
++        readonly readReceiptMsgId?: (control: ALPeerControlMessage) => string | undefined;
+         /**
+          * The peers every frame of this composition passes through, whether or not the send tracks a receipt
+          * with them: a WS client names its server. Absent, the composition has no fixed hop (an RTC mesh plans
+@@ -1130,7 +1138,13 @@ export class ALOutboundMessageRuntime<TPrepared> {
+     /** An undecodable control goes to the durable lane, which answers it `not-handled`. */
+     private async readLaneForControl(control: ALMessage): Promise<ALOutboundStoreLane<TPrepared>> {
+         const decoded = decodeALControlMessage(control).right;
+-        return decoded === undefined ? this.durable : await this.readLaneForMessage(controlTargetMsgId(decoded));
++        if (decoded === undefined) {
++            return this.durable;
++        }
++        const receiptMsgId = isALServerControlMessage(decoded)
++            ? undefined
++            : this.dependencies.readReceiptMsgId?.(decoded);
++        return await this.readLaneForMessage(receiptMsgId ?? controlTargetMsgId(decoded));
+     }
+ 
+     /** The store that holds the message: the one its controls reach and its repairs run from. */
+diff --git a/packages/shared/alm/outbound/al-outbound-repair-admission.ts b/packages/shared/alm/outbound/al-outbound-repair-admission.ts
+index 8c6e58508..1c45d5352 100644
+--- a/packages/shared/alm/outbound/al-outbound-repair-admission.ts
++++ b/packages/shared/alm/outbound/al-outbound-repair-admission.ts
+@@ -1,5 +1,6 @@
+ import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
+ import { decodeALPeerControlMessage, type ALPeerControlMessage } from '../../al-contracts/al-control.ts';
++import { isALMarkedGranted } from '../../al-contracts/al-frozen-multicast-audience.ts';
+ import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+ import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
+ import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
+@@ -20,6 +21,7 @@ import type {
+     ALOutboundSettlementEmitter,
+     ALOutboundSettlementFact
+ } from './al-outbound-message-runtime.ts';
++import type { ALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
+ import { readALOutboundReceiptDeadline } from './attempt-deadline/read-al-outbound-receipt-deadline.ts';
+ import { toALOutboundAckTimeoutRepairHintEffectId } from './attempt-identity/al-outbound-attempt-identity.ts';
+ import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
+@@ -51,6 +53,8 @@ import {
+     toALOutboundReadMessageEndBundle,
+     type ALOutboundMessageEndRead
+ } from './message-end/to-al-outbound-message-end-bundle.ts';
++import { NARROW_RESEND } from './narrow-resend/narrow-resend-setting.ts';
++import { toALOutboundNarrowResendWindow } from './narrow-resend/to-al-outbound-narrow-resend-window.ts';
+ import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
+ import { toALOutboundNotInSyncChildPeerIds } from './relay-forward/to-al-outbound-not-in-sync-child-peer-ids.ts';
+ import type { ALOutboundNotYetInSyncRetryPolicy } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
+@@ -298,13 +302,17 @@ export class ALOutboundRepairAdmission<TPrepared> {
+             await this.commitRefusedReceipt(msg, read, refusal);
+             return;
+         }
+-        const deadline = await readALOutboundReceiptDeadline(this.admissionStore, {
+-            msg,
++        const deadline = this.toNarrowResendDeadline(
+             read,
+             pending,
+-            nowMs: this.readNowMs(),
+-            planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
+-        });
++            await readALOutboundReceiptDeadline(this.admissionStore, {
++                msg,
++                read,
++                pending,
++                nowMs: this.readNowMs(),
++                planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
++            })
++        );
+         if (deadline.kind === 'exhausted') {
+             await this.commitReceiptExhausted(msg, read, pending);
+             return;
+@@ -315,6 +323,27 @@ export class ALOutboundRepairAdmission<TPrepared> {
+         });
+     }
+ 
++    /** The windows of an own RTC receipt whose narrow resends follow the round trip; any other's stay as they are. */
++    private toNarrowResendDeadline(
++        { sentSnapshot, plan }: ALOutboundRepairReadDto<TPrepared>,
++        pending: ALOutboundPendingAckSnapshot,
++        deadline: ALOutboundAttemptDeadline
++    ): ALOutboundAttemptDeadline {
++        const wait = NARROW_RESEND?.wait;
++        const msg = sentSnapshot?.msg;
++        const isResentNarrowly = msg?.id.senderId === this.dependencies.relayPeerId && pending.mode === 'receiver' &&
++            msg?.ordering === undefined && !isALMarkedGranted(msg?.targets) &&
++            plan?.supersedenceTracking === undefined;
++        return wait === undefined || !isResentNarrowly
++            ? deadline
++            : toALOutboundNarrowResendWindow({
++                deadline,
++                pending,
++                wait,
++                nowMs: this.readNowMs()
++            });
++    }
++
+     /** Commits the receipt's next window, `receipt.pending` as the window writes it. */
+     private async commitNextAckWindow(
+         receipt: ALOutboundRepairAdmission.RetriedReceipt,
+diff --git a/packages/shared/alm/outbound/control/al-outbound-control-admission.ts b/packages/shared/alm/outbound/control/al-outbound-control-admission.ts
+index 204808b39..7ad27135a 100644
+--- a/packages/shared/alm/outbound/control/al-outbound-control-admission.ts
++++ b/packages/shared/alm/outbound/control/al-outbound-control-admission.ts
+@@ -108,6 +108,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
+     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+     /** This owner's own peer when it relays others' copies; undefined when it never relays. */
+     readonly relayPeerId: string | undefined;
++    /** The message whose receipt a control about its narrow resend moves; undefined for any other control. */
++    readonly readReceiptMsgId: ((control: ALPeerControlMessage) => string | undefined) | undefined;
+     /** Where the store pair counts its lost writes: this admission's count there too. */
+     readonly commitConflicts: ALOutboundCommitConflictTally;
+ }
+@@ -136,6 +138,7 @@ export class ALOutboundControlAdmission<TPrepared> {
+     private readonly hopPeerIds: readonly string[] | undefined;
+     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+     private readonly relayPeerId: string | undefined;
++    private readonly readReceiptMsgId: CreateALOutboundControlAdmissionInput<TPrepared>['readReceiptMsgId'];
+     private readonly commitConflicts: ALOutboundCommitConflictTally;
+ 
+     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
+@@ -153,6 +156,7 @@ export class ALOutboundControlAdmission<TPrepared> {
+         this.hopPeerIds = input.hopPeerIds;
+         this.recipientAuthentication = input.recipientAuthentication;
+         this.relayPeerId = input.relayPeerId;
++        this.readReceiptMsgId = input.readReceiptMsgId;
+         this.commitConflicts = input.commitConflicts;
+     }
+ 
+@@ -202,8 +206,10 @@ export class ALOutboundControlAdmission<TPrepared> {
+     /** One read, compute, validate and conditional write; `conflict` when the commit lost and wrote nothing. */
+     private async admitAttempt(
+         msg: ALMessage,
+-        read: ALControlAdmissionRead
++        surface: ALControlAdmissionRead
+     ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
++        // Its recipient signed the id it was sent, so the control names the message of the receipt only from here on.
++        const read = { ...surface, parsed: toALControlAbout(surface.parsed, surface.targetMsgId) };
+         const computed = computeALOutboundControlAdmission(read, this.retention);
+         const issues = validateALOutboundControlAdmission(computed);
+         if (issues.length > 0) {
+@@ -289,7 +295,7 @@ export class ALOutboundControlAdmission<TPrepared> {
+         arrival: ALOutboundControlArrival & Pick<ALControlAdmissionRead, 'nowMs'>
+     ): Promise<Omit<ALControlAdmissionRead, 'recipientProof'>> {
+         const { parsed, source, nowMs, notYetInSyncRetryPolicy } = arrival;
+-        const targetMsgId = controlTargetMsgId(parsed);
++        const targetMsgId = this.readReceiptMsgId?.(parsed) ?? controlTargetMsgId(parsed);
+         // The owner key gates the rest of the surface, so this callback awaits inside itself and
+         // spends a microtask turn a chain handed the session directly would not. A control
+         // admission is its own caller's work, never a turn taken from a drain being settled.
+@@ -314,7 +320,7 @@ export class ALOutboundControlAdmission<TPrepared> {
+                 nowMs,
+                 owner,
+                 ...ownerSurface,
+-                ...await this.readSentSurface(session, parsed, ownerSurface.pending),
++                ...await this.readSentSurface(session, { parsed, targetMsgId, pending: ownerSurface.pending }),
+                 ...await this.readControlHistories(session, parsed, targetMsgId),
+                 notYetInSyncRetry: notYetInSyncRetryPolicy === undefined
+                     ? undefined
+@@ -329,10 +335,8 @@ export class ALOutboundControlAdmission<TPrepared> {
+      */
+     private async readSentSurface(
+         session: ALAdmissionReadSession,
+-        parsed: ALPeerControlMessage,
+-        pending: ALControlAdmissionRead['pending']
++        { parsed, targetMsgId: msgId, pending }: Pick<ALControlAdmissionRead, 'parsed' | 'targetMsgId' | 'pending'>
+     ): Promise<Pick<ALControlAdmissionRead, 'sent' | 'unreceiptedRepairAudience' | 'isRoomRepairedRelayedGapNack'>> {
+-        const msgId = controlTargetMsgId(parsed);
+         const sent = await this.reads.readStoredMessage(session, msgId);
+         const msg = readsALOutboundCanonicalRepairFacts({ sent, pending }, parsed)
+             ? (await this.reads.readSentMessage(session, msgId))?.msg
+@@ -478,3 +482,15 @@ function toEffectWrites<TPrepared>(
+         ...(retry.kind === 'schedule' ? [retry.effect] : [])
+     ];
+ }
++
++/** The control as it speaks of `msgId`, whichever copy of that message its recipient answered. */
++function toALControlAbout(control: ALPeerControlMessage, msgId: string): ALPeerControlMessage {
++    switch (control.type) {
++        case 'ack':
++            return { type: 'ack', payload: { ...control.payload, ackedMsgId: msgId } };
++        case 'nack':
++            return { type: 'nack', payload: { ...control.payload, msgId } };
++        case 'repair':
++            return control;
++    }
++}
+diff --git a/packages/shared/alm/outbound/lane/al-outbound-store-lane.ts b/packages/shared/alm/outbound/lane/al-outbound-store-lane.ts
+index d568361c3..5ad73b97c 100644
+--- a/packages/shared/alm/outbound/lane/al-outbound-store-lane.ts
++++ b/packages/shared/alm/outbound/lane/al-outbound-store-lane.ts
+@@ -888,7 +888,8 @@ function createALOutboundLaneAdmissions<TPrepared>(
+         carrier: runtime.carrier,
+         hopPeerIds: runtime.hopPeerIds,
+         recipientAuthentication: runtime.recipientAuthentication,
+-        relayPeerId: runtime.relayForward?.peerId
++        relayPeerId: runtime.relayForward?.peerId,
++        readReceiptMsgId: runtime.readReceiptMsgId
+     });
+     return {
+         dispatchAdmission,
+diff --git a/packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts b/packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts
+new file mode 100644
+index 000000000..9c88399be
+--- /dev/null
++++ b/packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts
+@@ -0,0 +1,20 @@
++/** Bounds of a wait that follows the round trip, in place of the receipt's fixed timeout. */
++export interface NarrowResendWaitPolicy {
++    /** Before the first measurement of a recipient. */
++    readonly initialMs: number;
++    readonly minMs: number;
++    readonly maxMs: number;
++    /** The receipt ends this long after the first copy left. */
++    readonly endsAfterMs: number;
++}
++
++export interface NarrowResendSetting {
++    /** Undefined: the receipt's own timeout between the resends. */
++    readonly wait: NarrowResendWaitPolicy | undefined;
++}
++
++/**
++ * Whether a sender resends a room message as a new message to the recipients it still misses, which every relay passes
++ * on as new. Undefined, as shipped: the same message goes out again. Only the page of a trial arm is built with a value.
++ */
++export const NARROW_RESEND: NarrowResendSetting | undefined = undefined;
+diff --git a/packages/shared/alm/outbound/narrow-resend/to-al-outbound-narrow-resend-window.ts b/packages/shared/alm/outbound/narrow-resend/to-al-outbound-narrow-resend-window.ts
+new file mode 100644
+index 000000000..08d89efcf
+--- /dev/null
++++ b/packages/shared/alm/outbound/narrow-resend/to-al-outbound-narrow-resend-window.ts
+@@ -0,0 +1,33 @@
++import type {
++    ALOutboundAttemptBudget,
++    ALOutboundAttemptDeadline
++} from '../attempt-deadline/compute-al-outbound-attempt-deadline.ts';
++import type { NarrowResendWaitPolicy } from './narrow-resend-setting.ts';
++
++export interface ToALOutboundNarrowResendWindowInput {
++    readonly deadline: ALOutboundAttemptDeadline;
++    readonly pending: ALOutboundAttemptBudget;
++    readonly wait: NarrowResendWaitPolicy;
++    readonly nowMs: number;
++}
++
++/**
++ * Each resend waits twice as long as the copy before it, and the last one until the receipt ends, `endsAfterMs` after
++ * the first copy left. That time is the sum of the windows so far, since the first of them starts when that copy leaves.
++ */
++export function toALOutboundNarrowResendWindow(input: ToALOutboundNarrowResendWindowInput): ALOutboundAttemptDeadline {
++    const { deadline, pending, wait, nowMs } = input;
++    if (deadline.kind !== 'retry') {
++        return deadline;
++    }
++    const toWindowMs = (attempts: number) => Math.min(wait.maxMs, pending.timeoutMs * 2 ** attempts);
++    const { attempts } = deadline.next;
++    const elapsedMs = Array.from({ length: attempts }, (_, attempt) => toWindowMs(attempt))
++        .reduce((sumMs, windowMs) => sumMs + windowMs, 0);
++    const leftMs = wait.endsAfterMs - elapsedMs;
++    if (leftMs <= 0) {
++        return { kind: 'exhausted' };
++    }
++    const windowMs = attempts === pending.maxAttempts ? leftMs : Math.min(toWindowMs(attempts), leftMs);
++    return { ...deadline, next: { attempts, deadlineAtMs: nowMs + windowMs } };
++}
+diff --git a/packages/shared/multicast/dispatch-plan/is-rtc-message-end-settlement.ts b/packages/shared/multicast/dispatch-plan/is-rtc-message-end-settlement.ts
+new file mode 100644
+index 000000000..29db1e7bd
+--- /dev/null
++++ b/packages/shared/multicast/dispatch-plan/is-rtc-message-end-settlement.ts
+@@ -0,0 +1,33 @@
++import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
++
++/** Whether the settlement ends its message here; an attempt whose claim was lost does not, as its row runs again. */
++export function isRtcMessageEndSettlement(settlement: ALDeliverySettlement): boolean {
++    switch (settlement.kind) {
++        case 'acknowledgement':
++            return settlement.complete;
++        case 'admission':
++            return isRefusedAdmission(settlement.verdict);
++        case 'receipt-exhausted':
++        case 'relay-rejected':
++        case 'expired':
++        case 'superseded':
++        case 'cancelled':
++            return true;
++        default:
++            return false;
++    }
++}
++
++/** A retained forward replayed after its room changed may be refused; it then has no row that runs. */
++function isRefusedAdmission(verdict: ALDeliveryAdmissionVerdict): boolean {
++    switch (verdict.kind) {
++        case 'admitted':
++        case 'duplicate':
++        case 'pending':
++        case 'deferred':
++        case 'storage-unavailable':
++            return false;
++        default:
++            return true;
++    }
++}
+diff --git a/packages/shared/multicast/dispatch-plan/rtc-late-child-copies.ts b/packages/shared/multicast/dispatch-plan/rtc-late-child-copies.ts
+index 4df2f4210..5dc052bca 100644
+--- a/packages/shared/multicast/dispatch-plan/rtc-late-child-copies.ts
++++ b/packages/shared/multicast/dispatch-plan/rtc-late-child-copies.ts
+@@ -1,7 +1,7 @@
+ import type { ALMessage } from '../../al-contracts/al-contract.ts';
+ import { normalizeALQosPolicy, type ALQosNormalizationInput } from '../../al-contracts/al-policy.ts';
+ import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+-import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
++import type { ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
+ import type {
+     ALOutboundDispatchPlan,
+     ALOutboundEnqueueResult,
+@@ -12,6 +12,7 @@ import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-
+ import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
+ import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
+ import { LatestRepository } from '../../cache/LatestRepository.ts';
++import { isRtcMessageEndSettlement } from './is-rtc-message-end-settlement.ts';
+ import {
+     RtcChildCopyOrder,
+     toRtcChildCopy,
+@@ -186,7 +187,7 @@ export class RtcLateChildCopies {
+ 
+     /** Takes the places of a message its runtime ended: no later run of its copies says so. */
+     acceptSettlement(settlement: ALDeliverySettlement): void {
+-        if (isMessageEnd(settlement)) {
++        if (isRtcMessageEndSettlement(settlement)) {
+             this.endMessage(settlement.msgId);
+         }
+     }
+@@ -245,35 +246,3 @@ export class RtcLateChildCopies {
+         return fullPeerIds;
+     }
+ }
+-
+-/** Whether the settlement ends its message here; an attempt whose claim was lost does not, as its row runs again. */
+-function isMessageEnd(settlement: ALDeliverySettlement): boolean {
+-    switch (settlement.kind) {
+-        case 'acknowledgement':
+-            return settlement.complete;
+-        case 'admission':
+-            return isRefusedAdmission(settlement.verdict);
+-        case 'receipt-exhausted':
+-        case 'relay-rejected':
+-        case 'expired':
+-        case 'superseded':
+-        case 'cancelled':
+-            return true;
+-        default:
+-            return false;
+-    }
+-}
+-
+-/** A retained forward replayed after its room changed may be refused; it then has no row that runs. */
+-function isRefusedAdmission(verdict: ALDeliveryAdmissionVerdict): boolean {
+-    switch (verdict.kind) {
+-        case 'admitted':
+-        case 'duplicate':
+-        case 'pending':
+-        case 'deferred':
+-        case 'storage-unavailable':
+-            return false;
+-        default:
+-            return true;
+-    }
+-}
+diff --git a/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts b/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts
+new file mode 100644
+index 000000000..f1989c417
+--- /dev/null
++++ b/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts
+@@ -0,0 +1,209 @@
++import type { ALMessage } from '../../al-contracts/al-contract.ts';
++import type { ALPeerControlMessage } from '../../al-contracts/al-control.ts';
++import {
++    isALMarkedGranted,
++    resolveALFrozenMulticastAudience
++} from '../../al-contracts/al-frozen-multicast-audience.ts';
++import type { ALQosEffectivePolicy } from '../../al-contracts/al-policy.ts';
++import { toALNarrowResendMessage } from '../../al-contracts/narrow-resend/al-narrow-resend.ts';
++import type { ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
++import { isALOutsideAudienceNackReason } from '../../alm/delivery/is-al-outside-audience-nack-reason.ts';
++import { isALTerminalNackReason } from '../../alm/delivery/is-al-terminal-nack-reason.ts';
++import type {
++    ALOutboundDispatchPlan,
++    ALOutboundMessageRuntime,
++    ALOutboundRepairRequest
++} from '../../alm/outbound/al-outbound-message-runtime.ts';
++import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
++import type { NarrowResendSetting } from '../../alm/outbound/narrow-resend/narrow-resend-setting.ts';
++import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
++import { LatestRepository } from '../../cache/LatestRepository.ts';
++import { RtcReceiptWaits } from './rtc-receipt-waits.ts';
++
++export namespace RtcNarrowResends {
++    export interface Dependencies {
++        readonly selfPeerId: string;
++        readonly clock: ALOutboundMessageRuntime.Clock;
++        readonly setting: NarrowResendSetting | undefined;
++    }
++
++    export interface ResendInput {
++        readonly msg: ALMessage;
++        readonly effective: ALQosEffectivePolicy;
++        readonly request: ALOutboundRepairRequest;
++        /** Whether a recipient may still get a copy. */
++        readonly isRecipientAdmitted: (peerId: string) => boolean;
++    }
++
++    export interface TrackedPlanInput {
++        readonly plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
++        readonly effective: ALQosEffectivePolicy;
++        /** The plan of a new send, from which its recipients' round trips count. */
++        readonly isAdmission: boolean;
++    }
++}
++
++/** An own message that is resent narrowly, until its deadline. */
++interface OwnSend {
++    readonly expiresAtMs: number;
++    readonly resendIds: readonly string[];
++    /** Its receipt completed or ran out, or it was cancelled or handed over: no resend follows. */
++    readonly ended: boolean;
++    /** How long its first receipt window waits, from which the later ones follow; undefined where today's times stay. */
++    readonly firstWaitMs: number | undefined;
++    readonly misses: number;
++    /** Undefined once it was resent, since a confirmation then no longer says which copy it answers (Karn). */
++    readonly measured: { readonly sentAtMs: number; readonly peerIds: readonly string[]; } | undefined;
++}
++
++/**
++ * The sender's side of the narrow resend: whom a receipt's retry names, which message the confirmations of a resend
++ * count for, and how long the sender waits before one. A page loaded again has forgotten all three: a confirmation of
++ * a resend from before is refused, and the message goes on to its next resend or to the server.
++ */
++export class RtcNarrowResends {
++    readonly #dependencies: RtcNarrowResends.Dependencies;
++    readonly #waits: RtcReceiptWaits | undefined;
++    /** By the id of the resend. */
++    readonly #firstSentIds = new LatestRepository<string, string>();
++    /** By the id of the message. */
++    readonly #sends = new LatestRepository<string, OwnSend>();
++
++    constructor(dependencies: RtcNarrowResends.Dependencies) {
++        this.#dependencies = dependencies;
++        this.#waits = dependencies.setting?.wait && new RtcReceiptWaits(dependencies.setting.wait);
++    }
++
++    /**
++     * The resend of a message whose receipt timed out, or undefined where the same message goes out again: for a receipt
++     * of hops, an ordered message, whose position belongs to its whole audience, a granted one, and a live value that a
++     * newer one replaces. `none` once the message ended or nobody missing may still get it.
++     */
++    toResend(input: RtcNarrowResends.ResendInput): ALMessage | 'none' | undefined {
++        const { msg, effective, request, isRecipientAdmitted } = input;
++        if (request.trigger !== 'ack-timeout' || !this.#isResentNarrowly(msg, effective)) {
++            return undefined;
++        }
++        const send = this.#readSend(msg.id.msgId) ?? toUnmeasuredSend(msg);
++        const recipientPeerIds = request.failedPeerIds.filter(isRecipientAdmitted);
++        if (send.ended) {
++            return 'none';
++        }
++        if (send.firstWaitMs !== undefined) {
++            const waitedMs = send.firstWaitMs * 2 ** send.misses;
++            this.#waits?.acceptMiss(recipientPeerIds, waitedMs, this.#dependencies.clock.nowMs());
++        }
++        const missed = { ...send, misses: send.misses + 1, measured: undefined };
++        if (recipientPeerIds.length === 0) {
++            this.#setSend(msg.id.msgId, missed);
++            return 'none';
++        }
++        const resend = toALNarrowResendMessage(msg, recipientPeerIds);
++        this.#setSend(msg.id.msgId, { ...missed, resendIds: [...send.resendIds, resend.id.msgId] });
++        this.#firstSentIds.acceptAt({
++            key: resend.id.msgId,
++            value: msg.id.msgId,
++            nowEpochMs: this.#dependencies.clock.nowMs(),
++            expireAtEpochMs: send.expiresAtMs
++        });
++        return resend;
++    }
++
++    /** Lets no resend follow a message that ended, and names those already made, which end with it. */
++    endMessage(msgId: string): readonly string[] {
++        const send = this.#readSend(msgId);
++        if (send === undefined || send.ended) {
++            return [];
++        }
++        this.#setSend(msgId, { ...send, ended: true });
++        return send.resendIds;
++    }
++
++    /** A resend keeps no receipt of its own; a first send waits as long as its recipients' round trips ask. */
++    toTrackedPlan(input: RtcNarrowResends.TrackedPlanInput): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
++        const { plan, effective, isAdmission } = input;
++        const { msg, ackTracking } = plan;
++        if (msg.id.resendsMsgId !== undefined) {
++            return { ...plan, ackTracking: undefined };
++        }
++        if (ackTracking === undefined || !this.#isResentNarrowly(msg, effective)) {
++            return plan;
++        }
++        const nowMs = this.#dependencies.clock.nowMs();
++        const known = this.#readSend(msg.id.msgId);
++        const send = known ?? {
++            ...toUnmeasuredSend(msg),
++            firstWaitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds, nowMs),
++            measured: isAdmission ? { sentAtMs: nowMs, peerIds: [] } : undefined
++        };
++        if (known === undefined) {
++            this.#setSend(msg.id.msgId, send);
++        }
++        return send.firstWaitMs === undefined
++            ? plan
++            : { ...plan, ackTracking: { ...ackTracking, timeoutMs: send.firstWaitMs } };
++    }
++
++    /** The message whose receipt the recipient's answer to a resend moves; undefined for any other control. */
++    readReceiptMsgId(control: ALPeerControlMessage): string | undefined {
++        const isReceiptAnswer = control.type === 'ack' ||
++            (control.type === 'nack' && (isALOutsideAudienceNackReason(control.payload.reason) ||
++                isALTerminalNackReason(control.payload.reason)));
++        return isReceiptAnswer
++            ? this.#firstSentIds.readAt(
++                control.type === 'ack' ? control.payload.ackedMsgId : control.payload.msgId,
++                this.#dependencies.clock.nowMs()
++            )
++            : undefined;
++    }
++
++    acceptSettlement(settlement: ALDeliverySettlement): void {
++        if (this.#waits === undefined || settlement.kind !== 'acknowledgement') {
++            return;
++        }
++        const send = this.#readSend(settlement.msgId);
++        if (send?.measured === undefined) {
++            return;
++        }
++        const { sentAtMs, peerIds } = send.measured;
++        const confirmedPeerIds = settlement.confirmedRecipientPeerIds.filter((id) => !peerIds.includes(id));
++        for (const peerId of confirmedPeerIds) {
++            this.#waits.acceptRoundTrip(peerId, settlement.atMs - sentAtMs, settlement.atMs);
++        }
++        this.#setSend(settlement.msgId, {
++            ...send,
++            measured: { sentAtMs, peerIds: [...peerIds, ...confirmedPeerIds] }
++        });
++    }
++
++    #isResentNarrowly(msg: ALMessage, effective: ALQosEffectivePolicy): boolean {
++        return this.#dependencies.setting !== undefined && msg.id.senderId === this.#dependencies.selfPeerId &&
++            msg.id.resendsMsgId === undefined && resolveALFrozenMulticastAudience(msg.targets) !== undefined &&
++            effective.ack.algo === 'receiver' && effective.supersedence.algo === 'none' &&
++            msg.ordering === undefined && !isALMarkedGranted(msg.targets);
++    }
++
++    #readSend(msgId: string): OwnSend | undefined {
++        return this.#sends.readAt(msgId, this.#dependencies.clock.nowMs());
++    }
++
++    #setSend(msgId: string, value: OwnSend): void {
++        this.#sends.acceptAt({
++            key: msgId,
++            value,
++            nowEpochMs: this.#dependencies.clock.nowMs(),
++            expireAtEpochMs: value.expiresAtMs
++        });
++    }
++}
++
++function toUnmeasuredSend(msg: ALMessage): OwnSend {
++    return {
++        expiresAtMs: msg.constraints?.expiresAtMs ?? computeALOutboundDefaultExpiresAtMs(msg),
++        resendIds: [],
++        ended: false,
++        firstWaitMs: undefined,
++        misses: 0,
++        measured: undefined
++    };
++}
+diff --git a/packages/shared/multicast/narrow-resend/rtc-receipt-waits.ts b/packages/shared/multicast/narrow-resend/rtc-receipt-waits.ts
+new file mode 100644
+index 000000000..2b1b5435f
+--- /dev/null
++++ b/packages/shared/multicast/narrow-resend/rtc-receipt-waits.ts
+@@ -0,0 +1,56 @@
++import type { NarrowResendWaitPolicy } from '../../alm/outbound/narrow-resend/narrow-resend-setting.ts';
++import { LatestRepository } from '../../cache/LatestRepository.ts';
++
++/** A round trip older than this says nothing of the way there now, and its recipient may have left. */
++const WAIT_TTL_MS = 10 * 60_000;
++
++interface RecipientWait {
++    /** Undefined until a confirmation was measured. */
++    readonly roundTrip: { readonly smoothedMs: number; readonly variationMs: number; } | undefined;
++    readonly waitMs: number;
++}
++
++/**
++ * How long a sender waits for each recipient's confirmation: its smoothed round trip plus four times its variation, as
++ * SCTP does (RFC 9260, 6.3.1). A miss doubles it, and only a new measurement takes it back.
++ */
++export class RtcReceiptWaits {
++    readonly #policy: NarrowResendWaitPolicy;
++    readonly #waits = new LatestRepository<string, RecipientWait>({ ttlMs: WAIT_TTL_MS });
++
++    constructor(policy: NarrowResendWaitPolicy) {
++        this.#policy = policy;
++    }
++
++    /** The longest wait of these recipients, since one frame goes to all of them. */
++    readWaitMs(recipientPeerIds: readonly string[], nowMs: number): number {
++        const { initialMs, minMs } = this.#policy;
++        const waitsMs = recipientPeerIds.map((peerId) => this.#waits.readAt(peerId, nowMs)?.waitMs ?? initialMs);
++        return Math.max(minMs, ...waitsMs);
++    }
++
++    acceptRoundTrip(recipientPeerId: string, roundTripMs: number, nowMs: number): void {
++        const known = this.#waits.readAt(recipientPeerId, nowMs)?.roundTrip;
++        const roundTrip = known === undefined
++            ? { smoothedMs: roundTripMs, variationMs: roundTripMs / 2 }
++            : {
++                smoothedMs: known.smoothedMs * 7 / 8 + roundTripMs / 8,
++                variationMs: known.variationMs * 3 / 4 + Math.abs(known.smoothedMs - roundTripMs) / 4
++            };
++        const waitMs = this.#toBoundedMs(roundTrip.smoothedMs + 4 * roundTrip.variationMs);
++        this.#waits.acceptAt({ key: recipientPeerId, value: { roundTrip, waitMs }, nowEpochMs: nowMs });
++    }
++
++    /** `waitedMs` ran out for these recipients. Several messages that waited alike double a wait once. */
++    acceptMiss(recipientPeerIds: readonly string[], waitedMs: number, nowMs: number): void {
++        for (const peerId of recipientPeerIds) {
++            const known = this.#waits.readAt(peerId, nowMs);
++            const waitMs = Math.max(known?.waitMs ?? this.#policy.initialMs, this.#toBoundedMs(2 * waitedMs));
++            this.#waits.acceptAt({ key: peerId, value: { roundTrip: known?.roundTrip, waitMs }, nowEpochMs: nowMs });
++        }
++    }
++
++    #toBoundedMs(waitMs: number): number {
++        return Math.min(this.#policy.maxMs, Math.max(this.#policy.minMs, Math.ceil(waitMs)));
++    }
++}
+diff --git a/packages/shared/multicast/publication/rtc-signed-publication-carrier.ts b/packages/shared/multicast/publication/rtc-signed-publication-carrier.ts
+index 253399be6..c3dc1ef28 100644
+--- a/packages/shared/multicast/publication/rtc-signed-publication-carrier.ts
++++ b/packages/shared/multicast/publication/rtc-signed-publication-carrier.ts
+@@ -88,6 +88,13 @@ export namespace RtcSignedPublicationCarrier {
+         servedRecipientPeerIds: readonly string[] | undefined
+     ) => boolean;
+ 
++    export interface RepairTarget {
++        readonly msg: ALMessage;
++        readonly targetPeerId: string;
++        readonly receiptMode: ALAckAlgo;
++        readonly servedRecipientPeerIds: readonly string[] | undefined;
++    }
++
+     /** One incoming frame as its room judged it: the plan before the room's refusal, and the plan after it. */
+     export interface IncomingPlanInput {
+         readonly msg: ALMessage;
+@@ -270,7 +277,8 @@ export class RtcSignedPublicationCarrier {
+         return refusal === undefined ? Either.ofRight(msg) : Either.ofLeft(toRtcRepairRefusalPlan(msg, refusal));
+     }
+ 
+-    private isRepairTargetAdmitted(input: RtcRepairTargetInput): boolean {
++    /** Whether a copy of an own message, or of one this page holds, may serve the target under the receipt it tracks. */
++    isRepairTargetAdmitted(input: RtcSignedPublicationCarrier.RepairTarget): boolean {
+         const { msg } = input;
+         return computeRtcRepairTargetAdmission({
+             granted: this.isRepairedAsGranted(msg),
+@@ -407,13 +415,6 @@ function toRtcGrantedLegRefusalDetail(failure: RtcPublicationSigningFailure): st
+ /** A repair plan, or none when nothing is owed. */
+ type RtcRepairPlan = ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined;
+ 
+-interface RtcRepairTargetInput {
+-    readonly msg: ALMessage;
+-    readonly targetPeerId: string;
+-    readonly receiptMode: ALAckAlgo;
+-    readonly servedRecipientPeerIds: readonly string[] | undefined;
+-}
+-
+ /**
+  * A requester-targeted repair serves its requester only while the responder admits, under the receipt it tracks, the
+  * recipient it is for: the requester itself, or the recipient below a relay that asked for it (S4ii-R3). The copy
+diff --git a/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts b/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
+index 5b8fe006d..a216e661d 100644
+--- a/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
++++ b/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
+@@ -28,6 +28,7 @@ import {
+     type ALOutboundCancelOutcome,
+     type ALOutboundEnqueueResult,
+     type ALOutboundPreparedSendResult,
++    type ALOutboundRepairRequest,
+     type ALOutboundRtcHandoffRefusal,
+     type ALOutboundRuntimeDiagnosticsSink,
+     type ALOutboundSettledSendResult
+@@ -39,6 +40,7 @@ import {
+ } from '../alm/outbound/al-outbound-transport-message.ts';
+ import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
+ import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
++import { NARROW_RESEND } from '../alm/outbound/narrow-resend/narrow-resend-setting.ts';
+ import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
+ import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
+ import {
+@@ -81,6 +83,7 @@ import {
+     type RtcOutboundCarrierAvailability
+ } from './compute-rtc-outbound-carrier-availability.ts';
+ import { computeRtcUnreachableListRefusal } from './compute-rtc-unreachable-list-refusal.ts';
++import { isRtcMessageEndSettlement } from './dispatch-plan/is-rtc-message-end-settlement.ts';
+ import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
+ import { RtcHeldRouteForwards } from './dispatch-plan/rtc-held-route-forwards.ts';
+ import {
+@@ -91,6 +94,7 @@ import {
+ } from './dispatch-plan/rtc-late-child-copies.ts';
+ import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
+ import {
++    isRtcAdmissionStage,
+     isRtcFallbackLegStage,
+     RTC_STORED_SEND_STAGES,
+     toRtcMintingStage,
+@@ -105,6 +109,7 @@ import {
+     toRtcUnaddressedDispatchPlan
+ } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
+ import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
++import { RtcNarrowResends } from './narrow-resend/rtc-narrow-resends.ts';
+ import {
+     OverlayMulticastDispatchPlan,
+     OverlayMulticasterContext,
+@@ -170,6 +175,7 @@ type RtcOutboundMessageHooks = Pick<
+     | 'relayForward'
+     | 'sendPreparedMessage'
+     | 'planRepairMessage'
++    | 'readReceiptMsgId'
+ >;
+ 
+ /**
+@@ -285,6 +291,7 @@ export class WebRtcOverlayMulticastManager {
+     readonly #repairs: RtcRepairPlanner;
+     readonly #originDispatches: RtcOriginDispatchPlanner;
+     readonly #dispatchAuthority: RtcDispatchAuthority;
++    readonly #narrowResends: RtcNarrowResends;
+     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
+     private readonly canVerify: boolean;
+     private readonly selfPrincipalId: string;
+@@ -371,6 +378,11 @@ export class WebRtcOverlayMulticastManager {
+             replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan'),
+             readClosedChildPeerIds: (msg) => this.#originDispatches.readClosedChildPeerIds(msg)
+         });
++        this.#narrowResends = new RtcNarrowResends({
++            selfPeerId: dependencies.connectionService.input.sessionId,
++            clock: this.clock,
++            setting: NARROW_RESEND
++        });
+         this.outboundRuntime = this.createOutboundRuntime(dependencies);
+     }
+ 
+@@ -384,6 +396,10 @@ export class WebRtcOverlayMulticastManager {
+             diagnostics: dependencies.outboundDiagnostics,
+             settlements: (settlement) => {
+                 this.lateChildCopies.acceptSettlement(settlement);
++                this.#narrowResends.acceptSettlement(settlement);
++                if (isRtcMessageEndSettlement(settlement)) {
++                    void this.endNarrowResends(settlement.msgId);
++                }
+                 dependencies.outboundSettlements?.(settlement);
+             }
+         });
+@@ -436,7 +452,12 @@ export class WebRtcOverlayMulticastManager {
+                     lifecycle,
+                     prepared.ingressPeerId
+                 ),
++            readReceiptMsgId: (control) => this.#narrowResends.readReceiptMsgId(control),
+             planRepairMessage: async (msg, request) => {
++                const resend = this.toNarrowResend(msg, request);
++                if (resend !== undefined) {
++                    return resend === 'none' ? undefined : await this.sendNarrowResend(resend);
++                }
+                 const lateChildPeerIds = await this.readOwnLateChildPeerIds(msg);
+                 const unsentChildPeerIds = this.isHopReceiptMessage(msg)
+                     ? await this.#ownLateChildren.readUnsentPeerIds(msg, request.failedPeerIds)
+@@ -457,6 +478,39 @@ export class WebRtcOverlayMulticastManager {
+         };
+     }
+ 
++    /** A resend that still waits ends with its message. An end that fails is reported when the runtime is disposed. */
++    private async endNarrowResends(msgId: string): Promise<void> {
++        const resendIds = this.#narrowResends.endMessage(msgId);
++        resendIds.forEach((resendId) => this.lateChildCopies.endMessage(resendId));
++        await Promise.allSettled(resendIds.map((resendId) => this.outboundRuntime.handOver(resendId)));
++    }
++
++    private toNarrowResend(msg: ALMessage, request: ALOutboundRepairRequest): ALMessage | 'none' | undefined {
++        if (NARROW_RESEND === undefined || this.#publications.isGrantedPublication(msg)) {
++            return undefined;
++        }
++        const { effective } = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
++        return this.#narrowResends.toResend({
++            msg,
++            effective,
++            request,
++            isRecipientAdmitted: (targetPeerId) =>
++                this.#publications.isRepairTargetAdmitted({
++                    msg,
++                    targetPeerId,
++                    receiptMode: effective.ack.algo,
++                    servedRecipientPeerIds: undefined
++                })
++        });
++    }
++
++    /** A message of its own, so the retry of the one it resends has nothing left to send. */
++    private async sendNarrowResend(resend: ALMessage): Promise<undefined> {
++        const plan = this.planOutgoingMessage(resend, 'replan');
++        await this.outboundRuntime.enqueueIfAbsent(plan.msg, plan);
++        return undefined;
++    }
++
+     /** The late children every repair of this session's own message keeps expected, under a receipt that counts hops. */
+     private async readOwnLateChildPeerIds(msg: ALMessage): Promise<readonly string[]> {
+         if (!this.isHopReceiptMessage(msg)) {
+@@ -515,10 +569,11 @@ export class WebRtcOverlayMulticastManager {
+     }
+ 
+     async handOver(msgId: string): Promise<void> {
++        const resending = this.endNarrowResends(msgId);
+         const handingOver = this.outboundRuntime.handOver(msgId);
+         // The runtime starts no copy of the message any more and states no settlement that says so.
+         this.lateChildCopies.endMessage(msgId);
+-        await handingOver;
++        await Promise.all([handingOver, resending]);
+     }
+ 
+     /** Hands `watch` this carrier's resumed sends that hand over to WS (P4); see `ALOutboundResumedFallbackWatch`. */
+@@ -1042,9 +1097,13 @@ export class WebRtcOverlayMulticastManager {
+             toRtcFrozenAudienceDispatchPlan(toRtcEmptyAudienceDispatchPlan(plan, policy.effective), selfPeerId),
+             { room: this.readOutboundObservation(msg).room, selfPeerId, nowMs: this.clock.nowMs() }
+         );
+-        const planned = toRtcSentPositionRecordingPlan(
+-            toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)
+-        );
++        const planned = this.#narrowResends.toTrackedPlan({
++            plan: toRtcSentPositionRecordingPlan(
++                toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)
++            ),
++            effective: policy.effective,
++            isAdmission: isRtcAdmissionStage(stage)
++        });
+         this.#publications.assertSignedPlanKept(original, planned);
+         return planned;
+     }
+diff --git a/packages/shared/services/web-rtc-rx-streamer-service.ts b/packages/shared/services/web-rtc-rx-streamer-service.ts
+index a1ce1b161..370f561fa 100644
+--- a/packages/shared/services/web-rtc-rx-streamer-service.ts
++++ b/packages/shared/services/web-rtc-rx-streamer-service.ts
+@@ -1,6 +1,8 @@
+ import { Temporal } from '@js-temporal/polyfill';
+ 
++import { decodeALAckBundle, toALAckBundles } from '../al-contracts/al-ack-bundle.ts';
+ import type { ALMessage } from '../al-contracts/al-contract.ts';
++import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
+ import {
+     decodeALMessageValue,
+     decodePersistedALMessage,
+@@ -12,7 +14,10 @@ import {
+ } from '../al-contracts/al-message-resource-limits.ts';
+ import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
+ import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
+-import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
++import {
++    isALControlIdentityConflict,
++    type ALControlIdentityConflict
++} from '../alm/delivery/al-control-identity-conflict.ts';
+ import {
+     ALInboundMessageRuntime,
+     type ALInboundRuntimeStores,
+@@ -240,14 +245,9 @@ export class WebRtcRxStreamerService {
+                     return await this.dispatchInboxEntry(entry, plan);
+                 },
+                 sendControlMessages: async (msgs) => {
+-                    await this.multicast.handoffControlMessages(msgs);
+-                },
+-                onControlMessage: async (msg) => {
+-                    const admitted = await this.multicast.acceptControlMessage(msg);
+-                    return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
+-                        ? admitted
+-                        : undefined;
++                    await this.multicast.handoffControlMessages(toALAckBundles(msgs));
+                 },
++                onControlMessage: async (msg) => await this.handOverControl(msg),
+                 forwardMessage: async ({ msg, fromPeerId }) => {
+                     await this.multicast.forwardIfRequired(msg, fromPeerId);
+                 },
+@@ -383,6 +383,33 @@ export class WebRtcRxStreamerService {
+         }
+     }
+ 
++    /**
++     * The sending side admits each ACK of a bundle alone, since each settles its own send; one it cannot take leaves
++     * the others theirs, and is what this answers.
++     */
++    private async handOverControl(
++        msg: ALMessage
++    ): Promise<ALInboundMessageRuntime.UnpersistedControl | ALControlIdentityConflict | undefined> {
++        let refused: ALInboundMessageRuntime.UnpersistedControl | ALControlIdentityConflict | undefined;
++        let failure: Error | undefined;
++        const isBundle = msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID;
++        for (const control of isBundle ? decodeALAckBundle(msg).right ?? [] : [msg]) {
++            try {
++                const admitted = await this.multicast.acceptControlMessage(control);
++                refused ??= admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
++                    ? admitted
++                    : undefined;
++            }
++            catch (caught) {
++                failure ??= toError(caught);
++            }
++        }
++        if (failure) {
++            throw failure;
++        }
++        return refused;
++    }
++
+     private isCurrentPeer(peer: WebRtcConnectionService.Peer): boolean {
+         return !this.disposed && this.peersByPeerId.get(peer.peerId) === peer;
+     }
