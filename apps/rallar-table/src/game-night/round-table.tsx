@@ -9,7 +9,7 @@ import { BlackHoleBoard } from '../black-hole/black-hole-board.tsx';
 import * as BlackHole from '../black-hole/black-hole.ts';
 import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
-import * as Checkers from '../checkers/checkers-game.tsx';
+import * as Checkers from '../checkers/checkers.ts';
 import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';

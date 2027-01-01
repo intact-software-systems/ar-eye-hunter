@@ -6,6 +6,7 @@ import { boardAfterPath, capturePaths, destinations, files, isKing, rank, sideOf
 
 export type Piece = 'red' | 'redKing' | 'ivory' | 'ivoryKing';
 export type Side = 0 | 1;
+export const colours = ['Red', 'Ivory'] as const;
 export type Board = Readonly<Record<string, Piece | undefined>>;
 export interface Position {
     readonly board: Board;
@@ -31,7 +32,7 @@ export const checkers: TableRules<Position, readonly string[]> = {
 export function createPosition(board: Board = initialBoard(), side: Side = 0): Position {
     const position: Position = { board: { ...board }, side, quiet: 0, occurrences: { [positionKey(board, side)]: 1 } };
     if (!legalTurns(position).length) {
-        return { ...position, result: { winner: side === 0 ? 1 : 0, reason: 'No legal moves.' } };
+        return { ...position, result: computeBlockedResult(side) };
     }
     return position;
 }
@@ -87,7 +88,7 @@ export function applyTurn(position: Position, path: readonly string[]): Either<s
     const repetitions = (position.occurrences[key] ?? 0) + 1;
     const next: Position = { board, side, quiet, occurrences: { ...position.occurrences, [key]: repetitions } };
     if (!legalTurns(next).length) {
-        return Either.ofRight({ ...next, result: { winner: position.side, reason: 'Opponent has no legal moves.' } });
+        return Either.ofRight({ ...next, result: computeBlockedResult(side) });
     }
     if (repetitions >= 3) {
         return Either.ofRight({ ...next, result: { winner: 'draw', reason: 'Position repeated three times.' } });
@@ -99,6 +100,10 @@ export function applyTurn(position: Position, path: readonly string[]): Either<s
         });
     }
     return Either.ofRight(next);
+}
+
+function computeBlockedResult(blocked: Side): Position['result'] {
+    return { winner: blocked === 0 ? 1 : 0, reason: colours[blocked] + ' has no legal moves.' };
 }
 
 function initialBoard(): Board {

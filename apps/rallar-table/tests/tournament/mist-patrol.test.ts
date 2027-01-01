@@ -85,7 +85,7 @@ test('private orders replay legally after restart and public boards never includ
     expect(finish.view.match?.result?.winner).toBe(0);
     expect(JSON.stringify(finish)).not.toMatch(/orders|Tide|Reed|Lark|LRT/);
     const tv = renderToStaticMarkup(createElement(RoundBoard, { view: finish.view, ended: true }));
-    expect(tv).toContain('Held both beacons');
+    expect(tv).toContain('held both beacons');
     expect(tv).not.toMatch(/Tide|Reed|Lark/);
 });
 

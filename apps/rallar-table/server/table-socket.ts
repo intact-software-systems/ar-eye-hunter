@@ -1,7 +1,7 @@
 export interface TableSocket {
     readonly readyState: number;
     send(message: string): void;
-    close(code?: number): void;
+    close(code?: number, reason?: string): void;
     terminate(): void;
     on(event: 'message', receive: (frame: string | { toString(): string; }) => void): void;
     on(event: 'error', fail: () => void): void;

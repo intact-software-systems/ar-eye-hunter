@@ -1,4 +1,4 @@
-import { toCardName, type Card } from './card-deck.ts';
+import { toCardName, toSortedHand, type Card } from './card-deck.ts';
 
 export function CardFace({ card }: { readonly card: Card; }) {
     return (
@@ -20,7 +20,7 @@ interface HandControlsProps {
 export function HandControls({ hand, selected, done, choose, playable }: HandControlsProps) {
     return (
         <div className="hand" role="group" aria-label="Your hand">
-            {hand.map((card) => (
+            {toSortedHand(hand).map((card) => (
                 <button
                     key={card}
                     disabled={done || !!playable && !playable.includes(card)}

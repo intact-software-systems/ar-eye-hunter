@@ -23,3 +23,18 @@ test('players can check the rules and paste an invitation without hosting', asyn
     await expect(page.getByRole('alert')).toContainText('private invitation');
     await expect(page).toHaveURL('/');
 });
+
+test('a cut-off link or one for another game is explained on arrival', async ({ page }) => {
+    const fields = '&workspaceId=default&groupId=demo&join=' + 'a'.repeat(64);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Host Trivia' })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    for (
+        const link of ['/#applicationId=rallar-party' + fields.slice(0, -9), '/#applicationId=rallar-cards' + fields]
+    ) {
+        await page.goto('about:blank');
+        await page.goto(link);
+        await expect(page.getByRole('alert')).toContainText('cut off or is for another game', { timeout: 20000 });
+        await expect(page).toHaveURL('/');
+    }
+});

@@ -32,13 +32,21 @@ export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'defaul
 export const { capacity } = publicDescription;
 
 export interface TriviaView {
+    /** True for the host, and for any seated player while the host cannot act. */
     readonly host: boolean;
     readonly court?: true;
     readonly roster: readonly string[];
     readonly waiting?: true;
-    readonly invitation?: { readonly matchId: string; readonly position: number; readonly ready: boolean; };
+    readonly invitation?: TriviaRematchInvitation;
     readonly round: TriviaRoundView | null;
     readonly screen?: TriviaScreen;
+}
+
+export interface TriviaRematchInvitation {
+    readonly matchId: string;
+    readonly position: number;
+    readonly ready: boolean;
+    readonly canRematch: boolean;
 }
 
 export interface TriviaRoundView extends TriviaScreen {
@@ -89,7 +97,7 @@ export function decodeTriviaView(value: ApiJsonValue): TriviaView {
         (waiting !== undefined && (waiting !== true || round !== null)) ||
         (invitation !== undefined && (!waiting || !isApiJsonObject(invitation) ||
             typeof invitation.matchId !== 'string' || !Number.isSafeInteger(invitation.position) ||
-            typeof invitation.ready !== 'boolean'))
+            typeof invitation.ready !== 'boolean' || typeof invitation.canRematch !== 'boolean'))
     ) {
         throw new TypeError('Invalid Trivia waiting room');
     }

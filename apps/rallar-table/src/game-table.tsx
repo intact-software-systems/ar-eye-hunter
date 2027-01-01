@@ -8,7 +8,7 @@ import {
 
 import { useRecordGame } from './library/use-record-game.ts';
 import { LocalPath } from './local/local-navigation.ts';
-import type { Match, TurnState } from './table-match.ts';
+import { toResultLabel, type Match, type TurnState } from './table-match.ts';
 
 export interface GameTableProps {
     readonly gameId: string;
@@ -28,9 +28,7 @@ export interface GameTableProps {
 export function GameTable(props: GameTableProps) {
     useRecordGame(props);
     const result = props.match.result;
-    const status = result
-        ? (result.winner === 'draw' ? 'Draw' : result.winner === props.seat ? 'You won' : 'You lost')
-        : props.status;
+    const status = result ? toResultLabel(result, props.seat) : props.status;
     return <TableSurface {...props} status={status} />;
 }
 

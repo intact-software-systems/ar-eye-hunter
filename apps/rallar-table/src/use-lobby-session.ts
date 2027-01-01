@@ -6,13 +6,15 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
+    /** Settles once the player leaves the lobby, which also shows how their table ended. */
+    readonly left: Promise<void>;
     setUser(user: string | undefined): void;
     setBusy(busy: boolean): void;
     setError(error: string): void;
     setTable(table: TableRoom): void;
 }
 
-export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbySession) {
+export function useLobbySession({ left, setUser, setBusy, setError, setTable }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
     const current = useRef<TableRoom | undefined>(undefined);
@@ -43,7 +45,8 @@ export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbyS
                 }
                 finally {
                     if (table.temporary) {
-                        gameNightNavigation.returnToLibrary(false);
+                        // The reload restores the stored login, and would take away the reason a table ended.
+                        void left.then(() => gameNightNavigation.returnToLibrary(false));
                     }
                 }
             }

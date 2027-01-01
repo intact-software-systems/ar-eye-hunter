@@ -15,6 +15,9 @@ with two to six players. Each question lasts twenty seconds. The first accepted
 choice counts, one point for correct and zero for wrong or absent. The host
 advances after each reveal. Once the fifth question closes, each returning
 player confirms **Play again** before the host starts a rematch.
+While the host is away, any seated player can start, advance and begin the
+rematch. If everyone from an unfinished game has left, the people in the room
+can start a new one.
 
 ## Playing from Game Night
 

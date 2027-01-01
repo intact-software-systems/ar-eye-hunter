@@ -18,7 +18,7 @@ function renderBoard(position: View, ended: boolean) {
 }
 
 it('keeps the completed round on screen after Blue replies to a beacon claim', () => {
-    const result = { winner: 0, reason: 'Held both beacons through a full round' } as const;
+    const result = { winner: 0, reason: 'Red held both beacons through a full round' } as const;
     expect(renderBoard({ ...valley, result }, true)).toContain('Round 4 / 20');
 });
 

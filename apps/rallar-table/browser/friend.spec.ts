@@ -96,7 +96,7 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await guest.setViewportSize({ width: 390, height: 844 });
     await host.getByRole('button', { name: 'Game library' }).click();
     const status = guest.getByRole('status');
-    await expect(status).toContainText(/host is gone.*create a new game/i, { timeout: 25000 });
+    await expect(status).toContainText(/Your friend left|host is gone/, { timeout: 25000 });
     const ink = await guest.getByRole('heading').evaluate((heading) => getComputedStyle(heading).color);
     expect(ink).not.toBe(await guest.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
     await expect.soft(status).toHaveCSS('color', ink);
@@ -314,6 +314,7 @@ test('friends host and reopen a private table without registration', async ({ pa
     await guest.goto(invitation);
     await expect(guest.getByLabel('Username')).toHaveCount(0);
     await expect.poll(() => new URL(guest.url()).hash === '').toBe(true);
+    await expect(guest.getByText('Checkers · Open seats: 1', { exact: true })).toBeVisible();
     await guest.getByRole('button', { name: 'Join private table' }).click();
     await guest.getByRole('button', { name: 'Ready' }).click({ timeout: 30000 });
     await page.getByRole('button', { name: 'Ready' }).click();
@@ -322,6 +323,16 @@ test('friends host and reopen a private table without registration', async ({ pa
     await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
     await guest.reload();
     await expect(guest.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30000 });
+
+    const departure = guest.waitForEvent('load');
+    await guest.getByRole('button', { name: 'Game library' }).click();
+    await departure;
+    await expect(page.getByText('Your friend left. The table has closed.')).toBeVisible();
+    // The guest session of the player who stays ends now. Its page waits for their choice.
+    await page.waitForTimeout(2000);
+    await expect(page.getByText('Your friend left. The table has closed.')).toBeVisible();
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Game library' }).click()]);
+    await expect(page.getByRole('button', { name: 'Play with friends' })).toBeVisible({ timeout: 30000 });
     await guest.close();
 });
 

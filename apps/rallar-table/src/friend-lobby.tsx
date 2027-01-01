@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
@@ -28,20 +28,29 @@ interface LobbyProps {
 
 export function FriendLobby(props: LobbyProps) {
     const [ended, setEnded] = useState<EndedTable>();
+    const [left] = useState(() => Promise.withResolvers<void>());
+    useEffect(() => left.resolve, [left]);
     if (!ended) {
-        return <ActiveLobby {...props} onEnd={setEnded} />;
+        return <ActiveLobby {...props} left={left.promise} onEnd={setEnded} />;
     }
     return (
         <main className="page lobby">
             <button className="link back" onClick={props.leave}>← Game library</button>
             <h1>{ended.title}</h1>
+            {ended.result && <p>{ended.result}</p>}
             <p role="status">{ended.status}</p>
         </main>
     );
 }
 
-function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const lobby = useLobby();
+interface ActiveLobbyProps extends LobbyProps {
+    /** Settles once the player leaves the lobby, which also shows how their table ended. */
+    readonly left: Promise<void>;
+    readonly onEnd: (ended: EndedTable) => void;
+}
+
+function ActiveLobby(props: ActiveLobbyProps) {
+    const lobby = useLobby(props.left);
     const { user, busy, error, table, enter, clearError } = lobby;
     const [ready, setReady] = useState(false);
     const [editedLink, setEditedLink] = useState<string>();

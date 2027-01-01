@@ -18,12 +18,12 @@ import {
 } from './table-room.ts';
 import { useLobbySession } from './use-lobby-session.ts';
 
-export function useLobby() {
+export function useLobby(left: Promise<void>) {
     const [user, setUser] = useState<string>();
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
     const [table, setTable] = useState<TableRoom>();
-    const { lifetime, pending, current } = useLobbySession({ setUser, setBusy, setError, setTable });
+    const { lifetime, pending, current } = useLobbySession({ left, setUser, setBusy, setError, setTable });
     function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
         const { signal } = lifetime;
         setError('');

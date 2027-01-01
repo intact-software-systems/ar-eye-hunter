@@ -9,10 +9,11 @@ import {
 import { readTemporaryGameCourt, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { toResultLabel } from '../table-match.ts';
 import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
-import { CheckersHelp, colours } from './checkers-game.tsx';
-import type { CourtView } from './checkers.ts';
+import { CheckersHelp } from './checkers-game.tsx';
+import { colours, type CourtView } from './checkers.ts';
 import { isPosition } from './is-position.ts';
 
 export function CheckersCourt() {
@@ -40,7 +41,7 @@ function CourtBoard({ view, pending, send }: TemporaryGamePlay<CourtView>) {
     const { result } = position;
     const disabled = !ready || pending || !!result || seat === null;
     const status = result
-        ? result.winner === 'draw' ? 'Draw' : result.winner === seat ? 'You won' : 'You lost'
+        ? toResultLabel(result, seat)
         : !ready
         ? 'Waiting for opponent'
         : seat === position.side
