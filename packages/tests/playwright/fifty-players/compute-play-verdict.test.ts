@@ -31,6 +31,10 @@ function createMachineRun(machine: number): MachineRun {
         processorLoad: { processors: 4, averageBusyShare: 0.5, highestBusyShare: 0.9 },
         rooms: rooms.map((room) => ({
             ...room,
+            messages: {
+                whileGathering: { arrivedAfterMs: [20, 1_200], unseen: 1 },
+                whilePlaying: { arrivedAfterMs: [30], unseen: 0 }
+            },
             seatedAfterMs: 20_000,
             inPlay: { fromEpochMs: START, untilEpochMs: START + 120_000 },
             actions: Array.from({ length: 6 }, (_, index) => ({
@@ -202,6 +206,7 @@ describe('toPlayReport', () => {
         expect(passed).toContain('| rallar-table | 2 | 4 | 12 | 200 ms | 300 ms | 300 ms | 19900 ms | 20000 ms |');
         expect(passed).toContain('| Clock, while gathering | 16 | 40 ms | 40 ms | 40 ms |');
         expect(passed).toContain('| Everything else, while gathering | 32 | 200 ms | 900 ms | 900 ms |');
+        expect(passed).toContain('| dropworks, while gathering | 2 | 1 | 20 ms | 1200 ms | 1200 ms |');
         expect(passed).toContain('| Clock, during play | 0 | none | none | none |');
         expect(passed).toContain('| 2 of 2 | 3 | 8 | 4 | 50 % | 90 % |');
         expect(passed).toContain('16 of 16 players acted');

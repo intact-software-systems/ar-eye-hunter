@@ -20,6 +20,7 @@ import {
     type ReadyRoom
 } from './play-room.ts';
 import { toPlayReport } from './to-play-report.ts';
+import { RoomMessages } from './watch-room-messages.ts';
 
 const OUTPUT_DIRECTORY = 'tmp/perf/fifty-players';
 /** The pages that take longest to load come first, while the machine still has little to draw. */
@@ -48,7 +49,13 @@ async function playOnThisMachine(command: PlayOrder): Promise<void> {
     const beginsLate = computeWindowStart({ startAtEpochMs, readyAtEpochMs: Date.now() }) === undefined;
     const played = beginsLate
         ? await playRooms(
-            rooms.map((room) => ({ room, seats: [], seatedAfterMs: null, failure: READY_TOO_LATE })),
+            rooms.map((room) => ({
+                room,
+                messages: new RoomMessages(),
+                seats: [],
+                seatedAfterMs: null,
+                failure: READY_TOO_LATE
+            })),
             command
         )
         : await gatherAndPlayRooms(rooms, command);
