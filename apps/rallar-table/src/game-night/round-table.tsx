@@ -31,6 +31,7 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { HnefataflBoard } from '../hnefatafl/hnefatafl-board.tsx';
 import * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
+import { SaveTable } from '../install/save-table.tsx';
 import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
 import { LudoBoard } from '../ludo/ludo-board.tsx';
 import { ludo } from '../ludo/ludo.ts';
@@ -228,6 +229,7 @@ export function RoundTable(props: RoundTableProps) {
                     </>
                 )
                 : <button onClick={() => setConfirm(true)}>Leave round</button>)}
+            {match?.result && !props.watch && <SaveTable />}
             {ended && props.watch && <p>The host can now release the table for the next pair.</p>}
         </section>
     );

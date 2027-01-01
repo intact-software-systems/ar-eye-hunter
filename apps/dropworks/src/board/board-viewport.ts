@@ -35,7 +35,8 @@ export class BoardViewport {
             }
         }, { signal });
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && this.isExpanded()) {
+            // Escape closes an open dialog first.
+            if (event.key === 'Escape' && this.isExpanded() && !document.querySelector('dialog[open]')) {
                 this.exitExpanded();
             }
         }, { signal });

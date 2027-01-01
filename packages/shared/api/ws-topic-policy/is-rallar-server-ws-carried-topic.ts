@@ -1,5 +1,4 @@
 import { RALLAR_USER_WS_TOPIC_PREFIXES } from '../rallar-validation.ts';
-import { isRallarServerWsGrantedTopic } from './is-rallar-server-ws-granted-topic.ts';
 import type {
     RallarServerWsSelectableMessage,
     RallarServerWsTopicDeclarations
@@ -8,7 +7,8 @@ import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-w
 
 /**
  * Whether the WS server carries the message's topic at all: a declaration meets it, or it is an implicit user topic. A
- * granted topic id is always a declared topic, so a type its declarations do not name is unknown, never implicit.
+ * topic id that a declaration states granted is a declared topic, so a type its declarations do not name is unknown,
+ * never implicit. An id granted by its name alone is an implicit topic like any other (D1515).
  */
 export function isRallarServerWsCarriedTopic(
     declarations: Pick<RallarServerWsTopicDeclarations, 'topics' | 'allowImplicitUserTopics'>,
@@ -16,6 +16,7 @@ export function isRallarServerWsCarriedTopic(
 ): boolean {
     const topicId = message.route.topicId;
     return resolveRallarServerWsTopicDeclaration(declarations.topics, message) !== undefined ||
-        declarations.allowImplicitUserTopics && !isRallarServerWsGrantedTopic(declarations.topics, topicId) &&
+        declarations.allowImplicitUserTopics &&
+            !declarations.topics.some((topic) => topic.topicId === topicId && topic.participation === 'granted') &&
             RALLAR_USER_WS_TOPIC_PREFIXES.some((prefix) => topicId.startsWith(prefix));
 }

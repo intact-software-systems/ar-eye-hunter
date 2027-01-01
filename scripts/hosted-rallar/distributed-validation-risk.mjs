@@ -71,6 +71,7 @@ function runConclusion(options) {
         selectionResult: requiredOption(options, '--selection-result'),
         preflightResult: requiredOption(options, '--preflight-result'),
         prepareResult: requiredOption(options, '--prepare-result'),
+        held: requiredOption(options, '--held'),
         runResult: requiredOption(options, '--run-result')
     };
     const issues = validateDistributedValidationResult(result);

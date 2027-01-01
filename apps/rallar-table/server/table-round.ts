@@ -51,6 +51,8 @@ export namespace TableRound {
 export class TableRound {
     readonly config: TableRound.Config;
     private readonly peers = new Set<TableRound.Peer>();
+    /** The last press of each connection until the round is not paused. */
+    private waiting = new WeakMap<TableRound.Peer, ApiJsonValue>();
     private readonly updates = new KeyedSerialRuns<number>();
     private readonly lastView = new WeakMap<TableRound.Peer, string>();
     private roster: readonly RoundAccess[] = [];
@@ -113,6 +115,9 @@ export class TableRound {
     }
 
     private async publish(command?: TableRound.Command) {
+        if (command) {
+            this.waiting.set(command.sender, command.action);
+        }
         const current = await this.readPeers();
         // Without a verified peer the court may have rotated. Keep the deadline for a same-round return.
         if (this.ended || current.length === 0) {
@@ -129,13 +134,16 @@ export class TableRound {
         if (this.roster.length && this.config.capacity === 1) {
             connected.push(1);
         }
-        const seat = command && players.includes(command.sender)
-            ? resolveSeat(this.roster, command.sender.access)
-            : null;
-        this.advanceRound(connected, seat, command?.action);
+        this.advanceRound(connected, null);
+        for (const player of players) {
+            this.advanceRound(connected, resolveSeat(this.roster, player.access), this.waiting.get(player));
+        }
         const ready = this.play ? connected.length : players.length;
         const paused = !this.interrupted && isRoundPaused(this.play, connected, this.config.timed);
         this.connection = { ready, paused };
+        if (!paused) {
+            this.waiting = new WeakMap();
+        }
         this.broadcast(current, command?.sender);
     }
 

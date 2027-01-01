@@ -76,6 +76,7 @@ interface RunOutThenRefused {
 const ROOM_REF = ORIGIN_ROOM;
 const SESSION_ID = 'a';
 const GRANTED_TOPIC_ID = 'room.granted-feed';
+const NAMED_TOPIC_ID = 'room.granted.stage.show';
 const PUBLISHER: GroupPublicationTopicPermissions = { publish: true, subscribe: false };
 const SUBSCRIBER: GroupPublicationTopicPermissions = { publish: false, subscribe: true };
 const PUBLISHER_AND_SUBSCRIBER: GroupPublicationTopicPermissions = { publish: true, subscribe: true };
@@ -652,6 +653,47 @@ describe('a granted typed channel', () => {
         });
     });
 });
+
+describe('a topic under room.granted. that the advertised policy does not list (D1515)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        resetRallarFacadeTestRuntime();
+        mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
+            session: { sessionId: SESSION_ID, clientId: SESSION_ID },
+            middleware: { wsTopicPolicy: { topics: [], allowImplicitUserTopics: true } }
+        });
+        admissions = recordCarrierAdmissions();
+    });
+
+    it.each(['granted', 'members'] as const)('refuses a principal without publish no-publish-grant on a %s channel, reaching no carrier', async (access) => {
+        setRallarFacadeRoomSnapshots([withTopicGrant(NAMED_TOPIC_ID, SUBSCRIBER)]);
+        const channel = createRallarTestFacade().messages.room<FeedItem>({ ...toGrantedDefinition(), topicId: NAMED_TOPIC_ID, access });
+
+        const handle = await channel.sendWs({ text: 'refused' });
+
+        expect((await handle.wait()).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'no-publish-grant' }, attempts: [] }
+        });
+        expect(admissions).toEqual([]);
+    });
+
+    it('takes the send of a granted channel whose principal holds publish', async () => {
+        setRallarFacadeRoomSnapshots([withTopicGrant(NAMED_TOPIC_ID, PUBLISHER)]);
+        const channel = createRallarTestFacade().messages.room<FeedItem>({ ...toGrantedDefinition(), topicId: NAMED_TOPIC_ID });
+
+        const handle = await channel.sendWs({ text: 'taken' });
+
+        expect((await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        expect(admissions.map(({ carrier, message }) => [carrier, message.route.topicId])).toEqual([['ws', NAMED_TOPIC_ID]]);
+    });
+});
+
+/** The room where the session's principal holds `permissions` on the topic. */
+function withTopicGrant(topicId: string, permissions: GroupPublicationTopicPermissions): GroupSnapshot {
+    const grant = { ...toGrantRow(SESSION_ID, permissions), topics: { [topicId]: permissions } };
+    return { ...createRoomSnapshot(undefined, undefined), publicationGrants: [grant] };
+}
 
 function toLaneSend(ack: ALAckMode) {
     return { typeId: 'room.granted-feed.v1', topicId: GRANTED_TOPIC_ID, roomRef: ROOM_REF, payload: { text: 'lane' }, ack };

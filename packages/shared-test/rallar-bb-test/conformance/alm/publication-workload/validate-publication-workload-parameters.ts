@@ -92,9 +92,9 @@ export interface PublicationWorkloadParameters {
 
 const PUBLICATION_WORKLOAD_LIMITS = {
     minParticipantCount: 2,
-    maxParticipantCount: 50,
+    maxParticipantCount: 100,
     /** Every room's agents together: a point of several rooms is no larger than a point of one may be. */
-    maxAgentCount: 50,
+    maxAgentCount: 100,
     /** The publisher's loop holds one send per frame, and a loop expands at most this many commands. */
     maxFrameCount: RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS.maxExpandedCommands,
     maxPayloadBytes: RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES
