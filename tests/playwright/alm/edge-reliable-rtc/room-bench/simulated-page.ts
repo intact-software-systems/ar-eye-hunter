@@ -126,6 +126,8 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     const DataChannel = class extends SimulatedDataChannel {};
     const consoleErrors: string[] = [];
     const document = Object.assign(new SimulatedEventTarget(), {
+        // A page of the trial states no build.
+        querySelector: () => null,
         visibilityState: 'visible',
         baseURI: 'http://page.simulated/'
     });

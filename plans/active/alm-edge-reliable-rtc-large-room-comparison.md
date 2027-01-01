@@ -901,3 +901,32 @@ A, B, C, G and H were not calculated: they act on resends only, so none saves mo
 - **T's heavier rounds, 138 to 170 kB/s, were not calculated.** So it is open whether F or D with F brings every round under 94.
 - **The gain of A and B was measured at 7 pages and not shown:** 3 of 5,861 and 3 of 5,974 missed, against 10 of 5,879. The misses left had mostly another cause, the relay's sweep after 60 s. In a large room the case is frequent enough for the bench to show a gain or none.
 - **None writes to the server's database by itself**, as far as the code was read. What an earlier hand-over (G) lets the server write was not looked at.
+
+## Does the verdict hold on the `main` of 2027-01-01?
+
+Asked by the coordinating session on 2027-01-01, as `main` took changes since 2026-12-28 that can move both limits. **The rules were written and committed before the first counted run.** The judged results above stay as they are.
+
+**What is run**
+
+- **New T:** this branch with `main` at `e83ba0ea3` merged into it. So the changes of `main` since `a4edea742` are all that differs from T as judged. One import had to follow a moved file. The bench got one line, since a page now asks its document for its build.
+- **New O:** the same with `bd3f759b4` merged, the head of the draft pull request #1612.
+- **Bytes:** 100 pages, one sender, a mean stay of 10 minutes, the long form of 90 s, rounds 40200, 40201 and 40203. In T as judged these are an ordinary round, the lightest and the heaviest.
+- **Processor:** the page of round 40200 by the rule of the [earlier check](#one-busy-page-in-real-chromium-what-is-run-and-how-it-is-judged), chosen from the new runs, in Chromium at one message a second. New T, new O and old T on its old page p16 run in turn, three times each. Old T is there as a measure of the machine, whose speed changes through the day.
+
+**The rooms are not the same as before**, even with the same round number: pages now draw fewer random numbers, so ids, layout and links fall out differently. A round compares with the spread of the old rounds and not with its namesake.
+
+**Marks for T at 100 pages**
+
+| Mark      | Good enough                                                                                                                                  | Not good enough                        | Undecided                                                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bytes     | The busiest page is under 94 kB a second in all five rounds, 40200 to 40204. The last two run only if the first three do not all lie past 94 | Past 94 in all three rounds            | Anything else                                                                                                                                              |
+| Processor | In at least two of three runs 95 % of the confirmations due are sent in time and half of the messages have their last one within 500 ms      | Not so in at least two of three runs   | The page carries fewer than three quarters of old p16's confirmations. Then the busiest page of T's heaviest new round is replayed too, and both must hold |
+| Truth     | No pair missed or given twice, none wrongly `acknowledged`                                                                                   | One such case that the change explains | One such case without an explanation                                                                                                                       |
+
+**T is good enough only if it is so on all three, and not good enough as soon as one says so.** Otherwise it is undecided.
+
+**O stays good enough** by the same three marks. If one of its three rounds is past 94, the other two run as well.
+
+**EB and EQ are run again** if the mean of new T's rounds lies outside the old rounds' 107 to 170 kB a second. Inside it, a difference cannot be told from the chance of the rooms.
+
+**Which change moved what** is said only where a figure shows it: the size of one confirmation and one copy, their number, and the processor time. If T's processor answer changes, `main` is replayed at points in between.
