@@ -13,7 +13,8 @@ const playing: RoomMatchView = {
     seat: 1,
     moves: [],
     ownMove: null,
-    refusal: null
+    refusal: null,
+    share: null
 };
 const resigned = [{ number: 1, seat: 2, acceptedAtEpochMs: 1, value: { resign: true } }];
 const away = 'Your opponent is away. The game waits for them, and your own move still counts.';

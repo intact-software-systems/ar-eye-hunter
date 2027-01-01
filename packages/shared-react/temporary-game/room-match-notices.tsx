@@ -1,0 +1,43 @@
+import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
+
+import type { RoomMatch } from './use-room-match.ts';
+
+/** What a game calls the things that every match has. */
+export interface RoomMatchWords {
+    /** While another player is away and the match goes on. */
+    readonly away: string;
+    /** What becomes of the result after the last move. */
+    readonly endings: Partial<Record<RoomMatchView.Status, string>>;
+}
+
+const tooLong = ', because this game has reached its longest length';
+
+const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, string>> = {
+    'number-conflict': ', because another move came first',
+    'move-limit': tooLong,
+    'list-too-large': tooLong
+};
+
+/** What the page of a match waits for, and the way back once the page does not return by itself. */
+export function RoomMatchNotices(
+    { view, reconnect, words }: Pick<RoomMatch, 'view' | 'reconnect'> & { readonly words: RoomMatchWords; }
+) {
+    const { status, isConnected, error, isFull, ownMove, refusal } = view;
+    const isPlaying = status === 'playing';
+    const ending = words.endings[status];
+    return (
+        <>
+            {ending && <p role="status">{ending}</p>}
+            {!isConnected && (error || !reconnect) && <p role="status">{error ?? 'Connection lost. Trying again…'}</p>}
+            {reconnect && (
+                <p role="alert">
+                    This page is not connected. <button onClick={reconnect}>Play here</button>
+                </p>
+            )}
+            {isPlaying && isConnected && !isFull && <p role="status">{words.away}</p>}
+            {isPlaying && ownMove === 'sending' && <p role="status">Sending your move…</p>}
+            {isPlaying && ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
+            {isPlaying && refusal && <p role="alert">{`Your move did not count${refusals[refusal] ?? ''}.`}</p>}
+        </>
+    );
+}
