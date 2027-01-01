@@ -38,7 +38,7 @@ describe('arena recent-room navigation', () => {
             if (!connected) {
                 throw new Error('The arena must be connected before rendering its entry controls.');
             }
-            await act(async () => root.render(createElement(ArenaRoomEntry, { arena: connected })));
+            await act(async () => root.render(createElement(ArenaRoomEntry, { arena: connected, reconnecting: false })));
             const click = async (label: string) => {
                 const button = [...container.querySelectorAll('button')].find((candidate) => candidate.getAttribute('aria-label') === label);
                 if (!button) {

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 import { exposedFaces } from '../drawing/exposed-faces.ts';
 import {
-    adjacentCell,
     AREA,
     BLOCK_SIZE,
     blockCenter,
@@ -20,6 +19,7 @@ import { resolvePaintFinish } from '../materials/finishes/paint-finish.ts';
 import { shadePaint, shadePlainPaint } from '../materials/shade-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { SurfaceNets } from './creations/surface-nets.ts';
+import { silhouetteEdges } from './silhouette-edges.ts';
 import {
     animateSurfacePixels,
     createSurfacePixels,
@@ -92,31 +92,6 @@ export function computePaintFootprint(cells: Uint8Array) {
     return footprint;
 }
 
-function silhouetteEdges(faces: readonly number[], grid: Uint8Array) {
-    const edges = new Uint8Array(faces.length * 4);
-    faces.forEach((address, index) => {
-        const pixel = Math.floor(address / 6) % AREA;
-        const face = address % 6;
-        const start = index * 4;
-        if (face < 4) {
-            if (!grid[adjacentCell(pixel, face)]) {
-                edges.fill(1, start, start + 4);
-            }
-            return;
-        }
-        // Front and back have opposite horizontal texture axes.
-        const first = !grid[adjacentCell(pixel, face === 4 ? 1 : 0)];
-        const last = !grid[adjacentCell(pixel, face === 4 ? 0 : 1)];
-        const top = !grid[adjacentCell(pixel, 2)];
-        const bottom = !grid[adjacentCell(pixel, 3)];
-        edges[start] = Number(first || bottom);
-        edges[start + 1] = Number(last || bottom);
-        edges[start + 2] = Number(last || top);
-        edges[start + 3] = Number(first || top);
-    });
-    return new THREE.BufferAttribute(edges, 1);
-}
-
 interface FinishBuffer {
     readonly values: number[];
     readonly axes: number[];
@@ -172,7 +147,7 @@ export function createVoxelMesh(
         const tile = effect ? palette.length + surfaceEffects.indexOf(effect) * tiles + (ink - 1) % tiles : ink - 1;
         appendFace(surface, volume, { ...cell, tile });
     }
-    if (item?.surface === 'Smooth') {
+    if (item?.surface === 'Smooth' || volume.corners) {
         const corners = volume.corners ?? new SurfaceNets(volume);
         corners.round(surface.positions, surface.normals);
     }
@@ -182,7 +157,10 @@ export function createVoxelMesh(
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uv, 2));
     if (item) {
         const footprint = volume.footprint ?? computePaintFootprint(volume.cells);
-        geometry.setAttribute('paintEdge', silhouetteEdges(surface.faces, footprint));
+        geometry.setAttribute(
+            'paintEdge',
+            silhouetteEdges(surface.faces, footprint, item.surface === 'Smooth' ? surface.normals : undefined)
+        );
     }
     if (buffer) {
         geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(buffer.values, 4));

@@ -11,7 +11,7 @@
     font-size: 14px;
     line-height: 1.15;
 }
-.power-picker > button .ability-icon { width: 22px; height: 22px; }
+.power-picker > button svg { color: var(--mint); width: 22px; height: 22px; }
 .power-picker > button[aria-pressed=true] {
     border-color: var(--mint);
     box-shadow: inset 0 -3px var(--mint);
@@ -67,12 +67,13 @@
     .workshop-tools .suggested-flight { padding-block: 0; }
 }
 @media (orientation: landscape) and (max-height: 440px) and (min-width: 560px) {
+    .workshop-tools .power-picker > button { font-size: 13px; padding-inline: 0; }
     .workshop-tools .power-picker {
         grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 2px;
     }
     .workshop-tools .power-picker > .power-hint {
-        grid-column: span 5;
+        grid-column: span 4;
         align-self: center;
     }
 }

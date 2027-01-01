@@ -19,7 +19,7 @@ the groups.
 | Field                      | Bound                                                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `groups`                   | One or more valid group references, no two alike, all in one application and workspace: the rooms of the point.                                                                |
-| `participantCount`         | A whole number from 2 to 50: the agents of each room.                                                                                                                          |
+| `participantCount`         | A whole number from 2 to 100: the agents of each room.                                                                                                                         |
 | `publisherCount`           | A whole number of at least 1 and at most `participantCount - 1`: the agents of each room that publish. Every other agent subscribes.                                           |
 | `carrier`                  | `ws`, `rtc` or `rtc-with-ws-fallback`.                                                                                                                                         |
 | `publishIntervalMs`        | A positive whole number of milliseconds. Not longer than `publication.cadenceMs` only under the rules of a point at or above the cadence (below).                              |
@@ -39,7 +39,7 @@ the groups.
 | `clock`                    | `{ kind: 'own' }`, or `{ kind: 'api-time' }`: the clock the frames' stamps and their ages are read on, each agent's own or the API's.                                          |
 
 Every room has the same shape, so a point has `groups.length x participantCount` agents, and at
-most 50: more is `agent-count-above-limit` at `$.groups`, checked when `participantCount` holds its
+most 100: more is `agent-count-above-limit` at `$.groups`, checked when `participantCount` holds its
 own bound. A group that repeats an earlier one is `duplicate-group`, and one outside the first
 group's application and workspace is `group-outside-first-scope`, each at `$.groups[n]`: a run signs
 every one of its agents into one application and workspace. That scope is the first group's
@@ -151,7 +151,7 @@ API's clock and each arrival is put on it before its age is taken ("The clock of
 `invalid-clock` at `$.clock` is a clock of neither kind, and `api-time-with-churn` at `$.clock` a point on
 the API's clock that churns: the frames a churner is owed are split by the loop children's and the
 churner's own command times, which stay on each agent's own clock. The hosted
-points of manifests 25 to 34 state `api-time`: their agents run on more than one machine. The local points
+points of manifests 25 to 37 state `api-time`: their agents run on more than one machine. The local points
 state `own`, except `granted-one-room`, which is manifest 25's point.
 
 The interval, the window and the frame count are one publisher's: every publisher of a point sends
@@ -1551,7 +1551,7 @@ the run: nothing was measured.
   page. `'admissions'` keeps every outcome of every copy, not the refusals alone: a `committed` row shows that the
   page had a frame it never handed on, an earlier refusal for another reason shows that the frame was lost there, and
   a row over `ws` ends the path argument. Without those rows a loss would pass as overtaken. The
-  subscribers of manifests 26 to 34 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
+  subscribers of manifests 26 to 37 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
   so in a run of it no missing frame can be proven overtaken and each one fails the run; the summary says that no
   subscriber's page logged its admissions. The layouts and their edges are logged either way.
   A second publisher logs no admissions unless the point measures its lateness, and the judge reads none of a member a granted topic excludes, so a subscriber's missing frame counts as a loss wherever such an agent has an edge to that subscriber, above or below it, unless the subscriber's own page logged the skip; manifests 25 to 34 have one publisher a room, and 25 alone excludes members.
@@ -1875,6 +1875,9 @@ With these limits:
   out room by room, so `controller-01` to `controller-10` are the first room's and `controller-41` to `controller-50` the
   fifth's. The materializer names the rooms after the run's group, `<group id>-2` to `<group id>-5`, and writes them into
   `metadata.furtherRooms`.
+- A hosted run of `35-`, `36-` and `37-publication-workload-ws-...-agent-5m-2hz.json` (extended, never on a `main`
+  push): the point of 27 in one room of 50, 75 and 100. The API's defaults plan a mesh at these sizes, which the owner
+  checks.
 - Hosted manifests of any other point.
 - A hosted measurement of a clock offset: what the round trips to a hosted API leave uncertain is known
   only from a hosted run.

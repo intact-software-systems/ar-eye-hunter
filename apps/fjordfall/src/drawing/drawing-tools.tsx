@@ -74,7 +74,6 @@ interface ActionsProps extends DrawingControls {
     readonly select: (id: string) => void;
     readonly empty: boolean;
     readonly layer: string;
-    readonly name: string;
     readonly starters: () => void;
 }
 
@@ -82,7 +81,8 @@ const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, 
 const defaultDrawingOptions: DrawingOptions = {
     width: 0,
     symmetry: 'Off',
-    grid: true,
+    grid: false,
+    snap: false,
     lightPaper: false,
     live: false,
     pressure: false,
@@ -237,12 +237,11 @@ function useDrawingTable(studio: Studio) {
         layer: active?.id ?? '',
         empty
     };
-    const name = studio.selection?.name ?? active?.name ?? 'New sketch';
-    return { settings, name, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
+    return { settings, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
 }
 
 export function DrawingTools({ studio }: { readonly studio: Studio; }) {
-    const { settings, name, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
+    const { settings, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
         useDrawingTable(studio);
     const { options, change } = settings;
     const { world, drawTool } = studio.snapshot();
@@ -264,7 +263,6 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     {...settings}
                     ideas={() => showPicker('ideas')}
                     wake={() => showPicker('wake')}
-                    name={name}
                     select={select}
                     hideGuide={guide ? () => setStart(undefined) : undefined}
                 />
@@ -381,7 +379,7 @@ function DrawingSurface(
     );
 }
 
-function DrawingActions({ name, select, empty, hideGuide, ideas, wake, ...settings }: ActionsProps) {
+function DrawingActions({ select, empty, hideGuide, ideas, wake, ...settings }: ActionsProps) {
     const { studio, layer } = settings;
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
@@ -391,11 +389,18 @@ function DrawingActions({ name, select, empty, hideGuide, ideas, wake, ...settin
 
     return (
         <div className="drawing-actions">
-            <span>{name} · 64 × 64</span>
             {hideGuide && <button className="hide-guide" onClick={hideGuide}>Hide guide</button>}
             {!studio.selection && !empty && !sketch.layers && (
                 <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
+            <button
+                className="snap"
+                title="Straighten lines and tidy squares and circles"
+                aria-pressed={settings.options.snap}
+                onClick={() => settings.change({ ...settings.options, snap: !settings.options.snap })}
+            >
+                Snap
+            </button>
             <DrawingOptionsMenu {...settings} />
             {!studio.selection && <LayerPanel studio={studio} active={layer} select={select} />}
             {soloDrawing && (
@@ -408,7 +413,6 @@ function DrawingActions({ name, select, empty, hideGuide, ideas, wake, ...settin
                             onClick={ideas}
                         >
                             <WandSparkles />
-                            <span>Make it magical</span>
                         </button>
                     )}
                     <button

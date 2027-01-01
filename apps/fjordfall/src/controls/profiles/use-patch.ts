@@ -89,7 +89,7 @@ function usePatchState({ studio, item }: ShapeDialogProps, directional: boolean)
     };
 }
 
-function firstSurface(rect: DOMRect, pick: ReturnType<typeof usePatchState>['pick']) {
+export function firstSurface(rect: DOMRect, pick: ReturnType<typeof usePatchState>['pick']) {
     // An arch or a pair of legs can leave the centre ray empty. Only auto-aim the first keyboard edit.
     const x = rect.width / 2;
     const y = rect.height / 2;

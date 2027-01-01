@@ -13,7 +13,8 @@ import {
     ArenaHud,
     ArenaPeers,
     ArenaScene,
-    useArenaPresentation
+    useArenaPresentation,
+    type ArenaPresentationProps
 } from './arena-ui/arena-presentation.tsx';
 import { DiagnosticsDrawer } from './arena-ui/diagnostics-drawer.tsx';
 import { ArenaMatchOutcome, resolveShownArenaOutcome } from './arena-ui/match-winner-overlay.tsx';
@@ -39,7 +40,6 @@ export default function App({ pageReload, clock }: AppProps) {
     const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
     usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint({ arena, showsOutcome: outcome !== undefined }));
-    const disconnection = resolveArenaDisconnection(arena.connectionState);
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
@@ -86,24 +86,7 @@ export default function App({ pageReload, clock }: AppProps) {
             >
                 {operationsOpen ? 'Close Ops' : 'Ops'}
             </button>
-            {/* The panels' own reads connect when the page is shown again, so a disconnection closes them. */}
-            {disconnection
-                ? (
-                    <TabDisconnectionNotice
-                        takenOver={disconnection === 'replaced'}
-                        gameName="AR Eye Hunter"
-                        roomNoun="arena"
-                        error={arena.error}
-                        onReconnect={arena.reconnect}
-                    />
-                )
-                : (
-                    <ArenaOperations
-                        arena={arena}
-                        localColor={presentation.localColor}
-                        matchRemainingMs={presentation.matchRemainingMs}
-                    />
-                )}
+            <ArenaSidePanel arena={arena} presentation={presentation} reconnecting={reconnecting} />
             <GuestSeatEndedNotice auth={rallar.auth} roomNoun="arena" />
             <ArenaPeers arena={arena} />
             {diagnosticsOpen && (
@@ -127,6 +110,29 @@ export default function App({ pageReload, clock }: AppProps) {
             />
         </main>
     );
+}
+
+/** The panels' own reads connect when the page is shown again, so a disconnection closes them. */
+function ArenaSidePanel({ arena, presentation, reconnecting }: ArenaPresentationProps) {
+    const disconnection = resolveArenaDisconnection(arena.connectionState);
+    return disconnection
+        ? (
+            <TabDisconnectionNotice
+                takenOver={disconnection === 'replaced'}
+                gameName="AR Eye Hunter"
+                roomNoun="arena"
+                error={arena.error}
+                onReconnect={arena.reconnect}
+            />
+        )
+        : (
+            <ArenaOperations
+                arena={arena}
+                reconnecting={reconnecting}
+                localColor={presentation.localColor}
+                matchRemainingMs={presentation.matchRemainingMs}
+            />
+        );
 }
 
 /** The reason stands below the sign-in form in Ops, which may be closed or left at another place. */

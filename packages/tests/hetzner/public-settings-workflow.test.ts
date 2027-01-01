@@ -174,6 +174,7 @@ function toRunnerEnvironment(directory: string): Readonly<Record<string, string>
         EFFECTS: path.join(directory, 'effects'),
         RUNNER_TEMP: directory,
         GITHUB_OUTPUT: path.join(directory, 'outputs'),
+        GITHUB_STEP_SUMMARY: path.join(directory, 'summary'),
         HETZNER_HOST: 'fixture',
         HETZNER_USER: 'fixture',
         RALLAR_API_ENV_FILE: path.join(directory, 'api.env'),
@@ -431,6 +432,18 @@ describe('public settings preservation at workflow boundaries', () => {
         expect(outcome.stdout).toContain('public settings');
         expect(outcome.outputs.exit_code).toBe('1');
         expect(outcome.effects).toBe('');
+    });
+
+    it('waits with its rollout for an undo that takes the lock until the last moment', async (context) => {
+        const directory = await createRunnerFixture(context);
+        const stopWorkers = path.join(directory, 'rallar-controller/10-stop-headless-workers.sh');
+        const undo = 'flock "$RALLAR_CONTROLLER_LOCK_ROOT/controller.lock" bash -c \'echo taken; exec >&- 2>&-; sleep 1; echo "undo ended" >>"$EFFECTS"\'';
+        await writeFile(stopWorkers, `#!/usr/bin/env bash\nread -r < <(${undo})\n`);
+
+        const outcome = await runRunnerWorkflow(context, directory);
+
+        expect(outcome.outputs.exit_code).toBe('0');
+        expect(outcome.effects).toMatch(/^undo ended\nrollout\|/);
     });
 
     it.for([

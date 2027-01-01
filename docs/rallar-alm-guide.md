@@ -542,9 +542,10 @@ channel and is `members`
 ([`resolveBrowserChannelAccess`](../packages/shared-web/browser/messages/to-browser-message-send-defaults.ts)),
 a typed channel states its `access` itself
 ([`rallar-message-contracts.ts`](../packages/shared-web/browser/messages/rallar-message-contracts.ts)),
-any send on a topic the server declares granted still needs `publish`, whichever channel or lane it
+any send on a granted topic still needs `publish`, whichever channel or lane it
 leaves ([WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages)),
-a topic is granted only when the server declares it so, and a room's creator holds a grant only
+a topic is granted only when its id starts with `room.granted.` or the server declares it so
+([D1515](decisions/alm/d1515.md#d1515)), and a room's creator holds a grant only
 when it declares one
 ([Group Policy And State Routes](./rallar-api-reference.md#group-policy-and-state-routes)). Their
 cutover is the [ALM upgrade rule](./rallar-alm-upgrade-rule.md): no release keeps a decoder for a
@@ -562,8 +563,8 @@ source wins where they differ. Granted topics and subscriptions are
 [preview](#preview-capabilities).
 
 **Who may publish.** On a `members` topic every active member of the room may publish; on a topic
-the server declares `participation: 'granted'`, only a principal its room grants `publish`, or a
-server producer the topic lists
+whose id starts with `room.granted.`, or that the server declares `participation: 'granted'`, only a
+principal its room grants `publish`, or a server producer the topic lists
 ([Group Policy And State Routes](./rallar-api-reference.md#group-policy-and-state-routes)). The WS
 server refuses any other send `no-publish-grant` or `topic-not-granted`
 ([`compute-room-publication-admission.ts`](../packages/shared-server/rallar-system/websocket/room-publication/compute-room-publication-admission.ts)).

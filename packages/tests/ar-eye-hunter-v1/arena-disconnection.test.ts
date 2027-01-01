@@ -1060,7 +1060,7 @@ describe('an arena tab the platform disconnected', () => {
     async function readEntryPanel(): Promise<string> {
         const container = document.createElement('div');
         const root = createRoot(container);
-        await act(async () => root.render(createElement(ArenaRoomEntry, { arena: arena.current! })));
+        await act(async () => root.render(createElement(ArenaRoomEntry, { arena: arena.current!, reconnecting: false })));
         const shown = container.textContent;
         await act(async () => root.unmount());
         return shown;

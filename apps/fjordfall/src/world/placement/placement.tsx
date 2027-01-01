@@ -33,6 +33,7 @@ interface PlacementProps {
 }
 export function Placement({ studio, item }: PlacementProps) {
     const spots = useSpotSearch(studio, item);
+    const open = useContext(TrayVisible);
     const { placement, world } = studio.snapshot();
     const [preview, attach] = useState<Attachment>();
     const aligned = preview?.world === world && preview.item === item ? preview : undefined;
@@ -40,7 +41,14 @@ export function Placement({ studio, item }: PlacementProps) {
         <>
             <div className="placement-tools">
                 <SpotTools studio={studio} item={item} aligned={aligned} spots={spots} />
-                <PlacementAdjustments studio={studio} item={item} />
+                <div className="placement-adjustments">
+                    {open && <PlacementSize studio={studio} item={item} />}
+                    <AdvancedTools task="placement">
+                        <Position studio={studio} item={item} />
+                        <Height studio={studio} item={item} />
+                        <Depth studio={studio} item={item} />
+                    </AdvancedTools>
+                </div>
                 <SnapTools studio={studio} item={item} onPreview={attach} />
                 <small>Tap a spot or drag your creation. Drag empty space to pan. Tap another creation to stack.</small>
                 {!studio.room && placement === 'new' && <small>Place here also saves a copy in My library.</small>}
@@ -84,6 +92,7 @@ function TreetopHeight({ studio, item }: PlacementProps) {
 }
 
 function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
+    const open = useContext(TrayVisible);
     const goal = useContext(ChallengeGoalContext);
     const { invalid, missingSurface, world, companions, placement } = studio.snapshot();
     const neighbours = companions?.length
@@ -92,6 +101,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
     const movingClearance = useMemo(() => createMovingClearanceCheck(world.terrain), [world.terrain]);
     const sweep = movingClearance(item, neighbours);
     const attachment = aligned?.attach ? aligned.snap : undefined;
+    const confirmLabel = attachment ? 'Attach & place' : placementLabel(studio, 'Place');
     const confirm = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => {
         if (aligned) {
@@ -100,12 +110,13 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
         }
     }, [aligned]);
     const saving = studio.savingPlacement;
+    const soloDrawing = placement === 'new' && !world.game && !studio.room;
     const issue = missingSurface
         ? spots.current?.message || invalid || 'Choose another spot for ' + missingSurface.toLowerCase() + '.'
         : invalid;
     return (
         <div className="placement-actions">
-            {saving && placement === 'new' && !world.game && !studio.room && <SavingHint />}
+            {saving && soloDrawing && <SavingHint />}
             {issue && <Recovery studio={studio} item={item} spots={spots} invalid={issue} />}
             {!issue && !aligned && <TreetopHeight studio={studio} item={item} />}
             {!issue && sweep && (
@@ -116,6 +127,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
                 </small>
             )}
             <div className="row">
+                {!open && soloDrawing && <PlacementSize studio={studio} item={item} />}
                 <button disabled={saving && placement === 'move'} onClick={() => studio.cancelPlacement()}>
                     Cancel
                 </button>
@@ -126,15 +138,16 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
                     disabled={!!issue || saving}
                     onClick={() => void studio.confirmPlacement(attachment)}
                 >
-                    {saving ? 'Saving…' : attachment ? 'Attach & place' : placementLabel(studio, 'Place')}
+                    {saving ? 'Saving…' : confirmLabel}
                 </button>
             </div>
         </div>
     );
 }
 
-function PlacementAdjustments({ studio, item }: PlacementProps) {
+function PlacementSize({ studio, item }: PlacementProps) {
     const { companions } = studio.snapshot();
+    const label = companions?.length ? 'Group size' : 'Creation size';
     const saving = studio.savingPlacement;
     const scale = item.scale ?? 1;
     const sizes = [...new Set([...placementSizes, scale])].sort((a, b) => a - b);
@@ -146,27 +159,21 @@ function PlacementAdjustments({ studio, item }: PlacementProps) {
         });
     }
     return (
-        <div className="placement-adjustments">
-            <label>
-                {companions?.length ? 'Group size' : 'Creation size'}
-                <select
-                    value={scale}
-                    disabled={saving}
-                    onChange={(event) => studio.preview({ ...item, scale: Number(event.target.value) })}
-                >
-                    {sizes.map((size) => (
-                        <option value={size} disabled={!fitsGroup(size)} key={size}>
-                            {Number((size * 100).toFixed(2))}%
-                        </option>
-                    ))}
-                </select>
-            </label>
-            <AdvancedTools task="placement">
-                <Position studio={studio} item={item} />
-                <Height studio={studio} item={item} />
-                <Depth studio={studio} item={item} />
-            </AdvancedTools>
-        </div>
+        <label className="placement-size">
+            <span>{label}</span>
+            <select
+                aria-label={label}
+                value={scale}
+                disabled={saving}
+                onChange={(event) => studio.preview({ ...item, scale: Number(event.target.value) })}
+            >
+                {sizes.map((size) => (
+                    <option value={size} disabled={!fitsGroup(size)} key={size}>
+                        {Number((size * 100).toFixed(2))}%
+                    </option>
+                ))}
+            </select>
+        </label>
     );
 }
 

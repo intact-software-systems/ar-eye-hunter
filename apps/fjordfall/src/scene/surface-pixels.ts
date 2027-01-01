@@ -10,7 +10,10 @@ import {
 export const tiles = colours.length;
 export const rows = finishes.length + surfaceEffects.length;
 const tileSize = 16;
-function textureValue(material: string, x: number, y: number) {
+export const width = tiles * tileSize;
+export const height = rows * tileSize;
+
+function textureValue(material: typeof finishes[number], x: number, y: number) {
     const grain = ((x * 39 + y * 13 + x * y * 7) % 29) / 29;
     switch (material) {
         case 'Timber':
@@ -19,13 +22,11 @@ function textureValue(material: string, x: number, y: number) {
             return (x + y) % 13 < 3 ? 1.4 : 0.95;
         case 'Steel':
             return (x === 1 || y === 1 || x === 14 || y === 14) ? 0.64 : 1.04 + 0.18 * Math.sin((x + y) / 4);
-        default:
-            return (x === 0 || y === 0) ? 0.84 : 0.96 + grain * 0.08;
+        case 'Paint':
+            return 1;
     }
 }
 
-export const width = tiles * tileSize;
-export const height = rows * tileSize;
 function pixel(tile: number, x: number, y: number) {
     return (tile % tiles * tileSize + x + (Math.floor(tile / tiles) * tileSize + y) * width) * 4;
 }
@@ -39,7 +40,8 @@ export function createSurfacePixels() {
                 const offset = pixel(index, x, y);
                 const factor = textureValue(material, x, y);
                 for (let channel = 0; channel < 3; channel++) {
-                    bytes[offset + channel] = Math.min(255, base[channel] * 255 * factor);
+                    const value = base[channel] * 255 * factor;
+                    bytes[offset + channel] = material === 'Paint' ? Math.round(value) : Math.min(255, value);
                 }
                 bytes[offset + 3] = material === 'Glass' ? 155 : 255;
             }

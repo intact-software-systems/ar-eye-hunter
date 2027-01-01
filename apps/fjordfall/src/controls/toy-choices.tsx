@@ -11,53 +11,33 @@ const flatLabels = { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' };
 
 export function ToyChoices({ studio, preview, polish }: ToyProps) {
     const { choices, shape, after } = polish;
-    const labels = polish.flatPaint ? flatLabels : { Sculpt: 'Clay', Plush: 'Plush', Blocky: 'Blocky' };
     const before = after.sketch !== preview.model.sketch;
+    const fittedFrom = choices.find((option) => option.name === shape)?.fittedFrom;
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
-            <div
-                className="outline-profiles toy-choices"
-                style={{ gridTemplateColumns: 'repeat(' + choices.length + ', minmax(0, 1fr))' }}
-            >
-                {choices.map(({ name, model }) => {
-                    const base = model.sketch;
-                    const label = (name === 'Sculpt' || name === 'Plush' || name === 'Blocky')
-                        ? labels[name]
-                        : name;
-                    return (
+            <ToyProfiles studio={studio} preview={preview} polish={polish} />
+            {polish.flatPaint
+                ? (
+                    <small role="status">
+                        {fittedFrom
+                            ? 'Fits ' + fittedFrom + ' to ' + after.sketch.depth + ' blocks · Paper unchanged'
+                            : polish.fitWarning ?? 'Drag to turn your model'}
+                    </small>
+                )
+                : (
+                    <div className="row">
                         <button
-                            key={name}
-                            aria-label={label}
-                            aria-pressed={!before && shape === name}
-                            onClick={() => studio.outline(name)}
+                            disabled={!polish.canProject || before || shape === 'Blocky'}
+                            aria-pressed={shape !== 'Blocky' && polish.front}
+                            onClick={() => studio.outline('front')}
                         >
-                            <ProfileThumbnail
-                                option={{
-                                    base,
-                                    volume: computeVolume(base),
-                                    profile: name === 'Blocky' ? 'Blocky' : 'Soft',
-                                    cutawayRow: undefined
-                                }}
-                            />
-                            {label}
+                            Front only
                         </button>
-                    );
-                })}
-            </div>
-            {!polish.flatPaint && (
-                <div className="row">
-                    <button
-                        disabled={!polish.canProject || before || shape === 'Blocky'}
-                        aria-pressed={shape !== 'Blocky' && polish.front}
-                        onClick={() => studio.outline('front')}
-                    >
-                        Front only
-                    </button>
-                    <button onClick={() => studio.outline('compare')}>
-                        {before ? 'Show polished' : 'Show original'}
-                    </button>
-                </div>
-            )}
+                        <button onClick={() => studio.outline('compare')}>
+                            {before ? 'Show polished' : 'Show original'}
+                        </button>
+                    </div>
+                )}
             <div className="row">
                 <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
                 {!!preview.regions.length && <button onClick={() => studio.outline('try-round')}>Check holes</button>}
@@ -66,5 +46,35 @@ export function ToyChoices({ studio, preview, polish }: ToyProps) {
                 </button>
             </div>
         </aside>
+    );
+}
+
+function ToyProfiles({ studio, preview, polish }: ToyProps) {
+    const labels = polish.flatPaint ? flatLabels : { Sculpt: 'Clay', Plush: 'Plush', Blocky: 'Blocky' };
+    return (
+        <div className="outline-profiles toy-choices">
+            {polish.choices.map(({ name, model }) => {
+                const base = model.sketch;
+                const label = name === 'Sculpt' || name === 'Plush' || name === 'Blocky' ? labels[name] : name;
+                return (
+                    <button
+                        key={name}
+                        aria-label={label}
+                        aria-pressed={preview.model.sketch === base && polish.shape === name}
+                        onClick={() => studio.outline(name)}
+                    >
+                        <ProfileThumbnail
+                            option={{
+                                base,
+                                volume: computeVolume(base),
+                                profile: name === 'Blocky' || name === 'Cube' ? 'Blocky' : 'Soft',
+                                cutawayRow: undefined
+                            }}
+                        />
+                        {label}
+                    </button>
+                );
+            })}
+        </div>
     );
 }

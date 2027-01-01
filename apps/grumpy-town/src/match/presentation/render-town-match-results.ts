@@ -19,6 +19,7 @@ export function renderTownMatchResults(root: HTMLElement, view: TownMatchSession
     requirePracticeElement(root, '#round-result-title').textContent = interrupted
         ? 'Round interrupted'
         : 'Round complete';
+    requirePracticeElement(root, 'save-app-offer').hidden = interrupted;
     requirePracticeElement(root, '#rematch').hidden = !view.isDirector;
     requirePracticeElement<HTMLButtonElement>(root, '#rematch').disabled = !view.available ||
         (match?.phase !== 'interrupted' && match?.phase !== 'finished');

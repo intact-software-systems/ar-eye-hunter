@@ -17,7 +17,8 @@ import { chooseSculpt, localSculptName } from '../world/build/brush-tools.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
-import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
+import { SculptButton } from './profiles/sculpt-tools.tsx';
+import { DrawingModeContext, SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { TrayVisible } from './settings/advanced-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
@@ -56,6 +57,7 @@ const panelCategory: Record<Panel, Category> = {
 
 export function WorkshopPanel(props: WorkshopProps) {
     const tools = useWorkshopTools(props);
+    const drawing = useContext(DrawingModeContext)?.active;
     const { studio } = props;
     const { outline } = studio.snapshot();
 
@@ -66,7 +68,7 @@ export function WorkshopPanel(props: WorkshopProps) {
                 ref={observeToolTray}
                 className="inspector workshop-panel"
                 data-expanded={tools.tray.open && tools.tray.expanded}
-                style={outline ? { display: 'none' } : undefined}
+                style={outline || drawing ? { display: 'none' } : undefined}
             >
                 {!outline && <WorkshopTray {...props} tools={tools} />}
                 {/* Shape previews temporarily replace the tools. Keep parked destinations and paths alive. */}
@@ -86,7 +88,7 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
     const { tool, brush } = studio.snapshot();
     const { open, show } = tray;
     const goal = useContext(ChallengeGoalContext);
-    const draw = !studio.room && !open && active === 'Shape' && !disabled;
+    const direct = !studio.room && !open && active === 'Shape' && !disabled;
     return (
         <>
             <PinnedTools
@@ -95,7 +97,13 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
                 active={(pin) => pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
                 choose={choose}
             />
-            <ToolTrayHeader tray={tray} closedLabel={draw ? false : 'More tools'}>
+            {direct && (
+                <div className="workshop-direct" role="group" aria-label="Edit in 3D">
+                    <SpatialDrawing compact studio={studio} item={item} />
+                    <SculptButton compact />
+                </div>
+            )}
+            <ToolTrayHeader tray={tray} closedLabel={direct ? false : 'More tools'}>
                 <WorkshopStrip
                     guideActions={!!goal && goal !== 'Place in world' &&
                         (!open || (active !== 'Powers' && active !== 'Abilities'))}
@@ -107,11 +115,6 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
                     sculpt={sculpt}
                 />
             </ToolTrayHeader>
-            {draw && (
-                <div className="workshop-draw">
-                    <SpatialDrawing studio={studio} item={item} />
-                </div>
-            )}
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>

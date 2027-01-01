@@ -1,0 +1,101 @@
+name: Undo API Update
+run-name: API ${{ inputs.action }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Take the last API update back and hold later ones, or let them in again
+        type: choice
+        options: [choose an action, undo, release the hold]
+        default: choose an action
+        required: true
+
+permissions:
+  contents: read
+
+# A queue of its own, so no rollout or test run that waits stands before an undo or takes its place. On the server it
+# waits for the one rollout that runs; the runs that wait then meet the hold.
+concurrency:
+  group: hetzner-api-undo
+  cancel-in-progress: false
+  queue: max
+
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
+jobs:
+  undo:
+    name: ${{ inputs.action }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: production
+    steps:
+      # GitHub always begins with one of the choices, and none that changes the server may be that one.
+      - name: Refuse a run without an action
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          [[ "${ACTION}" == 'choose an action' ]] || exit 0
+          text='No action was chosen. Nothing was changed. Start this workflow again with `undo` or `release the hold`.'
+          echo "::error title=Undo API Update::${text}"
+          echo "${text}" >> "${GITHUB_STEP_SUMMARY}"
+          exit 1
+
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Configure SSH
+        uses: ./.github/actions/hetzner-ssh
+        with:
+          private-key: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+
+      # The scripts go to a folder of their own, because a run that waits replaces ~/rallar-controller without the lock.
+      - name: Undo or release on the server
+        id: server
+        shell: bash
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          undo_dir="$(tar -c -C scripts/hosted-rallar/controller . |
+            ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+              'dir="$(mktemp -d)" && tar -x --no-same-owner -C "${dir}" && echo "${dir}"')"
+          server_log="${RUNNER_TEMP}/undo-api-update.log"
+          set +e
+          ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+            bash -s -- "${undo_dir}" "${ACTION}" 2>&1 <<'REMOTE' | tee "${server_log}"
+          set -euo pipefail
+          undo_dir="$1"
+          shift
+          trap 'rm -rf -- "${undo_dir:?}"' EXIT
+          cd "${undo_dir}"
+          source ./rallar-controller-lock.sh
+          echo 'Waiting until no rollout runs on the server.'
+          rallar_lock_controller 1800 || {
+            echo 'RALLAR_RUN_SUMMARY=Another rollout or test still ran on the server after 30 minutes. Nothing was changed. Start this workflow again.'
+            exit 1
+          }
+          source ./rallar-public-rollout.sh
+          run_rallar_public_rollout 0 ./25-undo-api-rollout.sh "$@"
+          REMOTE
+          exit_code="${PIPESTATUS[0]}"
+          set -e
+          level=notice
+          [[ "${exit_code}" == 0 ]] || level=error
+          sed -n "s/^RALLAR_RUN_SUMMARY=\(.*\)/::${level} title=Undo API Update::\1/p" "${server_log}"
+          sed -n 's/^RALLAR_RUN_SUMMARY=\(.*\)/\1\n/p' "${server_log}" >> "${GITHUB_STEP_SUMMARY}"
+          sed -n 's/^RALLAR_API_COMMIT=/commit=/p' "${server_log}" >> "${GITHUB_OUTPUT}"
+          exit "${exit_code}"
+
+      - name: Confirm what the API runs
+        if: steps.server.outputs.commit != ''
+        uses: ./.github/actions/confirm-running-build
+        with:
+          build-urls: https://api.rallar.intactss.com/api/time
+          commit: ${{ steps.server.outputs.commit }}

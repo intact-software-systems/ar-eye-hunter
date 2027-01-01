@@ -37,6 +37,7 @@ export default defineConfig({
         alias: {
             ...pageBundleAlias,
             '@shared': path.resolve(import.meta.dirname, '../../packages/shared'),
+            '@shared-react': path.resolve(import.meta.dirname, '../../packages/shared-react'),
             '@shared-web': path.resolve(import.meta.dirname, '../../packages/shared-web'),
             '@shared-graph': path.resolve(import.meta.dirname, '../../packages/shared-graph')
         }

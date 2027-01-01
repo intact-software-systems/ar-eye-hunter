@@ -122,6 +122,11 @@ on:
         type: boolean
         default: true
 
+    outputs:
+      held:
+        description: true when API rollouts are on hold, so nothing was rolled out or run
+        value: ${{ jobs.run.outputs.held }}
+
 permissions:
   contents: read
 
@@ -135,6 +140,8 @@ jobs:
     name: Run distributed recipe on Hetzner
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      held: ${{ steps.run_recipe.outputs.held }}
 
     steps:
       - name: Checkout repo
@@ -666,7 +673,8 @@ jobs:
             fi
             echo "RALLAR_WORKER_LIFECYCLE_STARTED=true"
             ./10-stop-headless-workers.sh || true
-            run_rallar_public_rollout
+            # An undo is in no queue with this run, which waits for it and then meets the hold that the undo set.
+            run_rallar_public_rollout 1800
             echo "Rollout completed; skipping duplicate Playwright install during headless worker start."
             RALLAR_INSTALL_PLAYWRIGHT=0
             export RALLAR_INSTALL_PLAYWRIGHT
@@ -805,6 +813,12 @@ jobs:
           if grep -Fqx 'RALLAR_WORKER_LIFECYCLE_STARTED=true' "${operation_log}"; then
             worker_lifecycle_started=true
           fi
+          held=false
+          if grep -q '^RALLAR_API_ROLLOUTS_HELD=' "${operation_log}"; then
+            held=true
+          fi
+          sed -n 's/^RALLAR_RUN_SUMMARY=//p' "${operation_log}" >> "${GITHUB_STEP_SUMMARY}"
+          printf 'held=%s\n' "${held}" >> "${GITHUB_OUTPUT}"
           printf 'worker_lifecycle_started=%s\n' "${worker_lifecycle_started}" >> "${GITHUB_OUTPUT}"
           printf 'exit_code=%s\n' "${operation_exit_code}" >> "${GITHUB_OUTPUT}"
           printf 'started_at=%s\n' "${operation_started_at}" >> "${GITHUB_OUTPUT}"
@@ -985,7 +999,7 @@ jobs:
 
       - name: Generate Hetzner operation diagnostics
         id: operation_diagnostics
-        if: always()
+        if: always() && steps.run_recipe.outputs.held != 'true'
         shell: bash
         env:
           OPERATION_EXIT_CODE: ${{ steps.run_recipe.outputs.exit_code || '1' }}
@@ -1036,7 +1050,7 @@ jobs:
           printf 'diagnostics_dir=%s\n' "${diagnostics_dir}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload Hetzner operation diagnostics
-        if: always()
+        if: always() && steps.run_recipe.outputs.held != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: hetzner-operation-${{ steps.ids.outputs.distributed_run_id }}
@@ -1055,8 +1069,16 @@ jobs:
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
             'cd "${HOME}/rallar-controller" && ./10-stop-headless-workers.sh'
 
+      # A push has nothing to repair while the maintainer holds the rollouts, so its run stays green and says so. Somebody
+      # who started a run by hand asked for this commit and did not get it.
+      - name: Fail a run by hand that met the hold of the API rollouts
+        if: always() && steps.run_recipe.outputs.held == 'true' && github.event_name != 'push'
+        run: |
+          echo '::error title=API rollouts are on hold::Nothing was rolled out and nothing was tested.'
+          exit 1
+
       - name: Fail if distributed recipe operation failed
-        if: always() && steps.operation_diagnostics.outputs.operation_status != 'succeeded'
+        if: always() && steps.run_recipe.outputs.held != 'true' && steps.operation_diagnostics.outputs.operation_status != 'succeeded'
         env:
           FAILURE_CATEGORY: ${{ steps.operation_diagnostics.outputs.failure_category || 'unknown' }}
           FAILURE_STAGE: ${{ steps.operation_diagnostics.outputs.failure_stage || 'unknown' }}

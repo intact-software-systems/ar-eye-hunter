@@ -98,7 +98,8 @@ test('try walking, flapping and steering from Shape before placing anything', as
     }
     await button(page, 'Edit details').click();
     await button(page, 'Shape by touch').click();
-    await page.getByLabel('Touch model').press('ArrowUp');
-    await button(page, 'Keep edit').click();
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await canvas.press('ArrowUp');
+    await canvas.press('Enter');
     await expect(button(page, 'Undo')).toBeEnabled();
 });

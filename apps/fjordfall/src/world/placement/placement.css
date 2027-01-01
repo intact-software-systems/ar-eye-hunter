@@ -201,3 +201,32 @@
     .inspector:not(.collapsed) .placement-tools { gap:var(--tool-gap); }
     .inspector:not(.collapsed) .spot-tools, .inspector:not(.collapsed) .spot-options { gap:2px; }
 }
+.collapsed .placement-size { position:relative; }
+.collapsed .placement-size span { display:none; }
+.collapsed .placement-size::before {
+    content:"Size";
+    position:absolute;
+    top:3px;
+    left:7px;
+    font-size:var(--editor-detail);
+    pointer-events:none;
+}
+.collapsed .placement-size select {
+    height:var(--tool-size);
+    width:68px;
+    padding:14px 0 0 4px;
+    color:var(--mint);
+    font-size:var(--editor-action);
+}
+.placement-drag {
+    position:absolute;
+    bottom:var(--group-gap);
+    left:50%;
+    transform:translateX(-50%);
+    background:var(--panel);
+    border-radius:var(--group-radius);
+    padding:4px 10px;
+    white-space:nowrap;
+    pointer-events:none;
+}
+.build:has(.inspector:not(.collapsed)) .placement-drag { display:none; }

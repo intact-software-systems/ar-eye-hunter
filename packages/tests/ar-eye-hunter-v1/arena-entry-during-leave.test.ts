@@ -156,7 +156,7 @@ describe('an arena chosen while its player is leaving one', () => {
         const isDisabled = (selector: string) => page.querySelector<HTMLButtonElement>(selector)!.disabled;
         const toLeaveLabel = () => [...page.querySelectorAll('button')].some((button) => button.textContent === 'Leaving…') ? 'Leaving…' : 'Leave arena';
         const watching = { ...connection, spectating: true };
-        await show(createElement(ArenaOperations, { arena: watching, localColor: '#00ffff', matchRemainingMs: 0 }));
+        await show(createElement(ArenaOperations, { arena: watching, reconnecting: false, localColor: '#00ffff', matchRemainingMs: 0 }));
         const disabled = ['Quick Join', 'New Arena', 'New unlisted arena', 'New code arena', 'New invite-only arena', toLeaveLabel(), 'Join as player']
             .filter((label) => requireButton(page, label).disabled);
         disabled.push(
@@ -199,7 +199,7 @@ describe('an arena chosen while its player is leaving one', () => {
     async function useEntryPanel(press: (panel: HTMLElement) => void): Promise<void> {
         const panel = document.createElement('div');
         const root = createRoot(panel);
-        await act(async () => root.render(createElement(ArenaRoomEntry, { arena: arena.current! })));
+        await act(async () => root.render(createElement(ArenaRoomEntry, { arena: arena.current!, reconnecting: false })));
         await act(async () => press(panel));
         await act(async () => root.unmount());
     }

@@ -13,7 +13,15 @@ import { SPAWN } from '../../../../../../apps/fjordfall/src/world/cove.ts';
 import { createObject, createWorld } from '../../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../../../../packages/game-assets/three/three-rigid-models.ts';
 
-function openMeadow(radius = 1) {
+interface MeadowFixture {
+    readonly mesh: TerrainMesh;
+    readonly meadow: Meadow;
+    readonly scene: THREE.Scene;
+    plant(world: Terrain, center?: { x: number; z: number; }, level?: number): number[][];
+    dispose(): void;
+}
+
+function openMeadow(radius = 1): MeadowFixture {
     const scene = new THREE.Scene();
     const daylight = new Daylight(scene);
     const models = new ThreeRigidModels({ files: {}, baseUrl: '', fetch, parse: parseRigidModel });
@@ -33,7 +41,6 @@ function openMeadow(radius = 1) {
                 for (let i = 0; i < node.count; i++) {
                     node.getMatrixAt(i, matrix);
                     const root = new THREE.Vector3().setFromMatrixPosition(matrix);
-                    expect(root.y).toBe(groundLevel(world, root));
                     roots.push(root);
                 }
             }
@@ -50,15 +57,18 @@ function openMeadow(radius = 1) {
 }
 
 it('keeps the meadow rooted across streams, edits and undo even without the kit', () => {
-    const { plant, scene, dispose } = openMeadow();
+    const { plant, mesh, dispose } = openMeadow();
     const world = starterTerrain('Grasslands');
     try {
         const roots = plant(world);
         expect(roots.length).toBeGreaterThan(0);
         expect(roots.some(([x, , z]) => Math.hypot(x, z - 10) < 2)).toBe(false);
         const [x, y, z] = roots.find(([x, , z]) => Math.abs(x) < 5 && z > 0 && z < 6)!;
-        const ray = new THREE.Raycaster(new THREE.Vector3(x, y + 5, z), new THREE.Vector3(0, -1, 0));
-        expect(ray.intersectObjects(scene.children)[0].point.y).toBe(y);
+        const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+        for (const [a, height, b] of roots) {
+            ray.ray.origin.set(a, 50, b);
+            expect(ray.intersectObject(mesh)[0].point.y).toBeCloseTo(height, 4);
+        }
         const cell = { x: Math.floor(x), y, z: Math.floor(z) };
         const lowered = editTerrain(world, cell, { mode: 'Lower', material: 'Grass', radius: 2 });
         expect(groundLevel(lowered, cell)).toBe(y - 1);

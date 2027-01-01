@@ -15,7 +15,15 @@ export interface MixedFleet {
     };
 }
 
-export const MIXED_QUALIFICATION_SIZES = ['1', '5', '15', '25', '50'] as const;
+/** The stages of a qualification in order. 50 + 25 stands between the even sizes, so that each step adds 25 on one side. */
+export const MIXED_QUALIFICATION_STAGES = [
+    { github: '1', cloudflare: '1' },
+    { github: '5', cloudflare: '5' },
+    { github: '15', cloudflare: '15' },
+    { github: '25', cloudflare: '25' },
+    { github: '50', cloudflare: '25' },
+    { github: '50', cloudflare: '50' }
+] as const;
 export const MIXED_GITHUB_SHARD_SIZE = 10;
 
 export function computeGithubShardCount(github: number): number {
@@ -23,7 +31,9 @@ export function computeGithubShardCount(github: number): number {
 }
 
 export function computeMixedFleet(github: string, cloudflare: string): MixedFleet | undefined {
-    const qualification = github === cloudflare && MIXED_QUALIFICATION_SIZES.some((size) => size === github);
+    const qualification = MIXED_QUALIFICATION_STAGES.some((stage) =>
+        stage.github === github && stage.cloudflare === cloudflare
+    );
     const bounded = /^[1-5]$/.test(github) && /^[1-5]$/.test(cloudflare);
     return bounded || qualification ? createFleet(github, cloudflare) : undefined;
 }

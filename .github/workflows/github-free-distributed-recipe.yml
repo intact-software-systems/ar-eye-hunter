@@ -43,7 +43,7 @@ on:
         required: true
         default: apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json
       target_agent_count:
-        description: Total agents (mixed fleet includes both providers, 2 to 10 or 30/50/100 for pinned CLI qualification)
+        description: Total agents (mixed fleet includes both providers, 2 to 10 or 30/50/75/100 for pinned CLI qualification)
         type: number
         default: 50
       agents_per_job:
@@ -296,6 +296,7 @@ jobs:
     env:
       PILOT_ID: mixed-${{ github.run_id }}-${{ github.run_attempt }}
       LOCAL_AGENT_COUNT: ${{ inputs.agents_per_job }}
+      TOTAL_AGENT_COUNT: ${{ inputs.target_agent_count }}
     steps:
       - name: Checkout mixed RTC source
         uses: actions/checkout@v7
@@ -312,7 +313,7 @@ jobs:
           pattern: ${{ env.PILOT_ID }}-shard-*
           path: ${{ runner.temp }}/mixed-evidence
       - name: Combine ICE observations and verify runner cleanup
-        run: node scripts/hosted-rallar/mixed-rtc/github-shards/merge-github-shards.ts "$PILOT_ID" "$RUNNER_TEMP/mixed-evidence" "$LOCAL_AGENT_COUNT"
+        run: node scripts/hosted-rallar/mixed-rtc/github-shards/merge-github-shards.ts "$PILOT_ID" "$RUNNER_TEMP/mixed-evidence" "$LOCAL_AGENT_COUNT" "$TOTAL_AGENT_COUNT"
       - name: Retain combined RTC evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -421,7 +422,7 @@ jobs:
           fi
           while IFS= read -r agent_id; do
             [[ -z "${agent_id}" ]] && continue
-            if [[ ! "${agent_id}" =~ ^${AGENT_PREFIX}-[0-9][0-9]$ ]]; then
+            if [[ ! "${agent_id}" =~ ^${AGENT_PREFIX}-([0-9][0-9]|[1-9][0-9][0-9])$ ]]; then
               echo "::error::Role-map agent ${agent_id} must match selected agent_prefix ${AGENT_PREFIX}." >&2
               exit 1
             fi

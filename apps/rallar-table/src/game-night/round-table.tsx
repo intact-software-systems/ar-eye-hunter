@@ -18,6 +18,7 @@ import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
 import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
+import { SaveTable } from '../install/save-table.tsx';
 import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
 import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
@@ -189,6 +190,7 @@ export function RoundTable(props: RoundTableProps) {
                     </>
                 )
                 : <button onClick={() => setConfirm(true)}>Leave round</button>)}
+            {match?.result && !props.watch && <SaveTable />}
             {ended && props.watch && <p>The host can now release the table for the next pair.</p>}
         </section>
     );

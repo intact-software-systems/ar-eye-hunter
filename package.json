@@ -142,6 +142,7 @@
     "check:transaction-writes": "node scripts/transaction-write-check/check-transaction-writes.mjs",
     "check:changed-format": "node scripts/check-changed-format.mjs",
     "check:decision-records": "node scripts/decision-records/check-decision-records.ts",
+    "check:migrations": "node scripts/check-migrations.ts",
     "check:direct-writes": "node scripts/direct-write-check/check-direct-writes.mjs",
     "test:transaction-writes": "vitest run packages/tests/repo/transaction-write-check.test.ts",
     "test:repo-structure": "vitest run packages/tests/repo/repo-structure-check",
