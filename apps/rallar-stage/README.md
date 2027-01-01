@@ -48,8 +48,8 @@ that blocks the window opens a tab instead, and the host is away until the host'
 
 Only the host may send on `room.granted.stage.show`.
 
-- **The server declares it.** `scripts/start-rallar.ts` names it in `RALLAR_GRANTED_WS_TOPICS_JSON` for the local
-  server. Without that declaration every send is refused.
+- **Its name gives it rights.** A topic whose name starts with `room.granted.` always needs rights (D1515), so the server
+  needs no setting for it.
 - **The host gives the rights.** The room belongs to the host's account. The host's page gives itself `publish` and
   each newcomer `subscribe`, never both. A follower subscribes as soon as its page reads that right, and again after
   each time it was disconnected.
