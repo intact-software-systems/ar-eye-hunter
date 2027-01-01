@@ -1,12 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
-import type { NightGame } from '../../../src/game-night/round.ts';
+import type { NightGame, nightGames } from '../../../src/game-night/round.ts';
 import { expectVisitor, takeSeat } from '../guest-lobby.ts';
 import { hostParty } from './households.ts';
 
 interface MatchedGame {
     readonly game: NightGame;
-    readonly title: string;
+    readonly title: typeof nightGames[NightGame];
 }
 
 export async function takeMatchedSeats(page: Page, other: Page, { game, title }: MatchedGame) {

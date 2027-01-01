@@ -1,6 +1,7 @@
-import { Either } from '@shared/resilience/Either.ts';
-import { morrisGame } from '../games.ts';
+import type { ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { morrisGame } from '../games.ts';
 import type {
     Seat,
     TableRules,
@@ -13,7 +14,7 @@ export interface Position extends TurnState {
     readonly prior: readonly string[];
 }
 
-export interface Action {
+export interface Action extends ApiJsonObject {
     readonly from: number | null;
     readonly to: number;
     readonly remove: number | null;
@@ -116,10 +117,12 @@ export function legalTurns(position: Position): readonly Action[] {
 
 function captureTurns({ board, side }: Position, from: number | null, to: number): Action[] {
     const opponents = board.flatMap((piece, i) => piece !== null && piece !== side ? [i] : []);
-    const exposed = opponents.filter((point) =>
-        !through[point].some((line) => line.every((i) => board[i] === board[point]))
-    );
+    const exposed = opponents.filter((point) => !inMill(board, point));
     return (exposed.length ? exposed : opponents).map((remove) => ({ from, to, remove }));
+}
+
+function inMill(board: Position['board'], point: number): boolean {
+    return through[point].some((line) => line.every((i) => board[i] === board[point]));
 }
 
 export function playLegalTurn(position: Position, { from, to, remove }: Action): Position {

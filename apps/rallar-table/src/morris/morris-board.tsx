@@ -5,7 +5,6 @@ import {
 
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
-
 import {
     colours,
     legalTurns,
@@ -24,7 +23,7 @@ interface SurfaceProps {
     readonly board: Position['board'];
     readonly available: ReadonlySet<number | null>;
     readonly selected: number | undefined;
-    readonly step: keyof Action;
+    readonly step: 'from' | 'to' | 'remove';
     readonly disabled: boolean;
     readonly select: (index: number) => void;
 }

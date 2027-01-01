@@ -6,8 +6,8 @@ import {
 } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import type { Action } from '../battleship/battleship.ts';
 import { NightDiagnostics } from '../diagnostics/night.ts';
 import { credentials } from '../party/credentials.ts';
 import type { NightGame, RoundView } from './round.ts';
@@ -49,7 +49,7 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, set
         };
     }, [game, lobbyId, groupId, occurrence, watch, event, setInterrupted, attempt]);
 
-    function send(action?: readonly string[] | Action | string | number) {
+    function send(action?: ApiJsonValue) {
         const ws = socket.current;
         const match = view?.match;
         if (!match || ws?.readyState !== WebSocket.OPEN || status !== 'online') {

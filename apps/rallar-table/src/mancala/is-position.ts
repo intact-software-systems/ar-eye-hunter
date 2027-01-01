@@ -1,10 +1,18 @@
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
 import { matchesOutcome } from '../online/matches-outcome.ts';
-import { mancala, pits, type Position } from './mancala.ts';
+import {
+    mancala,
+    pits,
+    type Position
+} from './mancala.ts';
 
 export function isAction(value: unknown): value is number {
     return typeof value === 'number' && pits.includes(value);
+}
+
+export function toMancalaAction(move: string, before: Position) {
+    return pits.find((index) => mancala.describe(index, before) === move);
 }
 
 export function isPosition(value: unknown, history: readonly string[]): value is Position {
@@ -17,7 +25,7 @@ export function isPosition(value: unknown, history: readonly string[]): value is
         return false;
     }
     for (const move of history) {
-        const pit = pits.find((index) => mancala.describe(index, expected) === move);
+        const pit = toMancalaAction(move, expected);
         if (pit === undefined) {
             return false;
         }

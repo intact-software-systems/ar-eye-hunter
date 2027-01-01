@@ -1,4 +1,4 @@
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
 import type { Action, Position } from './morris.ts';
 

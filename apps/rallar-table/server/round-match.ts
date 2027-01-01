@@ -15,8 +15,14 @@ import {
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
+import { hnefatafl } from '../src/hnefatafl/hnefatafl.ts';
+import * as Hnefatafl from '../src/hnefatafl/is-position.ts';
 import * as LanternCase from '../src/lantern-case/lantern-case.ts';
+import * as Mancala from '../src/mancala/is-position.ts';
+import { mancala } from '../src/mancala/mancala.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
+import * as Morris from '../src/morris/is-position.ts';
+import { morris } from '../src/morris/morris.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
 import type { TableDecoder } from '../src/online/table-protocol.ts';
 import { stigespillGames } from '../src/party/games.ts';
@@ -109,6 +115,12 @@ export function createRoundMatch(game: NightGame, id: string): RoundMatch {
             return { game, match: createMatch(checkers, id) };
         case 'hex':
             return { game, match: createMatch(hex, id) };
+        case 'nine-mens-morris':
+            return { game, match: createMatch(morris, id) };
+        case 'mancala':
+            return { game, match: createMatch(mancala, id) };
+        case 'hnefatafl':
+            return { game, match: createMatch(hnefatafl, id) };
         case 'reversi':
             return { game, match: createMatch(reversi, id) };
         case 'four-in-a-row':
@@ -191,6 +203,12 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
             return applyRoundTurn(play, turn, { rules: checkers, isAction: isPath });
         case 'hex':
             return applyRoundTurn(play, turn, { rules: hex, isAction: Hex.isAction });
+        case 'nine-mens-morris':
+            return applyRoundTurn(play, turn, { rules: morris, isAction: Morris.isAction });
+        case 'mancala':
+            return applyRoundTurn(play, turn, { rules: mancala, isAction: Mancala.isAction });
+        case 'hnefatafl':
+            return applyRoundTurn(play, turn, { rules: hnefatafl, isAction: Hnefatafl.isAction });
         case 'reversi':
             return applyRoundTurn(play, turn, { rules: reversi, isAction: Reversi.isAction });
         case 'four-in-a-row':

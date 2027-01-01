@@ -7,10 +7,13 @@ import { FestivalPlayer } from '../src/festival-faces/festival-player.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
 import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
+import * as Hnefatafl from '../src/hnefatafl/choose-turn.ts';
 import * as LanternCase from '../src/lantern-case/choose-turn.ts';
 import { lanternCase } from '../src/lantern-case/lantern-case.ts';
+import * as Mancala from '../src/mancala/choose-turn.ts';
 import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
 import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
+import * as Morris from '../src/morris/choose-turn.ts';
 import * as NightMarket from '../src/night-market/choose-turn.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
 import * as RidgeLines from '../src/ridge-lines/choose-turn.ts';
@@ -24,7 +27,7 @@ import * as WordFerries from '../src/word-ferries/choose-turn.ts';
 import { wordFerries } from '../src/word-ferries/word-ferries.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
-// A forced pass can give the computer consecutive turns.
+// A forced pass or bonus sow can give the computer consecutive turns.
 export function playComputerTurns(play: RoundMatch, random: () => number): RoundMatch {
     const memory = new FestivalPlayer();
     let current = play;
@@ -73,6 +76,12 @@ function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: F
             return Checkers.chooseTurn(match.position, 'Easy', random());
         case 'hex':
             return Hex.chooseTurn(match.position, 'Easy', random());
+        case 'nine-mens-morris':
+            return Morris.chooseTurn(match.position, 'Easy', random());
+        case 'mancala':
+            return Mancala.chooseTurn(match.position, 'Easy', random());
+        case 'hnefatafl':
+            return Hnefatafl.chooseTurn(match.position, 'Easy', random());
         case 'reversi':
             return Reversi.chooseTurn(match.position, 'Easy', random());
         case 'four-in-a-row':

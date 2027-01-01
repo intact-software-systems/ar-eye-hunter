@@ -11,6 +11,7 @@ import {
 } from '../players.ts';
 import {
     copyInvitation,
+    createGameNight,
     join,
     openInvitation,
     takeSeat
@@ -22,7 +23,7 @@ test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation
 
 test('a timed turn stays playable when the opponent disconnects and expires once for the absent player', async ({ browser, page: host }) => {
     test.setTimeout(90000);
-    await hostTimedGame(host, 'four-in-a-row');
+    await createGameNight(host, 'timed', 'four-in-a-row');
     const invitation = await copyInvitation(host);
     const guest = await browser.newPage();
     const watcher = await browser.newPage({ viewport: { width: 375, height: 745 } });
@@ -81,7 +82,7 @@ test('a timed turn stays playable when the opponent disconnects and expires once
 
 test('timed Checkers passes the clock only after the last jump of a capture', async ({ page: host, browser }) => {
     test.setTimeout(180000);
-    await hostTimedGame(host, 'checkers');
+    await createGameNight(host, 'timed', 'checkers');
     const guest = await browser.newPage({ viewport: { width: 375, height: 745 } });
     try {
         await openInvitation(guest, await copyInvitation(host));
@@ -127,7 +128,7 @@ test('timed Checkers passes the clock only after the last jump of a capture', as
 
 test('both phones and the paired TV agree on a timed Black Hole finish', async ({ page: host, browser }) => {
     test.setTimeout(180000);
-    await hostTimedGame(host, 'black-hole');
+    await createGameNight(host, 'timed', 'black-hole');
     const guest = await browser.newPage({ viewport: { width: 320, height: 680 } });
     await openInvitation(guest, await copyInvitation(host));
     await expect(guest.getByText(/Each turn lasts 30 seconds/)).toBeVisible();
@@ -155,21 +156,6 @@ test('both phones and the paired TV agree on a timed Black Hole finish', async (
     await Promise.all([guest.close(), tv.close()]);
 });
 
-async function hostTimedGame(
-    host: Page,
-    game: 'checkers' | 'four-in-a-row' | 'black-hole' | 'stigespill-tactical' | 'sugoroku'
-) {
-    await host.goto('/');
-    await host.getByRole('button', { name: 'Host Game Night' }).click();
-    await host.getByLabel('Display name').fill('Alex');
-    await host.getByRole('combobox', { name: 'Game', exact: true }).selectOption(game);
-    const timed = host.getByRole('checkbox', { name: '30 seconds per turn' });
-    await expect(timed).toBeVisible();
-    await expect(timed).not.toBeChecked();
-    await timed.check();
-    await host.getByRole('button', { name: /^Create/ }).click();
-}
-
 function turnClock(page: Page) {
     return page.getByRole('timer', { name: 'Turn clock' });
 }
@@ -184,7 +170,7 @@ for (
 ) {
     test(name + ' shows the same timed choice on both phones and TV', async ({ page: host, browser }) => {
         test.setTimeout(180000);
-        await hostTimedGame(host, game);
+        await createGameNight(host, 'timed', game);
         const guest = await browser.newPage({ viewport: { width: 320, height: 680 } });
         await openInvitation(guest, await copyInvitation(host));
         await expect(guest.getByText(new RegExp('Join the ' + name + ' evening started by Alex.*30 seconds')))

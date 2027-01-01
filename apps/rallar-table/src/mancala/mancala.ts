@@ -1,4 +1,4 @@
-import { Either } from '@shared/resilience/Either.ts';
+import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import { mancalaGame } from '../games.ts';
 import type { TableRules, TurnState } from '../table-match.ts';

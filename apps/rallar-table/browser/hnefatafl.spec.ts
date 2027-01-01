@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { play, reconnect, startTable } from './players.ts';
+import { defendersWin } from './game-night/won-rounds.ts';
+import {
+    play,
+    reconnect,
+    startTable
+} from './players.ts';
 
 test('Hnefatafl defenders lose by repetition and take the first move on rematch without WebGL', async ({ page }) => {
     test.setTimeout(90000);
@@ -23,13 +28,13 @@ test('Hnefatafl defenders lose by repetition and take the first move on rematch 
     await expect(page.getByRole('listitem')).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
 test('Hnefatafl friends see the king escape after reconnect and exchange roles', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await browser.newPage();
     const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await startTable(host, guest, /Hnefatafl/);
-    const line = 'b6–b8 d6–d3 a4–c4 e5–c5 c4–a4 e6–e3 a4–c4 f6–b6 c4–a4 b6–b1 a4–c4 b1–a1'.split(' ');
-    for (const [i, move] of line.entries()) {
+    for (const [i, move] of defendersWin.entries()) {
         await play(i % 2 ? guest : host, move.split('–'));
         if (i === 7) {
             await expect(host.getByRole('button', { name: /^b6 king/ })).toBeVisible();
@@ -42,7 +47,7 @@ test('Hnefatafl friends see the king escape after reconnect and exchange roles',
     await expect(guest.getByText('You won')).toBeVisible();
     for (const page of [host, guest]) {
         await expect(page.getByText('King escaped')).toBeVisible();
-        await expect(page.getByRole('listitem')).toHaveText(line);
+        await expect(page.getByRole('listitem')).toHaveText(defendersWin);
         await page.getByText('Rematch', { exact: true }).click();
     }
     await play(guest, ['a4', 'b4']);

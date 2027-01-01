@@ -77,6 +77,7 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
         case 'ridge-lines':
         case 'harbor-tiles':
         case 'reversi':
+        case 'mancala':
             return true;
         default:
             return next.match.position.side !== previous.match.position.side;

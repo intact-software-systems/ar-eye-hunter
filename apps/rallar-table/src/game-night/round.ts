@@ -6,17 +6,30 @@ import type * as Checkers from '../checkers/checkers.ts';
 import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
-import { checkersGame, hexGame } from '../games.ts';
+import {
+    checkersGame,
+    fourInARowGame,
+    hexGame,
+    hnefataflGame,
+    mancalaGame,
+    morrisGame,
+    reversiGame
+} from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
+import type * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
 import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import type * as LanternCase from '../lantern-case/lantern-case.ts';
+import type * as Mancala from '../mancala/mancala.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
+import type * as Morris from '../morris/morris.ts';
 import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
 import type * as NightMarket from '../night-market/night-market.ts';
 import {
+    battleshipGame,
+    blackHoleGame,
     stigespillGames,
     sugorokuGame
 } from '../party/games.ts';
@@ -44,14 +57,17 @@ export interface PublicPositions {
     readonly 'black-hole': BlackHole.Position;
     readonly checkers: Checkers.Position;
     readonly hex: Hex.Position;
+    readonly 'nine-mens-morris': Morris.Position;
+    readonly mancala: Mancala.Position;
+    readonly hnefatafl: Hnefatafl.Position;
     readonly reversi: Reversi.Position;
     readonly 'four-in-a-row': FourInARow.Position;
 }
 
 export const nightGames = {
-    [checkersGame.id]: 'Checkers',
-    battleship: 'Battleship',
-    'black-hole': 'Black Hole',
+    [checkersGame.id]: checkersGame.name,
+    [battleshipGame.id]: battleshipGame.name,
+    [blackHoleGame.id]: blackHoleGame.name,
     stigespill: stigespillGames[0].name,
     'mist-patrol': mistPatrolMetadata.name,
     'signal-runs': signalRunsMetadata.name,
@@ -64,9 +80,12 @@ export const nightGames = {
     waypoints: waypointsMetadata.name,
     'lantern-case': lanternCaseMetadata.name,
     'word-ferries': wordFerriesMetadata.name,
-    [hexGame.id]: 'Hex',
-    reversi: 'Reversi',
-    'four-in-a-row': 'Four in a Row'
+    [hexGame.id]: hexGame.name,
+    [reversiGame.id]: reversiGame.name,
+    [fourInARowGame.id]: fourInARowGame.name,
+    [morrisGame.id]: morrisGame.name,
+    [mancalaGame.id]: mancalaGame.name,
+    [hnefataflGame.id]: hnefataflGame.name
 } satisfies Record<
     | keyof PublicPositions
     | 'word-ferries'

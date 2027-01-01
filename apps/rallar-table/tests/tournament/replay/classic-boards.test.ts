@@ -24,6 +24,16 @@ import {
     startMatch,
     station
 } from './phone-match.ts';
+import { publicBoardFinishes } from './public-board-finishes.ts';
+
+const leagueEstimates = [
+    { game: 'hex', minutes: 45, pace: '15' },
+    { game: 'reversi', minutes: 45, pace: '15' },
+    { game: 'battleship', minutes: 45, pace: '15' },
+    { game: 'nine-mens-morris', minutes: 55, pace: '15 or 20' },
+    { game: 'mancala', minutes: 45, pace: '15' },
+    { game: 'hnefatafl', minutes: 75, pace: '15 or 30' }
+] as const;
 
 test('replays the exact Hex opening swap, keeps the seats and resumes Red on the vacated cell', () => {
     const swapped = play(play(startMatch('hex'), 0, 58), 1, 'swap');
@@ -69,7 +79,7 @@ test('Reversi replay uses the actual side after a forced pass and rejects a reco
     expect(() => restart({ ...restored, assignments: [invalid] })).toThrow(TypeError);
 });
 
-test.each(hexReversiFinishes)(
+test.each([...hexReversiFinishes, ...publicBoardFinishes])(
     'a shared $game station finishes on a read-only TV board, with only the score surviving restart',
     ({ game, actions, label, reason }) => {
         let cup = startMatch(game, true);
@@ -87,17 +97,17 @@ test.each(hexReversiFinishes)(
     }
 );
 
-test.each(['hex', 'reversi', 'battleship'] as const)('a mixed %s league budgets fifteen minutes per match and plays Checkers next', (game) => {
+test.each(leagueEstimates)('a mixed $game league budgets $minutes minutes and plays Checkers next', ({ game, minutes, pace }) => {
     const entrants = [1, 2, 3, 4].map((id) => ({ ...observer.roster.entrants[0], id, owner: 'phone-' + id }));
     const roster = { ...observer.roster, format: 'round-robin' as const, entrants, nextId: 5, mixedGames: true };
     const view = toTournamentView({ ...observer, roster }, null, { game, tableCount: 2, mode: 'auto', showingInvitation: false });
-    expect(estimateFinish(view)).toContain('about 45 minutes from start at 15 minutes per match');
+    expect(estimateFinish(view)).toContain('about ' + minutes + ' minutes from start at ' + pace + ' minutes per match');
     const { preview } = view;
     assert(preview);
     expect(preview.draw.matches.map((match) => gameFor(preview, match))).toEqual([game, game, 'checkers', 'checkers', game, game]);
 });
 
-test.each(['hex', 'reversi', 'battleship'] as const)('a witnessed %s knockout draw swaps the next seats while rescheduling keeps them', (game) => {
+test.each(leagueEstimates)('a witnessed $game knockout draw swaps the next seats while rescheduling keeps them', ({ game }) => {
     const entrants = [1, 2, 3, 4].map((id) => ({ ...observer.roster.entrants[0], id, owner: null }));
     const roster = { ...observer.roster, format: 'knockout' as const, entrants, nextId: 5 };
     const host = { ...observer, roster, actor: { ...observer.actor, principalId: 'host' } };

@@ -1,5 +1,20 @@
-import { expect, test, type Page } from '@playwright/test';
-import { checkersTitle, createInvitation, play, readBoard, reconnect, register, startTable } from './players.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import { onyxWin } from './game-night/won-rounds.ts';
+import {
+    checkersTitle,
+    createInvitation,
+    play,
+    readBoard,
+    reconnect,
+    register,
+    startTable
+} from './players.ts';
+
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
 
 async function playOpening(host: Page, guest: Page) {
@@ -181,37 +196,7 @@ test('two Morris players capture, reconnect, fly, finish and swap sides', async 
     const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const { link } = await startTable(host, guest, /Morris/);
     expect(new URL(link).searchParams.get('game')).toBe('nine-mens-morris');
-    const moves = [
-        'b2',
-        'd7',
-        'a7',
-        'd5',
-        'a1',
-        'd6×a7',
-        'g1',
-        'a4',
-        'd1×a4',
-        'f6',
-        'd2',
-        'b6×b2',
-        'd3×d7',
-        'd7×a1',
-        'a1×d6',
-        'd6×a1',
-        'a1×d6',
-        'd6×d3',
-        'd2–d3',
-        'd7–g7',
-        'd3–d2',
-        'g7–d7×d2',
-        'g1–f4',
-        'd7–a7',
-        'f4–g1×a7',
-        'f6–f4',
-        'g1–b4',
-        'f4–f6×a1'
-    ];
-    for (const [i, move] of moves.entries()) {
+    for (const [i, move] of onyxWin.entries()) {
         const player = i % 2 ? guest : host;
         const [motion, remove] = move.split('×');
         await play(player, motion.split('–'));
@@ -237,7 +222,7 @@ test('two Morris players capture, reconnect, fly, finish and swap sides', async 
     await expect(host.getByText('You lost')).toBeVisible();
     await expect(guest.getByText('You won')).toBeVisible();
     for (const page of [host, guest]) {
-        await expect(page.getByRole('listitem')).toHaveText(moves);
+        await expect(page.getByRole('listitem')).toHaveText(onyxWin);
         await page.getByText('Rematch', { exact: true }).click();
     }
     await play(guest, ['d7']);

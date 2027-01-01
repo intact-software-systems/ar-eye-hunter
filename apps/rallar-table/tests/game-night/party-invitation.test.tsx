@@ -12,6 +12,7 @@ import type { EventInvitationView } from '@shared/api/room-events/event-invitati
 
 import { PartyInvitation } from '../../src/game-night/gathering/party-invitation.tsx';
 import { scope } from '../../src/table-participants.ts';
+import { eventGames } from './event-games.ts';
 
 const source = { ...scope, groupId: 'party' };
 const lobby = { ...scope, groupId: 'current' };
@@ -42,20 +43,14 @@ function showInvitation(view: EventInvitationView) {
     });
 }
 
-it.each([
-    ['checkers', 'Checkers'],
-    ['black-hole', 'Black Hole'],
-    ['four-in-a-row', 'Four in a Row'],
-    ['hex', 'Hex'],
-    ['reversi', 'Reversi'],
-    ['battleship', 'Battleship']
-])(
+it.each(eventGames)(
     'offers only the agreed activity to the recipient even with a misleading title for %s',
     (activity, name) => {
-        showInvitation({ ...invitation, matchedActivity: activity, side: 'recipient', admitted: false });
+        const other = activity === 'waypoints' ? 'Checkers' : 'Waypoints';
+        showInvitation({ ...invitation, title: other + ' · Alex', matchedActivity: activity, side: 'recipient', admitted: false });
         const html = renderToStaticMarkup(<PartyInvitation source={source} host pairingSecret={undefined} openNight={() => {}} />);
         expect(html).toContain(name);
-        expect(html).not.toContain('Waypoints');
+        expect(html).not.toContain(other);
         expect(html).toContain('Accept invitation');
     }
 );

@@ -1,4 +1,6 @@
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
+
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
 import { History } from '../game-table.tsx';
@@ -93,11 +95,8 @@ function TurnBoard({ assignment, submit }: Pick<GameBoardProps, 'assignment' | '
             </button>
         );
     }
-    const send: ComponentProps<typeof RoundBoard>['send'] = (action) => {
-        if (
-            seat !== null &&
-            (typeof action === 'number' || typeof action === 'string' || Array.isArray(action))
-        ) {
+    const send = (action: ApiJsonValue) => {
+        if (seat !== null) {
             setRevealed(false);
             submit({ type: 'turn', slot, attempt, seat, id: match.id, revision: match.revision, action });
         }

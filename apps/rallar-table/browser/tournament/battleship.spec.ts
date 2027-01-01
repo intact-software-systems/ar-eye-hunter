@@ -8,6 +8,7 @@ import { coordinate } from '../../src/battleship/fleet.ts';
 import { deployFleet } from '../battleship/deploy-fleet.ts';
 import { createGameNight } from '../game-night/guest-lobby.ts';
 import { pairDisplay } from '../game-night/pair-display.ts';
+import { expectTextContrast } from './expect-text-contrast.ts';
 import {
     addPlayers,
     connectTablet,
@@ -33,6 +34,7 @@ test('Battleship covers private station turns and leaves only public shots at th
         await host.getByLabel('TV view').selectOption('1');
         await host.getByRole('button', { name: 'Call match 1 · Station 1' }).click();
         await readyTablet(tablet);
+        await expectTextContrast(tablet.getByRole('button', { name: 'Ready for turn · Seat 1' }));
 
         await revealTurn(tablet, 1);
         const ship = tablet.getByRole('combobox', { name: 'Ship' });
@@ -52,7 +54,7 @@ test('Battleship covers private station turns and leaves only public shots at th
         await revealTurn(tablet, 2);
         await expect(ship.getByRole('option', { selected: true })).toHaveText('Carrier · 5');
         for (const screen of [host, tv]) {
-            await expect(screen.getByText('Deploying fleets')).toBeVisible();
+            await expectTextContrast(screen.getByText('Deploying fleets'));
             await expectNoPrivateBoard(screen);
         }
         const gold = await deployFleet(tablet);

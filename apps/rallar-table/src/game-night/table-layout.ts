@@ -5,6 +5,9 @@ import {
     checkersGame,
     fourInARowGame,
     hexGame,
+    hnefataflGame,
+    mancalaGame,
+    morrisGame,
     reversiGame
 } from '../games.ts';
 import { battleshipGame } from '../party/games.ts';
@@ -28,7 +31,15 @@ const unpairedGames = [
     'stigespill-tactical'
 ] as const satisfies readonly NightGame[];
 
-const classicGames = [checkersGame.id, hexGame.id, reversiGame.id, battleshipGame.id] as const;
+const classicGames = [
+    checkersGame.id,
+    hexGame.id,
+    reversiGame.id,
+    battleshipGame.id,
+    morrisGame.id,
+    mancalaGame.id,
+    hnefataflGame.id
+] as const;
 
 // The second-table picker and the party picker present the same games in different orders.
 export const courtGames = [...classicGames, ...rotatingGames, ...unpairedGames, fourInARowGame.id] as const;

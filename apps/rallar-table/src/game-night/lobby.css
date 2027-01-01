@@ -101,10 +101,18 @@
     border-radius: 9px;
     font: inherit;
 }
+.night-round :is(.morris-guide, .mancala > p, .tafl-count, .hex, .reversi-score) {
+    color: var(--ink);
+}
 .night-round[data-game="battleship"] .play {
     background: var(--ink);
+    color: #fffaf0;
     border-radius: 12px;
     padding: 16px 8px;
+}
+.night-round[data-game="battleship"] .play > button {
+    background: #fffaf0;
+    color: var(--ink);
 }
 @media (max-width: 480px) {
     .night:has(.night-round) > h1 {

@@ -1,6 +1,6 @@
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import { matchesOutcome } from '../online/matches-outcome.ts';
+import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
+import { matchesOutcome } from '../online/matches-outcome.ts';
 import {
     hnefatafl,
     squares,
@@ -16,6 +16,12 @@ function isSquare(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < squares.length;
 }
 
+export function toHnefataflAction(move: string, before: Position): Action | undefined {
+    const [from, to] = move.split('–');
+    const action = { from: squares.indexOf(from), to: squares.indexOf(to) };
+    return move === hnefatafl.describe(action, before) ? action : undefined;
+}
+
 export function isPosition(value: unknown, history: readonly string[]): value is Position {
     if (!isApiJsonObject(value)) {
         return false;
@@ -29,9 +35,8 @@ export function isPosition(value: unknown, history: readonly string[]): value is
     }
     let expected = hnefatafl.initial();
     for (const text of history) {
-        const [from, to] = text.split('–');
-        const action = { from: squares.indexOf(from), to: squares.indexOf(to) };
-        if (text !== hnefatafl.describe(action, expected)) {
+        const action = toHnefataflAction(text, expected);
+        if (!action) {
             return false;
         }
         const next = hnefatafl.apply(expected, action).right;

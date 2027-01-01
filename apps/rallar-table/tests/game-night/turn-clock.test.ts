@@ -11,6 +11,7 @@ import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { nightGames, type NightGame } from '../../src/game-night/round.ts';
 import { goldFleet, navyFleet } from '../battleship/won-battleship-game.ts';
 import { forcedPassOpening } from '../reversi/forced-pass-opening.ts';
+import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 import { openTable, startTable } from './round-table.ts';
 
 afterEach(() => {
@@ -383,4 +384,62 @@ it.each([1, 2] as const)('times only shots on a Battleship court with %i human s
             ? { people: [], computer: [{ losses: 1 }] }
             : { people: [{ wins: 1 }, { losses: 1 }], computer: [] }
     );
+});
+
+it('commits a Morris mill with its removal before restarting the clock', async () => {
+    const [morris] = publicBoardFinishes;
+    const table = await startTimedTable(morris.game, 2);
+    const ivory = await table.connect('player-a', false);
+    await ivory.read();
+    const onyx = await table.connect('player-b', false);
+    const { match } = await ivory.read();
+    assert(isApiJsonObject(match));
+    for (const [revision, action] of morris.actions.slice(0, 4).entries()) {
+        const mover = revision % 2 ? onyx : ivory;
+        mover.send({ kind: 'turn', id: match.id, revision, action });
+        expect(await ivory.read()).toMatchObject({ match: { revision: revision + 1 } });
+    }
+
+    const turn = { kind: 'turn', id: match.id, revision: 4, action: morris.actions[4] };
+    const deadline = Date.now() + 30000;
+    await vi.advanceTimersByTimeAsync(5000);
+    ivory.send({ ...turn, action: { ...turn.action, remove: null } });
+    const unchanged = await ivory.read();
+    expect(unchanged).toMatchObject({ turnDeadline: deadline, match: { revision: 4, history: ['a7', 'c5', 'd7', 'e5'] } });
+    const watcher = await table.connect('visitor', true);
+    expect(await watcher.read()).toEqual({ ...unchanged, seat: null });
+    ivory.send(turn);
+    const moved = await watcher.read();
+    expect(moved).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 5, history: ['a7', 'c5', 'd7', 'e5', 'g7×c5'], position: { board: { 2: 0, 16: null }, side: 1 } }
+    });
+});
+
+it('gives a bonus sow a fresh clock that survives disconnect and rejects stale play', async () => {
+    const table = await startTimedTable('mancala', 2);
+    const teal = await table.connect('player-a', false);
+    await teal.read();
+    const amber = await table.connect('player-b', false);
+    const { match } = await amber.read();
+    assert(isApiJsonObject(match));
+
+    await vi.advanceTimersByTimeAsync(5000);
+    const turn = { kind: 'turn', id: match.id, revision: 0, action: 2 };
+    teal.send(turn);
+    const bonus = await amber.read();
+    expect(bonus).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 1, position: { side: 0 }, history: ['Pit 3'] }
+    });
+    teal.socket.close();
+    expect(await amber.read()).toMatchObject({ paused: true, turnDeadline: bonus.turnDeadline });
+    await vi.advanceTimersByTimeAsync(26000);
+    const resumed = await table.connect('player-a', false);
+    const ready = await resumed.read();
+    expect(ready).toEqual({ ...bonus, seat: 0 });
+    resumed.send({ ...turn, action: 1 });
+    expect(await resumed.read()).toEqual(ready);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await resumed.read()).toMatchObject({ match: { revision: 2, history: ['Pit 3'], result: { winner: 1, reason: 'Time expired' } } });
 });

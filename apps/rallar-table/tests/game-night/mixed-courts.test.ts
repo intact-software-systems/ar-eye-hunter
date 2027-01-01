@@ -23,29 +23,11 @@ import {
     supportsCourtActivities,
     tableLayouts
 } from '../../src/game-night/table-layout.ts';
+import { eventGames } from './event-games.ts';
 
-const games = [
-    ['checkers', 'Checkers'],
-    ['four-in-a-row', 'Four in a Row'],
-    ['hex', 'Hex'],
-    ['reversi', 'Reversi'],
-    ['battleship', 'Battleship'],
-    ['festival-faces', 'Festival Faces'],
-    ['ridge-lines', 'Ridge Lines'],
-    ['night-market', 'Night Market'],
-    ['waypoints', 'Waypoints'],
-    ['lantern-case', 'Lantern Case'],
-    ['word-ferries', 'Word Ferries'],
-    ['black-hole', 'Black Hole'],
-    ['stigespill', 'Stigespill Classic'],
-    ['stigespill-tactical', 'Stigespill Tactical'],
-    ['sugoroku', 'Sugoroku'],
-    ['harbor-tiles', 'Harbor Tiles'],
-    ['mist-patrol', 'Mist Patrol'],
-    ['signal-runs', 'Signal Runs']
-] as const;
-
-const pairs = games.flatMap(([game, first]) => games.filter(([id]) => id !== game).map(([secondGame, second]) => ({ game, secondGame, first, second })));
+const pairs = eventGames.flatMap(([game, first]) =>
+    eventGames.filter(([id]) => id !== game).map(([secondGame, second]) => ({ game, secondGame, first, second }))
+);
 
 function hostForm(game: string, secondGame: string) {
     const form = new FormData();
@@ -92,7 +74,7 @@ it.each(pairs)('$first + $second offers a seat and recovers both choices after r
 
     const release = { action: 'release', groupId: 'second', occurrence: 1, requeue: false } as const;
     const change = { event: offered, principalId: 'host', nowEpochMs: 3 };
-    const third = games.find(([id]) => id !== game && id !== secondGame);
+    const third = eventGames.find(([id]) => id !== game && id !== secondGame);
     assert(third);
     expect(() => changeRoomEvent({ ...change, command: { ...release, activity: third[0] } })).toThrow(TypeError);
     const released = changeRoomEvent({ ...change, command: { ...release, activity: game } });
@@ -114,13 +96,13 @@ it('reserves mixed choices for two human tables and Hearts for the four-seat des
 });
 
 it('offers each mixed game once for both courts and untimed party matches', () => {
-    const expected = games.map(([game]) => game).sort();
+    const expected = eventGames.map(([game]) => game).sort();
     expect(courtGames.toSorted()).toEqual(expected);
     expect(matchedNight.games.toSorted()).toEqual(expected);
     expect(matchedNight).toMatchObject({ layout: 'double', timed: false });
 });
 
-it.each(['hex', 'reversi', 'battleship'])('offers an optional clock for %s with a human or computer', (game) => {
+it.each(eventGames)('offers an optional clock for %s with a human or computer', (game) => {
     const form = new FormData();
     form.set('game', game);
     expect(readHostChoices(form, 'Ada')).toMatchObject({ game, layout: 'single', timed: false });

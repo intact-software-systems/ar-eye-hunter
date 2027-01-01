@@ -13,6 +13,7 @@ import { navyFleet, wonBattleshipGame } from '../battleship/won-battleship-game.
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
+import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 
 interface PendingSave {
     readonly saving: Promise<void>;
@@ -70,6 +71,7 @@ test('the TV keeps the invitation until the draw lock commits', async () => {
 test.each(
     [
         ...hexReversiFinishes,
+        ...publicBoardFinishes,
         {
             game: 'battleship',
             actions: wonBattleshipGame,

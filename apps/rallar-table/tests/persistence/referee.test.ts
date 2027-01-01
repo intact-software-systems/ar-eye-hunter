@@ -12,10 +12,12 @@ import { openTableSnapshots } from '../../server/persistence/open-table-snapshot
 import { wonBattleshipGame } from '../battleship/won-battleship-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
+import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 
 test.each(
     [
         ...hexReversiFinishes,
+        ...publicBoardFinishes,
         { game: 'battleship', actions: wonBattleshipGame },
         { game: 'four-in-a-row', actions: [0, 4, 1, 4, 2, 4, 3] },
         { game: 'black-hole', actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19, 20] }

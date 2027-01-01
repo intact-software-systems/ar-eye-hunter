@@ -11,7 +11,11 @@ import {
     join,
     openInvitation
 } from './guest-lobby.ts';
-import { toMoveButton, wonRounds } from './won-rounds.ts';
+import {
+    movesList,
+    toMoveButtons,
+    wonRounds
+} from './won-rounds.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -39,7 +43,10 @@ test('a host can choose a timed game and open two human tables', async ({ page }
             'Word Ferries',
             'Hex',
             'Reversi',
-            'Four in a Row'
+            'Four in a Row',
+            'Nine Men’s Morris',
+            'Mancala',
+            'Hnefatafl'
         ]
     );
     await games.selectOption('four-in-a-row');
@@ -90,7 +97,7 @@ test('party hosts can still host Game Night when matchmaking is off', async ({ p
     await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeEnabled();
 });
 
-for (const { game, title, moves } of wonRounds) {
+for (const { game, title, moves, winnerSeat } of wonRounds) {
     test(
         'party hosts keep ' + title + ' through reload, confirmation, invitations and play',
         async ({ page, browser }) => {
@@ -102,18 +109,23 @@ for (const { game, title, moves } of wonRounds) {
             const other = await browser.newPage();
             try {
                 await takeMatchedSeats(page, other, { game, title });
-                for (const [index, { square, seat }] of moves.entries()) {
-                    await play(seat === 1 ? page : other, [toMoveButton(game, square)]);
+                for (const [index, { move, seat }] of moves.entries()) {
+                    const player = seat === 1 ? page : other;
+                    await play(player, toMoveButtons(game, move));
+                    if (seat === moves[index + 1]?.seat) {
+                        await expect(movesList(player)).toHaveCount(index + 1);
+                    }
                     if (index === 0) {
-                        await expect(other.getByText('Your turn')).toBeVisible();
-                        await expect(other.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
+                        const next = moves[1].seat === 1 ? page : other;
+                        await expect(next.getByText('Your turn')).toBeVisible();
+                        await expect(next.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
                         if (game === 'four-in-a-row') {
                             await expect(other.getByRole('button', { name: 'Column 1 Red available' })).toBeEnabled();
                         }
                     }
                 }
-                await expect(page.getByText('You won')).toBeVisible();
-                await expect(other.getByText('You lost')).toBeVisible();
+                await expect(page.getByText(winnerSeat === 1 ? 'You won' : 'You lost')).toBeVisible();
+                await expect(other.getByText(winnerSeat === 2 ? 'You won' : 'You lost')).toBeVisible();
                 await other.getByRole('button', { name: 'Back to lobby' }).click();
                 await expectVisitor(other, title);
             }

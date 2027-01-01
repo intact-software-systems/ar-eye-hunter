@@ -1,28 +1,10 @@
 import { expect, it } from 'vitest';
 
 import { verifyRound } from '../../server/verify-round.ts';
+import { eventGames } from './event-games.ts';
 import { openTable } from './round-table.ts';
 
-it.each([
-    'checkers',
-    'four-in-a-row',
-    'black-hole',
-    'stigespill',
-    'stigespill-tactical',
-    'sugoroku',
-    'mist-patrol',
-    'festival-faces',
-    'ridge-lines',
-    'night-market',
-    'waypoints',
-    'lantern-case',
-    'word-ferries',
-    'signal-runs',
-    'harbor-tiles',
-    'hex',
-    'reversi',
-    'battleship'
-])(
+it.each(eventGames)(
     'opens the agreed game %s even when a host names another game in the lobby title',
     async (activity) => {
         const table = await openTable(activity === 'battleship' ? 'checkers' : 'battleship');
@@ -39,7 +21,7 @@ it('rejects an unsupported match instead of starting the private game named in t
     expect(await organizer.read()).toEqual({ closed: 4001 });
 });
 
-it.each(['four-in-a-row', 'hex', 'reversi', 'battleship'].flatMap((game) => [true, false].map((watch) => ({ game, watch }))))(
+it.each(eventGames.filter(([id]) => id !== 'checkers').flatMap(([game]) => [true, false].map((watch) => ({ game, watch }))))(
     'verifies the requested game against $game for watch=$watch',
     async ({ game, watch }) => {
         const table = await openTable('checkers');

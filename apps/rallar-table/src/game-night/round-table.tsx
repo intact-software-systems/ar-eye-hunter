@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { seatColours } from '../party/seat-colours.ts';
 
 import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
@@ -18,10 +18,17 @@ import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
 import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
+import { HnefataflBoard } from '../hnefatafl/hnefatafl-board.tsx';
+import * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
 import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
+import { MancalaBoard } from '../mancala/mancala-board.tsx';
+import * as Mancala from '../mancala/mancala.ts';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
 import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
+import { MorrisBoard } from '../morris/morris-board.tsx';
+import * as Morris from '../morris/morris.ts';
 import { NightMarketBoard } from '../night-market/night-market-board.tsx';
+import { seatColours } from '../party/seat-colours.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
 import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
@@ -59,6 +66,9 @@ const sides = {
     checkers: Checkers.colours,
     battleship: battleship.colours(2),
     hex: Hex.colours,
+    'nine-mens-morris': Morris.colours,
+    mancala: Mancala.colours,
+    hnefatafl: Hnefatafl.colours,
     reversi: Reversi.colours,
     'four-in-a-row': FourInARow.colours
 };
@@ -201,7 +211,7 @@ function PlayingSurface({ round, ended }: { readonly round: ReturnType<typeof us
 interface RoundBoardProps {
     readonly view: RoundView | undefined;
     readonly ended: boolean;
-    readonly send?: ReturnType<typeof useRound>['send'];
+    readonly send?: (action: ApiJsonValue) => void;
 }
 
 export function RoundBoard({ view, ended, send }: RoundBoardProps) {
@@ -232,14 +242,7 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
         case 'signal-runs':
             return <SignalRunsBoard {...controls} position={view.match.position} lastMove={lastMove} />;
         case 'harbor-tiles':
-            return (
-                <HarborTilesBoard
-                    {...controls}
-                    position={view.match.position}
-                    watching={watching}
-                    history={match.history}
-                />
-            );
+            return <HarborTilesBoard {...display} position={view.match.position} history={match.history} />;
         case 'sugoroku':
         case 'stigespill':
         case 'stigespill-tactical':
@@ -250,6 +253,12 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
             return <CheckersBoard {...controls} position={view.match.position} />;
         case 'hex':
             return <HexBoard {...controls} position={view.match.position} />;
+        case 'nine-mens-morris':
+            return <MorrisBoard {...controls} position={view.match.position} />;
+        case 'mancala':
+            return <MancalaBoard {...display} position={view.match.position} />;
+        case 'hnefatafl':
+            return <HnefataflBoard {...controls} position={view.match.position} />;
         case 'reversi':
             return <ReversiBoard {...controls} position={view.match.position} />;
         case 'four-in-a-row':
