@@ -7,6 +7,7 @@ import { isPositionInRanges, type PositionRange } from './position-ranges.ts';
 interface OwedConfirmation {
     /** The number of the message's last copy that named the recipient. */
     readonly lastCopy: number;
+    readonly lastCopyAtMs: number;
     /** The copies that left for the recipient; one that the carrier refused does not count. */
     readonly sentCopies: number;
     readonly waitMs: number;
@@ -26,7 +27,6 @@ interface OpenSend<Message> {
     readonly send: EdgeSenderLedger.Send<Message>;
     readonly stream: SendStream;
     readonly position: number;
-    readonly sentAtMs: number;
     readonly endsAtMs: number;
     /** Every copy offered to the carrier, refused ones too. */
     copies: number;
@@ -124,7 +124,6 @@ export class EdgeSenderLedger<Message> {
             send,
             stream,
             position: stream.nextPosition,
-            sentAtMs: nowMs,
             endsAtMs: Math.min(nowMs + this.policy.endAfterMs, send.expiresAtMs),
             copies: 0,
             owed: new Map()
@@ -162,6 +161,17 @@ export class EdgeSenderLedger<Message> {
             this.earliestDueAtMs = Infinity;
         }
         return true;
+    }
+
+    /**
+     * Ends a send that the carrier did not take. Nobody has its position, so the next send gets it, unless a later
+     * position is out already.
+     */
+    withdrawSend(msgId: string): void {
+        const opened = this.open.get(msgId);
+        if (opened !== undefined && this.closeSend(msgId) && opened.stream.nextPosition === opened.position + 1) {
+            opened.stream.nextPosition = opened.position;
+        }
     }
 
     /** Takes what `recipient` states it has, and answers the sends it confirmed, each with who is missing now. */
@@ -273,6 +283,7 @@ export class EdgeSenderLedger<Message> {
             const waitMs = this.roundTrips.getWaitMs(recipient);
             opened.owed.set(recipient, {
                 lastCopy: opened.copies,
+                lastCopyAtMs: nowMs,
                 sentCopies: (opened.owed.get(recipient)?.sentCopies ?? 0) + 1,
                 waitMs,
                 dueAtMs: nowMs + heldMs + waitMs,
@@ -293,13 +304,13 @@ export class EdgeSenderLedger<Message> {
     }
 
     /**
-     * Of a message sent twice nobody knows which copy was confirmed (Karn), and a held confirmation states the time of
+     * Of two copies to one recipient nobody knows which was confirmed (Karn), and a held confirmation states the time of
      * its last arrival alone.
      */
     private measureRoundTrip(opened: OpenSend<Message>, confirmation: EdgeConfirmedPosition): void {
         const { recipient, owed, statement: { latest }, nowMs } = confirmation;
-        if (owed.sentCopies === 1 && opened.copies === 1 && latest.position === opened.position) {
-            this.roundTrips.acceptRoundTrip(recipient, nowMs - opened.sentAtMs - latest.heldMs);
+        if (owed.sentCopies === 1 && latest.position === opened.position) {
+            this.roundTrips.acceptRoundTrip(recipient, nowMs - owed.lastCopyAtMs - latest.heldMs);
         }
     }
 

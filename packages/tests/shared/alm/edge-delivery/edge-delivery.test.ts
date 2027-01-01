@@ -6,6 +6,7 @@ import {
     AL_EDGE_COPY_TYPE_ID
 } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 
+import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
 import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
@@ -16,6 +17,14 @@ const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] }
 
 function isCopy({ message }: EdgeRoomFrame): boolean {
     return message.payload.typeId === AL_EDGE_COPY_TYPE_ID;
+}
+
+/** Makes the page's channel to a neighbour not open until the answered function is called, as while it connects again. */
+function interruptLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
+    const lane = room.page(sessionId).readLane(peerId);
+    const readHealth = lane.readHealth.bind(lane);
+    const interrupted = vi.spyOn(lane, 'readHealth').mockImplementation(() => ({ ...readHealth(), readyState: 'connecting' }));
+    return () => interrupted.mockRestore();
 }
 
 describe('a receipted room send over RTC whose two ends own the delivery', () => {
@@ -222,6 +231,26 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.deliveredIds('d')).toEqual([message.id.msgId, next.id.msgId]);
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
         expect(room.readReceipts('a', next).at(-1)).toMatchObject({ complete: true });
+    });
+
+    it('makes nobody ask for a message that the carrier refused, which another carrier took', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        // The first message stays open, so what follows it is still asked for.
+        room.loses = ({ fromPeerId, message }) => fromPeerId === 'c' && message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID;
+        await room.page('a').enqueue(createRoomSend('a', 'first'), 'hand-over');
+        await room.run(100);
+        const reopens = ['b', 'c'].map((peerId) => interruptLane(room, 'a', peerId));
+        const refused = await room.page('a').enqueue(createRoomSend('a', 'refused'), 'hand-over');
+        reopens.forEach((reopen) => reopen());
+        await room.page('a').enqueue(createRoomSend('a', 'third'), 'hand-over');
+        await room.run(300);
+
+        expect(refused.verdict.kind).toBe('unroutable');
+        const statements = room.carried.flatMap(({ message }) =>
+            message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID ? decodeEdgeStatements(message, 'a') : []
+        );
+        expect(statements.filter(({ asks }) => asks)).toEqual([]);
+        expect(statements.at(-1)).toMatchObject({ ranges: [[1, 2]] });
     });
 
     it('stops sending a message its sender cancelled', async () => {

@@ -181,6 +181,43 @@ describe('the sender ledger of edge delivery', () => {
         expect(ledger.closeSend('m1')).toBe(false);
     });
 
+    it('gives the position of a send that the carrier did not take to the next, unless a later one is out', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+        ledger.openSend(toSend('m2'), START_MS);
+
+        ledger.withdrawSend('m2');
+        expect(ledger.isOpen('m2')).toBe(false);
+        expect(ledger.openSend(toSend('m3'), START_MS).right!.position).toBe(2);
+
+        ledger.withdrawSend('m1');
+        expect(ledger.openSend(toSend('m4'), START_MS).right!.position).toBe(3);
+    });
+
+    it('measures a recipient by the one copy that went to it, whatever copies went to others', () => {
+        const ledger = createLedger({ resendWait: { initialMs: 1_000, minMs: 100, maxMs: 10_000 } });
+        ledger.openSend(toSend('m1'), START_MS);
+        ledger.acceptRefusal('m1', 1, START_MS);
+        ledger.takeDueWork((_send, recipient) => recipient !== 'cat', START_MS + 250);
+
+        ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 650);
+        ledger.acceptStatement('bob', toStatement([[1, 1]]), START_MS + 650);
+        ledger.acceptStatement('cat', toStatement([[1, 1]]), START_MS + 700);
+        ledger.openSend(toSend('m2', { audience: ['ann'] }), START_MS + 1_000);
+
+        // 400 ms from its own copy, and four times half of it.
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 1_000 + 1_199).copies).toEqual([]);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 1_000 + 1_200).copies).toMatchObject([{ msgId: 'm2' }]);
+    });
+
+    it('never waits longer than 2 s for a confirmation', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1', { audience: ['ann'] }), START_MS);
+        const copies = [500, 1_500, 3_500, 5_500, 7_500].flatMap((afterMs) => ledger.takeDueWork(everybodyIsPresent, START_MS + afterMs).copies);
+
+        expect(copies.map(({ number }) => number)).toEqual([2, 3, 4, 5, 6]);
+    });
+
     it('refuses a send past its bound in number or in bytes, and drops nothing that is open', () => {
         const byNumber = createLedger({ maxOpenMessages: 1 });
         byNumber.openSend(toSend('m1'), START_MS);

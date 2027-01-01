@@ -146,7 +146,8 @@ export class EdgeDelivery {
                 hopAcceptance: result.hopAcceptance
             };
         }
-        this.endSend(copy.msgId);
+        this.lastFrameIds.delete(copy.msgId);
+        this.sender.withdrawSend(copy.msgId);
         return { ...result, message: original, trackedReceiptAlgo: 'none' };
     }
 

@@ -56,7 +56,7 @@ const CONFIRMATION_HOLD_MS = 25;
 
 export const EDGE_DELIVERY_DEFAULT_POLICY: EdgeDeliveryPolicy = Object.freeze({
     sender: Object.freeze({
-        resendWait: Object.freeze({ initialMs: 500, minMs: 500, maxMs: END_AFTER_MS }),
+        resendWait: Object.freeze({ initialMs: 500, minMs: 500, maxMs: 2_000 }),
         endAfterMs: END_AFTER_MS,
         refusedRetryMs: 250,
         shareResendMs: 50,
