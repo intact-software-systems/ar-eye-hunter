@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { addPageStyle } from '../page-headers/add-page-style.ts';
 import { button, picture } from './studio-controls.ts';
 
 const sizes = [[320, 480], [320, 568], [390, 780], [480, 320], [512, 320], [568, 320], [844, 390]];
@@ -47,7 +48,7 @@ for (const [width, height] of sizes) {
             }
 
             for (const scale of [100, 125]) {
-                await page.addStyleTag({ content: ':root { font-size: ' + scale + '% }' });
+                await addPageStyle(page, ':root { font-size: ' + scale + '% }');
                 const canvas = page.getByLabel('Fjordfall landscape');
                 const heading = page.getByText('Walk, crawl or swim? Open Powers', { exact: true });
                 const tray = page.getByRole('complementary');

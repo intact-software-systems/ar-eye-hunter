@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { addPageStyle } from '../page-headers/add-page-style.ts';
 import {
     button,
     drawBoot,
@@ -164,7 +165,7 @@ test('enlarged cabin choices and Build controls fit a narrow phone', async ({ pa
     await expectPorchClearOfSave(page);
     await page.getByLabel('Nest picture').selectOption({ index: 1 });
     await expectPorchClearOfSave(page);
-    await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+    await addPageStyle(page, 'html { font-size: 125% !important }');
     await button(page, 'Lagoon').click();
     await page.getByLabel('Right side').selectOption('Cushion');
     await page.getByRole('dialog').evaluate((dialog) => {

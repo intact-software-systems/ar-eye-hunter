@@ -25,4 +25,9 @@ describe('API mutation request identity', () => {
         expect(isApiMutationRequestId(requestId)).toBe(false);
         expect(() => assertApiMutationRequestId(requestId)).toThrow('API mutation requestId');
     });
+
+    it('rejects an absent request ID with the same message', () => {
+        const requestId: string | undefined = undefined;
+        expect(() => assertApiMutationRequestId(requestId)).toThrow('API mutation requestId');
+    });
 });

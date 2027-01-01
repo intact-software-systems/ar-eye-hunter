@@ -4,6 +4,7 @@ import type {
     AuthMutationCommand,
     AuthMutationIntent
 } from '../mutation/auth-mutation-contracts.ts';
+import { toAuthAccountTargetIdentity } from '../mutation/to-auth-account-target-identity.ts';
 
 export const AUTH_STATE_APP_INBOX_TOPIC = 'app-inbox.auth-state';
 
@@ -27,6 +28,12 @@ export function toAuthAppInboxType(
             return AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME;
         case 'set-account-access':
             return AppInboxType.AUTH_ACCOUNT_ACCESS_SET;
+        case 'change-password':
+            return AppInboxType.AUTH_PASSWORD_CHANGE;
+        case 'issue-password-reset':
+            return AppInboxType.AUTH_PASSWORD_RESET_ISSUE;
+        case 'reset-password':
+            return AppInboxType.AUTH_PASSWORD_RESET;
     }
 }
 
@@ -46,7 +53,12 @@ export function toAuthIntentContextId(intent: AuthMutationIntent): string {
         case 'consume-agent-ticket':
             return toAuthCredentialContextId(intent.ticketDigest);
         case 'set-account-access':
-            return toAuthAccountTargetContextId(intent.target);
+        case 'issue-password-reset':
+            return toAuthAccountTargetContextId(intent.kind, intent.target);
+        case 'reset-password':
+            return toAuthUsernameContextId(intent.kind, intent.normalizedUsername);
+        case 'change-password':
+            return toAuthSessionContextId(intent.session.clientId, intent.session.sessionId);
     }
 }
 
@@ -66,7 +78,12 @@ export function toAuthIntentSenderId(intent: AuthMutationIntent): string {
         case 'consume-agent-ticket':
             return intent.ticketDigest;
         case 'set-account-access':
+        case 'issue-password-reset':
             return intent.administrator.clientId;
+        case 'reset-password':
+            return intent.normalizedUsername;
+        case 'change-password':
+            return intent.session.clientId;
     }
 }
 
@@ -90,12 +107,17 @@ export function toAuthCommandContextId(command: AuthMutationCommand): string {
         case 'consume-agent-ticket':
             return toAuthCredentialContextId(command.ticketDigest);
         case 'set-account-access':
-            return toAuthAccountTargetContextId(command.target);
+        case 'issue-password-reset':
+            return toAuthAccountTargetContextId(command.kind, command.target);
+        case 'reset-password':
+            return toAuthUsernameContextId(command.kind, command.normalizedUsername);
+        case 'change-password':
+            return toAuthSessionContextId(command.session.clientId, command.session.sessionId);
     }
 }
 
 export function toAuthUsernameContextId(
-    operation: 'register-user' | 'upgrade-user-verifier' | 'issue-session',
+    operation: 'register-user' | 'upgrade-user-verifier' | 'issue-session' | 'reset-password',
     normalizedUsername: string
 ): string {
     return toContextId([
@@ -111,11 +133,11 @@ export function toAuthSessionContextId(clientId: string, sessionId: string): str
     ]);
 }
 
-export function toAuthAccountTargetContextId(target: AuthAccountTarget): string {
-    return toContextId([
-        ['operation', 'set-account-access'],
-        target.kind === 'username' ? ['username', target.normalizedUsername] : ['client', target.clientId]
-    ]);
+export function toAuthAccountTargetContextId(
+    operation: 'set-account-access' | 'issue-password-reset',
+    target: AuthAccountTarget
+): string {
+    return `${toContextId([['operation', operation]])}:${toAuthAccountTargetIdentity(target)}`;
 }
 
 export function toAuthCredentialContextId(credentialDigest: string): string {
@@ -143,6 +165,11 @@ export function toAuthCommandSenderId(command: AuthMutationCommand): string {
         case 'consume-agent-ticket':
             return command.ticketDigest;
         case 'set-account-access':
+        case 'issue-password-reset':
             return command.administrator.clientId;
+        case 'reset-password':
+            return command.normalizedUsername;
+        case 'change-password':
+            return command.session.clientId;
     }
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
+import { FORGOTTEN_PASSWORD_HINT } from '@shared-web/browser/auth/forgotten-password-hint.ts';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
@@ -230,6 +231,7 @@ function Account({ login, asksInvitationCode }: AccountProps) {
             )}
             <button className="primary">Sign in</button>
             <button value="register">Create account</button>
+            <p>{FORGOTTEN_PASSWORD_HINT}</p>
         </form>
     );
 }

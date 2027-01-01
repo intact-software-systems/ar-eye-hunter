@@ -68,7 +68,7 @@ test('taper a sailboat from above with two width strokes or four freehand trims'
     await sailboat(page);
     await views(page, 'before');
     await button(page, 'Shape').click();
-    await button(page, 'Edit details').click();
+    await expect(button(page, 'Edit details')).toHaveAttribute('aria-expanded', 'true');
     await button(page, 'Draw another view').click();
     await picture(page, 'dialog');
     const dialog = page.getByRole('dialog', { name: 'Draw another view' });

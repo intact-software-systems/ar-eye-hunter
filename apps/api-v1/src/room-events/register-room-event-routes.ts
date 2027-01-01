@@ -13,6 +13,7 @@ import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-re
 import { decodeRoomEventCommand } from '@shared/api/room-events/decode-room-event.ts';
 import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { toGroupStateRouteScope } from '../group-state/group-state-route-contracts.ts';
 import { toApiMutationFailureResponse, toApiMutationRouteFailure } from '../routes/api-mutation-route-failure.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 
@@ -24,8 +25,7 @@ export interface RoomEventRouteDependencies {
 }
 
 function lobbyRef(context: Context): GroupRef {
-    return { applicationId: context.req.param('applicationId')!, workspaceId: context.req.param('workspaceId')!,
-        groupId: context.req.param('groupId')! };
+    return { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! };
 }
 
 async function roomEventSession(context: Context, lobby: GroupRef, dependencies: RoomEventRouteDependencies) {

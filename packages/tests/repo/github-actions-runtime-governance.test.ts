@@ -245,7 +245,7 @@ describe('GitHub Actions runtime governance', () => {
         );
         const cached = pathOf('Restore node_modules');
 
-        expect([...installedFolders]).toEqual(expect.arrayContaining(['node_modules', 'apps/api-v1/node_modules']));
+        expect([...installedFolders]).toEqual(expect.arrayContaining(['node_modules', 'apps/ar-eye-hunter-v1/node_modules']));
         expect(pathOf('Save node_modules')).toEqual(cached);
         for (const folder of installedFolders) {
             expect(cached.some((pattern) => path.matchesGlob(folder, pattern)), folder).toBe(true);

@@ -66,7 +66,7 @@ All of it works from a phone.
 
 1. Make an account with the code, in one of the games.
 2. Open the browser console at `https://<console>/?provider=browser-rallar&experience=recipe-console&view=advanced` and
-   sign in with that account. **Id of the signed-in account**, below the two panels, shows its id, which looks like
+   sign in with that account. **Id of the signed-in account**, below the panels, shows its id, which looks like
    `user-…`. Choose **Copy account id**.
 3. Save the id as the GitHub secret `RALLAR_API_ADMIN_CLIENT_IDS`, in the environment `production`. Several ids have
    commas between them and no spaces.
@@ -92,7 +92,7 @@ An administrator can do both from a phone, in the browser console:
 
 1. Open the console with the browser provider and sign in with the administrator's account.
 2. Open **Advanced**.
-3. To block an account, open **Block or unblock an account**, type its username, confirm and choose **Block account**.
+3. To block an account, open **Player accounts**, type its username, confirm and choose **Block account**.
    The account is signed out everywhere and cannot sign in until **Unblock account**.
 4. To close a room, open **Room operations and recovery**, enter its application and workspace, choose **Find rooms**
    and the room, confirm and choose **Close room**. This closes this room only: everyone leaves it, and it cannot be
@@ -100,6 +100,33 @@ An administrator can do both from a phone, in the browser console:
    one of its two players withdraws the other one goes through, or the organizer cancels the tournament.
 
 An administrator's own account cannot be blocked. To remove a guest, close the room.
+
+## Help a player who forgot their password
+
+1. Make sure that it is the player who asks: the code takes over the account.
+2. In the browser console, signed in with the administrator's account, open **Advanced** and **Player accounts**.
+3. Type the username and choose **Make a code**, then **Copy link**. Send the link to the player.
+
+The player opens the link on any device, types a new password and signs in with it in the game, so you never know it.
+**Copy code** gives the code alone, for a player to whom you talk: they open `https://<console>/password/` and type the
+username and the code. A code works once, for one hour; a newer code replaces it. Setting the password signs the account
+out everywhere. A blocked account stays blocked, and the page tells the player so.
+
+A player who knows the current password changes it on the same page, without a code: **My current password**.
+
+## When an administrator forgot the password
+
+An administrator who knows the current password changes it as a player does. The account of an administrator gets no
+code, so for a forgotten password another account becomes the only administrator for a while. It works from a phone.
+
+1. Make a second account with the invitation code, in one of the games, and copy its id in the console
+   ([Name the administrator](#name-the-administrator), step 2). An administrator you already have besides the first one
+   will do.
+2. Save the second account's id alone in the GitHub secret `RALLAR_API_ADMIN_CLIENT_IDS` and start **Deploy Hetzner
+   Controller** with the action `rollout`. The first account keeps its id, and step 4 shows it.
+3. Sign in to the console with the second account and make a code for the first account. Set the new password with it.
+4. Sign in to the console with the first account, copy its id, save the full list in the secret and start the rollout
+   again. The second account is no administrator any more unless the list names it.
 
 ## Replace the code
 

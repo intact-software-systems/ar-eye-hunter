@@ -309,6 +309,7 @@ function recordingCredentialIssuer(calls: string[]): AuthCredentialIssuer {
             calls.push(`websocket:${requestId}:${sessionId}`);
             return await credentialIssuer.issueWebSocketTicket(requestId, sessionId);
         },
+        issuePasswordResetCode: async (requestId, account) => `reset-code:${requestId}:${account}`,
         issueAgentTicket: async (requestId, agentId, sessionId) => {
             calls.push(`agent:${requestId}:${agentId}:${sessionId}`);
             return await credentialIssuer.issueAgentTicket(requestId, agentId, sessionId);

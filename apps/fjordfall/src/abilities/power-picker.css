@@ -59,6 +59,10 @@
         min-height: 44px;
         padding-block: 0;
     }
+    .workshop-tools .power-picker > .power-hint {
+        font-size: 13px;
+        line-height: 1.1;
+    }
     .workshop-tools .more-powers > button,
     .workshop-tools .suggested-flight { padding-block: 0; }
 }
@@ -70,8 +74,6 @@
     .workshop-tools .power-picker > .power-hint {
         grid-column: span 5;
         align-self: center;
-        font-size: 13px;
-        line-height: 1.1;
     }
 }
 

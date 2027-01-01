@@ -100,7 +100,10 @@ const AUTH_COMMAND_KIND_BY_TYPE: Readonly<Partial<Record<AppInboxType, string>>>
     [AppInboxType.AUTH_WS_TICKET_ISSUE]: 'issue-ws-ticket',
     [AppInboxType.AUTH_AGENT_SESSION_TICKETS_ISSUE]: 'issue-agent-tickets',
     [AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME]: 'consume-agent-ticket',
-    [AppInboxType.AUTH_ACCOUNT_ACCESS_SET]: 'set-account-access'
+    [AppInboxType.AUTH_ACCOUNT_ACCESS_SET]: 'set-account-access',
+    [AppInboxType.AUTH_PASSWORD_CHANGE]: 'change-password',
+    [AppInboxType.AUTH_PASSWORD_RESET_ISSUE]: 'issue-password-reset',
+    [AppInboxType.AUTH_PASSWORD_RESET]: 'reset-password'
 };
 
 function hasAuthCommandDiscriminator(

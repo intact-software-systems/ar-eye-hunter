@@ -68,8 +68,8 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     const life = button(page, 'Play in world');
     const place = button(page, 'Place in world');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
-    await expect(place).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
-    await expect(life).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(life).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
+    await expect(place).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText('Draft saved', { exact: true })).toBeInViewport();
     await button(page, 'Shape').click();
     await expect(depth).toBeInViewport({ ratio: 1 });

@@ -25,7 +25,11 @@ const locator = {
 const caseKey = { workloadId: 'RTC-B06', caseId: 'default', inputKey: 'e3-memory-default' } as const;
 const source = Buffer.from('source bytes');
 const index = '<script type="module" src="/assets/entry.js"></script>';
-const manifest = { 'index.html': { file: 'assets/entry.js', isEntry: true } };
+/** The build has a second page, which the proof of the console's page does not need. */
+const manifest = {
+    'index.html': { file: 'assets/entry.js', isEntry: true },
+    'password/index.html': { file: 'assets/password.js', isEntry: true }
+};
 const observation: LiveRtcPerformanceAttemptContext['runtimeObservation'] = {
     git: { headCommit: 'a'.repeat(40), headTree: 'b'.repeat(40), ref: 'codex/fixture', clean: true },
     runtime: { node: 'v24', npm: '11', bun: '2', playwright: '1', chromium: '149' },
