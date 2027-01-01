@@ -1,6 +1,7 @@
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { computeRoomMoveListPart } from './compute-room-move-list-merge.ts';
+import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './join-room-move-list-parts.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
@@ -25,6 +26,8 @@ export namespace RoomMoveListPeer {
 export class RoomMoveListPeer {
     private readonly dependencies: RoomMoveListPeer.Dependencies;
     private hasHeard = false;
+    /** What came of a list that needs several frames; null while none is under way. */
+    private collected: CollectedRoomMoveListPart | null = null;
     private asked = 0;
     private cancelAsk: (() => void) | null = null;
 
@@ -40,8 +43,7 @@ export class RoomMoveListPeer {
     /** Asks for what this browser lacks until the host answers, or too often in vain. */
     ask(): void {
         this.hasHeard = false;
-        this.asked = 0;
-        this.askAgain('direct');
+        this.askOn('direct');
     }
 
     stop(): void {
@@ -59,13 +61,15 @@ export class RoomMoveListPeer {
     }
 
     receivePart(part: RoomMoveListFrame.Part, route: RoomMoveListLink.Route): void {
-        this.cancelAsk?.();
-        const status = this.dependencies.copy.merge(part, 'sender');
-        if (status === 'gap' || part.hasMore) {
-            this.asked = 0;
-            this.askAgain(route);
-            return;
+        const collected = joinRoomMoveListParts(this.collected, part);
+        if (collected === null) {
+            return this.asked === ASKS ? this.askOn(route) : undefined;
         }
+        this.collected = collected.hasMore ? collected : null;
+        if (collected.hasMore || this.dependencies.copy.merge(collected, 'sender') === 'gap') {
+            return this.askOn(route);
+        }
+        this.cancelAsk?.();
         this.hasHeard = true;
         this.confirm(false, route);
     }
@@ -79,7 +83,14 @@ export class RoomMoveListPeer {
     }
 
     private confirm(asks: boolean, route: RoomMoveListLink.Route): void {
-        this.send({ kind: 'have', epoch: this.epoch, have: this.dependencies.copy.position, asks }, route);
+        const have = this.collected?.end ?? this.dependencies.copy.position;
+        this.send({ kind: 'have', epoch: this.epoch, have, asks }, route);
+    }
+
+    /** The host is there: asks for what comes next as if for the first time. */
+    private askOn(route: RoomMoveListLink.Route): void {
+        this.asked = 0;
+        this.askAgain(route);
     }
 
     private askAgain(route: RoomMoveListLink.Route): void {

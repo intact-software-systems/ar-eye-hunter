@@ -7,6 +7,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import { computeHostedRoomMoveListChange } from './compute-hosted-room-move-list-change.ts';
 import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
+import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './join-room-move-list-parts.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import { RoomMoveListFollowers } from './room-move-list-followers.ts';
@@ -65,6 +66,8 @@ export class RoomMoveListHost {
     private readonly answers = new Map<string, KeptAnswer>();
     private readonly asked = new Set<string>();
     private readonly gathered = new Set<string>();
+    /** What came of each list that needs several frames. */
+    private readonly collected = new Map<string, CollectedRoomMoveListPart>();
     private phase: 'gathering' | 'serving' | 'handing-over' | 'stopped' = 'gathering';
     private lastAnswerAtMs: number;
     private cancelGather: (() => void) | null = null;
@@ -143,17 +146,23 @@ export class RoomMoveListHost {
     /** A browser this host asked gives what this one lacks. Once the host runs the list, no other browser changes it. */
     private receivePart(part: RoomMoveListFrame.Part, from: RoomMoveListLink.Address): void {
         const { timers, copy, epoch } = this.dependencies;
-        if (this.phase !== 'gathering' || !this.asked.has(from.sessionId)) {
+        const { sessionId } = from;
+        const collected = joinRoomMoveListParts(this.collected.get(sessionId) ?? null, part);
+        if (this.phase !== 'gathering' || !this.asked.has(sessionId) || collected === null) {
             return;
         }
         this.lastAnswerAtMs = timers.nowMs();
-        if (this.takesListFrom(from.sessionId) && part.entries.every((entry) => entry.epoch <= epoch)) {
-            copy.merge(part, 'later');
-            if (part.hasMore) {
+        this.collected.delete(sessionId);
+        if (this.takesListFrom(sessionId) && part.entries.every((entry) => entry.epoch <= epoch)) {
+            if (collected.hasMore) {
+                this.collected.set(sessionId, collected);
+                return this.ask(from);
+            }
+            if (copy.merge(collected, 'later') === 'gap') {
                 return this.ask(from);
             }
         }
-        this.gathered.add(from.sessionId);
+        this.gathered.add(sessionId);
         this.serveOnceGathered();
     }
 
@@ -296,7 +305,8 @@ export class RoomMoveListHost {
     private ask(address: RoomMoveListLink.Address): void {
         const { link, epoch, copy } = this.dependencies;
         this.asked.add(address.sessionId);
-        link.send({ kind: 'have', epoch, have: copy.position, asks: true }, address);
+        const have = this.collected.get(address.sessionId)?.end ?? copy.position;
+        link.send({ kind: 'have', epoch, have, asks: true }, address);
     }
 
     private keepAnswer(key: string, answer: KeptAnswer): void {

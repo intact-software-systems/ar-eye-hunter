@@ -2,7 +2,7 @@ import type { RoomMoveListFrame } from '@shared-web/browser/rooms/move-list/host
 import { addRoomMoveListEntries, toRoomMoveListLog, type RoomMoveListLog } from '@shared-web/browser/rooms/move-list/host/room-move-list-log.ts';
 import { describe, expect, it } from 'vitest';
 
-import { openRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
+import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
 import { MemoryStorage, ROOM, type SimulatedMoveListRoom } from './simulated-move-list-room.ts';
 
 const OTHER_LIST = ['a move nobody made'];
@@ -107,5 +107,54 @@ describe('a list copy from another browser', () => {
         expect(valuesOf(room, 'ada')).toEqual(upTo(3));
         await play(room, ['ada', 'ben'], [4, 5]);
         expect(valuesOf(room, 'ben')).toEqual(upTo(5));
+    });
+});
+
+describe('two lists that differ behind a common part of several frames', () => {
+    const toLongValue = (number: number): string => `${number} ${'x'.repeat(2_000)}`;
+
+    async function playLong(room: SimulatedMoveListRoom, names: readonly string[], [from, to]: readonly [number, number]): Promise<void> {
+        for (let number = from; number <= to; number += 1) {
+            expect(await room.answer(room.browser(names[number % names.length]).append(number, toLongValue(number))))
+                .toMatchObject({ status: 'appended' });
+        }
+    }
+
+    it('shows a host that returns to another one’s list what it lost, after a bounded exchange', async () => {
+        const room = await openWatchedRoom(['ben', 'cy']);
+        await playLong(room, ['ben', 'cy'], [1, 24]);
+        room.carry = ({ from }) => from === 'ada' ? [] : [10];
+        const unheard = room.browser('ben').append(25, 'only the first host has it');
+        await room.advance(500);
+        const tab = room.vanish('ada');
+        room.carry = () => [10];
+        await room.answer(unheard);
+        await room.advance(75_000);
+        expect(await room.answer(room.browser(room.hostName!).append(25, 'another move 25'))).toMatchObject({ status: 'appended' });
+        const frames = room.carried.length;
+        const ada = room.return('ada', tab);
+        await room.advance(10_000);
+        expect(room.carried.length - frames).toBeLessThan(60);
+        expect(ada.last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 25, value: 'only the first host has it' }] });
+    });
+
+    it('gives a starting host the later list, after a bounded exchange', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await playLong(room, ['ada', 'ben'], [1, 24]);
+        room.carry = ({ from }) => from === 'ada' ? [] : [10];
+        void room.browser('ada').append(25, 'only this tab has it');
+        await room.advance(500);
+        const tab = room.vanish('ada');
+        room.carry = () => [10];
+        room.return('ada', new MemoryStorage());
+        await room.advance(8_000);
+        await playLong(room, ['ada', 'ben'], [25, 26]);
+        const frames = room.carried.length;
+        const ada = room.reload('ada', tab);
+        await room.advance(10_000);
+        expect(room.carried.length - frames).toBeLessThan(60);
+        expect(ada.last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 25, value: 'only this tab has it' }] });
+        await playLong(room, ['ada', 'ben'], [27, 28]);
+        expect(room.browser('ben').moves).toHaveLength(28);
     });
 });
