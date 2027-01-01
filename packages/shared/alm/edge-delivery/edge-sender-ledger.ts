@@ -125,7 +125,8 @@ export class EdgeSenderLedger<Message> {
     private readonly roundTrips: EdgeRoundTrips;
     private readonly streams: EdgeSendStreams;
     private readonly open = new Map<string, OpenSend<Message>>();
-    private readonly endedMsgIds = new LatestRepository<string, true>({ maxEntries: MAX_ENDED_SENDS });
+    /** One that awaits its hand-over had its time over this carrier, and no other has taken it yet. */
+    private readonly ends = new LatestRepository<string, 'ended' | 'awaits-hand-over'>({ maxEntries: MAX_ENDED_SENDS });
     private openBytes = 0;
     /** No work is due before it. A confirmation may have taken that work away, so there may be none at it either. */
     private earliestDueAtMs = Infinity;
@@ -194,7 +195,12 @@ export class EdgeSenderLedger<Message> {
 
     /** Whether the send is open or has ended, so that it goes no second time. */
     isKnown(msgId: string): boolean {
-        return this.open.has(msgId) || this.endedMsgIds.read(msgId) !== undefined;
+        return this.open.has(msgId) || this.ends.read(msgId) !== undefined;
+    }
+
+    /** Whether nobody goes on with the send: not one that still waits for the carrier that takes it over. */
+    hasEnded(msgId: string): boolean {
+        return this.ends.read(msgId) === 'ended';
     }
 
     readReceipt(msgId: string): EdgeSenderLedger.Receipt<Message> | undefined {
@@ -204,7 +210,11 @@ export class EdgeSenderLedger<Message> {
 
     /** Ends the send without a word to anybody, also one that is not open yet: it was cancelled, or is another carrier's. */
     closeSend(msgId: string): void {
-        this.endedMsgIds.set(msgId, true);
+        this.endSend(msgId, 'ended');
+    }
+
+    private endSend(msgId: string, end: 'ended' | 'awaits-hand-over'): void {
+        this.ends.set(msgId, end);
         const opened = this.open.get(msgId);
         if (opened !== undefined) {
             this.forgetSend(opened);
@@ -296,8 +306,10 @@ export class EdgeSenderLedger<Message> {
         }
         for (const opened of [...this.open.values()]) {
             if (opened.endsAtMs <= nowMs) {
-                this.closeSend(opened.send.msgId);
-                (opened.send.expiresAtMs > nowMs ? unconfirmed : expired).push(toReceipt(opened));
+                const { msgId, expiresAtMs, hasFallback } = opened.send;
+                const isExpired = expiresAtMs <= nowMs;
+                this.endSend(msgId, hasFallback && !isExpired ? 'awaits-hand-over' : 'ended');
+                (isExpired ? expired : unconfirmed).push(toReceipt(opened));
                 continue;
             }
             const due = this.takeDueRecipients(opened, nowMs);

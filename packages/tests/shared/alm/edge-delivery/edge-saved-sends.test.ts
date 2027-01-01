@@ -7,6 +7,7 @@ import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-deliver
 
 import { EdgeSavedSends } from '@shared/alm/edge-delivery/edge-saved-sends.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
+import { AL_VOLATILE_SESSION_LIMITS, ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
 import { createTakeableDurableWorkOwnership } from '../checkpoint/al-checkpoint-test-support.ts';
 import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
@@ -208,6 +209,25 @@ describe('a saved room send over RTC whose page reloads', () => {
             expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
         });
 
+        it('sends nothing of a message that was cancelled before the page owned the work, nor after the next reload', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            await room.page('a').enqueue(message);
+            await room.run(1_200, 100);
+            const ownership = createTakeableDurableWorkOwnership(false);
+            await room.reload('a', { ownership });
+            room.page('a').cancel(message);
+            room.loses = () => false;
+            ownership.take();
+            await room.run(1_500, 100);
+
+            await room.reload('a');
+            await room.run(3_000, 100);
+
+            expect(room.deliveredIds('d')).toEqual([]);
+        });
+
         it('goes again only from the page that owns the work, as soon as it does', async () => {
             const room = createSavingRoom(sendingSessionIds);
             room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
@@ -225,6 +245,28 @@ describe('a saved room send over RTC whose page reloads', () => {
             await room.run(3_000, 100);
             expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
         });
+    });
+
+    it.each([
+        ['that is still open', 1_000],
+        ['whose time is over and that no other carrier has yet', 8_300]
+    ])('keeps a message of a page that only then owns the work, %s, for the next page', async (_state, ownsAfterMs) => {
+        const volatileBudgets = new Map([['a', new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS)]]);
+        const room = new EdgeRoom({ layout: TREE, savedSendsDbName: crypto.randomUUID(), volatileBudgets });
+        const ownership = createTakeableDurableWorkOwnership(false);
+        await room.reload('a', { ownership });
+        await room.run(200, 100);
+        room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+        const message = createSavedSend('hello');
+        await room.page('a').enqueue(message, 'hand-over');
+        await room.run(ownsAfterMs, 100);
+        ownership.take();
+        await room.run(100);
+
+        const watched: string[] = [];
+        await room.reload('a', { watch: (resumed) => watched.push(...resumed.map(({ id }) => id.msgId)) });
+
+        expect(watched).toEqual([message.id.msgId]);
     });
 
     it('keeps no row of a message that expired while the page was there', async () => {

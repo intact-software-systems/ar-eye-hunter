@@ -190,8 +190,10 @@ export class EdgeDelivery {
                     atMs
                 });
             }
+            // One that the page cancelled or handed over before its row was here, which is removed only now.
+            sends.map(({ message }) => message.id.msgId).filter((msgId) => this.sender.hasEnded(msgId))
+                .forEach((msgId) => this.dependencies.savedSends.remove(msgId));
             watch(sends.filter((send) => send.hasFallback && !this.isKnown(send)).map(({ message }) => message));
-            // The page may have handed one over just now, which the connection before this one had begun.
             sends.filter((send) => !this.isKnown(send)).forEach((send) => this.resumeSend(send, atMs));
             this.wakeAtEarliestDue();
         });
