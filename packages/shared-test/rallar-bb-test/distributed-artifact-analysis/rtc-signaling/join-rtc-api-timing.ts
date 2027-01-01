@@ -1,7 +1,7 @@
 import { AppTopics } from '../../../../shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
-import { decodeRtcTiming, type RtcRelayPhases, type RtcTiming } from './decode-rtc-timing.ts';
+import { decodeRtcTiming, type RtcTiming } from './decode-rtc-timing.ts';
 import type { BrowserDelivery } from './receiver/rtc-browser-delivery.ts';
 
 export interface Observation {
@@ -12,7 +12,7 @@ export interface Observation {
     readonly generation?: number;
 }
 
-interface ServerObservation extends Observation, RtcRelayPhases {
+interface ServerObservation extends Observation {
     readonly status: string;
     readonly sentCount?: number;
     readonly durationMs?: number;
@@ -116,8 +116,7 @@ function toServerObservation(timing: RtcTiming, replicas: Map<string, number>): 
             sentCount
         };
     }
-    const { sentCount, socketSendMs } = timing.details;
-    return { ...common, sentCount, socketSendMs };
+    return { ...common, sentCount: timing.details.sentCount };
 }
 
 function replicaIndex(replicas: Map<string, number>, id: string): number {

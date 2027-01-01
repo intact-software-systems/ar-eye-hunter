@@ -83,6 +83,10 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         ],
         lanes: ['unit', 'bun', 'e2e-app', 'e2e-recipe-console', 'postgres-integration', 'ar-eye', 'relic']
     },
+    {
+        paths: [/^packages\/tests\/fjordfall\/multiplayer\/shared-room\/large-world\.ts$/u],
+        lanes: ['unit', 'fjordfall-multiplayer']
+    },
     { paths: [/^tests\/playwright\/dropworks\/live-rtc-trial\.ts$/u], lanes: ['dropworks', 'ar-eye'] },
     {
         paths: [/^tests\/playwright\/(?:assert-idle-view-reads|room-player-journey)\.ts$/u],
@@ -202,10 +206,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
 
     // Tooling
-    {
-        paths: [/^scripts\/public-apps\/public-root\.ts$/u],
-        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
-    },
+    // The Worker configuration of every web app reads its address here.
+    { paths: [/^scripts\/public-apps\/public-root\.ts$/u], lanes: toLanesWithout('bun-games') },
     {
         paths: [
             /^scripts\/(?:prepare-game-assets\/|github-actions\/sample-runner-processes\.sh$)/u,

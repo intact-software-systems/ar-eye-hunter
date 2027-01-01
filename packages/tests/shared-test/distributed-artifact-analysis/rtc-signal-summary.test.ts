@@ -61,7 +61,6 @@ it('sums the signals an API process wrote here and sent over a link, from the ro
         messages: 2,
         outcomes: { 'socket-sent': 1, 'link-send': 1 },
         relayDurationMs: { measured: 2 },
-        socketSendMs: { measured: 1 },
-        localSends: 1
+        localSendMs: { measured: 1 }
     });
 });

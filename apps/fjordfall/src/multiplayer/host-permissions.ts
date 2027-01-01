@@ -1,6 +1,6 @@
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { fitsArea, withinBuildArea, type BuildArea } from './build-area.ts';
-import { designOnly, editRefusal, preservesLocks } from './edit-policy.ts';
+import { designOnly, drawingRoles, editRefusal, preservesLocks } from './edit-policy.ts';
 
 export const roles = ['Builder', 'Designer', 'Player', 'Spectator'] as const;
 export const invitations = {
@@ -19,6 +19,11 @@ export interface Membership {
     readonly role: typeof roles[number];
     readonly team: string;
 }
+interface Member {
+    readonly role: Membership['role'] | 'Owner';
+    readonly team: string;
+    readonly principalId: string;
+}
 export interface ObjectAccess {
     readonly owner: string;
     readonly team: string;
@@ -32,11 +37,9 @@ export class HostPermissions {
     private readonly assignments = new Map<string, Membership>();
     private readonly restrictedPlayers = new Set<string>();
     private readonly areas = new Map<string, BuildArea>();
-    private readonly departed = new Set<string>();
-    readonly members = new Map<
-        string,
-        { readonly role: Membership['role'] | 'Owner'; readonly team: string; readonly principalId: string; }
-    >();
+    /** The account of each session that left for good: the edits it sent before still count as theirs. */
+    private readonly departed = new Map<string, string | undefined>();
+    readonly members = new Map<string, Member>();
     readonly invitation: Invitation;
     private readonly resolvePrincipal: (session: string) => string | undefined;
     readonly locks = new Map<string, ObjectAccess>();
@@ -67,11 +70,11 @@ export class HostPermissions {
         this.members.set(director, { role: 'Owner', team: '', principalId: director });
     }
     admit(id: string, playing: boolean) {
-        if (this.departed.has(id)) {
-            return;
-        }
         if (id === this.director) {
             return true;
+        }
+        if (this.departed.has(id)) {
+            return;
         }
         const principalId = this.resolvePrincipal(id);
         if (!principalId) {
@@ -91,9 +94,12 @@ export class HostPermissions {
         if (this.members.size >= this.capacity) {
             return false;
         }
-        const assignment = this.assignments.get(principalId) ?? { role: invitations[this.invitation].role, team: '' };
-        this.members.set(id, { ...assignment, principalId });
+        this.members.set(id, this.toMember(principalId));
         return true;
+    }
+    private toMember(principalId: string): Member {
+        const assignment = this.assignments.get(principalId) ?? { role: invitations[this.invitation].role, team: '' };
+        return { ...assignment, principalId };
     }
     assign(id: string, role: Membership) {
         const member = this.members.get(id);
@@ -113,27 +119,33 @@ export class HostPermissions {
         }
     }
     depart(id: string) {
-        if (id !== this.director) {
-            this.departed.add(id);
-            this.remove(id);
-        }
+        this.departed.set(id, this.author(id)?.principalId);
+        this.remove(id);
+    }
+    /** Whoever left counts with the host's newest decision on their role. */
+    private author(id: string) {
+        const left = this.departed.get(id);
+        return this.members.get(id) ?? (left === undefined ? undefined : this.toMember(left));
+    }
+    /** The same for every session of a player who leaves and comes back. */
+    account(id: string) {
+        return this.author(id)?.principalId ?? id;
     }
     editRefusal(id: string) {
-        return editRefusal(this.members.get(id)?.role, this.area(id), this.locked);
+        return editRefusal(this.author(id)?.role, this.area(id), this.locked);
     }
     canEdit(id: string) {
-        const member = this.members.get(id);
+        const member = this.author(id);
         return id === this.director ||
-            (!this.locked && (member?.role === 'Builder' || member?.role === 'Designer') &&
-                this.resolvePrincipal(id) === member.principalId);
+            (!this.locked && drawingRoles.has(member?.role) &&
+                (this.departed.has(id) || this.resolvePrincipal(id) === member?.principalId));
     }
     private owns(id: string, lock: ObjectAccess) {
-        const member = this.members.get(id);
+        const member = this.author(id);
         return (!lock.owner || lock.owner === member?.principalId) && (!lock.team || lock.team === member?.team);
     }
     area(id: string): BuildArea {
-        const member = this.members.get(id);
-        return (member && this.areas.get(member.principalId)) ?? 'Anywhere';
+        return this.areas.get(this.account(id)) ?? 'Anywhere';
     }
     setArea(id: string, area: BuildArea) {
         const member = this.members.get(id);
@@ -186,7 +198,7 @@ export class HostPermissions {
         if (!this.canEdit(id)) {
             return false;
         }
-        if (this.members.get(id)?.role === 'Designer' && !designOnly(current, next)) {
+        if (this.author(id)?.role === 'Designer' && !designOnly(current, next)) {
             return false;
         }
         return preservesLocks(current, next, { locks: this.locks, owns: (lock) => this.owns(id, lock) }) &&

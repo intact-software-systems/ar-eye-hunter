@@ -1,22 +1,22 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { FjordWorld } from '../../world/fjord-world.ts';
 import { absentSender, type Verdict } from '../channels/room-protocol.ts';
-import type { Proposal, Revision } from '../room-document.ts';
+import type { ArrivedDrawing, Proposal, Revision } from '../room-document.ts';
+import { ArrivalWait } from './arrival-wait.ts';
+import { isUnconfirmed, type EditOnItsWay } from './is-unconfirmed.ts';
 import { mergeWorld } from './merge-world.ts';
-import { packWorld, transferLimit } from './world-packet.ts';
+import { packetLimit, packWorld, transferLimit } from './world-packet.ts';
 
-interface PendingEdit {
-    reviewing?: boolean;
+interface PendingEdit extends EditOnItsWay {
     lease?: string;
     nextLease?: string;
     id: string;
     base: Revision;
     sent: FjordWorld;
     latest: FjordWorld;
-    expires: number;
     accepted?: number;
     proposal?: Proposal;
-    /** The proposal, or a part of it, is still going out. */
-    sending?: boolean;
     /** The proposal did not reach the host. The next heartbeat sends it again, until the edit expires. */
     undelivered?: Proposal;
 }
@@ -33,35 +33,68 @@ export interface RoomChange {
 export class RoomEdits {
     private pending?: PendingEdit;
     private confirmation = '';
+    private ownRevisions = 0;
     private observed?: Revision;
     private readonly current: () => Revision;
     private readonly submitProposal: (proposal: Proposal) => Promise<void>;
     private readonly changed: (change: RoomChange) => void;
+    private readonly arrived: (() => ArrivedDrawing) | undefined;
+    /** `arrived` tells a guest what reached its page. The host publishes its edits itself, so they need no confirmation. */
     constructor(
         current: () => Revision,
         submitProposal: (proposal: Proposal) => Promise<void>,
-        changed: (change: RoomChange) => void
+        changed: (change: RoomChange) => void,
+        arrived?: () => ArrivedDrawing
     ) {
         this.current = current;
         this.submitProposal = submitProposal;
         this.changed = changed;
+        this.arrived = arrived;
     }
     clear() {
         this.pending = undefined;
     }
     expire(now: number) {
-        if (this.pending && now > this.pending.expires) {
-            this.reject(this.pending.id, 'Edit unconfirmed. Check the room and try again.');
+        const edit = this.pending;
+        if (!edit) {
+            return;
         }
-        else if (this.pending?.undelivered && !this.pending.sending) {
-            void this.send(this.pending, this.pending.undelivered);
+        if (this.arrived && isUnconfirmed(edit, this.arrived(), now)) {
+            this.reject(edit.id, 'Edit unconfirmed. Check the room and try again.');
         }
+        else if (edit.undelivered && !edit.sending) {
+            void this.send(edit, edit.undelivered);
+        }
+    }
+    /** What the player sees: their latest change, on its way or not. */
+    get shown() {
+        return this.pending?.latest ?? this.current().world;
+    }
+    /** What the player sees together with what others changed meanwhile, for a copy when nothing more will arrive. */
+    computeCopy() {
+        const { pending } = this;
+        const { world } = this.current();
+        return pending ? mergeWorld(pending.base.world, world, pending.latest).right ?? pending.latest : world;
     }
     get lastConfirmation() {
         return this.confirmation;
     }
     get saving() {
         return !!this.pending;
+    }
+    /** The room's revision without this player's own ones: it moves when someone else changes the room. */
+    get peerRevision() {
+        return this.current().revision - this.ownRevisions;
+    }
+    /** Whether the player changed what they edit in `mode` after their pending edit went out. */
+    hasUnsent(mode: 'Draw' | 'Build') {
+        if (!this.pending) {
+            return false;
+        }
+        const { latest, sent } = this.pending;
+        return mode === 'Draw'
+            ? !jsonEquals(latest.sketch, sent.sketch)
+            : !jsonEquals({ ...latest, sketch: sent.sketch }, sent);
     }
     get waitingForOwner() {
         return !!this.pending?.reviewing;
@@ -72,7 +105,7 @@ export class RoomEdits {
             return;
         }
         edit.reviewing = true;
-        edit.expires = performance.now() + 65000;
+        edit.wait = this.startWait();
         this.changed({});
     }
     edit(world: FjordWorld, lease?: string) {
@@ -83,16 +116,20 @@ export class RoomEdits {
         }
         const head = this.current();
         this.observed = head;
-        const pending = {
+        const pending: PendingEdit = {
             lease,
             id: crypto.randomUUID(),
             base: head,
             sent: world,
             latest: world,
-            expires: performance.now() + 8000
+            wait: this.startWait(),
+            parts: 1
         };
         this.pending = pending;
         void this.submit(pending).catch(() => this.reject(pending.id, 'Could not send the edit.'));
+    }
+    private startWait() {
+        return new ArrivalWait(performance.now(), this.arrived?.().updates ?? 0);
     }
     private async submit(edit: PendingEdit) {
         const base = edit.base.revision;
@@ -105,7 +142,9 @@ export class RoomEdits {
         }
         const proposal = { base, data, id: edit.id, ...(edit.lease ? { lease: edit.lease } : {}) };
         edit.proposal = proposal;
+        edit.parts = Math.ceil(data.length / packetLimit);
         await this.send(edit, proposal);
+        edit.wait.restartQuiet(performance.now());
     }
     private async send(edit: PendingEdit, proposal: Proposal) {
         edit.undelivered = undefined;
@@ -158,6 +197,7 @@ export class RoomEdits {
             return;
         }
         this.pending = undefined;
+        this.ownRevisions++;
         const rebased = mergeWorld(edit.sent, entry.world, edit.latest);
         if (rebased.right && edit.latest !== edit.sent) {
             this.edit(rebased.right, edit.nextLease);

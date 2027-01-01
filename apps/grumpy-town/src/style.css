@@ -31,7 +31,7 @@ h1 { margin: 4px 0; font-size: clamp(23px, 5vw, 34px); line-height: 1; font-weig
 .action-icon { display: block; font-size: 29px; line-height: 28px; }
 footer { position: absolute; bottom: max(7px, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font-size: 10px; opacity: .7; pointer-events: none; }
 footer span { display: none; }
-.pause-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #333b3280; backdrop-filter: blur(3px); }
+.pause-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #333b3280; }
 .pause-overlay[hidden] { display: none; }
 .pause-overlay > div { background: #e9e3cd; width: min(320px, 85vw); padding: 28px; border: 2px solid #31382f; box-shadow: 7px 8px 0 #31382f; text-align: center; }
 .pause-overlay button { display: block; margin: 16px auto; width: 100%; }

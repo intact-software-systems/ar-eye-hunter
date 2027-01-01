@@ -10,7 +10,7 @@ import {
 } from './filter-granted-ws-recipient-session-ids.ts';
 
 export interface FilterDurablyLiveWsSessionIdsInput
-    extends Omit<FilterGrantedWsRecipientSessionIdsInput, 'durableEligibleSessionIds'> {
+    extends Omit<FilterGrantedWsRecipientSessionIdsInput, 'durableEligibleSessionIds' | 'departedPublisher'> {
     /** The principal's stored session rows and its live ones, or `undefined` when no principal row exists in the scope. */
     readonly readPrincipalSessions: (ref: ClientPrincipalRef) => Promise<PrincipalSessionIds | undefined>;
 }
@@ -29,7 +29,11 @@ export async function filterDurablyLiveWsSessionIds(
 ): Promise<readonly string[]> {
     const { message, candidateSessionIds } = input;
     if (input.grantedTopics.has(message.route.topicId)) {
-        return await filterGrantedWsRecipientSessionIds({ ...input, durableEligibleSessionIds: candidateSessionIds });
+        return await filterGrantedWsRecipientSessionIds({
+            ...input,
+            durableEligibleSessionIds: candidateSessionIds,
+            departedPublisher: 'refused'
+        });
     }
     const groupRef = readALTargetGroupRef(message);
     if (groupRef !== undefined) {
