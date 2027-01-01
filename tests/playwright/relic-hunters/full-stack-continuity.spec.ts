@@ -400,10 +400,13 @@ roomBrowserTest(
 
         await setPageVisibility(host, 'hidden');
         await expect(host.getByText('Returning to your expedition', { exact: true })).toBeVisible();
+        const entryPanel = host.getByRole('region', { name: 'Shared room entry', exact: true });
+        await expect(entryPanel).toContainText('Still trying to connect you');
         await expect(takeOver).toBeEnabled();
         await setPageVisibility(host, 'visible');
         await expect(host.getByText('Returning to your expedition', { exact: true })).toHaveCount(0);
         await expect(host.getByLabel('Room link', { exact: true })).toHaveValue(link);
+        await expect(entryPanel).not.toContainText('Still trying to connect you');
         await expect(takeOver).toBeDisabled();
 
         await setPageVisibility(host, 'hidden');

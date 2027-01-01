@@ -1,3 +1,4 @@
+import { RoomEntryStatus } from '@shared-react/disconnection/room-entry-status.tsx';
 import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
 import {
@@ -84,11 +85,12 @@ interface RelicRoomEntryStatusProps extends RelicRoomEntryProps {
 
 function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
     const pending = entry.status !== 'idle' && entry.status !== 'entered';
+    const rejoining = game.connectionState === 'rejoining';
     return (
         <>
             {pending && entry.destination && <p>Room destination: {entry.destination.roomRef.groupId}</p>}
             {pending && entry.destination && !game.session && <p>Sign in to enter this room.</p>}
-            {entry.status === 'pending' && game.participation === 'player' && !game.snapshot && (
+            {entry.status === 'pending' && !rejoining && game.participation === 'player' && !game.snapshot && (
                 game.error
                     ? (
                         <div>
@@ -100,9 +102,7 @@ function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
                     )
                     : <p role="status">Checking the current expedition before changing rooms…</p>
             )}
-            {entry.status === 'joining' && <p role="status">Entering the expedition room…</p>}
-            {entry.status === 'entered' && <p aria-live="polite">Entered {entry.destination?.roomRef.groupId}.</p>}
-            {entry.failure && <p role="alert">{entry.failure.message}</p>}
+            <RoomEntryStatus entry={entry} rejoining={rejoining} enteringText="Entering the expedition room…" />
             {pending && (
                 <div className="button-grid">
                     {entry.status === 'failed' && game.session && (
