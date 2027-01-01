@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { endGame } from './kept-table/end-game.ts';
 import {
     checkersTitle,
     createInvitation,
-    endGame,
     play,
     readBoard,
     reconnect,

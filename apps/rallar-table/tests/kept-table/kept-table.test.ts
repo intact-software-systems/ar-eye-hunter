@@ -18,7 +18,7 @@ afterEach(() => vi.restoreAllMocks());
 
 interface Seats {
     readonly groupId?: string;
-    readonly game?: TableRoom['game'];
+    readonly game?: Pick<TableRoom['game'], 'id'> & { readonly version: number; };
     readonly sessionIds?: readonly string[];
     readonly createdAtEpochMs?: number;
 }
@@ -57,7 +57,7 @@ it('offers no table that the page cannot continue', () => {
     const archived = tableOf();
     expect(idsOf([
         tableOf({ game: chess }),
-        tableOf({ game: { ...checkers, version: 3 } as unknown as TableRoom['game'] }),
+        tableOf({ game: { id: checkers.id, version: 3 } }),
         tableOf({ sessionIds: ['ada'] }),
         withStatus(tableOf(), 'ada', 'left'),
         { ...archived, group: { ...archived.group, status: 'archived' } } as GroupSnapshot

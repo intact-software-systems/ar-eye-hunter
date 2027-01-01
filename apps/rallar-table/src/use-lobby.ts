@@ -8,8 +8,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
-import { writeRoomVisit } from './game-night/game-night-visits.ts';
-import { endKeptTable } from './kept-table/end-kept-table.ts';
+import { createKeptGame } from './kept-table/create-kept-game.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
 import {
@@ -28,6 +27,9 @@ export interface LobbyLifecycle {
     /** The lobby is gone, and its table and guest session have been left. */
     closed(): void;
 }
+
+/** Runs an action of the page and shows the message when it fails. */
+type LobbyRun = (action: (signal: AbortSignal) => Promise<void>, message: string) => void;
 
 export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
     const [user, setUser] = useState<string>();
@@ -52,35 +54,55 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
             });
     }
 
+    const entry = createTableEntry({
+        run,
+        becameGuest,
+        open({ left, right }, signal) {
+            current.current = right && toHeldTable(right);
+            if (!signal.aborted) {
+                setError(left ?? '');
+                setTable(right);
+            }
+        }
+    });
+    const account = useAccountEntry({ run, setUser, setError });
+    const kept = createKeptGame(current);
+    return { user, busy, error, table, kept, ...entry, ...account, clearError: () => setError('') };
+}
+
+interface TableEntryPort extends Pick<LobbyLifecycle, 'becameGuest'> {
+    run: LobbyRun;
+    open(result: Either<string, TableRoom>, signal: AbortSignal): void;
+}
+
+interface TableEntry {
+    enter(request: FormData | TableRoom['game'] | OpenTable, count?: number): void;
+    resume(visit: FriendVisit): void;
+    enterPrivate(entry: TemporaryGameEntry): void;
+}
+
+function createTableEntry({ run, becameGuest, open }: TableEntryPort): TableEntry {
     function enter(request: FormData | TableRoom['game'] | OpenTable, count?: number) {
         run(
             async (signal) => {
                 const result = typeof request === 'function' ? await request(signal) : request instanceof FormData
                     ? await joinTable(request, signal)
                     : await createTable(request, signal, count);
-                openTable(result, signal);
+                open(result, signal);
             },
             entryFailure(request)
         );
     }
 
-    function openTable({ left, right }: Either<string, TableRoom>, signal: AbortSignal) {
-        current.current = right && toHeldTable(right);
-        if (!signal.aborted) {
-            setError(left ?? '');
-            setTable(right);
-        }
-    }
-
     function resume(visit: FriendVisit) {
-        run(async (signal) => openTable(await resumeTable(visit, signal), signal), 'Cannot reach Rallar. Try again.');
+        run(async (signal) => open(await resumeTable(visit, signal), signal), 'Cannot reach Rallar. Try again.');
     }
 
     function enterPrivate(entry: TemporaryGameEntry) {
         becameGuest();
         run(async (signal) => {
             const result = await openPrivateTable(entry, signal);
-            openTable(result, signal);
+            open(result, signal);
             if (!signal.aborted && result.right) {
                 gameNightNavigation.rememberFriendTable({
                     groupId: result.right.room.roomRef.groupId,
@@ -90,57 +112,11 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
             }
         }, 'Cannot open this private table. Check your connection or invitation and try again.');
     }
-    const account = useAccountEntry({ run, setUser, setError });
-    const kept = { started: () => keepGame(current), end: () => endGame(current), close: () => closeEnded(current) };
-    return { user, busy, error, table, enter, enterPrivate, resume, kept, ...account, clearError: () => setError('') };
-}
-
-type Held = ReturnType<typeof useLobbySession>['current'];
-
-/** From here on the player can leave the page and continue later. */
-function keepGame(current: Held) {
-    const table = current.current?.table;
-    if (!table) {
-        return;
-    }
-    current.current = { table, onLeave: 'keep' };
-    const { groupId } = table.room.roomRef;
-    if (table.temporary) {
-        gameNightNavigation.rememberFriendTable({ groupId, series: '', privateSeat: 'playing' });
-        void writeRoomVisit('friend-table', groupId, Date.now());
-    }
-    else {
-        gameNightNavigation.rememberFriendTable({ groupId, series: '', principalId: rallar.session()?.clientId });
-    }
-}
-
-async function endGame(current: Held) {
-    const table = current.current?.table;
-    if (!table) {
-        return;
-    }
-    // The room tells this page of its own departure as it does of the friend's.
-    current.current = { table, onLeave: 'ended' };
-    try {
-        await endKeptTable(table);
-    }
-    catch (error) {
-        current.current = { table, onLeave: 'keep' };
-        throw error;
-    }
-}
-
-/** False when this page ends the table itself. Otherwise leaving the page also closes what the friend left behind. */
-function closeEnded(current: Held): boolean {
-    if (!current.current || current.current.onLeave === 'ended') {
-        return false;
-    }
-    current.current = { ...current.current, onLeave: 'close' };
-    return true;
+    return { enter, resume, enterPrivate };
 }
 
 interface AccountEntryPort {
-    run(action: (signal: AbortSignal) => Promise<void>, message: string): void;
+    run: LobbyRun;
     setUser(user: string | undefined): void;
     setError(error: string): void;
 }

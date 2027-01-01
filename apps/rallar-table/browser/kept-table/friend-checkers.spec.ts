@@ -1,6 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-import { checkersTitle, endGame, openPrivateLobby, play, startTable } from './players.ts';
+import { openPrivateLobby } from '../invitations/private-lobby.ts';
+import { checkersTitle, play, startTable } from '../players.ts';
+import { endGame } from './end-game.ts';
 
 const friendAway = 'Your friend is away. The game waits for them, and your own move still counts.';
 const friendEnded = 'Your friend ended the game. The table has closed.';

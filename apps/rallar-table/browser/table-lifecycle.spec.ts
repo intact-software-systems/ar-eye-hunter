@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { openPrivateLobby, takePrivateSeat } from './invitations/private-lobby.ts';
 import {
     createInvitation,
-    openPrivateLobby,
     play,
     register,
-    startTable,
-    takePrivateSeat
+    startTable
 } from './players.ts';
 
 test('a host two minutes ahead of the server can start Checkers and exchange turns', async ({ browser, page: host }) => {

@@ -143,30 +143,3 @@ export async function reconnect(page: Page) {
     await expect(page.getByText(/Reconnecting/).first()).toBeVisible();
     await page.context().setOffline(false);
 }
-
-/** Without accounts: a guest hosts the table and another one takes the seat. */
-export async function openPrivateLobby(host: Page, title: RegExp, count = 2) {
-    await host.goto('/');
-    await host.getByRole('button', { name: title }).click();
-    await host.getByRole('button', { name: 'Friend' }).click();
-    if (count > 2) {
-        await host.getByRole('button', { name: count + ' players' }).click();
-    }
-    await host.getByRole('button', { name: 'Host private table' }).click();
-    await host.getByText('Invite players').click({ timeout: 30000 });
-    return host.getByLabel('Private link').inputValue();
-}
-
-export async function takePrivateSeat(guest: Page, invitation: string, open = 1) {
-    await guest.goto(invitation);
-    await expect(guest.getByText('Open seats: ' + open)).toBeVisible({ timeout: 15000 });
-    await guest.getByRole('button', { name: 'Join private table' }).click();
-    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled({ timeout: 30000 });
-}
-
-/** Ends a game that the room keeps, for both players. */
-export async function endGame(page: Page) {
-    await page.getByRole('button', { name: 'End game' }).click();
-    await page.getByRole('button', { name: 'End for both' }).click();
-    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible({ timeout: 30000 });
-}

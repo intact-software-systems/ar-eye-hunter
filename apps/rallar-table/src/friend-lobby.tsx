@@ -13,6 +13,7 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
+import type { KeptGame } from './kept-table/create-kept-game.ts';
 import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { useRunningTables } from './kept-table/running-tables.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
@@ -88,51 +89,29 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const lobby = useLobby(props);
     const { user, busy, error, table, enter, clearError } = lobby;
     const [ready, setReady] = useState(false);
-    const [editedLink, setEditedLink] = useState<string>();
-    function editLink(value: string) {
-        clearError();
-        setEditedLink(value);
-    }
-    const link = editedLink ?? props.link;
+    const { link, editedLink, editLink, privateLink, invitation } = useTableLink(props.link, clearError);
     const [count, setCount] = useState(2);
-    const privateLink = link ? readPrivateTableLink(link) : undefined;
-    const invitation = link ? readInvitation(link) : undefined;
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
     const selected = table?.game ?? invitation?.game ?? game;
     const Kept = selected && resolveKeptBoard(selected);
     const running = useRunningTables(user);
     if (table && Kept) {
-        return (
-            <Kept
-                table={table}
-                leave={props.leave}
-                started={lobby.kept.started}
-                endGame={async () => {
-                    await lobby.kept.end();
-                    props.leave();
-                }}
-                onEnd={(ended) => {
-                    if (lobby.kept.close()) {
-                        props.onEnd(ended);
-                    }
-                }}
-            />
-        );
+        return <KeptLobbyTable {...props} Kept={Kept} table={table} kept={lobby.kept} />;
     }
     if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (
         <main className="page lobby">
-            <button className="link back" onClick={props.leave}>← Game library</button>
-            <h1>{props.game && !table ? `Play ${props.game.name} with a friend` : 'Play a friend'}</h1>
-            {!table && invitation && <p role="status">Invitation to {invitation.game.name}</p>}
-            {!table && !error && link && !invitation && !privateLink && (
-                <p role="alert">Invalid invitation. Paste the original table link.</p>
-            )}
-            <TableNotice selected={selected} />
-            {error && <p role="alert">{error}</p>}
+            <LobbyHeading
+                {...props}
+                table={table}
+                selected={selected}
+                invited={invitation?.game}
+                isInvalid={!!link && !invitation && !privateLink}
+                error={error}
+            />
             {!table && !busy && <ContinueButtons tables={running} open={lobby.resume} />}
             <fieldset disabled={busy}>
                 {!table && !invitation && (
@@ -163,6 +142,75 @@ function ActiveLobby(props: ActiveLobbyProps) {
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
+    );
+}
+
+interface TableLink {
+    readonly link: string;
+    readonly editedLink: string | undefined;
+    editLink(value: string): void;
+    readonly privateLink: ReturnType<typeof readPrivateTableLink>;
+    readonly invitation: ReturnType<typeof readInvitation>;
+}
+
+function useTableLink(opened: string, clearError: () => void): TableLink {
+    const [editedLink, setEditedLink] = useState<string>();
+    const link = editedLink ?? opened;
+    return {
+        link,
+        editedLink,
+        editLink(value: string) {
+            clearError();
+            setEditedLink(value);
+        },
+        privateLink: link ? readPrivateTableLink(link) : undefined,
+        invitation: link ? readInvitation(link) : undefined
+    };
+}
+
+interface KeptLobbyTableProps extends Pick<ActiveLobbyProps, 'leave' | 'onEnd'> {
+    readonly Kept: NonNullable<ReturnType<typeof resolveKeptBoard>>;
+    readonly table: TableRoom;
+    readonly kept: KeptGame;
+}
+
+function KeptLobbyTable({ Kept, table, kept, leave, onEnd }: KeptLobbyTableProps) {
+    return (
+        <Kept
+            table={table}
+            leave={leave}
+            started={kept.started}
+            endGame={async () => {
+                await kept.end();
+                leave();
+            }}
+            onEnd={(ended) => {
+                if (kept.close()) {
+                    onEnd(ended);
+                }
+            }}
+        />
+    );
+}
+
+interface LobbyHeadingProps extends Pick<ActiveLobbyProps, 'leave' | 'game'> {
+    readonly table: TableRoom | undefined;
+    readonly selected: TableRoom['game'] | undefined;
+    readonly invited: TableRoom['game'] | undefined;
+    readonly isInvalid: boolean;
+    readonly error: string;
+}
+
+function LobbyHeading({ leave, game, table, selected, invited, isInvalid, error }: LobbyHeadingProps) {
+    return (
+        <>
+            <button className="link back" onClick={leave}>← Game library</button>
+            <h1>{game && !table ? `Play ${game.name} with a friend` : 'Play a friend'}</h1>
+            {!table && invited && <p role="status">Invitation to {invited.name}</p>}
+            {!table && !error && isInvalid && <p role="alert">Invalid invitation. Paste the original table link.</p>}
+            <TableNotice selected={selected} />
+            {error && <p role="alert">{error}</p>}
+        </>
     );
 }
 

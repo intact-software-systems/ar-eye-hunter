@@ -16,7 +16,7 @@ import type { TableRoom } from '../../src/table-room.ts';
 
 const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'table' };
 const both = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['ada', 'ben'] });
-const page = vi.hoisted((): { view: RoomMatchView; played: [unknown, readonly number[] | undefined][]; } => ({
+const page = vi.hoisted((): { view: RoomMatchView; played: Parameters<PlayedRoomMatch['play']>[]; } => ({
     view: {} as RoomMatchView,
     played: []
 }));
