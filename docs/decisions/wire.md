@@ -34,7 +34,8 @@ meter and the two budgets.
 | [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
 | [RW28](#rw28) | A Town guest's budget is 460 B a match frame                                    | In force |
 | [RW29](#rw29) | Late departures stay as RM12 states them; the repair is not built               | In force |
-| [RW30](#rw30) | A slimmer message form on the socket and data channel, in three releases        | In force |
+| [RW30](#rw30) | A slimmer message form in three releases; release 3 amended by RW31             | In force |
+| [RW31](#rw31) | Release 3 keeps the reader of JSON and removes its writer, without a wait       | In force |
 
 ### RW1
 
@@ -531,7 +532,7 @@ meter and the two budgets.
 ### RW30
 
 - Date: 2026-12-31
-- Status: In force
+- Status: In force; amended by RW31, which says what release 3 deletes
 - Question: "Should I build the slimmer message format, rolled out in steps?" The message before it said that the answer also settles that
   the payload stays text inside Rallar (changes RW4), that the header limit of a small message becomes 700 B (changes RW9), readable
   field names, and three releases.
@@ -550,6 +551,24 @@ meter and the two budgets.
 - Code and tests: release 1, the reader, is PR 1611, merged on 2027-01-01 (`packages/shared/al-contracts/wire-form/parse-al-wire-text.ts`).
   The writer, release 2, is PR 1656, in draft (`to-al-slim-wire-text.ts` beside it). It writes the slim form on a connection only once the
   other end is known to read it: a page's socket from the start, the server once it has read it there, the data channel by its `protocol`
-  field `al5` or once it has read it. What release 3 deletes is open again: release 2 still sends JSON until it knows, so the reader of JSON
-  has to stay while release 2 runs. The maintainer is asked before release 3
+  field `al5` or once it has read it. RW31 says what release 3 deletes
 - Source: the maintainer's answer in the session that works on the plan
+
+### RW31
+
+- Date: 2027-01-01
+- Status: In force
+- Other entries: amends RW30 (release 3)
+- Question: "Keep the code that reads messages sent as JSON?"
+- Options: "Keep reader, remove JSON writer", recommended, with a wait until about 31 January; "Keep both"; "Delete the JSON reader".
+- Decision: "Option A. Not sure what it means. Explain", and after the explanation: "We don't have to wait, no need for migration. It is
+  only agents and me that know about these public apps." Release 3 deletes the code that writes messages as JSON and the choice of form for
+  each connection. The code that reads JSON stays. Nothing waits for old tabs.
+- Reason, as the recommendation gives it: heartbeats and some app data on the data channel are JSON too and need the same reader. The
+  writer has no use once every page reads the slim form.
+- Cost: a tab opened before release 1 and not reloaded since stops receiving messages until it is reloaded.
+- Measured on a copy of PR 1656: without the reader 144 of 2,064 messaging tests fail, many only because the test itself sends JSON.
+  Without the writer there are 14 production lines less and the page's size is the same; the tests of that copy were not run.
+- Not decided: whether PR 1656 does this at once, or a pull request of its own follows it.
+- Code and tests: none yet
+- Source: the maintainer's answers of 2027-01-01 in the project thread on release 3

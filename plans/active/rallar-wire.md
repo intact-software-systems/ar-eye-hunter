@@ -410,8 +410,8 @@ build had 8,370 B (Measured in PR 1656, not merged). The number is proposed once
      216 to 222 B instead of 285 to 286, and a note's envelope is under 700 B.
    - Left before it is ready: a whole old page against the whole new API, several API replicas, the games' browser lanes and
      both wire budgets.
-2. **Release 3: delete what release 2 leaves unused.** Whether the reader of today's form goes, as RW30 says, or stays is the
-   maintainer's decision ("For release 3" below).
+2. **Release 3: one way to write a message (RW31, decided 2027-01-01).** It deletes the writer of today's form and the choice
+   for each connection. The reader of today's form stays. Nothing waits for old tabs: a tab from before release 1 must be reloaded.
 
 ## Finished slices
 
@@ -609,8 +609,8 @@ slice's evidence select it.
       - all four pairs of old and new lost nothing, provided every API and game server runs release 1 before any page of release 2 is live, and is
         not rolled back below it. That is the condition for the rollout
       - not run yet: a whole old page against a whole API, Firefox and Safari for `protocol`, guest sockets, a cluster
-      - **For release 3:** release 1 pages always write today's form, and heartbeats on the data channel need the same `JSON.parse`. Proposal: release 3
-        deletes the writer of today's form and the choice for each connection, and keeps that one reading branch. It changes RW30, so the maintainer decides
+      - **For release 3:** release 1 pages always write today's form, and heartbeats on the data channel need the same `JSON.parse`. Decided on
+        2027-01-01: release 3 deletes the writer of today's form and the choice for each connection, and keeps that one reading branch (RW31)
     - A room of 200 over RTC gains little: a frozen audience list makes a small note 7,930 B, 7,483 B slim (6%; a room of two 45%; Derived, before
       compression, and RTC has none). A shorter audience list is separate work and is measured first.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
@@ -668,7 +668,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW30 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW31 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
