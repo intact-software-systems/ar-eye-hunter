@@ -372,21 +372,25 @@ printf '%s %s\\n' "\${name}" "$*" >>"${at('commands.log')}"
 case "\${name}:$*" in
 id:-u) echo 0 ;;
 systemd-run:*)
+	cache_dir=''
 	for argument in "$@"; do
 		case "\${argument}" in
 		--property=EnvironmentFile=/etc/rallar/*) ;; # The control unit names the live file.
 		--property=EnvironmentFile=/*) cp "\${argument#--property=EnvironmentFile=}" "${at('checked.env')}" ;;
+		--property=ReadWritePaths=-*/bun-transpiler) cache_dir="\${argument#*=-}" ;;
 		--property=Environment=RALLAR_REPLICA_LINK_*_PATH=*) [[ -s "\${argument##*_PATH=}" ]] || { echo "\${argument##*=} is missing" >&2; exit 1; } ;;
 		esac
 	done
 	[[ "\${CHECK}" != refuses-the-first || "$*" == *:8190* ]] || exit 0
 	[[ "\${CHECK}" == accepts ]] || { echo 'RALLAR_REPLICA_LINK_CA_PATH is missing.' >&2; exit 1; }
+	# As Bun does, which says nothing when it cannot write.
+	[[ ! -d "\${cache_dir}" ]] || echo translated >"\${cache_dir}/0123456789abcdef.pile"
 	;;
 runuser:*' prisma migrate deploy')
 	{ echo "migrated in \${PWD}"; bash "${at('read-startable-builds')}"; } >>"${at('migrations')}"
 	;;
 runuser:*' prisma migrate status') [[ "\${MIGRATIONS}" == none-waits ]] || exit 1 ;;
-runuser:*' -- npm '* | runuser:*' -- env '*) exec "\${@:4}" ;;
+runuser:*' -- npm '* | runuser:*' -- env '* | runuser:*' -- mkdir '*) exec "\${@:4}" ;;
 npm:'--prefix '*' ci')
 	rm -rf -- "\${2:?}/node_modules"
 	mkdir "$2/node_modules"
