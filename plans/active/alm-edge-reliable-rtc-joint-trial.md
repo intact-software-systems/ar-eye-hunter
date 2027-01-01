@@ -522,9 +522,9 @@ This page decides nothing about rooms above 15, phones, `live`, ordered or store
 2. **T, O and EB are ranked with each other.** For each room the report gives the pairs whose first copy came over RTC, and of those the shares within 1, 3 and 8 s; the pairs that the server served first; and the hand-overs, how many and when. The records name the route of each first copy, for every way.
 3. **Where EB hands over sooner than T and O, it gets the same help as F.** That is named by room. In the pilot it handed over at about 8 s on poor and with the slowed page, like T.
 
-## The next test: T, O and EB without the server's help
+## The second test: T, O, M2 and EB without the server's help
 
-**The maintainer answered "Add the test" on 2026-12-31,** to "Shall I add a test with the server's help switched off?", for measurement only. Nothing of it is built or run yet. It comes after the counted rounds above and the tracing of their losses, and their report does not wait for it. It answers what the rounds above cannot: how far each way gets peer to peer. The server still signs pages in and carries presence, the layout and the messages that open a link. It carries no room message.
+**The maintainer answered "Add the test" on 2026-12-31,** to "Shall I add a test with the server's help switched off?", for measurement only. **It has run,** and [its result](#what-the-two-networks-say-together) is at the end of this part. What follows up to the pilot was written before. It answers what the rounds above cannot: how far each way gets peer to peer. The server still signs pages in and carries presence, the layout and the messages that open a link. It carries no room message.
 
 **How today's way differs over `rtc` alone** (read in the code):
 
@@ -659,6 +659,64 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 - **EB's and M2's bytes hold the fault of D1370's rule** described above: confirmations passed on over both layouts. Without it they would send less (not measured here).
 
 **The product's stop after too many refusals (`circuit-open`)** met EB alone, in 19 of 20 rounds: 36 pages, 5,439 copies and 748 confirmations refused. T, O and M2 never met it. **What was lost by it:** at most 156 of EB's 210 undelivered pairs, 1.5 % of all its pairs. Those are the pairs whose sender was a stopped page. Such pages sent 28 % of the messages and had 74 % of the undelivered pairs. The records do not say at which moment a page was stopped or which copy was refused. So how many of the 156 the stop lost, and how many the bad link would have lost anyway, cannot be told. Copies that were only late by it are not counted either.
+
+### The mobile-like network without the server
+
+12 rounds of the four ways, 48 runs, on 2027-01-01 (harness 3a341b1ad, [figures](alm-edge-reliable-rtc-joint-trial/mobile-like-alone.jsonl)). No run failed and none was void. The container was restarted during run 65104 of O. That run left no result and was run again under its own number. No room message reached the server. All figures are measured. Shares are of about 19,600 counted pairs a way.
+
+**The ways did not share the room:** no round had the same players, and 7 to 14 % of the link time was common. So each way's rounds are redrawn by themselves.
+
+| Delivered               |                  T |                  O |                 M2 |                   EB |
+| ----------------------- | -----------------: | -----------------: | -----------------: | -------------------: |
+| **Mark 1,** within 18 s | 95.2 % (92.0–98.0) | 99.1 % (98.8–99.4) | 99.2 % (98.8–99.5) | **All** 19,601 pairs |
+| … at the message's end  | 98.4 % (97.6–99.1) | 99.1 % (98.8–99.4) | 99.2 % (98.8–99.5) |              **All** |
+| **Mark 2,** within 1 s  |             52.1 % |             77.2 % |             79.3 % |               79.8 % |
+| … within 3 s            |             70.1 % |             91.7 % |             93.6 % |               93.6 % |
+| … within 8 s            |             85.1 % |             98.8 % |             98.7 % |               99.0 % |
+
+| Points by which the first is ahead |    Within 18 s |     At the end |       Within 3 s | Decided by                                               |
+| ---------------------------------- | -------------: | -------------: | ---------------: | -------------------------------------------------------- |
+| O and T                            |  4.0 (1.2–7.2) | 0.7 (-0.0–1.6) |  21.6 (8.3–35.5) | Mark 1: **O clearly better**                             |
+| M2 and T                           |  4.0 (1.2–7.3) |  0.8 (0.0–1.7) | 23.5 (10.8–36.9) | Mark 1: **M2 clearly better**                            |
+| EB and T                           |  4.8 (2.1–8.0) |  1.6 (0.9–2.4) | 23.5 (10.8–37.1) | Mark 1: **EB clearly better**                            |
+| M2 and O                           | 0.1 (-0.4–0.5) | 0.1 (-0.4–0.5) |   1.9 (-2.0–6.3) | **Not settled** (mark 1 is close): O is kept for now     |
+| EB and O                           |  0.9 (0.6–1.2) |  0.9 (0.6–1.2) |   2.0 (-2.1–6.6) | Marks 1 and 2 not settled; mark 3: **EB clearly better** |
+| EB and M2                          |  0.8 (0.5–1.2) |  0.8 (0.5–1.2) |   0.1 (-2.7–2.7) | **Not settled;** simplicity is settled when #1626 stands |
+
+- **Truth:** nothing was given twice and no `acknowledged` was wrong, in any way. So none is taken out.
+- **Mark 3 decides between EB and O:** told undelivered though all had it and had stayed, in 5 of 12 rounds under O (14 cases) and in none under EB (p 0.019). T: 9 rounds, 648 cases. M2: 1 round, 1 case.
+- **EB lost no pair at all** and is 0.8 to 0.9 points ahead of O and M2. The whole range lies on its side, but the gain is less than the 1 point that the rules ask for.
+- **That lead is the retry after 250 ms.** Without the messages whose first copy never left (T 43, O 35, M2 39, EB 72 messages) M2 delivers all its pairs too, and O 99.8 %: close by the rules. The 154 pairs that M2 lost are exactly those of its 39 messages. EB's retry brought 208 pairs, 1.1 %. Counted as lost, they put EB 0.2 to 0.3 points behind O and M2 (-1.0 to 0.4).
+- **Pairs without any way between them:** none, in any way.
+- **T collapsed in 2 of 12 rounds** (more than 1,000 pairs later than 3 s), no other way did. It is no mark here.
+
+**The price:**
+
+|                                   |       T |                   O |                  M2 |                  EB |
+| --------------------------------- | ------: | ------------------: | ------------------: | ------------------: |
+| Busiest page, bytes a message     | 19.3 KB | 11.2 KB (-50–-32 %) | 12.5 KB (-43–-26 %) | 12.3 KB (-44–-27 %) |
+| Bytes for a delivered pair        |  8.2 KB |              5.4 KB |              5.4 KB |              4.9 KB |
+| Busiest page, its processor share |    56 % |                25 % |                26 % |                22 % |
+| A full channel answered, times    |   1.4 m |              0.15 m |              0.05 m |              0.04 m |
+
+- **No way bought its result.** The fault of D1370's rule is in EB's and M2's bytes here too.
+- **`circuit-open`** met EB alone again: one page in each of 3 of 12 rounds, 822 copies and 121 confirmations refused. **Nothing was lost by it,** since EB lost nothing. Whether it made copies late cannot be told from the records.
+
+### What the two networks say together
+
+| The two ways | Poor                                       | Mobile-like              | Together                                                                                                             |
+| ------------ | ------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| O and T      | O better, by one share near its limit      | O better                 | **O is better**                                                                                                      |
+| M2 and T     | M2 better                                  | M2 better                | **M2 is better**                                                                                                     |
+| EB and T     | EB better                                  | EB better                | **EB is better**                                                                                                     |
+| M2 and O     | M2 better                                  | Not settled, O kept      | **M2 is better on poor.** Nothing speaks against it on mobile-like                                                   |
+| EB and O     | EB better                                  | EB better, by truth only | **EB is better**                                                                                                     |
+| EB and M2    | EB better near the limit, perhaps by retry | Not settled              | **EB is better on poor, weakly.** Whether by design or by the retry is open. Simplicity is settled when #1626 stands |
+
+- **The aimed and sooner resend brings most of the gain on the poor network:** O to M2 is 18 points at 18 s, M2 to EB 4.
+- **The retry of a refused first copy is an adjustment that T, O and M2 could have too.** On mobile-like it makes the whole difference between M2 and EB in what is delivered. What it would bring to them is not measured.
+- **It has a price:** EB alone meets the product's stop after too many refusals, in 22 of 32 rounds. Its 250 ms retries are the likely cause, which is not proved.
+- **Without the server no way is enough on a poor network:** the best brought 93 % within 18 s and 40 % within 3 s.
 
 ## Writes outside AppInbox
 
