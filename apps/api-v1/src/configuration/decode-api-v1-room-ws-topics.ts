@@ -1,5 +1,6 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarWsUserTopicId, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import {
     RALLAR_SERVER_WS_FANOUTS,
     type RallarServerWsFanout
@@ -64,25 +65,30 @@ const ROOM_SCOPED_TOPICS: RoomWsTopicList<ApiV1RoomScopedWsTopicConfiguration> =
 
 /**
  * The two configured lists of room topics api-v1 installs. A topic id has one participation on the router, so a
- * room-scoped topic id that the granted list also names is refused; an invalid list is reported and decodes empty.
+ * room-scoped topic id that the granted list also names, or that is granted by its name (D1515), is refused; an invalid
+ * list is reported and decodes empty.
  */
 export function decodeApiV1RoomWsTopics(
     decoder: ApiV1ConfigurationValueDecoder
 ): Pick<ApiV1Configuration, 'grantedWsTopics' | 'roomScopedWsTopics'> {
-    const grantedWsTopics = readRoomWsTopicList(decoder, GRANTED_TOPICS, new Set());
+    const grantedWsTopics = readRoomWsTopicList(decoder, GRANTED_TOPICS, () => false);
     const grantedTopicIds = new Set(grantedWsTopics.map((topic) => topic.topicId));
     return {
         grantedWsTopics,
-        roomScopedWsTopics: readRoomWsTopicList(decoder, ROOM_SCOPED_TOPICS, grantedTopicIds)
+        roomScopedWsTopics: readRoomWsTopicList(
+            decoder,
+            ROOM_SCOPED_TOPICS,
+            (topicId) => isNamedGrantedRallarWsTopicId(topicId) || grantedTopicIds.has(topicId)
+        )
     };
 }
 
 function readRoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration>(
     decoder: ApiV1ConfigurationValueDecoder,
     list: RoomWsTopicList<T>,
-    grantedTopicIds: ReadonlySet<string>
+    isGrantedElsewhere: (topicId: string) => boolean
 ): readonly T[] {
-    const decoded = decodeRoomWsTopicList(decoder.sourceValue(list.field), list, grantedTopicIds);
+    const decoded = decodeRoomWsTopicList(decoder.sourceValue(list.field), list, isGrantedElsewhere);
     if (decoded.left) {
         decoder.sourceIssue(
             list.field,
@@ -96,11 +102,11 @@ function readRoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration>(
     return decoded.right!;
 }
 
-/** Exact keys, a user topic id, a known fanout, each topic and type once, and no topic id the granted list names. */
+/** Exact keys, a user topic id, a known fanout, each topic and type once, and no topic id granted elsewhere. */
 function decodeRoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration>(
     value: unknown,
     list: RoomWsTopicList<T>,
-    grantedTopicIds: ReadonlySet<string>
+    isGrantedElsewhere: (topicId: string) => boolean
 ): Either<readonly RallarValidationIssue[], readonly T[]> {
     if (!Array.isArray(value)) {
         return Either.ofLeft([issue('$', 'invalid-list', `${list.shape.name} WS topics must be an array.`)]);
@@ -117,7 +123,7 @@ function decodeRoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration>(
         return Either.ofLeft(issues);
     }
     const topics = decoded.map((topic) => topic.right!);
-    const listIssues = [...toDuplicateIssues(topics, list), ...toGrantedTopicIssues(topics, grantedTopicIds)];
+    const listIssues = [...toDuplicateIssues(topics, list), ...toGrantedTopicIssues(topics, isGrantedElsewhere)];
     return listIssues.length > 0 ? Either.ofLeft(listIssues) : Either.ofRight(topics);
 }
 
@@ -199,14 +205,14 @@ function toDuplicateIssues<T extends ApiV1RoomWsTopicConfiguration>(
 
 function toGrantedTopicIssues(
     topics: readonly ApiV1RoomWsTopicConfiguration[],
-    grantedTopicIds: ReadonlySet<string>
+    isGrantedElsewhere: (topicId: string) => boolean
 ): Issues {
     return topics.flatMap((topic, index) =>
-        grantedTopicIds.has(topic.topicId)
+        isGrantedElsewhere(topic.topicId)
             ? [issue(
                 `$[${index}].topicId`,
                 'granted-topic',
-                'A topic id configured granted has no other participation.'
+                'A topic id that is granted, by its name or the granted list, has no other participation.'
             )]
             : []
     );
