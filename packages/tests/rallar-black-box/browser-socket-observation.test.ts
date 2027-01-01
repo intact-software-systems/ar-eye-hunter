@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { observeBrowserSockets } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-browser-sockets.ts';
-import { writeBrowserClaims } from '../../../apps/rallar-black-box/scripts/postgres-observation/write-browser-claims.ts';
+import { writeBrowserObservation } from '../../../apps/rallar-black-box/scripts/postgres-observation/write-browser-observation.ts';
 
 class Socket extends EventTarget {
     readonly url: string;
@@ -27,7 +27,7 @@ class Socket extends EventTarget {
 
 beforeEach(() => {
     vi.useFakeTimers({ now: 1000, toFake: ['Date'] });
-    vi.stubGlobal('window', { WebSocket: Socket, __readBrowserClaims: () => [] });
+    vi.stubGlobal('window', { WebSocket: Socket });
     observeBrowserSockets('127.0.0.1:18160');
     return () => {
         vi.useRealTimers();
@@ -53,7 +53,7 @@ it('keeps API close calls distinct from observed events without URLs or reasons'
     vi.setSystemTime(1300);
     remote.dispatchEvent(Object.assign(new Event('close'), { code: 1006, reason: 'private', wasClean: false }));
     const page = { url: () => 'http://127.0.0.1:18163/', evaluate: async <T>(read: () => T) => read() };
-    await writeBrowserClaims(page, 'controller-01', join(storage, 'close-evidence'));
+    await writeBrowserObservation(page, 'controller-01', join(storage, 'close-evidence'));
     expect(JSON.parse(await readFile(join(storage, 'browser-ws-controller-01.json'), 'utf8'))).toEqual([
         {
             sent: [],
@@ -115,14 +115,13 @@ it('samples each active second per direction and tracks exact final activity bef
     expect(JSON.stringify(rows)).not.toContain('private');
 });
 
-it.each([undefined, 'false'])('leaves browser socket evidence off for %s and retains claims', async (flag) => {
+it.each([undefined, 'false'])('leaves browser socket evidence off for %s', async (flag) => {
     const storage = await mkdtemp(join(tmpdir(), 'socket-observation-'));
     try {
         vi.stubEnv('RALLAR_BLACK_BOX_CAPTURE_LIVENESS', flag);
         vi.stubEnv('RALLAR_BLACK_BOX_SCHEDULING_DELAY', 'dispatch-control');
         const page = { url: () => 'http://127.0.0.1:18163/', evaluate: async <T>(read: () => T) => read() };
-        await writeBrowserClaims(page, 'controller-01', join(storage, 'close-evidence'));
-        expect(await readFile(join(storage, 'browser-claims-controller-01.jsonl'), 'utf8')).toBe('');
+        await writeBrowserObservation(page, 'controller-01', join(storage, 'close-evidence'));
         await expect(readFile(join(storage, 'browser-ws-controller-01.json'))).rejects.toMatchObject({ code: 'ENOENT' });
     }
     finally {

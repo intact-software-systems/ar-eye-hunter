@@ -178,7 +178,8 @@ export class WorkshopConnection {
     private readonly signal: AbortSignal;
     private director: WorkshopDrawing.Director | undefined = undefined;
     private role: WorkshopHost | WorkshopGuest | undefined = undefined;
-    private needsRoomConnection = false;
+    /** How the seat lost its whole connection, until it is back in the room. */
+    private lostEnd: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'> | undefined = undefined;
     private renderingInput = false;
 
     constructor(dependencies: WorkshopConnection.Dependencies) {
@@ -241,12 +242,7 @@ export class WorkshopConnection {
             this.succession.watch(signal),
             transport.listen((reception) => this.receiver.receive(this.role, reception)),
             rallar.rooms.onChange(() => this.rosterChanged()),
-            rallar.ws.onLifecycle((event) => {
-                this.needsRoomConnection ||= isLostConnectionEnd(event);
-                if (event.kind === 'disconnected' && !this.needsRoomConnection) {
-                    this.events.stopWaitingForConnection();
-                }
-            }, { emitCurrent: false }),
+            rallar.ws.onLifecycle((event) => this.followLifecycle(event), { emitCurrent: false }),
             rallar.ws.onStatus(({ isOpen }) => this.followSocket(isOpen)),
             rallar.auth.onChange(({ authenticated }) => this.followSession(authenticated), { emitCurrent: false }),
             startRepeating({ timers, intervalMs: HEARTBEAT_MS, firstRun: 'after-interval', run: () => this.beat() })
@@ -383,11 +379,20 @@ export class WorkshopConnection {
         this.events.showWaiting(missing);
     }
 
+    private followLifecycle(event: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>): void {
+        if (isLostConnectionEnd(event)) {
+            this.lostEnd = event;
+        }
+        else if (event.kind === 'disconnected' && this.lostEnd === undefined) {
+            this.events.stopWaitingForConnection();
+        }
+    }
+
     private followSocket(isOpen: boolean): void {
         if (!isOpen) {
             this.pause('connection');
         }
-        else if (!this.needsRoomConnection) {
+        else if (this.lostEnd === undefined) {
             this.events.stopWaitingForConnection();
             if (!this.isConnected()) {
                 void this.reconnect();
@@ -396,17 +401,15 @@ export class WorkshopConnection {
     }
 
     private beat(): void {
-        if (this.needsRoomConnection) {
-            if (this.dependencies.isOnline()) {
-                void this.flights.run('seat', () => this.restoreSeat());
-            }
+        if (this.lostEnd !== undefined) {
+            void this.flights.run('seat', () => this.restoreSeat());
             return;
         }
         const role = this.role;
         if (!this.isSocketOpen()) {
             return;
         }
-        if (role === undefined || !role.isConnected()) {
+        if (!this.isConnected()) {
             void this.reconnect();
         }
         else if (role instanceof WorkshopGuest) {
@@ -414,7 +417,7 @@ export class WorkshopConnection {
                 this.pause('host');
             }
         }
-        else {
+        else if (role instanceof WorkshopHost) {
             role.beat();
             // A host whose own save failed gets no state from anyone, so its heartbeat sends what it kept.
             this.resendKept();
@@ -423,14 +426,25 @@ export class WorkshopConnection {
 
     /** The whole connection is gone; the seat re-enters with the same guest access. */
     private async restoreSeat(): Promise<void> {
-        const { rallar, session } = this.dependencies;
+        const { isOnline, rallar, session } = this.dependencies;
+        if (!isOnline()) {
+            return;
+        }
         const signal = this.signal;
+        const { lostEnd } = this;
         try {
             await rallar.connect({ signal });
             await rallar.rooms.join(session.roomRef, { presenceOnly: true, signal });
             await this.reconnect();
-            this.needsRoomConnection = false;
-            this.events.stopWaitingForConnection();
+            signal.throwIfAborted();
+            if (this.lostEnd === lostEnd) {
+                this.lostEnd = undefined;
+                this.events.stopWaitingForConnection();
+            }
+            else {
+                // A page hidden while it read its board has lost the new connection too, and starts over.
+                this.pause('connection');
+            }
         }
         catch (error) {
             this.showProblem(toError(error).message, undefined);

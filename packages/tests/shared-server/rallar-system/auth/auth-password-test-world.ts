@@ -1,6 +1,10 @@
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { createAuthMutationService } from '@shared-server/rallar-system/auth/auth-mutation-service.ts';
 import { verifyAuthUserPassword } from '@shared-server/rallar-system/auth/credentials/auth-password-verifier.ts';
+import {
+    materializeAuthUserRegistration,
+    prepareAuthUserRegistrationVerifier
+} from '@shared-server/rallar-system/auth/login/prepare-auth-user-registration.ts';
 import type { AuthMutationCommand } from '@shared-server/rallar-system/auth/mutation/auth-mutation-contracts.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
@@ -16,6 +20,8 @@ import {
 
 const HOUR_MS = 3_600_000;
 export const FIRST_PASSWORD = 'the first password';
+/** Derived once for each test file, before its tests, because the derivation is slow on purpose. */
+const registration = await prepareAuthUserRegistrationVerifier({ username: 'Operator', password: FIRST_PASSWORD }, {});
 
 export type AuthPasswordTestWorld = Awaited<ReturnType<typeof createAuthPasswordTestWorld>>;
 
@@ -50,13 +56,13 @@ export async function createAuthPasswordTestWorld() {
         return requireStored(await sessions.findByAccessToken(requireStored(issued.right).accessToken));
     };
     for (const username of ['Operator', 'Player', 'Neighbour']) {
-        await run(runtime.service.registerUser({
-            requestId: `register-${username}`,
-            traceId: 'trace',
-            request: { username, password: FIRST_PASSWORD }
-        }));
+        const normalizedUsername = username.toLowerCase();
+        await users.putUser(materializeAuthUserRegistration(
+            { ...registration, username, normalizedUsername },
+            { clientId: `client-${normalizedUsername}`, capturedAtEpochMs: clock.nowEpochMs }
+        ));
     }
-    adminClientIds.push(requireStored(await users.findByUsername('operator')).clientId);
+    adminClientIds.push('client-operator');
     return {
         adminClientIds,
         clock,

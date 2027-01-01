@@ -4,14 +4,9 @@ import { defineConfig } from 'vite';
 import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
-import { createBrowserClaimProbe } from '../rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
-
 export default defineConfig({
     base: '/headless/',
-    plugins: [
-        createPageBuildPlugin(process.env),
-        process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE ? createBrowserClaimProbe(process.env) : null
-    ],
+    plugins: [createPageBuildPlugin(process.env)],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],
     resolve: {
