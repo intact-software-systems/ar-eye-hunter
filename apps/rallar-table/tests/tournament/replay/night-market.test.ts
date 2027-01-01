@@ -4,14 +4,14 @@ import { expect, test } from 'vitest';
 
 import { toCupView } from '../../../server/tournament/cup.ts';
 import { RoundBoard } from '../../../src/game-night/round-table.tsx';
+import { nightMarketActions } from './party-actions.ts';
 import { observer, play, restart, startMatch } from './phone-match.ts';
 
 test('restores an investment and retains its payout through the last market day on TV', () => {
     let cup = startMatch('night-market');
     const seats = [0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0] as const;
-    const orders = [4, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0];
     for (const [revision, seat] of seats.entries()) {
-        cup = play(cup, seat, orders[revision]);
+        cup = play(cup, seat, nightMarketActions[revision]);
         if (revision === 1 || revision === 4) {
             cup = restart(cup);
         }
