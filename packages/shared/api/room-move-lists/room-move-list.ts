@@ -19,7 +19,7 @@ export const ROOM_MOVE_LIST_LIMITS = {
     readMoves: 100
 } as const;
 
-/** The room's current list of moves. The server orders and stamps the moves; it never judges one. */
+/** The room's current list of moves. Whoever runs it, the server or the room's host, orders and stamps the moves and never judges one. */
 export interface RoomMoveList {
     readonly listId: string;
     readonly rulesId: string;

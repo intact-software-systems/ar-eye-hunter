@@ -58,7 +58,7 @@ export namespace RoomMoveListChange {
         readonly result: RoomMoveList.Result;
     }
 
-    /** What the server committed for one request id; a retry with that id gets the same outcome. */
+    /** What the server or the host decided for one request id; a retry with that id gets the same outcome. */
     export type Outcome = Opened | Appended | Reported | Refused;
 }
 

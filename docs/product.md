@@ -211,8 +211,10 @@ every writer before saving checkpoints.
 
 ## Sharing a move list and agreeing on a result
 
-A turn-based app can keep a room's moves on Rallar Server without a server of its own. Use `RallarRoomMoveList` from
-`@shared-web/browser/rooms/move-list/rallar-room-move-list.ts` and create `new RallarRoomMoveList(rallar, roomRef)`.
+A turn-based app can keep a room's moves without a server of its own. Use `RallarRoomMoveList` from
+`@shared-web/browser/rooms/move-list/rallar-room-move-list.ts` and create
+`new RallarRoomMoveList(rallar, roomRef, { place: 'server' })`. Rallar Server then runs the list. With `place: 'host'` the browser of the
+room's director runs it by the same rules; see "Running a move list in the host's browser" below.
 A present player calls `moveList.open({ listId, rulesId, requestId })`. The server seats the players present at that moment,
 in the order they joined; spectators get no seat and nobody can name one. `rulesId` names the app's rules and their version.
 Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
@@ -236,6 +238,32 @@ The result's `trust` is `player-agreed` or `player-reported`: players made the c
 Do not use it where a player could gain by an agreement between players. Every member can read every move, so
 do not put a secret in one. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
 opening lists.
+
+### Running a move list in the host's browser
+
+With `{ place: 'host' }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
+Rallar Server sees no move and stores none. The app's calls stay the same, and every page of the room creates the
+list with the same place. The host is the room's appointed director. When the room has none, the page of an
+owner or admin takes the seat.
+
+`watch` delivers these updates:
+
+- `current`: the list and its new moves.
+- `stale`: the page cannot reach the host now. `hostReturnsByEpochMs` says until when a lost host may return, so the
+  app can show a wait.
+- `ended` with `host-left`: the host also played and left, so the game is over.
+- `diverged`: this page holds accepted moves that the host no longer has, in `lostMoves`. Show it; do not play on as if nothing happened.
+
+A change can also return `{ status: 'unanswered' }` when no host answered in time. Send it again with its original request ID.
+
+A host that loses its connection has 60 seconds to return, and may reload its page meanwhile. A host that wants to stop
+calls `moveList.handOver({ principalId })`, or passes `null` to let the list choose among the present players. The list
+changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. A watching
+host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room.
+
+To keep the final result on the server, create a second list with `{ place: 'server' }`, open it, and let every seated
+player report with `lastNumber: 0`. The record shows an agreed result of a list without moves, because the server saw none.
+Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
 
 ## Temporary games and pickup events
 
