@@ -3,6 +3,8 @@ import type { Page } from '@playwright/test';
 import type { AnswerTimes, PageRecord } from './machine-run.ts';
 
 export interface PageWatch {
+    /** The answers from here until play belong to neither, since the page mostly waits. */
+    readonly stopGathering: () => void;
     /** Counts the socket closes from here on; before this a page leaves sockets behind as it moves between pages. */
     readonly startPlay: () => void;
     readonly stopPlay: () => void;
@@ -19,6 +21,7 @@ export function watchPage(page: Page): PageWatch {
     let unansweredClockRequests = 0;
     const answersWhileGathering = createAnswerTimes();
     const answersWhilePlaying = createAnswerTimes();
+    let answers: typeof answersWhileGathering | undefined = answersWhileGathering;
     page.on('pageerror', ({ name }) => pageErrors.set(name, (pageErrors.get(name) ?? 0) + 1));
     page.on('websocket', (socket) => {
         socket.on('close', () => {
@@ -31,8 +34,7 @@ export function watchPage(page: Page): PageWatch {
         if (isApiAddress(response.url())) {
             tooManyRequests += Number(response.status() === 429);
             serverErrors += Number(response.status() >= 500);
-            const answers = isPlaying ? answersWhilePlaying : answersWhileGathering;
-            answers[isClockAddress(response.url()) ? 'clock' : 'other'].push(
+            answers?.[isClockAddress(response.url()) ? 'clock' : 'other'].push(
                 Math.round(response.request().timing().responseStart)
             );
         }
@@ -41,11 +43,16 @@ export function watchPage(page: Page): PageWatch {
         unansweredClockRequests += Number(isClockAddress(request.url()));
     });
     return {
+        stopGathering() {
+            answers = undefined;
+        },
         startPlay() {
             isPlaying = true;
+            answers = answersWhilePlaying;
         },
         stopPlay() {
             isPlaying = false;
+            answers = undefined;
         },
         toRecord: () => ({
             socketCloses,

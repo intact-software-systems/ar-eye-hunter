@@ -23,6 +23,8 @@ const GATHER_BY_GAME: Readonly<Record<PlayedGame, GatherRoom>> = {
 /** Outside the output folder: a picture can show a room code. */
 export const LOST_ROOM_PICTURES = 'tmp/fifty-players-lost';
 const GATHERED_WITHIN_MS = 6 * 60_000;
+/** Below the longest pause, so that a click that hangs names its player and step before the whole turn runs out. */
+const CLICKED_WITHIN_MS = 30_000;
 const PAUSE_BETWEEN_ACTIONS_MS = 1_000;
 const CHROMIUM_ARGUMENTS = [
     '--use-angle=swiftshader',
@@ -93,7 +95,12 @@ export async function gatherRoom(
         const [first, ...others] = seats.map(({ page }) => page);
         const gathering = GATHER_BY_GAME[room.game]({ pages: [first, ...others], accountInvitationCode });
         const game = await settleWithin(gathering, GATHERED_WITHIN_MS, 'gather');
-        return { room, seats, game, seatedAfterMs: Date.now() - startedAtEpochMs, failure: null };
+        const seatedAfterMs = Date.now() - startedAtEpochMs;
+        for (const { page, watch } of seats) {
+            page.setDefaultTimeout(CLICKED_WITHIN_MS);
+            watch.stopGathering();
+        }
+        return { room, seats, game, seatedAfterMs, failure: null };
     }
     catch (error) {
         await pictureLostRoom(room, seats);
