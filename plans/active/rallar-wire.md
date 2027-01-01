@@ -2,11 +2,15 @@
 
 ## Product decision
 
-Rallar sends far more bytes than the information it carries. A guest in a two-player Grumpy Town
-round receives about 60 KiB/s from the Rallar server over its WebSocket. Rewriting the captured
-frames shows the same information fits in about 3 KiB/s. A room member who does nothing still
-receives about 10 KiB/s of presence and state bookkeeping in that room, whose presence policy
-renews every second.
+When this plan was written, Rallar sent far more bytes than the information it carried. A guest in a
+two-player Grumpy Town round received about 60 KiB/s from the Rallar server over its WebSocket.
+Rewriting the captured frames showed the same information fits in about 3 KiB/s. A room member who
+did nothing still received about 10 KiB/s of presence and state bookkeeping in that room, whose
+presence policy renews every second.
+
+On `main` on 2027-01-01 (f986c98ae8) a moving guest receives 4.2 to 4.3 KiB/s on the wire, 414 to 426 B
+a match frame, and a member of an idle room of two 1.9 KiB/s with HTTP, 2,073 to 2,087 B a renewal
+(Measured, the daily budget run). What is left is the slimmer message form ("Next two slices").
 
 **Rallar Wire** is the platform's promise about that cost: every Rallar product keeps the bytes it
 sends proportional to what changed, and the platform can show what each product costs on the wire.
@@ -24,7 +28,8 @@ The maintainer decided the following on 2026-12-01 (RW1 to RW4 in `docs/decision
   so a recipe run reports wire cost the same way it reports delivery.
 - **The ALM envelope changes as planned work.** No migration code is written and no app needs a
   migration. The repository stays consistent: every producer, decoder, test, recipe and document
-  moves to the new envelope in the same change.
+  moves to the new envelope in the same change. RW30 amends this: only the text on the socket and the
+  data channel changes, in three releases.
 
 The maintainer ruled the following on 2026-12-23, accepting four recommendations from a review of
 this plan ("record all four recommendations as rulings in the plan"; RW5 to RW8):
@@ -40,17 +45,19 @@ this plan ("record all four recommendations as rulings in the plan"; RW5 to RW8)
 - **The envelope version lands after ALM 1.0.** It follows the last 1.0 exit criterion and the
   hosted row of the upgrade rehearsal. The meter, compression, the duplicate page, silent liveness
   and room deltas do not wait for it; a payload shape any of them changes follows the upgrade rule.
+  Both conditions are met since 2026-12-29 (D1463).
 - **The `audit.createdBy` check goes with `audit`, with no replacement.** The publication proof
   classes `audit` as `excluded`, so the comparison with `id.senderId` proves nothing a signer
   attests. The condition: the envelope change first confirms that no producer relies on the two
   differing. The topology producers stamp `createdBy: 'rallar-server'`, and their `id.senderId` was
   not read in the review. If one does rely on it, that intent gets an explicit field and the
-  maintainer is asked again.
+  maintainer is asked again. Not carried out: under RW30 the message in memory keeps `audit`, so the
+  check stays.
 
 The maintainer ruled the following on 2026-12-24, accepting five more recommendations ("Record all
 five"; RW9 to RW13):
 
-- **Two budget rows are confirmed, the traffic rows are provisional.** The envelope (≤ 300 B) and
+- **Two budget rows are confirmed, the traffic rows are provisional.** The envelope (≤ 300 B; 700 B since RW30) and
   payload (≤ N + envelope) rows stand. Each traffic row is set from slice 1's figures, and none
   fails a run before then.
 - **One compression context per connection.** API-v1 uses Bun's `dedicated` compressor. Resetting
@@ -97,8 +104,8 @@ Guest frames in one 10 s window:
 
 ### Where the bytes come from
 
-1. **No compression (Measured).** API-v1 passes no `perMessageDeflate` option to Bun
-   (`apps/api-v1/src/runtime/to-api-bun-serve-options.ts`), and no shared package compresses a
+1. **No compression (Measured; repaired by PR 1374).** API-v1 passed no `perMessageDeflate` option to Bun
+   (`apps/api-v1/src/runtime/to-api-bun-serve-options.ts`), and no shared package compressed a
    message. Deflating the captured guest stream with a shared context leaves 7–8% of it.
 2. **Nested string encoding (Measured).** `ALPayload.resource` is a JSON string
    (`packages/shared/al-contracts/al-contract.ts`). An app that sends a string, or a product that
@@ -114,7 +121,7 @@ Guest frames in one 10 s window:
    as a 1,510 B frame. The envelope repeats the sender and creation time in `audit`, repeats the
    expiry in `constraints` and `qos.expiry`, names `contentType` on every message, and gives each
    recipient the `recipientPeerIds` list and the full `groupRef`.
-4. **A liveness signal produces full state (Measured).** Each session heartbeat is a client
+4. **A liveness signal produces full state (Measured; since PR 1401 once every 20 s, whatever the room's lease).** Each session heartbeat is a client
    mutation that publishes a whole `ClientSnapshot` and a `ClientEvent`
    (`compute-client-mutation-result.ts`, `toClientStateSync`). The only fields that change are
    heartbeat timestamps. The default interval is 20 s
@@ -126,7 +133,7 @@ Guest frames in one 10 s window:
    `client-state.snapshot` reached one session as a principal broadcast and again as a unicast,
    2–12 ms apart, with the same transfer identity. `state-snapshot-page.ts` materialized both
    audiences.
-6. **A room delta carries the whole room (Measured).** Each `group-state.event` for a session
+6. **A room delta carries the whole room (Measured; since PR 1474 no longer for a director's renewal).** Each `group-state.event` for a session
    heartbeat carried the complete `group` record with its metadata, every active session id, and the
    changed session with its publication key as a JWK. The director's lease expiry lives in group
    metadata (`packages/shared/api/room-directors/`), so each director heartbeat changes the
@@ -359,19 +366,19 @@ budget.
 
 ## What each Rallar product does
 
-| Product and owner                                                                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Rules      |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **API-v1 shell** (`apps/api-v1`)                                                            | Negotiates `permessage-deflate` on every WebSocket with one context per connection (RW10), with the option visible in the serve options and a threshold below which small frames are sent as they are. Every `send` above the threshold passes the compress argument. Reports compression CPU and per-socket memory at medium scale before it becomes the default. Considers the same for large HTTP responses once they are measured.                                                                                                                                                                                                                                                                                                                                                                                                                          | 7          |
-| **ALM envelope** (`packages/shared/al-contracts`)                                           | Ships one new envelope version. `payload.resource` carries a JSON value, not a string. `contentType` goes. `audit` goes once each reader has another source: most read `audit.createdTs` and already fall back to `id.ts`, but `state-snapshot-page.ts` and `is-rtc-topology-current-state-message.ts` compare `audit.createdBy` with `id.senderId` as a check, and that check goes with `audit` once no producer is found to rely on the two differing (ruled 2026-12-23). Expiry is stated once. The publication proof's field classes (`publication-proof/al-publication-proof.ts`) are restated for the new shape, since the proof signs `payload`, `constraints` and `qos`. The proof signs `resource` as a string today; signing a JSON value needs one canonical serialization that every signer and verifier shares, which is a design step of its own. | 3, 6       |
-| **WS delivery** (`packages/shared/services/ws-queue-box-server`)                            | The recipient copy already drops `proof` (`to-ws-queue-box-server-recipient-copy.ts`). It also drops `recipientPeerIds` and other audience-selection fields the recipient does not use, and keeps `targets.groupRef` (RW12). Counts every outbound frame in real bytes: live, outbox, receipts, NACKs, hydration and guest sockets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 5, 6, 8    |
-| **Client state sync** (`packages/shared-server/rallar-system/client-state`, `state-sync`)   | A page renews its client session every 20 s, whatever its room lease (PR 1401). A principal's own sessions get one copy of a page. Snapshot pages carry the snapshot as a value, one level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 1, 2, 3, 5 |
-| **Group state and presence** (`packages/shared-server/rallar-system/group-state`)           | `group-state.event` carries the changed members and sessions plus revisions. The `group` record travels only when its own version changes. A session's publication key travels when the session appears. Lease-only renewals stay silent, as pure presence heartbeats already do.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | 1, 2, 4    |
-| **Director** (`packages/shared/api/room-directors`, `packages/shared-web/browser/director`) | The director's lease end stays in group metadata, and a renewal that only moves it raises no room revision and is not announced (RW25, which amends RW11). `watchDirector` reports director changes, not renewals; a claim reads the room first. The relay heartbeat is reviewed against rule 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 2, 4       |
-| **Topology** (`packages/shared-server/rallar-system/topology`)                              | Measured first. If a steady room receives repeated full topology snapshots, a recipient gets its own next hops and the changes, not every session's.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 1, 6       |
-| **Receipts and controls** (`packages/shared/al-contracts/al-control.ts`)                    | Measured first with a receipt-bearing workload. Peer-id lists in receipt controls are a candidate for rule 6.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 6          |
-| **Browser facade** (`packages/shared-web/browser/messages`, `realtime`)                     | Typed channels send values, so an app never stringifies a payload itself. Exposes per-topic byte counters for both directions so an app developer can see what a room costs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 3, 8       |
-| **Realtime over RTC** (`packages/shared/rtc`, `packages/shared/multicast`)                  | Measured first. The envelope rules apply to RTC frames; data channels get no transport compression, so rule 3 and rule 6 matter more there.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 3, 6, 8    |
-| **Rallar black box** (`packages/shared-test`, `apps/rallar-black-box`)                      | Owns the wire meter. Browser agents record received and sent bytes by topic and carrier; the server's egress counters join the run artifact; artifact analysis reports both budgets and fails a recipe that names a budget and exceeds it. The Recipe Console shows the table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 8          |
+| Product and owner                                                                           | What it does                                                                                                                                                                                                                                                                                                                                                         | Rules      |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| **API-v1 shell** (`apps/api-v1`)                                                            | Negotiates `permessage-deflate` on every WebSocket with one context per connection in both directions (RW10, RW14; `RALLAR_WS_COMPRESSION`, PR 1374). A frame under 256 characters is sent as it is. The hosted proxy compresses the two heartbeat answers (RW20, PR 1438); other HTTP responses wait until they are measured.                                       | 7          |
+| **ALM envelope** (`packages/shared/al-contracts`)                                           | The text on the browser WebSocket and the RTC data channel gets a slim form: a short JSON header, a line break and the payload's own text (RW30). The reader is merged (PR 1611); the writer is PR 1656. The message in memory, its signatures, stored rows and the links between servers keep today's form, so `payload.resource` stays a string and `audit` stays. | 3, 6       |
+| **WS delivery** (`packages/shared/services/ws-queue-box-server`)                            | The recipient copy already drops `proof` (`to-ws-queue-box-server-recipient-copy.ts`). It also drops `recipientPeerIds` and other audience-selection fields the recipient does not use, and keeps `targets.groupRef` (RW12). Counts every outbound frame in real bytes: live, outbox, receipts, NACKs, hydration and guest sockets.                                  | 5, 6, 8    |
+| **Client state sync** (`packages/shared-server/rallar-system/client-state`, `state-sync`)   | A page renews its client session every 20 s, whatever its room lease (PR 1401). A principal's own sessions get one copy of a page. Snapshot pages still nest the snapshot as text.                                                                                                                                                                                   | 1, 2, 3, 5 |
+| **Group state and presence** (`packages/shared-server/rallar-system/group-state`)           | Lease-only renewals stay silent, a director's included (RW25, PR 1474). Another member's renewal announces a member whose lease ended (RM12, PR 1486). `group-state.event` still carries the whole `group` record: room deltas are dropped for now ("Later outcomes").                                                                                               | 1, 2, 4    |
+| **Director** (`packages/shared/api/room-directors`, `packages/shared-web/browser/director`) | The director's lease end stays in group metadata, and a renewal that only moves it raises no room revision and is not announced (RW25, which amends RW11). `watchDirector` reports director changes, not renewals; a claim reads the room first. The relay heartbeat is reviewed against rule 2.                                                                     | 2, 4       |
+| **Topology** (`packages/shared-server/rallar-system/topology`)                              | Measured first. If a steady room receives repeated full topology snapshots, a recipient gets its own next hops and the changes, not every session's.                                                                                                                                                                                                                 | 1, 6       |
+| **Receipts and controls** (`packages/shared/al-contracts/al-control.ts`)                    | Measured first with a receipt-bearing workload. Peer-id lists in receipt controls are a candidate for rule 6.                                                                                                                                                                                                                                                        | 6          |
+| **Browser facade** (`packages/shared-web/browser/messages`, `realtime`)                     | Typed channels send values, so an app never stringifies a payload itself. Exposes per-topic byte counters for both directions so an app developer can see what a room costs.                                                                                                                                                                                         | 3, 8       |
+| **Realtime over RTC** (`packages/shared/rtc`, `packages/shared/multicast`)                  | Measured first. The envelope rules apply to RTC frames; data channels get no transport compression, so rule 3 and rule 6 matter more there.                                                                                                                                                                                                                          | 3, 6, 8    |
+| **Rallar black box** (`packages/shared-test`, `apps/rallar-black-box`)                      | Owns the wire meter. Browser agents record received and sent bytes by topic and carrier; the server's egress counters join the run artifact; artifact analysis reports both budgets and fails a recipe that names a budget and exceeds it. The Recipe Console shows the table.                                                                                       | 8          |
 
 Application protocols are outside this plan. An app benefits without changing: compression, the
 envelope, state sync and presence are platform traffic. What Rallar offers an app is the value
@@ -382,27 +389,37 @@ channel, the byte counters and these rules as guidance in `docs/`.
 The envelope and payload rows are confirmed (RW9). RW26 sets the 1 s idle row and RW28 the Grumpy Town row on the
 wire. The other traffic rows are provisional: the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
-| Budget                                                   | Now (Measured)                                            | Proposed before compression          | Proposed on the wire                 |
-| -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
-| Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
-| Platform traffic to an idle member, default 20 s renewal | Not measured                                              | set after slice 1                    | set after slice 1                    |
-| Envelope around a small room message                     | ~1,010 B                                                  | ≤ 700 B (RW30)                       | reported, no budget                  |
-| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                             | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s                                                 | set after slice 1                    | ≤ 460 B per match frame (RW28)       |
-| Platform traffic per member as a room grows from 2 to 8  | Not measured                                              | grows linearly                       | grows linearly                       |
+| Budget                                                   | Now (Measured)                                                                                                                          | Proposed before compression          | Proposed on the wire                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal                                                                               | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
+| Platform traffic to an idle member, default 20 s renewal | 0.33 KiB/s before compression, 0.03 on the wire; HTTP 0.44 more                                                                         | not proposed yet                     | not proposed yet                     |
+| Envelope around a small room message                     | ~1,150 B; 670 B with PR 1656, not merged                                                                                                | ≤ 700 B (RW30)                       | reported, no budget                  |
+| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                                                                                                           | ≤ N + envelope                       | reported, no budget                  |
+| Grumpy Town guest in a round, app protocol unchanged     | 8,350 to 8,430 B before compression, 414 to 426 B on the wire a match frame                                                             | not proposed yet (RW5)               | ≤ 460 B per match frame (RW28)       |
+| Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
-Both idle rows are for a two-member room. The Grumpy Town row's budget
-before compression is what the platform alone reaches (ruled 2026-12-23): slice 1's "platform levels
-only" figure replaces the 30 KiB/s first proposed, which may have assumed the app's own string levels
-gone.
+Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
+platform alone reaches (RW5). Since RW30 that is the slim form: 5,650 B a match frame where the same
+build had 8,370 B (Measured in PR 1656, not merged). The number is proposed once release 2 is on `main`.
 
 ## Next two slices
+
+1. **Release 2 of the slim message form (RW30): in draft, PR 1656.** Every connection whose other end is known to read
+   the slim form gets it. What it must meet and the rollout's condition are under "The envelope version" below.
+   - Measured in the pull request: a moving Town guest receives 368 to 380 B a match frame instead of 417 to 427, a host sends
+     216 to 222 B instead of 285 to 286, and a note's envelope is under 700 B.
+   - Left before it is ready: a whole old page against the whole new API, several API replicas, the games' browser lanes and
+     both wire budgets.
+2. **Release 3: delete what release 2 leaves unused.** Whether the reader of today's form goes, as RW30 says, or stays is the
+   maintainer's decision ("For release 3" below).
+
+## Finished slices
 
 1. **The wire meter (built, PR 1391).** Server egress and browser ingress agree within 2.1%, the proxy matches the frames
    within 1.4%, two runs of the room agree within 5%, and a Town guest's bytes per match frame within 4.6%. Missed: a
    Town rate within 10%. Not met: RW3. Playwright page hooks count the bytes, not the browser agent, and the run's
    artifact does not hold them. That increment waits until a budget needs it (RW9).
-2. **A short room lease does not renew the client session each round.** Browser only. The evidence of 2026-12-25 replaced
+2. **A short room lease does not renew the client session each round (PR 1401, merged 2026-12-26).** Browser only. The evidence of 2026-12-25 replaced
    "a renewal publishes no client snapshot or event":
    - A client renewal already goes only to the member's own sessions (D244), and only the director's room renewal is
      published. In every window all state sync was one of these two renewals (Measured, in-memory API).
@@ -532,12 +549,9 @@ slice's evidence select it.
   compression is worked out anew before anything is built.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
   10% bar, and nothing after silent liveness. The meter decides if they return.
-- **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
-  `packages/shared-server`, every app, every test and recipe, the public API snapshots, the ALM
-  guide, the limits page and the OpenAPI document where it names the envelope. No decoder for the
-  old version remains. About 250 files build or parse `payload.resource` as a string today. It
-  lands after ALM 1.0 and the hosted row of the upgrade rehearsal (ruled 2026-12-23).
-  - **Proposal of 2026-12-30, not decided: a small version, in this order.** Worked out on `main` at ba8373f579 from the recorded frames, with
+- **The envelope version: being built as RW30's three releases.** The first design, one change of about 250 files with the
+  payload as a value, is dropped. What follows is how RW30 came about and what its releases need.
+  - **Proposal of 2026-12-30: a small version, in this order. Decided on 2026-12-31 (RW30).** Worked out on `main` at ba8373f579 from the recorded frames, with
     today's longer message ids put in. All figures are Derived, as shares of the bytes before compression and on the wire.
     1. _Shared ids, no change of format._ A message carries three unrelated random ids. When the trace and resource id default to the message
        id's random part, a Town guest receives 10% less on the wire, a Town host sends 13.5% less and a small note costs a third less.
@@ -548,7 +562,7 @@ slice's evidence select it.
     3. _The lean form on the socket and data channel only_: the payload text unescaped behind a short header, repeats and defaults left out,
        smaller receipts. With step 1 a Town guest receives 32% less before compression and 22 to 24% less on the wire (about 1 KiB/s); a note
        costs half. The message in memory, its signatures and every stored row stay as they are, so no pending row is lost, and about 9
-       production files change instead of 48. This departs from RW4's payload as a value, so it needs the maintainer's agreement.
+       production files change instead of 48. This departs from RW4's payload as a value; RW30 agreed to it.
     - Step 3 must still save 10% on the wire or 20% before compression.
     - **Worked out again on 2026-12-31: step 3 passes its bar, by a little on the wire. Decided the same day: "Build it in steps" (RW30).** The 22 to 24% above counted step 1's saving
       too. New frames of `main` at 139d6f1ae8 or later, three rounds a workload, each frame written in the lean form and read back: 9,930 of 9,930 came back
@@ -572,7 +586,7 @@ slice's evidence select it.
       that long. Three releases (RW30): the first reads both forms and still writes today's, the second writes the lean one, the third deletes
       the old reader.
     - **Release 1 is pull request 1611, merged on 2027-01-01.** The hosted API runs it since 10:56 UTC that day, the pages
-      since 11:29 and the games server with the same deployment (59d6e29a). Every product receiver reads both forms; nothing writes the slim one.
+      since 11:29 and the games server since 11:44 (59d6e29a). Every product receiver reads both forms; nothing writes the slim one.
     - Before release 2 writes it:
       - the API and the game servers run release 1 (met on 2027-01-01) and never go back behind it. Pages and headless agents need not: a slim
         text goes to them only once they are known to read it. The control server receives none
@@ -601,8 +615,6 @@ slice's evidence select it.
       compression, and RTC has none). A shorter audience list is separate work and is measured first.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
       gains nothing (0.4% on the wire), and parsing gets cheaper by 0.1 to 0.3 ms a second only.
-    - Open for the maintainer then: RW9's 300 B (today about 990 B, lean and readable about 520 to 570 B), readable or short keys, and the switch: with
-      a strict switch the games cannot exchange messages until each is deployed, about 35 minutes in the recorded example.
   - **Head start, asked for by the maintainer on 2026-12-27.** RW7 stands: nothing that changes a byte lands before ALM 1.0. Two
     preparations are worth doing now, each proved by comparing every producer's exact text and signing input before and
     after: one reader for a message's creation time (10 uses in 7 files, merged as PR 1469), then one builder and one decoder for `resource`
@@ -622,7 +634,8 @@ slice's evidence select it.
     409 µs for a 22 KB value against 32 µs as a string (one small run).
   - AppInbox, AppOutbox and WS outbox rows are ALM messages too. A pending row of the old version would fail after the change, room
     deadlines among them. What happens to such rows needs a ruling before the change is built.
-- **Value channels in the browser facade**, landing with the envelope version.
+- **Value channels in the browser facade.** They were to land with the envelope version. RW30 keeps the payload as text, so they
+  stand on their own and are measured first.
 - **RTC, receipts, topology and HTTP**, each measured before any change.
 - **Budgets in the loop.** Black-box recipes name budgets; the hosted distributed run reports wire
   cost per agent; a regression fails the recipe that owns the budget.
@@ -634,10 +647,10 @@ slice's evidence select it.
   later design wants the server to renew a lease from socket activity, that is a new write path
   and needs the question, the options and the maintainer's answer the mutation doctrine requires
   before any code.
-- **The ALM upgrade rule applies to the envelope version.** No wire freeze and no compatibility
-  window: a tab on the old build is refused until it reloads, a stored envelope of the old version
-  is refused `unsupported`, and no row is migrated. The skew cost is added to the Upgrade skew
-  section of `docs/rallar-alm-limits.md` in the same change. The Cloudflare apps and the API
+- **The ALM upgrade rule applies, with RW30's exception.** The text of a message changes in three releases, so an older
+  page and a newer server understand each other while they meet (`docs/rallar-alm-upgrade-rule.md`, rule 1). Stored rows
+  keep their form, so none is refused or migrated. Each release states its skew cost in the Upgrade skew
+  section of `docs/rallar-alm-limits.md`. The Cloudflare apps and the API
   go out on a `main` push by two workflows, so the window between the two is the skew to state.
   For the read limit (`be34cc8e0`) the API had it at 00:10 UTC, the apps and the games server from
   00:43 to 00:47. Since D1441 each merge that changes the API's code rolls the API out.

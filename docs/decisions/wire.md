@@ -28,7 +28,7 @@ meter and the two budgets.
 | [RW21](#rw21) | The idle budget counts HTTP; its number is amended by RW26                      | In force |
 | [RW22](#rw22) | A Town guest's budget is per match frame; amended by RW26 and RW28              | In force |
 | [RW23](#rw23) | Idle has a budget before compression; amended by RW26                           | In force |
-| [RW24](#rw24) | Custom join codes and claimed room presence are limited                         | In force |
+| [RW24](#rw24) | Custom join codes and claimed room presence are limited; amended by D1467       | In force |
 | [RW25](#rw25) | The director's lease end stays in the room data and is not announced on renewal | In force |
 | [RW26](#rw26) | Idle and Town budgets are bytes per renewal and per match frame; Town by RW28   | In force |
 | [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
@@ -75,7 +75,7 @@ meter and the two budgets.
 ### RW4
 
 - Date: 2026-12-01
-- Status: In force
+- Status: In force; amended by RW30
 - Question: How does the ALM envelope change for Rallar Wire?
 - Options: not recorded
 - Decision: The ALM envelope changes as planned work. No migration code is written and no app needs a migration.
@@ -129,7 +129,7 @@ meter and the two budgets.
 ### RW7
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; its conditions are met since 2026-12-29 (D1463, D1133)
 - Question: "Whether the envelope version lands before or after ALM 1.0 and the hosted upgrade rehearsal."
 - Options: before, or after. The session recommended: "After ALM 1.0 and the hosted rehearsal row".
 - Decision: "record all four recommendations as rulings in the plan". The envelope version of RW4 lands after the
@@ -148,7 +148,7 @@ meter and the two budgets.
 ### RW8
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force, not carried out: RW30 keeps `audit` in the message, so the check stays
 - Question: "What replaces the `audit.createdBy` check once `audit` leaves the envelope."
 - Options: not put as options. The session recommended: "Drop it with no replacement, after one confirmation".
 - Decision: "record all four recommendations as rulings in the plan". The comparison of `audit.createdBy` with
@@ -167,7 +167,7 @@ meter and the two budgets.
 ### RW9
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; RW30 sets the envelope number
 - Question: "The budget numbers above, after slice 1 reruns the workloads."
 - Options: not put as options. The session recommended: "Confirm the envelope and payload rows now; leave the traffic rows provisional until slice 1".
 - Decision: "Record all five". The envelope around a small room message (≤ 300 B) and a payload of N bytes of JSON (≤ N + envelope), both before compression, are confirmed. Each traffic budget is set from the meter's figures, and none fails a run before then.
@@ -398,7 +398,7 @@ meter and the two budgets.
 ### RW24
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by D1467, which lowers the longest room presence from 24 hours to five minutes
 - Questions: "Longer custom join codes: should they have a higher minimum length?" and "A limit on how long a connection can
   claim to be present: should there be a maximum?"
 - Options: set each limit, or leave the value to the client. The session recommended both limits.
@@ -408,7 +408,7 @@ meter and the two budgets.
 - Limits: a shorter code set earlier admits until it expires or is replaced. A client session's lifetime is not covered.
 - These are input limits, not a traffic rule; the questions came up in this plan's work.
 - Code and tests: `packages/shared-server/rallar-system/group-state/policy/group-join-code.ts`,
-  `packages/shared-server/rallar-system/group-state/presence/presence-lease.ts`; pull request 1463, merged 2026-12-27
+  `packages/shared-server/rallar-system/presence/presence-lease.ts`; pull request 1463, merged 2026-12-27
 - Source: the maintainer's answer in the session that ran the compression trial
 
 ### RW25
