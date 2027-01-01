@@ -2,8 +2,9 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
-import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
+import type { RoomPlayerCommand } from '@shared-server/rallar-system/room-players/room-player-command.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { registerRoomMoveListRoutes } from '../../src/room-move-lists/register-room-move-list-routes.ts';
@@ -18,7 +19,7 @@ const page = { list: null, moves: [] };
 
 function createRoutes(snapshot: GroupSnapshot) {
     const app = createTracedApiTestApp();
-    const commands: RoomMoveListCommand[] = [];
+    const commands: RoomPlayerCommand<RoomMoveListChange>[] = [];
     const reads: number[] = [];
     registerRoomMoveListRoutes(app, {
         change: {

@@ -1,5 +1,5 @@
+import { isPresentRoomPlayer } from '@shared/api/group-presence/present-room-players.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { isPresentRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';

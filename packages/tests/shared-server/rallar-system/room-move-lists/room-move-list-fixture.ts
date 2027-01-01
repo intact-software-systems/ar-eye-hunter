@@ -1,37 +1,20 @@
-import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
-import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
-import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
-import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import type { RoomPlayerCommand } from '@shared-server/rallar-system/room-players/room-player-command.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { GroupMember, GroupPresenceSession } from '@shared/api/group-types.ts';
+import type { GroupMember } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
-import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
-import { createAuditStampFixture, createGroupSnapshotFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
-import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
-import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { RoomPlayersFixture } from '../room-players/room-players-fixture.ts';
 
-export const MOVE_LIST_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
-
-/** One stored room. Principals join in the given order; each has one live session of the same name. */
-export class RoomMoveListFixture {
-    readonly storage: ResourceInboxTestStorage;
-    readonly runtime: PSqlRuntimeStateRepository;
-    readonly groups: GroupStateRepository;
+export class RoomMoveListFixture extends RoomPlayersFixture {
     readonly moveLists: RoomMoveListRepository;
-    readonly queue: SqlServerAppInboxTestRuntime;
-    readonly service: RoomMoveListService;
-    private requests = 0;
+    private readonly service: RoomMoveListService;
 
     constructor(storage: ResourceInboxTestStorage) {
-        this.storage = storage;
-        this.runtime = new PSqlRuntimeStateRepository(storage.sql);
-        this.groups = new GroupStateRepository(this.runtime, new PSqlGroupStateEventRepository(storage.sql));
+        super(storage);
         this.moveLists = new RoomMoveListRepository(this.runtime);
-        this.queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: Date.now });
         this.service = new RoomMoveListService({
             appInbox: this.queue.inbox,
             groups: this.groups,
@@ -40,78 +23,20 @@ export class RoomMoveListFixture {
         }, { serviceId: 'move-list-test', finishedRetentionMs: 60_000 });
     }
 
-    async seedRoom(roles: Readonly<Record<string, GroupMember['role']>>): Promise<void> {
-        const principalIds = Object.keys(roles);
-        const snapshot = createGroupSnapshotFixture({ ...MOVE_LIST_ROOM, sessionIds: principalIds });
-        await this.groups.putGroup(snapshot.group);
-        for (const [index, member] of snapshot.members.entries()) {
-            await this.groups.putMember({
-                ...member,
-                role: roles[member.principalId],
-                joined: createAuditStampFixture(index + 1, member.principalId)
-            } as GroupMember);
-        }
-        for (const session of snapshot.activeSessions) {
-            await this.admit(session);
-        }
-    }
-
-    /** Puts the stored session of this principal back, or ends it. */
-    async setPresent(sessionId: string, present: boolean): Promise<void> {
-        const session = await this.groups.findPresenceSession({ ...MOVE_LIST_ROOM, sessionId });
-        await this.groups.putPresenceSession({ ...session!, expiresAtEpochMs: Date.now() + (present ? 60_000 : -1) });
-    }
-
-    private async admit(session: GroupPresenceSession): Promise<void> {
-        const { sessionId, generationId, generationVersion, connectedAtEpochMs, principalId } = session;
-        await this.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + 60_000 });
-        await this.groups.insertPresenceAdmission({
-            ...MOVE_LIST_ROOM,
-            principalId,
-            admittedSessions: [{ sessionId, generationId, generationVersion, connectedAtEpochMs }],
-            updatedAtEpochMs: 1
-        });
-    }
-
-    async leave(principalId: string): Promise<void> {
-        const [group, member] = await Promise.all([
-            this.groups.findGroup(MOVE_LIST_ROOM),
-            this.groups.findMember({ ...MOVE_LIST_ROOM, principalId })
-        ]);
-        await this.groups.putGroup({ ...group!, activeMemberCount: group!.activeMemberCount - 1, rosterVersion: group!.rosterVersion + 1 });
-        await this.groups.putMember({ ...member!, status: 'left', left: createAuditStampFixture(9, principalId) } as GroupMember);
-    }
-
-    command(principalId: string, change: RoomMoveListChange, requestId = `move-list-request-number-${++this.requests}`): RoomMoveListCommand {
-        return { roomRef: MOVE_LIST_ROOM, principalId, sessionId: principalId, requestId, change };
-    }
-
-    /** Admits and delivers until the command has its committed outcome, so a lost race is redelivered. */
-    async run(command: RoomMoveListCommand): Promise<RoomMoveListChange.Outcome> {
-        const admitted = await this.service.change.enqueue({ command, traceId: command.requestId });
-        if (admitted.right === undefined) {
-            throw new Error(`Move list command refused at admission: ${admitted.left!.code}`);
-        }
-        for (let delivery = 0; delivery < 3; delivery++) {
-            await this.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-        }
-        const outcome = await admitted.right.wait();
-        if (outcome.right === undefined) {
-            throw new Error(`Move list command failed: ${outcome.left!.code}`);
-        }
-        return outcome.right;
+    change(command: RoomPlayerCommand<RoomMoveListChange>): Promise<RoomMoveListChange.Outcome> {
+        return this.run(this.service.change, command);
     }
 
     open(principalId: string, listId = 'list-1', rulesId = 'rules@1') {
-        return this.run(this.command(principalId, { action: 'open', listId, rulesId }));
+        return this.change(this.command(principalId, { action: 'open', listId, rulesId }));
     }
 
     append(principalId: string, expectedNumber: number, value: ApiJsonValue = { step: expectedNumber }) {
-        return this.run(this.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value }));
+        return this.change(this.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value }));
     }
 
     report(principalId: string, lastNumber: number, value: ApiJsonValue) {
-        return this.run(this.command(principalId, { action: 'report', listId: 'list-1', lastNumber, value }));
+        return this.change(this.command(principalId, { action: 'report', listId: 'list-1', lastNumber, value }));
     }
 }
 

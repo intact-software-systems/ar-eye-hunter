@@ -5,7 +5,7 @@ import { hasOffCourtOrganizer } from '../room-events/room-event-binding.ts';
 import { roomGuestAccessMode } from '../room-guests/access.ts';
 import { resolveRoomGuestSeat } from '../room-guests/room-guest-seat.ts';
 
-/** The session a change comes from. */
+/** A player of a room and the session that speaks for the player. */
 export interface RoomPlayerSession {
     readonly roomRef: GroupRef;
     readonly principalId: PrincipalId;

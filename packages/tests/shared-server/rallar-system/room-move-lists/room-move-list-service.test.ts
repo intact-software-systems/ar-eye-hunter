@@ -2,7 +2,8 @@ import { ROOM_MOVES_NAMESPACE } from '@shared-server/rallar-system/room-move-lis
 import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRoomMoveListFixture, MOVE_LIST_ROOM, type RoomMoveListFixture } from './room-move-list-fixture.ts';
+import { PLAYERS_ROOM } from '../room-players/room-players-fixture.ts';
+import { createRoomMoveListFixture, type RoomMoveListFixture } from './room-move-list-fixture.ts';
 
 let room: RoomMoveListFixture;
 beforeEach(async () => {
@@ -15,7 +16,7 @@ function refused(code: string) {
 }
 
 async function readPage(from = 1) {
-    return await room.moveLists.readPage(MOVE_LIST_ROOM, from);
+    return await room.moveLists.readPage(PLAYERS_ROOM, from);
 }
 
 describe('opening a room move list', () => {
@@ -52,7 +53,7 @@ describe('opening a room move list', () => {
         expect(await room.open('eve')).toEqual(refused('not-present-player'));
         expect(await room.open('mallory')).toEqual(refused('not-present-player'));
         const borrowed = { ...room.command('ada', { action: 'open', listId: 'list-1', rulesId: 'rules@1' }), sessionId: 'ben' };
-        expect(await room.run(borrowed)).toEqual(refused('not-present-player'));
+        expect(await room.change(borrowed)).toEqual(refused('not-present-player'));
         expect(await readPage()).toEqual({ list: null, moves: [] });
     });
 
@@ -105,12 +106,12 @@ describe('appending to a room move list', () => {
     it('answers a retried request with its first receipt, also from a new session, and stores one move', async () => {
         await room.open('ada');
         const command = room.command('ada', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'a' });
-        const first = await room.run(command);
+        const first = await room.change(command);
         await room.append('ben', 2);
-        expect(await room.run(command)).toEqual(first);
-        expect(await room.run({ ...command, sessionId: 'ada-after-login' })).toEqual(first);
+        expect(await room.change(command)).toEqual(first);
+        expect(await room.change({ ...command, sessionId: 'ada-after-login' })).toEqual(first);
         expect((await readPage()).moves).toHaveLength(2);
-        await expect(room.run({ ...command, change: { ...command.change, value: 'b' } as typeof command.change }))
+        await expect(room.change({ ...command, change: { ...command.change, value: 'b' } }))
             .rejects.toThrow('app-inbox-idempotency-conflict');
     });
 
@@ -195,7 +196,7 @@ describe('reporting a result', () => {
     it('refuses a spectator, another list and an oversized result', async () => {
         expect(await room.report('eve', 1, {})).toEqual(refused('not-present-player'));
         const other = room.command('ada', { action: 'report', listId: 'list-9', lastNumber: 1, value: {} });
-        expect(await room.run(other)).toEqual(refused('list-unavailable'));
+        expect(await room.change(other)).toEqual(refused('list-unavailable'));
         expect(await room.report('ada', 1, 'x'.repeat(ROOM_MOVE_LIST_LIMITS.resultBytes))).toEqual(refused('result-too-large'));
     });
 });

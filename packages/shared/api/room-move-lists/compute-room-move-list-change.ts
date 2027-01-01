@@ -1,8 +1,12 @@
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
+import {
+    computePresentRoomPlayers,
+    isPresentRoomPlayer,
+    type RoomPlayerSession
+} from '../group-presence/present-room-players.ts';
 import type { GroupRef, GroupSnapshot } from '../group-types.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
-import { computePresentRoomPlayers, isPresentRoomPlayer, type RoomPlayerSession } from './present-room-players.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 import {
     addRoomMove,

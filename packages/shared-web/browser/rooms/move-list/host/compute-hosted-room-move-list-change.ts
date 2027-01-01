@@ -1,5 +1,5 @@
+import type { RoomPlayerSession } from '@shared/api/group-presence/present-room-players.ts';
 import { computeRoomMoveListChange } from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
-import type { RoomPlayerSession } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { computeRoomMoveListValueBytes } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';

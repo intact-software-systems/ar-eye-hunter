@@ -1,4 +1,4 @@
-import { computePresentRoomPlayers } from '@shared/api/room-move-lists/present-room-players.ts';
+import { computePresentRoomPlayers } from '@shared/api/group-presence/present-room-players.ts';
 
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
