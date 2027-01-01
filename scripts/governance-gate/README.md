@@ -62,7 +62,7 @@ The decision-record phase,
 [check-decision-records.ts#runDecisionRecordCheck](../decision-records/check-decision-records.ts#runDecisionRecordCheck),
 joins the branch with `origin/main` in memory and fails on an id with two entries there, on a new entry outside a
 titled file of its own, on an entry that is gone or has lost its text, and on a changed line of a closed index. `npm run check:decision-records -- --move` moves such entries; the gate never runs it.
-The migrations phase, [check-migrations.ts#runMigrationCheck](../migration-check/check-migrations.ts#runMigrationCheck), fails on a migration that is
+The migrations phase, [check-migrations.ts#runMigrationCheck](../check-migrations.ts#runMigrationCheck), fails on a migration that is
 not on `origin/main` yet and would break the build before it, and on a change of one that is. It shares its judge with the undo of an API rollout
 ([the rule](../../docs/rallar-alm-upgrade-rule.md#a-migration-keeps-the-build-before-it-working)).
 The branch workflow runs that reusable job beside its broad Release Gate and requires both in its result. The Release Gate

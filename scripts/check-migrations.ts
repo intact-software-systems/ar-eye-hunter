@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { judgeMigration, WORKS_SINCE_FORM } from '../hosted-rallar/controller/migration-judge/judge-migration.ts';
+import { judgeMigration, WORKS_SINCE_FORM } from './hosted-rallar/controller/migration-judge/judge-migration.ts';
 import {
     MIGRATIONS_DIRECTORY,
     readGit,
     readMergedPullRequests,
     toMigrationName
-} from '../hosted-rallar/controller/migration-judge/read-migrations.ts';
-import { readChangedPaths, readMergeBase, readRepositoryRoot } from '../repository-changes/read-git-changes.mjs';
+} from './hosted-rallar/controller/migration-judge/read-migrations.ts';
+import { readChangedPaths, readMergeBase, readRepositoryRoot } from './repository-changes/read-git-changes.mjs';
 
 interface CheckedMigration {
     readonly name: string;

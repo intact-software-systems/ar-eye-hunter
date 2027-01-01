@@ -5,7 +5,7 @@ import { describe, expect, it, type TestContext } from 'vitest';
 
 import { commitAll, createFormatFixture, repoRoot, runGit, writeFixtureFiles } from '../changed-format/changed-format-fixture.ts';
 
-const commandEntry = path.join(repoRoot, 'scripts/migration-check/check-migrations.ts');
+const commandEntry = path.join(repoRoot, 'scripts/check-migrations.ts');
 const toFile = (name: string) => `apps/api-v1/prisma/migrations/${name}/migration.sql`;
 const historyFile = toFile('20260101000000_first');
 const newFile = toFile('20270101000000_more');
