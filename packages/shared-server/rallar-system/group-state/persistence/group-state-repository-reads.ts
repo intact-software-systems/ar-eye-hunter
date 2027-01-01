@@ -1,4 +1,10 @@
 import { decodeStandbyCommitment, STANDBY_COMMITMENTS_NAMESPACE } from '../schedule/standby/standby-commitments.ts';
+import {
+    canonicalStoredRoomTurnAlerts,
+    ROOM_TURN_ALERTS_NAMESPACE,
+    roomTurnAlertsStorageKey,
+    type StoredRoomTurnAlerts
+} from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import { projectGroupLobbyOccupancy } from '../directory/compute-group-directory-page.ts';
 import { GROUP_LOBBIES_NAMESPACE, GROUP_LOBBY_COMMITMENTS_NAMESPACE, lobbyCommitmentKey, decodeStoredLobby, decodeStoredCommitment } from '../lobby/group-lobby-storage.ts';
@@ -338,6 +344,15 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
             groupStatePublicationGrantStorageKey(ref, ref.principalId)
         );
         return stored ? canonicalStoredPublicationGrant(stored, ref) : undefined;
+    }
+
+    async findTurnAlertsEntry(
+        ref: GroupRef,
+        principalId: string
+    ): Promise<RuntimeStateEntryValue<StoredRoomTurnAlerts> | undefined> {
+        const key = roomTurnAlertsStorageKey(ref, principalId);
+        const stored = await this.getJsonEntryValue(ROOM_TURN_ALERTS_NAMESPACE, key);
+        return stored ? canonicalStoredRoomTurnAlerts(stored, ref) : undefined;
     }
 
     async listSessionIntentsPage(scope: GroupScope, principalId: string, afterKey: string | null): Promise<{

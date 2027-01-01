@@ -20,7 +20,8 @@ import {
     readsGroupCheckpoint,
     readsGroupLifecyclePolicy,
     readsGroupSessionReservations,
-    readsTargetPublicationGrant
+    readsTargetPublicationGrant,
+    readsTargetTurnAlerts
 } from './group-mutation-read-scope.ts';
 import {
     toGroupMutationSubscriptionRead,
@@ -67,6 +68,7 @@ export async function readExactGroupMutation({
         presenceSessionIds: uniqueDefined([targetSessionId]),
         admissionPrincipalIds: uniqueDefined([targetPrincipalId]),
         publicationGrantPrincipalIds: readsTargetPublicationGrant(command) ? uniqueDefined([targetPrincipalId]) : [],
+        turnAlertPrincipalIds: readsTargetTurnAlerts(command) ? uniqueDefined([targetPrincipalId]) : [],
         ...toGroupMutationSubscriptionReadInput(command)
     });
     return {
@@ -114,6 +116,7 @@ function assembleExactGroupMutationRead(
         presenceSummary: read.presenceSummaries[0] ?? null,
         lapsedPresenceSessionIds: read.lapsedPresenceSessionIds,
         targetPublicationGrant: exactEntry(read.publicationGrants, targetPrincipalId),
+        targetTurnAlerts: exactEntry(read.turnAlerts, targetPrincipalId),
         ...toGroupMutationSubscriptionRead(command, read),
         lifecyclePolicy: read.lifecyclePolicy,
         sessionReservations: read.sessionReservations,

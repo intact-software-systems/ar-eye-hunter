@@ -104,6 +104,11 @@ function computeRoomMoveAppend(
     if (change.expectedNumber !== list.lastNumber + 1) {
         return toRefusal('number-conflict');
     }
+    const canAlert = (alerted: number) =>
+        alerted !== seat && list.seats.some((candidate) => candidate.seat === alerted);
+    if (change.alertSeats?.every(canAlert) === false) {
+        return toRefusal('alert-seat-invalid');
+    }
     const moveBytes = computeRoomMoveListValueBytes(change.value);
     if (moveBytes > ROOM_MOVE_LIST_LIMITS.moveBytes) {
         return toRefusal('move-too-large');

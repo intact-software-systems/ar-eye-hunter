@@ -1,0 +1,187 @@
+import {
+    ROOM_TURN_ALERT_DELAY_MS,
+    ROOM_TURN_ALERT_LIFETIME_MS,
+    ROOM_TURN_ALERT_TOPIC
+} from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert.ts';
+import { inspect } from 'node:util';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { MOVE_LIST_ROOM } from '../room-move-list-fixture.ts';
+import { createRoomTurnAlertFixture, toDevice, type RoomTurnAlertFixture } from './room-turn-alert-fixture.ts';
+
+let alerts: RoomTurnAlertFixture;
+let passedMs = 0;
+beforeEach(async () => {
+    const readClock = Date.now.bind(Date);
+    passedMs = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => readClock() + passedMs);
+    alerts = await createRoomTurnAlertFixture();
+    await alerts.enable('ben');
+});
+afterEach(async () => {
+    vi.restoreAllMocks();
+    await alerts.room.storage.close();
+});
+
+function passDelay(): void {
+    passedMs += ROOM_TURN_ALERT_DELAY_MS;
+}
+
+/** Ben closes the game, Ada moves, and the alert comes due. */
+async function moveWhileBenIsAway(): Promise<void> {
+    await alerts.room.setPresent('ben', false);
+    expect(await alerts.appendFor('ada', 1, [2])).toMatchObject({ status: 'appended' });
+    passDelay();
+}
+
+async function readSignals() {
+    return await alerts.room.storage.sql<{ resource: string; }[]>`
+        select ri_resource as resource from resource_inbox where ri_topic_id = ${ROOM_TURN_ALERT_TOPIC}`;
+}
+
+describe('an alert about a move', () => {
+    it('reaches every device of an away player ten seconds after the move, and nobody else', async () => {
+        await alerts.enable('ben', toDevice('ben-tablet'));
+        await alerts.enable('ada');
+        await alerts.room.setPresent('ben', false);
+        await alerts.appendFor('ada', 1, [2]);
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toEqual([]);
+
+        passDelay();
+        await alerts.deliverAlerts();
+        expect(alerts.sent.map(({ endpoint }) => endpoint).sort()).toEqual([toDevice('ben').endpoint, toDevice('ben-tablet').endpoint]);
+        expect(alerts.sent[0].ttlSeconds).toBe((ROOM_TURN_ALERT_LIFETIME_MS - ROOM_TURN_ALERT_DELAY_MS) / 1_000);
+
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(2);
+    });
+
+    it('replaces the earlier alert of the same room and player', async () => {
+        await moveWhileBenIsAway();
+        await alerts.deliverAlerts();
+        await alerts.room.setPresent('ben', true);
+        await alerts.room.setPresent('ada', true);
+        await alerts.room.append('ben', 2);
+        await alerts.room.setPresent('ben', false);
+        await alerts.appendFor('ada', 3, [2]);
+        passDelay();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(2);
+        expect(alerts.sent[0].topic).toMatch(/^[0-9a-f]{32}$/u);
+        expect(alerts.sent[1].topic).toBe(alerts.sent[0].topic);
+    });
+
+    it('is written once for a repeated request, and without the endpoint', async () => {
+        await alerts.room.setPresent('ben', false);
+        const command = alerts.room.command('ada', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, alertSeats: [2] });
+        const first = await alerts.room.run(command);
+        expect(await alerts.room.run(command)).toEqual(first);
+        const signals = await readSignals();
+        expect(signals).toHaveLength(1);
+        expect(signals[0].resource).not.toContain('push.apple.com');
+        passDelay();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(1);
+    });
+
+    it('is written for nobody when the move names no seat, or a seat without consent, or is refused', async () => {
+        await alerts.room.append('ada', 1);
+        await alerts.appendFor('ben', 2, [1]);
+        expect(await alerts.appendFor('ada', 3, [1])).toEqual({ status: 'refused', code: 'alert-seat-invalid' });
+        expect(await alerts.appendFor('ada', 3, [2, 3])).toEqual({ status: 'refused', code: 'alert-seat-invalid' });
+        expect(await alerts.appendFor('ada', 9, [2])).toEqual({ status: 'refused', code: 'number-conflict' });
+        expect(await readSignals()).toEqual([]);
+        expect((await alerts.room.moveLists.readPage(MOVE_LIST_ROOM, 1)).moves).toHaveLength(2);
+    });
+});
+
+describe('a due alert is dropped', () => {
+    it.each<readonly [string, () => Promise<object | void>]>([
+        ['when the player is back', () => alerts.room.setPresent('ben', true)],
+        ['when the player has moved already', async () => {
+            await alerts.room.setPresent('ben', true);
+            await alerts.room.append('ben', 2);
+            await alerts.room.setPresent('ben', false);
+        }],
+        ['when the result is agreed', async () => {
+            await alerts.room.setPresent('ben', true);
+            await alerts.room.setPresent('ada', true);
+            await alerts.room.report('ada', 1, 'draw');
+            await alerts.room.report('ben', 1, 'draw');
+            await alerts.room.setPresent('ben', false);
+        }],
+        ['when the player withdrew the consent', () => alerts.change('ben', { action: 'disable', endpoint: toDevice('ben').endpoint })],
+        ['when the device has another consent now', async () => {
+            await alerts.room.setPresent('ben', true);
+            await alerts.enable('ben', toDevice('ben', 'B'.repeat(21) + 'A'));
+            await alerts.room.setPresent('ben', false);
+        }],
+        ['when the device was withdrawn and enabled again', async () => {
+            await alerts.change('ben', { action: 'disable', endpoint: toDevice('ben').endpoint });
+            await alerts.room.setPresent('ben', true);
+            await alerts.enable('ben');
+            await alerts.room.setPresent('ben', false);
+        }],
+        ['when the player left the room', () => alerts.room.leave('ben')],
+        ['when another list replaced it', async () => {
+            await alerts.room.setPresent('ada', true);
+            await alerts.room.report('ada', 1, 'won');
+            await alerts.room.open('ada', 'list-2');
+        }],
+        ['when the room is archived', async () => {
+            const group = (await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!;
+            await alerts.room.groups.putGroup({ ...group, status: 'archived', archived: group.created, deleted: null });
+        }],
+        ['when the room has ended', async () => {
+            const group = (await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!;
+            await alerts.room.groups.putGroup({ ...group, expiresAtEpochMs: Date.now() - 1 });
+        }],
+        ['when a day has passed', async () => {
+            passedMs += ROOM_TURN_ALERT_LIFETIME_MS;
+        }]
+    ])('%s', async (_name, change) => {
+        await moveWhileBenIsAway();
+        await change();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toEqual([]);
+    });
+});
+
+describe('the push provider\'s answer', () => {
+    it.each([404, 410])('%i retires only the device it was about', async (status) => {
+        await alerts.room.setPresent('ben', true);
+        await moveWhileBenIsAway();
+        await alerts.room.setPresent('ben', true);
+        await alerts.enable('ben', toDevice('ben-tablet'));
+        await alerts.room.setPresent('ben', false);
+        alerts.providerAnswers.push(new Response(null, { status }));
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(1);
+        expect(await alerts.readDevices('ben')).toEqual([toDevice('ben-tablet').endpoint]);
+    });
+
+    it('that fails is asked for again, and the device stays', async () => {
+        await moveWhileBenIsAway();
+        alerts.providerAnswers.push(new Response(null, { status: 503 }));
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(2);
+        expect(await alerts.readDevices('ben')).toEqual([toDevice('ben').endpoint]);
+    });
+
+    it('that never comes writes no endpoint to the server\'s log', async () => {
+        await moveWhileBenIsAway();
+        const { endpoint } = toDevice('ben');
+        // What Bun's fetch throws for a redirect and for a lost connection.
+        alerts.providerAnswers.push(
+            Object.assign(new TypeError(`UnexpectedRedirect fetching "${endpoint}"`), { path: endpoint }),
+            Object.assign(new TypeError('Unable to connect'), { code: 'ECONNREFUSED', path: endpoint })
+        );
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(3);
+        expect(log).toHaveBeenCalledTimes(2);
+        expect(inspect(log.mock.calls)).toContain('ECONNREFUSED');
+        expect(inspect(log.mock.calls, { depth: null })).not.toContain(endpoint);
+    });
+});

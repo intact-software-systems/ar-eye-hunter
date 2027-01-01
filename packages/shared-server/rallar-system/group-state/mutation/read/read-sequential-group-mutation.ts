@@ -204,6 +204,7 @@ function assembleSequentialGroupMutationRead({
         presenceSummary: presenceSummary ?? null,
         lapsedPresenceSessionIds: [],
         targetPublicationGrant: related.targetPublicationGrant ?? null,
+        targetTurnAlerts: related.targetTurnAlerts ?? null,
         sessionReservations: related.sessionReservations,
         checkpoint: related.checkpoint,
         sessionViewAudience: null,

@@ -211,6 +211,7 @@ function mutationRead(storageRevision: number): GroupMutationRead {
         presenceSummary: null,
         lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
+        targetTurnAlerts: null,
         sessionReservations: null,
         checkpoint: null,
         sessionIntent: null,

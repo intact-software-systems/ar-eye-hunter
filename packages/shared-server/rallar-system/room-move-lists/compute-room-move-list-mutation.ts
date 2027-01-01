@@ -31,6 +31,7 @@ import {
 } from '../websocket/outbox/compute-view-invalidation-publication.ts';
 import type { RoomMoveListRead, RoomMoveListService } from './room-move-list-service.ts';
 import { ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE, roomMoveStorageKey } from './room-move-list-storage.ts';
+import { computeRoomTurnAlertSignals } from './turn-alerts/room-turn-alert.ts';
 
 export interface RoomMoveListMutation {
     /** Set when a list opens: rows a concurrent room deletion has not read must lose to it through the room's own row. */
@@ -59,10 +60,11 @@ export function computeRoomMoveListMutation(
         read.command,
         read.command.change
     );
-    if (write === null || read.room === null || read.room.session === null) {
+    const session = read.room?.sessions.find(({ value }) => value.sessionId === read.command.sessionId);
+    if (write === null || read.room === null || session === undefined) {
         return { outcome, mutation: null };
     }
-    const { group, session } = read.room;
+    const { group } = read.room;
     const observations: readonly RuntimeStateObservation[] = [{
         namespace: SESSIONS_NAMESPACE,
         key: session.entry.key,
@@ -85,7 +87,7 @@ export function computeRoomMoveListMutation(
                     ...observations
                 ]
             ),
-            outbox: notices.outbox,
+            outbox: [...notices.outbox, ...computeAlerts(read, write, config)],
             validBeforeEpochMs: Math.min(
                 session.value.expiresAtEpochMs,
                 group.snapshot.group.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP
@@ -130,6 +132,14 @@ function computeStorage(
         batch: computeRuntimeStateGuardedBatchWrite({ guard, effects: [...moves, ...provenance] }),
         inserts: []
     };
+}
+
+function computeAlerts(
+    { alertConsents: consents, traceId }: RoomMoveListRead,
+    { list, move }: RoomMoveListWrite,
+    { serviceId }: RoomMoveListService.Config
+): readonly AppOutboxInsert[] {
+    return move === null ? [] : computeRoomTurnAlertSignals({ list, move, consents, serviceId, traceId });
 }
 
 /** One notice for each active member. The receiving sockets are resolved after the commit, so a late joiner is told. */

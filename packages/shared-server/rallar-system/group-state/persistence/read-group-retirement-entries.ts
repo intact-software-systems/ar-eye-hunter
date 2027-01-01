@@ -14,6 +14,10 @@ import {
     ROOM_MOVES_NAMESPACE
 } from '../../room-move-lists/room-move-list-storage.ts';
 import {
+    canonicalStoredRoomTurnAlerts,
+    ROOM_TURN_ALERTS_NAMESPACE
+} from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
+import {
     RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
     RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE
 } from '../../topology/persistence/rtc-topology-snapshot-repository.ts';
@@ -83,7 +87,8 @@ export async function readGroupRetirementEntries(
             PUBLICATION_GRANTS_NAMESPACE,
             SUBSCRIPTIONS_NAMESPACE,
             GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE,
-            ROOM_MOVES_NAMESPACE
+            ROOM_MOVES_NAMESPACE,
+            ROOM_TURN_ALERTS_NAMESPACE
         ].map((namespace) => ({
             selectorId: namespace,
             kind: 'prefix' as const,
@@ -150,6 +155,9 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
                 return;
             case ROOM_MOVES_NAMESPACE:
                 canonicalStoredRoomMove(stored, ref);
+                return;
+            case ROOM_TURN_ALERTS_NAMESPACE:
+                canonicalStoredRoomTurnAlerts(stored, ref);
                 return;
             case SUBSCRIPTIONS_NAMESPACE:
                 canonicalStoredTopicSubscription(stored, ref);

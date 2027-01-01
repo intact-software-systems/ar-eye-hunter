@@ -2,6 +2,7 @@ import type { ApiJsonValue } from '../api-json-value.ts';
 import {
     requireEpoch,
     requireExactKeys,
+    requireExactOptionalKeys,
     requireOneOf,
     requirePositiveInteger,
     requireRecord
@@ -27,6 +28,11 @@ export namespace RoomMoveListChange {
         readonly listId: string;
         readonly expectedNumber: number;
         readonly value: ApiJsonValue;
+        /**
+         * The seats whose away players the server shall tell about this move; absent when it tells nobody. The mover's
+         * page names them, because the server does not know whose turn it is. Only a list on the server takes them.
+         */
+        readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
     export interface Report {
@@ -77,7 +83,9 @@ export const ROOM_MOVE_LIST_REFUSALS = [
     'move-too-large',
     'result-too-large',
     'move-limit',
-    'list-too-large'
+    'list-too-large',
+    'alert-seat-invalid',
+    'alerts-need-server'
 ] as const;
 
 export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
@@ -89,13 +97,19 @@ export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
             requireExactKeys(change, ['action', 'listId', 'rulesId'], 'Room move list opening');
             return { action, listId, rulesId: decodeRoomMoveListId(change.rulesId, 'Room move list rules id') };
         case 'append':
-            requireExactKeys(change, ['action', 'listId', 'expectedNumber', 'value'], 'Room move');
+            requireExactOptionalKeys({
+                value: change,
+                required: ['action', 'listId', 'expectedNumber', 'value'],
+                optional: ['alertSeats'],
+                label: 'Room move'
+            });
             requirePositiveInteger(change.expectedNumber, 'Expected room move number');
             return {
                 action,
                 listId,
                 expectedNumber: change.expectedNumber,
-                value: decodeJsonPayload(change.value, 'move')
+                value: decodeJsonPayload(change.value, 'move'),
+                ...('alertSeats' in change ? { alertSeats: decodeAlertSeats(change.alertSeats) } : {})
             };
         case 'report':
             requireExactKeys(change, ['action', 'listId', 'lastNumber', 'value'], 'Room result report');
@@ -125,6 +139,14 @@ export function decodeRoomMoveListOutcome(value: unknown): RoomMoveListChange.Ou
             requireExactKeys(outcome, ['status', 'code'], 'Refused room move list change');
             return { status, code: requireOneOf(outcome.code, ROOM_MOVE_LIST_REFUSALS, 'Room move list refusal') };
     }
+}
+
+function decodeAlertSeats(value: unknown): readonly number[] {
+    if (!Array.isArray(value) || value.length === 0 || new Set(value).size !== value.length) {
+        throw new TypeError('Alerted seats must be different seats');
+    }
+    value.forEach((seat) => requirePositiveInteger(seat, 'Alerted seat'));
+    return value;
 }
 
 /** The general payload limit applies here; the smaller limit of a move or a result is a typed refusal. */

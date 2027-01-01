@@ -1,6 +1,9 @@
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { computeGroupStateDeltaEnvelope } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
+import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
+import { ROOM_TURN_ALERTS_NAMESPACE, roomTurnAlertsStorageKey } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { expect, it } from 'vitest';
 import {
     commitMutation,
@@ -11,16 +14,29 @@ import {
     seedRetentionRoom,
     type RetentionDatabaseFixture
 } from '../group-state/retention/group-retention-database-fixture.ts';
+import { toDevice } from '../room-move-lists/turn-alerts/room-turn-alert-fixture.ts';
 import { commitEventChange } from './commit-event-change.ts';
 
 const COURT_REF = { ...RETENTION_REF, groupId: 'court-a' };
 
-it('tells pages that the organizer\'s publication grant is gone when the organizer leaves its seat', async () => {
+it('tells pages that the organizer\'s publication grant is gone, and forgets its turn alerts, when the organizer leaves its seat', async () => {
     const fixture = await createRetentionDatabaseFixture();
     try {
         await seedRetentionRoom(fixture);
         const playing = await seatOrganizer(fixture);
         await grantOrganizerPublication(fixture);
+        const turnAlerts = new RoomTurnAlertRepository(fixture.runtime);
+        await fixture.runtime.upsert({
+            namespace: ROOM_TURN_ALERTS_NAMESPACE,
+            key: roomTurnAlertsStorageKey(COURT_REF, 'owner'),
+            value: JSON.stringify({
+                roomRef: COURT_REF,
+                principalId: 'owner',
+                devices: [{ principalId: 'owner', revision: 1, subscription: toDevice('owner') }]
+            }),
+            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+        });
+        expect(await turnAlerts.readRoom(COURT_REF)).toHaveLength(1);
 
         await writeEventCommand(fixture, playing, {
             action: 'release',
@@ -29,6 +45,7 @@ it('tells pages that the organizer\'s publication grant is gone when the organiz
             requeue: false
         });
 
+        expect(await turnAlerts.readRoom(COURT_REF)).toEqual([]);
         const event = (await fixture.repository.listEvents(COURT_REF)).at(-1)!;
         expect(event).toMatchObject({ eventType: 'group-updated', payload: { principalId: 'owner' } });
         // The presence summary and the predecessor only label the delta; its grants come from the event and the snapshot.

@@ -29,6 +29,7 @@ import {
     readsTopicSubscriptionTarget
 } from '../read/read-group-mutation-subscription-entries.ts';
 import type { GroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
+import { assertTargetTurnAlertsRead } from './assert-target-turn-alerts-read.ts';
 
 interface AssertGroupMutationAuthorityReadsInput {
     readonly read: GroupMutationRead;
@@ -46,6 +47,7 @@ export function assertGroupMutationAuthorityReads({
     assertAdmissionReads({ read, command, ref, identities });
     assertAuthorityPresenceReads(read, ref);
     assertTargetPublicationGrantRead({ read, command, ref, identities });
+    assertTargetTurnAlertsRead(read.targetTurnAlerts, command, identities);
     assertTopicSubscriptionTargetReads({ read, command, ref, identities });
     assertTargetClientSessionReads({ read, command, ref, identities });
     assertTargetPrincipalSubscriptionReads({ read, command, ref, identities });

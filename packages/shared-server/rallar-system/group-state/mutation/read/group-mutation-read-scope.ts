@@ -96,7 +96,16 @@ export function readsTargetPublicationGrant(command: GroupMutationCommand): bool
         command.operation === 'subscribeGroupTopic' ||
         command.operation === 'grantGroupPublication' ||
         command.operation === 'revokeGroupPublication' ||
-        command.operation === 'removeGroupMember' ||
+        isMemberDeparture(command);
+}
+
+/** The devices a player wanted alerts on are deleted with its departure, in the same batch. */
+export function readsTargetTurnAlerts(command: GroupMutationCommand): boolean {
+    return isMemberDeparture(command);
+}
+
+function isMemberDeparture(command: GroupMutationCommand): boolean {
+    return command.operation === 'removeGroupMember' ||
         command.operation === 'banGroupMember' ||
         (command.operation === 'upsertMember' && command.input.status !== 'active');
 }

@@ -55,6 +55,7 @@ export class GroupSessionDirectory {
             presenceSessionIds: [],
             admissionPrincipalIds: [],
             publicationGrantPrincipalIds: [],
+            turnAlertPrincipalIds: [],
             topicSubscriptions: [],
             clientSessions: [],
             subscriptionPrincipalIds: []
