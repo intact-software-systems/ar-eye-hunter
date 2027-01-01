@@ -893,9 +893,9 @@ Messages sent from 15 s after the page was fast again, without that page's own p
 | 66933    | 42, 176, 0 %    | 27, 63, 0 %   | 29, 54, 0 % | 8,112, 8,860, 57 % | 8,094, 8,387, 77 % |
 | 66934    | 50, 174, 0 %    | 26, 64, 0 %   | 29, 74, 0 % | 8,070, 8,314, 65 % | 8,070, 8,289, 65 % |
 
-- **Edge collapsed in every round and stayed down to the end of it.** The other three ways got well again in each of theirs. Nothing was lost, given twice or wrongly `acknowledged` by any way.
+- **Edge collapsed in every round and stayed down to the end of it.** O+ and M2+ got well again in each of theirs, and T in three; in 66932 T was getting better, but still took 2.7 s at the 95th percentile. Nothing was lost, given twice or wrongly `acknowledged` by any way.
 - **Its extra rows are those of ordinary hand-overs:** 512 to 529 of about 635 messages went to the server. So the question of the rows is the question of the collapse.
-- **Where it waits:** in the relay that was slowed, between the arrival of a copy and its admission, and not in a channel. In round 66933 up to 274 copies waited there at once, 85 to 90 s into the run and 40 s after the page was fast again. With T at most 66 waited, with M2+ 53, and both lines were empty about 15 s after.
+- **Where it waits:** in the relay that was slowed, between the arrival of a copy and its admission, and not in a channel. In round 66933 up to 274 copies waited there at once, 85 to 90 s into the run and 40 s after the page was fast again. With T at most 66 waited, with M2+ 53, and both lines were empty within 20 s of it.
 - **What feeds it:** a message sends its first copy and three whole resends at 2, 4 and 6 s, and the relay passes on all four, also after the server delivered the message at 8 s. Whether the cap of 2 s on the wait or the copies nobody needs any more keep the room down is not tested.
 - **#1626 is not frozen for that reason.** Its session has half a day to try a repair, by a ruling of the session that owns the plan. **If edge changes, it was tuned on the seeds 66931 to 66934.** Those rounds are in no counted test of any way. M2+ keeps its waits as they are.
 
