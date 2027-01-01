@@ -60,8 +60,8 @@ const APPLICATION_TOPIC_ID = 'app.notes';
  * What one application best-effort unicast event costs the shared store today, beside other instances: 23 statements
  * with no BEGIN or COMMIT counted. It is the queue box's own cost: API-v1 adds its three room authorization probes and
  * the notice's NOTIFY, which this fixture does not run. `toStatementKind` tells the kinds apart by the start of their
- * SQL, so unrelated work on the store's statements can break it. Slice 2 step 5 of the live delivery plan
- * (the measurement) deletes this baseline once it has recorded the comparison. Its admission reads 11 keys and one work row, then writes its keys and its work row.
+ * SQL, so unrelated work on the store's statements can break it. This baseline goes
+ * once the comparison with 75 agents is recorded (the entry is in the backlog). Its admission reads 11 keys and one work row, then writes its keys and its work row.
  * The worker scans the work four times, reads two keys, and reserves and releases the row.
  */
 const APPLICATION_EVENT_STATEMENTS_TODAY = {
@@ -204,7 +204,7 @@ describe('the WS server relay lane', () => {
             .toBeUndefined();
     });
 
-    // Slice 2 step 4 (the application event) replaces these rows for a topic that allows immediate delivery. An event the
+    // These rows are a stored event's. One sent as fast skips the work queue (`fast-message-delivery.test.ts`). An event the
     // work queue still holds at its end is dropped there: the router is never handed it.
     it.each([
         {
