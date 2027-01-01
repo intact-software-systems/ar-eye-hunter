@@ -11168,6 +11168,7 @@ components:
       type: object
       additionalProperties: false
       required: [number, seat, acceptedAtEpochMs, value]
+      description: One entry of the list. It holds at most one of `dealt`, `passed` and `proof`.
       properties:
         number: { type: integer, minimum: 1, maximum: 2000 }
         seat: { type: integer, minimum: 1, maximum: 32 }
@@ -11321,7 +11322,9 @@ components:
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
             expectedNumber: { type: integer, minimum: 1 }
             value:
-              description: JSON of at most 4096 bytes. All moves of a list together hold at most 1048576 bytes.
+              description: >-
+                A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at
+                most 1048576 bytes.
             proof: { $ref: '#/components/schemas/RoomShareProof' }
         - type: object
           additionalProperties: false

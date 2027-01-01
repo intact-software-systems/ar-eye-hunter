@@ -1,3 +1,4 @@
+import type { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { ROOM_MOVES_NAMESPACE, ROOM_SHARES_NAMESPACE } from '@shared-server/rallar-system/room-move-lists/room-move-list-storage.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
@@ -208,6 +209,41 @@ describe('reading a share', () => {
 });
 
 describe('the rows of a deal', () => {
+    /** Runs `change` between the last read of a deal or a pass and its write, once. */
+    function changeAfterRead(method: 'findList' | 'findListWithShares', change: () => Promise<unknown>): void {
+        const read = room.moveLists[method].bind(room.moveLists) as RoomMoveListRepository['findListWithShares'];
+        vi.spyOn(room.moveLists, method).mockImplementationOnce(async (...asked: Parameters<typeof read>) => {
+            const found = await read(...asked);
+            await change();
+            return found as never;
+        });
+    }
+
+    describe.each([
+        { change: 'a deal', method: 'findList' as const, run: () => room.deal('ben', 2, DEAL) },
+        { change: 'a pass', method: 'findListWithShares' as const, run: (held: string) => room.pass('ada', 1, [held]) }
+    ])('of a list that ends before the write of $change', ({ method, run }) => {
+        let held: string;
+        beforeEach(async () => {
+            await room.deal('ada', 1, DEAL);
+            [held] = (await readShare('ada')).values;
+        });
+
+        it('go when another list replaced it', async () => {
+            await room.report('ada', 1, { winner: 1 });
+            changeAfterRead(method, () => room.run(room.command('ada', { action: 'open', listId: 'list-2', rulesId: 'rules@1' })));
+            expect(await run(held)).toEqual(refused('list-unavailable'));
+            expect(await room.runtime.findAllEntries(ROOM_SHARES_NAMESPACE)).toEqual([]);
+            expect((await room.moveLists.readPage(MOVE_LIST_ROOM, 1)).list).toMatchObject({ listId: 'list-2', lastNumber: 0 });
+        });
+
+        it('go when the room was deleted', async () => {
+            changeAfterRead(method, () => room.retire());
+            expect(await run(held)).toEqual(refused('not-present-player'));
+            expect(await room.runtime.findAllEntries(ROOM_SHARES_NAMESPACE)).toEqual([]);
+        });
+    });
+
     it('go with the list they belong to', async () => {
         await room.deal('ada', 1, DEAL);
         await room.deal('ada', 2, DEAL);
