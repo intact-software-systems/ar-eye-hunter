@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 
@@ -10,7 +8,6 @@ import {
     Trick,
     useHandSelection
 } from './hearts/hand-controls.tsx';
-import { isPublicHeartsView, type PublicHeartsView } from './hearts/hearts-view.ts';
 import {
     computeNextHeartsDeal,
     computeRequiredLacks,
@@ -29,14 +26,6 @@ const words: RoomMatchWords = {
         disputed: 'The players’ pages have different results, so this match has none.'
     }
 };
-
-export function renderPublicHearts(view: object): ReactNode {
-    if (!isPublicHeartsView(view)) {
-        return <p role="alert">This Hearts table is unavailable.</p>;
-    }
-    const label = view.trick.length === 4 ? 'Last trick' : 'Current trick';
-    return <ScoreTable {...view} label={label} status={label + ' · Hand / total points'} />;
-}
 
 export interface HeartsRoomProps extends RoomMatch {
     /** A court plays one match. Another room plays again. */
@@ -95,13 +84,19 @@ function HandTable({ match, seat }: SeatedMatch) {
     return (
         <>
             <p>Hand {handNumber} · {seat === null ? 'Watching' : 'You are ' + seatNames[seat]}</p>
-            <ScoreTable
-                trick={table.trick}
-                penalties={table.penalties}
-                scores={scores}
-                label="Current trick"
-                status={toTableLabel(match)}
-            />
+            <section className="table">
+                <ul aria-label="Hand and total scores">
+                    {seats.map((player) => (
+                        <li key={player}>
+                            {seatNames[player]}
+                            <br />
+                            {table.penalties[player]} / {scores[player]}
+                        </li>
+                    ))}
+                </ul>
+                <Trick names={seatNames} trick={table.trick} label="Current trick" />
+                <small>{toTableLabel(match)}</small>
+            </section>
             {table.lastTrick.length > 0 && (
                 <details>
                     <summary>Last trick</summary>
@@ -203,27 +198,4 @@ function playCard({ play }: HeartsRoomProps, match: HeartsMatch, card: Card): vo
         holds: [card],
         lacks: computeRequiredLacks(match, card)
     });
-}
-
-interface ScoreTableProps extends PublicHeartsView {
-    readonly label: string;
-    readonly status: string;
-}
-
-function ScoreTable({ trick, penalties, scores, label, status }: ScoreTableProps) {
-    return (
-        <section className="table">
-            <ul aria-label="Hand and total scores">
-                {seats.map((seat) => (
-                    <li key={seat}>
-                        {seatNames[seat]}
-                        <br />
-                        {penalties[seat]} / {scores[seat]}
-                    </li>
-                ))}
-            </ul>
-            <Trick names={seatNames} trick={trick} label={label} />
-            <small>{status}</small>
-        </section>
-    );
 }
