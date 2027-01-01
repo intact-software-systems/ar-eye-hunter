@@ -34,7 +34,7 @@ meter and the two budgets.
 | [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
 | [RW28](#rw28) | A Town guest's budget is 460 B a match frame                                    | In force |
 | [RW29](#rw29) | Late departures stay as RM12 states them; the repair is not built               | In force |
-| [RW30](#rw30) | A slimmer message form, rolled out in steps; steps 2 and 3 joined by RW31       | In force |
+| [RW30](#rw30) | A slimmer message form in three releases; release 3 amended by RW31             | In force |
 | [RW31](#rw31) | Release 3 keeps the reader of JSON and removes its writer, without a wait       | In force |
 
 ### RW1
@@ -532,7 +532,7 @@ meter and the two budgets.
 ### RW30
 
 - Date: 2026-12-31
-- Status: In force; amended by RW31, which says what release 3 deletes
+- Status: In force; amended by RW31, which joins releases 2 and 3 and keeps the reader of JSON
 - Question: "Should I build the slimmer message format, rolled out in steps?" The message before it said that the answer also settles that
   the payload stays text inside Rallar (changes RW4), that the header limit of a small message becomes 700 B (changes RW9), readable
   field names, and three releases.
@@ -565,7 +565,9 @@ meter and the two budgets.
   each connection. The code that reads JSON stays. Nothing waits for old tabs.
 - Reason, as the recommendation gives it: heartbeats and some app data on the data channel are JSON too and need the same reader. The
   writer has no use once every page reads the slim form.
-- Cost: a tab opened before release 1 and not reloaded since stops receiving messages until it is reloaded.
+- Cost: a tab opened before release 1 and not reloaded since stops receiving messages until it is reloaded. Found after the decision, in
+  the review of PR 1656: an installed Fjordfall starts its stored build first, so a reload does not help there. Whoever last opened it before
+  release 1 gets no messages in the next visit, until every Fjordfall tab was closed and it is opened again. Playing alone is not affected.
 - Measured on a copy of PR 1656: without the reader 144 of 2,064 messaging tests fail, many only because the test itself sends JSON.
   Without the writer there are 14 production lines less and the page's size is the same; the tests of that copy were not run.
 - Where: in PR 1656 itself, chosen in the session that works on the plan, which the maintainer had left to judge it. The choice of form

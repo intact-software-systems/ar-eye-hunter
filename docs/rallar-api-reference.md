@@ -3839,7 +3839,7 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 #### The Text Of A Message On The Wire
 
-On both carriers a message is one text frame. Every sender writes it in this slim form, which leaves out what the receiver
+On both carriers a message is one text frame. Every page and server writes it in this slim form, which leaves out what the receiver
 can restore (RW30, RW31). A receiver also reads the envelope as JSON.
 
 ```text
