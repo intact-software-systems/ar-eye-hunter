@@ -434,6 +434,21 @@ export function overrideLaneHealth(room: EdgeRoom, [sessionId, peerId]: readonly
     return () => overridden.mockRestore();
 }
 
+/** The channel is full: it says so, and it takes nothing that is offered to it all the same. */
+export function fillLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
+    const empty = overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, bufferedAmount: health.flowControl.highWatermarkBytes }));
+    const lane = room.page(sessionId).readLane(peerId);
+    const refusing = vi.spyOn(lane, 'sendJson').mockImplementation(() => ({
+        status: 'dropped',
+        bufferedAmount: lane.readHealth().bufferedAmount,
+        reason: 'overflow'
+    }));
+    return () => {
+        refusing.mockRestore();
+        empty();
+    };
+}
+
 /** The channel is not open, as while it connects again. */
 export function interruptLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
     return overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, readyState: 'connecting' }));

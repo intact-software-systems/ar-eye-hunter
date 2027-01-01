@@ -14,7 +14,7 @@ import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/a
 
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
-import { createRoomSend, EdgeRoom, interruptLane, overrideLaneHealth, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
+import { createRoomSend, EdgeRoom, fillLane, interruptLane, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
 
 /** `a` reaches `d` and `e` over the relay `b` alone. */
 const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] };
@@ -33,10 +33,6 @@ function isCopy({ message }: EdgeRoomFrame): boolean {
 
 function isConfirmation({ message }: EdgeRoomFrame): boolean {
     return isALEdgeConfirmation(message);
-}
-
-function fillLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
-    return overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, bufferedAmount: health.flowControl.highWatermarkBytes }));
 }
 
 describe('a receipted room send over RTC whose two ends own the delivery', () => {
