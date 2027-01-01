@@ -171,6 +171,8 @@ export interface RtcRelayOverlayFixture {
     readLane(peerId: string): QRtcDataChannel;
     /** Leaves the session without what it knew of the room's sessions. */
     forgetSnapshot(): void;
+    /** Hands what arrives to `onMessage` in place of `delivered`; undefined leaves the session without a listener. */
+    listen(onMessage: ((message: ALMessage) => Promise<void>) | undefined): void;
     /** Cancels a send of this session, as its handle does. */
     cancel(message: ALMessage): void;
     /** Hands a send of this session to another carrier, as its fallback does. */
@@ -389,6 +391,13 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             throw new Error(`No lane to ${peerId}`);
         }
         return lane;
+    }
+
+    listen(onMessage: ((message: ALMessage) => Promise<void>) | undefined): void {
+        this.dependencies.service.removeInboxMessageCallback('*');
+        if (onMessage !== undefined) {
+            this.dependencies.service.onAllInboxMessagesDo({ onMessage });
+        }
     }
 
     cancel(message: ALMessage): void {

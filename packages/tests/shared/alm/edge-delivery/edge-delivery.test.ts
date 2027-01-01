@@ -123,7 +123,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.deliveredIds('d')).toEqual([first!.id.msgId, third!.id.msgId, second!.id.msgId]);
     });
 
-    it('does not reach the application twice when only the confirmation was lost', async () => {
+    it('hands on every copy as the same message when only the confirmation was lost', async () => {
         const room = new EdgeRoom({ layout: TREE });
         let lost = 0;
         room.loses = ({ fromPeerId, message }) => fromPeerId === 'd' && message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID && (lost += 1) === 1;
@@ -133,8 +133,44 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         await room.run(1_000);
 
         expect(room.countCopiesTo('d')).toBe(2);
-        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        // The application's own gate drops the second by its id, as it does a copy over the other carrier.
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId, message.id.msgId]);
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
+    describe.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('at a receiver, over %s', (_name, sendingSessionIds) => {
+        it('comes again to a listener that failed', async () => {
+            const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
+            const heardIds: string[] = [];
+            room.page('d').listen(async ({ id }) => {
+                heardIds.push(id.msgId);
+                if (heardIds.length === 1) {
+                    throw new Error('The listener is not ready.');
+                }
+            });
+            const message = createRoomSend('a', 'hello');
+            await room.page('a').enqueue(message);
+            await room.run(3_000, 100);
+
+            expect(heardIds).toEqual([message.id.msgId, message.id.msgId]);
+        });
+
+        it('waits for a listener that comes after it', async () => {
+            const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
+            room.page('d').listen(undefined);
+            const message = createRoomSend('a', 'hello');
+            await room.page('a').enqueue(message);
+            await room.run(300);
+
+            const heardIds: string[] = [];
+            room.page('d').listen(async ({ id }) => void heardIds.push(id.msgId));
+            await room.run(3_000, 100);
+
+            expect(heardIds).toEqual([message.id.msgId]);
+        });
     });
 
     it('ends after 8 s and names the player it did not reach, which hands it to the fallback carrier', async () => {

@@ -13,7 +13,6 @@ import {
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { newALMessageId } from '../../al-contracts/message-id/al-message-id.ts';
 import type { GroupRef } from '../../api/group-types.ts';
-import { AtMostOnceRuns } from '../../cache/at-most-once-runs.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
@@ -32,8 +31,6 @@ import { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
 import { EdgeSenderLedger } from './edge-sender-ledger.ts';
 
 const ENGINE_TASK_ID = 'edge-delivery';
-/** As many messages as a tab remembers handing to its application. */
-const MAX_DELIVERED_MESSAGES = 4_096;
 
 export namespace EdgeDelivery {
     /** The RTC carrier, as far as edge delivery needs it. */
@@ -77,7 +74,6 @@ export class EdgeDelivery {
     private readonly receiver: EdgeReceiverLedger;
     /** The rooms this page confirms in, by the key its ledger knows them by. */
     private readonly roomRefs = new Map<string, GroupRef>();
-    private readonly delivered = new AtMostOnceRuns<string>({ maxKeys: MAX_DELIVERED_MESSAGES });
     private readonly refusals: { unsubscribe(): void; };
 
     constructor(dependencies: EdgeDelivery.Dependencies) {
@@ -182,11 +178,6 @@ export class EdgeDelivery {
     /** The message in a copy, or undefined for any other frame and for a copy that no page makes. */
     readCopiedMessage(frame: ALMessage): ALMessage | undefined {
         return frame.payload.typeId === AL_EDGE_COPY_TYPE_ID ? decodeEdgeCopy(frame)?.message : undefined;
-    }
-
-    /** Hands the message on once, however many copies of it came. */
-    async deliverOnce(message: ALMessage, deliver: () => Promise<void>): Promise<void> {
-        await this.delivered.run(`${message.id.senderId}/${message.id.msgId}`, deliver);
     }
 
     private acceptCopy(frame: ALMessage): void {

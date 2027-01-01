@@ -34,8 +34,8 @@ export interface EdgeDeliverySenderPolicy {
 
 export interface EdgeDeliveryReceiverPolicy {
     /**
-     * The least time between two confirmations of first copies in one room, whoever sent them. The first goes at once, and what arrives
-     * before the time is over shares the next.
+     * The least time between two confirmations of first copies in one room, whoever sent them. The first goes at once,
+     * and what arrives before the time is over shares the next.
      */
     readonly confirmationHoldMs: number;
     /** Undefined for a receiver that leaves every gap to the sender's timer. */

@@ -662,11 +662,7 @@ export class WebRtcRxStreamerService {
             return await this.dispatchMessage(frame, entry, plan);
         }
         const message = edgeDelivery.readCopiedMessage(frame);
-        if (message !== undefined) {
-            await edgeDelivery.deliverOnce(message, async () => {
-                await this.dispatchMessage(message, entry, plan);
-            });
-        }
+        return message && await this.dispatchMessage(message, entry, plan);
     }
 
     private async dispatchMessage(
