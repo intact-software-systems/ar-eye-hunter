@@ -13,6 +13,7 @@ import {
     decodeRoomMove,
     decodeRoomMoveList,
     decodeRoomMoveListResult,
+    ROOM_MOVE_LIST_LIMITS,
     type RoomMoveList
 } from './room-move-list.ts';
 
@@ -142,10 +143,18 @@ export function decodeRoomMoveListOutcome(value: unknown): RoomMoveListChange.Ou
 }
 
 function decodeAlertSeats(value: unknown): readonly number[] {
-    if (!Array.isArray(value) || value.length === 0 || new Set(value).size !== value.length) {
-        throw new TypeError('Alerted seats must be different seats');
+    const limit = ROOM_MOVE_LIST_LIMITS.seats;
+    if (
+        !Array.isArray(value) || value.length === 0 || value.length > limit || new Set(value).size !== value.length
+    ) {
+        throw new TypeError(`Alerted seats must be 1 to ${limit} different seats`);
     }
-    value.forEach((seat) => requirePositiveInteger(seat, 'Alerted seat'));
+    for (const seat of value) {
+        requirePositiveInteger(seat, 'Alerted seat');
+        if (seat > limit) {
+            throw new TypeError(`Alerted seat must be at most ${limit}`);
+        }
+    }
     return value;
 }
 

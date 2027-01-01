@@ -1,6 +1,7 @@
 import { computeRoomMoveListChange } from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
 import { decodeRoomMoveListChange, type RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
+import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 import {
     decodeRoomTurnAlertChange,
     decodeRoomTurnAlertOutcome
@@ -30,6 +31,8 @@ describe('the seats a move alerts', () => {
             ['an empty list', []],
             ['the same seat twice', [2, 2]],
             ['seat zero', [0]],
+            ['a seat no list has', [ROOM_MOVE_LIST_LIMITS.seats + 1]],
+            ['more seats than a list has', Array.from({ length: ROOM_MOVE_LIST_LIMITS.seats + 1 }, (_seat, index) => index + 1)],
             ['a seat that is no number', ['2']]
         ] as const
     )('are refused as malformed: %s', (_name, alertSeats) => {
