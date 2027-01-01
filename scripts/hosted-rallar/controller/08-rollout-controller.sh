@@ -827,27 +827,20 @@ fi
 echo "==> Writing Caddyfile"
 write_rallar_role_caddyfile
 
+# Caddy asks only the API servers whether they are up: at once when it starts or reloads, and then every
+# health_interval. So on api it reloads once they answer: a reload before that leaves the players out for one more
+# interval. The other roles reload at once, which closes no socket that has already returned.
+if [[ "${RALLAR_INCLUDE_CADDY}" == "1" || "${RALLAR_INCLUDE_CADDY}" == "true" ]]; then
+	systemctl start caddy.service
+elif [[ "${RALLAR_CONTROLLER_ROLE}" != api ]]; then
+	systemctl reload caddy.service || systemctl restart caddy.service
+fi
+
 rallar_playwright_operation_stage "rollout-service-health"
-case "${RALLAR_CONTROLLER_ROLE}" in
-api)
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
 	for api_replica_port in "${RALLAR_API_REPLICA_PORTS[@]}"; do
 		wait_for_url "API-v1 config ${api_replica_port}" "http://127.0.0.1:${api_replica_port}/api/config"
 	done
-	;;
-control)
-	wait_for_url "control health" "http://127.0.0.1:5180/health" -H "x-forwarded-proto: https"
-	;;
-games)
-	wait_for_url "Relic Hunter config" "http://127.0.0.1:${RALLAR_RELIC_PORT}/api/config"
-	wait_for_url "AR Eye Hunter config" "http://127.0.0.1:${RALLAR_AR_EYE_PORT}/api/config"
-	;;
-esac
-
-# A Caddy that starts or reloads asks each server at once whether it is up, and then only every health_interval. So it
-# reloads once they answer: a reload before that leaves the players out for one more interval.
-if [[ "${RALLAR_INCLUDE_CADDY}" == "1" || "${RALLAR_INCLUDE_CADDY}" == "true" ]]; then
-	systemctl start caddy.service
-else
 	systemctl reload caddy.service || systemctl restart caddy.service
 fi
 stopped_services=0
@@ -860,6 +853,7 @@ api)
 	done
 	;;
 control)
+	wait_for_url "control health" "http://127.0.0.1:5180/health" -H "x-forwarded-proto: https"
 	if [[ "${RALLAR_PRESERVE_PUBLIC_SETTINGS:-0}" == 1 ]]; then
 		verify_rallar_control_public_cors >/dev/null 2>&1 || {
 			echo 'Public control CORS verification failed for preserved settings.' >&2
@@ -868,6 +862,10 @@ control)
 	else
 		verify_rallar_control_public_cors
 	fi
+	;;
+games)
+	wait_for_url "Relic Hunter config" "http://127.0.0.1:${RALLAR_RELIC_PORT}/api/config"
+	wait_for_url "AR Eye Hunter config" "http://127.0.0.1:${RALLAR_AR_EYE_PORT}/api/config"
 	;;
 esac
 

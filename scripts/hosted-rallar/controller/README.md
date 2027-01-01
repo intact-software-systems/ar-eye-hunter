@@ -562,16 +562,19 @@ It performs:
     waits; the file then goes at once.
 11. Start the role's services together. While they start: on api, put the copied SPA files in
     place at `/var/www/rallar-black-box` and write `/etc/rallar/black-box-spa.env` as a
-    non-secret audit file; refresh the role's Caddy reverse-proxy config. When every server
-    answers, reload Caddy, and run the role's other local/public health checks. On api, note
-    the commit as completed.
+    non-secret audit file; refresh the role's Caddy reverse-proxy config. On api, reload Caddy
+    when every server answers; on control and games reload it at once. A rollout that also
+    stopped Caddy (`RALLAR_INCLUDE_CADDY=1`) starts it at once, and on api reloads it when every
+    server answers. The script waits up to 30 s for each server, and 2 s for one try. Then run
+    the role's other local/public health checks. On api, note the commit as completed.
 12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
 13. Print the role's service status and recent logs.
 ```
 
-The players are away from step 8 until Caddy has reloaded in step 11. That was about 3 s on a test machine when no
-migration waited. Caddy reloads only when every server answers: a Caddy that reloads asks each server at once
+On api the players are away from step 8 until Caddy has reloaded in step 11. That was 2 to 4 s on a test machine when no
+migration waited. Caddy reloads there only when every server answers: a Caddy that reloads asks each server at once
 whether it is up, and then only every `health_interval`, so an earlier reload would leave the players out for one more interval.
+A player who returned through the first server before the slowest one answers is cut once more by the reload.
 In step 7 `prisma migrate status` of the new build says whether a migration waits. When the store does not answer, or a
 migration did not finish, step 10 runs with the servers stopped.
 
@@ -1654,8 +1657,10 @@ fails unless the API then states the commit.
 - It does not wait for the Release Gate of `main`, as a push that selects the manifests
   does not.
 - Each rollout stops all API servers. In nine rollouts of 28 December 2026 the first
-  one answered again 9 to 11 seconds after the stop, and all three after 11 to 13. Since [D1516](../../../docs/decisions/alm/d1516.md)
-  less work lies between the two; that was not measured on the server yet.
+  server answered again 9 to 11 seconds after the stop, and all three after 11 to 13. Those are the servers' times:
+  the players were away longer, because Caddy asks every 5 s and a page waits for its next try. Since
+  [D1516](../../../docs/decisions/alm/d1516.md) less work lies between stop and start. The first rollout with it is measured
+  by reading the public `/api/time` all the time, and by the servers' own times in the log.
 - Each rollout also stops the headless workers, and sets the addresses, origins, room
   and timing that **Deploy Hetzner Controller** was given by hand back to their defaults.
 - The black-box pages are built by the same rollout, but a change of the pages alone

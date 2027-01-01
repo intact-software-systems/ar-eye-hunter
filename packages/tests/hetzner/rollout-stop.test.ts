@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type TestContext } from 'vitest';
 
 import { API_ENVIRONMENT, createControllerHost, GOOD_RUN, type ControllerHost } from './create-controller-host.ts';
 
@@ -11,11 +12,32 @@ const apiServices = ['rallar-api-v1.service', 'rallar-api-v1-2.service', 'rallar
 const startAll = `systemctl enable --now ${apiServices.join(' ')}`;
 const stopLast = `systemctl stop ${apiServices.at(-1)}`;
 const migrationStep = 'runuser -u rallar -- bunx prisma migrate deploy';
+const apiConfigAddresses = [8080, 8081, 8082].map((port) => `http://127.0.0.1:${port}/api/config`);
 const everyApiServer = (build: string) => Object.fromEntries(apiServices.map((service) => [service, build]));
 
 async function readCommandsInTheStop(host: ControllerHost): Promise<readonly string[]> {
     const commands = await host.readCommands();
     return commands.slice(commands.indexOf(stopLast) + 1, commands.indexOf(startAll));
+}
+
+/** The stop, start and reload of Caddy, and the addresses whose answer the script waits for, in order. */
+async function readCaddyStepsAndFirstAnswers(host: ControllerHost): Promise<readonly string[]> {
+    const steps = (await host.readCommands()).map((command) =>
+        /^systemctl (?:stop|start|restart|reload) caddy\.service$|http:\S+\/(?:config|health)$/.exec(command)?.[0]
+    );
+    return steps.filter((step) => step !== undefined);
+}
+
+/** A server that accepts each connection and never answers. Returns its port. */
+async function listenWithoutAnswer(context: TestContext): Promise<number> {
+    const sockets = new Set<Socket>();
+    const server = createServer((socket) => void sockets.add(socket));
+    context.onTestFinished(() => {
+        sockets.forEach((socket) => socket.destroy());
+        server.close();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return (server.address() as AddressInfo).port;
 }
 
 /** Gives a host the settings of the database backup. Its PostgreSQL answers with the WAL archiving that the returned function sets. */
@@ -89,24 +111,33 @@ describe('the time without a server in a rollout of the API', () => {
 
         await host.rollOut(GOOD_RUN);
 
-        const commands = await host.readCommands();
-        const reload = commands.indexOf('systemctl reload caddy.service');
-        for (const port of [8080, 8081, 8082]) {
-            expect(commands.indexOf(`curl -fsS http://127.0.0.1:${port}/api/config`)).toBeLessThan(reload);
-        }
+        expect(await readCaddyStepsAndFirstAnswers(host)).toEqual([...apiConfigAddresses, 'systemctl reload caddy.service']);
     });
 
-    it('still reloads Caddy when a server never answers, and ends red', async (context) => {
+    it('starts a Caddy that was stopped too before the first answer, so that one dead server keeps no site away', async (context) => {
         const host = await createControllerHost(context, 'api');
-        await host.interceptCommand('curl', `[[ "$*" != *:8081/* ]] || { echo 'curl: (7) no server' >&2; exit 7; }`);
-        await host.interceptCommand('sleep', 'exit 0');
+
+        await host.rollOut({ ...GOOD_RUN, environment: { RALLAR_INCLUDE_CADDY: '1' } });
+
+        expect(await readCaddyStepsAndFirstAnswers(host)).toEqual([
+            'systemctl stop caddy.service',
+            'systemctl start caddy.service',
+            ...apiConfigAddresses,
+            'systemctl reload caddy.service'
+        ]);
+    });
+
+    it('gives up on a server that accepts and never answers, reloads Caddy, and ends red', async (context) => {
+        const host = await createControllerHost(context, 'api');
+        const port = await listenWithoutAnswer(context);
+        await host.interceptCommand('curl', `[[ "$*" != *:8081/* ]] || exec /usr/bin/curl "\${@/:8081/:${port}}"`);
 
         await expect(host.rollOut(GOOD_RUN)).rejects.toMatchObject({
-            stderr: expect.stringMatching(/^curl: \(7\) no server\nTimed out waiting for API-v1 config 8081\.$/m)
+            stderr: expect.stringMatching(/^curl: \(28\) .*\nTimed out waiting for API-v1 config 8081\.$/m)
         });
 
         expect(await host.readCommands()).toContain('systemctl reload caddy.service');
-    });
+    }, 60_000);
 
     it('holds the backup settings only when they restart PostgreSQL', async (context) => {
         const host = await createControllerHost(context, 'api');
@@ -121,6 +152,21 @@ describe('the time without a server in a rollout of the API', () => {
         await setArchiveMode('off');
         await expect(host.rollOut(GOOD_RUN)).rejects.toThrow();
         expect(await host.readCommands()).toContain(stopLast);
+    });
+});
+
+describe('the reload of Caddy in the other rollouts', () => {
+    it.for(
+        [
+            { role: 'control', addresses: ['http://127.0.0.1:5180/health'] },
+            { role: 'games', addresses: ['http://127.0.0.1:8090/api/config', 'http://127.0.0.1:8091/api/config'] }
+        ] as const
+    )('comes before the first answer on $role, where Caddy asks no server whether it is up', async ({ role, addresses }, context) => {
+        const host = await createControllerHost(context, role);
+
+        await host.rollOut(GOOD_RUN);
+
+        expect(await readCaddyStepsAndFirstAnswers(host)).toEqual(['systemctl reload caddy.service', ...addresses]);
     });
 });
 

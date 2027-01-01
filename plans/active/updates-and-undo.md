@@ -10,6 +10,7 @@ Status: slices 1 ([D1514](../../docs/decisions/alm/d1514.md)) and 3 ([D1516](../
    So a bad release can be live before a test is red, and going back must not wait for tests.
 
 Vision: a merge interrupts nobody for longer than a second, and one tap on a phone takes a bad release back and keeps it there.
+"Nobody for longer than a second" is not met yet: slice 3 leaves some seconds.
 
 ## What was checked
 
@@ -21,7 +22,7 @@ one day and 212 server files earlier. "Read" means read in code or a record.
 
 Read, in `08-rollout-controller.sh`: the new build is installed and checked while the old one serves. Then all servers
 stop, the test page is published, the backup settings are applied, the migrations run, and all start. Caddy then waits for its next health check, every 5 s.
-Recorded earlier: 9 to 13 s on the live servers. Up to 79 merges in five days could cause one.
+Recorded earlier on the live servers: they answered again 9 to 13 s after the stop. The players were away longer, which was not recorded. Up to 79 merges in five days could cause one.
 
 | Run here                                           | No answer to a read | Each player was away             | Commands that failed |
 | -------------------------------------------------- | ------------------: | -------------------------------- | -------------------: |
@@ -36,8 +37,9 @@ replaced at a time, a command failed when it met the closing server (502). Wheth
 ### Shorter stop, measured
 
 Run on 2027-01-01 with the whole script in an Ubuntu 24.04 container with systemd: real builds, PostgreSQL 16 with the 29 migrations, three API processes, Caddy with the
-server's Caddyfile. Six signed-in sockets returned at the page's pace; `/api/time` was read about every 50 ms. Two of the five runs and one `undo` are of the final
-script; the others asked about waiting migrations in another way, also before the stop.
+server's Caddyfile. Six signed-in sockets returned at the page's pace; `/api/time` was read about every 50 ms. Two of the eight runs without a migration and the runs
+with a dead server are of the final script; the others are of earlier states of it, which differ in how they ask about waiting migrations or in the limit for one try.
+Not every run counts for both columns. In one of the five runs before the change only three of the six sockets were measured (they fit the range), and in another one, and in one of the eight after it, none. So "away" comes from three and seven runs.
 
 | Step between the stop and the players' return, before |         Took | Must it be inside the stop?                                                                             | Now                                          |
 | ----------------------------------------------------- | -----------: | ------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
@@ -51,16 +53,21 @@ script; the others asked about waiting migrations in another way, also before th
 | The first server answers                              | 1.1 to 1.7 s | yes                                                                                                     | inside                                       |
 | Caddy asks again whether a server is up               |        4.0 s | no: it had asked while they started, and next asks 5 s later                                            | it reloads when all answer, and asks at once |
 
-| Run                                                       | No answer to a read | Each socket was away                                          |
-| --------------------------------------------------------- | ------------------: | ------------------------------------------------------------- |
-| Before, three runs                                        |        7.6 to 7.7 s | 9.7 to 10.5 s                                                 |
-| After, no migration waits, five runs                      |        1.5 to 1.9 s | 1.6 to 3.7 s                                                  |
-| After, one migration waits                                |               2.6 s | 3.9 to 4.1 s                                                  |
-| After: `undo`, two runs                                   |        1.6 to 1.7 s | 2.8 to 3.7 s                                                  |
-| After: `release the hold`                                 |               1.6 s | 2.6 to 3.1 s                                                  |
-| After, one server of three never starts; the run ends red |               1.3 s | 1.9 to 2.5 s, 0.2 to 0.4 s more when Caddy reloads at the end |
-| After, and Caddy asks every second (question 4), two runs |        1.5 to 1.8 s | 2.7 to 3.7 s                                                  |
-| Before, and Caddy asks every second                       |               3.7 s | 4.8 to 4.9 s                                                  |
+| Run                                                                    |                                 No answer to a read | Each socket was away                                            |
+| ---------------------------------------------------------------------- | --------------------------------------------------: | --------------------------------------------------------------- |
+| Before, five runs                                                      |                                        7.4 to 7.7 s | 9.7 to 10.5 s                                                   |
+| After, no migration waits, eight runs                                  |                                        1.5 to 2.6 s | 1.6 to 4.0 s                                                    |
+| After, one migration waits                                             |                                               2.6 s | 3.9 to 4.1 s                                                    |
+| After: `undo`, two runs                                                |                                        1.6 to 1.7 s | 2.8 to 3.7 s                                                    |
+| After: `release the hold`                                              |                                               1.6 s | 2.6 to 3.1 s                                                    |
+| After, one server of three never starts, two runs; they end red        | 1.3 to 1.6 s, and short gaps until 4.0 s in one run | 1.9 to 4.0 s, 0.2 to 0.4 s more when Caddy reloads at the end   |
+| After, one server of three accepts and never answers; the run ends red |                                              14.1 s | 3.7 to 12.3 s for five of six; no return recorded for the sixth |
+| After, and Caddy asks every second (question 4), two runs              |                                        1.5 to 1.8 s | 2.7 to 3.7 s                                                    |
+| Before, and Caddy asks every second                                    |                                               3.7 s | 4.8 to 4.9 s                                                    |
+
+When a server never starts, it takes up to about 7 s when Caddy's own question falls in the stop; no run here met that. To a server that accepts and never answers
+Caddy sends requests until it counts as down, and a request waits there. Who returns through the first server before the slowest one answers is cut once more by
+the reload: the answers were up to 0.3 s apart here, and about 2 s on the live servers.
 
 When a server answers, a socket still waits for its next try and for a server that has just started. Some sockets moved to another server for about 0.1 s before the last one stopped.
 
@@ -111,12 +118,12 @@ may be empty and `20261222120000` changes a counter's step (both read). Older on
 
 ## Options
 
-| Option                                                                                               | Players                                              | Price                                                                                             |
-| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1. Leave it                                                                                          | about 13 s at each rollout                           | none                                                                                              |
-| 2. Shorter stop: other work before it, no migration step when none waits, a health check each second | 2 to 3 s here; 3 to 5 s on the server is an estimate | small, in one script                                                                              |
-| 3. Always one after another                                                                          | at most about 1.5 s, up to three times               | releases like those of 28 and 30 December lose messages while both run                            |
-| 4. One after another when the release is proven to fit its neighbour, else option 2                  | the same at most releases                            | a gate lane, a few minutes for each API change; a changed stored form takes two or three releases |
+| Option                                                                                                  | Players                                              | Price                                                                                             |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1. Leave it                                                                                             | over 13 s at each rollout                            | none                                                                                              |
+| 2. Shorter stop: other work before it, no migration step when none waits, Caddy reloads when all answer | 2 to 4 s here; 3 to 5 s on the server is an estimate | small, in one script                                                                              |
+| 3. Always one after another                                                                             | at most about 1.5 s, up to three times               | releases like those of 28 and 30 December lose messages while both run                            |
+| 4. One after another when the release is proven to fit its neighbour, else option 2                     | the same at most releases                            | a gate lane, a few minutes for each API change; a changed stored form takes two or three releases |
 
 For going back: (a) as today; (b) one button that returns to the build before and holds all rollouts. Undoing
 migrations too would lose what was saved since, so it is set aside.
@@ -152,7 +159,9 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
    three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
-5. **Shall servers be replaced one after another when the check allows it?** Decide after slice 3 (recommended): it is the larger part of the work. Yes, now. No: the short stop is enough.
+5. **Shall servers be replaced one after another when the check allows it?** Decide after the live measurement of slice 3 (recommended). Here one after another cost a
+   player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Open it again when players are away for over about 5 s live, or
+   when games lose rounds. Yes, now. No: the short stop is enough.
 6. **May slice 1 be tried once on the live server at a quiet time?** Yes (recommended): two restarts. No: the first try is the first emergency.
 
 ## Not checked
