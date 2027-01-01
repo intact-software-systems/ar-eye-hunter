@@ -3,6 +3,8 @@
 The comparison in large rooms of [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed). The maintainer was asked on 2026-12-28 "Shall I prepare and run the large-room comparison, for measurement only?" and answered "Run the comparison".
 A fourth way was added the same day ("Add it to the comparison"). **Measurement only.** No product code changes, nothing here is approved to ship, and no pull request belongs to it.
 
+**Checked again on the `main` of 2027-01-01: the verdict on T and O at 100 pages [stands](#result-on-the-main-of-2027-01-01), by the bytes as before.** T's processor still says no, but only just, and its slowest confirmations still take seconds. EB and EQ were not run again.
+
 **Status: the judging runs of stage 2 and the check of one page in real Chromium are done and recounted, and the [verdict](#verdict) stands (2026-12-31).** Rooms of 200 pages had [one short round](#one-round-at-200-pages-short-form-one-round-judges-nothing), which judges nothing. Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything between the verdict and that part is stage 1, the building and tuning, and judges nothing.
 
 ## Verdict
@@ -930,3 +932,62 @@ Asked by the coordinating session on 2027-01-01, as `main` took changes since 20
 **EB and EQ are run again** if the mean of new T's rounds lies outside the old rounds' 107 to 170 kB a second. Inside it, a difference cannot be told from the chance of the rooms.
 
 **Which change moved what** is said only where a figure shows it: the size of one confirmation and one copy, their number, and the processor time. If T's processor answer changes, `main` is replayed at points in between.
+
+### Result on the `main` of 2027-01-01
+
+**The verdict on T and O stands: at 100 pages T is not good enough and O is.** T fails clearly by its bytes, now in eight of eight rounds over both versions. By its processor it fails too, as the marks read it, but only just. For EB and EQ nothing was measured here.
+
+**Bytes and truth**, 100 pages, one sender. The limit is 94 kB a second:
+
+| Way | Round | Busiest page, kB a second | Pages past 94 | RTC kB a message | Confirmation frames a message | Missed, twice, wrongly `acknowledged` |
+| --- | ----: | ------------------------: | ------------: | ---------------: | ----------------------------: | ------------------------------------: |
+| T   | 40200 |                       195 |             4 |            4,282 |                         2,010 |                               0, 0, 0 |
+| T   | 40201 |                       117 |             1 |            3,887 |                         1,704 |                               0, 0, 0 |
+| T   | 40203 |                       193 |             4 |            4,099 |                         1,890 |                               0, 0, 0 |
+| O   | 40200 |                        70 |             0 |            2,640 |                           496 |                               0, 0, 0 |
+| O   | 40201 |                        45 |             0 |            2,550 |                           485 |                               0, 0, 0 |
+| O   | 40203 |                        58 |             0 |            2,589 |                           494 |                               0, 0, 0 |
+
+- **T: 168 in the mean, against 107 to 170 in the single old rounds.** So EB and EQ are not run again, by the rule as written. That rule was weak: it holds a mean of three against single rounds. No three of the five old rounds have a mean above 153, and the same three had 135.
+- **O: 58 in the mean, against 56 before.** Its 70 is the highest seen at this load; the old rounds had at most 62.
+- **One message ended `expired` in both ways in round 40203, and no mark counts it.** Its receiver joined 0.4 s before the send and left 2 s after it without the message, so the end is true. In the old round the same player got it 40 ms before leaving.
+- **Late pairs are as before:** 13 past 3 s in rounds 40200 and 40203 and none in 40201, in both ways. Old T had 14, 13 and 0.
+
+**Processor**, p29 by the rule, one message a second, three runs of each in turn. It carries 5,292 confirmations due in T, more than old p16, so no second page was asked for:
+
+| Series that judges | Keeps up | Main thread, % | All threads, % | Half of the messages: ms to the last confirmation |
+| ------------------ | -------: | -------------: | -------------: | ------------------------------------------------: |
+| New T, p29         |   1 of 3 |      54.5-59.8 |      65.3-71.9 |                                     463, 562, 607 |
+| New O, p29         |   3 of 3 |      17.2-20.0 |      21.6-24.8 |                                     204, 225, 235 |
+| Old T, old p16     |   0 of 3 |      55.1-62.0 |      65.4-73.0 |                               3,810, 4,777, 6,597 |
+
+**What moved it.** A second series of 15 runs, chosen after the first was read. It changes no mark. The second and third row take the same recording as the first, with one change of `main` taken out:
+
+| Series on the cause     | Confirmations due | Keeps up | Main thread, % | Half of the messages: ms | 95 % of the messages: ms | Tries the connection refused |
+| ----------------------- | ----------------: | -------: | -------------: | -----------------------: | -----------------------: | ---------------------------: |
+| New T, p29, again       |             5,292 |   3 of 3 |      53.0-54.4 |            447, 448, 461 |              2,888-4,460 |                  8,008-8,395 |
+| The same without D1481  |             5,292 |   0 of 3 |      77.4-77.9 |      6,178, 6,231, 6,418 |                    never |                90,461-93,641 |
+| The same without D1451  |             5,292 |   2 of 3 |      53.6-55.1 |            462, 470, 517 |              2,992-3,527 |                  7,814-8,054 |
+| New T, its busiest, p63 |             5,391 |   3 of 3 |      54.2-55.9 |            477, 481, 499 |              2,270-2,501 |                10,762-11,335 |
+| Old T, old p29          |             3,045 |   0 of 3 |      35.2-36.2 |      1,354, 1,443, 1,889 |                    never |                27,920-28,589 |
+
+"Never" means that more than one message in twenty had no last confirmation by the end.
+
+- **D1481 (#1562, a page judges its neighbours' messages in turn) moved T's processor**, shown for p29 at one message a second. Half of the messages are done after half a second and not after six, and the main thread has 24 points less to do, 53.5 against 77.7 %.
+- **The slow end stays slow.** In all six runs of new T on p29 the 95 % value is 2.9 to 5.4 s. New O's is 334 to 485 ms.
+- **D1451 (#1524): at most a small gain here, which three runs cannot tell from chance.** All three runs without it were slower than all three with it, by 1 to 70 ms. But the same code differed by more between the two series. Its own measurement was with `live` values, which are not stored.
+- **D1475 (#1554, an id names its sender) made one confirmation 66 bytes larger**, 1,323 to 1,389: the id stands in it twice. T's traffic is 5.2 % higher than in the same three old rounds: 3.2 points are these bytes, 1.2 points 2 % more confirmations, and 0.8 points more and slightly larger copies, 5,821 bytes against 5,790. The numbers of both can be the chance of the rooms.
+- **#1574 (one random id) and D1476 (#1555): no figure here shows an effect of either**, and neither was taken out on its own.
+
+**What speaks against it**
+
+- **T's processor is on its mark, with no margin to either side.** Over both series new T kept up in 7 of 9 runs, on p29 in 4 of 6, and **on its own busiest page p63 in 3 of 3**. The rule judges the common page of the first series, and that says no. Had the second series been the judged one, it would say yes. So T's "no" at 100 rests on the bytes.
+- **Small choices of the reader decide it too.** It takes the 45th of 90 times as the half. With the mean of the 45th and 46th, p63 would keep up in 1 of 3. As the reader first counted, the judged series would be 2 of 3.
+- **The two series are not equally fast**: the same work took 54.5 to 59.8 % of the main thread in the first and 53.0 to 54.4 in the second. Old p16 in the first took about what it took in the earlier check. On a slower device than this one T would fall behind sooner.
+- **The price of D1481 cannot show here.** Its decision says that on a slowed page more of a leaving player's last messages are missed, 34 of 900 in place of 2. The bench gives a page all the processor time it wants, so its zeros say nothing about that.
+- **Three rounds, and other rooms than before.** That 195 and 193 lie above every old round does not show that `main` became heavier.
+- **Not run again:** EB and EQ, 30 and 50 pages, all sending, other stays and higher rates. The processor figures for these, among them EB's doubt at 100 pages with the limit for a full channel and the points where T first stops, are from before D1481 and may be out of date. O kept up before D1481 as well.
+- **The `main` without one change is a version that never existed.** It was used in place of the points in between that the rules name for a changed answer, since the answer did not change. Both were taken out with `git revert` in a throwaway checkout and type checked; the tests were not run there.
+- All of it is one page on one machine, on the good network, and above 30 pages the bench was never compared with a browser.
+
+Raw figures: [`main-2027-01-01.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/main-2027-01-01.csv) for the six rounds and [`chromium-main-2027-01-01.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium-main-2027-01-01.csv) for the 24 replays. One background command reached its time limit during T's round 40203; that piece was thrown away and the round run again in full. Two further rounds of T were started by a misreading and stopped; nothing of them is used.
