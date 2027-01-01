@@ -1,3 +1,4 @@
+import { toViewResyncMessage } from '@shared-server/rallar-system/websocket/to-view-resync-message.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -37,7 +38,10 @@ export namespace RoomGuestSocket {
     }
 }
 
-/** Room updates invalidate outgoing authority immediately. Missed notifications are bounded by a durable refresh. */
+/**
+ * Room updates invalidate outgoing authority immediately. Missed notifications are bounded by a durable refresh. While
+ * the room cannot be checked in time, the guest receives nothing; after the next check it is asked to read again.
+ */
 export class RoomGuestSocket {
     private snapshot: GroupSnapshot | undefined;
     private checkedAt = 0;
@@ -46,6 +50,8 @@ export class RoomGuestSocket {
     private stopWatching: (() => void) | undefined;
     private timer: ReturnType<typeof setInterval> | undefined;
     private socket: ConnectionContext.Socket | undefined;
+    private sendToGuest: ((message: ALMessage) => boolean) | undefined;
+    private hasMissedFrames = false;
 
     /** One durable read per socket; each flight answers the room revision it began at. */
     private readonly reads = new SingleFlight<typeof ROOM_SNAPSHOT_READ, number>();
@@ -53,12 +59,14 @@ export class RoomGuestSocket {
     private readonly guest: RoomGuestRequest;
     private readonly readSnapshot: RoomGuestSocket.Input['readSnapshot'];
     private readonly now: () => number;
+    private readonly serverPeerId: string;
 
     constructor({ guest, readSnapshot, now, serverPeerId }: RoomGuestSocket.Input) {
         this.controls = new RoomGuestDeliveryControls(serverPeerId, guest);
         this.guest = guest;
         this.readSnapshot = readSnapshot;
         this.now = now;
+        this.serverPeerId = serverPeerId;
     }
 
     async authorizeUpgrade(): Promise<boolean> {
@@ -66,8 +74,13 @@ export class RoomGuestSocket {
         return this.isLive();
     }
 
-    wrap(socket: ConnectionContext.Socket): ConnectionContext.Socket {
+    /** `sendToGuest` sends a message of the server over the wrapped socket, and answers whether it was sent. */
+    wrap(
+        socket: ConnectionContext.Socket,
+        sendToGuest: (message: ALMessage) => boolean
+    ): ConnectionContext.Socket {
         this.socket = socket;
+        this.sendToGuest = sendToGuest;
         this.stopWatching = onGroupStateSnapshotChange((change) => {
             if (!isSameGroupRef(change.groupRef, this.guest.roomRef)) {
                 return;
@@ -131,6 +144,7 @@ export class RoomGuestSocket {
 
     private permits(frame: ALMessage, direction: 'inbound' | 'outbound'): boolean {
         if (!this.isLive() || !this.snapshot) {
+            this.hasMissedFrames ||= direction === 'outbound';
             return false;
         }
         if (!isALControlTypeId(frame.payload.typeId)) {
@@ -185,6 +199,18 @@ export class RoomGuestSocket {
         }
         this.snapshot = snapshot;
         this.checkedAt = startedAt;
+        this.repairMissedFrames();
         return revision;
+    }
+
+    /** One call covers everything missed. It stays owed while the guest cannot receive it. */
+    private repairMissedFrames(): void {
+        if (this.hasMissedFrames) {
+            this.hasMissedFrames = !this.sendToGuest?.(toViewResyncMessage({
+                messageId: crypto.randomUUID(),
+                serverPeerId: this.serverPeerId,
+                createdAtEpochMs: this.now()
+            }));
+        }
     }
 }
