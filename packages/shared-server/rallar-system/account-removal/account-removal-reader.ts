@@ -27,6 +27,7 @@ import { PARTY_ACCOUNTS_NAMESPACE } from '../parties/persistence/party-account.t
 import { readAccountPersonalDocuments } from './account-personal-documents.ts';
 import type { AccountRemovalAuthorityRead } from './account-removal-authority.ts';
 import type { CloseAccountCommand, EraseAccountPageCommand } from './account-removal-command.ts';
+import { readAccountSharedEdits } from './account-shared-edits.ts';
 import type { AccountClosureRead } from './compute-account-closure.ts';
 import {
     computeAccountRowPage,
@@ -40,6 +41,7 @@ import { isAccountStillNamed } from './is-account-still-named.ts';
 const FRIEND_LISTS_PER_PAGE = 50;
 /** A document can hold thousands of edits, which go in the same transaction. */
 const DOCUMENTS_PER_PAGE = 5;
+const SHARED_EDITS_PER_PAGE = 500;
 const ACCOUNT_ROWS_PER_PAGE = 100;
 const SCAN_PAGE_SIZE = 200;
 
@@ -114,6 +116,9 @@ export class AccountRemovalReader {
         const documents = command.scope === 'documents'
             ? await readAccountPersonalDocuments(this.dependencies.database, command.clientId, DOCUMENTS_PER_PAGE + 1)
             : [];
+        const sharedEdits = command.scope === 'shared-edits'
+            ? await readAccountSharedEdits(this.dependencies.database, command.clientId, SHARED_EDITS_PER_PAGE + 1)
+            : [];
         return {
             ...authority,
             account,
@@ -124,8 +129,9 @@ export class AccountRemovalReader {
             friendLists: friendLists.slice(0, FRIEND_LISTS_PER_PAGE),
             rows: page.rows,
             documents: documents.slice(0, DOCUMENTS_PER_PAGE),
+            sharedEdits: sharedEdits.slice(0, SHARED_EDITS_PER_PAGE),
             finished: friendLists.length <= FRIEND_LISTS_PER_PAGE && documents.length <= DOCUMENTS_PER_PAGE &&
-                page.finished,
+                sharedEdits.length <= SHARED_EDITS_PER_PAGE && page.finished,
             serviceId: this.config.serviceId,
             traceId,
             finishedRetentionMs: this.config.finishedRetentionMs

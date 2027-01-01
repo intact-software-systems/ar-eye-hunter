@@ -37,6 +37,7 @@ import {
 } from './account-removal-session.ts';
 import type { AccountDeparture, AccountRoomDeparture } from './account-room-departure.ts';
 import type { AccountSearchDeparture } from './account-search-departure.ts';
+import { removeNameFromSharedEdits, type AccountSharedEdit } from './account-shared-edits.ts';
 import { computeAccountClosure, validateAccountClosure } from './compute-account-closure.ts';
 import { computeAccountPageErasure, validateAccountPageErasure } from './compute-account-page-erasure.ts';
 
@@ -63,6 +64,7 @@ export namespace AccountRemovalService {
 interface AccountRemovalWrite {
     readonly storage: RuntimeStateGuardedBatchWrite | null;
     readonly documents: readonly AccountPersonalDocument[];
+    readonly sharedEdits: readonly AccountSharedEdit[];
     readonly observations: RuntimeStateObservations;
     readonly outbox: readonly AppOutboxInsert[];
 }
@@ -144,7 +146,12 @@ export class AccountRemovalService {
             return keptRooms;
         }
         const erased = await this.erasePages(departure, { scope: 'documents', keptRooms: keptRooms.right });
-        return erased.mapRight((page) => page.keptRooms);
+        if (erased.right === undefined) {
+            return Either.ofLeft(erased.left!);
+        }
+        // The personal documents are gone by now, so every edit that is left belongs to a document of others too.
+        const nameless = await this.erasePages(departure, { scope: 'shared-edits', keptRooms: erased.right.keptRooms });
+        return nameless.mapRight((page) => page.keptRooms);
     }
 
     private async erasePages(
@@ -243,6 +250,7 @@ async function writeAccountRemoval(transaction: PSqlSql, computed: AccountRemova
         }
     }
     await deleteAccountPersonalDocuments(transaction, computed.documents);
+    await removeNameFromSharedEdits(transaction, computed.sharedEdits);
     if (!(await readRuntimeStateObservationsCurrent(transaction, computed.observations))) {
         throw new RuntimeStateWriteConflictError();
     }
