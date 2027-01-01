@@ -83,8 +83,8 @@ room-admin privileges simply to let a player host.
 Use `rallar.realtime.room(...)` for expiring movement controls and compact live
 host poses. Fall back per recipient to `rallar.messages.room(...).sendWs(...)`
 when RTC cannot accept a frame. Reuse the same frame identity and sequence across
-carriers. Keep ready/start, checkpoint agreement, scores, world state, results and
-recovery on WS. Rallar Server remains the only backend; RTC peer traffic needs no
+carriers. Ready/start, checkpoint agreement, scores, world state, results and
+recovery go over RTC and WS at once, and the first copy counts (D1522). Rallar Server remains the only backend; RTC peer traffic needs no
 separate game service. The director relay is for low-rate authority coordination.
 
 Current rates: fixed 30 Hz host rules, at most 20 Hz fresh movement input and live

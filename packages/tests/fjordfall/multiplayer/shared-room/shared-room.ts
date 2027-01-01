@@ -64,7 +64,7 @@ class Page {
         return Promise.resolve({ status: 'sent' });
     }
 
-    /** Every other page has a direct link to this one, or none has; an open link is as fast as the server. */
+    /** Every other page has a direct link to this one, or none has; an open link is as fast as a server that is not late. */
     sendDirectly(packet: Transmission) {
         const { links, pages } = this.room;
         const linked = links === 'none' ? [] : [...pages.values()].filter((page) => page !== this && page.relay);

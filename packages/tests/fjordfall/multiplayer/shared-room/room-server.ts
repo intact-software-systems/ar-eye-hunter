@@ -69,6 +69,8 @@ export class RoomServer {
     answerMs = 1500;
     /** How long one answer of the drawing's history takes to reach a page and be read. */
     historyMs = 0;
+    /** How much later than a direct link the server hands on what goes between the pages. */
+    lateMs = 0;
     saving: Saving = 'saves';
     /** The type of every message that did not fit the send limits of its page or of the server. */
     readonly refused: string[] = [];
@@ -144,7 +146,7 @@ export class RoomServer {
             return 'failed';
         }
         const send = () =>
-            after(NETWORK_MS, () => {
+            after(NETWORK_MS + this.lateMs, () => {
                 if (connection.open) {
                     (this.admit(message, connection) ? arrived : refused)?.();
                 }

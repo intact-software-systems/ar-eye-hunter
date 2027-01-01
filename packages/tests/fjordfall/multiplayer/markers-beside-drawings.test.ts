@@ -79,14 +79,22 @@ it.each([1, 3])('goes on showing %i guests where the host points', async (guests
 }, 60_000);
 
 it.each([
-    { guests: 3, parts: 0 },
-    { guests: 5, parts: 0 },
-    { guests: 3, parts: 13 },
-    { guests: 5, parts: 13 }
+    { guests: 3, parts: 0, lateMs: 0 },
+    { guests: 5, parts: 0, lateMs: 0 },
+    { guests: 3, parts: 13, lateMs: 0 },
+    { guests: 5, parts: 13, lateMs: 0 },
+    // The direct links overtake a server that is late.
+    { guests: 3, parts: 0, lateMs: 100 },
+    { guests: 3, parts: 0, lateMs: 200 },
+    { guests: 3, parts: 13, lateMs: 200 }
 ])(
-    'goes on showing $guests guests where a friend points while the host draws on the board ($parts parts going out)',
-    async ({ guests, parts }) => {
+    'goes on showing $guests guests where a friend points while the host draws on the board ($parts parts going out, the server $lateMs ms late)',
+    async ({ guests, parts, lateMs }) => {
         const { shared, host, viewers } = await openRoomFor(guests, await createWorldOfParts(parts || 1));
+        if (lateMs) {
+            shared.links = 'open';
+            shared.server.lateMs = lateMs;
+        }
         keepMoving((count) => host.room.pointers.point('painted', count % 50), 16);
         keepPointing(viewers[0]);
         if (parts) {

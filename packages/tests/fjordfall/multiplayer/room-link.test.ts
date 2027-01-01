@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { RoomLink } from '../../../../apps/fjordfall/src/multiplayer/channels/room-link.ts';
 import type { Signal, Transmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
@@ -62,7 +62,10 @@ beforeEach(() => {
     page.server = [];
 });
 
-const snapshot: Signal = { kind: 'snapshot', round: 3, tick: 1, players: [], poses: [], sounds: [], views: [] };
+afterEach(() => vi.useRealTimers());
+
+const snapshot = { kind: 'snapshot', round: 3, tick: 1, players: [], poses: [], sounds: [], views: [] } satisfies Signal;
+const move: Signal = { kind: 'move', round: 3, aspect: 16 / 9, move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0 };
 const presence: Signal = { kind: 'presence' };
 
 function openLink(own: string) {
@@ -84,17 +87,56 @@ const throughServer = (senderId: string): ServerMessage => ({
     raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: roomRef } }
 });
 
-it('a snapshot goes straight to the others, and through the server only to those whose direct link does not take it', async () => {
+it.each(
+    [
+        ['host', snapshot, undefined, ['guest', 'other'], 'snapshot-room'],
+        ['guest', move, 'host', ['host'], 'move-host']
+    ] as const
+)(
+    'the %s\'s stream goes both ways once a second, and otherwise through the server only to those whose link does not take it',
+    async (own, signal, to, recipients, stream) => {
+        vi.useFakeTimers({ toFake: ['performance'] });
+        const { link } = openLink(own);
+        const sendAfter = async (ms: number) => {
+            vi.advanceTimersByTime(ms);
+            page.server = [];
+            await link.send(signal, to);
+            return page.server.map(({ packet, ...way }) => ({ seq: packet.seq, ...way }));
+        };
+        page.linked = [...recipients];
+        expect(await sendAfter(0)).toEqual([{ seq: 1, to: recipients, stream, lifetimeMs: 1000 }]);
+        expect(await sendAfter(50)).toEqual([]);
+        expect(await sendAfter(900)).toEqual([]);
+        expect(await sendAfter(50)).toEqual([{ seq: 4, to: recipients, stream, lifetimeMs: 1000 }]);
+        expect(await sendAfter(50)).toEqual([]);
+        page.linked = recipients.slice(1);
+        expect(await sendAfter(50)).toEqual([{ seq: 6, to: [recipients[0]], stream, lifetimeMs: 1000 }]);
+        expect(page.direct.map(({ seq }) => seq)).toEqual([1, 2, 3, 4, 5, 6]);
+        link.close();
+    }
+);
+
+it('a snapshot that leaves out what the one before it told waits for a complete one to go both ways', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
     const { link } = openLink('host');
     page.linked = ['guest', 'other'];
-    await link.send(snapshot);
-    expect(page.direct).toEqual([toPacket(snapshot)]);
+    await link.send({ ...snapshot, retained: ['trout'] });
     expect(page.server).toEqual([]);
-    page.linked = ['other'];
     await link.send(snapshot);
-    expect(page.server).toEqual([
-        { packet: toPacket(snapshot, { seq: 2 }), to: ['guest'], stream: 'snapshot-room', lifetimeMs: 1000 }
-    ]);
+    vi.advanceTimersByTime(1000);
+    await link.send({ ...snapshot, retained: ['trout'] });
+    await link.send(snapshot);
+    expect(page.server.map(({ packet }) => packet.seq)).toEqual([2, 4]);
+    link.close();
+});
+
+it('a signal for one player that comes late through the server counts beside a newer one for the whole room', () => {
+    const { link, received } = openLink('guest');
+    const markers: Signal = { kind: 'cursor', round: 3, revision: 1, markers: [] };
+    page.hearDirect({ peerId: 'host', data: toPacket({ kind: 'cursor', object: 'painted', cell: 4 }, { seq: 2 }) });
+    page.hearServer(toPacket(markers, { seq: 1, recipient: 'guest' }), throughServer('host'));
+    page.hearServer(toPacket(markers, { seq: 1, recipient: 'guest' }), throughServer('host'));
+    expect(received).toEqual(['host cursor', 'host cursor']);
     link.close();
 });
 

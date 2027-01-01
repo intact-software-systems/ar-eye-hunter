@@ -22,11 +22,13 @@ interface Receiver {
 
 /** A signal older than this is stale, whichever way it goes. */
 const signalLifetimeMs = 1000;
+/** Well inside the 2.5 s (`sessionExpireMs`) after which a player who hears no snapshot or move gives the other up. */
+const streamBothWaysMs = 1000;
 
 /**
  * Signals go straight between the browsers and through the server at once: a link can take a signal and never deliver it,
- * and a slow server can deliver one too late. A snapshot or a move is soon replaced by the next, so it goes through the
- * server only to those whose direct link does not take it.
+ * and a slow server can deliver one too late. A snapshot or a move is soon replaced by the next, so both ways at once is
+ * for one of them a second. The others go through the server only to those whose direct link does not take them.
  */
 export class RoomLink {
     private readonly identity: RoomIdentity;
@@ -37,6 +39,7 @@ export class RoomLink {
     private readonly stops: readonly (() => void)[];
     private readonly lifetime = new AbortController();
     private readonly latest = new Map<string, number>();
+    private readonly lastBothWaysAtMs = new Map<string, number>();
     private seq = 0;
     constructor(identity: RoomIdentity, receiver: Receiver) {
         this.identity = identity;
@@ -109,14 +112,32 @@ export class RoomLink {
             wsTtlMs: signalLifetimeMs,
             signal: this.lifetime.signal
         };
-        if (data.kind === 'snapshot' || data.kind === 'move') {
-            await sendRoomRealtimeWithWsTopUp(channels, input);
-        }
-        else {
+        if (this.isBothWaysDue(data, resourceId)) {
             await sendRoomRealtimeAndWs(channels, input);
         }
+        else {
+            await sendRoomRealtimeWithWsTopUp(channels, input);
+        }
     }
-    /** A signal can arrive both ways, and out of order. Only what is newer than the last of its kind counts. */
+    private isBothWaysDue(data: Signal, resourceId: string): boolean {
+        if (data.kind !== 'snapshot' && data.kind !== 'move') {
+            return true;
+        }
+        // A player who missed the snapshot before cannot complete one that leaves out what stands still.
+        if (data.kind === 'snapshot' && data.retained) {
+            return false;
+        }
+        const nowMs = performance.now();
+        if (nowMs - (this.lastBothWaysAtMs.get(resourceId) ?? -Infinity) < streamBothWaysMs) {
+            return false;
+        }
+        this.lastBothWaysAtMs.set(resourceId, nowMs);
+        return true;
+    }
+    /**
+     * A signal can arrive both ways, and out of order. Only what is newer than the last of its kind counts. What is for
+     * one player and what is for the whole room can take different ways, so neither replaces the other.
+     */
     private receive(sender: string, packet: Transmission) {
         const { roomRef, epoch, director, own } = this.identity;
         if (!isTransmission(packet) || !isSameGroupRef(packet.roomRef, roomRef) || packet.epoch !== epoch) {
@@ -129,7 +150,7 @@ export class RoomLink {
         if ((data.kind === 'snapshot' || data.kind === 'pulse') && sender !== director) {
             return;
         }
-        const key = sender + '/' + data.kind;
+        const key = sender + '/' + data.kind + '/' + packet.recipient;
         if (seq <= (this.latest.get(key) ?? -1)) {
             return;
         }

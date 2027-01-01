@@ -238,12 +238,15 @@ test('two players meet, draw, play and talk although everything from the server 
     await leave(page);
 });
 
-test('a guest stays in the room and its message reaches the host although nothing arrives over the open direct links', async ({ page, peer, baseURL }) => {
+test('a guest stays in the room, talks and plays although nothing arrives over the open direct links', async ({ page, peer, baseURL }) => {
     const visitor = await peer.newPage({ baseURL });
     const links = await Promise.all([page, visitor].map(withholdDirectMessages));
     const host = await startPlayer(page);
     const guest = await startPlayer(visitor);
-    await together(guest, await share(host));
+    await button(page, 'Help').click();
+    await button(page, 'Start collaboration').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
     await expect(button(visitor, 'Guest · 1')).toBeVisible();
     await Promise.all(links.map((link) => link.setWithheld(true)));
     // A guest that hears nothing of its host for six seconds is told that the connection is lost.
@@ -254,10 +257,19 @@ test('a guest stays in the room and its message reaches the host although nothin
     for (const player of [page, visitor]) {
         await expect(player.getByRole('status', { name: 'Room message' })).toContainText('Wave', { timeout: 3000 });
     }
+    await button(page, 'Enter world').click();
+    await expect(visitor.getByText(/Built 0 \/ 2/)).toBeVisible();
+    await expect(visitor.getByText('Waiting for host').waitFor({ timeout: 5000 })).rejects.toThrow('Timeout');
+    // The host sees the guest walk to the first place to build on.
+    await visitor.keyboard.down('w');
+    await expect(page.getByText(/Built 1 \/ 2/)).toBeVisible({ timeout: 40_000 });
+    await visitor.keyboard.up('w');
     await expect(connectionLost).toHaveCount(0);
     for (const link of links) {
         expect(await link.countLost()).toBeGreaterThan(0);
     }
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
     await leave(visitor);
     await leave(page);
 });

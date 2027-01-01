@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
+import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorldOfParts } from './shared-room/large-world.ts';
 import { pass, type SharedRoom } from './shared-room/shared-room.ts';
 import { useSharedRooms } from './shared-room/use-shared-rooms.ts';
@@ -41,4 +42,33 @@ it.each(['dead', 'open'] as const)('a guest stays in the room as through the ser
     expect(throughServer).toMatchObject({ stayed: true, playing: true });
     expect(throughServer.waveMs).toBeLessThan(200);
     expect(await playTogether(links)).toEqual(throughServer);
+}, 30_000);
+
+// What stands far from every player is left out of most snapshots.
+it('a guest goes on playing when a direct link dies during play, and the host sees them walk', async () => {
+    const world = await createWorldOfParts(1);
+    const far = { ...world.objects[0], id: 'far', x: 12, z: -36 };
+    const { shared, host } = await openRoom({ ...world, objects: [...world.objects, far] });
+    shared.links = 'open';
+    const guest = await join(shared, 'guest', world);
+    host.room.setPlaying(true);
+    await pass(2000, () => !!guest.room.play);
+
+    const shown = { guestAt: 0, waiting: 0 };
+    let strafe = 0;
+    const frames = setInterval(() => {
+        const atHost = host.room.play!.advance(.05, idleInput)!.players.find(({ id }) => id === 'guest');
+        shown.guestAt = atHost?.x ?? shown.guestAt;
+        shown.waiting += guest.room.play!.advance(.05, { ...idleInput, strafe }) ? 0 : 1;
+    }, 50);
+    await pass(1000);
+    shown.waiting = 0;
+    const startedAt = shown.guestAt;
+    shared.links = 'dead';
+    strafe = 1;
+    await pass(10_000);
+    clearInterval(frames);
+
+    expect(shown.waiting).toBe(0);
+    expect(Math.abs(shown.guestAt - startedAt)).toBeGreaterThan(2);
 }, 30_000);
