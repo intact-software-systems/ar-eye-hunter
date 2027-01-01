@@ -38,10 +38,12 @@ describe('Library preferences', () => {
     });
 });
 
-it.each(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'])('restores Mancala on %s alongside other saved games', (level) => {
-    const beginner = { ...setup, id: 'hex', level: 'Beginner' };
-    const expert = { ...setup, id: 'four-in-a-row', level: 'Expert' };
-    const mancala = { ...setup, level };
-    const recent = [beginner, { ...setup, id: 'chess', level: 'Expert' }, expert, mancala];
-    expect(readLibraryPreferences({ recent }).recent).toEqual([beginner, expert, mancala]);
-});
+for (const id of ['mancala', 'battleship', 'dominoes']) {
+    it.each(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'])(`restores ${id} on %s alongside other games`, (level) => {
+        const beginner = { ...setup, id: 'hex', level: 'Beginner' };
+        const expert = { ...setup, id: 'four-in-a-row', level: 'Expert' };
+        const saved = { ...setup, id, level };
+        const recent = [beginner, { ...setup, id: 'chess', level: 'Expert' }, expert, saved];
+        expect(readLibraryPreferences({ recent }).recent).toEqual([beginner, expert, saved]);
+    });
+}

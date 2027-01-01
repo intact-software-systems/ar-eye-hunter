@@ -11,7 +11,9 @@ import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
 import {
+    battleshipGame,
     blackHoleGame,
+    dominoesGame,
     stigespillGames,
     sugorokuGame
 } from '../party/games.ts';
@@ -28,7 +30,9 @@ const qualifiedGames = new Set<string>([
     hexGame.id,
     mancalaGame.id,
     reversiGame.id,
+    battleshipGame.id,
     blackHoleGame.id,
+    dominoesGame.id,
     harborTilesMetadata.id,
     mistPatrolMetadata.id,
     festivalFacesMetadata.id,

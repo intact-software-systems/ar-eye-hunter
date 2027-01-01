@@ -1,34 +1,54 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { checkersTitle } from './players.ts';
+import { observeComputer } from './private-views.ts';
 
 test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
 
-for (
-    const { game, opening } of [
-        { game: 'Hex', opening: ['D6'] },
-        { game: 'Black Hole', opening: ['A1'] },
-        { game: 'Checkers', opening: ['a3', 'b4'] },
-        { game: 'Reversi', opening: ['c4'] },
-        { game: 'Mancala', opening: ['Pit 3,', 'Pit 1,'] },
-        { game: 'Four in a Row', opening: ['Column 4'] }
-    ]
-) {
-    for (const level of ['Beginner', 'Expert']) {
-        test(`${game} fits five levels on a phone and remembers a game against ${level}`, async ({ page }) => {
-            await page.goto('/');
-            await page.getByRole('button', { name: game === 'Checkers' ? checkersTitle : game }).tap();
-            await expect(page.getByRole('button', { name: 'Medium', pressed: true })).toBeVisible();
-            await page.getByRole('heading', { name: 'Difficulty' }).evaluate((heading) => heading.scrollIntoView());
-            for (const name of ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert']) {
-                const choice = page.getByRole('button', { name, exact: true });
-                await expect(choice).toBeInViewport({ ratio: 1 });
-                await expect(choice).toHaveText(name);
-                expect(await choice.evaluate((button) => button.scrollWidth - button.clientWidth), name).toBe(0);
+for (const level of ['Beginner', 'Expert']) {
+    for (const { game, seat } of [{ game: 'Battleship', seat: 'Gold' }, { game: 'Dominoes', seat: 'Ivory' }]) {
+        test(`${game} remembers the second seat and opens with the ${level} computer`, async ({ page }) => {
+            await observeComputer(page);
+            await chooseDifficulty(page, game, level);
+            await page.getByRole('button', { name: seat, exact: true }).tap();
+            await page.getByRole('button', { name: /Start game/ }).tap();
+            await expect(page.getByText(`Computer (${level})`)).toBeVisible();
+            if (game === 'Battleship') {
+                await page.getByRole('button', { name: 'Deploy fleet' }).tap();
+                await expect(page.getByRole('listitem')).toHaveText([
+                    'Navy deployed',
+                    'Gold deployed',
+                    /^Navy [A-J](?:10|[1-9]) · (Hit|Miss)$/
+                ]);
             }
-            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+            else {
+                await expect(page.getByRole('group', { name: 'Chain' }).getByRole('img')).toBeVisible();
+            }
+            await expect(page.getByText('Your turn', { exact: true })).toBeVisible();
+            const request = await page.locator('body').getAttribute('data-computer');
+            expect(JSON.parse(request ?? 'null')).toMatchObject({ level });
 
-            await page.getByRole('button', { name: level }).tap();
+            await reopenSavedSetup(page, game, level);
+            await expect(page.getByRole('button', { name: seat, pressed: true })).toBeVisible();
+        });
+    }
+
+    for (
+        const { game, opening } of [
+            { game: 'Hex', opening: ['D6'] },
+            { game: 'Black Hole', opening: ['A1'] },
+            { game: 'Checkers', opening: ['a3', 'b4'] },
+            { game: 'Reversi', opening: ['c4'] },
+            { game: 'Mancala', opening: ['Pit 3,', 'Pit 1,'] },
+            { game: 'Four in a Row', opening: ['Column 4'] }
+        ]
+    ) {
+        test(`${game} fits five levels on a phone and remembers a game against ${level}`, async ({ page }) => {
+            await chooseDifficulty(page, game, level);
             await page.getByRole('button', { name: /Start game/ }).tap();
             await expect(page.getByText(`Computer (${level})`)).toBeVisible();
             const board = page.getByRole('group', { name: game + ' board' });
@@ -45,10 +65,29 @@ for (
             }
             await expect(page.getByText('Your turn', { exact: true })).toBeVisible();
 
-            await page.reload();
-            const recent = page.getByRole('region', { name: 'Play again' });
-            await recent.getByRole('link', { name: game }).tap();
-            await expect(page.getByRole('button', { name: level, pressed: true })).toBeVisible();
+            await reopenSavedSetup(page, game, level);
         });
     }
+}
+
+async function chooseDifficulty(page: Page, game: string, level: string) {
+    await page.goto('/');
+    await page.getByRole('button', { name: game === 'Checkers' ? checkersTitle : game }).tap();
+    await expect(page.getByRole('button', { name: 'Medium', pressed: true })).toBeVisible();
+    await page.getByRole('heading', { name: 'Difficulty' }).evaluate((heading) => heading.scrollIntoView());
+    for (const name of ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert']) {
+        const choice = page.getByRole('button', { name, exact: true });
+        await expect(choice).toBeInViewport({ ratio: 1 });
+        await expect(choice).toHaveText(name);
+        expect(await choice.evaluate((button) => button.scrollWidth - button.clientWidth), name).toBe(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.getByRole('button', { name: level }).tap();
+}
+
+async function reopenSavedSetup(page: Page, game: string, level: string) {
+    await page.reload();
+    const recent = page.getByRole('region', { name: 'Play again' });
+    await recent.getByRole('link', { name: game }).tap();
+    await expect(page.getByRole('button', { name: level, pressed: true })).toBeVisible();
 }
