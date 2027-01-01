@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
+import { bundlePageFrameScript } from '../bundle-page-frame-script.ts';
 import { observeRtcChannels } from '../observe-rtc-channels.ts';
 import { toFrameText, type FrameDirection } from '../page-frame.ts';
 import { isJsonObject, type JsonValue } from './director-frame-capture.ts';
@@ -90,7 +92,7 @@ export async function startArenaPlayCapture(page: Page): Promise<readonly ArenaP
     await page.addInitScript(observeArenaLaneOpenings);
     await page.addInitScript({
         content: [
-            toFrameText.toString(),
+            await bundlePageFrameScript(),
             observeRtcChannels.toString(),
             `(${observeArenaPoseFrames.toString()})(${JSON.stringify(POSE_FRAME_MARK)});`
         ].join(';\n')
@@ -100,8 +102,8 @@ export async function startArenaPlayCapture(page: Page): Promise<readonly ArenaP
             observations.push({ kind: 'socket-opened', atEpochMs: Date.now(), reason: '' });
             socket.on('close', () => observations.push({ kind: 'socket-closed', atEpochMs: Date.now(), reason: '' }));
         }
-        socket.on('framesent', ({ payload }) => recordFrame('sent', 'ws', payload.toString()));
-        socket.on('framereceived', ({ payload }) => recordFrame('received', 'ws', payload.toString()));
+        socket.on('framesent', ({ payload }) => recordFrame('sent', 'ws', toALJsonText(payload.toString())));
+        socket.on('framereceived', ({ payload }) => recordFrame('received', 'ws', toALJsonText(payload.toString())));
     });
     return observations;
 }
@@ -144,7 +146,7 @@ function observeArenaLaneOpenings(): void {
     };
 }
 
-/** Runs in the page: the init script carries its source beside `observeRtcChannels` and `toFrameText`. */
+/** Runs in the page: the init script carries its source beside `observeRtcChannels` and gives it `toFrameText`. */
 function observeArenaPoseFrames(poseFrameMark: string): void {
     const { recordArenaPoseFrame } = window;
     observeRtcChannels((channel, direction, payload) => {

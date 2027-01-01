@@ -6,11 +6,14 @@ import {
     vi
 } from 'vitest';
 
+import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+
 import {
     hasLiveRtcNotYetInSyncNack,
     installLiveRtcWireObservation,
     summarizeLiveRtcNackWireObservation
 } from '../../../tests/playwright/rallar-black-box/live-rtc-wire-observation.ts';
+import { toALSlimWireText } from '../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 
 describe('live RTC wire observation', () => {
     afterEach(() => vi.unstubAllGlobals());
@@ -74,6 +77,18 @@ describe('received not-yet-in-sync NACK proof', () => {
 
     it('accepts only the received protocol NACK matching message and both sessions', () => {
         expect(hasLiveRtcNotYetInSyncNack({ ...probe, frames: [frame] })).toBe(true);
+    });
+
+    it('accepts the NACK in the slim form of its message', () => {
+        const slimFrame = toALSlimWireText(newALUntargetedMessage({
+            createdAtEpochMs: 1,
+            senderId: 'session-b',
+            route: newALRoute('al-control', 'room-1', 'resource-1'),
+            typeId: 'al.control.nack.v5',
+            resource: nack
+        }));
+
+        expect(hasLiveRtcNotYetInSyncNack({ ...probe, frames: [slimFrame] })).toBe(true);
     });
 
     it.each([

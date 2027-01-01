@@ -1,9 +1,11 @@
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
+import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, SOCKET_CLOCK_REQUEST_PREFIX } from '@shared/websocket/socket-clock.ts';
 
 import { computeDeflatedByteLengthsInBun } from './compute-deflated-byte-lengths-in-bun.ts';
 import { computeDeflatedByteLengths, type DeflatedByteLengths } from './compute-deflated-byte-lengths.ts';
 import { computeSum } from './compute-sum.ts';
-import { parseWireObject, toFullyUnnestedText, toPlatformUnnestedText, toWireObject } from './to-unnested-wire-text.ts';
+import { toFullyUnnestedText, toPlatformUnnestedText, toWireObject } from './to-unnested-wire-text.ts';
 import {
     isRoomRenewalPath,
     type WireDirection,
@@ -194,7 +196,7 @@ function computeMessageFigures(
 
 /** A frame it does not know gives none of its text away: the figures are kept, and its words can be a session's. */
 function toMessageIdentity(text: string): Pick<WireMessageFigures, 'topicId' | 'typeId'> {
-    const message = parseWireObject(text);
+    const message = parseALMessage(text);
     if (message === undefined) {
         const clockTypeId = CLOCK_TYPE_IDS.find((typeId) => text.startsWith(`${typeId} `));
         return { topicId: null, typeId: clockTypeId ?? UNRECOGNIZED_TYPE_ID };
@@ -205,6 +207,16 @@ function toMessageIdentity(text: string): Pick<WireMessageFigures, 'topicId' | '
         topicId: typeof topicId === 'string' ? topicId : null,
         typeId: typeof typeId === 'string' ? typeId : UNRECOGNIZED_TYPE_ID
     };
+}
+
+function parseALMessage(text: string): ApiJsonObject | undefined {
+    try {
+        const message = parseALWireText(text);
+        return isApiJsonObject(message) ? message : undefined;
+    }
+    catch {
+        return undefined;
+    }
 }
 
 function computeHttpFigures(exchanges: readonly WireExchange[]): WireHttpFigures {
