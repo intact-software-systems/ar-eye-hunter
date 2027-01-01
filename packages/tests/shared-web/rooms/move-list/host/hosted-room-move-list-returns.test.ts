@@ -174,6 +174,38 @@ describe('a browser that holds more than a host which took no change yet', () =>
         await expectEveryMove(room, 4);
     });
 
+    it('does not keep the host busy when its list never arrives', async () => {
+        const { room, tab } = await openShorterList();
+        room.carry = ({ from, frame }) => from === 'ben' && frame.kind === 'part' ? [] : [10];
+        room.return('ben', tab);
+        let staleMs = 0;
+        for (let waitedMs = 0; waitedMs < 40_000; waitedMs += 500) {
+            await room.advance(500);
+            staleMs += room.browser('ada').last.status === 'stale' ? 500 : 0;
+        }
+        expect(staleMs).toBeLessThan(6_000);
+        expect(await room.answer(room.browser('cy').append(4, 'another move 4'))).toMatchObject({ status: 'appended' });
+    });
+
+    it('keeps its list when the first of it arrives after the host went on', async () => {
+        const { room, tab } = await openShorterList();
+        room.carry = ({ from, frame }) => from === 'ben' && frame.kind === 'part' ? [] : [10];
+        room.return('ben', tab);
+        await room.advance(12_000);
+        expect(room.browser('ada').last).toMatchObject({ status: 'current', list: { lastNumber: 3 } });
+        room.carry = () => [10];
+        await room.advance(15_000);
+        await expectEveryMove(room, 4);
+    });
+
+    it('keeps its list when each frame of it takes longer than the host waits', async () => {
+        const { room, tab } = await openShorterList((opened) => playLong(opened, ['ben'], [4, 124]));
+        room.carry = ({ from, frame }) => [from === 'ben' && frame.kind === 'part' ? 6_000 : 10];
+        room.return('ben', tab);
+        await room.advance(120_000);
+        await expectEveryMove(room, 124);
+    });
+
     it('keeps its list when the host answers its opening first', async () => {
         const { room, tab } = await openShorterList((opened) => play(opened, ['ben'], [4, 5]));
         expect(await room.answer(room.browser('cy').append(4, 'another move 4'))).toMatchObject({ status: 'appended' });

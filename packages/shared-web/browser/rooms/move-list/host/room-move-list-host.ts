@@ -63,6 +63,8 @@ export class RoomMoveListHost {
     private readonly answers = new Map<string, KeptAnswer>();
     private readonly gathering: RoomMoveListGathering;
     private phase: 'gathering' | 'serving' | 'handing-over' | 'stopped' = 'gathering';
+    /** The later list of each browser for which the host started over. It does so again only when something of it arrives. */
+    private readonly awaited = new Map<string, RoomMoveListLog.Position>();
     /** Whether it accepted a player's change since it began. */
     private hasTakenChange = false;
 
@@ -134,8 +136,7 @@ export class RoomMoveListHost {
             case 'have':
                 return this.receiveHave(frame, from);
             case 'part':
-                // Only an answer to what a starting host asks adds to its list.
-                return this.phase === 'gathering' ? this.gathering.receivePart(frame, from) : undefined;
+                return this.receivePart(frame, from);
             case 'change':
                 return this.receiveChange(frame, player, from);
             case 'answer':
@@ -149,12 +150,27 @@ export class RoomMoveListHost {
         if (this.phase === 'gathering') {
             return mayTake ? this.gathering.ask(from) : this.gathering.settle(from.sessionId);
         }
-        if (mayTake) {
+        if (mayTake && have?.digest === this.awaited.get(from.sessionId)?.digest) {
+            // Nothing of it came while the host waited, so the host goes on and only asks.
+            this.gathering.ask(from);
+        }
+        else if (have !== null && mayTake) {
             // The host began with an older copy, or without any, so it starts over.
+            this.awaited.set(from.sessionId, have);
             this.start();
         }
         else if (asks) {
             this.followers.sendNext(from);
+        }
+    }
+
+    /** Only a starting host adds to its list, so one that went on starts over when a list it asked for arrives after all. */
+    private receivePart(part: RoomMoveListFrame.Part, from: RoomMoveListLink.Address): void {
+        if (this.phase === 'serving' && this.mayTake(from.sessionId, this.awaited.get(from.sessionId) ?? null)) {
+            this.start();
+        }
+        if (this.phase === 'gathering') {
+            this.gathering.receivePart(part, from);
         }
     }
 
