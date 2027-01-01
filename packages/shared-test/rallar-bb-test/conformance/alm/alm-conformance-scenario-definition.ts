@@ -34,6 +34,8 @@ export interface CreateAlmConformanceRecipesInput {
      * recipient's connect (`rallar.messages.onOrderingTrackBreak`), and lets a cell wait for the skips its app was told.
      */
     readonly trackBreakListener?: 'record';
+    /** Absent, no connect names a policy. `default` connects every page with edge delivery at its default policy. */
+    readonly edgeDelivery?: 'default';
     /**
      * Absent, no cell's roles meet before its body: the hosted combined recipe orders its blocks with barriers of its
      * own, and a caller without a started distributed run has no participants to meet.

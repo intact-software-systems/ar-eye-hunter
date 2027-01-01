@@ -8,6 +8,7 @@ import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALWorkQueuePort } from '../work/al-work-queue-port.ts';
+import { isALInboundDeliveringPlan } from './admission/al-inbound-not-subscribed-plan.ts';
 import { computeALInboundAdmission } from './admission/compute-al-inbound-admission.ts';
 import { recordALInboundOrderingPosition } from './admission/record-al-inbound-ordering-position.ts';
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
@@ -545,7 +546,7 @@ function toAdmissionAcceptance(
         return { kind: 'duplicate', cause: duplicateCause };
     }
     if (!plan.dropReason) {
-        return { kind: 'admitted' };
+        return isALInboundDeliveringPlan(plan) ? { kind: 'admitted' } : { kind: 'admitted', forwardsOnly: true };
     }
     return {
         kind: 'not-admitted',

@@ -15,6 +15,7 @@ import type { ALRuntimeStoreRetentionConfig } from './ALStoreRetention.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from './ALStoreRetention.ts';
 import type { ALCheckpointWriter } from './checkpoint/al-checkpoint-writer.ts';
 import { ALCheckpoint, type ALCheckpointStorage } from './checkpoint/al-checkpoint.ts';
+import { EdgeSavedSends } from './edge-delivery/edge-saved-sends.ts';
 import type { ALInboundDeliveredMarkersReport } from './inbound/admission/evict-al-inbound-delivered-markers-past-cap.ts';
 import type { ALInboundOrderingTracksReport } from './inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import { evictTerminalVolatileInboundMessages } from './inbound/admission/evict-terminal-volatile-inbound-messages.ts';
@@ -383,7 +384,8 @@ export function createCheckpointALOutboundRuntimeStores<TPrepared>(
         workQueue: memory.workQueue,
         storageRecovery: checkpoint,
         evictExpired: () => memory.evictExpired(),
-        checkpoint
+        checkpoint,
+        edgeSavedSends: new EdgeSavedSends({ memory, checkpoint, namespace: input.namespace })
     };
 }
 

@@ -14,7 +14,7 @@ export interface AlmLaneScenarioSelection
     extends
         Pick<
             CreateAlmConformanceRecipesInput,
-            'group' | 'senderConnection' | 'receiverConnection' | 'principalIdsByRole' | 'cellSettle'
+            'group' | 'senderConnection' | 'receiverConnection' | 'principalIdsByRole' | 'cellSettle' | 'edgeDelivery'
         > {}
 
 const CONFORMANCE_TYPE_ID = 'alm.conformance';

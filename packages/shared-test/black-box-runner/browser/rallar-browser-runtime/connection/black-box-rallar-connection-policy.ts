@@ -1,4 +1,6 @@
 import type { RallarMessageSelector } from '@shared-web/browser/messages/rallar-message-selectors.ts';
+import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+
 import type {
     BlackBoxRallarConnectionConfig,
     BlackBoxRallarTransport
@@ -64,7 +66,8 @@ export function toBlackBoxRallarDefaults(
             ...(captureMode === undefined ? {} : { captureMode }),
             ...(config.rallar.dataChannelLanes !== undefined
                 ? { dataChannelLanes: config.rallar.dataChannelLanes }
-                : {})
+                : {}),
+            ...(config.rallar.edgeDelivery === 'default' ? { edgeDelivery: EDGE_DELIVERY_DEFAULT_POLICY } : {})
         }
     };
 }

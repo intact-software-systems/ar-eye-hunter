@@ -1,6 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { onTestFinished } from 'vitest';
 
+import { closeBrowserTransportResources } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -17,8 +18,12 @@ import {
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { createDefaultEdgeConfirmationJoin, type EdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
+import { EdgeCopyOutcomes } from '@shared/alm/edge-delivery/edge-copy-outcomes.ts';
+import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type {
     ALInboundMessageRuntime,
@@ -30,16 +35,21 @@ import type { ALInboundControlSubject } from '@shared/alm/inbound/control/al-inb
 import type { ALOutboundPendingAckRef } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import type {
+    ALCheckpointOutboundRuntimeStores,
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsEvent,
-    ALOutboundRuntimeStores
+    ALOutboundRuntimeStores,
+    ALVolatileOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import { toALVolatileSessionQosProvider } from '@shared/alm/volatile-budget/to-al-volatile-session-qos-provider.ts';
+import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -68,6 +78,7 @@ import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
     createPassThroughTransportFaultPort,
@@ -79,7 +90,8 @@ import { configureTestCacheRepositories } from '../../configure-test-cache-repos
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
-    type NativeRtcConnectionFixture
+    type NativeRtcConnectionFixture,
+    type SimulatedNativeRtcDataChannel
 } from '../native-rtc-connection-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
@@ -106,6 +118,10 @@ export interface RtcRelayOverlayFixtureInput {
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
     /** The session's outbound pair, which a page that takes over from another one shares; absent, an in-memory pair. */
     readonly outboundStores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** The session's pair for `local-checkpoint` sends, which the page after a reload restores; absent, they go to `outboundStores`. */
+    readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** Whether the page owns the session's durable work; absent, it does. */
+    readonly durableWorkOwnership?: ALDurableWorkOwnership;
     /** How far the relay's device clock runs ahead of the server's; absent, they agree. */
     readonly deviceAheadMs?: number;
     /** The provider the composition hands the manager; absent, the capabilities of the carrier alone. */
@@ -128,6 +144,17 @@ export interface RtcRelayOverlayFixtureInput {
     readonly roomAuthorityRefresh?: shared.WebRtcRxStreamerService.RoomAuthorityRefresh;
     /** Hears what became of each copy the relay received; absent, nothing follows it. */
     readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
+    /** Whether the session's receipted sends go the way their two ends own, and by which times; absent, it knows no such frame. */
+    readonly edgeDelivery?: RelayEdgeDeliveryInput;
+    /** Also told every settlement of this session's sends, as a browser session's delivery feed is; absent, only recorded. */
+    readonly onSettlement?: (settlement: ALDeliverySettlement) => void;
+    /** What the session's memory pairs count in, and its planner reads, as a browser page's do; absent, nothing is counted. */
+    readonly volatileBudget?: ALVolatileSessionBudget;
+}
+
+interface RelayEdgeDeliveryInput extends Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'> {
+    /** How long another task of the page's engine takes to answer whether it has work, as one that reads storage does. */
+    readonly otherTaskAnswerMs: number;
 }
 
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
@@ -136,6 +163,10 @@ export interface RtcRelayOverlayFixture {
     /** Receives each of `messages` from `fromPeerId` in order, then waits once for the work they queued. */
     receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void>;
     readSent(peerId: string): Promise<readonly ALMessage[]>;
+    /** Every frame sent to `peerId` as it crossed the link, once the work queued for it has settled. */
+    readSentFrames(peerId: string): Promise<readonly string[]>;
+    /** Hands the session one frame as its channel does, and waits for none of the work it queues. */
+    receiveFrame(frame: string, fromPeerId: string): Promise<void>;
     /** What `readSent` answers, as it is now: for a test in which a row stays claimed over an open channel. */
     getSent(peerId: string): readonly ALMessage[];
     /** Compares the session's layout with its open channels, as the browser does after each pass of its group manager. */
@@ -151,6 +182,10 @@ export interface RtcRelayOverlayFixture {
     readonly heard: readonly string[];
     /** Admits a message this session sends, as the browser sender hands it to the RTC carrier; a leg holds by default. */
     enqueue(message: ALMessage, carrierGap?: RtcCarrierGapAdmission): Promise<ALOutboundEnqueueResult>;
+    /** As the browser asks of a page that leaves its room. */
+    flushConfirmations(): void;
+    /** Ends the session's connection with the function that ends a browser page's; what it sent until then stays readable. */
+    endConnection(): Promise<void>;
     /** Replaces the room this relay sees, as a membership change reaches it. */
     acceptSnapshot(snapshot: GroupSnapshot): void;
     /** Adds another room of this relay, with the layout it holds accepted there. */
@@ -159,8 +194,19 @@ export interface RtcRelayOverlayFixture {
     openEdge(peerId: string): Promise<void>;
     /** The session's lane to `peerId`, as its outbound carrier sends over it. */
     readLane(peerId: string): QRtcDataChannel;
-    /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
-    resumeStoredWork(): Promise<void>;
+    /** Leaves the session without what it knew of the room's sessions. */
+    forgetSnapshot(): void;
+    /** Hands what arrives to `onMessage` in place of `delivered`; undefined leaves the session without a listener. */
+    listen(onMessage: ((message: ALMessage) => Promise<void>) | undefined): void;
+    /** Cancels a send of this session, as its handle does. */
+    cancel(message: ALMessage): void;
+    /** Hands a send of this session to another carrier, as its fallback does. */
+    handOver(msgId: string): Promise<void>;
+    /**
+     * Starts the work a page before this one left stored, as the page's connect does before it takes any frame, and hands
+     * `watch` the sends among it that have a fallback carrier.
+     */
+    resumeStoredWork(watch?: (resumed: readonly ALMessage[]) => void): Promise<void>;
     /** Disposes the session's inbound and outbound runtimes, as a page that closes does: a held message is let go. */
     dispose(): Promise<void>;
     /** Closes this session's channel to `peerId`, as a neighbour that left or restarted does. */
@@ -212,15 +258,26 @@ export interface ObservedVolatileInboundPair {
     readonly stores: ALVolatileInboundRuntimeStores;
 }
 
+/** What a page without a pair for saved sends gives edge delivery. */
+export const NO_SAVED_SENDS: EdgeDelivery.Dependencies['savedSends'] = {
+    isOwned: () => false,
+    acceptReceipt: () => {},
+    acceptEnd: () => {},
+    remove: () => {},
+    onRestoredDo: async () => {}
+};
+
 interface RtcRelayOverlayResources {
     readonly groups: LatestRepository<string, GroupSnapshot>;
     readonly overlays: LatestRepository<string, OverlayInfo>;
     readonly overlayRepositories: RepositoryManager;
     readonly overlayIds: readonly string[];
     readonly outboundResources: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>;
-    readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[];
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly multicast: shared.WebRtcOverlayMulticastManager;
+    readonly edgeOutcomes: EdgeCopyOutcomes;
+    readonly confirmationJoin: EdgeConfirmationJoin | undefined;
     readonly selfPeerId: string;
     readonly replacedLayoutOverlapMs: number;
 }
@@ -247,6 +304,8 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
+    /** By neighbour, from the end of the connection on, which forgets its peers. */
+    private endedChannels: ReadonlyMap<string, SimulatedNativeRtcDataChannel> = new Map();
 
     constructor(dependencies: RtcRelayOverlaySession.Dependencies) {
         this.dependencies = dependencies;
@@ -283,17 +342,36 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     async receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void> {
         await this.ready;
-        const { connection, inboundStores, outboundResources } = this.dependencies;
+        const { connection, inboundStores } = this.dependencies;
         for (const message of messages) {
             await connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
         }
         await waitForOwnedQueueWork(inboundStores.workQueue);
-        await waitForOwnedQueueWork(outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        await this.waitForOutboundWork();
+    }
+
+    private async waitForOutboundWork(): Promise<void> {
+        const { workQueue, volatileStores, checkpointStores } = this.dependencies.outboundResources;
+        for (const queue of [workQueue, volatileStores?.workQueue, checkpointStores?.workQueue]) {
+            if (queue !== undefined) {
+                await waitForOwnedQueueWork(queue, (entry) => this.isHeldForClosedChannel(entry));
+            }
+        }
     }
 
     async readSent(peerId: string): Promise<readonly ALMessage[]> {
-        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        await this.readSentFrames(peerId);
         return this.getSent(peerId);
+    }
+
+    async readSentFrames(peerId: string): Promise<readonly string[]> {
+        await this.waitForOutboundWork();
+        return this.getSentFrames(peerId);
+    }
+
+    async receiveFrame(frame: string, fromPeerId: string): Promise<void> {
+        await this.ready;
+        await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(frame);
     }
 
     getSent(peerId: string): readonly ALMessage[] {
@@ -313,7 +391,8 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     private getSentFrames(peerId: string): readonly string[] {
-        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map(String);
+        const channel = this.endedChannels.get(peerId) ?? this.dependencies.connection.nativePeer(peerId).channels[0];
+        return channel.sent.map(String);
     }
 
     /** Whether the row is a copy to a neighbour whose channel is closed: the relay holds it until the channel opens. */
@@ -336,8 +415,26 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         return await this.dependencies.service.enqueueOutboxIfAbsent(message, carrierGap);
     }
 
+    flushConfirmations(): void {
+        this.dependencies.service.flushConfirmations();
+    }
+
+    async endConnection(): Promise<void> {
+        const { connection, service, multicast, neighbourPeerIds } = this.dependencies;
+        this.endedChannels = new Map(neighbourPeerIds.map((peerId) => [peerId, connection.nativePeer(peerId).channels[0]]));
+        await closeBrowserTransportResources({
+            rtcRxStreamer: service,
+            webRtcConnectionService: connection.service,
+            webRtcOverlayMulticastManager: multicast
+        });
+    }
+
     acceptSnapshot(snapshot: GroupSnapshot): void {
         this.dependencies.groups.accept('room', snapshot);
+    }
+
+    forgetSnapshot(): void {
+        this.dependencies.groups.delete('room');
     }
 
     acceptOtherRoom(snapshot: GroupSnapshot, overlay: OverlayInfo): void {
@@ -360,8 +457,23 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         return lane;
     }
 
-    async resumeStoredWork(): Promise<void> {
-        await this.dependencies.multicast.watchResumedFallbacks(() => {});
+    listen(onMessage: ((message: ALMessage) => Promise<void>) | undefined): void {
+        this.dependencies.service.removeInboxMessageCallback('*');
+        if (onMessage !== undefined) {
+            this.dependencies.service.onAllInboxMessagesDo({ onMessage });
+        }
+    }
+
+    cancel(message: ALMessage): void {
+        this.dependencies.service.cancelOutbox(message.id.msgId, message.id.traceId);
+    }
+
+    async handOver(msgId: string): Promise<void> {
+        await this.dependencies.service.handOverOutbox(msgId);
+    }
+
+    async resumeStoredWork(watch: (resumed: readonly ALMessage[]) => void = () => {}): Promise<void> {
+        await this.dependencies.service.watchResumedFallbacks(watch);
     }
 
     async dispose(): Promise<void> {
@@ -521,11 +633,13 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         publicationCrypto,
         sessionId: input.selfPeerId,
         inboundStores,
-        inboundVolatileStores: input.inboundVolatileStores,
+        inboundVolatileStores: input.inboundVolatileStores ??
+            (input.volatileBudget && { ...createObservedVolatileInboundPair(input.selfPeerId).stores, budget: input.volatileBudget }),
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         onDataAdmission: input.onDataAdmission,
         inboundDiagnostics: (event) => diagnostics.push(event),
-        onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
+        onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`),
+        edgeDelivery: input.edgeDelivery && createRelayEdgeDelivery(input.selfPeerId, input.edgeDelivery, resources)
     });
     onTestFinished(() => service.dispose());
     return new RtcRelayOverlaySession({
@@ -537,6 +651,47 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         heard,
         neighbourPeerIds: input.neighbourPeerIds,
         openingPeerIds: input.openingPeerIds ?? []
+    });
+}
+
+function createRelayEdgeDelivery(
+    selfSessionId: string,
+    { sends, policy, otherTaskAnswerMs }: RelayEdgeDeliveryInput,
+    { multicast, edgeOutcomes, confirmationJoin, outboundResources, outboundDiagnostics }: RtcRelayOverlayResources
+): EdgeDelivery {
+    const queueEngine = new InboxOutboxEngine();
+    const finished = Promise.withResolvers<void>();
+    queueEngine.includeTask('other', {
+        name: 'other',
+        maxConcurrency: () => 1,
+        isWork: async () => {
+            if (otherTaskAnswerMs > 0) {
+                await Promise.race([finished.promise, new Promise((resolve) => setTimeout(resolve, otherTaskAnswerMs))]);
+            }
+            return false;
+        },
+        runnable: () => Promise.resolve(),
+        ongoingTasks: []
+    });
+    queueEngine.start();
+    onTestFinished(async () => {
+        finished.resolve();
+        await queueEngine.stop();
+    });
+    return new EdgeDelivery({
+        selfSessionId,
+        sends,
+        policy,
+        carrier: multicast,
+        confirmationJoin,
+        outcomes: edgeOutcomes,
+        settlements: (settlement) => edgeOutcomes.accept(settlement),
+        savedSends: outboundResources.checkpointStores?.edgeSavedSends ?? NO_SAVED_SENDS,
+        diagnostics: (event) => outboundDiagnostics.push(event),
+        queueEngine,
+        nowMs: Date.now,
+        random: () => 0,
+        newStreamId: () => crypto.randomUUID()
     });
 }
 
@@ -566,6 +721,17 @@ export function createObservedVolatileInboundPair(namespace: string): ObservedVo
     };
 }
 
+function createBudgetedOutboundPair(
+    sessionId: string,
+    budget: ALVolatileSessionBudget
+): ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage> {
+    const clocks = { nowMs: Date.now, workNowMs: Date.now };
+    return createVolatileALOutboundRuntimeStores(
+        { canonicalScope: `browser-session:${sessionId}`, decodePrepared: decodeALOutboundTransportMessage, ...clocks },
+        createVolatileALOutboundMemory(clocks, budget)
+    );
+}
+
 function createDefaultRelayOverlayResources(
     input: RtcRelayOverlayFixtureInput,
     connection: NativeRtcConnectionFixture,
@@ -586,11 +752,20 @@ function createDefaultRelayOverlayResources(
     }
     const outboundResources = createDefaultALOutboundRuntimeResources({
         decodePrepared: decodeALOutboundTransportMessage,
-        stores: input.outboundStores
+        stores: input.outboundStores,
+        volatileStores: input.volatileBudget && createBudgetedOutboundPair(input.selfPeerId, input.volatileBudget),
+        checkpointStores: input.checkpointStores,
+        durableWorkOwnership: input.durableWorkOwnership,
+        holdsResumedFallbacks: input.checkpointStores !== undefined
     });
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const outboundSettlements: ALDeliverySettlement[] = [];
+    const confirmationJoin = createDefaultEdgeConfirmationJoin(input.edgeDelivery?.policy, Date.now);
+    const edgeOutcomes = new EdgeCopyOutcomes((settlement) => {
+        outboundSettlements.push(settlement);
+        input.onSettlement?.(settlement);
+    });
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
         timers: createDeviceTimers(input.deviceAheadMs ?? 0),
@@ -602,9 +777,14 @@ function createDefaultRelayOverlayResources(
         plannedOverlayCache: readablePlannedOverlayCache(overlayRepositories),
         replacedLayoutOverlapMs,
         multicasterFactory: (overlayId) => new shared.WebRtcOverlayMulticastService(overlayId, connection.service),
-        qosProvider: toALCarrierQosInputProvider(AL_RTC_OVERLAY_CAPABILITIES, input.qosProvider),
-        outboundDiagnostics: (event) => outboundDiagnostics.push(event),
-        outboundSettlements: (settlement) => outboundSettlements.push(settlement),
+        qosProvider: toALCarrierQosInputProvider(
+            AL_RTC_OVERLAY_CAPABILITIES,
+            input.volatileBudget === undefined
+                ? input.qosProvider
+                : toALVolatileSessionQosProvider(input.qosProvider ?? {}, input.volatileBudget, Date.now)
+        ),
+        outboundDiagnostics: (event) => outboundDiagnostics.push(edgeOutcomes.toMessageDiagnostic(event)),
+        outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
         outboundRuntime: outboundResources,
         circuitBreaker: toCircuitBreaker(),
         rateLimiter: toRateLimiter(),
@@ -617,7 +797,8 @@ function createDefaultRelayOverlayResources(
             findGroupSnapshot: (groupRef) => readRtcGroupSnapshotByRef(groups, groupRef)
         }),
         topicSubscriptions: input.topicSubscriptions ?? NO_RTC_TOPIC_SUBSCRIPTIONS,
-        selfPrincipalId: input.selfPeerId
+        selfPrincipalId: input.selfPeerId,
+        confirmationJoin
     });
     onTestFinished(() => multicast.dispose());
     return {
@@ -629,6 +810,8 @@ function createDefaultRelayOverlayResources(
         outboundDiagnostics,
         outboundSettlements,
         multicast,
+        edgeOutcomes,
+        confirmationJoin,
         selfPeerId: input.selfPeerId,
         replacedLayoutOverlapMs
     };

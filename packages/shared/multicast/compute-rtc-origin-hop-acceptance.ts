@@ -32,6 +32,7 @@ export function computeRtcOriginHopAcceptance(
     const ownedChildPeerIds = resolveALOwnedChildPeerIds(frozen, {
         nowMs: availability.context.nowMs,
         selfPeerId,
+        connectedPeerIds: input.readyPeerIds,
         ...toALLayoutPlanningContext(availability.admission, availability.context.overlay)
     });
     return {

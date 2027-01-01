@@ -274,6 +274,7 @@ function createRtcRxStreamerDouble(
         setMediaPolicy: vi.fn(),
         stopLocalMedia: vi.fn(),
         stopAllHeartbeats: vi.fn(),
+        flushConfirmations: vi.fn(),
         dispose: vi.fn<RallarBrowserMiddleware['rtcRxStreamer']['dispose']>(() => Promise.resolve()),
         ...override
     });

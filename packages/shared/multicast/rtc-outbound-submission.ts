@@ -2,6 +2,8 @@ import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
 import type { ALQosInputProvider } from '../al-contracts/al-policy.ts';
 import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
+import type { EdgeConfirmationFrame } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
+import type { EdgeConfirmationJoin } from '../alm/edge-delivery/edge-confirmation-join.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     writeALOutboundRuntimeDiagnostic,
@@ -41,6 +43,8 @@ export namespace RtcOutboundSubmission {
         readonly qosProvider: ALQosInputProvider;
         /** The overlay's outbound diagnostics, where a send held back by backpressure reports it (D186). */
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
+        /** Absent, each confirmation of edge delivery goes in a frame of its own. */
+        readonly confirmationJoin: EdgeConfirmationJoin | undefined;
     }
 }
 
@@ -90,11 +94,26 @@ export class RtcOutboundSubmission {
             return this.deferBackpressuredSend(msg, peerId);
         }
 
-        return this.submitPreparedMessage(
-            { peerId, channel: peer.channel, flowControl: health.flowControl },
-            msg,
-            lifecycle
-        );
+        const hop: RtcSubmissionHop = { peerId, channel: peer.channel, flowControl: health.flowControl };
+        const { confirmationJoin, connectionService } = this.dependencies;
+        return confirmationJoin?.isHeld(msg, connectionService.readyPeerIdsForLane().length)
+            ? confirmationJoin.hold(peerId, msg, async (frame) => await this.submitConfirmationFrame(hop, frame))
+            : this.submitPreparedMessage(hop, msg, lifecycle);
+    }
+
+    /** The channel judges the whole frame by its own limit, when it leaves. */
+    private async submitConfirmationFrame(
+        hop: RtcSubmissionHop,
+        frame: EdgeConfirmationFrame['frame']
+    ): Promise<ALOutboundSettledSendResult> {
+        const settled = new Promise<QRtcDataChannel.SendSettlement>((resolve) => {
+            hop.channel.sendJson(frame, { onSettled: resolve });
+        });
+        return toALOutboundRtcSettlement({
+            ...await settled,
+            messageExpiresAtMs: undefined,
+            observedAtMs: this.dependencies.clock.nowMs()
+        });
     }
 
     /** Only a new high is reported, so a page reads the session's peak queue without one diagnostic per send. */

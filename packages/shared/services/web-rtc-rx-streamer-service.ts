@@ -11,8 +11,14 @@ import {
     toALMessageEnvelopeBytes
 } from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
+import { isALEdgeDeliveryFrame } from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
+import {
+    decodeEdgeConfirmationBundle,
+    isEdgeConfirmationBundle
+} from '../alm/edge-delivery/edge-confirmation-bundle.ts';
+import type { EdgeDelivery } from '../alm/edge-delivery/edge-delivery.ts';
 import {
     ALInboundMessageRuntime,
     type ALInboundRuntimeStores,
@@ -141,6 +147,8 @@ export namespace WebRtcRxStreamerService {
         readonly appHandOvers?: ALSessionAppHandOvers;
         /** The browser's per-connect session claim; absent, this receiver's inbound runtime owns its durable work. */
         readonly durableWorkOwnership?: ALDurableWorkOwnership;
+        /** Absent, the page neither sends nor reads the frames of edge delivery. */
+        readonly edgeDelivery?: EdgeDelivery;
     }
 
     export interface Dependencies {
@@ -161,6 +169,7 @@ export namespace WebRtcRxStreamerService {
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
         readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         readonly appHandOvers: ALSessionAppHandOvers;
+        readonly edgeDelivery: EdgeDelivery | undefined;
     }
 }
 
@@ -235,7 +244,7 @@ export class WebRtcRxStreamerService {
                 },
                 verifyPublicationProof: async (msg) => await this.multicast.verifyPublicationProof(msg),
                 receiptProofs: { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: publicationCrypto }) },
-                canDispatchMessage: (message) => this.hasInboxConsumer(message),
+                canDispatchMessage: (message) => this.canDispatchFrame(message),
                 dispatchInboxEntry: async (entry, plan) => {
                     return await this.dispatchInboxEntry(entry, plan);
                 },
@@ -296,12 +305,17 @@ export class WebRtcRxStreamerService {
         if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value) || isRtcRouteNeed(value)) {
             return;
         }
-        const decoded = decodeALMessageValue(value);
+        const decoded = isEdgeConfirmationBundle(value)
+            ? decodeEdgeConfirmationBundle(value)
+            : decodeALMessageValue(value).mapRight((message) => [message]);
         if (decoded.left) {
             this.recordUndecodedRejection(peer.peerId, decoded.left);
             return;
         }
-        const message = decoded.right!;
+        await Promise.all(decoded.right!.map((message) => this.admitPeerMessageInTurn(peer, message)));
+    }
+
+    private async admitPeerMessageInTurn(peer: WebRtcConnectionService.Peer, message: ALMessage): Promise<void> {
         // Judged before the message can wait for its room. A control of an unknown version is refused by the admission.
         if (!message.payload.typeId.startsWith('al.control.') && !isPageMadeALMessageId(message.id.msgId)) {
             this.recordUndecodedRejection(peer.peerId, UNKNOWN_MESSAGE_ID_FORM);
@@ -367,6 +381,9 @@ export class WebRtcRxStreamerService {
             endTurn();
             if (acceptance?.kind === 'admitted') {
                 this.multicast.acceptAdmission(message, arrivalContext);
+                if (!acceptance.forwardsOnly) {
+                    this.dependencies.edgeDelivery?.acceptFrame(message);
+                }
             }
             if (
                 !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||
@@ -489,8 +506,17 @@ export class WebRtcRxStreamerService {
         }
     }
 
+    /**
+     * For a page whose connection ends or that leaves its room: the senders hear now what it has of their messages.
+     * Undefined when there is nothing to say, else settles once all of it was handed to its channels or given up.
+     */
+    flushConfirmations(): Promise<void> | undefined {
+        return this.dependencies.edgeDelivery?.flushConfirmations();
+    }
+
     async dispose(): Promise<void> {
         this.disposed = true;
+        this.dependencies.edgeDelivery?.dispose();
         Object.values(this.#turns).forEach((turns) => turns.dispose());
         let failure: Error | undefined;
         try {
@@ -625,8 +651,17 @@ export class WebRtcRxStreamerService {
         return this.sessionId + '-' + peerId + '-rtc-datachannel-lifecycle';
     }
 
-    private hasInboxConsumer(message: ALMessage): boolean {
-        return this.onInboxMessageCallbacks.has(message.payload.typeId) ||
+    /** A copy of edge delivery waits for a listener of the message in it; a frame with no message in it waits for nobody. */
+    private canDispatchFrame(frame: ALMessage): boolean {
+        if (this.dependencies.edgeDelivery === undefined || !isALEdgeDeliveryFrame(frame)) {
+            return this.hasInboxConsumer(frame.payload.typeId);
+        }
+        const typeId = this.dependencies.edgeDelivery.readCopiedTypeId(frame);
+        return typeId === undefined || this.hasInboxConsumer(typeId);
+    }
+
+    private hasInboxConsumer(typeId: string): boolean {
+        return this.onInboxMessageCallbacks.has(typeId) ||
             this.onInboxMessageCallbacks.has(WebRtcRxStreamerService.ALL_IN);
     }
 
@@ -634,7 +669,20 @@ export class WebRtcRxStreamerService {
         entry: ResourceEntry,
         plan: ALMessageHandlingPlan
     ): Promise<void | 'retry'> {
-        const message = decodePersistedALMessage(entry.resource);
+        const frame = decodePersistedALMessage(entry.resource);
+        const { edgeDelivery } = this.dependencies;
+        if (edgeDelivery === undefined || !isALEdgeDeliveryFrame(frame)) {
+            return await this.dispatchMessage(frame, entry, plan);
+        }
+        const message = edgeDelivery.readCopiedMessage(frame);
+        return message && await this.dispatchMessage(message, entry, plan);
+    }
+
+    private async dispatchMessage(
+        message: ALMessage,
+        entry: ResourceEntry,
+        plan: ALMessageHandlingPlan
+    ): Promise<void | 'retry'> {
         if (entry.audit.expiryTs.epochMilliseconds <= this.dependencies.epochNow()) {
             throw new NonRetryableException('Inbound message expired before consumer delivery');
         }
@@ -700,10 +748,12 @@ export class WebRtcRxStreamerService {
     }
 
     cancelOutbox(msgId: string, traceId: string): ALOutboundCancelOutcome {
+        this.dependencies.edgeDelivery?.closeSend(msgId);
         return this.multicast.cancel(msgId, traceId);
     }
 
     async handOverOutbox(msgId: string): Promise<void> {
+        this.dependencies.edgeDelivery?.closeSend(msgId);
         await this.multicast.handOver(msgId);
     }
 
@@ -712,14 +762,18 @@ export class WebRtcRxStreamerService {
      * durable work and before the carrier's durable lane claims any of its work or its checkpoint lane starts a batch.
      */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
-        await this.multicast.watchResumedFallbacks(watch);
+        await Promise.all([
+            this.multicast.watchResumedFallbacks(watch),
+            this.dependencies.edgeDelivery?.resumeSavedSends(watch)
+        ]);
     }
 
     async enqueueOutboxIfAbsent(
         msg: ALMessage,
         carrierGap: RtcCarrierGapAdmission
     ): Promise<ALOutboundEnqueueResult> {
-        return await this.multicast.enqueueLegIfAbsent(msg, carrierGap);
+        return await this.dependencies.edgeDelivery?.admitSend(msg, carrierGap) ??
+            await this.multicast.enqueueLegIfAbsent(msg, carrierGap);
     }
 
     async setLocalMediaStream(stream: MediaStream): Promise<void> {
@@ -791,6 +845,7 @@ export function createDefaultWebRtcRxStreamerService(input: WebRtcRxStreamerServ
         onDataAdmission: input.onDataAdmission,
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
-        appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS
+        appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS,
+        edgeDelivery: input.edgeDelivery
     });
 }

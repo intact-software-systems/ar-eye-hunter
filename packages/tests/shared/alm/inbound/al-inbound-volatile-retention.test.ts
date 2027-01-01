@@ -124,7 +124,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
         };
         const admittedAtMs = Date.now();
         expect((await pairs.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'admitted' });
+            .toEqual({ kind: 'admitted', forwardsOnly: true });
         expect(readRowExpiries(pairs.volatile, message))
             .toEqual({
                 owner: readDeadlineMs(message) + AL_RECEIPT_DEADLINE_GRACE_MS,
@@ -148,7 +148,7 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
             targets: { mode: 'unicast', toPeerId: 'another-peer' }
         };
         expect((await pairs.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'admitted' });
+            .toEqual({ kind: 'admitted', forwardsOnly: true });
         const backend = new InMemoryAdmissionBackend(pairs.volatile, Date.now);
         const nacksKey = toALInboundControlNacksKey(NAMESPACE, message.id.msgId, message.id.senderId);
         await backend.write((transaction) =>
@@ -458,7 +458,7 @@ describe('the live-id marker stays in memory', () => {
             targets: { mode: 'unicast', toPeerId: 'another-peer' }
         };
 
-        expect((await pairs.fixture.runtime.admitIncomingMessage(durable, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted' });
+        expect((await pairs.fixture.runtime.admitIncomingMessage(durable, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted', forwardsOnly: true });
 
         expect(readOwnerKeys(pairs.durable)).toHaveLength(1);
         expect([...pairs.durable.data.keys(), ...pairs.volatile.data.keys()].filter((key) => key.includes(':live-id:'))).toEqual([]);

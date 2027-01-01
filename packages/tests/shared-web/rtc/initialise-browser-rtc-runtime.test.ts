@@ -263,7 +263,8 @@ describe('browser RTC runtime composition', () => {
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: fixture.service.input.sessionId
+            selfPrincipalId: fixture.service.input.sessionId,
+            confirmationJoin: undefined
         });
         onTestFinished(() => manager.dispose());
         const oldMessage = newALMulticastMessage({
@@ -377,7 +378,8 @@ describe('browser RTC runtime composition', () => {
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: fixture.service.input.sessionId
+            selfPrincipalId: fixture.service.input.sessionId,
+            confirmationJoin: undefined
         });
         onTestFinished(() => manager.dispose());
 
@@ -452,7 +454,8 @@ describe('browser RTC runtime composition', () => {
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: 'self'
+            selfPrincipalId: 'self',
+            confirmationJoin: undefined
         });
         onTestFinished(() => manager.dispose());
         const message: ALMessage = {
@@ -579,7 +582,8 @@ describe('browser RTC runtime composition', () => {
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: fixture.service.input.sessionId
+            selfPrincipalId: fixture.service.input.sessionId,
+            confirmationJoin: undefined
         });
         onTestFinished(() => manager.dispose());
 
@@ -629,7 +633,8 @@ describe('browser RTC runtime composition', () => {
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: fixture.service.input.sessionId
+            selfPrincipalId: fixture.service.input.sessionId,
+            confirmationJoin: undefined
         });
         onTestFinished(() => manager.dispose());
 
@@ -679,7 +684,8 @@ describe('browser RTC runtime composition', () => {
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: fixture.service.input.sessionId
+            selfPrincipalId: fixture.service.input.sessionId,
+            confirmationJoin: undefined
         });
         onTestFinished(() => manager.dispose());
 

@@ -7,6 +7,7 @@ import {
 } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { EdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
 import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
@@ -106,6 +107,8 @@ export interface InitialiseRtcOverlayMulticastManagerInput {
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     /** The session's principal, whose subscribe grant a granted frame's delivery reads. */
     readonly selfPrincipalId: string;
+    /** Absent, the page sends each confirmation of edge delivery in a frame of its own. */
+    readonly confirmationJoin: EdgeConfirmationJoin | undefined;
 }
 
 export function initialiseRtcOverlayMulticastManager(
@@ -148,7 +151,8 @@ export function initialiseRtcOverlayMulticastManager(
         publicationCrypto: input.publicationCrypto,
         publicationVerifier: input.publicationVerifier,
         topicSubscriptions: input.topicSubscriptions,
-        selfPrincipalId: input.selfPrincipalId
+        selfPrincipalId: input.selfPrincipalId,
+        confirmationJoin: input.confirmationJoin
     });
 
     return webRtcOverlayMulticastManager;
@@ -178,6 +182,8 @@ export interface InitialiseRtcRxStreamerInput {
     readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
     /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
     readonly appHandOvers?: ALSessionAppHandOvers;
+    /** Absent, the page neither sends nor reads the frames of edge delivery. */
+    readonly edgeDelivery?: WebRtcRxStreamerService.Input['edgeDelivery'];
 }
 
 export function initialiseRtcRxStreamer(
@@ -201,6 +207,7 @@ export function initialiseRtcRxStreamer(
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
         appHandOvers: input.appHandOvers,
+        edgeDelivery: input.edgeDelivery,
         durableWorkOwnership: input.durableWorkOwnership
     });
 }

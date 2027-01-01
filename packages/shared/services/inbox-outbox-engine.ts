@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { CircuitBreaker, CircuitBreakerPolicy } from '../resilience/circuit-breaker.ts';
 import * as ComputeAsyncTask from '../resilience/ComputeAsyncTask.ts';
+import { OnTimeTasks } from '../resilience/timing/on-time-tasks.ts';
 import { toError } from '../resilience/to-error.ts';
 
 const NOT_SET = -1;
@@ -77,6 +78,7 @@ export class InboxOutboxEngine {
     private readonly tasksInFlight = new Map<Promise<void>, Promise<void>>();
 
     private readonly tasks = new Map<string, ComputeAsyncTask.LoopsTaskDto>();
+    private readonly onTimeTasks: OnTimeTasks;
     private readonly readyAtByTask = new Map<string, number>();
     private readonly wakeListeners = new Map<string, InboxOutboxEngineWakeListener>();
     private readonly stopFailureSources = new Map<string, () => Error | undefined>();
@@ -89,6 +91,11 @@ export class InboxOutboxEngine {
             InboxOutboxEngine.circuitBreakerPolicy,
             dependencies.nowEpochMs()
         );
+        this.onTimeTasks = new OnTimeTasks({
+            nowEpochMs: dependencies.nowEpochMs,
+            maxWaitMs: INBOX_OUTBOX_ENGINE_MAX_IDLE_MS,
+            retainRun: (taskId, run) => this.retainOnTimeRun(taskId, run)
+        });
     }
 
     includeTask(id: string, task: ComputeAsyncTask.LoopsTaskDto): InboxOutboxEngine {
@@ -102,9 +109,18 @@ export class InboxOutboxEngine {
         return this;
     }
 
+    /**
+     * Includes a task that works in memory and sets each of its times by `wakeAt`. It starts when its time comes, beside
+     * a pass under way, and takes no part in the passes.
+     */
+    includeOnTimeTask(id: string, runnable: () => Promise<void>): InboxOutboxEngine {
+        this.onTimeTasks.include(id, runnable);
+        return this;
+    }
+
     excludeTask(id: string): boolean {
         this.readyAtByTask.delete(id);
-        return this.tasks.delete(id);
+        return this.onTimeTasks.exclude(id) || this.tasks.delete(id);
     }
 
     /**
@@ -134,15 +150,20 @@ export class InboxOutboxEngine {
     }
 
     wakeAt(taskId: string, readyAtMs: number | undefined): void {
-        if (!this.tasks.has(taskId)) {
+        const isOnTime = this.onTimeTasks.has(taskId);
+        if (!isOnTime && !this.tasks.has(taskId)) {
+            return;
+        }
+        if (readyAtMs !== undefined && (!Number.isSafeInteger(readyAtMs) || readyAtMs < 0)) {
+            throw new RangeError('Queue task readiness must be a non-negative safe timestamp');
+        }
+        if (isOnTime) {
+            this.onTimeTasks.setReadyAt(taskId, readyAtMs);
             return;
         }
         if (readyAtMs === undefined) {
             this.readyAtByTask.delete(taskId);
             return;
-        }
-        if (!Number.isSafeInteger(readyAtMs) || readyAtMs < 0) {
-            throw new RangeError('Queue task readiness must be a non-negative safe timestamp');
         }
         this.readyAtByTask.set(taskId, readyAtMs);
         if (this.running && this.activeRun === undefined) {
@@ -166,12 +187,14 @@ export class InboxOutboxEngine {
         }
 
         this.running = true;
+        this.onTimeTasks.start();
         this.wake();
     }
 
     async stop(): Promise<void> {
         this.generation += 1;
         this.running = false;
+        this.onTimeTasks.stop();
         this.wakeAfterRun = false;
         if (this.timer !== NOT_SET) {
             clearTimeout(this.timer);
@@ -413,6 +436,12 @@ export class InboxOutboxEngine {
         );
         this.tasksInFlight.set(completion, observation);
         return observation;
+    }
+
+    private retainOnTimeRun(taskId: string, run: Promise<void>): void {
+        const observation = run.catch((error) => this.reportTaskFailure(taskId, toError(error)))
+            .then(() => void this.tasksInFlight.delete(run));
+        this.tasksInFlight.set(run, observation);
     }
 
     private rescheduleAfterMissedWake(wakeCountAtSubmit: number): void {

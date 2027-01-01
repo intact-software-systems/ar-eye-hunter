@@ -1,5 +1,6 @@
 import { computeRateLimitRetryDelayMs } from '@shared-web/browser/api/compute-rate-limit-retry-delay-ms.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import type { EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import type { CommandOptions } from '@shared/cache/Command.ts';
 import type { CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -26,6 +27,8 @@ export interface RallarOperationOptions {
     readonly shouldRetry?: RallarOperationRetryPredicate;
     readonly dataChannelLanes?: readonly RtcDataChannelLaneConfig[];
     readonly maxPeerConnections?: number;
+    /** Set, a receipted room send over RTC is delivered by its two ends, by these times; absent, by the relays' receipts. */
+    readonly edgeDelivery?: EdgeDeliveryPolicy;
     readonly rttReportingDegreeLimit?: number;
     readonly bootstrapDegree?: number;
 }
@@ -61,6 +64,7 @@ export function toRallarOperationOptions(
         ...(options.shouldRetry !== undefined ? { shouldRetry: options.shouldRetry } : {}),
         ...(options.dataChannelLanes !== undefined ? { dataChannelLanes: options.dataChannelLanes } : {}),
         ...(options.maxPeerConnections !== undefined ? { maxPeerConnections: options.maxPeerConnections } : {}),
+        ...(options.edgeDelivery !== undefined ? { edgeDelivery: options.edgeDelivery } : {}),
         ...(options.rttReportingDegreeLimit !== undefined
             ? { rttReportingDegreeLimit: options.rttReportingDegreeLimit }
             : {}),

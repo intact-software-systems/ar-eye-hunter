@@ -16,6 +16,8 @@ export namespace BrowserServerClockSession {
         readWindow(): Either<BrowserServerClock.Failure, RemoteClockWindow>;
         /** Work bookkeeping only; freezes at the last calibrated bound when authority ends. */
         readWorkEpochMs(): number;
+        /** Once the clock has ended, its last reading still authorizes until what `work` answers settles. */
+        keepLastReadingFor(work: () => Promise<void> | undefined): Promise<void> | undefined;
         close(reason?: Error): Promise<void>;
     }
 
@@ -54,7 +56,9 @@ export class BrowserServerClockSession {
     readonly #startup = new SingleFlight<number, Either<BrowserServerClock.Failure, RemoteClockWindow>>();
     readonly #acquisitionBackoff: FailureBackoff;
     #stopRefresh: (() => void) | undefined;
-    #lastWorkEpochMs: number | undefined;
+    #lastWindow: RemoteClockWindow | undefined;
+    /** How many that still go by the last reading. */
+    #lastReadingUses = 0;
 
     constructor(input: BrowserServerClockSession.Input) {
         if (!Number.isFinite(input.refreshIntervalMs) || input.refreshIntervalMs <= 0) {
@@ -78,11 +82,13 @@ export class BrowserServerClockSession {
 
     readWindow(): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         if (this.signal.aborted) {
-            return Either.ofLeft({ code: 'closed', cause: new Error('Server clock connection lifetime ended.') });
+            return this.#lastReadingUses > 0 && this.#lastWindow !== undefined
+                ? Either.ofRight(this.#lastWindow)
+                : Either.ofLeft({ code: 'closed', cause: new Error('Server clock connection lifetime ended.') });
         }
         const available = this.#input.clock.readWindow();
         if (available.right !== undefined) {
-            this.#lastWorkEpochMs = available.right.latestEpochMs;
+            this.#lastWindow = available.right;
         }
         if (available.left !== undefined && this.#stopRefresh !== undefined) {
             void this.close(available.left.cause);
@@ -94,14 +100,31 @@ export class BrowserServerClockSession {
     readWorkEpochMs(): number {
         if (!this.signal.aborted) {
             const available = this.readWindow();
-            if (available.left !== undefined && this.#lastWorkEpochMs === undefined) {
+            if (available.left !== undefined && this.#lastWindow === undefined) {
                 throw available.left.cause;
             }
         }
-        if (this.#lastWorkEpochMs === undefined) {
+        if (this.#lastWindow === undefined) {
             throw new Error('Work timing requires an acquired server clock.');
         }
-        return this.#lastWorkEpochMs;
+        return this.#lastWindow.latestEpochMs;
+    }
+
+    /** What a page says last is signed after its clock ended, and takes milliseconds. */
+    keepLastReadingFor(work: () => Promise<void> | undefined): Promise<void> | undefined {
+        this.#lastReadingUses += 1;
+        let working: Promise<void> | undefined;
+        try {
+            working = work()?.finally(() => {
+                this.#lastReadingUses -= 1;
+            });
+            return working;
+        }
+        finally {
+            if (working === undefined) {
+                this.#lastReadingUses -= 1;
+            }
+        }
     }
 
     async close(reason = new Error('Server clock connection lifetime ended.')): Promise<void> {
@@ -132,7 +155,7 @@ export class BrowserServerClockSession {
             await this.close(acquired.left.cause);
             return acquired;
         }
-        this.#lastWorkEpochMs = acquired.right!.latestEpochMs;
+        this.#lastWindow = acquired.right!;
         this.#stopRefresh = startRepeating({
             timers: this.#input.timers,
             intervalMs: this.#input.refreshIntervalMs,

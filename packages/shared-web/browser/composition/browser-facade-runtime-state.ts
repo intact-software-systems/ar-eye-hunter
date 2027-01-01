@@ -189,6 +189,7 @@ export class BrowserFacadeRuntimeState implements RallarBrowserFacadeRuntimeCont
             shouldRetry: options.shouldRetry ?? operationDefaults?.shouldRetry,
             dataChannelLanes: options.dataChannelLanes ?? rtcDefaults?.dataChannelLanes,
             maxPeerConnections: options.maxPeerConnections ?? rtcDefaults?.maxPeerConnections,
+            edgeDelivery: options.edgeDelivery ?? rtcDefaults?.edgeDelivery,
             rttReportingDegreeLimit: options.rttReportingDegreeLimit ??
                 rtcDefaults?.rttReportingDegreeLimit,
             bootstrapDegree: options.bootstrapDegree ?? rtcDefaults?.bootstrapDegree
@@ -207,6 +208,7 @@ export class BrowserFacadeRuntimeState implements RallarBrowserFacadeRuntimeCont
             ...(resolved.maxPeerConnections !== undefined
                 ? { maxPeerConnections: resolved.maxPeerConnections }
                 : {}),
+            ...(resolved.edgeDelivery !== undefined ? { edgeDelivery: resolved.edgeDelivery } : {}),
             ...(resolved.rttReportingDegreeLimit !== undefined
                 ? { rttReportingDegreeLimit: resolved.rttReportingDegreeLimit }
                 : {}),

@@ -20,10 +20,10 @@ import type {
     ALQosPolicyRequest,
     ALRequestedAlgorithm
 } from './al-policy.ts';
+import { isALEdgeDeliveryFrame } from './audience-path/al-edge-delivery-type-ids.ts';
 import { toALNormalizableAckAlgos } from './validate-al-ack-support.ts';
 
-interface ALDefaultDeliveryPolicy
-    extends Pick<ALQosEffectivePolicy, 'delivery' | 'repair' | 'ack' | 'retry' | 'congestion'> {}
+interface ALDefaultDeliveryPolicy extends Pick<ALQosEffectivePolicy, 'delivery' | 'repair' | 'ack' | 'retry'> {}
 
 interface ALQosPolicyAdjustment {
     readonly effective: ALQosEffectivePolicy;
@@ -258,6 +258,7 @@ function toDefaultEffectivePolicy(msg: ALMessage): ALQosEffectivePolicy {
 
     return {
         ...toDefaultDeliveryPolicy(deliveryAlgo, msg.targets),
+        congestion: toDefaultCongestion(msg, deliveryAlgo),
         forwarding: {
             algo: 'target',
             opts: {
@@ -327,14 +328,14 @@ function toDefaultDeliveryPolicy(
             opts: {
                 maxAttempts: 3
             }
-        },
-        congestion: {
-            algo: 'drop-low',
-            opts: {
-                priority: deliveryAlgo === 'at-least-once' ? 5 : 0
-            }
         }
     };
+}
+
+/** The frames of edge delivery carry messages that must arrive, whatever they ask for themselves. */
+function toDefaultCongestion(msg: ALMessage, deliveryAlgo: ALDeliveryAlgo): ALQosEffectivePolicy['congestion'] {
+    const mustArrive = deliveryAlgo === 'at-least-once' || isALEdgeDeliveryFrame(msg);
+    return { algo: 'drop-low', opts: { priority: mustArrive ? 5 : 0 } };
 }
 
 function mergePolicyRequests(requests: readonly (ALQosPolicyRequest | undefined)[]): ALQosPolicyRequest {

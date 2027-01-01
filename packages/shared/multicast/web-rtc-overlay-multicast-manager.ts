@@ -1,3 +1,4 @@
+import { isALRoomSend } from '../al-contracts/al-audience-narrowing.ts';
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
@@ -16,6 +17,9 @@ import type {
     ALDeliverySettlementSink
 } from '../alm/delivery/al-delivery-lifecycle.ts';
 import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al-delivery-fallback-trigger.ts';
+import type { EdgeConfirmationFrame } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
+import type { EdgeConfirmationJoin } from '../alm/edge-delivery/edge-confirmation-join.ts';
+import { toEdgeOwnSend, type EdgeOwnSend } from '../alm/edge-delivery/to-edge-own-send.ts';
 import type { ALInboundPlanningObservations } from '../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
@@ -204,7 +208,10 @@ interface RtcOriginAdmittedMessage {
 export namespace WebRtcOverlayMulticastManager {
     export interface Channel {
         readHealth(): Pick<RtcDataChannelHealth, 'readyState' | 'bufferedAmount' | 'flowControl'>;
-        sendJson(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
+        sendJson(
+            frame: ALMessage | EdgeConfirmationFrame['frame'],
+            options?: RtcDataChannelSendOptions
+        ): RtcDataChannelSendResult;
     }
 
     export interface Peer {
@@ -248,6 +255,8 @@ export namespace WebRtcOverlayMulticastManager {
         readonly topicSubscriptions: RtcTopicSubscriptionReader;
         /** The session's principal (its clientId), whose subscribe grant a granted frame's delivery reads. */
         readonly selfPrincipalId: string;
+        /** Joins the confirmations of edge delivery for one neighbour; absent, each goes in a frame of its own. */
+        readonly confirmationJoin?: EdgeConfirmationJoin;
     }
 }
 
@@ -321,13 +330,7 @@ export class WebRtcOverlayMulticastManager {
         this.clock = dependencies.outboundRuntime.clock;
         this.canVerify = dependencies.publicationCrypto.kind === 'available';
         this.selfPrincipalId = dependencies.selfPrincipalId;
-        this.submission = new RtcOutboundSubmission({
-            connectionService: dependencies.connectionService,
-            clock: this.clock,
-            faultPort: dependencies.faultPort,
-            qosProvider: dependencies.qosProvider,
-            diagnostics: dependencies.outboundDiagnostics
-        });
+        this.submission = createRtcOutboundSubmission(dependencies);
         this.#heldRouteForwards = new RtcHeldRouteForwards(dependencies.outboundRuntime.workClock);
         this.#ownLateChildren = new RtcOwnLateChildren({
             selfPeerId: dependencies.connectionService.input.sessionId,
@@ -547,8 +550,7 @@ export class WebRtcOverlayMulticastManager {
      * an inbound message its admission already bounded, so it passes the circuit breaker but spends no send quota.
      */
     async handoffControlMessages(msgs: readonly ALMessage[]): Promise<void> {
-        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs, null);
-        for (const result of results) {
+        for (const result of await this.enqueueAllUncharged(msgs)) {
             const error = toRtcControlHandoffError(result);
             if (error !== undefined) {
                 throw error;
@@ -575,6 +577,49 @@ export class WebRtcOverlayMulticastManager {
                 return isALDeliveryAdmissionFallbackVerdict(result.verdict) ? { ...result, message: msg } : result;
             }
         );
+    }
+
+    /**
+     * The own room send as its two ends deliver it. Undefined for any other message, and while this page cannot freeze the
+     * audience. A granted publication goes today's way: a copy asks for no receipt, so a tab that has not subscribed could
+     * not say so, and would count as missing it.
+     */
+    readEdgeSend(msg: ALMessage): EdgeOwnSend | undefined {
+        if (this.disposed || !isALRoomSend(msg) || this.#publications.isGrantedPublication(msg)) {
+            return undefined;
+        }
+        const { policy, message } = this.toRtcOriginAdmittedMessage(msg);
+        const refusal = this.computeOriginRefusal({
+            msg: message,
+            original: msg,
+            policy,
+            storedSend: false,
+            fallbackLeg: false
+        });
+        return refusal.left === undefined ? toEdgeOwnSend(message, policy.effective) : undefined;
+    }
+
+    /**
+     * A frame that an earlier send or an arrival caused, a copy that goes again or a confirmation. Like a retransmission it
+     * passes the circuit breaker, spends no send quota and takes no place in the session's limits.
+     */
+    async enqueueUncharged(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
+        const [result] = await this.enqueueAllUncharged([msg]);
+        return result!;
+    }
+
+    private async enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+        return this.refuseIfCarrierClosed(msgs) ??
+            await this.enqueueThroughCircuitBreaker(
+                msgs,
+                () => this.outboundRuntime.enqueueAllIfAbsent(msgs, null, 'uncharged')
+            );
+    }
+
+    /** The sessions in the room the message names; undefined while this page knows no room. */
+    readRoomSessionIds(msg: ALMessage): ReadonlySet<string> | undefined {
+        const snapshot = this.readOutboundObservation(msg).room;
+        return snapshot && new Set(readGroupMemberSessionIds(snapshot));
     }
 
     /**
@@ -631,7 +676,11 @@ export class WebRtcOverlayMulticastManager {
         }
         return await this.orderingReports.admitAfterReports(
             msgs,
-            async () => await this.enqueueThroughCircuitBreaker(msgs, fallbackCarrier)
+            async () =>
+                await this.enqueueThroughCircuitBreaker(
+                    msgs,
+                    () => this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier)
+                )
         );
     }
 
@@ -657,12 +706,12 @@ export class WebRtcOverlayMulticastManager {
 
     private async enqueueThroughCircuitBreaker(
         msgs: readonly ALMessage[],
-        fallbackCarrier: 'ws' | null
+        enqueue: () => Promise<readonly ALOutboundEnqueueResult[]>
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
             async () => {
-                const results = await this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier);
+                const results = await enqueue();
                 results.forEach((result) => {
                     this.#ownLateChildren.acceptAdmission(result);
                     this.lateChildCopies.acceptAdmission(result);
@@ -1229,4 +1278,15 @@ export class WebRtcOverlayMulticastManager {
             submit: async () => await this.submitChildCopy(msg, lifecycle, ingressPeerId === null)
         });
     }
+}
+
+function createRtcOutboundSubmission(dependencies: WebRtcOverlayMulticastManager.Dependencies): RtcOutboundSubmission {
+    return new RtcOutboundSubmission({
+        connectionService: dependencies.connectionService,
+        clock: dependencies.outboundRuntime.clock,
+        faultPort: dependencies.faultPort,
+        qosProvider: dependencies.qosProvider,
+        diagnostics: dependencies.outboundDiagnostics,
+        confirmationJoin: dependencies.confirmationJoin
+    });
 }

@@ -116,6 +116,7 @@ function toRefreshOptions(
         ...(operationOptions.maxPeerConnections !== undefined
             ? { maxPeerConnections: operationOptions.maxPeerConnections }
             : {}),
+        ...(operationOptions.edgeDelivery !== undefined ? { edgeDelivery: operationOptions.edgeDelivery } : {}),
         ...(operationOptions.rttReportingDegreeLimit !== undefined
             ? {
                 rttReportingDegreeLimit: operationOptions.rttReportingDegreeLimit

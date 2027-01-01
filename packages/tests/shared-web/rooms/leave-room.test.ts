@@ -2,7 +2,8 @@ import {
     beforeEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { toMembershipScopedGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
@@ -63,6 +64,19 @@ describe('room leave operations', () => {
         expect(roomWorkflowMocks.operationLog).toEqual(['leave:room-1', 'hydrate:room-1']);
         expect(facade.rooms.current()).toBeUndefined();
         expect(facade.rooms.list()[0]?.snapshot).toBe(leftRoom);
+    });
+
+    it('confirms what it has of the room before it gives up its membership, as the room takes no frame of it after', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const room = createRoomSnapshot('room-1', ['session-1']);
+        seedRoomSnapshots([room]);
+        mockRoomLeaveSuccess(room);
+        vi.mocked(roomWorkflowMocks.context.middleware.rtcRxStreamer.flushConfirmations)
+            .mockImplementationOnce(() => void roomWorkflowMocks.operationLog.push('confirm'));
+
+        await createRallarFacade().rooms.leave({ roomRef: room.group });
+
+        expect(roomWorkflowMocks.operationLog.slice(0, 2)).toEqual(['confirm', 'leave:room-1']);
     });
 
     it.each(['the full room', 'its own row with another count'] as const)(

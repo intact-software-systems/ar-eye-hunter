@@ -55,6 +55,13 @@ import {
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
+import { createDefaultEdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
+import { EdgeCopyOutcomes } from '@shared/alm/edge-delivery/edge-copy-outcomes.ts';
+import {
+    EDGE_DELIVERY_DEFAULT_POLICY,
+    type EdgeDeliveryPolicy
+} from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
@@ -157,6 +164,8 @@ export interface MiddlewareInitOptions {
     readonly timeoutMs?: number;
     readonly dataChannelLanes?: readonly RtcDataChannelLaneConfig[];
     readonly maxPeerConnections?: number;
+    /** Set, a receipted room send over RTC is delivered by its two ends, by these times; absent, by the relays' receipts. */
+    readonly edgeDelivery?: EdgeDeliveryPolicy;
     readonly rttReportingDegreeLimit?: number;
     readonly bootstrapDegree?: number;
     readonly scope?: StateScope;
@@ -189,7 +198,12 @@ export type BrowserWebSocketCarrier = Pick<
 
 export type BrowserRtcOverlayCarrier = Pick<
     rtcEngine.InitialiseRtcOverlayMulticastManagerInput,
-    'webRtcConnectionService' | 'qboxEngine' | 'replacedLayoutOverlapMs'
+    | 'webRtcConnectionService'
+    | 'qboxEngine'
+    | 'replacedLayoutOverlapMs'
+    | 'outboundSettlements'
+    | 'outboundDiagnostics'
+    | 'confirmationJoin'
 >;
 
 export interface BrowserMiddlewareCreation {
@@ -617,8 +631,6 @@ export function toRtcOverlayMulticastManagerInput(
         // Every browser composition registers the delivery lifecycle, whose `resumed-fallback-sends` participant
         // watches the connect's resumed sends and so lets the durable and checkpoint lanes claim (P4).
         holdsResumedFallbacks: true,
-        outboundDiagnostics: input.linkEstimates.diagnostics,
-        outboundSettlements: input.linkEstimates.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
         // A topic's name or the advertised policy makes it granted, whether or not the frame names a room.
         grantedTopics: {
@@ -768,35 +780,26 @@ async function initialiseBrowserRtcTransport(
     const { webRtcConnectionService, rtcCaptureReceipt } = connection;
     const acquired: BrowserRtcAcquisitions = { webRtcConnectionService };
     try {
+        const confirmationJoin = createDefaultEdgeConfirmationJoin(input.options.edgeDelivery, input.workNowEpochMs);
+        const edgeOutcomes = new EdgeCopyOutcomes(input.linkEstimates.settlements.rtc);
         const webRtcOverlayMulticastManager = rtcEngine.initialiseRtcOverlayMulticastManager(
             toRtcOverlayMulticastManagerInput(input, {
                 webRtcConnectionService,
                 qboxEngine: input.webSocketTransport.qboxEngine,
-                replacedLayoutOverlapMs: input.replacedLayoutOverlapMs
+                replacedLayoutOverlapMs: input.replacedLayoutOverlapMs,
+                outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
+                outboundDiagnostics: (event) =>
+                    input.linkEstimates.diagnostics(edgeOutcomes.toMessageDiagnostic(event)),
+                confirmationJoin
             })
         );
         acquired.webRtcOverlayMulticastManager = webRtcOverlayMulticastManager;
-        const rtcRxStreamer = rtcEngine.initialiseRtcRxStreamer(
-            {
-                webRtcOverlayMulticastManager,
-                nowEpochMs: input.nowEpochMs,
-                rttCreationNowEpochMs: input.rttCreationNowEpochMs,
-                workNowEpochMs: input.workNowEpochMs,
-                publicationCrypto: input.publicationCrypto,
-                qboxEngine: input.webSocketTransport.qboxEngine,
-                clientData: input.clientData,
-                inboundStores: input.inboundStores,
-                inboundVolatileStores: input.inboundVolatileStores,
-                durableWorkOwnership: input.options.durableWorkOwnership,
-                roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
-                inboundDiagnostics: input.inboundOrderingCounters.sink,
-                onDataAdmission: (message, admission) =>
-                    input.webSocketTransport.webSocketQueueBox.recordDataAdmission(message, admission),
-                onResyncRequired: input.options.onResyncRequired,
-                onOrderingSkip: input.options.onOrderingSkip,
-                appHandOvers: input.appHandOvers
-            }
-        );
+        const edgeDelivery = createBrowserEdgeDelivery(input, {
+            carrier: webRtcOverlayMulticastManager,
+            confirmationJoin,
+            outcomes: edgeOutcomes
+        });
+        const rtcRxStreamer = initialiseBrowserRtcRxStreamer(input, webRtcOverlayMulticastManager, edgeDelivery);
         acquired.rtcRxStreamer = rtcRxStreamer;
         registerBrowserRttEgress(input, rtcRxStreamer);
         registerBrowserRtcPeerStreaming(webRtcConnectionService, rtcRxStreamer);
@@ -819,6 +822,54 @@ async function initialiseBrowserRtcTransport(
             .catch((failure) => reportBrowserConnectionCleanupFailure(toError(failure)));
         throw caught;
     }
+}
+
+function initialiseBrowserRtcRxStreamer(
+    input: InitialiseBrowserRtcTransportInput,
+    webRtcOverlayMulticastManager: WebRtcOverlayMulticastManager,
+    edgeDelivery: EdgeDelivery
+): WebRtcRxStreamerService {
+    return rtcEngine.initialiseRtcRxStreamer({
+        webRtcOverlayMulticastManager,
+        nowEpochMs: input.nowEpochMs,
+        rttCreationNowEpochMs: input.rttCreationNowEpochMs,
+        workNowEpochMs: input.workNowEpochMs,
+        publicationCrypto: input.publicationCrypto,
+        qboxEngine: input.webSocketTransport.qboxEngine,
+        clientData: input.clientData,
+        inboundStores: input.inboundStores,
+        inboundVolatileStores: input.inboundVolatileStores,
+        durableWorkOwnership: input.options.durableWorkOwnership,
+        roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
+        inboundDiagnostics: input.inboundOrderingCounters.sink,
+        onDataAdmission: (message, admission) =>
+            input.webSocketTransport.webSocketQueueBox.recordDataAdmission(message, admission),
+        onResyncRequired: input.options.onResyncRequired,
+        onOrderingSkip: input.options.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
+        edgeDelivery
+    });
+}
+
+/** Every page reads the frames of edge delivery, so a room may hold pages with the setting and without it. */
+function createBrowserEdgeDelivery(
+    input: InitialiseBrowserRtcTransportInput,
+    way: Pick<EdgeDelivery.Dependencies, 'carrier' | 'confirmationJoin' | 'outcomes'>
+): EdgeDelivery {
+    return new EdgeDelivery({
+        selfSessionId: input.clientData.sessionId,
+        sends: input.options.edgeDelivery !== undefined,
+        policy: input.options.edgeDelivery ?? EDGE_DELIVERY_DEFAULT_POLICY,
+        ...way,
+        settlements: (settlement) => way.outcomes.accept(settlement),
+        savedSends: input.checkpointStores.rtcOverlay.edgeSavedSends,
+        diagnostics: input.linkEstimates.diagnostics,
+        queueEngine: input.webSocketTransport.qboxEngine,
+        nowMs: input.workNowEpochMs,
+        random: Math.random,
+        // Eight random characters tell the streams of one page apart, also from those before a reload.
+        newStreamId: () => crypto.randomUUID().slice(0, 8)
+    });
 }
 
 function createBrowserRtcGroupSnapshotRefresh(

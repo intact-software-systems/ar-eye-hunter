@@ -18,6 +18,8 @@ import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-sn
 import * as websocketFactory from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import { newALBroadcastMessage, newALEventRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { decodeEdgeConfirmationBundle, isEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
+import type { EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -67,6 +69,8 @@ export interface ConnectedRtcPageInput {
     readonly replacedLayoutOverlapMs: number;
     /** The type of the messages the page's app takes. */
     readonly typeId: string;
+    /** How the page's own receipted sends travel when their two ends own them; absent, as without the setting. */
+    readonly edgeDelivery?: EdgeDeliveryPolicy;
 }
 
 /**
@@ -104,6 +108,11 @@ export interface ConnectedRtcPage {
     holdBackProof(message: ALMessage): () => void;
     /** How often the page read the room by HTTP since it connected. */
     readRoomReadCount(): number;
+    /** Ends the connection as the product does, whatever ends it: the server clock first, then every transport. */
+    end(): Promise<void>;
+    isLinkOpen(peerId: string): boolean;
+    /** Leaves the channel to `peerId` no room for another frame. */
+    fillLink(peerId: string): void;
 }
 
 const API_ORIGIN = 'http://api.test';
@@ -138,9 +147,11 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
         'rtc',
         createConnectOptions(input, createPageSubtle(ROOM_PUBLICATION_CRYPTO.subtle, heldBackProofs), observeInbound)
     );
-    onTestFinished(async () => {
+    const end = async (): Promise<void> => {
+        void connected.serverClock.close();
         await closeBrowserTransportResources({ ...connected.middleware, serverClock: connected.serverClock });
-    });
+    };
+    onTestFinished(end);
 
     const channels = new Map<string, SimulatedNativeRtcDataChannel>();
     const delivered: ALMessage[] = [];
@@ -183,7 +194,12 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
             heldBackProofs.set(message.id.msgId, promise);
             return resolve;
         },
-        readRoomReadCount: () => roomReads.length - connectReadCount
+        readRoomReadCount: () => roomReads.length - connectReadCount,
+        end,
+        isLinkOpen: (peerId) => channels.get(peerId)!.readyState === 'open',
+        fillLink: (peerId) => {
+            channels.get(peerId)!.bufferedAmount = 1_000_000;
+        }
     };
 }
 
@@ -222,6 +238,7 @@ function createConnectOptions(
             findGroupSnapshot: findGroupStateSnapshotByRef
         }),
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+        edgeDelivery: input.edgeDelivery,
         serverBuildSink: () => {},
         durableWorkOwnership: new BrowserALDurableWorkClaim({
             scope,
@@ -342,6 +359,9 @@ async function openPeerChannel(
 function toSentMessage(frame: string | Blob | ArrayBuffer | ArrayBufferView<ArrayBuffer>): readonly ALMessage[] {
     const text = String(frame);
     const value = JSON.parse(text);
+    if (isEdgeConfirmationBundle(value)) {
+        return decodeEdgeConfirmationBundle(value).right!;
+    }
     return value.type === 'ping' || isRtcRouteNeed(value) ? [] : [decodePersistedALMessage(text)];
 }
 

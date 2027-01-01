@@ -14,6 +14,7 @@ import type { RallarSubscriptionScope } from '@shared-web/browser/rallar-shared-
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGroupPresencePolicy } from '@shared-web/browser/session/group-presence-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import type { EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundRuntimeDiagnosticsSink } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
@@ -194,6 +195,8 @@ interface RallarRtcDefaults {
     readonly connectOnWait?: boolean;
     readonly dataChannelLanes?: readonly RtcDataChannelLaneConfig[];
     readonly maxPeerConnections?: number;
+    /** Set, a receipted room send over RTC is delivered by its two ends, by these times; absent, by the relays' receipts. */
+    readonly edgeDelivery?: EdgeDeliveryPolicy;
     readonly rttReportingDegreeLimit?: number;
     readonly bootstrapDegree?: number;
 }

@@ -39,6 +39,21 @@ export function toALOutboundFirstHopResendIdentity(msgId: string, next: ALOutbou
     return toALOutboundEffectId([FIRST_HOP_LABEL, msgId, next.attempts, next.deadlineAtMs]);
 }
 
+/**
+ * The effect id of the first send of a copy that goes again under an id of its own, named as the resend it is of its
+ * message, after the receipt wait number `endedWaits`. An id that names no send stays.
+ */
+export function toALOutboundResendEffectId(sendEffectId: string, endedWaits: number): string {
+    return decodeALOutboundSendEffectId(sendEffectId).fold(
+        () => sendEffectId,
+        ({ msgId, attemptIdentity }) => {
+            const ended = { attempts: endedWaits, deadlineAtMs: 0 };
+            const resend = encodeURIComponent(toALOutboundAckTimeoutRepairHintEffectId(msgId, ended));
+            return sendEffectId.replace(`:${encodeURIComponent(attemptIdentity)}:`, `:${resend}:`);
+        }
+    );
+}
+
 /** The identity of a dequeued message's dispatch: the claim of its queue row, by number and first reservation. */
 export function toALOutboundQueueClaimIdentity(claims: number, reservedAt: string | null): string {
     return JSON.stringify([QUEUE_CLAIM_LABEL, claims, reservedAt]);

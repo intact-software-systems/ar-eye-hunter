@@ -216,6 +216,7 @@ function createServerClock(readWindow: () => RemoteClockWindow | undefined) {
             return window ? Either.ofRight(window) : Either.ofLeft({ code: 'closed', cause: new Error('No reading.') });
         },
         readWorkEpochMs: () => 0,
+        keepLastReadingFor: (work) => work(),
         close: () => Promise.resolve()
     };
     vi.spyOn(transportRuntime, 'readMiddleware').mockReturnValue(createDefaultApiMiddlewareTestDouble({ serverTime }));

@@ -36,6 +36,10 @@ class BrowserServerClockFixture implements BrowserServerClockSession.Port {
         return this.#lastWorkEpochMs;
     }
 
+    keepLastReadingFor(work: () => Promise<void> | undefined): Promise<void> | undefined {
+        return work();
+    }
+
     async close(reason = new Error('Test connection clock ended.')): Promise<void> {
         this.#lifetime.abort(reason);
     }

@@ -30,6 +30,17 @@ replaced impairment could not have delivered, and each test states its own timeo
 Avoid bare `npx playwright test` from the repository root. There is no root
 config because a root default can silently start the wrong app for a test path.
 
+## The ALM conformance lane with edge delivery
+
+`apps/rallar-black-box/playwright.full-stack-edge-delivery.config.ts` is the full-stack config with one difference: every
+page of the ALM conformance lane connects with edge delivery at its default policy. It is started by hand, and no workflow
+runs it. The last `--config` counts, so the lane's own script starts it. Run the script without it as the baseline:
+
+```sh
+RALLAR_BLACK_BOX_ALM_CARRIERS=rtc npm run test:rallar:full-stack:memory:alm -- --workers=1 --trace off \
+  --config apps/rallar-black-box/playwright.full-stack-edge-delivery.config.ts
+```
+
 ## Room journey measurements
 
 The full-stack AR Eye and Relic configs use the shared room journey reporter.

@@ -232,6 +232,48 @@ describe('browser server clock connection lifetime', () => {
         expect(session.readWorkEpochMs()).toBe(10_001);
     });
 
+    it('answers its last reading after its end only while the last work of the page runs', async () => {
+        const clock = new BrowserServerClock(clockConfig, {
+            serverBuildSink: () => {},
+            nowMonotonicMs: () => 0,
+            nowDeviceEpochMs: () => 0,
+            fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
+        });
+        const session = new BrowserServerClockSession({
+            clock,
+            timers: createManualTimers(0),
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
+            renewClock: () => clock.refresh(),
+            refreshIntervalMs: 50,
+            ...retryPolicy
+        });
+        await session.start();
+        const last = session.readWindow();
+        expect(session.keepLastReadingFor(() => undefined)).toBeUndefined();
+        const working = Promise.withResolvers<void>();
+        await session.close();
+        expect(session.readWindow().left?.code).toBe('closed');
+
+        const kept = session.keepLastReadingFor(() => {
+            expect(session.readWindow()).toEqual(last);
+            return working.promise;
+        });
+        expect(session.readWindow()).toEqual(last);
+        expect(session.keepLastReadingFor(() => undefined)).toBeUndefined();
+        expect(session.readWindow()).toEqual(last);
+        working.resolve();
+        await kept;
+
+        expect(session.readWindow().left?.code).toBe('closed');
+        expect(() =>
+            session.keepLastReadingFor(() => {
+                throw new Error('Nothing was sent.');
+            })
+        ).toThrow('Nothing was sent.');
+        expect(session.readWindow().left?.code).toBe('closed');
+    });
+
     it('bounds creation and expiry at both drift limits while renewal is unavailable', async () => {
         const timers = createManualTimers(0);
         const epoch = 100_000;

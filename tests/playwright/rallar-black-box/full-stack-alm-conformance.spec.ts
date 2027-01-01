@@ -567,6 +567,7 @@ async function toPlannedScenarios(
 ): Promise<readonly PlannedScenario[]> {
     const selection: AlmLaneScenarioSelection = {
         ...toAlmLaneRunSelection(run),
+        edgeDelivery: readLaneEdgeDelivery(),
         cellSettle: {
             kind: 'barriered',
             rtcReplacedLayoutOverlapMs: await readStatedReplacedLayoutOverlapMs({
@@ -591,6 +592,11 @@ async function toPlannedScenarios(
         }
         return { cell, scenario };
     });
+}
+
+/** Stated by the project of `playwright.full-stack-edge-delivery.config.ts` alone; the lane's own project names none. */
+function readLaneEdgeDelivery(): AlmLaneScenarioSelection['edgeDelivery'] {
+    return test.info().project.metadata.almEdgeDelivery === 'default' ? 'default' : undefined;
 }
 
 /** The port the API itself listens on, so a relay's counts hold the pages' traffic alone. */

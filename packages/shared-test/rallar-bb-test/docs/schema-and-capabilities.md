@@ -1772,6 +1772,14 @@ and `none-told-on-key`: they read the cell's own history for a told skip whose `
 `alm-<carrier>-<scenarioKey>` prefix or is the bare scenario key, and fail the cell on one. Absent, the page listens
 for none, and a skip the browser tells reaches no listener of the cell.
 
+### The lane-only `rallar.edgeDelivery` connect field
+
+`rtc.connect.rallar.edgeDelivery` is `'default'` or absent; any other value fails the connect. Like `recoveryOwner` it is
+validated in the page only. `default` connects with the browser option `rtc.edgeDelivery` at `EDGE_DELIVERY_DEFAULT_POLICY`,
+so the page's receipted RTC sends are repaired by their two ends. Absent, the page names no policy, as a product page by
+default. The ALM conformance lane sets it on every connect when its Playwright project says so, which only
+`apps/rallar-black-box/playwright.full-stack-edge-delivery.config.ts` does.
+
 ### The lane-only `rallar.rejoin` connect field
 
 `rtc.connect.rallar.rejoin` is `'after-suspension'`, `'none'` or absent, which reads as `none`; any other value fails

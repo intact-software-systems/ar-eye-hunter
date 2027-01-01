@@ -200,7 +200,8 @@ export function toConnectCommand(step: AlmConformanceStepInput): RallarBlackBoxT
             ...(step.role === 'successor' ? RESTORED_SESSION_RALLAR : {}),
             ...(installsRecoveryOwner(step) ? { recoveryOwner: 'record' } : {}),
             ...(isAlmTrackBreakListenerInstalled(step) ? { trackBreakListener: 'record' } : {}),
-            ...(step.messages.order === undefined ? {} : { channelOrder: step.messages.order })
+            ...(step.messages.order === undefined ? {} : { channelOrder: step.messages.order }),
+            ...(input.edgeDelivery === undefined ? {} : { edgeDelivery: input.edgeDelivery })
         },
         timeoutMs: CONNECT_TIMEOUT_MS,
         ...(input.carrier === 'ws' || !waitsForReadyPeers(step) ? {} : {

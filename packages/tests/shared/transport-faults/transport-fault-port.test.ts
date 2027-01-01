@@ -4,14 +4,19 @@ import {
     newALNackControlMessage,
     newALRepairControlMessage
 } from '@shared/al-contracts/al-control.ts';
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
+import { toEdgeConfirmationFrames } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
+import { toEdgeConfirmationMessage, toEdgeCopyMessage } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import {
     createPassThroughTransportFaultPort,
-    createScriptedTransportFaultPort
+    createScriptedTransportFaultPort,
+    type TransportFaultMatch
 } from '@shared/transport-faults/transport-fault-port.ts';
 import { describe, expect, it } from 'vitest';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 
+const ROOM = { applicationId: 'app', workspaceId: 'default', groupId: 'room-1' };
 /** Both carriers put `JSON.stringify(ALMessage)` on the wire, so the frames here are built, not hand-written. */
 const ackFrame = JSON.stringify(newALAckControlMessage(
     { v: 4, msgId: 'ctl-1', senderId: 'b', ts: 1, traceId: 'trace-transport-fault-port' },
@@ -243,6 +248,76 @@ describe('transport fault port', () => {
         expect(port.decideSend('rtc', JSON.stringify({ id: { msgId: 'm' }, typeId: 'chat' })))
             .toEqual({ kind: 'pass' });
         expect(port.decideSend('rtc', dataFrame)).toEqual({ kind: 'drop', faultId: 'drop-chat' });
+    });
+});
+
+describe('transport faults on the frames of edge delivery', () => {
+    const roomMessage: ALMessage = {
+        ...JSON.parse(dataFrame),
+        targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['b'], snapshotVersion: 1 }
+    };
+    const toCopy = (takesEveryWay: boolean) =>
+        toEdgeCopyMessage({
+            message: roomMessage,
+            copy: {
+                msgId: roomMessage.id.msgId,
+                message: roomMessage,
+                frameId: newALMessageId('a'),
+                replacedFrameIds: [],
+                number: 1,
+                stream: 's1',
+                position: 1,
+                lowestOpenPosition: 1,
+                recipients: ['b'],
+                takesEveryWay
+            }
+        });
+    const toConfirmation = (takesOtherWay: boolean) =>
+        toEdgeConfirmationMessage({
+            selfSessionId: 'b',
+            groupRef: ROOM,
+            statements: [{
+                senderId: 'a',
+                stream: 's1',
+                ranges: [[1, 1]],
+                latest: { position: 1, copyNumber: 1, heldMs: 0 },
+                asksThrough: undefined
+            }],
+            takesOtherWay,
+            nowMs: 1,
+            expiresAtMs: 10
+        });
+    const inject = (match: Partial<TransportFaultMatch>, action: 'drop' | 'backpressure' = 'drop') => {
+        const port = createScriptedTransportFaultPort();
+        port.inject({
+            faultId: 'held',
+            carrier: 'rtc',
+            match: { controlType: undefined, typeId: undefined, msgId: undefined, ...match },
+            action,
+            remaining: 'until-cleared'
+        });
+        return port;
+    };
+
+    it.each([false, true])('meets a copy by the type and the id of the message in it, every way %s', (takesEveryWay) => {
+        const copy = toCopy(takesEveryWay);
+
+        expect(inject({ typeId: 'chat' }).decideSend('rtc', JSON.stringify(copy))).toEqual({ kind: 'drop', faultId: 'held' });
+        expect(inject({ msgId: roomMessage.id.msgId }).decideSend('rtc', JSON.stringify(copy)))
+            .toEqual({ kind: 'drop', faultId: 'held' });
+        expect(inject({ typeId: 'chat' }, 'backpressure').decideBackpressure('rtc', copy)).toBe(true);
+        expect(inject({ typeId: 'other' }).decideSend('rtc', JSON.stringify(copy))).toEqual({ kind: 'pass' });
+        expect(inject({ controlType: 'ack' }).decideSend('rtc', JSON.stringify(copy))).toEqual({ kind: 'pass' });
+    });
+
+    it('meets a confirmation as an ack, by itself and joined with others', () => {
+        const [joined] = toEdgeConfirmationFrames([toConfirmation(false), toConfirmation(false)]);
+
+        for (const frame of [toConfirmation(false), toConfirmation(true), joined.frame]) {
+            expect(inject({ controlType: 'ack' }).decideSend('rtc', JSON.stringify(frame))).toEqual({ kind: 'drop', faultId: 'held' });
+            expect(inject({ controlType: 'nack' }).decideSend('rtc', JSON.stringify(frame))).toEqual({ kind: 'pass' });
+        }
+        expect(joined.confirmations).toHaveLength(2);
     });
 });
 

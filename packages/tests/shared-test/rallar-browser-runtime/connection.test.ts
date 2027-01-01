@@ -5,6 +5,7 @@ import {
     AL_PUBLICATION_STAGE_LIMITS,
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     type ALOrderedTrackRateLimits
@@ -255,6 +256,24 @@ it('holds a connect\'s lowered publication limits for the session the facade ini
     await runtime.close();
 
     expect(read).toEqual([lowered, AL_PUBLICATION_STAGE_LIMITS]);
+});
+
+it('connects with edge delivery at the product\'s default policy only when the connect names it', async () => {
+    const runtime = await loadRuntime();
+    const config = {
+        connection: 'aliceAlm',
+        actor: 'alice',
+        rallar: { apiBaseUrl: 'https://api.example.test', applicationId: 'app-1', username: 'alice', password: 'secret' }
+    };
+
+    await runtime.connect({ ...config, rallar: { ...config.rallar, edgeDelivery: 'default' } });
+    await runtime.close();
+    await runtime.connect(config);
+
+    expect(facade.records.defaultWrites.map((defaults) => defaults?.rtc)).toEqual([
+        { edgeDelivery: EDGE_DELIVERY_DEFAULT_POLICY },
+        {}
+    ]);
 });
 
 it('holds a connect\'s ordered track rate for the session the facade initialises, and the shipped default after', async () => {
