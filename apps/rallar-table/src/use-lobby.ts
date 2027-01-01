@@ -18,12 +18,19 @@ import {
 } from './table-room.ts';
 import { useLobbySession } from './use-lobby-session.ts';
 
-export function useLobby(left: Promise<void>) {
+export interface LobbyLifecycle {
+    /** The page now runs as a guest instead of the stored login. */
+    becameGuest(): void;
+    /** The lobby is gone, and its table and guest session have been left. */
+    closed(): void;
+}
+
+export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
     const [user, setUser] = useState<string>();
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
     const [table, setTable] = useState<TableRoom>();
-    const { lifetime, pending, current } = useLobbySession({ left, setUser, setBusy, setError, setTable });
+    const { lifetime, pending, current } = useLobbySession({ closed, setUser, setBusy, setError, setTable });
     function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
         const { signal } = lifetime;
         setError('');
@@ -58,6 +65,7 @@ export function useLobby(left: Promise<void>) {
     }
 
     function enterPrivate(entry: TemporaryGameEntry) {
+        becameGuest();
         run(async (signal) => {
             const result = await openPrivateTable(entry, signal);
             current.current = result;

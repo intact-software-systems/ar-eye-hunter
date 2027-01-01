@@ -38,6 +38,7 @@ const reload = vi.fn();
 let container: HTMLElement;
 let root: Root;
 let left: boolean;
+let endSession: () => void;
 
 beforeEach(async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -49,6 +50,10 @@ beforeEach(async () => {
     });
     vi.spyOn(rallar, 'setup').mockResolvedValue({} as Awaited<ReturnType<typeof rallar.setup>>);
     vi.spyOn(rallar, 'session').mockReturnValue({ clientId: 'guest' } as ReturnType<typeof rallar.session>);
+    vi.spyOn(rallar.auth, 'onChange').mockImplementation((listener) => {
+        endSession = () => listener({ reason: 'expired', authenticated: false });
+        return () => {};
+    });
     vi.spyOn(rallar.ws, 'onLifecycle').mockReturnValue(() => {});
     vi.spyOn(rallar, 'disconnect').mockImplementation(disconnect.mockReset().mockResolvedValue(undefined));
     vi.spyOn(window.location, 'reload').mockImplementation(reload.mockReset());
@@ -98,16 +103,17 @@ it('tells the player who stays why a private table closed, until they choose the
     expect(gameNightNavigation.friendTable).toBeUndefined();
 
     await pressLibrary();
-    expect(left).toBe(true);
     // The fresh page signs the stored account in again after the guest session ended.
     expect(reload).toHaveBeenCalledTimes(1);
 });
 
-it('takes the player who leaves a private table to the library after their guest session has ended', async () => {
+it('keeps the player who leaves a private table on the leaving screen until the library can load with their login', async () => {
     const ending = Promise.withResolvers<void>();
     disconnect.mockReturnValue(ending.promise);
     await pressLibrary();
-    expect(left).toBe(true);
+    // The library would be open for play here, and the reload would end whatever the player opened in it.
+    expect(left).toBe(false);
+    expect(container.textContent).toBe('Leaving the table…');
     expect(reload).not.toHaveBeenCalled();
     await act(async () => ending.resolve());
     expect(reload).toHaveBeenCalledTimes(1);
@@ -125,4 +131,24 @@ it('keeps the finished result when a friend leaves instead of playing again', as
     await act(async () => TableSocket.current.onclose!({ code: 4004, reason: 'left' }));
     expect(container.textContent).toContain('You won · Lower sum wins.');
     expect(container.textContent).toContain('Your friend left.');
+});
+
+it('shows that the table has closed when the server has ended the guest’s seat', async () => {
+    await act(async () => endSession());
+    expect(container.querySelector('[role=status]')?.textContent).toBe('The table has closed.');
+});
+
+it('opens the library after three seconds when the server does not confirm that the player left', async () => {
+    vi.useFakeTimers();
+    try {
+        disconnect.mockReturnValue(new Promise(() => {}));
+        await pressLibrary();
+        await vi.advanceTimersByTimeAsync(2_900);
+        expect(reload).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(200);
+        expect(reload).toHaveBeenCalledTimes(1);
+    }
+    finally {
+        vi.useRealTimers();
+    }
 });

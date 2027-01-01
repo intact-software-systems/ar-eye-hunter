@@ -232,8 +232,9 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             readStatus: this.status
         }));
         this.subscriptions.add(this.input.status.onStatus(() => {
-            this.syncSnapshotWindow.observeAppointment();
+            // The appointment goes last: it can find the auth session ended and stop the relay with its heartbeat.
             this.observeHeartbeatAllowance();
+            this.syncSnapshotWindow.observeAppointment();
         }));
         this.subscriptions.add(this.input.messages.ws.onMessage<RallarDirectorRelayEnvelope>(
             { topicId: this.topicId },
@@ -400,7 +401,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
 
     /** The appointment often arrives after the relay started, and a later one can allow another silence. */
     private observeHeartbeatAllowance(): void {
-        if (!this.stopped && this.heartbeatIntervalMs !== this.computeHeartbeatIntervalMs()) {
+        if (this.heartbeatIntervalMs !== this.computeHeartbeatIntervalMs()) {
             this.cancelHeartbeat?.();
             this.scheduleHeartbeat();
         }

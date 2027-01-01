@@ -20,11 +20,12 @@ import {
     type Match,
     type TurnState
 } from '../table-match.ts';
-import { reconnectTable, watchWaitingRoom, type TableRoom } from '../table-room.ts';
+import { reconnectTable, type TableRoom } from '../table-room.ts';
 import { credentials } from './credentials.ts';
 import type { GroupTableProps } from './group-table.tsx';
 import type { PartyUpdate } from './party-game.ts';
 import { toEndingStatus } from './table-ending.ts';
+import { useClosedRoom } from './use-closed-room.ts';
 
 interface ShownMatch {
     readonly match?: Match<TurnState<number>>;
@@ -67,7 +68,6 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         onEnd({ title: game.name, result: toResult(shown), status });
     }
     const closed = useEffectEvent((reason: string) => end(toEndingStatus(reason, table.count)));
-    const waiting = !classic && !state?.match && !offline && !table.creator;
     const wayBack = useFriendSocket({
         table,
         socket,
@@ -85,16 +85,13 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         setAttempt((n) => n + 1);
         wayBack.current?.resume();
     };
-    const lose = useEffectEvent(() => {
+    function lose() {
         closeSocket(socket.current);
         setOffline(true);
         reconnect();
-    });
-    useEffect(() => {
-        if (waiting) {
-            return watchWaitingRoom(table.room, () => closed(''), lose);
-        }
-    }, [waiting, table]);
+    }
+    const waiting = !classic && !state?.match && !offline && !table.creator;
+    useClosedRoom({ table, waiting, closed: () => closed(''), lose });
     return {
         state,
         offline,

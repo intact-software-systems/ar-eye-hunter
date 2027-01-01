@@ -235,7 +235,7 @@ export async function reconnectTable(room: RallarRoomSession, signal: AbortSigna
     await rallar.rooms.enter({ roomRef: room.roomRef, presenceOnly: true, signal });
 }
 
-// The creator can close the Rallar room before ever connecting to the referee. A private guest's session ends with it.
+// The creator can close the Rallar room before ever connecting to the referee.
 export function watchWaitingRoom(room: TableRoom['room'], end: () => void, disconnect: () => void) {
     const abort = new AbortController();
     const { signal } = abort;
@@ -254,7 +254,7 @@ export function watchWaitingRoom(room: TableRoom['room'], end: () => void, disco
                 if (signal.aborted) {
                     return;
                 }
-                if (!rallar.session() || error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
+                if (error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
                     end();
                 }
                 else {

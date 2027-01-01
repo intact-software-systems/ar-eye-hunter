@@ -5,32 +5,35 @@ import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts'
 
 import type { TableRoom } from '../table-room.ts';
 
-const leaveTimeoutMs = 5_000;
-
-/** Ends the player's guest session, also when the server does not answer. */
+/** Ends the player's guest session, also when the server refuses the rest. */
 export async function leavePrivateTable({ room, creator }: TableRoom) {
-    const signal = AbortSignal.timeout(leaveTimeoutMs);
     try {
-        await (creator ? closeRoom(room, signal) : freeSeat(room, signal));
+        await (creator ? closeRoom(room) : freeSeat(room));
     }
     finally {
         await rallar.disconnect();
     }
 }
 
-async function freeSeat(room: TableRoom['room'], signal: AbortSignal) {
-    await room.leave({ signal });
+async function freeSeat(room: TableRoom['room']) {
+    await room.leave();
     await new GuestEventTransfer(room.roomRef).forget();
 }
 
 /** A guest cannot archive a room. The host withdraws the invitation and then ends every other seat. */
-async function closeRoom(room: TableRoom['room'], signal: AbortSignal) {
+async function closeRoom(room: TableRoom['room']) {
     const { roomRef } = room;
     const guestInvitationVerifier = await hashRoomInvitationSecret(createRoomGuestSecret());
-    const { group, members } = await rallar.rooms.update({ roomRef, guestInvitationVerifier, signal });
-    for (const { principalId, status } of members) {
-        if (status === 'active' && principalId !== group.ownerPrincipalId) {
-            await rallar.rooms.removeMember(roomRef, principalId, { signal });
-        }
+    const { group, members } = await rallar.rooms.update({ roomRef, guestInvitationVerifier });
+    const friends = members.filter(({ principalId, status }) =>
+        status === 'active' && principalId !== group.ownerPrincipalId
+    );
+    // The server orders removals that meet, and every friend is told even when one removal fails.
+    const removals = await Promise.allSettled(
+        friends.map(({ principalId }) => rallar.rooms.removeMember(roomRef, principalId))
+    );
+    const failed = removals.find((removal) => removal.status === 'rejected');
+    if (failed) {
+        throw failed.reason;
     }
 }
