@@ -40,16 +40,16 @@ describe('a page\'s socket', () => {
     it('sends every message in the slim form, from the first one on', async () => {
         const { client, socket } = await connectPage();
 
-        client.sendAsJsonString(JSON.stringify(MESSAGE));
+        client.send(JSON.stringify(MESSAGE));
 
         expect(SLIM).toMatch(/^al5/);
         expect(socket.sent).toEqual([SLIM]);
     });
 
-    it.each(['{"type":"ping","ts":1}', '[1,2]', '"al5"', '7', 'null'])('sends %s, which is no message, as it is', async (text) => {
+    it.each(['{"type":"ping","ts":1}', '[1,2]', '"al5"', '7', 'null'])('sends %s, which is no message, as JSON', async (text) => {
         const { client, socket } = await connectPage();
 
-        client.sendAsJsonString(text);
+        client.send(text);
 
         expect(socket.sent).toEqual([text]);
     });

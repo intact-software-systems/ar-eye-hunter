@@ -283,20 +283,20 @@ export class JsonWebSocketClient {
     }
 
     /**
-     * Sends JSON text. A scripted fault reads that text. A message then leaves in the slim form, which every server reads,
-     * and any other value as it is.
+     * Sends the value that a JSON text holds: a message in the slim form, which every server reads, and any other value
+     * as JSON. A scripted fault reads the given text.
      */
-    sendAsJsonString(data: string): void {
-        const decision = this.faultPort.decideSend('ws', data);
+    send(jsonText: string): void {
+        const decision = this.faultPort.decideSend('ws', jsonText);
         if (decision.kind === 'drop') {
             return;
         }
         if (decision.kind === 'delay') {
-            setTimeout(() => this.writeToSocketIfOpen(data), decision.delayMs);
+            setTimeout(() => this.writeIfOpen(jsonText), decision.delayMs);
             return;
         }
 
-        this.requireOpenSocket().send(toALWireText(JSON.parse(data)));
+        this.writeWireText(this.requireOpenSocket(), jsonText);
     }
 
     private requireOpenSocket(): WebSocket {
@@ -307,10 +307,14 @@ export class JsonWebSocketClient {
     }
 
     /** A delayed frame settles quietly if the socket closed while it was waiting. */
-    private writeToSocketIfOpen(data: string): void {
+    private writeIfOpen(jsonText: string): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(toALWireText(JSON.parse(data)));
+            this.writeWireText(this.ws, jsonText);
         }
+    }
+
+    private writeWireText(socket: WebSocket, jsonText: string): void {
+        socket.send(toALWireText(JSON.parse(jsonText)));
     }
 
     close(code?: number, reason?: string): void {

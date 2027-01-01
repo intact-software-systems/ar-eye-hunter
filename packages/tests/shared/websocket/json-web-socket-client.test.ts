@@ -47,7 +47,7 @@ describe('JsonWebSocketClient', () => {
 
         socket.receive(JSON.stringify({ ok: 1 }));
 
-        client.sendAsJsonString('{"pong":true}');
+        client.send('{"pong":true}');
 
         expect(lifecycle).toEqual(['open']);
         await vi.waitFor(() => expect(messages).toEqual(['{"ok":1}']));
@@ -88,7 +88,7 @@ describe('JsonWebSocketClient', () => {
         expect(client.ws).toBeUndefined();
         expect(closeNotifications).toBe(0);
 
-        expect(() => client.sendAsJsonString('{"nope":true}')).toThrow(
+        expect(() => client.send('{"nope":true}')).toThrow(
             'WebSocketClient: cannot send; socket is not open.'
         );
     });

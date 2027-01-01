@@ -55,8 +55,8 @@ describe('JsonWebSocketClient fault port', () => {
         await connected;
 
         const statusFrame = alFrame('2', 'status');
-        client.sendAsJsonString(alFrame('1', 'chat'));
-        client.sendAsJsonString(statusFrame);
+        client.send(alFrame('1', 'chat'));
+        client.send(statusFrame);
         expect(socket.sent).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(100);
@@ -87,7 +87,7 @@ describe('JsonWebSocketClient fault port', () => {
         socket.open();
         await connected;
 
-        client.sendAsJsonString(alFrame('2', 'status'));
+        client.send(alFrame('2', 'status'));
         socket.disconnect(1006, 'closed-before-delay');
 
         await vi.advanceTimersByTimeAsync(100);
