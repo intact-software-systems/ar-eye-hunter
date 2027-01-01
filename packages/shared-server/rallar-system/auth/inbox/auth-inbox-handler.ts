@@ -15,7 +15,7 @@ import { readAuthMutationAttempt } from '../mutation/read-auth-mutation-attempt.
 import { toAuthAppInboxType, toAuthIntentContextId } from './auth-app-inbox-routing.ts';
 
 export interface AuthInboxHandlerDependencies {
-    readonly mutationService: AuthMutationService;
+    readonly mutationService: Omit<AuthMutationService, 'users'>;
     readonly credentialIssuer: AuthCredentialIssuer;
     readonly transactionWriter: AppInboxMutationTransactionWriter;
     readonly nowEpochMs: () => number;

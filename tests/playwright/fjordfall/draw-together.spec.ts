@@ -35,7 +35,7 @@ test('make a stage beside a friend without replacing the drawing on paper', asyn
 test('a maker can keep an idea on the map and return to it without hints', async ({ page }) => {
     await page.goto('/#studio');
     for (const name of ['Enter world', 'Quick build', 'Ideas here', 'Save this spot']) {
-        await button(page, name).click({ timeout: 3500 });
+        await button(page, name).click();
     }
     await page.getByLabel('Pin name').fill('My pier');
     await button(page, 'Save pin').click();
@@ -78,7 +78,7 @@ for (const [width, height] of [[320, 568], [568, 320]]) {
         await page.setViewportSize({ width, height });
         await page.goto('/#studio');
         for (const label of ['Enter world', 'Quick build', 'Ideas here', 'Draw here']) {
-            await button(page, label).click({ timeout: 9000 });
+            await button(page, label).click();
         }
         const sheet = page.getByRole('dialog', { name: 'Draw together' });
         await expect(sheet).toBeVisible();

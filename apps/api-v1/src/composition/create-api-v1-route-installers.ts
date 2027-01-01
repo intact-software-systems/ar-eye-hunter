@@ -72,6 +72,10 @@ import {
     type EventInvitationRoutes
 } from '../room-events/register-event-invitation-routes.ts';
 import * as adminSupportRoutes from '../routes/admin-support-routes.ts';
+import {
+    registerAuthPasswordRoutes,
+    type AuthPasswordRouteDependencies
+} from '../routes/auth/register-auth-password-routes.ts';
 import * as configRoutes from '../routes/config-route.ts';
 import * as graphTopologyRoutes from '../routes/graph-topology-routes.ts';
 import * as iceRoutes from '../routes/ice-route.ts';
@@ -100,7 +104,8 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly readiness: ApiV1Runtime['readiness'];
     readonly appAuthInboxService:
         & configRoutes.ConfigRouteDependencies['appAuthInbox']
-        & AdminAccountRouteDependencies['accounts'];
+        & AdminAccountRouteDependencies['accounts']
+        & AuthPasswordRouteDependencies['accounts'];
     readonly groupStateInboxService:
         & ApiV1StateSnapshotRouteRuntime['groupStateInboxService']
         & AdminRoomCloseRouteDependencies['rooms'];
@@ -442,6 +447,11 @@ function registerApiV1StateRoutes<
         publicConfiguration: input.publicConfiguration,
         build: input.build,
         getWsTopicPolicy: () => ws.getTopicPolicy()
+    });
+    registerAuthPasswordRoutes(app, {
+        accounts: input.runtime.appAuthInboxService,
+        requireApiAuthSession: requireSession,
+        rateLimits: input.authentication.rateLimits
     });
     iceRoutes.registerIceRoutes(app, {
         requireApiAuthSession: requireTransportSession,

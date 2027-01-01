@@ -118,6 +118,7 @@ describe('Recipe Console build boundary', () => {
         );
         expect([...graph.productionClosure].some((key) => key.includes('recipe-console-css-isolation'))).toBe(false);
         expect(() => assertExperienceChunkGraph(graph)).not.toThrow();
+        await expect(access(join(outputRoot, 'password/index.html'))).resolves.toBeUndefined();
 
         const manifestPath = join(outputRoot, '.vite/manifest.json');
         const manifest = JSON.parse(

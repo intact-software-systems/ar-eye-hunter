@@ -103,7 +103,7 @@ async function upgradeAuthorisedWebSocket(
     if (!isWebSocketUpgradeHeader(context.req.header('upgrade'))) {
         return context.text('Expected Upgrade: websocket', 426);
     }
-    const sessionId = context.req.param('sessionId');
+    const sessionId = context.req.param('sessionId')!;
     const requestUrl = new URL(context.req.url);
     const ticket = requestUrl.searchParams.get('ticket');
     const ticketDigest = ticket ? await hashAuthSecret(ticket) : undefined;

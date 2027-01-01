@@ -1,12 +1,16 @@
 import type {
     AuthMutationCommand,
     AuthMutationComputed,
+    AuthMutationDomainComputed,
     AuthMutationFacts,
-    AuthMutationRead
+    AuthMutationRead,
+    AuthPasswordResetIssueRead
 } from '../auth-mutation-contracts.ts';
 import { assertMatchingAuthKind } from '../validate/auth-mutation-validation.ts';
 import { computeAuthAccountAccess } from './compute-auth-account-access.ts';
 import { computeAuthAgentTicketMutation } from './compute-auth-agent-ticket-mutation.ts';
+import { computeAuthPasswordReplacement } from './compute-auth-password-replacement.ts';
+import { computeAuthPasswordResetIssue } from './compute-auth-password-reset-issue.ts';
 import { computeAuthPersistence } from './compute-auth-persistence.ts';
 import { computeAuthSessionMutation } from './compute-auth-session-mutation.ts';
 import { computeAuthTicketMutation } from './compute-auth-ticket-mutation.ts';
@@ -62,9 +66,27 @@ export function computeAuthMutation(input: ComputeAuthMutationInput): AuthMutati
                     read: input.read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>,
                     facts: input.facts
                 });
+            case 'change-password':
+            case 'reset-password':
+            case 'issue-password-reset':
+                return computeAuthPasswordMutation(input);
         }
     })();
     return { ...computed, persistence: computeAuthPersistence(computed, commandKind) };
+}
+
+function computeAuthPasswordMutation({ command, read, facts }: ComputeAuthMutationInput): AuthMutationDomainComputed {
+    if (command.kind === 'issue-password-reset') {
+        return computeAuthPasswordResetIssue(
+            command,
+            read as AuthPasswordResetIssueRead
+        );
+    }
+    return computeAuthPasswordReplacement({
+        command: command as Extract<AuthMutationCommand, { kind: 'change-password' | 'reset-password'; }>,
+        read: read as Extract<AuthMutationRead, { kind: 'change-password' | 'reset-password'; }>,
+        facts
+    });
 }
 
 function assertMatchingFacts(command: AuthMutationCommand, facts: AuthMutationFacts): void {

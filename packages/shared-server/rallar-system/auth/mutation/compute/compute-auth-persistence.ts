@@ -17,9 +17,7 @@ import {
     authTokenDigestKey,
     WS_AUTH_TICKETS_NAMESPACE
 } from '../../persistence/auth-storage-keys.ts';
-import { AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE } from '../../persistence/persisted-account-session-fence.ts';
 import type {
-    AccountSessionFenceEntry,
     AuthMutationComputed,
     AuthMutationDomainComputed,
     AuthMutationRead,
@@ -27,9 +25,16 @@ import type {
     AuthSessionEntries,
     LogoutAuthSessionCommand
 } from '../auth-mutation-contracts.ts';
-import { toAccountSessionLogout, toAuthUserWithStatus } from './compute-auth-account-access.ts';
-import { toUpgradedAuthUser } from './compute-auth-user-verifier-upgrade.ts';
+import { toAuthUserWithStatus } from './compute-auth-account-access.ts';
+import {
+    computeAccountSessionFence,
+    computeAuthAccountWrites,
+    toAccountSessionLogout
+} from './compute-auth-account-writes.ts';
+import { computeAuthPasswordReplacementWrites, toAuthUserWithVerifier } from './compute-auth-password-replacement.ts';
+import { computeAuthPasswordResetWrites } from './compute-auth-password-reset-issue.ts';
 import { toAuthLogoutProvenanceFacts } from './to-auth-logout-provenance-facts.ts';
+import { toAuthRuntimeDelete, toAuthRuntimeWrite } from './to-auth-persistence-operation.ts';
 
 export function computeAuthPersistence(
     computed: AuthMutationDomainComputed,
@@ -57,7 +62,7 @@ function computeAuthPersistenceOperations(
             return [
                 ...(authCommand(computed, kind).authority.kind === 'registered-user'
                     ? [computeAccountSessionFence(
-                        computed,
+                        computed.command.capturedAtEpochMs,
                         requireAuthRead(computed, kind).sessionFence,
                         authCommand(computed, kind).session.clientId
                     )]
@@ -69,7 +74,7 @@ function computeAuthPersistenceOperations(
         case 'issue-ws-ticket': {
             const issueWsCommand = authCommand(computed, kind);
             const issueWsRead = requireAuthRead(computed, kind);
-            return [runtimeWrite({
+            return [toAuthRuntimeWrite({
                 namespace: WS_AUTH_TICKETS_NAMESPACE,
                 key: authTicketDigestKey(issueWsCommand.ticketRecord.ticketDigest),
                 value: issueWsCommand.ticketRecord,
@@ -81,14 +86,23 @@ function computeAuthPersistenceOperations(
             return computeAgentTicketWrites(computed, kind);
         case 'consume-agent-ticket': {
             const ticket = requireTicketEntry(requireAuthRead(computed, kind).ticket);
-            return [runtimeDelete(
-                AGENT_SESSION_TICKETS_NAMESPACE,
-                ticket.entry.key,
-                ticket.entry.revision
-            )];
+            return [toAuthRuntimeDelete({
+                namespace: AGENT_SESSION_TICKETS_NAMESPACE,
+                key: ticket.entry.key,
+                revision: ticket.entry.revision
+            })];
         }
         case 'set-account-access':
-            return computeAccountAccessWrites(computed, kind);
+            return computeAuthAccountWrites({
+                command: computed.command,
+                read: requireAuthRead(computed, kind),
+                toUser: (user) => toAuthUserWithStatus(user, authCommand(computed, kind))
+            });
+        case 'change-password':
+        case 'reset-password':
+            return computeAuthPasswordReplacementWrites(authCommand(computed, kind), requireAuthRead(computed, kind));
+        case 'issue-password-reset':
+            return computeAuthPasswordResetWrites(authCommand(computed, kind), requireAuthRead(computed, kind));
     }
 }
 
@@ -99,13 +113,13 @@ function computeAgentTicketWrites(
     const issueAgentRead = requireAuthRead(computed, kind);
     return [
         computeAccountSessionFence(
-            computed,
+            computed.command.capturedAtEpochMs,
             issueAgentRead.sessionFence,
             authCommand(computed, kind).authority.clientId
         ),
         ...computed.sessions.flatMap((session, index) => [
             ...computeSessionWrites(session.session, issueAgentRead.sessions[index]),
-            runtimeWrite({
+            toAuthRuntimeWrite({
                 namespace: AGENT_SESSION_TICKETS_NAMESPACE,
                 key: authTicketDigestKey(computed.agentTickets[index].ticketDigest),
                 value: computed.agentTickets[index],
@@ -151,16 +165,16 @@ function computeUserVerifierUpgrade(
     if (read.byUsername === null || read.byClientId === null) {
         throw new TypeError('Auth verifier upgrade persistence requires both user rows');
     }
-    const user = toUpgradedAuthUser(read.byUsername.value, authCommand(computed, kind));
+    const user = toAuthUserWithVerifier(read.byUsername.value, authCommand(computed, kind));
     return [
-        runtimeWrite({
+        toAuthRuntimeWrite({
             namespace: AUTH_USERS_BY_USERNAME_NAMESPACE,
             key: authNormalizedUsernameKey(user.normalizedUsername),
             value: user,
             expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
             expectedRevision: read.byUsername.entry.revision
         }),
-        runtimeWrite({
+        toAuthRuntimeWrite({
             namespace: AUTH_USERS_BY_CLIENT_ID_NAMESPACE,
             key: authClientIdKey(user.clientId),
             value: user,
@@ -175,14 +189,14 @@ function computeSessionWrites(
     read: AuthSessionEntries
 ): readonly AuthPersistenceOperation[] {
     return [
-        runtimeWrite({
+        toAuthRuntimeWrite({
             namespace: AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
             key: authTokenDigestKey(session.accessTokenDigest),
             value: session,
             expireAtEpochMs: session.expiresAtEpochMs,
             expectedRevision: read.expiredByTokenEntry?.revision ?? null
         }),
-        runtimeWrite({
+        toAuthRuntimeWrite({
             namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
             key: authSessionKey(session.sessionId),
             value: session,
@@ -202,16 +216,16 @@ function computeLogoutDeletes(
         return [];
     }
     return [
-        runtimeDelete(
-            AUTH_SESSIONS_BY_SESSION_NAMESPACE,
-            authSessionKey(command.expected.sessionId),
-            read.bySession.entry.revision
-        ),
-        runtimeDelete(
-            AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
-            read.byToken.entry.key,
-            read.byToken.entry.revision
-        )
+        toAuthRuntimeDelete({
+            namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
+            key: authSessionKey(command.expected.sessionId),
+            revision: read.bySession.entry.revision
+        }),
+        toAuthRuntimeDelete({
+            namespace: AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
+            key: read.byToken.entry.key,
+            revision: read.byToken.entry.revision
+        })
     ];
 }
 
@@ -226,11 +240,13 @@ function computeLogoutOutboxes(
                 ? []
                 : computed.logoutOutboxes.map((entry) => toLogoutOutboxInsert(authCommand(computed, kind), entry));
         }
-        case 'set-account-access': {
+        case 'set-account-access':
+        case 'change-password':
+        case 'reset-password': {
             const { sessions } = requireAuthRead(computed, kind);
             return computed.logoutOutboxes.map((entry, index) =>
                 toLogoutOutboxInsert(
-                    toAccountSessionLogout(authCommand(computed, kind), sessions[index].bySession.value),
+                    toAccountSessionLogout(computed.command, sessions[index].bySession.value),
                     entry
                 )
             );
@@ -245,56 +261,6 @@ function toLogoutOutboxInsert(command: LogoutAuthSessionCommand, entry: Resource
         entry,
         admissionNamespace: null,
         provenance: toAuthLogoutProvenanceFacts(command, decodePersistedALMessage(entry.resource))
-    });
-}
-
-/** The fence is the first guard of a block and of the new session it may overlap with. */
-function computeAccountAccessWrites(
-    computed: AuthMutationDomainComputed,
-    kind: 'set-account-access'
-): readonly AuthPersistenceOperation[] {
-    const command = authCommand(computed, kind);
-    const read = requireAuthRead(computed, kind);
-    if (read.byUsername === null || read.byClientId === null) {
-        throw new TypeError('Auth account access persistence requires both user rows');
-    }
-    const user = toAuthUserWithStatus(read.byUsername.value, command);
-    return [
-        computeAccountSessionFence(computed, read.sessionFence, user.clientId),
-        runtimeWrite({
-            namespace: AUTH_USERS_BY_USERNAME_NAMESPACE,
-            key: authNormalizedUsernameKey(user.normalizedUsername),
-            value: user,
-            expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
-            expectedRevision: read.byUsername.entry.revision
-        }),
-        runtimeWrite({
-            namespace: AUTH_USERS_BY_CLIENT_ID_NAMESPACE,
-            key: authClientIdKey(user.clientId),
-            value: user,
-            expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
-            expectedRevision: read.byClientId.entry.revision
-        }),
-        ...read.sessions.flatMap(({ bySession, byToken }) => [
-            runtimeDelete(AUTH_SESSIONS_BY_SESSION_NAMESPACE, bySession.entry.key, bySession.entry.revision),
-            ...(byToken === null
-                ? []
-                : [runtimeDelete(AUTH_SESSIONS_BY_TOKEN_NAMESPACE, byToken.entry.key, byToken.entry.revision)])
-        ])
-    ];
-}
-
-function computeAccountSessionFence(
-    computed: AuthMutationDomainComputed,
-    fence: AccountSessionFenceEntry | null,
-    clientId: string
-): AuthPersistenceOperation {
-    return runtimeWrite({
-        namespace: AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE,
-        key: authClientIdKey(clientId),
-        value: { clientId, advancedAtEpochMs: computed.command.capturedAtEpochMs },
-        expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
-        expectedRevision: fence?.entry.revision ?? null
     });
 }
 
@@ -317,32 +283,4 @@ function requireTicketEntry<Entry>(entry: Entry | null): Entry {
         throw new TypeError('Auth ticket persistence requires the computed ticket read');
     }
     return entry;
-}
-
-interface AuthRuntimeWriteInput {
-    readonly namespace: string;
-    readonly key: string;
-    readonly value: object;
-    readonly expireAtEpochMs: number;
-    readonly expectedRevision: number | null;
-}
-
-function runtimeWrite(input: AuthRuntimeWriteInput): AuthPersistenceOperation {
-    const stored = {
-        namespace: input.namespace,
-        key: input.key,
-        value: encodeRuntimeStateJsonValue(input.value),
-        expireAtIsoTimestamp: new Date(input.expireAtEpochMs).toISOString()
-    };
-    return input.expectedRevision === null
-        ? { ...stored, kind: 'insert', expectedRevision: null }
-        : { ...stored, kind: 'update', expectedRevision: input.expectedRevision };
-}
-
-function runtimeDelete(
-    namespace: string,
-    key: string,
-    expectedRevision: number
-): AuthPersistenceOperation {
-    return { kind: 'delete', namespace, key, expectedRevision };
 }

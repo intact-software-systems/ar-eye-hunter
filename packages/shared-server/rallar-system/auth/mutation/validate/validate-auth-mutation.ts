@@ -6,16 +6,25 @@ import type {
     AuthMutationCommand,
     AuthMutationComputed,
     AuthMutationFacts,
-    AuthMutationRead
+    AuthMutationRead,
+    AuthPasswordChangeRead,
+    AuthPasswordResetIssueRead,
+    AuthPasswordResetRead,
+    ChangeAuthPasswordCommand,
+    IssueAuthPasswordResetCommand,
+    ResetAuthPasswordCommand
 } from '../auth-mutation-contracts.ts';
+import { ADMINISTRATOR_TARGET_REFUSAL } from '../compute/compute-auth-account-access.ts';
 import { computeAuthMutation } from '../compute/compute-auth-mutation.ts';
+import { ADMINISTRATOR_RESET_REFUSAL } from '../compute/compute-auth-password-reset-issue.ts';
 import {
     toAuthMutationTypeValidationIssue,
     toAuthMutationValidationIssue,
     type AuthMutationValidationIssue
 } from './auth-mutation-validation.ts';
-import { validateAuthAccountAccess } from './validate-auth-account-access.ts';
+import { validateAuthAdministeredAccount } from './validate-auth-administered-account.ts';
 import { validateAuthAgentTicketMutation } from './validate-auth-agent-ticket-mutation.ts';
+import { validateAuthPasswordChange, validateAuthPasswordReset } from './validate-auth-password-replacement.ts';
 import { validateAuthSessionMutation } from './validate-auth-session-mutation.ts';
 import { validateAuthTicketMutation } from './validate-auth-ticket-mutation.ts';
 import { validateAuthUserMutation } from './validate-auth-user-mutation.ts';
@@ -28,13 +37,9 @@ export interface ValidateAuthMutationInput {
     readonly computed: AuthMutationComputed;
 }
 
-export function validateAuthMutation(
-    input: ValidateAuthMutationInput
-): readonly AuthMutationValidationIssue[] {
+export function validateAuthMutation(input: ValidateAuthMutationInput): readonly AuthMutationValidationIssue[] {
     const { command, read, facts, computed } = input;
-    const issues: AuthMutationValidationIssue[] = [
-        ...validateComputedData(computed, 'computed')
-    ];
+    const issues: AuthMutationValidationIssue[] = [...validateComputedData(computed, 'computed')];
     if (issues.length > 0) {
         return issues;
     }
@@ -72,10 +77,16 @@ export function validateAuthMutation(
             issues.push(...validateAuthAgentTicketMutation({ kind: commandKind, command, read, computed }));
             break;
         case 'set-account-access':
-            issues.push(...validateAuthAccountAccess(
+            issues.push(...validateAuthAdministeredAccount({
                 command,
-                read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>
-            ));
+                read: read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>,
+                administratorRefusal: ADMINISTRATOR_TARGET_REFUSAL
+            }));
+            break;
+        case 'issue-password-reset':
+        case 'reset-password':
+        case 'change-password':
+            issues.push(...validateAuthPasswordMutation(command, read));
             break;
     }
     if (issues.length === 0) {
@@ -83,6 +94,24 @@ export function validateAuthMutation(
         issues.push(...validateComputedProjection(expected, computed, 'computed'));
     }
     return issues;
+}
+
+function validateAuthPasswordMutation(
+    command: IssueAuthPasswordResetCommand | ResetAuthPasswordCommand | ChangeAuthPasswordCommand,
+    read: AuthMutationRead
+): readonly AuthMutationValidationIssue[] {
+    switch (command.kind) {
+        case 'issue-password-reset':
+            return validateAuthAdministeredAccount({
+                command,
+                read: read as AuthPasswordResetIssueRead,
+                administratorRefusal: ADMINISTRATOR_RESET_REFUSAL
+            });
+        case 'reset-password':
+            return validateAuthPasswordReset(command, read as AuthPasswordResetRead);
+        case 'change-password':
+            return validateAuthPasswordChange(command, read as AuthPasswordChangeRead);
+    }
 }
 
 function validateAuthMutationInputKinds(

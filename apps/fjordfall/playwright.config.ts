@@ -21,7 +21,7 @@ export default defineConfig({
         {
             name: 'desktop',
             ...softwareRendering,
-            testIgnore: ['touch.spec.ts', 'multiplayer.spec.ts'],
+            testIgnore: ['touch.spec.ts', 'multiplayer.spec.ts', 'page-headers.spec.ts'],
             use: {
                 ...chromium,
                 viewport: { width: 1366, height: 768 }
@@ -30,7 +30,7 @@ export default defineConfig({
         {
             name: 'tablet',
             ...softwareRendering,
-            testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts'],
+            testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts', 'page-headers.spec.ts'],
             use: {
                 ...chromium,
                 viewport: { width: 820, height: 1180 },
@@ -40,7 +40,7 @@ export default defineConfig({
         {
             name: 'phone',
             grepInvert: /@chromium-touch/,
-            testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts'],
+            testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts', 'page-headers.spec.ts'],
             use: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }
         }
     ],

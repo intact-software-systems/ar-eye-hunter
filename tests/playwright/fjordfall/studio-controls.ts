@@ -40,6 +40,11 @@ export function button(page: Page, name: string) {
     return control;
 }
 
+/** The dialog's Choose spot moves a swimmer. The workshop behind it has a button with the same name. */
+export function swimDialog(page: Page) {
+    return page.getByRole('dialog', { name: 'Play in world' });
+}
+
 export async function drawInQuickWorld(page: Page, landscape: string) {
     await button(page, landscape).click();
     await button(page, 'Edit world').click();

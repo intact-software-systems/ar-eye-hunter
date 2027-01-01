@@ -1,9 +1,12 @@
 import { toBase64Url } from '@shared/encoding/base64url.ts';
 
+import { toPasswordResetCode } from './password-reset-code.ts';
+
 export interface AuthCredentialIssuer {
     readonly issueAccessToken: (sessionId: string) => Promise<string>;
     readonly issueWebSocketTicket: (requestId: string, sessionId: string) => Promise<string>;
     readonly issueAgentTicket: (requestId: string, agentId: string, sessionId: string) => Promise<string>;
+    readonly issuePasswordResetCode: (requestId: string, account: string) => Promise<string>;
 }
 
 export function createHmacAuthCredentialIssuer(secret: string): AuthCredentialIssuer {
@@ -12,11 +15,14 @@ export function createHmacAuthCredentialIssuer(secret: string): AuthCredentialIs
     }
     const normalizedSecret = secret.trim();
     return {
-        issueAccessToken: async (sessionId) => await signCredential(normalizedSecret, 'access-token', [sessionId]),
+        issueAccessToken: async (sessionId) =>
+            toBase64Url(await signCredential(normalizedSecret, 'access-token', [sessionId])),
         issueWebSocketTicket: async (requestId, sessionId) =>
-            await signCredential(normalizedSecret, 'ws-ticket', [requestId, sessionId]),
+            toBase64Url(await signCredential(normalizedSecret, 'ws-ticket', [requestId, sessionId])),
         issueAgentTicket: async (requestId, agentId, sessionId) =>
-            await signCredential(normalizedSecret, 'agent-ticket', [requestId, agentId, sessionId])
+            toBase64Url(await signCredential(normalizedSecret, 'agent-ticket', [requestId, agentId, sessionId])),
+        issuePasswordResetCode: async (requestId, account) =>
+            toPasswordResetCode(await signCredential(normalizedSecret, 'password-reset', [requestId, account]))
     };
 }
 
@@ -28,7 +34,7 @@ async function signCredential(
     secret: string,
     purpose: string,
     identity: readonly string[]
-): Promise<string> {
+): Promise<Uint8Array> {
     const key = await crypto.subtle.importKey(
         'raw',
         new TextEncoder().encode(secret),
@@ -47,5 +53,5 @@ async function signCredential(
             })
         )
     );
-    return toBase64Url(new Uint8Array(signature));
+    return new Uint8Array(signature);
 }

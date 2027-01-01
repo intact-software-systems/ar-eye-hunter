@@ -58,10 +58,10 @@ test('current tool hints and skipping the tour preserve a handmade drawing', asy
     expect(world.objects[0].sketch.grid).toEqual(original.world.sketch.grid);
 });
 
-for (const size of ['default', 'short landscape']) {
+for (const size of ['default', '568 × 320', '480 × 320']) {
     test('Boat highlights one working action through placement · ' + size, async ({ page }) => {
-        if (size === 'short landscape') {
-            await page.setViewportSize({ width: 568, height: 320 });
+        if (size !== 'default') {
+            await page.setViewportSize({ width: parseInt(size), height: 320 });
         }
         await page.goto('/#studio');
         await button(page, 'More tools').click();
