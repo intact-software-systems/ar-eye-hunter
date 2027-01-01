@@ -151,8 +151,7 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
    ([D1514](../../docs/decisions/alm/d1514.md)).
 3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
    three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.
-4. **May Caddy check the servers' health every second in place of every 5 s?** Asked, not answered. Since slice 3 a rollout gains nothing from it
-   (measured above). Yes: when one server ends by itself, or a server starts without a rollout, Caddy notices up to 4 s earlier. No (now recommended): nothing changes.
+4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
 5. **Shall servers be replaced one after another when the check allows it?** Decide after slice 3 (recommended): it is the larger part of the work. Yes, now. No: the short stop is enough.
 6. **May slice 1 be tried once on the live server at a quiet time?** Yes (recommended): two restarts. No: the first try is the first emergency.
 
