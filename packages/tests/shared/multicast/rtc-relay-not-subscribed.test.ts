@@ -726,5 +726,5 @@ function createPendingTopicSubscriptions(): Readonly<{ reader: RtcTopicSubscript
         timers: createDefaultTimers(),
         newRequestId: () => 'request-pending'
     });
-    return { reader: store, token: store.hold({ roomRef: ORIGIN_ROOM, topicId: PUBLICATION_TOPIC_ID }) };
+    return { reader: store, token: store.hold({ roomRef: ORIGIN_ROOM, topicId: PUBLICATION_TOPIC_ID }, () => {}) };
 }
