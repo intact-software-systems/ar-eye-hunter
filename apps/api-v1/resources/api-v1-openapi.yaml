@@ -13456,7 +13456,7 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  allClaimed: { const: true, description: Every assigned player has claimed a place. }
+                  playersNeeded: { type: integer, minimum: 0, description: Claims still missing before this court can open. Present only on a live court with a player minimum. }
                   accepted: { const: true, description: The current court result was collected. }
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.

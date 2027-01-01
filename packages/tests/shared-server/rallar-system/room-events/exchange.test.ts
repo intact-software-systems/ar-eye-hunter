@@ -40,24 +40,37 @@ it('requires explicit, exact acceptance and the registered origins for both ends
     expect(() => redeemLaunch({ event: redeemed, policy, input: { ...redemption, sessionId: 'replay' }, now: 4 })).toThrow();
 });
 
-it('keeps a full-court launch private until every offer is claimed and rechecks on redemption', () => {
-    const full = { ...policy, requireFullCourt: true } as const;
-    const projection = { nowEpochMs: 2, courtDestinations: [full] };
-    const seats = [seat, ...['a', 'b', 'c'].map((principalId) => ({ ...seat, principalId, partyId: principalId }))];
-    const complete = { ...event, courts: [{ ...event.courts[0]!, seats }] };
-    const pending = { ...complete, courts: [{ ...complete.courts[0]!, seats: [...seats.slice(0, 3), { ...seats[3]!, deadline: 55 }] }] };
+it('opens a court with a player minimum once enough offers are claimed and rechecks on redemption', () => {
+    const pair = { ...policy, minimumPlayers: 2 };
+    const projection = { nowEpochMs: 2, courtDestinations: [pair] };
+    const second = { ...seat, principalId: 'a', partyId: 'a' };
+    const withSeats = (...seats: (Omit<typeof seat, 'deadline'> & { deadline: number | null; })[]) => ({
+        ...event,
+        courts: [{ ...event.courts[0]!, seats }]
+    });
+    const pending = withSeats(seat, { ...second, deadline: 55 });
+    const ready = withSeats(seat, second);
     for (const waiting of [event, pending]) {
-        expect(projectRoomEvent(waiting, 'host', projection).courts[0]?.allClaimed).toBeUndefined();
-        expect(() => issueLaunch({ event: waiting, policy: full, input, now: 2 })).toThrow();
+        expect(projectRoomEvent(waiting, 'host', projection).courts[0]?.playersNeeded).toBe(1);
+        expect(() => issueLaunch({ event: waiting, policy: pair, input, now: 2 })).toThrow();
     }
-    expect(projectRoomEvent(complete, 'host', 2).courts[0]).not.toHaveProperty('allClaimed');
-    for (const destination of [policy, { ...full, activity: 'other' }, { ...full, capacity: 3 }]) {
-        const view = projectRoomEvent(complete, 'host', { nowEpochMs: 2, courtDestinations: [destination] });
-        expect(view.courts[0]).not.toHaveProperty('allClaimed');
+    expect(projectRoomEvent(base, 'host', projection).courts[0]?.playersNeeded).toBe(2);
+    expect(projectRoomEvent(ready, 'host', projection).courts[0]?.playersNeeded).toBe(0);
+    for (const destination of [policy, { ...pair, activity: 'other' }, { ...pair, capacity: 3 }]) {
+        const view = projectRoomEvent(ready, 'host', { nowEpochMs: 2, courtDestinations: [destination] });
+        expect(view.courts[0]).not.toHaveProperty('playersNeeded');
     }
-    expect(projectRoomEvent(complete, 'host', projection).courts[0]?.allClaimed).toBe(true);
-    const launched = issueLaunch({ event: complete, policy: full, input, now: 2 });
+    expect(projectRoomEvent({ ...ready, closed: true }, 'host', projection).courts[0]).not.toHaveProperty('playersNeeded');
+    const launched = issueLaunch({ event: ready, policy: pair, input, now: 2 });
     const redemption = { origin: 'https://cards.test', digest: input.digest, sessionId: 'cards-session' };
-    expect(() => redeemLaunch({ event: { ...launched, courts: pending.courts }, policy: full, input: redemption, now: 3 })).toThrow();
-    expect(redeemLaunch({ event: launched, policy: full, input: redemption, now: 3 }).destinations?.[0]?.grants[0]?.sessionId).toBe('cards-session');
+    expect(() => redeemLaunch({ event: { ...launched, courts: pending.courts }, policy: pair, input: redemption, now: 3 })).toThrow();
+    expect(redeemLaunch({ event: launched, policy: pair, input: redemption, now: 3 }).destinations?.[0]?.grants[0]?.sessionId).toBe('cards-session');
+    const late = withSeats(seat, second, { ...seat, principalId: 'late', partyId: 'late' });
+    const joined = issueLaunch({
+        event: { ...late, destinations: launched.destinations },
+        policy: pair,
+        input: { ...input, principalId: 'late', offer: { ...offer, partyId: 'late' }, digest: 'b'.repeat(64) },
+        now: 3
+    });
+    expect(joined.destinations?.[0]?.grants.map((grant) => grant.principalId)).toEqual(['host', 'late']);
 });

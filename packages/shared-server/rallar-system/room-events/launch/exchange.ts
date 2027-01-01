@@ -1,7 +1,7 @@
 import type { CourtGrant, CourtLaunch } from '@shared/api/room-events/court-destination.ts';
-import { isCourtClaimed, playerOffer } from '@shared/api/room-events/room-event-courts.ts';
+import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
+import { computePlayersNeeded, type CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import type { RoomEventActor } from '../room-event-command.ts';
@@ -54,7 +54,7 @@ interface LaunchInput<T> {
 function canLaunch(event: RoomEvent, policy: CourtDestinationPolicy, offer: RoomEvent.Offer) {
     const court = event.courts.find((candidate) => candidate.groupId === offer.groupId);
     return court?.activity === policy.activity && court.capacity === policy.capacity &&
-        (!policy.requireFullCourt || isCourtClaimed(court));
+        computePlayersNeeded(court, policy) === 0;
 }
 
 export function issueLaunch({ event, policy, input, now }: LaunchInput<Issue>): RoomEvent {

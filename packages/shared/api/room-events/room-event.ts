@@ -113,7 +113,8 @@ export namespace RoomEvent {
         readonly courts: readonly (CourtSetup & {
             readonly occurrence: number;
             readonly accepted?: true;
-            readonly allClaimed?: true;
+            /** Claims still missing before the court can open. Only on a live court whose policy sets a minimum. */
+            readonly playersNeeded?: number;
             readonly availableSeats: number;
         })[];
         readonly queue: Party | null;

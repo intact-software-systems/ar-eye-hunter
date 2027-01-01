@@ -22,11 +22,16 @@ can start a new one.
 ## Playing from Game Night
 
 In an evening with a six-seat Trivia court, each player claims a seat
-and opens Trivia from Game Night. After all six arrive, any seated
-player can start the quiz and advance after a reveal. Reopening the
-same game preserves the question deadline. Use **Return to Game Night**
-after the fifth question. The organizer collects the standings once,
-then releases the court. Closing the evening ends access immediately.
+and opens Trivia from Game Night. The quiz needs two to six players.
+Once two have arrived, any seated player can start it and advance
+after a reveal. Others can join until it starts. Someone who opens
+Trivia later sees that the quiz started without them and can play the
+next one. Reopening the same game preserves the question deadline. Use
+**Return to Game Night** after the fifth question. The organizer collects the standings once,
+then releases the court. Each player gets one evening point for every
+place between their rank and the number of people who played. A seat
+that did not play gets none and holds nothing up. Closing the evening
+ends access immediately.
 
 This match has no separate invitations, rematches or public audience.
 The paired Game Night TV stays in the lobby. Standalone Trivia remains

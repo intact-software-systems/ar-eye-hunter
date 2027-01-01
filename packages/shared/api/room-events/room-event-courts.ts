@@ -5,10 +5,6 @@ import { withoutEventAlerts } from './room-event-alerts.ts';
 import { clearEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
-export function isCourtClaimed({ seats, capacity }: Pick<RoomEvent.Court, 'seats' | 'capacity'>) {
-    return seats.length === capacity && seats.every((seat) => seat.deadline === null);
-}
-
 export function playerOffer(event: RoomEvent, principalId: string): RoomEvent.Offer | null {
     for (const court of event.courts) {
         const seat = court.seats.find((candidate) => candidate.principalId === principalId);

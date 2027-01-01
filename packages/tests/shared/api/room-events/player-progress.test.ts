@@ -97,3 +97,25 @@ it('ranks only verified award recipients across games, sharing ranks and skippin
         expect(() => decodeRoomEventView({ ...view, eveningStanding: { ...view.eveningStanding, ...invalid } })).toThrow();
     }
 });
+
+it('keeps a result of fewer players than seats and refuses one of more', () => {
+    const short = decodeRoomEvent({ ...base, receipts: [receipt('hearts', 'cards', { first: 1, second: 0 })] });
+    expect(projectRoomEvent(short, 'first')).toMatchObject({ eveningPoints: 1, eveningStanding: { rank: 1, participants: 2 } });
+    expect(projectRoomEvent(short, 'idle')).toMatchObject({ eveningPoints: 0 });
+    const crowded = receipt('checkers', 'board', { first: 2, second: 1, third: 0 });
+    expect(() => decodeRoomEvent({ ...base, receipts: [crowded] })).toThrow('Invalid receipt binding');
+});
+
+it('reads how many players a court still needs and refuses an impossible count', () => {
+    const view = projectRoomEvent(base, 'player');
+    const [board, cards] = view.courts;
+    const withNeed = (playersNeeded: number) => ({
+        ...view,
+        courts: [{ ...board, playersNeeded }, cards]
+    });
+    expect(decodeRoomEventView(withNeed(1)).courts[0]?.playersNeeded).toBe(1);
+    expect(decodeRoomEventView(withNeed(0)).courts[0]?.playersNeeded).toBe(0);
+    for (const invalid of [withNeed(3), withNeed(-1), withNeed(0.5)]) {
+        expect(() => decodeRoomEventView(invalid)).toThrow(/Invalid court availability|Players needed must be/);
+    }
+});

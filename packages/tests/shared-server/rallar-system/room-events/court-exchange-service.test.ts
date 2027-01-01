@@ -93,10 +93,10 @@ it('lets a registered player redeem only their claim and preserves a single nati
             await commitEventChange(f, { before: event, after, command });
             event = after;
         }
-        expect((await worker.service.read(lobby, actor))?.courts[0]).not.toHaveProperty('allClaimed');
+        expect((await worker.service.read(lobby, actor))?.courts[0]).not.toHaveProperty('playersNeeded');
         worker.stop();
-        worker = start({ ...policy, requireFullCourt: true });
-        expect((await worker.service.read(lobby, actor))?.courts[0]?.allClaimed).toBe(true);
+        worker = start({ ...policy, minimumPlayers: 1 });
+        expect((await worker.service.read(lobby, actor))?.courts[0]?.playersNeeded).toBe(0);
         const digest = 'a'.repeat(64);
         const issue = { ...actor, action: 'issue', offer: { ...seat, deadline: null }, digest, requestId: crypto.randomUUID() } as const;
         expect((await worker.send(issue)).right).toEqual({ revision: 4 });

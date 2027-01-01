@@ -3,7 +3,7 @@ import { createRallarServerValidatedMatchResult } from '@shared-server/game/matc
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { collectReceipt } from '@shared-server/rallar-system/room-events/launch/collect-receipt.ts';
 import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const scope = { applicationId: 'cards', workspaceId: 'default' };
 const room = { ...scope, groupId: 'destination' };
@@ -119,4 +119,52 @@ it('binds a single native result to the exact room and occurrence without accept
     ) {
         await expect(collectReceipt(data([], { ...state, ...change }), launch, policy)).rejects.toThrow();
     }
+});
+
+describe('a court that plays with two to six', () => {
+    const quiz = { ...policy, capacity: 6, minimumPlayers: 2 };
+    const seated = [0, 1, 2, 3, 4, 5].map((i) => ({
+        ...grants[0]!,
+        principalId: 'player-' + i,
+        clientId: 'guest-' + i,
+        sessionId: 'session-' + i
+    }));
+    const idle = [
+        { ...grants[0]!, principalId: 'arrived-late', clientId: 'guest-late', sessionId: 'session-late' },
+        { ...grants[0]!, principalId: 'never-arrived', clientId: 'guest-never', sessionId: null },
+        { ...grants[0]!, principalId: 'nor-did-this-one', clientId: 'guest-nor', sessionId: null }
+    ];
+    const played = (count: number) =>
+        data([{
+            ...result,
+            standings: deriveRallarMatchStandings({
+                rows: seated.slice(0, count).map(({ clientId, sessionId }, i) => ({
+                    principalId: clientId,
+                    participantId: sessionId,
+                    sessionIds: [sessionId],
+                    metrics: { points: i }
+                })),
+                compare: (a, b) => a.metrics.points - b.metrics.points
+            })
+        }]);
+
+    it.each([
+        { count: 2, others: idle, points: [1, 0] },
+        { count: 3, others: idle, points: [2, 1, 0] },
+        { count: 3, others: [], points: [2, 1, 0] },
+        { count: 6, others: [], points: [5, 4, 3, 2, 1, 0] }
+    ])('awards $count players by how many played and nobody else', async ({ count, others, points }) => {
+        const roster = { destination, grants: [...others, ...seated.slice(0, count)] };
+        const { awards } = await collectReceipt(played(count), roster, quiz);
+        expect(awards).toEqual(points.map((value, i) => ({ principalId: 'player-' + i, points: value })));
+    });
+
+    it('rejects a result below the minimum or with a player who never arrived', async () => {
+        await expect(collectReceipt(played(1), { destination, grants: seated }, quiz)).rejects.toThrow();
+        await expect(collectReceipt(played(3), { destination, grants: seated.slice(0, 2) }, quiz)).rejects.toThrow();
+    });
+
+    it('still needs every seat where the court has no minimum', async () => {
+        await expect(collectReceipt(played(3), { destination, grants: seated.slice(0, 4) }, policy)).rejects.toThrow();
+    });
 });

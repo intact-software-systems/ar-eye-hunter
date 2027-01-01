@@ -15,7 +15,7 @@ const destinations = {
     trivia: {
         name: 'Trivia',
         app: 'Party',
-        description: 'All six players must take their seats before opening Trivia in Party.'
+        description: 'Two to six players. Take a seat, then open Trivia in Party before the quiz starts.'
     },
     hearts: { name: 'Hearts', app: 'Cards', description: 'Four players. Each player opens their own hand in Cards.' },
     checkers: {
@@ -27,7 +27,7 @@ const destinations = {
 
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
-    const { activity, capacity, availableSeats, accepted } = view.courts[index];
+    const { activity, capacity, availableSeats, accepted, playersNeeded } = view.courts[index];
     if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
@@ -39,6 +39,13 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p>{accepted ? name + ' result accepted' : description}</p>
+            {!accepted && !!playersNeeded && (
+                <p role="status">
+                    {playersNeeded} more {playersNeeded === 1 ? 'player' : 'players'} must take a seat before {name}
+                    {' '}
+                    can open.
+                </p>
+            )}
             <CourtActions {...props} name={name} app={app} />
         </section>
     );
@@ -99,8 +106,9 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
 function CourtActions(props: CourtActionProps) {
     const { view, index, name, act } = props;
     const { blocked, message, offer, request } = useDestination(props);
-    const { groupId, occurrence, capacity, availableSeats, accepted, activity, allClaimed } = view.courts[index];
-    const waiting = activity === 'trivia' && !allClaimed;
+    const { groupId, occurrence, capacity, availableSeats, accepted, activity, playersNeeded } = view.courts[index];
+    const waiting = activity === 'trivia' && playersNeeded !== 0;
+    const playable = activity === 'trivia' ? !waiting : availableSeats === 0;
     const [confirm, setConfirm] = useState(false);
     function release() {
         act('releasing ' + name, {
@@ -122,7 +130,7 @@ function CourtActions(props: CourtActionProps) {
                     Open {name}
                 </button>
             )}
-            {!accepted && !waiting && (view.isOrganizer || offer) && availableSeats === 0 && (
+            {!accepted && playable && (view.isOrganizer || offer) && (
                 <button
                     disabled={blocked}
                     onClick={() => request('collect')}

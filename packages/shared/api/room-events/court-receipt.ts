@@ -51,7 +51,7 @@ export function assertCourtReceipts(event: RoomEvent) {
         const occurrence = JSON.stringify([destination.courtId, destination.occurrence]);
         if (
             !court || !isSameGroupRef(event.lobby, destination.lobby) || destination.occurrence > court.occurrence ||
-            court.capacity !== awards.length || matches.has(destination.matchId) || occurrences.has(occurrence)
+            awards.length > court.capacity || matches.has(destination.matchId) || occurrences.has(occurrence)
         ) {
             throw new TypeError('Invalid receipt binding.');
         }
