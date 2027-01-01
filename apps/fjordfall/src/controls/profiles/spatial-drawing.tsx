@@ -41,7 +41,14 @@ import type { DrawingSession } from './spatial-input.ts';
 
 import './spatial-drawing.css';
 
+interface ThicknessPreview {
+    readonly before: WorldObject;
+    readonly after: WorldObject;
+}
+
 interface DrawingMode {
+    readonly thickness: WorldObject | undefined;
+    readonly previewThickness: (preview: ThicknessPreview | undefined) => void;
     readonly active: 'Draw' | 'Sculpt' | undefined;
     readonly open: (trigger: HTMLButtonElement, tool: 'Draw' | 'Sculpt') => void;
     readonly close: () => void;
@@ -70,17 +77,21 @@ type DrawingSessionGuard = (block: number) => string;
 
 export function DrawingModeProvider({ children, view }: { readonly children: ReactNode; readonly view: StudioView; }) {
     const [selection, select] = useState<{ readonly trigger: HTMLButtonElement; readonly tool: 'Draw' | 'Sculpt'; }>();
+    const [preview, previewThickness] = useState<ThicknessPreview>();
     const open: DrawingMode['open'] = (trigger, tool) => select({ trigger, tool });
     const current = view.mode === 'Create' && !view.target && !view.pending && !view.outline
         ? view.draft?.id
         : undefined;
+    const thickness = current && !selection && preview && preview.before === view.draft ? preview.after : undefined;
     useEffect(() => select(undefined), [current, view.world.id]);
     function close() {
         select(undefined);
         requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }));
     }
     return (
-        <DrawingModeContext value={{ active: current ? selection?.tool : undefined, open, close }}>
+        <DrawingModeContext
+            value={{ active: current ? selection?.tool : undefined, open, close, thickness, previewThickness }}
+        >
             {children}
         </DrawingModeContext>
     );
