@@ -187,6 +187,28 @@ describe('a browser that holds more than a host which took no change yet', () =>
         expect(await room.answer(room.browser('cy').append(4, 'another move 4'))).toMatchObject({ status: 'appended' });
     });
 
+    it('does not keep the host busy when an entry of its list is missing', async () => {
+        const { room, tab } = await openShorterList((opened) => play(opened, ['ben'], [4, 6]));
+        const ben = room.return('ben', tab);
+        const ada = room.browser('ada');
+        room.carry = ({ from, to, frame }) => {
+            if (from !== 'ben' || to !== 'ada' || frame.kind !== 'part') {
+                return [10];
+            }
+            const broken = { ...frame, entries: frame.entries.toSpliced(1, 1) };
+            room.timers.schedule(() => ada.hear!(broken, { sessionId: 'ben', route: 'direct' }), 10);
+            return [];
+        };
+        let staleMs = 0;
+        for (let waitedMs = 0; waitedMs < 40_000; waitedMs += 500) {
+            await room.advance(500);
+            staleMs += ada.last.status === 'stale' ? 500 : 0;
+        }
+        expect(staleMs).toBeLessThan(6_000);
+        expect(ben.last.status).toBe('diverged');
+        expect(await room.answer(room.browser('cy').append(4, 'another move 4'))).toMatchObject({ status: 'appended' });
+    });
+
     it('keeps its list when the first of it arrives after the host went on', async () => {
         const { room, tab } = await openShorterList();
         room.carry = ({ from, frame }) => from === 'ben' && frame.kind === 'part' ? [] : [10];

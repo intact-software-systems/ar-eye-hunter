@@ -96,15 +96,17 @@ export class RoomMoveListGathering {
         if (!this.takesListFrom(sessionId)) {
             return this.settle(sessionId);
         }
-        if (part.entries.every((entry) => entry.epoch <= epoch)) {
-            if (collected.hasMore) {
-                this.collected.set(sessionId, collected);
-            }
-            if (collected.hasMore || copy.merge(collected, 'later') === 'gap') {
-                return this.ask(from);
-            }
+        const isWithinEpoch = part.entries.every((entry) => entry.epoch <= epoch);
+        if (isWithinEpoch && collected.hasMore) {
+            this.collected.set(sessionId, collected);
+            return this.ask(from);
         }
+        // Before the merge, which throws on a broken list: that one counts as given too.
         this.given.add(sessionId);
+        if (isWithinEpoch && copy.merge(collected, 'later') === 'gap') {
+            this.given.delete(sessionId);
+            return this.ask(from);
+        }
         this.settle(sessionId);
     }
 
