@@ -163,13 +163,17 @@ export function isRoundPaused(play: RoundMatch | undefined, connected: readonly 
 }
 
 export function compareSeats(left: RoundAccess, right: RoundAccess) {
-    return Number(left.offerRevision) - Number(right.offerRevision) ||
-        (left.principalId < right.principalId ? -1 : 1);
+    if (
+        typeof left.seatClaim === 'number' && typeof right.seatClaim === 'number' && left.seatClaim !== right.seatClaim
+    ) {
+        return left.seatClaim - right.seatClaim;
+    }
+    return left.principalId < right.principalId ? -1 : 1;
 }
 
 export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess): Seat | null {
     const seat = roster.findIndex((player) =>
-        player.principalId === access.principalId && player.offerRevision === access.offerRevision
+        player.principalId === access.principalId && player.seatClaim === access.seatClaim
     );
     return seat === 0 || seat === 1 ? seat : null;
 }

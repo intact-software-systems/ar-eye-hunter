@@ -13,9 +13,11 @@ PARTY_API_TARGET=http://127.0.0.1:18381 npm run dev -w rallar-party -- --host 12
 npm run dev -w rallar-game-night -- --host 127.0.0.1 --port 5481
 ```
 
-Open http://127.0.0.1:5481 and create an evening. Share the private
+Open http://127.0.0.1:5481, choose a **Table game** and create an evening.
+Checkers is selected initially. Share the private
 invitation with up to five guests in separate browser profiles. Two people
-can play Checkers in Table while four play Hearts in Cards. Return to
+can play any of the 31 Table games while four play Hearts in Cards. Trivia
+remains the third court. Return to
 Game Night to collect the results and release the courts.
 
 Checkers has no host and no game server: its moves are in the room's move list on Rallar Server, and both pages apply
@@ -24,6 +26,13 @@ game on return. The limit is the evening's own: when nobody has any page of the 
 evening closes, and its games with it. When the game is over, each page confirms the result by itself. A result counts
 once both pages confirmed it. Hearts and Trivia are judged by their game servers. Game Night says for each result who
 vouches for it.
+
+For the other 30 Table games, both players open the assigned board in Table.
+The Table referee keeps the round in memory. Reopen the same seat in the
+same browser to resume. Only the round ID and each player’s outcome reach
+the room move list. Wait for both pages to confirm, then return to Game
+Night and collect the result once. If the referee loses an unfinished
+round, abandon it without points and claim fresh seats.
 
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the

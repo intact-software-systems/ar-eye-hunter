@@ -30,7 +30,7 @@ export interface TriviaStanding {
 
 export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' };
 export const { capacity } = publicDescription;
-export const minimumPlayers = 2;
+export { minimumPlayers } from './public-description.ts';
 
 export interface TriviaView {
     /** True for the host, and for any seated player while the host cannot act. */

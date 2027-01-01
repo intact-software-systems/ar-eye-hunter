@@ -209,7 +209,7 @@ export async function openTable(game: NightGame, config?: RefereeConfig): Promis
     };
 }
 
-async function startReferee(config?: RefereeConfig) {
+export async function startReferee(config?: RefereeConfig) {
     const server = createServer();
     const connections = new Set<Socket>();
     server.on('connection', (connection) => connections.add(connection));
@@ -231,7 +231,7 @@ async function startReferee(config?: RefereeConfig) {
     return '127.0.0.1:' + address.port;
 }
 
-async function openRound(socket: WebSocket, credentials: ApiJsonObject): Promise<RoundClient> {
+export async function openRound(socket: WebSocket, credentials: ApiJsonObject): Promise<RoundClient> {
     await once(socket, 'open');
     const reader = new ReadableStream<string | number>({
         start(controller) {

@@ -6,3 +6,12 @@ export const publicDescription = {
 } as const;
 
 export const publicArtwork = '/hearts.webp';
+
+export const heartsCourt = {
+    id: publicDescription.id,
+    name: publicDescription.name,
+    capacity: publicDescription.capacity,
+    app: 'Cards',
+    description: 'Four players. Each player opens their own hand in Cards.',
+    resultReady: 'the match in Cards is finished'
+} as const;

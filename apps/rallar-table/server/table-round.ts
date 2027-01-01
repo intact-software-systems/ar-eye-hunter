@@ -22,6 +22,7 @@ import {
     type RoundMatch
 } from './round-match.ts';
 import { socketOpen, type TableSocket } from './table-socket.ts';
+import { verifyDestination } from './verify-destination.ts';
 import { verifyRound, type RoundAccess } from './verify-round.ts';
 
 export namespace TableRound {
@@ -38,7 +39,7 @@ export namespace TableRound {
         readonly target: string;
         readonly game: NightGame;
         readonly timed: boolean;
-        readonly scores: EveningScores;
+        readonly scores: EveningScores | undefined;
         readonly interrupted: boolean;
         readonly capacity: number;
         readonly random: () => number;
@@ -73,7 +74,7 @@ export class TableRound {
         for (const previous of this.peers) {
             if (
                 previous.access.principalId === access.principalId &&
-                (previous.access.offerRevision === null) === (access.offerRevision === null)
+                (previous.access.seatClaim === null) === (access.seatClaim === null)
             ) {
                 this.peers.delete(previous);
                 previous.socket.close(4003);
@@ -81,7 +82,7 @@ export class TableRound {
         }
         this.peers.add(peer);
         socket.once('close', () => {
-            if (this.peers.delete(peer) && access.offerRevision !== null) {
+            if (this.peers.delete(peer) && access.seatClaim !== null) {
                 this.refresh();
             }
         });
@@ -106,6 +107,10 @@ export class TableRound {
         this.peers.clear();
     }
 
+    canResume() {
+        return !!this.play && !this.ended;
+    }
+
     publicView(): RoundView {
         return this.view(null);
     }
@@ -124,7 +129,7 @@ export class TableRound {
             this.connection = { ready: 0, paused: !!this.play && !this.play.match.result && !this.interrupted };
             return;
         }
-        const players = current.filter((peer) => peer.access.offerRevision !== null);
+        const players = current.filter((peer) => peer.access.seatClaim !== null);
         if (!this.play && !this.interrupted && players.length === this.config.capacity) {
             this.roster = players.map((peer) => peer.access).sort(compareSeats);
         }
@@ -193,7 +198,7 @@ export class TableRound {
         this.cancelExpiry?.();
         this.turnDeadline = undefined;
         if (match.result) {
-            this.config.scores.record(this.roster, match.result);
+            this.config.scores?.record(this.roster, match.result);
         }
         else if (this.config.timed && !this.interrupted && isTimedTurn(play)) {
             this.turnDeadline = this.config.timers.nowMs() + turnSeconds * 1000;
@@ -217,18 +222,21 @@ export class TableRound {
 
     private async readPeers() {
         const peers = Array.from(this.peers);
-        const verified = await Promise.all(peers.map((peer) => verifyRound(this.config.target, peer.ticket)));
+        const { target, timers } = this.config;
+        const verified = await Promise.all(peers.map(({ access, ticket }) =>
+            access.kind === 'destination'
+                ? verifyDestination(target, ticket, () => timers.nowMs())
+                : verifyRound(target, ticket)
+        ));
         return peers.filter((peer, index) => {
             if (!this.peers.has(peer) || peer.socket.readyState !== socketOpen) {
                 return false;
             }
             const access = verified[index];
             if (
-                typeof access === 'number' || access.kind !== 'court' ||
-                access.capacity !== this.config.capacity ||
-                access.offerRevision !== peer.access.offerRevision ||
-                access.closesAt <= this.config.timers.nowMs() ||
-                this.play && access.offerRevision !== null && resolveSeat(this.roster, access) === null
+                typeof access === 'number' || access.kind === 'lobby' || access.kind === 'standings' ||
+                access.capacity !== this.config.capacity || !isCurrentSeat(peer.access, access, timers.nowMs()) ||
+                this.play && access.seatClaim !== null && resolveSeat(this.roster, access) === null
             ) {
                 this.peers.delete(peer);
                 peer.socket.close(typeof access === 'number' ? access : 4001);
@@ -237,4 +245,19 @@ export class TableRound {
             return true;
         });
     }
+}
+
+function isCurrentSeat(previous: RoundAccess, current: RoundAccess, now: number) {
+    if (
+        current.groupId !== previous.groupId || current.lobbyId !== previous.lobbyId ||
+        current.game !== previous.game || current.occurrence !== previous.occurrence ||
+        current.closesAt !== previous.closesAt || current.closesAt <= now ||
+        current.principalId !== previous.principalId || current.seatClaim !== previous.seatClaim
+    ) {
+        return false;
+    }
+    if (current.kind === 'destination') {
+        return previous.kind === 'destination' && current.courtId === previous.courtId && now < current.validUntil;
+    }
+    return previous.kind === 'court';
 }

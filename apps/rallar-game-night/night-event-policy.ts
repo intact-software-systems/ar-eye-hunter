@@ -4,7 +4,7 @@ import { heartsGame } from '../rallar-cards/server/hearts-game.ts';
 import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
 import { minimumPlayers, triviaProtocol } from '../rallar-party/trivia.ts';
-import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
+import { tableGames, tableRulesId } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
 interface NightOrigins {
@@ -34,15 +34,15 @@ export function nightEventPolicy(origins: NightOrigins) {
     ];
     const returnUrl = origins.night + '/';
     const courtDestinations = [
-        {
-            activity: checkers.id,
+        ...tableGames.map(({ id: activity }) => ({
+            activity,
             destination: { applicationId: 'rallar-table', workspaceId: 'default' },
-            launchUrl: origins.table + '/checkers-court',
+            launchUrl: origins.table + (activity === 'checkers' ? '/checkers-court' : '/table-court/' + activity),
             returnUrl,
-            protocol: checkersRulesId,
-            capacity: courtCapacities.checkers,
+            protocol: tableRulesId(activity),
+            capacity: courtCapacities.table,
             result: { from: 'player-agreement' }
-        },
+        })),
         ...serverGames.map(({ binding, authority, ...game }) => {
             const { applicationId, workspaceId, namespace, storeName } = binding;
             return {
@@ -57,7 +57,7 @@ export function nightEventPolicy(origins: NightOrigins) {
     return decodeGuestEventPolicy({
         workspaceId: 'default',
         courtActivities: courtDestinations.map(({ activity }) => activity),
-        maximumCourts: courtDestinations.length,
+        maximumCourts: 3,
         defaultCapacity: courtCapacities.trivia,
         maximumCapacity: courtCapacities.trivia,
         courtDestinations

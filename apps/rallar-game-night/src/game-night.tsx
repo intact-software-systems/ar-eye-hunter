@@ -6,20 +6,31 @@ import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
 import { SeatControls } from '@shared-react/room-event/seat-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
-import {
-    GameInvitation
-} from '@shared-react/temporary-game/game-invitations.tsx';
+import { GameInvitation } from '@shared-react/temporary-game/game-invitations.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
-import { activityNames, isNightCourt } from '../night-activities.ts';
-import { readEntry, startEvening, type Entry, type Evening } from './evening.ts';
+import {
+    activityNames,
+    isNightCourt,
+    resolveNightDestination
+} from '../night-activities.ts';
+import {
+    readEntry,
+    startEvening,
+    type Entry,
+    type Evening
+} from './evening.ts';
 import { PairTelevision } from './pair-television.tsx';
 import { Players } from './players.tsx';
 import { Reactions } from './reactions.tsx';
 import { Television } from './television.tsx';
-import { useEvening, WelcomeForm, type WelcomeProps } from './welcome.tsx';
+import {
+    useEvening,
+    WelcomeForm,
+    type WelcomeProps
+} from './welcome.tsx';
 
 function GameNight({ entry }: { readonly entry: Entry; }) {
     const [controller] = useState(() => new AbortController());
@@ -44,16 +55,16 @@ function GameNight({ entry }: { readonly entry: Entry; }) {
 }
 
 function Welcome(props: WelcomeProps) {
-    const { evening, enter, busy, failed } = useEvening(props);
+    const { evening, enter, busy, failure } = useEvening(props);
     if (evening) {
         return <Lobby {...evening} />;
     }
     return (
         <>
-            {failed && <p role="alert">Could not open the evening. Check your invitation and connection.</p>}
-            {failed && <Home />}
+            {failure && <p role="alert">{failure}</p>}
+            {failure && <Home />}
             {props.entry.kind === 'return'
-                ? <button disabled={busy} onClick={() => enter('')}>Reconnect</button>
+                ? <button disabled={busy} onClick={() => enter(props.entry, '')}>Reconnect</button>
                 : <WelcomeForm entry={props.entry} busy={busy} enter={enter} />}
         </>
     );
@@ -103,6 +114,7 @@ function Lobby(visit: Evening) {
                 <div key={groupId + ':' + occurrence} className="illustrated" data-game={activity}>
                     <DestinationCourt
                         {...actions}
+                        destination={resolveNightDestination(activity)}
                         view={view}
                         event={event}
                         index={index}

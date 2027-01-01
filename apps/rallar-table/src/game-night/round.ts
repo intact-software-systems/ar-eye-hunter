@@ -1,5 +1,6 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
+import { tableGames } from '../../public-description.ts';
 import type * as Backgammon from '../backgammon/legal-turns.ts';
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
@@ -7,61 +8,27 @@ import type * as Checkers from '../checkers/checkers.ts';
 import type * as Chess from '../chess/chess.ts';
 import type * as ChineseCheckers from '../chinese-checkers/chinese-checkers.ts';
 import type * as Dominoes from '../dominoes/dominoes.ts';
-import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
-import {
-    backgammonGame,
-    checkersGame,
-    chessGame,
-    fourInARowGame,
-    hexGame,
-    hnefataflGame,
-    mancalaGame,
-    morrisGame,
-    reversiGame,
-    shogiGame,
-    xiangqiGame
-} from '../games.ts';
 import type * as Go from '../go/go.ts';
-import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
 import type * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
-import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import type * as LanternCase from '../lantern-case/lantern-case.ts';
 import type * as Ludo from '../ludo/ludo.ts';
 import type * as Mancala from '../mancala/mancala.ts';
-import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import type * as Morris from '../morris/morris.ts';
-import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
 import type * as NightMarket from '../night-market/night-market.ts';
-import {
-    battleshipGame,
-    blackHoleGame,
-    chineseCheckersGame,
-    dominoesGame,
-    go13Game,
-    go19Game,
-    goGame,
-    goGames,
-    ludoGame,
-    stigespillGames,
-    sugorokuGame
-} from '../party/games.ts';
+import { goGames } from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
-import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import type * as RidgeLines from '../ridge-lines/ridge-lines.ts';
 import type * as Shogi from '../shogi/shogi.ts';
-import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
-import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
-import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
 import type * as Xiangqi from '../xiangqi/xiangqi.ts';
 import {
@@ -96,38 +63,8 @@ export interface PublicPositions {
     readonly 'four-in-a-row': FourInARow.Position;
 }
 
-export const nightGames = {
-    [checkersGame.id]: checkersGame.name,
-    [battleshipGame.id]: battleshipGame.name,
-    [dominoesGame.id]: dominoesGame.name,
-    [blackHoleGame.id]: blackHoleGame.name,
-    stigespill: stigespillGames[0].name,
-    'mist-patrol': mistPatrolMetadata.name,
-    'signal-runs': signalRunsMetadata.name,
-    'harbor-tiles': harborTilesMetadata.name,
-    sugoroku: sugorokuGame.name,
-    'stigespill-tactical': stigespillGames[1].name,
-    'festival-faces': festivalFacesMetadata.name,
-    'ridge-lines': ridgeLinesMetadata.name,
-    'night-market': nightMarketMetadata.name,
-    waypoints: waypointsMetadata.name,
-    'lantern-case': lanternCaseMetadata.name,
-    'word-ferries': wordFerriesMetadata.name,
-    [hexGame.id]: hexGame.name,
-    [reversiGame.id]: reversiGame.name,
-    [fourInARowGame.id]: fourInARowGame.name,
-    [morrisGame.id]: morrisGame.name,
-    [mancalaGame.id]: mancalaGame.name,
-    [hnefataflGame.id]: hnefataflGame.name,
-    [ludoGame.id]: ludoGame.name,
-    [chineseCheckersGame.id]: chineseCheckersGame.name,
-    [backgammonGame.id]: backgammonGame.name,
-    [chessGame.id]: chessGame.name,
-    [shogiGame.id]: shogiGame.name,
-    [xiangqiGame.id]: xiangqiGame.name,
-    [goGame.id]: goGame.name,
-    [go13Game.id]: go13Game.name,
-    [go19Game.id]: go19Game.name
+export const nightGames = Object.fromEntries(tableGames.map(({ id, name }) => [id, name])) as {
+    [Game in typeof tableGames[number] as Game['id']]: Game['name'];
 } satisfies Record<
     | keyof PublicPositions
     | 'word-ferries'

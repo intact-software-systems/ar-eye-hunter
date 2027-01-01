@@ -23,7 +23,7 @@ export interface TemporaryGameSeat {
     readonly invitationSecret: string | undefined;
     readonly watchSecret?: string;
     /** Present on a seat in an event's court. */
-    readonly court?: { readonly matchId: string; readonly returnUrl: string; };
+    readonly court?: { readonly activity: string; readonly matchId: string; readonly returnUrl: string; };
 }
 
 export type TemporaryGameEntry =
@@ -74,7 +74,11 @@ export async function enterTemporaryGame(
         if (!destination || role === 'spectator') {
             throw new Error('The court is no longer assigned.');
         }
-        const court = { matchId: destination.matchId, returnUrl: verifyAssignment(destination, entry, admission) };
+        const court = {
+            activity: destination.activity,
+            matchId: destination.matchId,
+            returnUrl: verifyAssignment(destination, entry, admission)
+        };
         if (admission.court) {
             await saveEventGuestAccess(guestRoomProofKey(roomRef), access);
         }

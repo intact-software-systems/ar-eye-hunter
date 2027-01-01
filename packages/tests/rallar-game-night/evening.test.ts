@@ -9,6 +9,7 @@ import {
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 
 import { enterEvening } from '../../../apps/rallar-game-night/src/evening.ts';
+import { eventGames } from '../../../apps/rallar-table/tests/game-night/event-games.ts';
 
 vi.mock('@shared-web/browser/rooms/events/guest-lobby.ts', () => ({
     joinGuestLobby: async ({ displayName }: { displayName: string; }) => displayName,
@@ -59,12 +60,34 @@ it('recovers a verified invitation after a failed night write without accepting 
     await expect(enterEvening(replacement, 'Taylor', signal)).resolves.toMatchObject(verified);
 });
 
-it('creates a six-person lobby with Checkers, Hearts and Trivia', async () => {
+it.each(eventGames)('creates a six-person lobby with %s, Hearts and Trivia', async (game) => {
     let proposal;
     vi.stubGlobal('fetch', async (_url: string, request: RequestInit) => {
         proposal = JSON.parse(String(request.body));
         return new Response(null, { status: 400 });
     });
-    await expect(enterEvening({ kind: 'host' }, 'Robin', new AbortController().signal)).rejects.toMatchObject({ status: 400 });
-    expect(proposal).toMatchObject({ capacity: 6, courtActivities: ['checkers', 'hearts', 'trivia'], courtCapacities: [2, 4, 6] });
+    await expect(enterEvening({ kind: 'host', game }, 'Robin', new AbortController().signal)).rejects.toMatchObject({ status: 400 });
+    expect(proposal).toMatchObject({ capacity: 6, courtActivities: [game, 'hearts', 'trivia'], courtCapacities: [2, 4, 6] });
+});
+
+it('asks for the pending game before replaying a lost host request and preserves its request ID', async () => {
+    const signal = new AbortController().signal;
+    const original = { kind: 'host', game: 'chess' } as const;
+    const sent: { url: string; game: string; }[] = [];
+    vi.stubGlobal('fetch', async (url: string, request: RequestInit) => {
+        const { courtActivities } = JSON.parse(String(request.body));
+        sent.push({ url, game: courtActivities[0] });
+        if (sent.length === 1) {
+            throw new Error('Response lost');
+        }
+        return new Response(null, { status: 400 });
+    });
+
+    await expect(enterEvening(original, 'Robin', signal)).rejects.toThrow();
+    expect(sent.map(({ game }) => game)).toEqual(['chess']);
+    await expect(enterEvening({ kind: 'host', game: 'battleship' }, 'Robin', signal))
+        .resolves.toEqual({ kind: 'pending', game: 'chess' });
+    expect(sent.map(({ game }) => game)).toEqual(['chess']);
+    await expect(enterEvening(original, 'Robin', signal)).rejects.toMatchObject({ status: 400 });
+    expect(sent).toEqual([sent[0], sent[0]]);
 });

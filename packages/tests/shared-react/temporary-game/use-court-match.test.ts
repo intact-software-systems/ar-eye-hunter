@@ -23,7 +23,7 @@ const seat = {
     roomRef,
     sessionId: guest.sessionId,
     invitationSecret: undefined,
-    court: { matchId: 'match', returnUrl: 'https://night.example/' }
+    court: { activity: 'checkers', matchId: 'match', returnUrl: 'https://night.example/' }
 };
 const options = { rulesId: 'rules@1', computeRanks: () => null };
 

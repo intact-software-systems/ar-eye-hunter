@@ -1,62 +1,14 @@
 import { useMemo, useState } from 'react';
 
-import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
-import { useCourtMatch, type CourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
+import type { CourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
-import {
-    readTemporaryGameCourt,
-    type TemporaryGameEntry,
-    type TemporaryGameSeat
-} from '@shared-web/game/temporary-game-seat.ts';
 
-import { checkersRulesId } from '../../public-description.ts';
+import { CourtNotices } from '../game-night/court-notices.tsx';
 import { toResultLabel, type Match, type Seat } from '../table-match.ts';
-import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp } from './checkers-game.tsx';
 import { colours, type Position } from './checkers.ts';
-import { computeCheckersRanks, replayCheckersCourt, type CheckersCourtMove } from './replay-checkers-court.ts';
-
-const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
-
-const endings: Partial<Record<RoomMatchView.Status, string>> = {
-    reporting: 'Saving the result…',
-    'report-missing': 'Waiting for your opponent’s page to confirm the result.',
-    agreed: 'Both players confirmed the result.',
-    disputed: 'You and your opponent have different results, so this game gives no points.'
-};
-
-const tooLong = ', because this game has reached its longest length';
-
-const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, string>> = {
-    'number-conflict': ', because another move came first',
-    'move-limit': tooLong,
-    'list-too-large': tooLong
-};
-
-export function CheckersCourt() {
-    const { entry } = useTemporaryGameNavigation(readEntry);
-    if (!entry) {
-        return (
-            <main className="page">
-                <p role="alert">Open Checkers from your Game Night seat.</p>
-                <a href="/">Back to Table</a>
-            </main>
-        );
-    }
-    return (
-        <main className="page">
-            <SeatedGame entry={entry} scope={scope}>
-                {(seat) => <CourtTable seat={seat} />}
-            </SeatedGame>
-        </main>
-    );
-}
-
-function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
-    const court = useCourtMatch(seat, courtOptions);
-    return court ? <CourtBoard {...court} /> : <p role="status">Checking your seat…</p>;
-}
+import { replayCheckersCourt, type CheckersCourtMove } from './replay-checkers-court.ts';
 
 /** The board with what this player may do and what the page waits for. */
 export function CourtBoard({ view, play, reconnect }: CourtMatch) {
@@ -82,7 +34,7 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                     <h1>Checkers</h1>
                 </div>
                 <p role="status">{toTurnLabel(view, match, seat)}</p>
-                <CourtNotices view={view} reconnect={reconnect} />
+                <CourtNotices manualMoves view={view} reconnect={reconnect} />
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
                 {result
@@ -97,28 +49,6 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                     )}
             </aside>
         </div>
-    );
-}
-
-function CourtNotices({ view, reconnect }: Pick<CourtMatch, 'view' | 'reconnect'>) {
-    const { status, isConnected, error, isFull, ownMove, refusal } = view;
-    const isPlaying = status === 'playing';
-    return (
-        <>
-            {endings[status] && <p role="status">{endings[status]}</p>}
-            {!isConnected && (error || !reconnect) && <p role="status">{error ?? 'Connection lost. Trying again…'}</p>}
-            {reconnect && (
-                <p role="alert">
-                    This page is not connected. <button onClick={reconnect}>Play here</button>
-                </p>
-            )}
-            {isPlaying && isConnected && !isFull && (
-                <p role="status">Your opponent is away. The game waits for them, and your own move still counts.</p>
-            )}
-            {isPlaying && ownMove === 'sending' && <p role="status">Sending your move…</p>}
-            {isPlaying && ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
-            {isPlaying && refusal && <p role="alert">{`Your move did not count${refusals[refusal] ?? ''}.`}</p>}
-        </>
     );
 }
 
@@ -163,9 +93,4 @@ function toTurnLabel({ status }: RoomMatchView, { position, result }: Match<Posi
         default:
             return seat === position.side ? 'Your turn' : 'Opponent’s turn';
     }
-}
-
-function readEntry(): TemporaryGameEntry | undefined {
-    const launch = readTemporaryGameCourt();
-    return launch === null ? undefined : launch ?? readSavedRoom(scope);
 }
