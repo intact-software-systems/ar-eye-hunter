@@ -34,7 +34,7 @@ meter and the two budgets.
 | [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
 | [RW28](#rw28) | A Town guest's budget is 460 B a match frame                                    | In force |
 | [RW29](#rw29) | Late departures stay as RM12 states them; the repair is not built               | In force |
-| [RW30](#rw30) | A slimmer message form in three releases; release 3 amended by RW31             | In force |
+| [RW30](#rw30) | A slimmer message form, rolled out in steps; steps 2 and 3 joined by RW31       | In force |
 | [RW31](#rw31) | Release 3 keeps the reader of JSON and removes its writer, without a wait       | In force |
 
 ### RW1
@@ -549,9 +549,8 @@ meter and the two budgets.
   1574, and a switch in one step would break games for about that long.
 - Other entries: amends RW4 (payload as a value, one change without a transition) and RW9 (300 B)
 - Code and tests: release 1, the reader, is PR 1611, merged on 2027-01-01 (`packages/shared/al-contracts/wire-form/parse-al-wire-text.ts`).
-  The writer, release 2, is PR 1656, in draft (`to-al-slim-wire-text.ts` beside it). It writes the slim form on a connection only once the
-  other end is known to read it: a page's socket from the start, the server once it has read it there, the data channel by its `protocol`
-  field `al5` or once it has read it. RW31 says what release 3 deletes
+  The writer is PR 1656 (`to-al-wire-text.ts` beside it). Releases 2 and 3 are one change there (RW31), so no choice of form for each
+  connection was ever merged
 - Source: the maintainer's answer in the session that works on the plan
 
 ### RW31
@@ -569,6 +568,9 @@ meter and the two budgets.
 - Cost: a tab opened before release 1 and not reloaded since stops receiving messages until it is reloaded.
 - Measured on a copy of PR 1656: without the reader 144 of 2,064 messaging tests fail, many only because the test itself sends JSON.
   Without the writer there are 14 production lines less and the page's size is the same; the tests of that copy were not run.
-- Not decided: whether PR 1656 does this at once, or a pull request of its own follows it.
-- Code and tests: none yet
+- Where: in PR 1656 itself, chosen in the session that works on the plan, which the maintainer had left to judge it. The choice of form
+  for each connection had not been merged, so a pull request of its own would have merged code only to delete it.
+- Code and tests: PR 1656. One writer, `toALWireText`, is what the page, the server and the data channel send with
+  (`packages/shared/al-contracts/wire-form/to-al-wire-text.ts`); `packages/tests/shared/websocket/slim-form-on-a-socket.test.ts` and
+  `packages/tests/shared/webrtc/slim-form-on-a-data-channel.test.ts` state it for each carrier
 - Source: the maintainer's answers of 2027-01-01 in the project thread on release 3

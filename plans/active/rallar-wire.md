@@ -400,18 +400,17 @@ wire. The other traffic rows are provisional: the maintainer confirms the number
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
 platform alone reaches (RW5). Since RW30 that is the slim form: 5,650 B a match frame where the same
-build had 8,370 B (Measured in PR 1656, not merged). The number is proposed once release 2 is on `main`.
+build had 8,370 B (Measured in PR 1656, not merged). The number is proposed once PR 1656 is on `main`.
 
 ## Next two slices
 
-1. **Release 2 of the slim message form (RW30): in draft, PR 1656.** Every connection whose other end is known to read
-   the slim form gets it. What it must meet and the rollout's condition are under "The envelope version" below.
-   - Measured in the pull request: a moving Town guest receives 368 to 380 B a match frame instead of 417 to 427, a host sends
-     216 to 222 B instead of 285 to 286, and a note's envelope is under 700 B.
-   - Left before it is ready: a whole old page against the whole new API, several API replicas, the games' browser lanes and
-     both wire budgets.
-2. **Release 3: one way to write a message (RW31, decided 2027-01-01).** It deletes the writer of today's form and the choice
-   for each connection. The reader of today's form stays. Nothing waits for old tabs: a tab from before release 1 must be reloaded.
+1. **Every message in the slim form (RW30, RW31): PR 1656.** Releases 2 and 3 are one change: a page, a server and a data channel write
+   the slim form from a connection's first message, with one writer and no choice for each connection. The reader of JSON stays.
+   Nothing waits for old tabs: a tab from before release 1 must be reloaded, and no page or server goes back behind 59d6e29a14.
+   - Measured in the pull request while it still chose a form for each connection: a moving Town guest receives 368 to 380 B a match
+     frame instead of 417 to 427, a host sends 216 to 222 B instead of 285 to 286, and a note's envelope is under 700 B.
+2. **The same figures on the live servers after the rollout,** with the wire meter's captured bytes, and then a proposal for the
+   Town budget before compression.
 
 ## Finished slices
 
@@ -607,7 +606,9 @@ slice's evidence select it.
         - data channel: the side that opens it sets the channel's `protocol` field to `al5`; the other side then writes slim, and the opener does
           once it has read slim
       - all four pairs of old and new lost nothing, provided every API and game server runs release 1 before any page of release 2 is live, and is
-        not rolled back below it. That is the condition for the rollout
+        not rolled back below it. That was the condition for the rollout
+      - **Replaced on 2027-01-01 by RW31:** every side writes the slim form from the first message. The choice described here was built in PR 1656
+        and taken out there before the merge
       - not run yet: a whole old page against a whole API, Firefox and Safari for `protocol`, guest sockets, a cluster
       - **For release 3:** release 1 pages always write today's form, and heartbeats on the data channel need the same `JSON.parse`. Decided on
         2027-01-01: release 3 deletes the writer of today's form and the choice for each connection, and keeps that one reading branch (RW31)
