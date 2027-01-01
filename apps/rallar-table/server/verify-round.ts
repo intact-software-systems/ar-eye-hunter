@@ -12,7 +12,7 @@ import {
 } from '../src/game-night/round.ts';
 import {
     isCourtGame,
-    isMatchedGame,
+    isEventGame,
     matchedNight,
     readLayout,
     supportsCourtActivities
@@ -120,7 +120,7 @@ export async function verifyRound(
 }
 
 function isTableEvent(event: RoomEvent.View): event is TableEvent {
-    return event.matchedActivity === undefined || isMatchedGame(event.matchedActivity);
+    return event.matchedActivity === undefined || isEventGame(event.matchedActivity);
 }
 
 async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promise<TableEvent | 4001 | 4004> {

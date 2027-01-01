@@ -2,11 +2,10 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
 import {
-    supportsTurnClock,
     timeExpired,
     type NightGame
 } from '../src/game-night/round.ts';
-import { rotatingGames } from '../src/game-night/table-layout.ts';
+import { isEventGame, rotatingGames } from '../src/game-night/table-layout.ts';
 import type { Outcome, Seat } from '../src/table-match.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
@@ -37,7 +36,7 @@ export function computeRoundAction(
     play: RoundMatch,
     { seat, paused, action, turnDeadline, now }: RoundAction
 ): RoundDecision {
-    if (supportsTurnClock(play.game) && turnDeadline !== undefined && now >= turnDeadline) {
+    if (isEventGame(play.game) && turnDeadline !== undefined && now >= turnDeadline) {
         return { play: expireTurn(play), interrupted: false };
     }
     const unchanged = { play, interrupted: false };

@@ -7,7 +7,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { nightGames } from '../round.ts';
-import { isMatchedGame, matchedNight } from '../table-layout.ts';
+import { isEventGame, matchedNight } from '../table-layout.ts';
 
 interface FindOpponentsProps {
     readonly source: GroupRef;
@@ -20,7 +20,7 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
     const [search, setSearch] = useState(() => owner.getState());
     useEffect(() => owner.onChange(setSearch), [owner]);
     const active = search.view?.activity;
-    const game = isMatchedGame(active) ? active : selection;
+    const game = isEventGame(active) ? active : selection;
     return (
         <div>
             <label>
@@ -38,7 +38,7 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
                 activity={game}
                 hostLabel="Host matched Game Night"
                 onHost={({ activity, searchId, expiresAtEpochMs }) => {
-                    if (searchId && expiresAtEpochMs !== null && isMatchedGame(activity)) {
+                    if (searchId && expiresAtEpochMs !== null && isEventGame(activity)) {
                         gameNightNavigation.hostFromParty({ activity, match: { source, searchId, expiresAtEpochMs } });
                         openNight();
                     }

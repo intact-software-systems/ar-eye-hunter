@@ -2,8 +2,8 @@ import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import type { GameNightChoices } from '../pending-creation.ts';
-import { isNightGame, nightTitle, supportsTurnClock } from '../round.ts';
-import { isCourtGame, matchedNight } from '../table-layout.ts';
+import { isNightGame, nightTitle } from '../round.ts';
+import { isCourtGame, isEventGame, matchedNight } from '../table-layout.ts';
 
 export function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
@@ -11,7 +11,7 @@ export function readHostChoices(form: FormData, displayName: string): GameNightC
     if (!isNightGame(game)) {
         return 'Choose an available game.';
     }
-    const timed = match ? matchedNight.timed : !form.get('secondGame') && supportsTurnClock(game) && form.has('timed');
+    const timed = match ? matchedNight.timed : !form.get('secondGame') && isEventGame(game) && form.has('timed');
     const second = String(form.get('secondGame') ?? '');
     const secondGame = second && second !== game ? second : undefined;
     if (

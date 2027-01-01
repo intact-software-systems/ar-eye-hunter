@@ -10,7 +10,7 @@ import { toPairingLink } from '../../read-invitation.ts';
 import { InvitationQr } from '../../table-invitation.tsx';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { nightGames, readNightTitle } from '../round.ts';
-import { isMatchedGame } from '../table-layout.ts';
+import { isEventGame } from '../table-layout.ts';
 import { tableRollout } from '../table-rollout.ts';
 import { FindOpponents } from './find-opponents.tsx';
 import { JoinNight } from './join-night.tsx';
@@ -121,7 +121,7 @@ interface InvitationActivity {
 
 function resolveInvitationActivity(view: EventInvitationView): InvitationActivity {
     if (view.matchedActivity !== undefined) {
-        return isMatchedGame(view.matchedActivity)
+        return isEventGame(view.matchedActivity)
             ? { heading: nightGames[view.matchedActivity], playable: true }
             : { heading: 'Unsupported activity', playable: false };
     }

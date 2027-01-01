@@ -15,10 +15,9 @@ import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
     nightGames,
-    supportsTurnClock,
     turnSeconds
 } from './round.ts';
-import { courtGames, isCourtGame } from './table-layout.ts';
+import { courtGames, isCourtGame, isEventGame } from './table-layout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
@@ -159,7 +158,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     </select>
                 </label>
             )}
-            {chooseFormat && !second && supportsTurnClock(first) && (
+            {chooseFormat && !second && isEventGame(first) && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn

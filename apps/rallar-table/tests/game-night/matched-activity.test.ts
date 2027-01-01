@@ -5,6 +5,7 @@ import { openTable } from './round-table.ts';
 
 it.each([
     'checkers',
+    'four-in-a-row',
     'black-hole',
     'stigespill',
     'stigespill-tactical',
@@ -37,7 +38,7 @@ it('rejects an unsupported match instead of starting the private game named in t
 
 it.each([true, false])('verifies the requested game against the matched activity for watch=%s', async (watch) => {
     const table = await openTable('checkers');
-    table.event.matchedActivity = 'checkers';
+    table.event.matchedActivity = 'four-in-a-row';
     table.event.availableSeats = 0;
     const principalId = watch ? 'visitor' : 'player-a';
     const ticket = {
@@ -50,8 +51,8 @@ it.each([true, false])('verifies the requested game against the matched activity
         watch
     };
     const target = 'https://rallar.test';
-    expect(await verifyRound(target, { ...ticket, game: 'hex' })).toBe(4001);
-    expect(await verifyRound(target, { ...ticket, game: 'checkers' })).toMatchObject({ kind: 'court', game: 'checkers' });
+    expect(await verifyRound(target, { ...ticket, game: 'checkers' })).toBe(4001);
+    expect(await verifyRound(target, { ...ticket, game: 'four-in-a-row' })).toMatchObject({ kind: 'court', game: 'four-in-a-row' });
 });
 
 it('pins the selected game through rename, reconnect and rotation even if the ticket requests the other game', async () => {

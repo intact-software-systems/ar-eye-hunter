@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
 import type { NightGame, RoundView } from '../game-night/round.ts';
-import { rotatingGames } from '../game-night/table-layout.ts';
+import { rotatingGames, type eventGames } from '../game-night/table-layout.ts';
 import type { Seat, Turn } from '../table-match.ts';
 import type { Draw, DrawMatch } from './draw.ts';
 
@@ -24,17 +24,7 @@ export type CupCommand =
 
 export interface CupState {
     readonly mixedGames: boolean;
-    readonly game:
-        | typeof rotatingGames[number]
-        | 'mist-patrol'
-        | 'signal-runs'
-        | 'harbor-tiles'
-        | 'sugoroku'
-        | 'four-in-a-row'
-        | 'checkers'
-        | 'black-hole'
-        | 'stigespill'
-        | 'stigespill-tactical';
+    readonly game: typeof eventGames[number];
     readonly tableCount: number;
     readonly draw: Draw;
 }
@@ -88,16 +78,6 @@ export function alternateGame(game: CupState['game']) {
         return partners[game];
     }
     return game === 'checkers' ? 'four-in-a-row' : 'checkers';
-}
-
-export function isCupGame(game: NightGame): game is CupState['game'] {
-    return isRotatingGame(game) || game === 'mist-patrol' || game === 'signal-runs' ||
-        game === 'harbor-tiles' || game === 'sugoroku' ||
-        game === 'four-in-a-row' ||
-        game === 'checkers' ||
-        game === 'black-hole' ||
-        game === 'stigespill' ||
-        game === 'stigespill-tactical';
 }
 
 export function physicalStatus({ reports: [first, second] }: PhysicalReport) {

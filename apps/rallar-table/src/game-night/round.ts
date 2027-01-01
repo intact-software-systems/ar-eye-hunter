@@ -32,7 +32,7 @@ import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
 import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
-import { courtGames, isCourtGame, rotatingGames } from './table-layout.ts';
+import { courtGames, isCourtGame, isEventGame } from './table-layout.ts';
 
 export interface PublicPositions {
     readonly 'night-market': NightMarket.Position<Seat>;
@@ -88,21 +88,12 @@ export function isNightGame(value: unknown): value is NightGame {
 export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
-export function supportsTurnClock(game: string) {
-    return rotatingGames.some((entry) => entry === game) ||
-        game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
-        game === 'four-in-a-row' ||
-        game === 'black-hole' ||
-        game === 'stigespill' ||
-        game === 'stigespill-tactical';
-}
-
 export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
     const { timed, secondGame } = settings ?? {};
     if (secondGame) {
         return nightGames[game] + ' + ' + activityNames[secondGame] + ' · ' + host;
     }
-    return nightGames[game] + (timed && supportsTurnClock(game) ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
+    return nightGames[game] + (timed && isEventGame(game) ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
 export interface NightTitle {
@@ -129,7 +120,7 @@ export function readNightTitle(value: string): NightTitle | undefined {
         if (!isNightGame(game)) {
             continue;
         }
-        if (supportsTurnClock(game)) {
+        if (isEventGame(game)) {
             const timedPrefix = nightTitle(game, '', { timed: true });
             if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
                 return { game, host: value.slice(timedPrefix.length), timed: true };

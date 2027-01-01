@@ -21,6 +21,7 @@ import { supportsCourtActivities, tableLayouts } from '../../src/game-night/tabl
 
 const games = [
     ['checkers', 'Checkers'],
+    ['four-in-a-row', 'Four in a Row'],
     ['hex', 'Hex'],
     ['festival-faces', 'Festival Faces'],
     ['ridge-lines', 'Ridge Lines'],

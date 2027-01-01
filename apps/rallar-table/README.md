@@ -294,6 +294,7 @@ with the [platform settings](../api-v1/src/configuration/README.md) above.
     "maxSearching": 256,
     "eventFormats": [
       { "activity": "checkers", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "four-in-a-row", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
@@ -318,7 +319,7 @@ To pause new searches, rebuild with `VITE_TABLE_MATCHMAKING=false` and omit
 visits and private invitations.
 
 Both hosts pick the same **Match game** for two untimed human tables. Choose
-Checkers (the default), Black Hole, Stigespill Classic, Stigespill Tactical,
+Checkers (the default), Four in a Row, Black Hole, Stigespill Classic, Stigespill Tactical,
 Sugoroku, Harbor Tiles, Signal Runs, Mist Patrol or any of the six games above. Both hosts choose **Find another party**.
 The game stays fixed during search and retry. Use **Cancel search** to start over.
 The earlier host selects **Host matched Game Night**
@@ -452,7 +453,8 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
 [
   "checkers", "hex", "festival-faces", "ridge-lines", "night-market",
   "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
-  "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs"
+  "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
+  "four-in-a-row"
 ]
 ```
 
@@ -525,11 +527,12 @@ return to the lobby.
 
 ## Timed turns
 
-The host can select **30 seconds per turn** for Four in a Row, Black Hole,
+The host can select **30 seconds per turn** for Checkers, Four in a Row, Black Hole,
 Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs and
 Harbor Tiles and the six games above. The default is untimed. The clock starts when both sides are ready
 and resets only after a completed turn. A roll that still needs a pawn or route
 choice leaves the deadline unchanged. So does previewing a tile placement.
+In Checkers, finish the entire capture sequence before the deadline.
 The same rule applies at a computer table.
 A disconnect does not stop the clock. The player whose turn it is can still
 move if the other player disconnects. Rejoin using **Resume seat**. When
@@ -631,7 +634,11 @@ a phone for their answer and record it separately. Correct any disagreement befo
 choosing **Witness agreement**. Two matching phone reports advance immediately.
 
 Set **TV view** to **Auto**, **Bracket**, **Both tables** or a featured table. The final
-takes priority. On a phone, **Enable match calls** opts the current entrant into local
+takes priority. When no match is active, Auto shows the public final board for
+twelve seconds before returning to the draw. Reusing the table or restarting
+the referee clears the board and keeps the score.
+
+On a phone, **Enable match calls** opts the current entrant into local
 notifications while Tournament Night stays open. A tap focuses the table. Confirm your
 seat there. Browsers can suspend background tabs, so keep the TV visible for calls.
 

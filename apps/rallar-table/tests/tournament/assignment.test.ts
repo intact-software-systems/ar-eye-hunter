@@ -82,7 +82,9 @@ test('rapid consecutive games keep station access while excess polls receive a r
                 const command = { type: 'turn', slot, attempt: 1, id, revision, seat: revision % 2, action };
                 expect(await station({ ...tablet, command })).toMatchObject({ status: 'live', error: null });
             }
-            expect(await station(tablet)).toMatchObject({ assignment: null });
+            expect(await station(tablet)).toMatchObject({
+                assignment: { slot, allowed: [], view: { seat: null, match: { id, revision: 7, result: { winner: 0 } } } }
+            });
         }
         for (let i = 0; i < 6; i++) {
             expect(await station(tablet)).toMatchObject({ status: 'live' });

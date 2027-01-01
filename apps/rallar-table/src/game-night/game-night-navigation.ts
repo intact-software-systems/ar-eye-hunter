@@ -6,7 +6,7 @@ import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-mess
 import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
 import { scope } from '../table-participants.ts';
-import { isMatchedGame, type matchedNight } from './table-layout.ts';
+import { isEventGame, type matchedNight } from './table-layout.ts';
 
 export type RoomVisitKind = 'game-night' | 'party';
 
@@ -71,7 +71,7 @@ class GameNightNavigation {
     }
 
     get matchedGame() {
-        return isMatchedGame(this.current.activity) ? this.current.activity : undefined;
+        return isEventGame(this.current.activity) ? this.current.activity : undefined;
     }
 
     get sourceParty() {

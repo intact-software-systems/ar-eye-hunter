@@ -7,7 +7,6 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
 import { NightDiagnostics } from '../diagnostics/night.ts';
-import { isCupGame } from '../tournament/cup.ts';
 import { TournamentNight } from '../tournament/tournament-night.tsx';
 import { toGameNightReference } from './alerts/table-alerts-opened.tsx';
 import { TableAlerts } from './alerts/table-alerts.tsx';
@@ -18,7 +17,7 @@ import { useCourts } from './lobby/use-courts.ts';
 import { activityNames, type NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
-import { isCourtGame } from './table-layout.ts';
+import { isCourtGame, isEventGame } from './table-layout.ts';
 import { TableOrganizerControls } from './table-organizer-controls.tsx';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
@@ -94,7 +93,7 @@ export function ActiveLobby(
         );
     }
     const canWatch = !view.queue && !view.offer;
-    const canEnterTournament = canWatch && !view.courts[0]?.activity && isCupGame(game);
+    const canEnterTournament = canWatch && !view.courts[0]?.activity && isEventGame(game);
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight

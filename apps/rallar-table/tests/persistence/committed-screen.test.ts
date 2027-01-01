@@ -4,21 +4,41 @@ import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
-import { startTable } from '../game-night/round-table.ts';
+import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
+import { openTable, startTable } from '../game-night/round-table.ts';
 
 test.each(
     [
-        { game: 'four-in-a-row', actions: [0, 4, 1, 4, 2, 4], last: 3 },
-        { game: 'black-hole', actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19], last: 20 }
+        {
+            game: 'four-in-a-row',
+            actions: [0, 4, 1, 4, 2, 4],
+            last: 3,
+            reason: 'Four in a row',
+            position: { columns: [[0], [0], [0], [0], [1, 1, 1], [], []] }
+        },
+        {
+            game: 'checkers',
+            actions: wonCheckersGame.slice(0, -1),
+            last: wonCheckersGame.at(-1)!,
+            reason: 'Ivory has no legal moves.',
+            position: { board: { h8: 'redKing' } }
+        },
+        {
+            game: 'black-hole',
+            actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19],
+            last: 20,
+            reason: 'F2 · Red 11 · Blue 13. Lower sum wins.',
+            position: { last: 20 }
+        }
     ] as const
-)('the TV shows the $game finish only after the winning move commits', async ({ game, actions, last }) => {
+)('the TV shows the $game finish only after the winning move commits', async ({ game, actions, last, reason, position }) => {
     const directory = await mkdtemp(join(tmpdir(), 'table-tv-'));
     const store = await openTableSnapshots(directory);
     const host = 'organizer';
     const tv = { kind: 'display', key: crypto.randomUUID() };
-    const snapshots = async () => store;
+    const config = { closesAt: Date.now() + 60000, snapshots: async () => store };
     try {
-        const { display, tournament } = await startTable(game, { closesAt: Date.now() + 60000, snapshots });
+        const { display, tournament } = await startTable(game, config);
         const { code } = await display(tv);
         await display({ kind: 'pair', code }, host);
         expect(await display(tv)).toMatchObject({ status: 'live', tournament: null });
@@ -59,13 +79,16 @@ test.each(
         expect(rejected.tournament).toEqual(before.tournament);
         const accepted = await tournament(players[seat], 0, winningMove);
         expect(accepted).toMatchObject({ error: null });
-        if (game === 'black-hole') {
-            const finishes = [{ view: { match: { result: { winner: 0, reason: 'F2 · Red 11 · Blue 13. Lower sum wins.' } } } }];
-            expect(accepted).toMatchObject({ view: { cup: { finishes } } });
-            expect(await display(tv)).toMatchObject({ tournament: { view: { cup: { finishes } } } });
-        }
-        expect(await display(tv)).toMatchObject({
-            tournament: { view: { revision: 10 + actions.length, cup: { draw: { matches: [{ winner: 1 }, { winner: null }, { players: [1, null] }] } } } }
+        const finishes = [{ allowed: [], view: { game, seat: null, match: { position, result: { winner: 0, reason } } } }];
+        const draw = { matches: [{ winner: 1 }, { winner: null }, { players: [1, null] }] };
+        const revision = 10 + actions.length;
+        expect(accepted).toMatchObject({ view: { revision, cup: { finishes, draw } } });
+        expect(await tournament(players[seat], 0, winningMove)).toMatchObject({ error: expect.any(String) });
+        expect(await display(tv)).toMatchObject({ tournament: { view: { revision, cup: { finishes, draw } } } });
+
+        const restarted = await openTable(game, config);
+        expect(await restarted.tournament(host, 0, { type: 'read' })).toMatchObject({
+            view: { cup: { finishes: [], assignments: [], draw } }
         });
     }
     finally {

@@ -13,20 +13,84 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-async function startTimedTable(capacity: 1 | 2) {
+async function startTimedTable(game: 'checkers' | 'four-in-a-row', capacity: 1 | 2) {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    const table = await openTable('four-in-a-row');
-    table.event.title = 'Four in a Row (30s) · Alex';
+    const table = await openTable(game);
+    table.event.title = game === 'checkers' ? 'Checkers (30s) · Alex' : 'Four in a Row (30s) · Alex';
     table.event.mixed = capacity === 1;
     table.event.availableSeats = capacity;
     const lobby = await table.lobby('organizer');
-    expect(await lobby.read()).toEqual({ game: 'four-in-a-row', turnSeconds: 30 });
+    expect(await lobby.read()).toEqual({ game, turnSeconds: 30 });
     table.event.availableSeats = 0;
     return table;
 }
 
+it('renews the Checkers clock only for a complete capture and times out the absent opponent once', async () => {
+    const table = await startTimedTable('checkers', 2);
+    const red = await table.connect('player-a', false);
+    await red.read();
+    const ivory = await table.connect('player-b', false);
+    const { match } = await red.read();
+    if (!isApiJsonObject(match)) {
+        throw new Error('Missing match');
+    }
+
+    const opening = ['c3–d4', 'f6–e5', 'd4–f6', 'e7–g5', 'g3–h4', 'd8–e7'];
+    for (const [revision, move] of opening.entries()) {
+        const player = revision % 2 === 0 ? red : ivory;
+        player.send({ kind: 'turn', id: match.id, revision, action: move.split('–') });
+        expect(await red.read()).toMatchObject({ match: { revision: revision + 1 } });
+    }
+    const deadline = Date.now() + 30000;
+    ivory.socket.close();
+    const before = await red.read();
+    expect(before).toMatchObject({ ready: 1, paused: false, turnDeadline: deadline });
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const capture = { kind: 'turn', id: match.id, revision: 6, action: ['h4', 'f6', 'd8'] };
+    red.send({ ...capture, action: ['h4', 'f6'] });
+    expect(await red.read()).toEqual(before);
+
+    await vi.advanceTimersByTimeAsync(4000);
+    red.send(capture);
+    const moved = await red.read();
+    expect(moved).toMatchObject({
+        paused: true,
+        turnDeadline: Date.now() + 30000,
+        match: {
+            revision: 7,
+            history: [...opening, 'h4–f6–d8'],
+            position: { side: 1, board: { d8: 'redKing' } }
+        }
+    });
+    if (!isApiJsonObject(moved.match)) {
+        throw new Error('Missing match after capture');
+    }
+
+    await vi.advanceTimersByTimeAsync(29999);
+    const restored = await table.connect('player-a', false);
+    expect(await restored.read()).toEqual(moved);
+    restored.send(capture);
+    expect(await restored.read()).toEqual(moved);
+
+    await vi.advanceTimersByTimeAsync(1);
+    const final = await restored.read();
+    expect(final).not.toHaveProperty('turnDeadline');
+    expect(final.match).toEqual({ ...moved.match, revision: 8, result: { winner: 0, reason: 'Time expired' } });
+    restored.send(capture);
+    expect(await restored.read()).toEqual(final);
+    const standings = await table.lobby('visitor', { kind: 'standings' });
+    expect(await standings.read()).toEqual({
+        people: [
+            { player: '#K4X9XGI', wins: 1, draws: 0, losses: 0 },
+            { player: '#J10FVFZ', wins: 0, draws: 0, losses: 1 }
+        ],
+        computer: []
+    });
+});
+
 it('keeps the original deadline across handoff and rejects a move at expiry even before the timer fires', async () => {
-    const table = await startTimedTable(2);
+    const table = await startTimedTable('four-in-a-row', 2);
     const first = await table.connect('player-a', false);
     expect(await first.read()).not.toHaveProperty('turnDeadline');
     const gold = await table.connect('player-b', false, { timed: false });
@@ -64,7 +128,7 @@ it('keeps the original deadline across handoff and rejects a move at expiry even
 });
 
 it('lets the connected player move on time and awards a win when the absent opponent runs out', async () => {
-    const table = await startTimedTable(2);
+    const table = await startTimedTable('four-in-a-row', 2);
     const red = await table.connect('player-a', false);
     await red.read();
     const gold = await table.connect('player-b', false);
@@ -94,7 +158,7 @@ it('lets the connected player move on time and awards a win when the absent oppo
 });
 
 it('retires timed computer turns on release and interruption without scoring either round', async () => {
-    const table = await startTimedTable(1);
+    const table = await startTimedTable('four-in-a-row', 1);
     const first = await table.connect('player-a', false);
     const { match } = await first.read();
     if (!isApiJsonObject(match)) {
@@ -127,7 +191,7 @@ it('ignores client requests to time a default game', async () => {
 });
 
 it('does not award a timeout on a released court before the next player connects', async () => {
-    const table = await startTimedTable(1);
+    const table = await startTimedTable('four-in-a-row', 1);
     const player = await table.connect('player-a', false);
     expect(await player.read()).toMatchObject({ turnDeadline: Date.now() + 30000 });
     table.event.occurrence++;
@@ -142,7 +206,7 @@ it('does not award a timeout on a released court before the next player connects
 });
 
 it('settles an elapsed turn once when the same court is verified after everyone disconnected', async () => {
-    const table = await startTimedTable(1);
+    const table = await startTimedTable('four-in-a-row', 1);
     const player = await table.connect('player-a', false);
     const { match } = await player.read();
     if (!isApiJsonObject(match)) {

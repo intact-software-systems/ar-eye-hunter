@@ -43,14 +43,14 @@ function apply(cup: Cup, command: CupCommand, access: CupAccess) {
     return result.right!;
 }
 
-function playColumns(cup: Cup, slot: number, columns: string) {
+function playTurns(cup: Cup, slot: number, actions: readonly (number | string[])[]) {
     const assignment = cup.assignments.find((match) => match.slot === slot)!;
     const { attempt, play } = assignment;
     if (!play) {
         throw new Error('Missing digital game');
     }
     let current = cup;
-    for (const [index, column] of Array.from(columns).entries()) {
+    for (const [index, action] of actions.entries()) {
         const revision = play.match.revision + index;
         const seat = revision % 2 === 0 ? 0 : 1;
         current = apply(current, {
@@ -60,7 +60,7 @@ function playColumns(cup: Cup, slot: number, columns: string) {
             seat,
             id: play.match.id,
             revision,
-            action: Number(column)
+            action
         }, assignment.station ? station : seat === 0 ? alice : ben);
     }
     return current;
@@ -157,16 +157,20 @@ test('two simultaneous tables finish in either order and a shared final crowns t
     expect(screen.assignments[1]).toMatchObject({ allowed: [0, 1], view: { seat: 0 } });
     expect(JSON.stringify(screen)).not.toMatch(/alice|ben|Private/);
     expect(toCupView(live, { ...host, online: (id) => id !== 1 }).assignments[1].view.paused).toBe(true);
-    const first = playColumns(live, 2, '60615253');
-    const both = playColumns(first, 1, '0616263');
-    expect(both).toEqual(playColumns(playColumns(live, 1, '0616263'), 2, '60615253'));
+    const goldWins = [6, 0, 6, 1, 5, 2, 5, 3];
+    const redWins = [0, 6, 1, 6, 2, 6, 3];
+    const first = playTurns(live, 2, goldWins);
+    const both = playTurns(first, 1, redWins);
+    expect(both).toEqual(playTurns(playTurns(live, 1, redWins), 2, goldWins));
+    expect(toCupView(both, host).finishes).toMatchObject([{ slot: 1 }, { slot: 2 }]);
     expect(both.draw.matches[2].players).toEqual([1, 4]);
     expect(computeCup(both, phones, host).left).toEqual(expect.any(String));
     const called = apply(both, { ...tablet, slot: 3 }, host);
+    expect(toCupView(called, host).finishes).toEqual([]);
     const ready = { type: 'ready', slot: 3, attempt: 1, seat: 0 } as const;
     expect(computeCup(called, ready, alice).left).toEqual(expect.any(String));
     const final = apply(apply(called, ready, station), { ...ready, seat: 1 }, station);
-    const close = playColumns(final, 3, '061626');
+    const close = playTurns(final, 3, [0, 6, 1, 6, 2, 6]);
     const last = { type: 'turn', slot: 3, attempt: 1, seat: 0, id: close.assignments[0].play!.match.id, revision: 6, action: 3 } as const;
     const finished = apply(close, last, station);
     expect(finished.draw.champion).toBe(1);
@@ -174,14 +178,40 @@ test('two simultaneous tables finish in either order and a shared final crowns t
     expect(computeCup(finished, last, station).left).toEqual(expect.any(String));
 });
 
-test('a full-board draw frees the tablet and starts a fresh attempt with swapped seats', () => {
-    const called = apply(createCup(roster, 'four-in-a-row', 1).right!, tablet, host);
+const promotions =
+    'g3-f4 b6-c5 c3-b4 f6-e5 h2-g3 a7-b6 d2-c3 b8-a7 c3-d4 e5-c3 b2-d4 d6-e5 b4-d6-b8 e5-c3 e1-d2 c3-e1 g3-h4 e1-g3-e5 g1-h2 b6-a5 a1-b2 h6-g5 h4-f6 e7-g5 e3-d4 e5-c3-a1 h2-g3 a7-b6';
+const cycle = 'b8-c7 a1-b2 c7-b8 b2-a1';
+
+test.each(
+    [
+        {
+            game: 'four-in-a-row',
+            actions: Array.from('342213236153665165335610651521020040404424', Number),
+            reason: 'Full board'
+        },
+        {
+            game: 'checkers',
+            actions: [promotions, cycle, cycle].join(' ').split(' ').map((path) => path.split('-')),
+            reason: 'Position repeated three times.'
+        }
+    ] as const
+)('a $game draw stays public until the replay swaps seats and clears the table', ({ game, actions, reason }) => {
+    const called = apply(createCup(roster, game, 1).right!, tablet, host);
     const ready = { type: 'ready', slot: 2, attempt: 1, seat: 0 } as const;
     const live = apply(apply(called, ready, station), { ...ready, seat: 1 }, station);
-    const draw = playColumns(live, 2, '342213236153665165335610651521020040404424');
+    const draw = playTurns(live, 2, actions);
     expect(draw.assignments).toHaveLength(0);
     expect(draw.draw.matches[1]).toMatchObject({ attempt: 2, players: [4, 3], winner: null });
+    const result = { winner: 'draw', reason };
+    const finishes = toCupView(draw, station).finishes;
+    expect(finishes).toMatchObject([{
+        players: [3, 4],
+        allowed: [],
+        view: { game, seat: null, match: { revision: actions.length, result, position: { result } } }
+    }]);
+    expect(finishes[0]).not.toHaveProperty('play');
     const retry = apply(draw, { ...tablet, attempt: 2 }, host);
+    expect(toCupView(retry, station).finishes).toEqual([]);
     expect(retry.assignments[0].ready).toEqual([]);
     expect(retry.assignments[0].play!.match.id).not.toEqual(live.assignments[0].play!.match.id);
 });
