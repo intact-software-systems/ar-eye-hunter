@@ -306,7 +306,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
-        return this.getSentFrames(peerId).map((frame): unknown => parseALWireText(frame)).filter(isRtcRouteNeed);
+        return this.getSentFrames(peerId).flatMap((frame) => {
+            const value = parseALWireText(frame);
+            return isRtcRouteNeed(value) ? [value] : [];
+        });
     }
 
     async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {

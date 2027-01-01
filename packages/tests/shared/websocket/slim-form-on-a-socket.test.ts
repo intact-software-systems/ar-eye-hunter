@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
@@ -66,8 +67,8 @@ describe('the server\'s side of a socket', () => {
 
     it('reads JSON and the slim form, and answers each in the slim form', () => {
         const server = new JsonWebSocketServer();
-        const read: unknown[] = [];
-        server.onMessageDo('read', { onMessage: async (_connection, decode) => void read.push(decode()) });
+        const read: ALMessage[] = [];
+        server.onMessageDo('read', { onMessage: async (_connection, decode) => void read.push(decodePersistedALMessageValue(decode())) });
         const page = connect(server, 'page');
 
         page.receive(JSON.stringify(MESSAGE));

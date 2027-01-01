@@ -173,7 +173,11 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
         receiveRoom: async (snapshot) => await receiveFromServer(toRoomSnapshotMessages(snapshot)),
         receiveLayout: async (topology) => await receiveFromServer(toLayoutHydration(topology, input.sessionId)),
         readSent: (peerId) => channels.get(peerId)!.sent.flatMap(toSentMessage),
-        readSentRouteNeeds: (peerId) => channels.get(peerId)!.sent.map((frame): unknown => parseALWireText(String(frame))).filter(isRtcRouteNeed),
+        readSentRouteNeeds: (peerId) =>
+            channels.get(peerId)!.sent.flatMap((frame) => {
+                const value = parseALWireText(String(frame));
+                return isRtcRouteNeed(value) ? [value] : [];
+            }),
         receiveRouteNeed: async (need, fromPeerId) => await channels.get(fromPeerId)!.receive(JSON.stringify(need)),
         readSentBeforeDelivery: (message) => sentBeforeDelivery.get(message.id.msgId)!.flatMap(toSentMessage),
         onAdmittedDo: (message, onAdmitted) => void admittedCallbacks.set(message.id.msgId, onAdmitted),
