@@ -224,6 +224,7 @@ test('play two rounds, read cumulative standings and reset the series', async ({
     await page.keyboard.down('w');
     await expect(page.getByText(/Next round in/)).toBeVisible({ timeout: 18000 });
     await expect(button(page, 'Play again')).toBeHidden({ timeout: 800 });
+    await expect(button(page, 'Save as an app')).toBeHidden();
     await page.keyboard.up('w');
     await expect(page.getByText(/Round 2 of 2/)).toBeVisible({ timeout: 18000 });
     await page.getByText('Leaderboard').click();
@@ -234,6 +235,7 @@ test('play two rounds, read cumulative standings and reset the series', async ({
     await expect(page.getByText('solo won the series')).toBeVisible({ timeout: 18000 });
     await expect(button(page, 'Play again')).toBeVisible();
     await page.keyboard.up('w');
+    await expect(button(page, 'Save as an app')).toBeVisible();
     await expect(page.getByText('solo · 20')).toBeVisible();
     await button(page, 'Play menu').click();
     await button(page, 'Reset').click();

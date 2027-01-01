@@ -1,7 +1,5 @@
 import { useState } from 'react';
 
-import type { RuleFocus } from '../../rules/rule-editor.tsx';
-import type { WorldObject } from '../../world/fjord-world.ts';
 import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { PatchOptions } from './patch-options.tsx';
 import { TipDetail } from './tip-detail.tsx';
@@ -11,15 +9,6 @@ import { useTouchShape } from './use-touch-shape.ts';
 
 import './shape-handle.css';
 
-export function ShapeHandle({ studio, item }: RuleFocus) {
-    const [base, show] = useState<WorldObject>();
-    return (
-        <>
-            <button onClick={() => show(item)}>Shape by touch</button>
-            {base && <ShapeDialog item={base} studio={studio} close={() => show(undefined)} />}
-        </>
-    );
-}
 export function ShapeDialog(props: ShapeDialogProps) {
     const ref = usePlayDialog(props.play?.input);
     const shape = useTouchShape(props);
@@ -83,7 +72,7 @@ function ShapeActions(
                         >
                             {inward
                                 ? 'Try inward'
-                                : recess
+                                : recess || settings.gesture === 'Square off'
                                 ? 'Less'
                                 : settings.gesture === 'Scarf'
                                 ? 'Narrow'
@@ -98,7 +87,13 @@ function ShapeActions(
                                     amount: Math.max(minimum, amount) + 1
                                 })}
                         >
-                            {recess ? 'Deeper' : settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
+                            {settings.gesture === 'Square off'
+                                ? 'More'
+                                : recess
+                                ? 'Deeper'
+                                : settings.gesture === 'Scarf'
+                                ? 'Widen'
+                                : 'Pull'}
                         </button>
                     </>
                 )}
@@ -107,13 +102,13 @@ function ShapeActions(
     );
 }
 
-function ShapeFooter(
-    { shape, compact, collapse }: {
-        readonly shape: ReturnType<typeof useTouchShape>;
-        readonly compact: boolean;
-        readonly collapse: (compact: boolean) => void;
-    }
-) {
+interface ShapeFooterProps {
+    readonly shape: ReturnType<typeof useTouchShape>;
+    readonly compact: boolean;
+    readonly collapse: (compact: boolean) => void;
+}
+
+function ShapeFooter({ shape, compact, collapse }: ShapeFooterProps) {
     const { editor, base, recess, right, settings, setOptions, message } = shape;
     const { patch } = editor;
     return (

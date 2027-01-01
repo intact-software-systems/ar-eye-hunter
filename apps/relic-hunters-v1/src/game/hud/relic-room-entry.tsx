@@ -89,8 +89,7 @@ interface RelicRoomEntryStatusProps extends RelicRoomEntryProps {
 
 function RelicRoomEntryStatus({ game, entry, longReconnect }: RelicRoomEntryStatusProps) {
     const pending = entry.status !== 'idle' && entry.status !== 'entered';
-    // While only the socket reconnects, nothing but the room the hunter is in is tried again without them.
-    const rejoining = game.connectionState === 'rejoining' || longReconnect && entry.status === 'entered';
+    const rejoining = game.connectionState === 'rejoining';
     return (
         <>
             {pending && entry.destination && <p>Room destination: {entry.destination.roomRef.groupId}</p>}
@@ -107,7 +106,12 @@ function RelicRoomEntryStatus({ game, entry, longReconnect }: RelicRoomEntryStat
                     )
                     : <p role="status">Checking the current expedition before changing rooms…</p>
             )}
-            <RoomEntryStatus entry={entry} rejoining={rejoining} enteringText="Entering the expedition room…" />
+            <RoomEntryStatus
+                entry={entry}
+                rejoining={rejoining}
+                longReconnect={longReconnect}
+                enteringText="Entering the expedition room…"
+            />
             {pending && (
                 <div className="button-grid">
                     {entry.status === 'failed' && game.session && (

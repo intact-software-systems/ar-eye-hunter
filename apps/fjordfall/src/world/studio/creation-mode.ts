@@ -2,7 +2,8 @@ import { computeVolume } from '../../drawing/extrusion.ts';
 import { firstShape } from '../../drawing/forms/first-shape.ts';
 import {
     createObject,
-    placeObject
+    placeObject,
+    type WorldObject
 } from '../fjord-world.ts';
 import { fitsDraftWorkspace } from '../storage/workspace-size.ts';
 import type { StudioMode, StudioView } from '../studio-view.ts';
@@ -10,10 +11,16 @@ import {
     inspectWorld,
     validateWorld
 } from '../world-file.ts';
-import { suggestOutline } from './outline-preview.ts';
+import { suggestOutline, type OutlinePreview } from './outline-preview.ts';
 import { previewRevision } from './revision-preview.ts';
 import { select } from './selection-tools.ts';
 import type { StudioSession } from './studio-session.ts';
+
+interface PreparedCreation {
+    readonly block: WorldObject;
+    readonly model: WorldObject;
+    readonly outline: OutlinePreview | undefined;
+}
 
 export function canSwitchMode(view: StudioView) {
     return !view.archiving || !view.pending;
@@ -50,6 +57,7 @@ export function mode(session: StudioSession, mode: StudioMode, released?: Studio
     const transient = mode === 'Play' && session.view.worlds.length > 0;
     session.publish(session.tabs.open(mode, session.view), transient ? 'transient' : 'save');
 }
+
 export function create(session: StudioSession) {
     if (session.tabs.submittedDraft) {
         reportSubmission(session);
@@ -84,14 +92,16 @@ export function create(session: StudioSession) {
     });
 }
 
-export function prepareCreation(session: StudioSession, id: string) {
+export function prepareCreation(session: StudioSession, id: string): PreparedCreation {
     const { world } = session.view;
     const block = createObject(world, id, { x: 0, z: 7.6 });
     const outline = session.room ? undefined : suggestOutline(block, world.sketch);
     if (!session.room && !outline) {
         const sketch = firstShape(world.sketch, block.sketch);
         if (sketch !== block.sketch) {
-            const model = { ...block, sketch };
+            const model: WorldObject = sketch.depth > block.sketch.depth
+                ? { ...block, sketch, surface: 'Smooth' }
+                : { ...block, sketch };
             const workspace = { ...session.tabs.snapshot(session.view), draftSource: world.sketch };
             if (
                 inspectWorld(placeObject(world, model, 'new')).world && fitsDraftWorkspace(workspace, world.id, model)

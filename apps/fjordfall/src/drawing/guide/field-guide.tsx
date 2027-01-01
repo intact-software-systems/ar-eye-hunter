@@ -29,11 +29,11 @@ const tips = [
     ],
     [
         'Build',
-        'Select Choose spot. Drag your creation, then select Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
+        'Select Choose spot. Drag your creation, then select Place here. Move here changes its home. Once saved, choose Visit nearby, Steer it or Swim as it. In shared worlds use Place in world, then Place.'
     ],
     [
         'Draw in 3D',
-        'In solo Shape → Draw in 3D, drag from the model. Pencil draws a thin line. Brush adds a thick one. Turn to see another side. Apply keeps all strokes. For precise bends, use Shape → Edit details → Draw on a grid.'
+        'In Create 3D, choose Pencil and drag from your model. Try Brush for a thick line or Pull for a curl or solid shape. Turn shows the other side. Each stroke saves automatically. Undo removes one stroke. Done returns to your tools.'
     ],
     [
         'Context menu',
@@ -45,7 +45,7 @@ const tips = [
     ],
     [
         'Play',
-        'Explore world leaves your draft in the editor. To move a new creation, choose Make 3D → Play in world. Walk with WASD or the stick. Drag to look around.'
+        'Explore world leaves your draft in the editor. Choose Powers to set movement or Play in world to preview moves. Walk with WASD or the stick. Drag to look around.'
     ],
     ['Worlds', 'Choose Worlds in the top bar for saved worlds, My library and Settings.'],
     ['Friends', 'Choose Play in world → Make a friend. Use the paw in Play for tricks and Decorate house.'],

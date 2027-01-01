@@ -132,7 +132,7 @@ inspect_source_state() {
 		inspect_fail "commit"
 		return 1
 	}
-	checkout_status="$(git --no-optional-locks -C "${build_dir}" status --porcelain 2>/dev/null)" || {
+	checkout_status="$(read_rallar_build_changes "${build_dir}" 2>/dev/null)" || {
 		inspect_fail "checkout status"
 		return 1
 	}

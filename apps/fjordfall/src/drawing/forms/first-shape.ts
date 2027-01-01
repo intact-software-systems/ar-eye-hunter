@@ -1,37 +1,20 @@
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import { originalStarter } from '../../layers/editable-starters.ts';
 import {
+    AREA,
     DEFAULT_DEPTH,
     GRID_SIZE,
+    MAX_DEPTH,
     type Sketch
 } from '../extrusion.ts';
-import { floodPixels } from '../outline-regions.ts';
+import { computeDrawnProfile, largestBody } from './compute-drawn-profile.ts';
 import { canAdjustOutlineDepth, computeRoundDepth } from './outline-volume.ts';
-import { roundSketch } from './round-sketch.ts';
+import { computeRoundSections, computeSectionTrim } from './round-sections.ts';
 import { taperAccents } from './taper-accents.ts';
-
-// Judge the main body across paint colours so detached accents cannot flatten it.
-function largestBody(grid: readonly number[]) {
-    const seen = new Set<number>();
-    let largest = new Set<number>();
-    for (const [pixel, ink] of grid.entries()) {
-        if (!ink || seen.has(pixel)) {
-            continue;
-        }
-        const body = floodPixels([pixel], (i) => Boolean(grid[i]));
-        for (const member of body) {
-            seen.add(member);
-        }
-        if (body.size > largest.size) {
-            largest = body;
-        }
-    }
-    return largest;
-}
 
 // A long exposed right angle is stronger evidence of a deliberate hard edge than
 // the little steps along a hand-drawn curve. Never wrap a run onto another row.
-function hasSquareCorner(body: ReadonlySet<number>) {
+function hasAngularOutline(body: ReadonlySet<number>) {
     function filled(x: number, y: number) {
         return x >= 0 && x < GRID_SIZE && body.has(y * GRID_SIZE + x);
     }
@@ -48,31 +31,68 @@ function hasSquareCorner(body: ReadonlySet<number>) {
         }
         return true;
     }
+    let corner: number | undefined;
     for (const pixel of body) {
         if (edge(pixel, 1, 1) || edge(pixel, -1, 1) || edge(pixel, 1, -1) || edge(pixel, -1, -1)) {
-            return true;
+            if (corner !== undefined) {
+                return true;
+            }
+            corner = pixel;
         }
     }
-    return false;
+    if (corner === undefined) {
+        return false;
+    }
+    // A right triangle has only one square corner, but both legs span the whole drawing.
+    const x = corner % GRID_SIZE;
+    const y = Math.floor(corner / GRID_SIZE);
+    return [...body].every((pixel) => filled(pixel % GRID_SIZE, y) && filled(x, Math.floor(pixel / GRID_SIZE)));
 }
 
 export function firstShape(drawing: Drawing, block: Sketch): Sketch {
     if (
         block.depth !== DEFAULT_DEPTH || block.faceInks || block.faceFinishes || Object.keys(block.overrides).length ||
-        !canAdjustOutlineDepth(drawing) || originalStarter(block.grid)
+        !canAdjustOutlineDepth(drawing)
     ) {
         return block;
     }
+    return computeFirstProfile(block, undefined) ?? block;
+}
+
+export function computeFirstProfile(block: Sketch, requestedDepth: number | undefined): Sketch | undefined {
+    const starter = originalStarter(block.grid);
+    if (starter && requestedDepth === undefined) {
+        return;
+    }
     const body = largestBody(block.grid);
-    if (!body.size || hasSquareCorner(body)) {
-        return block;
+    const profile = computeDrawnProfile(block, body, requestedDepth ?? MAX_DEPTH);
+    if (profile) {
+        return profile;
     }
-    const depth = computeRoundDepth(block.grid);
-    if (depth === 1) {
-        return { ...block, depth };
+    if (starter || !body.size || hasAngularOutline(body)) {
+        return;
     }
-    if (depth <= block.depth) {
-        return block;
+
+    const sections = computeRoundSections(block.grid);
+    const naturalDepth = computeRoundDepth(sections);
+    if (naturalDepth === 1 && requestedDepth === undefined) {
+        return { ...block, depth: 1 };
     }
-    return taperAccents(roundSketch({ ...block, depth }), body);
+    if (naturalDepth <= DEFAULT_DEPTH) {
+        return;
+    }
+    const depth = requestedDepth ?? naturalDepth;
+    const { widths, diameter } = sections;
+    const overrides: Record<number, number> = {};
+    for (const [pixel, ink] of block.grid.entries()) {
+        if (!ink) {
+            continue;
+        }
+        const trim = computeSectionTrim({ width: widths[pixel], diameter }, depth, undefined);
+        for (let z = 0; z < trim; z++) {
+            overrides[pixel + z * AREA] = 0;
+            overrides[pixel + (depth - 1 - z) * AREA] = 0;
+        }
+    }
+    return taperAccents({ ...block, depth, overrides }, body);
 }

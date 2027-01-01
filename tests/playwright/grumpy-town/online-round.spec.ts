@@ -200,6 +200,8 @@ test('friends share a fruit prank, finish the real timed round and start a clean
         await expect(bob.page.locator('#round-winners'))
             .toHaveText((await alice.page.locator('#round-winners').textContent())!);
         await bob.page.screenshot({ path: test.info().outputPath('shared-round-results-phone.png') });
+        // The next round hides an open dialog, which would otherwise keep Ready out of reach.
+        await bob.page.getByRole('button', { name: 'Save as an app' }).click();
         await alice.page.getByRole('button', { name: 'New round', exact: true }).click();
         for (const player of [alice, bob]) {
             await expect(player.page.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled();

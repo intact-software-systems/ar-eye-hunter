@@ -6,7 +6,7 @@ import type { PlayerInput } from '../input/player-input.ts';
 import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
-import { ShapeDialog } from '../profiles/shape-handle.tsx';
+import { ShapeDialog } from '../profiles/shape-dialog.tsx';
 import {
     FocusActions,
     useCreationActions,

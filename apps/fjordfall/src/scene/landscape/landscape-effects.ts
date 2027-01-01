@@ -4,25 +4,19 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { COVE_GROUND } from '../../world/cove.ts';
 import { createContactMaterial } from './contact-shadows.ts';
+import { createRidge, type Summit } from './cove/create-ridge.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
 import { createFjordWater } from './water/create-fjord-water.ts';
 
-function distantPeaks() {
+function createDistantPeaks() {
     const random = createSeededRandom(41);
-    const blocks = new LandscapeBlocks();
+    const summits: Summit[] = [];
     for (let i = 0; i < 56; i++) {
         const angle = i * Math.PI / 28;
-        const x = 99 * Math.cos(angle);
-        const z = 99 * Math.sin(angle) - 10;
-        const peak = 41 + 19 * random() + 8 * Math.cos(5 * angle);
-        for (let tier = 0; tier < 4; tier++) {
-            const width = 20 - tier * 5;
-            const height = peak - (3 - tier) * 5;
-            blocks.add([x, height - 17, z], [width, 34, width], 0x8094ad);
-            blocks.add([x, height, z], [width + 0.2, 2.5, width + 0.2], 0xdceafa);
-        }
+        const height = 41 + 19 * random() + 8 * Math.cos(5 * angle);
+        summits.push({ height, radius: 99 + 2 * Math.sin(11 * angle) });
     }
-    return blocks.createMesh(null);
+    return createRidge(summits, 0x8094ad, 0xdceafa);
 }
 
 function cloudBank(altitude: number) {
@@ -88,7 +82,7 @@ export class LandscapeEffects {
     private readonly water = createFjordWater();
     private readonly lower = cloudBank(31);
     private readonly upper = cloudBank(51);
-    private readonly mountains = distantPeaks();
+    private readonly mountains = createDistantPeaks();
     private readonly detail = groundDetail();
     private readonly shadows = contactShadows();
     private reduced = false;

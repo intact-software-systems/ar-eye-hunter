@@ -79,3 +79,13 @@ dialog.shape-handle[data-compact=true] { width:98vw; height:98dvh; padding:4px; 
     place-items:center;
     backface-visibility:hidden;
 }
+
+.patch-options { flex-wrap:wrap; }
+.direct-gestures { display:flex; gap:4px; flex-basis:100%; }
+.direct-gestures button { flex:1; line-height:1.1; }
+@media (orientation:landscape) and (max-height:360px) {
+    .patch-options { flex-wrap:nowrap; gap:3px; }
+    .direct-gestures { flex:1; gap:2px; }
+    .direct-gestures button { padding:1px; font-size:12px; }
+    .patch-options label { flex-direction:column; text-align:center; font-size:12px; }
+}

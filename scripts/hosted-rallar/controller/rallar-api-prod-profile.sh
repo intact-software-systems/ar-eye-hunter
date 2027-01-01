@@ -152,6 +152,15 @@ write_rallar_api_store_failure() {
 	echo "::error::${message}" >&2
 }
 
+# Whether the store already has every migration of the build, so the build can start on it as it is. Prisma only reads for
+# that, so the old build may serve meanwhile. It fails as well when the store does not answer or a migration did not
+# finish: then the migration step decides, with the servers stopped. Migrations that only the store has, as after an
+# undo, are no work for this build.
+has_rallar_api_postgres_store_every_migration() {
+	local build_dir="$1" database_url="$2"
+	(cd "${build_dir}/apps/api-v1" && DATABASE_URL="${database_url}" runuser -u rallar -- bunx prisma migrate status)
+}
+
 migrate_rallar_api_postgres_store() {
 	local checkout_dir="$1"
 	local database_url="$2"

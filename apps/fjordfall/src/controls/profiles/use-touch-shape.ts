@@ -20,7 +20,7 @@ export function useTouchShape(props: ShapeDialogProps) {
         protect: false
     });
     const recess = settings.gesture === 'Recess';
-    const minimum = recess || settings.gesture === 'Scarf' ? 0 : -4;
+    const minimum = recess || settings.gesture === 'Square off' || settings.gesture === 'Scarf' ? 0 : -4;
     const directional = directionalGesture(settings.gesture);
     const editor = useDrag(props, minimum, directional);
     const { failed, patch, select } = editor;
@@ -66,10 +66,15 @@ export function useTouchShape(props: ShapeDialogProps) {
     };
 }
 
+interface PatchSelection {
+    readonly item: ShapeDialogProps['item'];
+    readonly settings: ShapeSettings;
+}
+
 function usePatchResult(
     source: ReturnType<typeof useShapePreview>['source'],
     { patch }: ReturnType<typeof useDrag>,
-    { item, settings }: { item: ShapeDialogProps['item']; settings: ShapeSettings; }
+    { item, settings }: PatchSelection
 ) {
     const result = useMemo(() => patch ? computeShapePatch(item, source, { ...settings, ...patch }) : item, [
         patch,

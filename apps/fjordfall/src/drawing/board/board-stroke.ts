@@ -137,6 +137,7 @@ export class BoardStroke {
             symmetry: this.options.symmetry,
             size: this.options.width || undefined,
             steady: this.options.steady,
+            snap: this.options.snap,
             taper: this.options.taper,
             curve: this.options.curve,
             join: this.options.join,

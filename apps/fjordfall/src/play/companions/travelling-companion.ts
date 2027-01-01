@@ -35,12 +35,15 @@ export function companionModel(source: WorldObject, scoutSpan?: number): WorldOb
     };
 }
 
-// Large drawings hit the minimum saved scale. Leave room for their full silhouette on a phone.
-function followingDistance(item: WorldObject) {
+// A borrowed travelling companion shares the portrait view with the ride.
+// The original drawing can use the full width, but its saved spacing must be whole metres.
+export function computeFollowingDistance(item: WorldObject, purpose: 'Travelling' | 'Powers') {
     const { width, depth } = computeFootprint(item);
     const radius = Math.hypot(width, depth) / 2;
-    const portraitHalfWidth = .31 * Math.tan(verticalFovDegrees * Math.PI / 360);
-    return Math.max(2.4, radius / portraitHalfWidth + .25);
+    const aspect = purpose === 'Travelling' ? .31 : 9 / 16;
+    const portraitHalfWidth = aspect * Math.tan(verticalFovDegrees * Math.PI / 360);
+    const distance = radius / portraitHalfWidth + .25;
+    return purpose === 'Travelling' ? Math.max(2.4, distance) : Math.min(50, Math.max(2, Math.ceil(distance)));
 }
 
 export type CompanionMovement = 'Ground' | 'Fly' | 'Swim';
@@ -62,7 +65,7 @@ export function followingCompanion(item: WorldObject, movement: CompanionMovemen
         }
         return { ...drawing, travelDesign: { version: 1, wings: travelDesign?.wings ?? travelParts.wings } };
     }
-    return { ...item, behavior: { ...defaultBehavior(item), spacing: followingDistance(item) } };
+    return { ...item, behavior: { ...defaultBehavior(item), spacing: computeFollowingDistance(item, 'Travelling') } };
 }
 
 interface ArrivingCompanionInput {
@@ -75,7 +78,7 @@ interface ArrivingCompanionInput {
 
 export function arrivingCompanion({ world, source, here, player, movement }: ArrivingCompanionInput) {
     const visitor = companionModel(source, world.game ? movement === 'Swim' ? 1.25 : .68 : undefined);
-    const range = Math.min(7, Math.max(3, followingDistance(visitor)));
+    const range = Math.min(7, Math.max(3, computeFollowingDistance(visitor, 'Travelling')));
     const distanceHome = Math.hypot(source.x - player.x, source.z - player.z);
     if (here && distanceHome >= range) {
         return visitor;

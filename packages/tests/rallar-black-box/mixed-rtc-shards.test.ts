@@ -19,11 +19,11 @@ vi.mock('node:timers/promises', { spy: true });
 const commit = 'a'.repeat(40);
 const runId = 'mixed-12345-1';
 
-function plan(github: number, maxParallelJobs = 5) {
+function plan(github: number, maxParallelJobs = 5, cloudflare = github) {
     return spawnSync(process.execPath, [
         'scripts/hosted-rallar/mixed-rtc/github-shards/plan-mixed-jobs.ts',
         'mixed-fleet-cli',
-        String(github * 2),
+        String(github + cloudflare),
         String(github),
         runId,
         String(maxParallelJobs)
@@ -45,6 +45,14 @@ it.each([
         github,
         cloudflare: github
     })));
+});
+
+it('gives the 75-browser stage the five GitHub jobs of the 100-browser one', () => {
+    const result = plan(50, 5, 25);
+    expect(result.status, result.stderr).toBe(0);
+    const matrix: { agent_count: number; cloudflare: number; }[] = JSON.parse(result.stdout);
+    expect(matrix.map((job) => [job.agent_count, job.cloudflare])).toEqual(Array.from({ length: 5 }, () => [10, 25]));
+    expect(plan(25, 5, 50).status).toBe(2);
 });
 
 it('rejects a fleet that would queue a participant behind the rendezvous', () => {
@@ -71,8 +79,8 @@ it('requires all distinct runner steps before Cloudflare acquisition', () => {
     expect(observed([...run.jobs, { ...shard(2), status: 'completed' }])).toMatchObject({ reason: 'completed' });
 });
 
-function setupShards(scenario: string) {
-    const fleet = computeMixedFleet('50', '50')!;
+function setupShards(scenario: string, cloudflare = 50) {
+    const fleet = computeMixedFleet('50', String(cloudflare))!;
     const root = mkdtempSync(join(tmpdir(), 'mixed-shards-'));
     onTestFinished(() => rmSync(root, { recursive: true, force: true }));
     for (let shardIndex = 1; shardIndex <= 5; shardIndex++) {
@@ -86,7 +94,7 @@ function setupShards(scenario: string) {
         const outcome = {
             runId,
             github: 50,
-            cloudflare: 50,
+            cloudflare,
             cloudflareOwner: 'cli',
             stage: 'complete',
             controllerSucceeded: true,
@@ -117,19 +125,37 @@ function setupShards(scenario: string) {
         writeFileSync(join(directory, 'outcome.json'), JSON.stringify(outcome));
         if (shardIndex === 1) {
             const startResults = [...fleet.roster.github, ...fleet.roster.cloudflare].map((agentId) => ({ agentId, status: 'recorded' }));
-            writeFileSync(join(directory, 'receipts.json'), JSON.stringify({ ...ice, passed: true, ready: 100, startResults }));
+            writeFileSync(join(directory, 'receipts.json'), JSON.stringify({ ...ice, passed: true, ready: fleet.total, startResults }));
         }
     }
     return root;
 }
 
+function merge(root: string, total: number) {
+    return spawnSync(
+        process.execPath,
+        ['scripts/hosted-rallar/mixed-rtc/github-shards/merge-github-shards.ts', runId, root, '50', String(total)],
+        { encoding: 'utf8' }
+    );
+}
+
+it('merges the five GitHub jobs of the 75-browser stage and refuses them as another stage', () => {
+    const root = setupShards('pass', 25);
+    const result = merge(root, 75);
+    expect(result.status, result.stderr).toBe(0);
+    const receipts = JSON.parse(readFileSync(join(root, runId, 'receipts.json'), 'utf8'));
+    expect(receipts.startResults).toHaveLength(75);
+    expect(receipts.coverage.measured).toBe(50);
+
+    expect(merge(setupShards('pass', 25), 100).status).toBe(1);
+    expect(merge(setupShards('pass', 25), 80).status).toBe(2);
+});
+
 it.each(['pass', 'cleanup', 'foreign', 'missing', 'unknown', 'private', 'duplicate', 'wrong-room'])(
     'merges only distinct scoped runner evidence on %s',
     (scenario) => {
         const root = setupShards(scenario);
-        const result = spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/github-shards/merge-github-shards.ts', runId, root, '50'], {
-            encoding: 'utf8'
-        });
+        const result = merge(root, 100);
         expect(result.status, result.stderr).toBe(scenario === 'pass' ? 0 : 1);
         const json = (name: string) => JSON.parse(readFileSync(join(root, runId, name + '.json'), 'utf8'));
         const outcome = json('outcome');

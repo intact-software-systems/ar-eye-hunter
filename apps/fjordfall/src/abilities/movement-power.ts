@@ -1,9 +1,10 @@
+import { computeFollowingDistance } from '../play/companions/travelling-companion.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { abilityConflict, movesCreation, setAbility } from './ability.ts';
 import { applyRecipe, createRecipe } from './recipes/motion-recipe.ts';
 import { activeGait, proposeGait, proposeTravel } from './travel/travel-design.ts';
 
-export const movementPowers = ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float'] as const;
+export const movementPowers = ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float', 'Follow'] as const;
 
 export type MovementPower = typeof movementPowers[number];
 
@@ -26,7 +27,7 @@ function stopMovement(source: WorldObject, next: MovementPower): WorldObject {
         return still;
     }
     const enabled = abilities.enabled.filter((name) => !movesCreation(name));
-    if (!enabled.length && (next === 'Stay' || next === 'Swim')) {
+    if (!enabled.length && (next === 'Stay' || next === 'Swim' || next === 'Follow')) {
         return still;
     }
     const { rideable, moveNearby, ...effects } = abilities;
@@ -53,7 +54,18 @@ export function proposePower(world: FjordWorld, source: WorldObject, power: Move
         case 'Drive':
             return proposeTravel(world, item, power);
         case 'Swim':
-            return applyRecipe({ world, item, recipe: createRecipe('Swim'), trackId: '', destination: '' });
+        case 'Follow': {
+            const recipe = power === 'Follow'
+                ? { ...createRecipe('Companion'), distance: computeFollowingDistance(item, 'Powers') }
+                : createRecipe('Swim');
+            return applyRecipe({
+                world,
+                item,
+                recipe,
+                trackId: '',
+                destination: ''
+            });
+        }
         case 'Float': {
             const boat = setAbility(item, 'Float', true);
             return abilityConflict(boat) || boat;

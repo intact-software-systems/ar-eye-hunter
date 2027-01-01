@@ -72,6 +72,12 @@ portrait and scaled by aspect in landscape. The default width is 13. The walkabl
 units with six interactive shops, five street objects, fountain/cart, six
 creatures, eight additional residents, civic/shop/house facades and street furniture; the camera follows through the streets.
 
+## Save as an app
+
+A finished round offers **Save as an app**, also to a guest whose host has closed the town. The saved app opens the
+practice town, never an invitation, and needs a connection: there is no service worker. On iPhone and iPad an invitation link
+opens in the browser, and the saved app has no place to paste one.
+
 ## Production deployment
 
 [Play Grumpy Town](https://grumpytown.rallar.app). Cloudflare serves the static app and handles navigation to `/guest`. The standard Rallar API on Hetzner handles sign-in, guest invitations, presence and signaling. A player hosts each match.

@@ -53,7 +53,7 @@ function useFocusKey(scene: FjordScene, item: Studio['selection']) {
 }
 
 export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
-    const { mode, pending, target, outline, multi } = studio.snapshot();
+    const { mode, pending, target, outline, multi, placement, world } = studio.snapshot();
     const item = target || multi ? undefined : pending ?? outline?.model ?? studio.selection;
     useFocusKey(scene, item);
     if (mode === 'Create' && !target) {
@@ -90,6 +90,9 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
                 )}
                 {multi && <small role="status">{multi.length} selected</small>}
             </div>
+            {pending && placement === 'new' && !studio.room && !world.game && (
+                <small className="placement-drag">Drag to move</small>
+            )}
         </>
     );
 }

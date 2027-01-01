@@ -6,7 +6,14 @@ import {
     GRID_SIZE,
     type Sketch
 } from '../extrusion.ts';
+import { computeFirstProfile } from './first-shape.ts';
 import { roundSketch } from './round-sketch.ts';
+
+interface ShapePreset {
+    readonly name: string;
+    readonly sketch: Sketch;
+    readonly active: boolean;
+}
 
 export function toTrimmedSketch(base: Sketch, cells: Uint8Array): Sketch {
     let overrides: Record<number, number> | undefined;
@@ -22,7 +29,7 @@ export function toTrimmedSketch(base: Sketch, cells: Uint8Array): Sketch {
 export function shapePresets(sketch: Sketch) {
     const edits = Object.entries(sketch.overrides);
     const block = { ...sketch, overrides: {} };
-    const choices: { name: string; sketch: Sketch; active: boolean; }[] = [{
+    const choices: ShapePreset[] = [{
         name: 'Block',
         sketch: block,
         active: !edits.length
@@ -51,6 +58,10 @@ export function shapePresets(sketch: Sketch) {
         add('Round', roundSketch(block));
         add('Puffy', puffySketch(block));
         add('Hollow', toTrimmedSketch(block, computeHollowCells(computeVolume(block).cells, undefined)));
+        const profile = computeFirstProfile(block, block.depth);
+        if (profile) {
+            add('Drawn', profile);
+        }
     }
     // Only exact preset matches can be replaced. This also protects edits hidden beyond the current depth.
     return choices.some((choice) => choice.active) ? choices : [];

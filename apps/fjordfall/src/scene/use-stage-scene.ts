@@ -1,4 +1,5 @@
 import {
+    useContext,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -6,6 +7,7 @@ import {
     type RefObject
 } from 'react';
 
+import { DrawingModeContext } from '../controls/profiles/spatial-drawing.tsx';
 import { useAmbientWildlife, useExplorer } from '../controls/settings/device-settings.tsx';
 import { challengeName } from '../games/creative/challenge.ts';
 import type { StudioView } from '../world/studio-view.ts';
@@ -112,8 +114,8 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
     const { mode, selected, pending, invalid, target } = view;
     const world = view.testing?.world ?? view.world;
     const to = world.objects.find((item) => item.id === target?.candidate);
-    const highlight = to?.id;
-    const from = view.outline?.model ?? studio.selection;
+    const thickness = useContext(DrawingModeContext)?.thickness;
+    const from = view.outline?.model ?? thickness ?? studio.selection;
     const draft = mode === 'Create' && !target ? from : undefined;
     const picking = !!target;
     const room = studio.room?.code;
@@ -124,20 +126,15 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
             return;
         }
         const { items, ghosts } = resolveSceneObjects(world, draft, view);
+        const soloPlacement = mode === 'Build' && !!pending && !room && !view.testing && !world.game &&
+            !challengeName(world);
         scene.environment(draft ? undefined : world.terrain, view.terrainTool, world.game);
         scene.partTool = view.testing ? undefined : view.partTool;
         scene.show(
             items,
-            pending?.id || highlight || selected,
+            pending?.id || to?.id || selected,
             pending || draft || view.multi
-                ? {
-                    invalid: !!invalid,
-                    ghosts,
-                    isolated: !!draft,
-                    multi: view.multi,
-                    soloPlacement: mode === 'Build' && !!pending && !room && !view.testing && !world.game &&
-                        !challengeName(world)
-                }
+                ? { invalid: !!invalid, ghosts, isolated: !!draft, multi: view.multi, soloPlacement }
                 : false
         );
         // Frame a batch of copies once. Subsequent selection taps must not move the camera.
@@ -157,7 +154,7 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
         mode,
         selected,
         pending,
-        highlight,
+        to?.id,
         invalid,
         view.multi,
         view.companions,

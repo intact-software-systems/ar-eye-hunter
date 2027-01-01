@@ -962,12 +962,14 @@ test('a phone guest sees both rounds and the host total', async ({ page, peer, b
     await expect(phone.getByText(/Round 1 of 2/)).toBeVisible();
     await page.keyboard.down('w');
     await expect(phone.getByText(/Next round in/)).toBeVisible({ timeout: 20000 });
+    await expect(button(phone, 'Save as an app')).toBeHidden({ timeout: 800 });
     await page.keyboard.up('w');
     await expect(phone.getByText(/Round 2 of 2/)).toBeVisible({ timeout: 20000 });
     await phone.getByText('Leaderboard').click();
     await expect(phone.getByText(/ · 10$/)).toBeVisible();
     await page.keyboard.down('w');
     await expect(phone.getByText(/won the series/)).toBeVisible({ timeout: 20000 });
+    await expect(button(phone, 'Save as an app')).toBeVisible();
     await page.keyboard.up('w');
     await expect(phone.getByText(/ · 20$/)).toBeVisible();
     await button(page, 'Edit world').click();
@@ -1375,7 +1377,7 @@ test('a private show introduces just one chosen drawing without sharing the proj
     expect(await exported(page)).toEqual(original);
 });
 
-test('a visiting racer can win the course while both players see the same finish', async ({ page, peer, baseURL }) => {
+test('a visiting racer can win the course, both players see the same finish and may save the app', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
     const visitor = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     const guest = await startPlayer(visitor);
@@ -1400,6 +1402,27 @@ test('a visiting racer can win the course while both players see the same finish
     finally {
         await visitor.keyboard.up('w');
     }
+    const pointerHeld = () => page.evaluate(() => document.pointerLockElement !== null);
+    await page.getByLabel('Fjordfall landscape').dblclick();
+    await expect.poll(pointerHeld).toBe(true);
+    await button(page, 'Save as an app').press('Enter');
+    await expect.poll(pointerHeld).toBe(false);
+    await page.keyboard.press('Escape');
+    await button(page, 'Quick messages').click();
+    await button(page, 'Meet here').click();
+    await button(visitor, 'Show directions').tap();
+    await button(visitor, 'Save as an app').tap();
+    await expect(visitor.getByRole('dialog', { name: 'Save Fjordfall as an app' })).toBeVisible();
+    const distance = visitor.getByLabel('Waypoint directions');
+    const atFinish = await distance.innerText();
+    await visitor.keyboard.down('s');
+    await visitor.waitForTimeout(1500);
+    await expect(distance).toHaveText(atFinish);
+    await visitor.keyboard.up('s');
+    await visitor.keyboard.press('Escape');
+    await visitor.keyboard.down('s');
+    await expect(distance).not.toHaveText(atFinish);
+    await visitor.keyboard.up('s');
     await button(page, 'Edit world').click();
     await expect(button(visitor, 'Guest · 1')).toBeVisible();
     await leave(visitor);

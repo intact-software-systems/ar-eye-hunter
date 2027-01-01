@@ -17,11 +17,14 @@ test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation
 
 const tvSizes = [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }];
 
-test('a paired TV keeps the final board and both player scores in view', async ({ browser, page: host }) => {
+test('after a finished match both players may save the app, and a paired TV keeps the board and their scores', async ({ browser, page: host }) => {
     test.setTimeout(60000);
     await createGameNight(host, 1, 'four-in-a-row');
     const guest = await browser.newPage();
     await openInvitation(guest, await copyInvitation(host));
+    const offer = { name: 'Save as an app' };
+    await expect(guest.getByRole('button', { name: 'Join', exact: true })).toBeVisible();
+    await expect(guest.getByRole('button', offer)).toBeHidden();
     await join(guest, 'Bea');
     const tv = await browser.newPage();
     await pairDisplay(tv, host);
@@ -37,6 +40,11 @@ test('a paired TV keeps the final board and both player scores in view', async (
         await expect(tv.getByRole('group', { name: 'Four in a Row board' })).toBeInViewport({ ratio: 1 });
         await expect(scores).toBeInViewport({ ratio: 1 });
     }
+    for (const player of [host, guest]) {
+        await expect(player.getByRole('button', { name: 'Back to lobby' })).toBeVisible();
+        await expect(player.getByRole('button', offer)).toBeVisible();
+    }
+    await expect(tv.getByRole('button', offer)).toBeHidden();
     await Promise.all([tv.close(), guest.close()]);
 });
 

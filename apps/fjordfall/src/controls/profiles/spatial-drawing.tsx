@@ -1,121 +1,229 @@
 import {
     Brush,
+    Check,
+    Maximize,
     Pencil,
-    Redo2,
+    PencilLine,
     Rotate3D,
-    Undo2,
-    X
+    Sparkles,
+    Spline
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode,
+    type RefObject
+} from 'react';
 
-import { AREA } from '../../drawing/extrusion.ts';
+import { AREA, computeVolume } from '../../drawing/extrusion.ts';
 import { colourNames, colours } from '../../drawing/palette.ts';
+import {
+    applySpatialMagic,
+    spatialMagic,
+    type SpatialMagic
+} from '../../drawing/sculpt/space/apply-spatial-magic.ts';
 import { createSpaceDrawing } from '../../drawing/sculpt/space/space-guide.ts';
-import { drawSpatialStroke, type SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
+import {
+    drawSpatialStroke,
+    pullShapes,
+    type PullShape,
+    type SpatialStroke
+} from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import type { FjordScene } from '../../scene/fjord-scene.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { usePlayDialog } from '../session/use-play-dialog.ts';
-import { SpatialCanvas } from './spatial-canvas.tsx';
+import type { StudioView } from '../../world/studio-view.ts';
+import { bindSpatialCanvas } from './bind-spatial-canvas.ts';
 import type { DrawingSession } from './spatial-input.ts';
-import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 
 import './spatial-drawing.css';
 
-export function SpatialDrawing({ studio, item }: RuleFocus) {
-    const [base, open] = useState<WorldObject>();
+interface ThicknessPreview {
+    readonly before: WorldObject;
+    readonly after: WorldObject;
+}
+
+interface DrawingMode {
+    readonly thickness: WorldObject | undefined;
+    readonly previewThickness: (preview: ThicknessPreview | undefined) => void;
+    readonly active: 'Draw' | 'Sculpt' | undefined;
+    readonly open: (trigger: HTMLButtonElement, tool: 'Draw' | 'Sculpt') => void;
+    readonly close: () => void;
+}
+export const DrawingModeContext = createContext<DrawingMode | undefined>(undefined);
+const modes = { Pencil, Brush, Pull: Spline, Turn: Rotate3D };
+const hints = {
+    Pencil: 'Drag to draw a thin line.',
+    Brush: 'Drag to draw a thick line.',
+    Pull: 'Pull on paint or drag outside to turn.',
+    Turn: 'Drag to turn. Pinch or scroll to zoom.'
+};
+
+export interface DrawingToolsProps extends RuleFocus {
+    readonly scene: FjordScene;
+    readonly canvas: RefObject<HTMLCanvasElement | null>;
+    readonly close: () => void;
+}
+
+interface Protection {
+    readonly source: StudioView['draftSource'];
+    readonly protectedBlock: DrawingSessionGuard;
+    readonly offset: number;
+}
+type DrawingSessionGuard = (block: number) => string;
+
+export function DrawingModeProvider({ children, view }: { readonly children: ReactNode; readonly view: StudioView; }) {
+    const [selection, select] = useState<{ readonly trigger: HTMLButtonElement; readonly tool: 'Draw' | 'Sculpt'; }>();
+    const [preview, previewThickness] = useState<ThicknessPreview>();
+    const open: DrawingMode['open'] = (trigger, tool) => select({ trigger, tool });
+    const current = view.mode === 'Create' && !view.target && !view.pending && !view.outline
+        ? view.draft?.id
+        : undefined;
+    const thickness = current && !selection && preview && preview.before === view.draft ? preview.after : undefined;
+    useEffect(() => select(undefined), [current, view.world.id]);
+    function close() {
+        select(undefined);
+        requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }));
+    }
     return (
-        <>
-            <button className="primary" onClick={() => open(item)}>Draw in 3D</button>
-            {base && <SpatialDialog studio={studio} item={base} close={() => open(undefined)} />}
-        </>
+        <DrawingModeContext
+            value={{ active: current ? selection?.tool : undefined, open, close, thickness, previewThickness }}
+        >
+            {children}
+        </DrawingModeContext>
     );
 }
 
-function useDrawing(props: ShapeDialogProps) {
-    const { source, report, notice, apply } = useShapePreview(props, 'Draw in 3D');
-    // Adding blocks preserves the original owners, but a larger volume no longer matches the source layers.
-    const [opening] = useState(() => createSpaceDrawing(props.item, source));
-    const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
-    const [ink, paint] = useState(props.studio.snapshot().ink);
-    const [history, record] = useState([{ item: props.item, offset: 0 }]);
-    const [index, select] = useState(0);
-    const [drawing, busy] = useState(false);
-    const { item, offset } = history[index];
+export function SpatialDrawing({ compact }: RuleFocus & { readonly compact?: boolean; }) {
+    const drawing = useContext(DrawingModeContext);
+    return (
+        <button
+            className={compact ? undefined : 'primary'}
+            title="Draw in 3D"
+            onClick={(event) => drawing?.open(event.currentTarget, 'Draw')}
+        >
+            <PencilLine aria-hidden="true" />
+            {compact ? 'Pencil' : 'Draw in 3D'}
+        </button>
+    );
+}
 
-    function finish(stroke: SpatialStroke) {
-        const result = drawSpatialStroke(stroke, (block) => opening.protectedBlock(block - offset * AREA));
+export function canEditDrawing({ studio, item }: RuleFocus, source: StudioView['draftSource']) {
+    const view = studio.snapshot();
+    return !studio.room && view.mode === 'Create' && view.draft === item && view.draftSource === source &&
+        !view.target && !view.pending && !view.busy && !view.revision && !view.outline && !view.testing;
+}
+
+function useDrawing({ studio, item }: RuleFocus) {
+    const [notice, report] = useState('');
+    const [drawing, busy] = useState(false);
+    const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
+    const [shape, selectShape] = useState<PullShape>('Curl');
+    const [ink, paint] = useState(studio.snapshot().ink);
+    // Keep original layer ownership with each undoable model, including padding inserted at the back.
+    const [owners] = useState(() => new WeakMap<WorldObject, Protection>());
+    const { draftSource: source } = studio.snapshot();
+    const known = owners.get(item);
+    const protection = known && known.source === source
+        ? known
+        : { source, protectedBlock: createSpaceDrawing(item, source).protectedBlock, offset: 0 };
+    const protectedBlock = (block: number) => protection.protectedBlock(block - protection.offset * AREA);
+    function commit(result: WorldObject | string, backRoom = 0) {
         if (typeof result === 'string') {
             report(result);
             return;
         }
-        const shift = stroke.backRoom ? result.sketch.depth - item.sketch.depth : 0;
-        record([...history.slice(0, index + 1), { item: result, offset: offset + shift }]);
-        select(index + 1);
-    }
-
-    function step(next: number) {
+        if (!canEditDrawing({ studio, item }, source)) {
+            report('Drawing changed. Try again.');
+            return;
+        }
+        const shift = backRoom ? result.sketch.depth - item.sketch.depth : 0;
+        owners.set(result, { ...protection, offset: protection.offset + shift });
+        if (!studio.reshape(result) && !studio.snapshot().revision) {
+            report(studio.snapshot().notice || 'Could not reshape this drawing.');
+            return;
+        }
         report('');
-        select(next);
     }
-
-    const session = { mode, item, offset, ink, finish, busy, report };
-    return { session, drawing, notice, apply, index, history, step, choose, paint };
+    function finish(stroke: SpatialStroke) {
+        commit(drawSpatialStroke(stroke, protectedBlock), stroke.backRoom);
+    }
+    function reshape(action: SpatialMagic) {
+        commit(applySpatialMagic({ item, volume: computeVolume(item.sketch), protectedBlock }, action));
+    }
+    const session = { mode, shape, item, ink, finish, busy, report };
+    return { session, drawing, notice, reshape, choose, selectShape, paint };
 }
 
-function nextAction(mode: DrawingSession['mode'], count: number) {
-    if (mode === 'Turn') {
-        return 'Drag to turn. Pinch or scroll to zoom.';
-    }
-    const width = mode === 'Pencil' ? 'thin' : 'thick';
-    if (!count) {
-        return 'Drag for a ' + width + ' line. Choose Turn to rotate. Grid in Shape → Edit details.';
-    }
-    const total = count === 1 ? '1 stroke' : count + ' strokes';
-    return total + ' · Apply to keep. Drag to add a ' + width + ' line.';
-}
-
-function SpatialDialog(props: ShapeDialogProps) {
-    const dialog = usePlayDialog(undefined);
+export function SpatialTools(props: DrawingToolsProps) {
+    const { canvas, scene, studio, item, close } = props;
     const drawing = useDrawing(props);
-    const { session, notice, index, history, step, apply } = drawing;
-    const [lost, unavailable] = useState(false);
-    const disabled = drawing.drawing || lost;
-    const hint = nextAction(session.mode, index);
+    const { session, notice } = drawing;
+    const { mode, shape, ink } = session;
+    const [menu, show] = useState<'Magic' | 'Colour'>();
+    const trigger = useRef<HTMLButtonElement | null>(null);
+    function dismiss() {
+        show(undefined);
+        trigger.current?.focus({ preventScroll: true });
+    }
+    useEffect(() => {
+        if (canvas.current && !menu) {
+            return bindSpatialCanvas(canvas.current, scene, session);
+        }
+    }, [scene, canvas, item, mode, shape, ink, menu, studio.snapshot().draftSource, studio.graphics.fineCurves]);
+    useEffect(() => {
+        const outside = (event: PointerEvent) => {
+            if (
+                menu && event.target instanceof Element &&
+                !event.target.closest('.stroke-colour,.spatial-magic,.creation-back,[aria-expanded=true]')
+            ) {
+                show(undefined);
+            }
+        };
+        window.addEventListener('pointerdown', outside);
+        return () => {
+            window.removeEventListener('pointerdown', outside);
+        };
+    }, [menu]);
+    useEffect(() => {
+        canvas.current?.focus({ preventScroll: true });
+    }, [canvas]);
     return (
-        <dialog ref={dialog} className="spatial-drawing" aria-label="Draw in 3D" onCancel={props.close}>
-            <div className="spatial-actions">
-                <button onClick={props.close}>Cancel</button>
-                <strong>Draw in 3D</strong>
-                <button aria-label="Undo" disabled={disabled || !index} onClick={() => step(index - 1)}>
-                    <Undo2 aria-hidden="true" />
-                </button>
-                <button
-                    aria-label="Redo"
-                    disabled={disabled || index === history.length - 1}
-                    onClick={() => step(index + 1)}
-                >
-                    <Redo2 aria-hidden="true" />
-                </button>
-                <button className="primary" disabled={disabled || !index} onClick={() => apply(session.item)}>
-                    Apply
-                </button>
-            </div>
-            <SpatialCanvas level={props.studio.graphics.level} session={session} unavailable={unavailable} />
-            <small role="status" className={notice || lost ? 'warning' : undefined}>
-                {lost ? '3D view unavailable. Cancel to return to your model.' : notice || hint}
-            </small>
-            <DrawingTools {...drawing} />
-        </dialog>
+        <aside className="spatial-drawing" aria-label="Draw in 3D">
+            <DrawingTools
+                {...drawing}
+                menu={menu}
+                toggle={(next, button) => {
+                    trigger.current = button;
+                    session.report('');
+                    show(next === menu ? undefined : next);
+                }}
+                fit={() => scene.focus(item)}
+                close={close}
+            />
+            <small role="status" className={notice ? 'warning' : undefined}>{notice || hints[mode]}</small>
+            {menu && <DrawingMenu menu={menu} drawing={drawing} dismiss={dismiss} />}
+        </aside>
     );
 }
 
-const modes = { Pencil, Brush, Turn: Rotate3D };
-
-function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof useDrawing>) {
+interface ToolActions {
+    readonly menu: 'Colour' | 'Magic' | undefined;
+    readonly toggle: (menu: 'Colour' | 'Magic', button: HTMLButtonElement) => void;
+    readonly fit: () => void;
+    readonly close: () => void;
+}
+function DrawingTools(
+    { session, drawing, choose, selectShape, menu, toggle, fit, close }: ReturnType<typeof useDrawing> & ToolActions
+) {
     const { ink, mode, report } = session;
+    const selected = (ink - 1) % colours.length;
     return (
         <div className="spatial-tools">
-            {(['Pencil', 'Brush', 'Turn'] as const).map((name) => {
+            {(['Pencil', 'Brush', 'Pull', 'Turn'] as const).map((name) => {
                 const Icon = modes[name];
                 return (
                     <button
@@ -132,70 +240,116 @@ function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof use
                     </button>
                 );
             })}
-            <StrokeColour ink={ink} drawing={drawing} paint={paint} />
+            <button
+                disabled={drawing}
+                aria-label={'Stroke colour · ' + colourNames[selected]}
+                aria-expanded={menu === 'Colour'}
+                data-creation-back={menu === 'Colour' ? true : undefined}
+                onClick={(event) => toggle('Colour', event.currentTarget)}
+            >
+                <i style={{ backgroundColor: colours[selected] }} />Colour
+            </button>
+            <button
+                disabled={drawing}
+                aria-expanded={menu === 'Magic'}
+                data-creation-back={menu === 'Magic' ? true : undefined}
+                onClick={(event) => toggle('Magic', event.currentTarget)}
+            >
+                <Sparkles aria-hidden="true" />Magic
+            </button>
+            {mode === 'Pull' && (
+                <PullPicker
+                    shape={session.shape}
+                    disabled={drawing}
+                    selectShape={(shape) => {
+                        report('');
+                        selectShape(shape);
+                    }}
+                />
+            )}
+            <button onClick={fit} disabled={drawing}>
+                <Maximize aria-hidden="true" />Fit
+            </button>
+            <button className="primary" data-creation-back={!menu ? true : undefined} onClick={close}>
+                <Check aria-hidden="true" />Done
+            </button>
         </div>
     );
 }
 
-interface StrokeColourProps {
-    readonly ink: number;
-    readonly drawing: boolean;
-    readonly paint: (ink: number) => void;
+function StrokeColour({ ink, paint }: { readonly ink: number; readonly paint: (ink: number) => void; }) {
+    const selected = (ink - 1) % colours.length;
+    const [preview, show] = useState(selected);
+    return (
+        <div className="stroke-colour" role="group" aria-label="Choose stroke colour">
+            <strong>{colourNames[preview]}</strong>
+            {colourNames.map((name, i) => (
+                <button
+                    key={name}
+                    autoFocus={selected === i}
+                    aria-pressed={selected === i}
+                    aria-label={name}
+                    style={{ backgroundColor: colours[i] }}
+                    onFocus={() => show(i)}
+                    onPointerEnter={() => show(i)}
+                    onClick={() => paint(ink - selected + i)}
+                />
+            ))}
+        </div>
+    );
 }
 
-function StrokeColour({ ink, drawing, paint }: StrokeColourProps) {
-    const selected = (ink - 1) % colours.length;
-    const dialog = useRef<HTMLDialogElement>(null);
-    const current = useRef<HTMLButtonElement>(null);
-    const [preview, show] = useState(selected);
-    function open() {
-        dialog.current?.showModal();
-        current.current?.focus();
-    }
-    function select(index: number) {
-        paint(ink - selected + index);
-        dialog.current?.close();
-    }
-    return (
-        <>
-            <button
-                disabled={drawing}
-                aria-label={'Stroke colour · ' + colourNames[selected]}
-                aria-haspopup="dialog"
-                onClick={open}
-            >
-                <i style={{ backgroundColor: colours[selected] }} />Colour
-            </button>
-            <dialog
-                ref={dialog}
-                className="stroke-colour"
-                aria-label="Choose stroke colour"
-                onCancel={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                    if (event.target === event.currentTarget) {
-                        event.currentTarget.close();
-                    }
+interface DrawingMenuProps {
+    readonly menu: 'Magic' | 'Colour';
+    readonly drawing: ReturnType<typeof useDrawing>;
+    readonly dismiss: () => void;
+}
+function DrawingMenu({ menu, drawing, dismiss }: DrawingMenuProps) {
+    const { ink } = drawing.session;
+    return menu === 'Colour'
+        ? (
+            <StrokeColour
+                ink={ink}
+                paint={(next) => {
+                    drawing.paint(next);
+                    dismiss();
                 }}
-            >
-                <div>
-                    <strong>{colourNames[preview]}</strong>
-                    <button aria-label="Close colours" onClick={() => dialog.current?.close()}>
-                        <X />
+            />
+        )
+        : (
+            <div className="spatial-magic" role="group" aria-label="Magic">
+                {spatialMagic.map((name) => (
+                    <button
+                        key={name}
+                        autoFocus={name === spatialMagic[0]}
+                        onClick={() => {
+                            drawing.reshape(name);
+                            dismiss();
+                        }}
+                    >
+                        {name}
                     </button>
-                    {colourNames.map((name, i) => (
-                        <button
-                            key={name}
-                            ref={selected === i ? current : undefined}
-                            aria-pressed={selected === i}
-                            aria-label={name}
-                            style={{ backgroundColor: colours[i] }}
-                            onFocus={() => show(i)}
-                            onPointerEnter={() => show(i)}
-                            onClick={() => select(i)}
-                        />
-                    ))}
-                </div>
-            </dialog>
-        </>
+                ))}
+            </div>
+        );
+}
+
+interface PullPickerProps {
+    readonly disabled: boolean;
+    readonly shape: PullShape;
+    readonly selectShape: (shape: PullShape) => void;
+}
+function PullPicker({ shape, disabled, selectShape }: PullPickerProps) {
+    return (
+        <select
+            aria-label="Pull shape"
+            value={shape}
+            disabled={disabled}
+            onChange={(event) => {
+                selectShape(pullShapes[event.currentTarget.selectedIndex]);
+            }}
+        >
+            {pullShapes.map((name) => <option key={name}>{name}</option>)}
+        </select>
     );
 }

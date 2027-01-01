@@ -5,10 +5,17 @@ import {
 } from '@playwright/test';
 
 import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { computeFootprint } from '../../../apps/fjordfall/src/world/geometry/footprint.ts';
+
 import { drawRecipe } from './drawings/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
 import { holdWorldSave } from './hold-world-save.ts';
-import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 async function tap(page: Page, ...labels: string[]) {
     for (const label of labels) {
@@ -156,9 +163,19 @@ for (const compact of [false, true]) {
                 terrainCell(world.terrain!, { x: Math.floor(x), y: -1, z: Math.floor(z) });
             expect(shore(fish.x, fish.z)).toBe('Water');
             expect(shore(house.x, house.z)).toBe('Wood');
+
             // The painted door starts on +Z. Two quarter turns face the cove north of the pier.
             expect(house.turns).toBe(2);
-            expect(shore(house.x, house.z - 1)).toBe('Water');
+            expect(house.height ?? 0).toBe(0);
+            const { width, depth, yaw } = computeFootprint(house);
+            expect(yaw).toBeCloseTo(Math.PI);
+            const frontRow = Math.floor(house.z - depth / 2);
+            for (let x = Math.floor(house.x - width / 2); x < house.x + width / 2; x++) {
+                for (let z = frontRow; z < house.z + depth / 2; z++) {
+                    expect(shore(x, z), `pier support at ${x}, ${z}`).toBe('Wood');
+                }
+            }
+            expect(shore(house.x, frontRow - 1)).toBe('Water');
             await tap(page, 'Close', 'Move again');
             await placementPrecision(page);
             const height = page.getByRole('spinbutton', { name: 'Height (m)' });
