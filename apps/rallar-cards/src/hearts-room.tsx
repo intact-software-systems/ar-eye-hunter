@@ -1,131 +1,205 @@
-import type { TemporaryGamePlay, TemporaryGameProps } from '@shared-react/temporary-game/temporary-game.tsx';
+import type { ReactNode } from 'react';
+
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
+import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 
 import { HandControls } from './card-controls.tsx';
-import { toCardName } from './card-deck.ts';
-import { seatNames, seats } from './card-seats.ts';
+import { isCard, toCardName, type Card } from './card-deck.ts';
+import { seatNames, seats, type Seat } from './card-seats.ts';
 import {
     Trick,
     useHandSelection
 } from './hearts/hand-controls.tsx';
+import { isPublicHeartsView, type PublicHeartsView } from './hearts/hearts-view.ts';
 import {
-    isPublicHeartsView,
-    type HeartsView,
-    type PublicHeartsView
-} from './hearts/hearts-view.ts';
+    computeNextHeartsDeal,
+    computeRequiredLacks,
+    replayHeartsMatch,
+    toHeartsHand,
+    type HeartsMatch,
+    type HeartsMove
+} from './hearts/replay-hearts-match.ts';
 
-export const renderPublicHearts: NonNullable<TemporaryGameProps<HeartsView>['renderPublic']> = (view) => {
+const words: RoomMatchWords = {
+    away: 'Another player is away. The match goes on, and your own cards still count.',
+    endings: {
+        reporting: 'Saving the result…',
+        'report-missing': 'Waiting for the other players’ pages to confirm the result.',
+        agreed: 'All four pages confirmed the result.',
+        disputed: 'The players’ pages have different results, so this match has none.'
+    }
+};
+
+export function renderPublicHearts(view: object): ReactNode {
     if (!isPublicHeartsView(view)) {
         return <p role="alert">This Hearts table is unavailable.</p>;
     }
     const label = view.trick.length === 4 ? 'Last trick' : 'Current trick';
     return <ScoreTable {...view} label={label} status={label + ' · Hand / total points'} />;
-};
+}
 
-export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
-    const { table, online, canDeal, seat, number, match } = play.view;
-    if (play.view.interrupted) {
-        return <p role="status">A seat expired. Match interrupted without a winner.</p>;
+export interface HeartsRoomProps extends RoomMatch {
+    /** A court plays one match. Another room plays again. */
+    readonly isCourt: boolean;
+}
+
+/** The table with what this seat may do and what the page waits for. */
+export function HeartsRoom(room: HeartsRoomProps) {
+    const { view, reconnect } = room;
+    const match = replayHeartsMatch(view.moves);
+    const seat = view.seat === null ? null : view.seat - 1 as Seat;
+    const problem = toTableProblem(room);
+    return (
+        <>
+            {problem && <p role="status">{problem}</p>}
+            <RoomMatchNotices view={view} reconnect={reconnect} words={words} />
+            {match.handNumber > 0 && <HandTable match={match} seat={seat} />}
+            {seat !== null && (match.phase === 'pass' || match.phase === 'play') && (
+                <ChooseCards
+                    key={[match.deal, match.phase, match.playedCards.length].join('-')}
+                    room={room}
+                    match={match}
+                    seat={seat}
+                />
+            )}
+            {!problem && seat !== null && <NextAction {...room} match={match} />}
+            {!problem && seat === null && match.handNumber === 0 && <p>Watching</p>}
+        </>
+    );
+}
+
+function toTableProblem({ view: { status } }: HeartsRoomProps): string | undefined {
+    switch (status) {
+        case 'waiting-for-players':
+            return 'Waiting for four players';
+        case 'opening':
+            return 'Setting up the table…';
+        case 'rules-differ':
+            return 'This match started with another version of Hearts. Reload the page.';
+        default:
+            return undefined;
     }
-    const finished = table?.tricksPlayed === 13;
-    const paused = online !== 4;
-    const deal = () => play.send({ kind: 'deal', number, match });
+}
+
+function canAct({ view }: HeartsRoomProps): boolean {
+    return view.status === 'playing' && view.isConnected && view.ownMove === null;
+}
+
+interface SeatedMatch {
+    readonly match: HeartsMatch;
+    readonly seat: Seat | null;
+}
+
+function HandTable({ match, seat }: SeatedMatch) {
+    const { table, scores, handNumber, winner } = match;
     return (
         <>
-            <p role="status">
-                {online} of 4 players connected{table && paused ? ' · Paused until everyone returns' : ''}
-            </p>
-            {!table && canDeal && <button disabled={paused || play.pending} onClick={deal}>Deal cards</button>}
-            {table && (
-                <>
-                    <p>Hand {number} · {seat === null ? 'Watching' : 'You are ' + seatNames[seat]}</p>
-                    <ScoreTable
-                        trick={table.trick}
-                        penalties={table.penalties}
-                        scores={play.view.scores}
-                        label="Current trick"
-                        status={finished
-                            ? 'Hand complete'
-                            : table.turn === undefined
-                            ? 'Pass ' + table.direction
-                            : seatNames[table.turn] + ' to play'}
-                    />
-                    {!finished && seat !== null && (
-                        <ChooseCards key={[match, number, table.tricksPlayed, table.turn].join('-')} {...play} />
-                    )}
-                    {table.lastTrick.length > 0 && (
-                        <details>
-                            <summary>Last trick</summary>
-                            {table.lastTrick.map((move) => (
-                                <p key={move.seat}>{seatNames[move.seat]} · {toCardName(move.card)}</p>
-                            ))}
-                        </details>
-                    )}
-                    {finished && <HandResult {...play} />}
-                </>
+            <p>Hand {handNumber} · {seat === null ? 'Watching' : 'You are ' + seatNames[seat]}</p>
+            <ScoreTable
+                trick={table.trick}
+                penalties={table.penalties}
+                scores={scores}
+                label="Current trick"
+                status={toTableLabel(match)}
+            />
+            {table.lastTrick.length > 0 && (
+                <details>
+                    <summary>Last trick</summary>
+                    {table.lastTrick.map((play) => (
+                        <p key={play.seat}>{seatNames[play.seat]} · {toCardName(play.card)}</p>
+                    ))}
+                </details>
             )}
+            {winner !== null && <p>{seatNames[winner]} wins</p>}
         </>
     );
 }
 
-function HandResult(play: TemporaryGamePlay<HeartsView>) {
-    const { winner, ready, voted, event, seat, number, match, canDeal, online } = play.view;
-    const paused = online !== 4;
-    return (
-        <>
-            {winner !== null && <p>{seatNames[winner]} wins{!event && <>· {ready} of 4 ready</>}</p>}
-            {!event && winner !== null && seat !== null && !voted && (
-                <button
-                    disabled={paused || play.pending}
-                    onClick={() => play.send({ kind: 'vote', number, match })}
-                >
-                    Play again
-                </button>
-            )}
-            {canDeal && (winner === null || !event && ready === 4) && (
-                <button
-                    disabled={paused || play.pending}
-                    onClick={() => play.send({ kind: 'deal', number, match })}
-                >
-                    {winner === null ? 'Next hand' : 'Start rematch'}
-                </button>
-            )}
-        </>
-    );
+function toTableLabel({ phase, table: { direction, turn } }: HeartsMatch): string {
+    if (phase === 'pass') {
+        return 'Pass ' + direction;
+    }
+    if (phase !== 'play') {
+        return 'Hand complete';
+    }
+    return turn === undefined ? 'Whoever has the 2 of clubs starts' : seatNames[turn] + ' to play';
 }
 
-function ChooseCards({ view, send, pending }: TemporaryGamePlay<HeartsView>) {
+/** Deals the next hand, or starts the next match. Any seat may do both. */
+function NextAction(room: HeartsRoomProps & Pick<SeatedMatch, 'match'>) {
+    const { match, view, isCourt, deal, playAgain } = room;
+    if (match.phase === 'deal') {
+        return (
+            <button disabled={!canAct(room)} onClick={() => deal(computeNextHeartsDeal(match))}>
+                {match.handNumber === 0 ? 'Deal cards' : 'Next hand'}
+            </button>
+        );
+    }
+    return match.phase === 'over' && !isCourt
+        ? (
+            <button disabled={!view.isConnected || !view.isFull || view.status === 'reporting'} onClick={playAgain}>
+                Play again
+            </button>
+        )
+        : null;
+}
+
+interface ChooseCardsProps {
+    readonly room: HeartsRoomProps;
+    readonly match: HeartsMatch;
+    readonly seat: Seat;
+}
+
+function ChooseCards({ room, match, seat }: ChooseCardsProps) {
     const { selected, error, choose } = useHandSelection();
-    const { hand, table, number, match, online, seat } = view;
-    if (!hand || !table) {
-        return null;
+    const { share } = room.view;
+    if (share === null) {
+        return <p role="status">Getting your cards…</p>;
     }
-    const passing = table.turn === undefined;
-    const disabled = online !== 4 || pending || hand.pass.length > 0 || (!passing && seat !== table.turn);
-    const choice = hand.pass.length ? hand.pass : selected;
+    const hand = toHeartsHand(match, share);
+    const isPassing = match.phase === 'pass';
+    const hasPassed = match.passedSeats.includes(seat);
+    const isInTurn = isPassing ? !hasPassed : isTurn(match, seat, hand);
+    const choice = isPassing ? share.passed?.filter(isCard) ?? selected : selected;
+    const disabled = !isInTurn || !canAct(room);
+    const names = choice.map(toCardName).join(', ');
     return (
         <>
             <div className="action">
                 <p role="status">
-                    {hand.pass.length ? 'Pass confirmed · ' : ''}
-                    {passing && !hand.pass.length && selected.length > 0 && !error && selected.length + ' of 3 · '}
-                    {error || choice.map(toCardName).join(', ') ||
-                        (disabled ? 'Waiting for players' : passing ? 'Select three cards' : 'Your turn')}
+                    {isPassing && hasPassed && 'Pass confirmed · '}
+                    {isPassing && !hasPassed && selected.length > 0 && !error && selected.length + ' of 3 · '}
+                    {error || names ||
+                        (isInTurn ? isPassing ? 'Select three cards' : 'Your turn' : 'Waiting for players')}
                 </p>
                 <button
-                    disabled={disabled || selected.length !== (passing ? 3 : 1)}
-                    onClick={() => send({ kind: passing ? 'pass' : 'play', number, match, cards: selected })}
+                    disabled={disabled || selected.length !== (isPassing ? 3 : 1)}
+                    onClick={() => isPassing ? room.pass(share.deal, selected) : playCard(room, match, selected[0])}
                 >
-                    {passing ? 'Confirm pass' : 'Play card'}
+                    {isPassing ? 'Confirm pass' : 'Play card'}
                 </button>
             </div>
             <HandControls
-                hand={hand.cards}
+                hand={hand}
                 selected={choice}
                 done={disabled}
-                choose={(card) => choose(card, hand.cards, passing ? undefined : table)}
+                choose={(card) => choose(card, hand, isPassing ? undefined : match.table)}
             />
         </>
     );
+}
+
+/** The player with the 2 of clubs is the only one who knows that it is this seat's turn to open. */
+function isTurn({ table: { turn } }: HeartsMatch, seat: Seat, hand: readonly Card[]): boolean {
+    return turn === undefined ? hand.includes('♣2') : turn === seat;
+}
+
+function playCard({ play }: HeartsRoomProps, match: HeartsMatch, card: Card): void {
+    play({ card } satisfies HeartsMove, {
+        deal: match.deal!,
+        holds: [card],
+        lacks: computeRequiredLacks(match, card)
+    });
 }
 
 interface ScoreTableProps extends PublicHeartsView {

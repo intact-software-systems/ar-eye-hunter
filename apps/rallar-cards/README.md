@@ -18,15 +18,15 @@ watch link admits one spectator. Anyone with the corresponding link can use
 an available place during the 15-minute invitation window. Keep both links
 private. Opening the landing page alone never joins a table.
 
-Choose **Deal cards** when all four players are present. Review your three
+The match starts when all four players are present. Any seat chooses **Deal cards**.
+Review your three
 cards and confirm the pass. Choose a card and confirm each play. Open
 **Last trick** to review the previous plays. Scores show the current hand
-and match total. At the end, all four players must agree to a rematch.
+and match total. After the match, any seat chooses **Play again** while all four
+players are present.
 
 Reload in the same browser profile to reconnect while your seat is valid.
-Play pauses for absent players. The saved deal records a no-winner deadline
-at the earliest required guest or room expiry. Completing a match cancels
-that deadline in the same write as the result.
+The others play on while somebody is away, until it is that player's turn.
 
 The local API uses in-memory storage and fresh credentials on each start.
 For a standalone persistent API, run `bun apps/rallar-cards/server/api.ts` with the
@@ -81,12 +81,16 @@ starts the exercise again.
 
 ## Rules
 
-[Hearts hand](src/hearts/hearts-hand.ts) takes a complete deck order and a
-one-based hand number. Seats run clockwise from 0 to 3. Keep this state
-private. Only the table is common. A seat's cards and confirmed pass are in
-its private view. [Hearts game](server/hearts-game.ts) validates the seat,
-uses the server random source and saves the deal and moves through AppInbox.
-The client reads its view over authenticated HTTP with caching disabled.
+Hearts plays on the room's [move list](../../docs/product.md). The server
+shuffles the deck as plain texts, keeps each seat's share and tells a seat only
+its own. It knows no rule of Hearts.
+
+[The replay](src/hearts/replay-hearts-match.ts) makes the match from the public
+list, so all four pages get the same one. Each card comes with a proof: the
+cards that the seat holds and lacks, which the server checks against its share.
+A page skips a card whose proof does not show that the rules allow it. Only the
+first valid deal of a hand counts. Only its holder knows who has the 2 of clubs
+until it is played. Each page reports the ranks at the end.
 
 [Hearts rules](src/hearts/hearts-rules.ts) owns legal plays, trick winners
 and penalties. [Scoring](src/hearts/hearts-scores.ts) takes the penalties

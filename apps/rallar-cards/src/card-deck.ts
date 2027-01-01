@@ -12,7 +12,7 @@ export const suitNames: Readonly<Record<string, string>> = {
     '♠': 'spades',
     '♥': 'hearts'
 };
-const deck = suits.flatMap((suit) => ranks.map((rank): Card => `${suit}${rank}`));
+export const deck: readonly Card[] = suits.flatMap((suit) => ranks.map((rank): Card => `${suit}${rank}`));
 const rankNames: Readonly<Record<string, string>> = { J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' };
 
 export function toCardName(card: Card): string {
@@ -38,7 +38,7 @@ export function isSuit(value: unknown): value is Suit {
     return typeof value === 'string' && suits.some((suit) => suit === value);
 }
 
-export function isDeck(order: readonly Card[]) {
+export function isDeck(order: readonly string[]) {
     return order.length === deck.length && deck.every((card) => order.includes(card));
 }
 

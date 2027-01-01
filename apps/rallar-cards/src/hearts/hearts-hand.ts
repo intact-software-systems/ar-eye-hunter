@@ -33,6 +33,21 @@ export interface PrivateHand {
 }
 
 const directions = ['left', 'right', 'across', 'hold'] as const;
+/** How many seats further a pass goes. */
+export const passOffsets = { left: 1, right: 3, across: 2 } as const;
+
+/** The table of a hand, counted from one, before its first card. Nobody has the turn yet. */
+export function createHeartsTable(handNumber: number): HeartsTable {
+    return {
+        turn: undefined,
+        direction: directions[(handNumber - 1) % 4],
+        trick: [],
+        lastTrick: [],
+        tricksPlayed: 0,
+        heartsBroken: false,
+        penalties: [0, 0, 0, 0]
+    };
+}
 
 export function dealHearts(order: readonly Card[], handNumber: number): Either<string, HeartsHand> {
     if (!Number.isSafeInteger(handNumber) || handNumber < 1) {
@@ -42,18 +57,13 @@ export function dealHearts(order: readonly Card[], handNumber: number): Either<s
         return Either.ofLeft('Deal exactly one of each card.');
     }
     const hands = dealCards(order);
-    const direction = directions[(handNumber - 1) % 4];
+    const table = createHeartsTable(handNumber);
     return Either.ofRight({
         hands,
         passes: seats.map(() => []),
         table: {
-            turn: direction === 'hold' ? seats.find((seat) => hands[seat].includes('♣2')) : undefined,
-            direction,
-            trick: [],
-            lastTrick: [],
-            tricksPlayed: 0,
-            heartsBroken: false,
-            penalties: [0, 0, 0, 0]
+            ...table,
+            turn: table.direction === 'hold' ? seats.find((seat) => hands[seat].includes('♣2')) : undefined
         }
     });
 }
@@ -75,7 +85,7 @@ export function passCards(hand: HeartsHand, seat: Seat, cards: readonly Card[]):
     if (passes.some((pass) => pass.length === 0)) {
         return Either.ofRight({ ...hand, passes });
     }
-    const offset = { left: 1, right: 3, across: 2 }[table.direction];
+    const offset = passOffsets[table.direction];
     const exchanged = seats.map((recipient) => {
         const retained = hands[recipient].filter((card) => !passes[recipient].includes(card));
         return [...retained, ...passes[(recipient + 4 - offset) % 4]];
