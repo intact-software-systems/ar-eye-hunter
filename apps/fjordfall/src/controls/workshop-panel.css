@@ -563,7 +563,7 @@
         width: min-content;
         min-width: 44px;
         padding-block: 1px;
-        line-height: 1;
+        line-height: 1.2;
         white-space: normal;
     }
 }
