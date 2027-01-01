@@ -25,7 +25,7 @@ test('signed-out discovery offers Hearts, Trivia and Beacon Dash without a launc
     await search.fill('beacon');
     await expect(result.getByRole('heading')).toHaveText('Beacon Dash');
     await result.getByRole('button', { name: 'Favorite Beacon Dash' }).click();
-    await expect(result.getByRole('button',{name:'Favorite Beacon Dash'})).toHaveAttribute('aria-pressed','true');
+    await expect(result.getByRole('button', { name: 'Favorite Beacon Dash' })).toHaveAttribute('aria-pressed', 'true');
     await page.reload();
     await expect(result.getByRole('button', { name: 'Favorite Beacon Dash' })).toHaveAttribute('aria-pressed', 'true');
     await search.fill('trivia');
