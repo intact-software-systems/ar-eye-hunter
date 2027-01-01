@@ -1,0 +1,227 @@
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import type { TestContext } from 'vitest';
+
+import { createControllerHost, GOOD_RUN, type ControllerHost } from './create-controller-host.ts';
+
+// Each test runs the whole rollout script two to five times, with real git and openssl, at 1.0 to 1.5 s a run.
+vi.setConfig({ testTimeout: 40_000 });
+
+const apiServices = ['rallar-api-v1.service', 'rallar-api-v1-2.service', 'rallar-api-v1-3.service'];
+const everyApiServer = (build: string) => Object.fromEntries(apiServices.map((service) => [service, build]));
+const migration = 'apps/api-v1/prisma/migrations/20270101120000_more/migration.sql';
+
+interface ApiHistory {
+    readonly host: ControllerHost;
+    /** The commit of each name, in the order of their rollouts. */
+    readonly commits: readonly string[];
+}
+
+/** An API host on which a build of each name completed its rollout. The build before them has no note. */
+async function createHistory(context: TestContext, names: readonly string[]): Promise<ApiHistory> {
+    const host = await createControllerHost(context, 'api');
+    const commits: string[] = [];
+    for (const name of names) {
+        commits.push(await host.merge(name, true));
+        await host.rollOut(GOOD_RUN);
+    }
+    return { host, commits };
+}
+
+describe('the undo of an API rollout', () => {
+    it('returns to the rollout before, and a second one goes further back', async (context) => {
+        const { host, commits } = await createHistory(context, ['good', 'fine', 'bad']);
+
+        const first = await host.undo('undo', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('fine'));
+        expect(first.stdout).toContain(`RALLAR_RUN_SUMMARY=The API went back from \`${commits[2]}\` to \`${commits[1]}\`.`);
+        await host.undo('undo', GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({ stdout: expect.stringContaining('Nothing was changed') });
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+    });
+
+    it.for([
+        { case: 'no rollout is noted', names: [] },
+        { case: 'only the running one is noted', names: ['good'] }
+    ])('changes nothing and holds nothing when $case', async ({ names }, context) => {
+        const { host } = await createHistory(context, names);
+        const before = await host.readRunningBuildDir();
+
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({
+            stdout: expect.stringContaining('RALLAR_RUN_SUMMARY=There is no earlier rollout to go back to. Nothing was changed')
+        });
+
+        expect(await host.readRunningBuildDir()).toBe(before);
+        await host.merge('next', true);
+        await host.rollOut(GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('next'));
+    });
+
+    it('returns to the last completed rollout when the newest one never completed', async (context) => {
+        const { host } = await createHistory(context, ['good', 'fine']);
+        await host.merge('bad', true);
+        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now rallar-api-v1-2.service' || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
+        await writeFile(path.join(host.temporaryDir, 'breaks'), '');
+        await expect(host.rollOut({ ...GOOD_RUN, environment: {} })).rejects.toThrow();
+        await host.removeTemporaryFile('breaks');
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('bad'));
+
+        await host.undo('undo', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('fine'));
+    });
+
+    it('passes by a build that is not on main', async (context) => {
+        const { host } = await createHistory(context, ['good', 'fine']);
+        await host.git(['-C', host.sourceDir, 'switch', '--quiet', '--create', 'trial']);
+        await host.merge('trial', true);
+        await host.rollOut({ ...GOOD_RUN, environment: { RALLAR_REPO_REF: 'trial' } });
+        await host.git(['-C', host.sourceDir, 'switch', '--quiet', 'main']);
+        await host.merge('bad', true);
+        await host.rollOut(GOOD_RUN);
+
+        await host.undo('undo', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('fine'));
+    });
+
+    it('sets the hold before it changes anything, and keeps it when it fails', async (context) => {
+        const { host, commits } = await createHistory(context, ['good', 'bad']);
+
+        const failed = host.undo('undo', { ...GOOD_RUN, install: 'fails' });
+
+        await expect(failed).rejects.toMatchObject({ stdout: expect.stringContaining('RALLAR_RUN_SUMMARY=The undo failed') });
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('bad'));
+        await host.merge('next', true);
+        await expect(host.rollOut(GOOD_RUN)).rejects.toMatchObject({ stdout: expect.stringContaining(`RALLAR_API_ROLLOUTS_HELD=${commits[0]}`) });
+        await host.undo('undo', GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+    });
+
+    it('goes back over a migration that only adds, and names it', async (context) => {
+        const { host } = await createHistory(context, ['good']);
+        await host.writeSource(migration, '-- More room.\nALTER TABLE "rooms" ADD COLUMN "note" TEXT;\nCREATE INDEX rooms_ix\n    ON rooms (note);\n');
+        await host.merge('bad', true);
+        await host.rollOut(GOOD_RUN);
+
+        const { stdout } = await host.undo('undo', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+        expect(stdout).toContain('RALLAR_RUN_SUMMARY=The database keeps these migrations, which only add something: `20270101120000_more`.');
+    });
+
+    it('refuses to go back over any other migration, and holds nothing', async (context) => {
+        const { host } = await createHistory(context, ['good']);
+        await host.writeSource(migration, 'ALTER TABLE "rooms" DROP COLUMN "note";\n');
+        await host.merge('bad', true);
+        await host.rollOut(GOOD_RUN);
+
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({
+            stdout: expect.stringMatching(/RALLAR_RUN_SUMMARY=.*`20270101120000_more`.*Nothing was changed/)
+        });
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('bad'));
+        await host.merge('repaired', true);
+        await host.rollOut(GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('repaired'));
+    });
+});
+
+describe('the hold of the API rollouts', () => {
+    it('refuses every other commit before anything changes, and says so', async (context) => {
+        const { host, commits } = await createHistory(context, ['good', 'bad']);
+        await host.undo('undo', GOOD_RUN);
+        const held = await host.readRunningBuildDir();
+        const next = await host.merge('next', true);
+
+        for (const ref of ['main', next, commits[1]!]) {
+            await expect(host.rollOut({ ...GOOD_RUN, environment: { RALLAR_REPO_REF: ref } })).rejects.toMatchObject({
+                stdout: expect.stringMatching(/^RALLAR_RUN_SUMMARY=API rollouts are on hold, so nothing was rolled out\..*release the hold/m)
+            });
+            expect((await host.readCommands()).filter((command) => /^(?:systemctl|npm|chown|rsync) /u.test(command))).toEqual([]);
+        }
+        expect(await host.readRunningBuildDir()).toBe(held);
+    });
+
+    it('lets the held commit roll out again, and stays', async (context) => {
+        const { host, commits } = await createHistory(context, ['good', 'bad']);
+        await host.undo('undo', GOOD_RUN);
+        const before = await host.readRunningBuildDir();
+
+        await host.rollOut({ ...GOOD_RUN, environment: { RALLAR_REPO_REF: commits[0]! } });
+
+        expect(await host.readRunningBuildDir()).not.toBe(before);
+        await expect(host.rollOut(GOOD_RUN)).rejects.toMatchObject({ stdout: expect.stringContaining('RALLAR_API_ROLLOUTS_HELD=') });
+    });
+
+    it('is a change that a rollout script from before the hold refuses too', async (context) => {
+        const { host } = await createHistory(context, ['good', 'bad']);
+        const readChanges = async () => await host.git(['-C', await host.readRunningBuildDir(), 'status', '--porcelain']);
+
+        expect(await readChanges()).toBe('');
+        await expect(host.undo('undo', { ...GOOD_RUN, install: 'fails' })).rejects.toThrow();
+        expect(await readChanges()).toBe('?? API-ROLLOUTS-ARE-ON-HOLD');
+        await host.undo('undo', GOOD_RUN);
+        expect(await readChanges()).toBe('?? API-ROLLOUTS-ARE-ON-HOLD');
+    });
+
+    it('still refuses a build whose files somebody changed', async (context) => {
+        const { host, commits } = await createHistory(context, ['good', 'bad']);
+        await host.undo('undo', GOOD_RUN);
+        await writeFile(path.join(await host.readRunningBuildDir(), 'build-name'), 'changed\n');
+
+        await expect(host.rollOut({ ...GOOD_RUN, environment: { RALLAR_REPO_REF: commits[0]! } }))
+            .rejects.toMatchObject({ stderr: expect.stringContaining('local changes') });
+    });
+
+    it('ends with the newest commit of main running, and the undo after it returns to the build that was held', async (context) => {
+        const { host } = await createHistory(context, ['good', 'bad']);
+        await host.undo('undo', GOOD_RUN);
+        await host.merge('between', true);
+        await host.merge('repaired', true);
+
+        await host.undo('release the hold', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('repaired'));
+        await host.merge('next', true);
+        await host.rollOut(GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('next'));
+        await host.undo('undo', GOOD_RUN);
+        await host.undo('undo', GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+    });
+
+    it('changes nothing when there is no hold to release', async (context) => {
+        const { host } = await createHistory(context, ['good']);
+        const before = await host.readRunningBuildDir();
+
+        const { stdout } = await host.undo('release the hold', GOOD_RUN);
+
+        expect(stdout).toContain('RALLAR_RUN_SUMMARY=There is no hold. Nothing was changed.');
+        expect(await host.readRunningBuildDir()).toBe(before);
+    });
+
+    it('does not reach the games server', async (context) => {
+        const host = await createControllerHost(context, 'games');
+
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({ stderr: expect.stringContaining('api') });
+        await host.rollOut(GOOD_RUN);
+        expect(existsSync(path.join(host.lockDir, 'completed-api-rollouts'))).toBe(false);
+    });
+
+    it('notes at most the last twenty rollouts', async (context) => {
+        const { host, commits } = await createHistory(context, ['good']);
+        const notes = path.join(host.lockDir, 'completed-api-rollouts');
+        await writeFile(notes, Array.from({ length: 25 }, (_, index) => `${String(index).padStart(40, '0')}\n`).join(''));
+
+        await host.rollOut(GOOD_RUN);
+
+        const noted = (await readFile(notes, 'utf8')).trim().split('\n');
+        expect(noted).toHaveLength(20);
+        expect(noted.at(-1)).toBe(commits[0]);
+    });
+});

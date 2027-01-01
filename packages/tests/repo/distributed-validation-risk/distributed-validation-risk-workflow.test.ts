@@ -53,7 +53,7 @@ function readWorkflow(): WorkflowDocument {
 /** Runs the result job's own shell with what the jobs before it gave. */
 async function conclude(
     context: TestContext,
-    scenario: { readonly selected: string; readonly rolloutOnly: string; readonly results: readonly string[]; }
+    scenario: { readonly selected: string; readonly rolloutOnly: string; readonly held?: string; readonly results: readonly string[]; }
 ): Promise<{ readonly output: string; readonly summary: string; }> {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-risk-conclusion-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -65,12 +65,13 @@ async function conclude(
         stepNames: ['Conclude distributed validation'],
         expressions: {
             'needs.selection.outputs.selected': scenario.selected,
-            'needs.selection.outputs.compare_outcome': 'success',
+            'needs.selection.outputs.compare_outcome': scenario.selected === 'true' ? 'skipped' : 'success',
             'needs.selection.outputs.rollout_only': scenario.rolloutOnly,
             'needs.selection.outputs.rollout_reason': 'The reason given.',
             'needs.selection.result': 'success',
             'needs.preflight.result': preflight,
             'needs.prepare.result': prepare,
+            'needs.prepare.outputs.held': scenario.held ?? 'false',
             'needs.run.result': run,
             // Of the step before, which is not run here.
             'github.sha': 'f'.repeat(40)
@@ -116,7 +117,7 @@ describe('risk-scoped supported Hetzner workflow', () => {
         });
         expect(workflow.jobs.run).toMatchObject({
             needs: ['selection', 'prepare'],
-            if: 'needs.selection.outputs.selected == \'true\' && needs.prepare.result == \'success\''
+            if: 'needs.selection.outputs.selected == \'true\' && needs.prepare.result == \'success\' && needs.prepare.outputs.held != \'true\''
         });
     });
 
@@ -134,7 +135,7 @@ describe('risk-scoped supported Hetzner workflow', () => {
         );
 
         expect(step).toMatchObject({
-            if: 'needs.selection.outputs.rollout_only == \'true\' && needs.prepare.result == \'success\'',
+            if: 'needs.selection.outputs.rollout_only == \'true\' && needs.prepare.result == \'success\' && needs.prepare.outputs.held != \'true\'',
             uses: './.github/actions/confirm-running-build',
             with: { 'build-urls': 'https://api.rallar.intactss.com/api/time', commit: '${{ github.sha }}' }
         });
@@ -186,6 +187,20 @@ describe('risk-scoped supported Hetzner workflow', () => {
 
         expect(output).toBe(`::notice title=What this run did::${scenario.sentence}\n`);
         expect(summary).toBe(`### What this run did\n\n${scenario.sentence}\n`);
+    });
+
+    it.for([{ selected: 'true', rolloutOnly: '' }, { selected: 'false', rolloutOnly: 'true' }])(
+        'stays green and claims neither a rollout nor a test while API rollouts are on hold: selected $selected',
+        async (decided, context) => {
+            const { summary } = await conclude(context, { ...decided, held: 'true', results: ['success', 'success', 'skipped'] });
+
+            expect(summary).toContain('API rollouts are on hold, so nothing was rolled out and no manifest ran.');
+        }
+    );
+
+    it('fails a run that tested something while API rollouts are on hold', async (context) => {
+        await expect(conclude(context, { selected: 'true', rolloutOnly: '', held: 'true', results: ['success', 'success', 'success'] }))
+            .rejects.toMatchObject({ code: 1 });
     });
 
     it('fails a run whose rollout failed, and says how to try again', async (context) => {

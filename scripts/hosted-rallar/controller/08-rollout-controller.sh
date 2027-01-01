@@ -27,6 +27,7 @@ source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
 source "${SCRIPT_DIR}/rallar-build-folders.sh"
+source "${SCRIPT_DIR}/rallar-api-hold.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
 source "${SCRIPT_DIR}/rallar-alerts.sh"
@@ -613,9 +614,15 @@ games)
 esac
 
 running_build_dir="$(read_rallar_running_build_dir)"
-if [[ -n "$(git -C "${running_build_dir}" status --porcelain)" ]]; then
+rallar_playwright_operation_stage "rollout-checkout"
+new_commit="$(resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}")"
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+	require_rallar_api_rollout_allowed "${running_build_dir}" "${new_commit}"
+fi
+running_build_changes="$(read_rallar_build_changes "${running_build_dir}")"
+if [[ -n "${running_build_changes}" ]]; then
 	echo "The running build has local changes; refusing controlled rollout:" >&2
-	git -C "${running_build_dir}" status --short >&2
+	printf '%s\n' "${running_build_changes}" >&2
 	exit 1
 fi
 
@@ -637,14 +644,13 @@ esac
 
 trap restart_stopped_services_on_error ERR
 
-rallar_playwright_operation_stage "rollout-checkout"
-new_commit="$(resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}")"
 current_revision="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --short "${new_commit}")"
 
 cleanup_rollout_disk_pressure
 
 echo "==> Adding the new build's folder"
 create_rallar_build_dir "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
+carry_rallar_api_hold "${running_build_dir}" "${RALLAR_BUILD_DIR}"
 echo "New build: ${RALLAR_BUILD_DIR}"
 
 echo "==> Installing npm dependencies"
@@ -807,6 +813,7 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_CONTROL_HEALTH_STATUS=passed \
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
+	note_completed_rallar_api_rollout "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
 fi
 
 refresh_rallar_alerts "${SCRIPT_DIR}"

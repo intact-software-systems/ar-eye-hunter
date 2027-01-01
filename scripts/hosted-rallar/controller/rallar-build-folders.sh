@@ -7,6 +7,9 @@
 
 RALLAR_BUILDS_DIR="${RALLAR_BUILDS_DIR:-/opt/rallar/releases}"
 
+# The file in the folder of the running API build that holds later rollouts (rallar-api-hold.sh).
+RALLAR_API_HOLD_FILE=API-ROLLOUTS-ARE-ON-HOLD
+
 # Root runs git here on folders that belong to the rallar user, and each build has another path.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 
@@ -23,6 +26,11 @@ read_rallar_running_build_dir() {
 		return 1
 	fi
 	printf '%s\n' "${app_dir%/apps/*}"
+}
+
+# What somebody changed in a build's own files. The hold is not such a change.
+read_rallar_build_changes() {
+	git --no-optional-locks -C "$1" status --porcelain -- . ":(exclude)${RALLAR_API_HOLD_FILE}"
 }
 
 # Adds a folder for a commit and sets RALLAR_BUILD_DIR to it. The folder is always new, also for a commit that has one,
