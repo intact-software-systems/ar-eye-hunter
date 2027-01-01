@@ -109,6 +109,9 @@ What the page of the run can say instead:
 | "the rollout of … failed"                 | After `release the hold`: the hold is gone. Look at `/api/time`, then start **Deploy Hetzner Controller** with `rollout`                                                                                                                                                                                                        |
 | "API rollouts are on hold"                | On the page of another workflow: that run did not reach the API. A run of a push is green all the same; a run that somebody started is red. Nothing is broken. To let other commits in, release the hold                                                                                                                        |
 
+With Cloudflare TURN on, the button cannot go back to a build from before that mode existed: that build refuses the setting, so the undo fails. Then first
+[take the Cloudflare values away](../scripts/hosted-rallar/controller/README.md#switching-to-cloudflare-turn), and start `undo` again.
+
 The button leaves two things as they are. **The database**: a build from before may not read what a newer one saved. **The web pages**: they stay on the
 newer release, and a newer page can refuse an older API. Then [take the page back too](#a-games-page).
 
@@ -203,6 +206,8 @@ Players notice nothing until its end. Sign in within days: [Certificate](./hoste
 
 - **After a merge**: the runs of `main` are green. A red one: [what to do](../scripts/hosted-rallar/controller/README.md#the-automatic-update-of-the-api).
 - **Each month, once backups are on**, on `api` and `games`: `./07-status-controller.sh` says `healthy` under "Database backups" and shows no `WARNING`.
+- **To switch to Cloudflare TURN**: first roll out the code, then add both Cloudflare secrets and run **Deploy Hetzner Controller** again. The automatic
+  update does not copy them: [the order](../scripts/hosted-rallar/controller/README.md#switching-to-cloudflare-turn).
 - **After a change in `/etc/rallar`**: renew [the copy in the password manager](./database-backup-runbook.md#before-you-need-it).
 - **Twice a year, once backups are on**: [practise a restore](./database-backup-runbook.md#practise).
 - **Once a year at least**: roll out `api` and `games`, so that their internal certificates are renewed.

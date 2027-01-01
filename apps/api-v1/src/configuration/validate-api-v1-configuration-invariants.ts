@@ -335,11 +335,11 @@ function validateOperationalHardening(
     collector: ApiV1ConfigurationInvariantCollector,
     configuration: ValidateApiV1ConfigurationInvariantsInput
 ): void {
-    if (configuration.ice.mode !== 'metered') {
+    if (configuration.ice.mode === 'local') {
         collector.invariant(
             'ice.mode',
-            'hardening-metered-ice',
-            'Production hardening requires Metered ICE.'
+            'hardening-turn-provider',
+            'Production hardening requires a TURN provider: cloudflare or metered.'
         );
     }
     if (

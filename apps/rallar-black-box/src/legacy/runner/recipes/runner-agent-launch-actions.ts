@@ -1,5 +1,6 @@
 import type { RallarBlackBoxBootstrapConfig } from '@shared-test/rallar-bb-test/browser-control-agent-config.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { createBrowserAgentLaunchService } from '../../../browser-agent-launch-service.ts';
 import {
     navigateReservedBrowserAgentPopups,
@@ -100,7 +101,7 @@ export function createRunnerAgentLaunchActions({
             setAgentLaunchSuffix(runnerNewAgentLaunchSuffix());
         }
         catch (error) {
-            setAgentLaunchMessage(runnerFriendlyErrorMessage(error));
+            setAgentLaunchMessage(runnerFriendlyErrorMessage(toError(error).message));
         }
         finally {
             setBusyAction(undefined);
@@ -136,7 +137,7 @@ export function createRunnerAgentLaunchActions({
             setAgentLaunchSuffix(runnerNewAgentLaunchSuffix());
         }
         catch (error) {
-            const message = runnerFriendlyErrorMessage(error);
+            const message = runnerFriendlyErrorMessage(toError(error).message);
             releaseReservedBrowserAgentPopups(reservation, message);
             setAgentLaunchMessage(message);
         }
