@@ -2052,16 +2052,10 @@ fault that was only read before building its repair.
   arena was refused both a new one and another player's ("Release the existing lobby seat before joining another
   lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
   AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
-- Fjordfall rooms after the host sends one snapshot for the whole room: three things are left. The times come from a
-  busy machine (load 4 to 22 on 4 cores, 60 s a run) and are only a first measure. The first two wait for the entry on
-  live values over the fast path.
-  - The game shows each snapshot as it comes, with nothing between two of them, so each gap is seen. In memory the
-    longest gap between two snapshots was 0.3 s with 2 players, 0.3 to 1.4 s with 3 and 1.0 to 2.1 s with 4 and 5.
-    [run: this entry]
-  - The server's stored path is too slow for 20 values a second on a busy machine, and a value older than about 1 s
-    expires in the server. The server refused none, yet a guest got 15.5 and 5.8 snapshots a second with 4 players and
-    14.8 and 4.1 with 5. On PostgreSQL with 4 players it got 9.4 and 7.0, with gaps up to 3 s. One value takes about 31
-    statements there for one recipient and about 59 for three. [run: this entry]
+- Fjordfall rooms after the host sends one snapshot for the whole room: two things are left. The server no longer stores the snapshots
+  (D1514). With 4 players on PostgreSQL a guest now gets 13.6 a second, and 9.5 on a machine with no core free, where it was 3.0.
+  - The game shows each snapshot as it comes, with nothing between two of them, so each gap is seen. With 4 players the longest gap of a
+    60 s run was 0.2 s, and 0.3 s with no core free. Rooms of 5 were not measured again. [run: D1514]
   - The snapshot grows with the players and the objects. At 20 a second it passes the sender's byte rate (256 KiB a
     second, and 16 for the stream) from about 6 players in a Rescue world of 64 objects (267 KiB) and in every room of
     16 players in a game (501 KiB with 4 objects, 649 with 64). One message stays small: 34 KB at most. The sizes are
