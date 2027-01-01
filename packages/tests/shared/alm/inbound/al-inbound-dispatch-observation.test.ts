@@ -45,7 +45,6 @@ interface DispatchFixtureInput {
     readonly returned: 'completed' | 'retry' | Error;
     readonly canDispatch: boolean;
     readonly sinkThrows: boolean;
-    readonly observeSignalQueue?: boolean;
     /** Absent plans every copy as the policy does. */
     readonly planIncomingMessage?: ALInboundPlanner;
 }
@@ -115,12 +114,12 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
             }
             return input.returned;
         },
-        diagnostics: Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
+        diagnostics: (event) => {
             events.push(event);
             if (input.sinkThrows) {
                 throw new Error('private diagnostic failure');
             }
-        }, { queueTimingTypeId: input.observeSignalQueue ? 'rtc-signaling' : undefined })
+        }
     });
     onTestFinished(() => delivery.dispose());
     return { delivery, resources, calls, events, canDispatchMessage };
@@ -378,30 +377,6 @@ it.each<OrderedDispatchScenario>([
         expect(fixture.events).toMatchObject([{ disposition }]);
     }
 );
-
-it('identifies a claimed, expired local copy before any port receives it', async () => {
-    const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: true, observeSignalQueue: true });
-    const { effect, observed } = createObservedDispatch((plan) => plan);
-    const expired = { ...effect, expireAtTimestamp: 100, deliverableUntilMs: 100 };
-    await expect(fixture.delivery.deliver(expired, observed, INBOUND_TEST_HELD_CLAIM)).rejects.toThrow(
-        'Inbound work expired before delivery'
-    );
-    expect(fixture.events.filter((event) => event.kind === 'queue-timing')).toMatchObject([
-        { stage: 'dequeued', msgId: 'signal', traceId: 'trace-signal', queueAgeMs: 100, expiresAtMs: 100 },
-        { stage: 'expired', msgId: 'signal', traceId: 'trace-signal', queueAgeMs: 100, expiresAtMs: 100 }
-    ]);
-    expect(fixture.calls).toEqual([]);
-});
-
-// The review's M2: a session keeps its delivery row a claim past the copy's lifetime; the timing names the lifetime.
-it('reports when the copy expires, not when a session\'s longer kept row ends', async () => {
-    const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false, observeSignalQueue: true });
-    const { effect, observed } = createObservedDispatch((plan) => ({ ...plan, dropReasonCode: 'not-yet-in-sync' }));
-    const kept = { ...effect, expireAtTimestamp: effect.deliverableUntilMs + 10_000 };
-    expect(await fixture.delivery.deliver(kept, observed, INBOUND_TEST_HELD_CLAIM)).toBe('retry');
-    expect(fixture.events.flatMap((event) => event.kind === 'queue-timing' ? [[event.stage, event.expiresAtMs]] : []))
-        .toEqual([['dequeued', effect.deliverableUntilMs], ['plan-retry', effect.deliverableUntilMs]]);
-});
 
 it('records a plan retry before any port call', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });

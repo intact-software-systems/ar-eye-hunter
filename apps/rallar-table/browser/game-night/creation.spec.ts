@@ -8,7 +8,8 @@ import {
     openInvitation
 } from './guest-lobby.ts';
 
-test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+// A page that a service worker controls can send a request past page.route, and these tests cut requests off.
+test.use({ trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
 test('a lost creation response keeps the original host, game and tables visible before retrying changed choices', async ({ page, browser }) => {

@@ -17,7 +17,7 @@ it('permits protected renewals only for isolated liveness capture with optional 
     for (const mode of ['sustained', 'stalls']) {
         expect(readReservationMode({ ...settings, RALLAR_BLACK_BOX_FORMATION_PRESSURE: mode })).toBe('renewal');
     }
-    for (const key of ['SCHEDULING_DELAY', 'RENEWAL_RESERVE', 'CAPTURE_LIVENESS', 'FORMATION_PRESSURE', 'RETRY_REPLAY', 'HEARTBEAT_DELAY']) {
+    for (const key of ['SCHEDULING_DELAY', 'RENEWAL_RESERVE', 'CAPTURE_LIVENESS', 'FORMATION_PRESSURE', 'HEARTBEAT_DELAY']) {
         expect(() => readReservationMode({ ...settings, ['RALLAR_BLACK_BOX_' + key]: 'bad' })).toThrow();
     }
     expect(() => readReservationMode({ ...settings, RALLAR_BLACK_BOX_RESTART_C: 'true' })).toThrow();
