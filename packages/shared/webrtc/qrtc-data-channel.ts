@@ -1,3 +1,4 @@
+import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
 import type { ApiJsonValue } from '../api/api-json-value.ts';
 import { validateJsonMessageSize } from '../api/json-message-validation.ts';
 import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
@@ -826,8 +827,7 @@ export class QRtcDataChannel {
         if (typeof data !== 'string') {
             return data;
         }
-        // Without a reviver JSON.parse produces only JSON values; domain validation remains with the receiver.
-        return JSON.parse(data) as ApiJsonValue;
+        return parseALWireText(data);
     }
 
     private async closeDataChannel(dataChannel: RTCDataChannel): Promise<void> {

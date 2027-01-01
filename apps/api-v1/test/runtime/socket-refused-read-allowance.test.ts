@@ -13,6 +13,7 @@ import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { toALSlimWireText } from '../../../../packages/tests/shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { createJsonWebSocketEvents } from '../../src/runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../../src/runtime/room-guest-socket.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
@@ -131,6 +132,20 @@ async function countParses(text: string, run: () => Promise<void>): Promise<numb
         parse.mockRestore();
     }
 }
+
+test.each<SocketKind>(['account', 'guest'])('%s: a message in the slim form reaches authorization as the same message', async (kind) => {
+    const socket = await openSocket(kind);
+    try {
+        await socket.receive('al5{}');
+        await socket.receive(toALSlimWireText(createRoomMessage('slim-message')));
+
+        assert.deepEqual(socket.authorized, ['slim-message']);
+        assert.equal(socket.isOpen(), true);
+    }
+    finally {
+        await socket.close();
+    }
+});
 
 test.each<SocketKind>(['account', 'guest'])('%s: junk is parsed once a frame, up to 2 MiB admitted and 2 MiB refused', async (kind) => {
     const socket = await openSocket(kind);

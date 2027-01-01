@@ -12,7 +12,7 @@ const SCOPE = {
     applicationId: 'app-1',
     workspaceId: 'workspace-1'
 } as const;
-const BASE_EPOCH_MS = 1_900_000_000_000;
+const BASE_EPOCH_MS = Date.now();
 
 describe('GroupStateService guarded batch convergence', () => {
     it('converges independent group services after a concurrent batch re-read', async () => {

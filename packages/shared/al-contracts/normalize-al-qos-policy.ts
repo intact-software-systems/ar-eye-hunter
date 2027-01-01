@@ -272,7 +272,7 @@ function toDefaultEffectivePolicy(msg: ALMessage): ALQosEffectivePolicy {
             opts: {
                 ttlHops: msg.constraints?.ttlHops,
                 expiresAtMs: msg.constraints?.expiresAtMs,
-                maxStalenessMs: toDefaultMaxStalenessMs(msg)
+                maxStalenessMs: toDefaultALMaxStalenessMs(msg.payload.typeId)
             }
         },
         dedup: {
@@ -485,8 +485,9 @@ function toAckAlgo(ack: 'none' | 'receiver' | 'all-logical-recipients' | 'group-
     }
 }
 
-function toDefaultMaxStalenessMs(msg: ALMessage): number {
-    return msg.payload.typeId.endsWith('.typing.v1') ? 5_000 : 60_000;
+/** Part of the slim wire form too: a header leaves out the usual expiry (`parseALWireText`). */
+export function toDefaultALMaxStalenessMs(typeId: string): number {
+    return typeId.endsWith('.typing.v1') ? 5_000 : 60_000;
 }
 
 function normalizePolicyAspects(policy: ALQosNormalizationPolicy): ALQosPolicyAdjustment {

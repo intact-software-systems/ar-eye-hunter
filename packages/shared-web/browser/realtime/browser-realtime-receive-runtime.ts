@@ -1,6 +1,7 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRealtimeListener, RallarRealtimeMessage } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
@@ -155,8 +156,7 @@ export class BrowserRealtimeReceiveRuntime {
         }
         let parsed: ApiJsonValue;
         try {
-            // Without a reviver, JSON.parse produces only JSON values.
-            parsed = JSON.parse(data) as ApiJsonValue;
+            parsed = parseALWireText(data);
         }
         catch {
             console.error('Error parsing Rallar realtime JSON message');

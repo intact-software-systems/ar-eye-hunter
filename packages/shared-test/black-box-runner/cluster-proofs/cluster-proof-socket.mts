@@ -1,6 +1,7 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { validateSerializedALMessageSize } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Either, Try } from '@shared/resilience/Either.ts';
 import { API_CREATE_WS_PATH, toApiWsUrl, type ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
@@ -204,7 +205,7 @@ function decodeProofFrame(data: unknown, label: string): Either<Error, ALMessage
     if (sizeIssue) {
         return Either.ofLeft(new TypeError(sizeIssue.message));
     }
-    return Try.compute(() => JSON.parse(data)).flatMap<Error, ALMessage>(
+    return Try.compute(() => parseALWireText(data)).flatMap<Error, ALMessage>(
         Either.ofLeft,
         (value) => decodeALMessageValue(value).mapLeft((issue) => new TypeError(issue.message))
     );
