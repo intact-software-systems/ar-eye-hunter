@@ -11,6 +11,7 @@ it('forgets what a browser held once its session left the room', () => {
         link: { send: () => {} },
         timers: createManualTimers(0),
         readSessionIds: () => present,
+        mayTake: () => false,
         confirmed: () => {}
     });
     followers.confirm('ben', null);

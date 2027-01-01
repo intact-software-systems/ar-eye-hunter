@@ -148,6 +148,76 @@ describe('a browser that holds more than a host which took no change yet', () =>
         await room.advance(8_000);
         await expectEveryMove(room, 4);
     });
+
+    it('keeps its list when its session ends and returns while it gives it', async () => {
+        const { room, tab } = await openShorterList();
+        room.carry = ({ from, frame }) => from === 'ben' && frame.kind === 'part' ? [200] : [10];
+        room.return('ben', tab);
+        await room.advance(100);
+        room.loseSession('ben');
+        await room.advance(1_000);
+        room.restoreSession('ben');
+        await room.advance(8_000);
+        await expectEveryMove(room, 4);
+    });
+
+    it('keeps its list when nothing of it arrives for longer than the host waits', async () => {
+        const { room, tab } = await openShorterList();
+        let heard = 0;
+        room.carry = ({ from }) => from === 'ben' && ++heard > 1 ? [] : [10];
+        room.return('ben', tab);
+        await room.advance(8_000);
+        expect(room.browser('ada').last).toMatchObject({ status: 'current', list: { lastNumber: 3 } });
+        expect(room.browser('ben').last.status).toBe('stale');
+        room.carry = () => [10];
+        await room.advance(15_000);
+        await expectEveryMove(room, 4);
+    });
+
+    it('keeps its list when the host answers its opening first', async () => {
+        const { room, tab } = await openShorterList((opened) => play(opened, ['ben'], [4, 5]));
+        expect(await room.answer(room.browser('cy').append(4, 'another move 4'))).toMatchObject({ status: 'appended' });
+        room.reload('ada');
+        await room.advance(8_000);
+        room.carry = ({ from, frame }) => from === 'ben' && frame.kind === 'have' ? [] : [10];
+        const ben = room.return('ben', tab);
+        void ben.change({ action: 'open', listId: 'list-1', rulesId: 'rules@1' }, 'open-again-by-ben-00000');
+        await room.advance(500);
+        room.carry = () => [10];
+        await room.advance(15_000);
+        expect(ben.last).toMatchObject({ status: 'current', list: { lastNumber: 5 } });
+        expect(valuesOf(room, 'ben')).toEqual(upTo(5));
+        for (const name of ['ada', 'cy']) {
+            expect(room.browser(name).last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 4, value: 'another move 4' }] });
+        }
+    });
+
+    it('keeps its list when the host learns only from another player that it has a seat', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        room.join('dan');
+        await room.advance(1_000);
+        room.carry = ({ to }) => to === 'cy' ? [] : [10];
+        await room.answer(room.browser('ben').report(0, 'a draw'));
+        expect(await room.answer(room.browser('ben').open('list-2'))).toMatchObject({ status: 'opened' });
+        await room.advance(1_000);
+        room.carry = ({ to }) => to === 'cy' || to === 'ben' ? [] : [10];
+        const move = { action: 'append', listId: 'list-2', expectedNumber: 1, value: 'of list 2' } as const;
+        expect(await room.answer(room.browser('dan').change(move, 'append-to-list-2-00000'))).toMatchObject({ status: 'appended' });
+        const [danTab, benTab] = [room.vanish('dan'), room.vanish('ben')];
+        room.vanish('ada');
+        room.carry = () => [10];
+        await room.advance(1_000);
+        room.return('ada', new MemoryStorage());
+        await room.advance(8_000);
+        expect(room.browser('ada').last).toMatchObject({ status: 'current', list: { listId: 'list-1' } });
+        room.carry = ({ from, frame }) => [from === 'ben' && frame.kind === 'part' || from === 'dan' && frame.kind === 'have' ? 100 : 10];
+        room.return('ben', benTab);
+        room.return('dan', danTab);
+        await room.advance(15_000);
+        for (const name of room.browsers.keys()) {
+            expect(room.browser(name).last).toMatchObject({ status: 'current', list: { listId: 'list-2', lastNumber: 1 } });
+        }
+    });
 });
 
 describe('a browser that holds more than its host may take from it', () => {

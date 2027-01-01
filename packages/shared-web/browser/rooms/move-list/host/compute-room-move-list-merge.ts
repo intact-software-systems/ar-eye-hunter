@@ -32,7 +32,10 @@ export interface RoomMoveListMerge {
 export interface RoomMoveListMergeInput {
     readonly own: RoomMoveListLog | null;
     readonly part: RoomMoveListPart;
-    /** `sender`: the host decides. `later`: a recovering host takes only what was written later than its own. */
+    /**
+     * `sender`: the host decides, and what it contradicts goes only once it says that it lacks this browser's position.
+     * `later`: a recovering host takes only what was written later than its own.
+     */
     readonly prevails: 'sender' | 'later';
 }
 
@@ -47,15 +50,14 @@ export function computeRoomMoveListMerge({ own, part, prevails }: RoomMoveListMe
         return { status: 'merged', log: own, dropped: [] };
     }
     if (own === null || start === 'other-list') {
-        return toOtherList(own, part.entries, isRefused);
+        return toOtherList(own, part.entries, { isRefused, prevails });
     }
     const known = countKnownEntries(own, part, start);
     const added = part.entries.slice(known);
     const contradicted = added.length === 0 && !isRefused ? [] : own.entries.slice(start + known);
-    if (
-        contradicted.length > 0 && prevails === 'later' &&
-        !isLaterRoomMoveListPosition(added.at(-1), contradicted.at(-1))
-    ) {
+    const isSettled = isRefused ||
+        (prevails === 'later' && isLaterRoomMoveListPosition(added.at(-1), contradicted.at(-1)));
+    if (contradicted.length > 0 && !isSettled) {
         return { status: 'merged', log: own, dropped: [] };
     }
     const kept = contradicted.length === 0 ? own : toKeptLog(own, start + known);
@@ -148,16 +150,16 @@ function findPartStart(
 function toOtherList(
     own: RoomMoveListLog | null,
     entries: readonly RoomMoveListLog.Entry[],
-    isRefused: boolean
+    { isRefused, prevails }: Pick<RoomMoveListMergeInput, 'prevails'> & { readonly isRefused: boolean; }
 ): RoomMoveListMerge {
-    if (own !== null && !isRefused && !isLaterRoomMoveListPosition(entries.at(-1), own.entries.at(-1))) {
-        return { status: 'merged', log: own, dropped: [] };
-    }
-    return {
-        status: 'merged',
-        log: toRoomMoveListLog(entries),
-        dropped: own?.entries.filter((entry) => entry.revision >= entries[0].revision) ?? []
-    };
+    const contradicted = own?.entries.filter((entry) => entry.revision >= entries[0].revision) ?? [];
+    const isSettled = isRefused || (
+        (prevails === 'later' || contradicted.length === 0) &&
+        isLaterRoomMoveListPosition(entries.at(-1), own?.entries.at(-1))
+    );
+    return isSettled
+        ? { status: 'merged', log: toRoomMoveListLog(entries), dropped: contradicted }
+        : { status: 'merged', log: own, dropped: [] };
 }
 
 function countKnownEntries(own: RoomMoveListLog, { after, entries }: RoomMoveListPart, start: number): number {

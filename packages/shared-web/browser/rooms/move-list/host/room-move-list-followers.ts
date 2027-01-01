@@ -16,6 +16,8 @@ export namespace RoomMoveListFollowers {
         readonly timers: Timers;
         /** The sessions of the other browsers in the room. */
         readonly readSessionIds: () => readonly string[];
+        /** Whether the host may still take the list that this browser named. */
+        readonly mayTake: (sessionId: string, have: RoomMoveListLog.Position | null) => boolean;
         /** A browser confirmed what it holds. */
         readonly confirmed: () => void;
     }
@@ -104,9 +106,14 @@ export class RoomMoveListFollowers {
         this.resendAfter(FIRST_RESEND_MS);
     }
 
+    /** A browser gives up what the host says it lacks, so it is told only once the host may not take its list. */
     sendNext(address: RoomMoveListLink.Address): void {
+        const { copy, mayTake } = this.dependencies;
         const have = this.haves.get(address.sessionId) ?? null;
-        this.send(computeRoomMoveListPart(this.dependencies.copy.log, have), address);
+        this.send(
+            mayTake(address.sessionId, have) ? this.toAnnouncement() : computeRoomMoveListPart(copy.log, have),
+            address
+        );
         this.resendAfter(FIRST_RESEND_MS);
     }
 

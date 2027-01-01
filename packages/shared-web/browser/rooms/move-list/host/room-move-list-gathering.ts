@@ -93,7 +93,10 @@ export class RoomMoveListGathering {
         }
         this.lastPartAtMs = this.dependencies.timers.nowMs();
         this.collected.delete(sessionId);
-        if (this.takesListFrom(sessionId) && part.entries.every((entry) => entry.epoch <= epoch)) {
+        if (!this.takesListFrom(sessionId)) {
+            return this.settle(sessionId);
+        }
+        if (part.entries.every((entry) => entry.epoch <= epoch)) {
             if (collected.hasMore) {
                 this.collected.set(sessionId, collected);
             }

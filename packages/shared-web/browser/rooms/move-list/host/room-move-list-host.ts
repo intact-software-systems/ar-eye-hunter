@@ -75,6 +75,7 @@ export class RoomMoveListHost {
             link: dependencies.link,
             timers: dependencies.timers,
             readSessionIds,
+            mayTake: (sessionId, have) => this.mayTake(sessionId, have),
             confirmed: dependencies.changed
         });
         this.gathering = new RoomMoveListGathering({ ...dependencies, readSessionIds, finished: () => this.serve() });
@@ -138,20 +139,28 @@ export class RoomMoveListHost {
     }
 
     private receiveHave({ have, asks }: RoomMoveListFrame.Have, from: RoomMoveListLink.Address): void {
-        const { copy, epoch } = this.dependencies;
         this.followers.confirm(from.sessionId, have);
-        const isLater = have !== null && have.epoch <= epoch &&
-            isLaterRoomMoveListPosition(have, copy.position) && this.gathering.takesListFrom(from.sessionId);
+        const mayTake = this.mayTake(from.sessionId, have);
         if (this.phase === 'gathering') {
-            return isLater ? this.gathering.ask(from) : this.gathering.settle(from.sessionId);
+            return mayTake ? this.gathering.ask(from) : this.gathering.settle(from.sessionId);
         }
-        if (isLater && !this.hasTakenChange && this.phase === 'serving') {
-            // The host began with an older copy, or without any. No player's change builds on that yet, so it starts over.
+        if (mayTake) {
+            // The host began with an older copy, or without any, so it starts over.
             this.start();
         }
         else if (asks) {
             this.followers.sendNext(from);
         }
+    }
+
+    /**
+     * Whether the list that this browser named can still become the room's: it is later than the host's, and no player's
+     * change builds on that one yet.
+     */
+    private mayTake(sessionId: string, have: RoomMoveListLog.Position | null): boolean {
+        const { copy, epoch } = this.dependencies;
+        return !this.hasTakenChange && this.phase !== 'handing-over' && have !== null && have.epoch <= epoch &&
+            isLaterRoomMoveListPosition(have, copy.position) && this.gathering.takesListFrom(sessionId);
     }
 
     private receiveChange(
