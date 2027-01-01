@@ -169,7 +169,7 @@ it.each([
     }
 );
 
-// Baselines for live delivery slice 2: what a candidate that overtakes its offer meets at the recipient today.
+// What a candidate that overtakes its offer meets at the recipient.
 it.each([
     { order: 'after', peerId: 'z-peer' },
     { order: 'before', peerId: '0-peer' }

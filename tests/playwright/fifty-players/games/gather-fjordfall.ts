@@ -3,7 +3,13 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { readRoomCode, startPlayer, together, type Player } from '../../fjordfall/room-session.ts';
 import { button, place } from '../../fjordfall/studio-controls.ts';
 import { asPlayer } from '../as-player.ts';
-import { computeOtherPlayers, toAccountAddress, type GameRoom, type GatherRoomInput } from './game-room.ts';
+import {
+    computeOtherPlayers,
+    SEATED_WITHIN_MS,
+    toAccountAddress,
+    type GameRoom,
+    type GatherRoomInput
+} from './game-room.ts';
 import { readSeatShownAt } from './read-seat-shown-at.ts';
 
 const OFFERED_SEAT = 'Drive Creation 1';
@@ -16,18 +22,22 @@ export async function gatherFjordfall({ pages, accountInvitationCode }: GatherRo
     const players: Player[] = [];
     for (const [index, page] of pages.entries()) {
         players.push(
-            await asPlayer(index + 1, 'open the studio', () => startPlayer(page, { address, loadedWithinMs: 60_000 }))
+            await asPlayer(
+                index + 1,
+                'open the studio',
+                () => startPlayer(page, { address, loadedWithinMs: SEATED_WITHIN_MS })
+            )
         );
     }
     await asPlayer(1, 'place a creation', () => placeCreation(host));
     const code = await asPlayer(1, 'share the world', async () => {
-        await together(players[0], '', { openedWithinMs: SHOWN_WITHIN_MS });
+        await together(players[0], '', { openedWithinMs: SEATED_WITHIN_MS });
         return readRoomCode(host);
     });
     for (const [index, guest] of players.slice(1).entries()) {
         await asPlayer(index + 2, 'join the room', async () => {
-            await together(guest, code, { openedWithinMs: SHOWN_WITHIN_MS });
-            await expect(button(guest.page, 'Guest · 1')).toBeVisible({ timeout: SHOWN_WITHIN_MS });
+            await together(guest, code, { openedWithinMs: SEATED_WITHIN_MS });
+            await expect(button(guest.page, 'Guest · 1')).toBeVisible({ timeout: SEATED_WITHIN_MS });
         });
     }
     await button(host, 'Enter world').click();

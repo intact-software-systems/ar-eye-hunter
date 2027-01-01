@@ -317,6 +317,14 @@ describe('shared-web browser bundle boundaries', () => {
         expect(bundled).not.toContain('packages/shared/services/queue-message-reader.ts');
     });
 
+    // No page holds an APP_OUTBOX row, so none needs to know what the work in one looks like.
+    it('keeps the release rules of the server work queue out of the full facade (D1506)', () => {
+        const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
+        expect(bundled).toContain('packages/shared/queuebox/queue-box-types.ts');
+        expect(bundled).not.toContain('packages/shared/queuebox/GroupPresenceSummaryEntryContract.ts');
+        expect(bundled).not.toContain('packages/shared/queuebox/rtc-topology-work-entry-contract.ts');
+    });
+
     it('leaves the big integers of the full facade to the browser (D1364)', () => {
         const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
         expect(bundled).toContain('packages/shared-web/page-bundle/native-big-int-jsbi.ts');

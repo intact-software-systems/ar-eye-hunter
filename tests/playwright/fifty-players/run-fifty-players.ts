@@ -47,7 +47,10 @@ async function playOnThisMachine(command: PlayOrder): Promise<void> {
     // A machine that begins too late cannot play any more, so it opens nothing on the target.
     const beginsLate = computeWindowStart({ startAtEpochMs, readyAtEpochMs: Date.now() }) === undefined;
     const played = beginsLate
-        ? await playRooms(rooms.map((room) => ({ room, seats: [], failure: READY_TOO_LATE })), command)
+        ? await playRooms(
+            rooms.map((room) => ({ room, seats: [], seatedAfterMs: null, failure: READY_TOO_LATE })),
+            command
+        )
         : await gatherAndPlayRooms(rooms, command);
     const run: MachineRun = { machine, machineCount, plan, ...played };
     await writeFile(
