@@ -19,6 +19,14 @@ describe('the page of the ways that resend to the missing alone', () => {
         expect(await bundleEdgeTrialPage('today-fallback', setting)).toMatch(value);
     }, 60_000);
 
+    // The checkouts of the ways T and O have the same harness and a product without the resend.
+    it('reads nothing of the resend in a page that does not resend narrowly', async () => {
+        const observed = 'RtcNarrowResends.prototype.toResend = ';
+
+        expect(await bundleEdgeTrialPage('today-fallback', undefined)).not.toContain(observed);
+        expect(await bundleEdgeTrialPage('today-fallback', { wait: undefined })).toContain(observed);
+    }, 60_000);
+
     it('refuses a setting it does not know, and a product that no longer states it', () => {
         expect(() => toNarrowResendSetting({ 'narrow-resend': 'on', 'narrow-ends-after': '8000' })).toThrow('not on');
         expect(() => toNarrowlyResendingProduct('export const other = 1;', { wait: undefined })).toThrow('does not state');

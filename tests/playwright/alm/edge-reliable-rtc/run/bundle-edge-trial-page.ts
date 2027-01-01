@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 
 import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
-import { createNarrowResendPlugin } from './narrow-resend-plugin.ts';
+import { createNarrowResendPlugin, createNoNarrowResendPlugin } from './narrow-resend-plugin.ts';
 import { createServerEarlyArmPlugin } from './server-early-arm-plugin.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
@@ -17,7 +17,7 @@ export function toEdgeTrialPageEntry(
         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
         plugins: [
             ...(arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []),
-            ...(narrowResend === undefined ? [] : [createNarrowResendPlugin(narrowResend)])
+            narrowResend === undefined ? createNoNarrowResendPlugin() : createNarrowResendPlugin(narrowResend)
         ]
     };
 }

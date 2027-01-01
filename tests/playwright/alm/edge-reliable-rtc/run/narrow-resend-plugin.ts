@@ -12,6 +12,7 @@ export const NARROW_RESEND_OPTIONS = {
 } as const;
 
 const SETTING_PATH = /narrow-resend-setting\.ts$/;
+const OBSERVER_PATH = /observe-narrow-resends\.ts$/;
 const NO_VALUE = 'NARROW_RESEND: NarrowResendSetting | undefined = undefined;';
 
 export function toNarrowResendSetting(
@@ -38,6 +39,19 @@ export function createNarrowResendPlugin(setting: NarrowResendSetting): Plugin {
         setup: ({ onLoad }) => {
             onLoad({ filter: SETTING_PATH }, async ({ path }) => ({
                 contents: toNarrowlyResendingProduct(await readFile(path, 'utf8'), setting),
+                loader: 'ts'
+            }));
+        }
+    };
+}
+
+/** The product of the ways T and O does not have the resend, so a page that makes none does not look for it. */
+export function createNoNarrowResendPlugin(): Plugin {
+    return {
+        name: 'no-narrow-resend',
+        setup: ({ onLoad }) => {
+            onLoad({ filter: OBSERVER_PATH }, () => ({
+                contents: 'export const observeNarrowResends = () => [];',
                 loader: 'ts'
             }));
         }
