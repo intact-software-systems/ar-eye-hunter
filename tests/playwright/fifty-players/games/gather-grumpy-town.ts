@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { joinGuestTown, openGuestTown, startGuestRound } from '../../grumpy-town/guest-town.ts';
 import { asPlayer } from '../as-player.ts';
-import type { GameRoom, GatherRoomInput } from './game-room.ts';
+import { SEATED_WITHIN_MS, type GameRoom, type GatherRoomInput } from './game-room.ts';
 
 /** A round with less time left is played out, since it could end in the middle of an action. */
 const LAST_TURN_SECONDS = 20;
@@ -14,12 +14,12 @@ const STEP = 0.3;
 export async function gatherGrumpyTown({ pages }: GatherRoomInput): Promise<GameRoom> {
     const [creator, ...friends] = pages;
     const invitation = await asPlayer(1, 'open a town', async () => {
-        const link = await openGuestTown(creator);
+        const link = await openGuestTown(creator, SEATED_WITHIN_MS);
         await creator.getByRole('button', { name: 'Host match', exact: true }).click();
         return link;
     });
     for (const [index, friend] of friends.entries()) {
-        await asPlayer(index + 2, 'join the town', () => joinGuestTown(friend, invitation));
+        await asPlayer(index + 2, 'join the town', () => joinGuestTown(friend, invitation, SEATED_WITHIN_MS));
     }
     const heldKeys = pages.map((): 'a' | 'd' => 'a');
     let turn = 0;

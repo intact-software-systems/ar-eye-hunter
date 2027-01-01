@@ -3,7 +3,13 @@ import { expect, type Page } from '@playwright/test';
 import { readBoundingBox } from '../../dropworks/board-browser.ts';
 import { joinWorkshop } from '../../dropworks/join-workshop.ts';
 import { asPlayer } from '../as-player.ts';
-import { computeOtherPlayers, type GameRoom, type GameTurn, type GatherRoomInput } from './game-room.ts';
+import {
+    computeOtherPlayers,
+    SEATED_WITHIN_MS,
+    type GameRoom,
+    type GameTurn,
+    type GatherRoomInput
+} from './game-room.ts';
 
 const TURNS_BETWEEN_DROPS = 12;
 
@@ -12,16 +18,18 @@ export async function gatherDropworks({ pages }: GatherRoomInput): Promise<GameR
     const [host, ...guests] = pages;
     await asPlayer(1, 'open the workshop', async () => {
         await host.goto('/');
-        await joinWorkshop(host, 'host');
+        await joinWorkshop(host, 'host', SEATED_WITHIN_MS);
     });
     const invitation = await host.locator('#invite').inputValue();
     for (const [index, guest] of guests.entries()) {
         await asPlayer(index + 2, 'join the workshop', async () => {
             await guest.goto(invitation);
-            await joinWorkshop(guest, 'guest');
+            await joinWorkshop(guest, 'guest', SEATED_WITHIN_MS);
         });
     }
-    await expect(host.locator('#room-status')).toContainText(`${pages.length}/4 players`, { timeout: 25_000 });
+    await expect(host.locator('#room-status')).toContainText(`${pages.length}/4 players`, {
+        timeout: SEATED_WITHIN_MS
+    });
     // One shape stays on the board, so that it can always be dropped.
     await drawDot(host, 0.3);
     let turn = 0;
