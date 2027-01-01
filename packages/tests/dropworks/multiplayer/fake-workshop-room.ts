@@ -12,19 +12,17 @@ import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-dir
 
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import { WorkshopDrafts } from '../../../../apps/dropworks/src/multiplayer/workshop-drafts.ts';
-import {
-    decodeWorkshopPacket,
-    WORKSHOP_PROTOCOL
-} from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
+import { decodeWorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
-import type { WorkshopTransport } from '../../../../apps/dropworks/src/multiplayer/workshop-transport.ts';
+import { WorkshopTransport } from '../../../../apps/dropworks/src/multiplayer/workshop-transport.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../../shared-web/api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
+import { createMessageDelivery } from '../../shared-web/messages/test-message-delivery.ts';
 import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { waitUnanswered } from './manual-answer-limits.ts';
 
 export namespace FakeWorkshopRoom {
-    /** One control packet a seat sent, and the seats it was for. */
+    /** One control packet a seat sent through the server, and the seats it was for. */
     export interface Sent {
         readonly from: string;
         readonly packet: WorkshopPacket.Control;
@@ -34,8 +32,16 @@ export namespace FakeWorkshopRoom {
     /** Whether the wire delivers a packet; a false answer loses it. */
     export type Delivery = (sent: Sent, to: string) => boolean;
 
+    /** The direct links between the seats: `dead` ones take every packet and deliver none. */
+    export type Links = 'none' | 'open' | 'dead';
+
     /** The reads a seat's reconnect makes. */
     export type Read = 'session' | 'director' | 'checkpoint';
+}
+
+interface FakeReceivers {
+    readonly ws: Parameters<WorkshopTransport.Messages['onWs']>[0];
+    readonly rtc: Parameters<WorkshopTransport.Realtime['on']>[0];
 }
 
 /** Every seat holds its presence lease through the test. */
@@ -43,13 +49,14 @@ const LEASE_END_MS = 1_000_000_000;
 
 /**
  * One workshop room shared by every seat a test opens: its roster, its director metadata judged by the server rule,
- * its saved drawing with the server's revision check, and a wire that decodes what it carries as a
- * receiving build would.
+ * its saved drawing with the server's revision check, and the server's and the direct ways between the seats' own
+ * transports.
  */
 export class FakeWorkshopRoom {
     readonly roomRef: GroupRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
     readonly sent: FakeWorkshopRoom.Sent[] = [];
     delivers: FakeWorkshopRoom.Delivery = () => true;
+    links: FakeWorkshopRoom.Links = 'none';
     /** When set, the server refuses every director command with this message. */
     refusesDirectorCommands: string | undefined = undefined;
     /** Whether a checkpoint save is lost on its way, before the server judges it. */
@@ -69,7 +76,7 @@ export class FakeWorkshopRoom {
     nowMs = 1_000;
     private room: GroupSnapshot;
     private directorRevision = 0;
-    private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
+    private readonly receivers = new Map<string, FakeReceivers>();
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
     private savesHeld: Promise<void> | undefined;
     private commitLate: (() => void) | undefined = undefined;
@@ -153,9 +160,10 @@ export class FakeWorkshopRoom {
         };
     }
 
-    /** Delivers a value another build sent, decoded as this build decodes it. */
-    deliverRaw(from: string, to: string, value: object): void {
-        this.receivers.get(to)?.({ packet: decodeWorkshopPacket(value), senderId: from });
+    /** The server hands a seat this value, which another build may have shaped. */
+    deliverRaw(from: string, to: string, value: WorkshopTransport.Payload | object): void {
+        const targets = { mode: 'multicast', groupRef: this.roomRef, recipientPeerIds: [to] } as const;
+        this.receivers.get(to)?.ws(JSON.parse(JSON.stringify(value)), { senderId: from, raw: { targets } });
     }
 
     private createRooms(sessionId: string): WorkshopConnection.Rooms {
@@ -189,25 +197,59 @@ export class FakeWorkshopRoom {
         };
     }
 
-    private createTransport(own: string): WorkshopConnection.Dependencies['transport'] {
-        return {
-            listen: (receiver) => {
-                this.receivers.set(own, receiver);
-                return () => this.receivers.delete(own);
+    private createTransport(own: string): WorkshopTransport {
+        return new WorkshopTransport({
+            roomRef: this.roomRef,
+            own,
+            messages: {
+                onWs: (ws) => {
+                    this.receivers.set(own, { rtc: () => {}, ...this.receivers.get(own), ws });
+                    return () => this.receivers.delete(own);
+                },
+                sendWs: async (payload, options) => {
+                    this.carry(own, payload, options?.recipientPeerIds ?? []);
+                    return createMessageDelivery('ws', { kind: 'admitted', durable: false, queuedAttempts: 1 }).handle;
+                }
             },
-            sendControl: (packet, recipients) => this.carry({ from: own, packet, recipients }),
-            sendLive: async () => {}
-        };
+            realtime: {
+                on: (rtc) => {
+                    this.receivers.set(own, { ws: () => {}, ...this.receivers.get(own), rtc });
+                    return () => this.receivers.delete(own);
+                },
+                send: async (data) => this.carryDirectly(own, data)
+            }
+        });
     }
 
-    private carry(sent: FakeWorkshopRoom.Sent): void {
+    /** The server's way for control packets; the seats' live packets go nowhere. */
+    private carry(from: string, payload: WorkshopTransport.Payload, recipients: readonly string[]): void {
+        const packet = decodeWorkshopPacket(payload).right;
+        if (packet === undefined || packet.type === 'preview' || packet.type === 'motion') {
+            return;
+        }
+        const sent = { from, packet, recipients };
         this.sent.push(sent);
-        for (const to of [...this.receivers.keys()]) {
-            const addressed = sent.recipients.includes(to);
-            if (to !== sent.from && addressed && this.delivers(sent, to)) {
-                this.deliverRaw(sent.from, to, { ...sent.packet, protocol: WORKSHOP_PROTOCOL });
+        for (const to of recipients) {
+            if (to !== from && this.delivers(sent, to)) {
+                this.deliverRaw(from, to, payload);
             }
         }
+    }
+
+    /** A direct link cannot tell whom a packet is for, so every other seat gets it. */
+    private carryDirectly(from: string, data: WorkshopTransport.Payload) {
+        const peerIds = this.links === 'none' ? [] : [...this.receivers.keys()].filter((to) => to !== from);
+        for (const to of this.links === 'open' ? peerIds : []) {
+            this.receivers.get(to)?.rtc({ peerId: from, data });
+        }
+        return {
+            transport: 'rtc',
+            status: 'sent',
+            laneId: 'realtime',
+            peerIds,
+            desiredPeerIds: peerIds,
+            results: peerIds.map((peerId) => ({ peerId, laneId: 'realtime', result: { status: 'sent', bufferedAmount: 0 } as const }))
+        } as const;
     }
 
     /** The server's director fence and optimistic revision check, then the save. */

@@ -5,6 +5,7 @@ import {
 } from '@playwright/test';
 
 import { slowServerMessages } from '../slow-server-messages.ts';
+import { withholdDirectMessages, type DirectMessageFault } from '../withhold-direct-messages.ts';
 import {
     readBoundingBox,
     readCanvasHasInk,
@@ -129,6 +130,33 @@ workshopTest(
         await host.getByRole('button', { name: 'Ready to drop' }).click();
         for (const page of [host, guest]) {
             await expect(page.locator('#phase')).toHaveText('Under way', { timeout: 15000 });
+        }
+    }
+);
+
+workshopTest(
+    'a guest keeps drawing with its host although nothing arrives over the open direct links',
+    async ({ player }) => {
+        test.setTimeout(90000);
+        const links: DirectMessageFault[] = [];
+        const openPlayer = (url: string) =>
+            player(url, async (page) => {
+                links.push(await withholdDirectMessages(page));
+            });
+        const host = await openPlayer('/');
+        const guest = await openPlayer(await host.locator('#invite').inputValue());
+        await expect(guest.locator('#room-status')).toContainText('2/4 players');
+        await Promise.all(links.map((link) => link.setWithheld(true)));
+        const board = await readBoundingBox(guest.locator('#drawing'));
+        await guest.locator('#drawing').click({ position: { x: board.width * .4, y: board.height * .25 } });
+        for (const page of [host, guest]) {
+            await expect(page.locator('#count')).toHaveText('1 shape', { timeout: 5000 });
+        }
+        // A guest that hears nothing of its host for six and a half seconds waits for it to reconnect.
+        const waiting = guest.locator('#room-status').filter({ hasText: 'Waiting for the host' });
+        await expect(waiting.waitFor({ timeout: 10000 })).rejects.toThrow('Timeout');
+        for (const link of links) {
+            expect(await link.countLost()).toBeGreaterThan(0);
         }
     }
 );

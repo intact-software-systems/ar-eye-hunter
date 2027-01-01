@@ -8,8 +8,8 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 import { createWorldOfParts } from '../../../packages/tests/fjordfall/multiplayer/shared-room/large-world.ts';
-import { observeRtcChannels } from '../observe-rtc-channels.ts';
 import { slowServerMessages } from '../slow-server-messages.ts';
+import { withholdDirectMessages } from '../withhold-direct-messages.ts';
 import { loseGraphicsContext } from './rendering-checks.ts';
 import {
     leave,
@@ -52,9 +52,7 @@ async function drawDot(page: Page, offset: number) {
 /** Nothing reaches the page, from the server or straight from another browser. */
 async function simulateOutage(visitor: Page) {
     let disconnected = false;
-    await visitor.addInitScript(
-        `(${observeRtcChannels})((channel, direction) => direction === 'received' && window.cutOff ? 'withhold' : undefined)`
-    );
+    const direct = await withholdDirectMessages(visitor);
     await visitor.routeWebSocket(/\/api\/ws\//, (socket) => {
         const server = socket.connectToServer();
         server.onMessage((message) => {
@@ -65,7 +63,7 @@ async function simulateOutage(visitor: Page) {
     });
     return async (value: boolean) => {
         disconnected = value;
-        await visitor.evaluate((cutOff) => Object.assign(window, { cutOff }), value);
+        await direct.setWithheld(value);
     };
 }
 
@@ -236,6 +234,30 @@ test('two players meet, draw, play and talk although everything from the server 
     }
     await button(page, 'Edit world').click();
     await expect(button(visitor, 'Guest · 2')).toBeVisible();
+    await leave(visitor);
+    await leave(page);
+});
+
+test('a guest stays in the room and its message reaches the host although nothing arrives over the open direct links', async ({ page, peer, baseURL }) => {
+    const visitor = await peer.newPage({ baseURL });
+    const links = await Promise.all([page, visitor].map(withholdDirectMessages));
+    const host = await startPlayer(page);
+    const guest = await startPlayer(visitor);
+    await together(guest, await share(host));
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await Promise.all(links.map((link) => link.setWithheld(true)));
+    // A guest that hears nothing of its host for six seconds is told that the connection is lost.
+    const connectionLost = visitor.getByRole('alert').filter({ hasText: 'Connection lost' });
+    await expect(connectionLost.waitFor({ timeout: 9000 })).rejects.toThrow('Timeout');
+    await button(visitor, 'Quick messages').click();
+    await button(visitor, 'Wave').click();
+    for (const player of [page, visitor]) {
+        await expect(player.getByRole('status', { name: 'Room message' })).toContainText('Wave', { timeout: 3000 });
+    }
+    await expect(connectionLost).toHaveCount(0);
+    for (const link of links) {
+        expect(await link.countLost()).toBeGreaterThan(0);
+    }
     await leave(visitor);
     await leave(page);
 });

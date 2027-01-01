@@ -10,7 +10,7 @@ import { WorkshopTransport } from '../../../../apps/dropworks/src/multiplayer/wo
 
 const workshop = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' } satisfies GroupRef;
 const otherWorkshop = { ...workshop, groupId: 'other' } satisfies GroupRef;
-const toHost = { roomRef: workshop, recipientPeerIds: ['host'] };
+const toHost = { roomRef: workshop, recipientPeerIds: ['host'], sendNumber: 1 };
 const hello = { type: 'hello', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, join: 7, epoch: 1, revision: -1, sequence: 1 };
 
 const CONTROL_PACKETS: readonly WorkshopPacket.Control[] = [
@@ -155,21 +155,27 @@ describe('Dropworks workshop transport', () => {
     });
 
     // D1168: the game repairs a lost control message itself, so none asks the platform to confirm or retry it.
-    it.each(CONTROL_PACKETS)('sends a $type straight to the seats it names, and by WebSocket only to those RTC misses', async (packet) => {
+    it.each(CONTROL_PACKETS)('sends a $type straight and through the server at once to the seats it names', async (packet) => {
         const room = sendToWorkshop(['near', 'bystander']);
-        const signal = new AbortController().signal;
-        room.transport.sendControl(packet, ['near'], signal);
-        await vi.waitFor(() => expect(room.rtc).toHaveLength(1));
-        room.transport.sendControl(packet, ['near', 'far'], signal);
+        room.transport.sendControl(packet, ['near', 'far'], new AbortController().signal);
         await vi.waitFor(() => expect(room.ws).toHaveLength(1));
-        const stamped = { ...packet, protocol: WORKSHOP_PROTOCOL, roomRef: workshop };
-        expect(room.rtc.map(({ data }) => data)).toEqual([
-            { ...stamped, recipientPeerIds: ['near'] },
-            { ...stamped, recipientPeerIds: ['near', 'far'] }
-        ]);
-        expect(room.ws.map(({ options }) => options)).toEqual([
-            { scope: 'room', recipientPeerIds: ['far'], ttlMs: 1000, ack: 'none', reliability: 'best-effort' }
-        ]);
+        const sendNumber = expect.any(Number);
+        const stamped = { ...packet, protocol: WORKSHOP_PROTOCOL, roomRef: workshop, recipientPeerIds: ['near', 'far'], sendNumber };
+        expect(room.rtc.map(({ data }) => data)).toEqual([stamped]);
+        expect(room.ws).toEqual([{
+            data: room.rtc[0].data,
+            options: { scope: 'room', recipientPeerIds: ['near', 'far'], ttlMs: 1000, ack: 'none', reliability: 'best-effort' }
+        }]);
+    });
+
+    it('sends a live packet through the server only to the seats whose RTC lane does not take it', async () => {
+        const room = sendToWorkshop(['near']);
+        const signal = new AbortController().signal;
+        const preview = { type: 'preview', directorEpoch: 1, epoch: 1, number: 1, stroke: null } as const;
+        await room.transport.sendLive(preview, ['near'], signal);
+        expect(room.ws).toEqual([]);
+        await expect(room.transport.sendLive(preview, ['near', 'far'], signal)).rejects.toThrow('The WebSocket copy is lost.');
+        expect(room.ws.map(({ options }) => options?.recipientPeerIds)).toEqual([['far']]);
     });
 
     // A lane that is busy keeps one waiting packet per key and drops the one before it.

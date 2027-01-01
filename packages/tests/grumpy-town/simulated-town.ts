@@ -74,6 +74,7 @@ export class SimulatedTown {
     private readonly lastArrivals = new Map<string, number>();
     private links: 'none' | 'open' | 'dead' = 'none';
     private readonly linkDelaysMs = new Map<string, number>();
+    private isLinkLost: () => boolean = () => false;
 
     constructor(owner: string) {
         this.room = createGroupSnapshotFixture({ ...ROOM, sessionIds: [owner] });
@@ -165,7 +166,7 @@ export class SimulatedTown {
     }
 
     /** `dead`: every direct link still takes what a page sends, and nothing of it arrives. */
-    setLinks(links: 'open' | 'dead'): void {
+    setLinks(links: 'none' | 'open' | 'dead'): void {
         this.links = links;
     }
 
@@ -186,11 +187,12 @@ export class SimulatedTown {
 
     /** This share of what goes through the server never arrives; which messages looks random and repeats for a `seed`. */
     loseDeliveries(share: number, seed: number): void {
-        let state = seed;
-        this.isLost = () => {
-            state = (state * 48_271) % 2_147_483_647;
-            return state / 2_147_483_647 < share;
-        };
+        this.isLost = createSeededLoss(share, seed);
+    }
+
+    /** The same for what goes over the direct links, whose sender hears of no loss. */
+    loseOnLinks(share: number, seed: number): void {
+        this.isLinkLost = createSeededLoss(share, seed);
     }
 
     /** The next message of this kind never arrives. */
@@ -346,7 +348,7 @@ export class SimulatedTown {
     /** Gives the message to the direct link of every other player, and answers whose link took it. */
     private deliverDirectly(sender: string, payload: string): readonly string[] {
         const reachable = this.links === 'none' ? [] : [...this.pages.keys()].filter((player) => player !== sender);
-        for (const recipient of this.links === 'open' ? reachable : []) {
+        for (const recipient of this.links === 'open' ? reachable.filter(() => !this.isLinkLost()) : []) {
             this.timers.schedule(async () => {
                 const page = this.pageOf(recipient);
                 if (!page.outage) {
@@ -480,4 +482,12 @@ export class SimulatedTown {
         // The match uses this much of the facade; a full fake would hide which part.
         return browser as object as TownMatchSession.Dependencies['browser'];
     }
+}
+
+function createSeededLoss(share: number, seed: number): () => boolean {
+    let state = seed;
+    return () => {
+        state = (state * 48_271) % 2_147_483_647;
+        return state / 2_147_483_647 < share;
+    };
 }

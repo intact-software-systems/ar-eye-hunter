@@ -101,8 +101,12 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         lanes: ['unit', 'dropworks', 'grumpy-town', 'fjordfall-multiplayer']
     },
     {
+        paths: [/^tests\/playwright\/withhold-direct-messages\.ts$/u],
+        lanes: ['unit', 'dropworks', 'fjordfall-multiplayer']
+    },
+    {
         paths: [/^tests\/playwright\/(?:observe-rtc-channels|page-frame)\.ts$/u],
-        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'fjordfall-multiplayer']
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks', 'fjordfall-multiplayer']
     },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 

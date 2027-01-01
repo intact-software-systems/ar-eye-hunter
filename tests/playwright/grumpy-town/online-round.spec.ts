@@ -9,7 +9,6 @@ import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agr
 import type { TownMatchState } from '../../../apps/grumpy-town/src/match/town-match.ts';
 
 import { decodeMatchWire, startTownMatch } from './match-browser.ts';
-import { keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 /** Observes real checkpoint traffic; all actions still use the visible browser controls. */
 class MatchBrowser {
@@ -155,7 +154,6 @@ class MatchBrowser {
 test('friends share a fruit prank, finish the real timed round and start a clean rematch', async ({ browser }) => {
     test.setTimeout(300000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
-    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const names = [`grumpy-town-round-alice-${Date.now()}`, `grumpy-town-round-bob-${Date.now()}`];
     const [alice, bob] = pages.map((page, index) => new MatchBrowser(page, names[index]));
@@ -260,7 +258,6 @@ async function provokeRaid(player: MatchBrowser): Promise<void> {
 test('a friend rescues a frozen player and both qualify in the same timed round', async ({ browser }) => {
     test.setTimeout(300000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
-    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const names = [`grumpy-town-rescue-alice-${Date.now()}`, `grumpy-town-rescue-bob-${Date.now()}`];
     const [alice, bob] = pages.map((page, index) => new MatchBrowser(page, names[index]));

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-import { startTownMatch } from './match-browser.ts';
+import { decodeMatchWire, startTownMatch } from './match-browser.ts';
 import { installGrumpyTownRtcTrial } from './match-rtc-browser.ts';
 
 interface LocalMotionSample {
@@ -15,11 +15,34 @@ test('local movement and dash stay responsive while live poses lead checkpoint a
     test.setTimeout(60000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
     const [host, guest] = await Promise.all(contexts.map((context) => context.newPage()));
+    let delayCheckpoints = false;
+    const pending = new Set<ReturnType<typeof setTimeout>>();
+    await contexts[1].routeWebSocket(/\/api\/ws\//, (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+            const frame = decodeMatchWire(message);
+            if (delayCheckpoints && frame && ['proposal', 'commit'].includes(frame.action.kind)) {
+                const timer = setTimeout(() => {
+                    pending.delete(timer);
+                    socket.send(message);
+                }, 200);
+                pending.add(timer);
+            }
+            else {
+                socket.send(message);
+            }
+        });
+    });
+    const delayDirectCheckpoints = (delayMs: number) =>
+        guest.evaluate((value) => {
+            window.__grumpyTownRtcTrial.checkpointDelayMs = value;
+        }, delayMs);
     await guest.addInitScript(installGrumpyTownRtcTrial);
     try {
         await startTownMatch([host, guest]);
         await expect(guest.locator('#online-game')).toHaveAttribute('data-pose-transport', 'rtc', { timeout: 10000 });
-        await guest.evaluate(() => window.__grumpyTownRtcTrial.checkpointDelayMs = 200);
+        delayCheckpoints = true;
+        await delayDirectCheckpoints(200);
         await guest.keyboard.down('KeyD');
         const samples = await guest.locator('#online-game').evaluate((root) =>
             new Promise<LocalMotionSample[]>((resolve) => {
@@ -54,7 +77,8 @@ test('local movement and dash stay responsive while live poses lead checkpoint a
         await expect(guest.locator('#online-game')).toHaveAttribute('data-render-pranks', '1', { timeout: 200 });
         await expect(guest.getByRole('button', { name: 'Dash and drop', exact: true })).toBeDisabled();
         await expect(guest.locator('#dash')).toContainText('WAIT');
-        await guest.evaluate(() => window.__grumpyTownRtcTrial.checkpointDelayMs = 0);
+        delayCheckpoints = false;
+        await delayDirectCheckpoints(0);
         await expect(guest.locator('#online-game')).toHaveAttribute('data-pranks', '1');
         await expect(guest.getByRole('button', { name: 'Dash and drop', exact: true })).toBeEnabled({ timeout: 5000 });
         await guest.getByRole('button', { name: 'Dash and drop', exact: true }).tap();
@@ -62,6 +86,8 @@ test('local movement and dash stay responsive while live poses lead checkpoint a
         await expect(guest.locator('#online-game')).toHaveAttribute('data-pranks', '2');
     }
     finally {
+        delayCheckpoints = false;
+        pending.forEach(clearTimeout);
         await Promise.allSettled(contexts.map((context) => context.close()));
     }
 });

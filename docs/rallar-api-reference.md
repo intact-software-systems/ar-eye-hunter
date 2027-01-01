@@ -4113,6 +4113,15 @@ the call. The result names `rtcPeerIds`, the recipients whose lane accepted the
 payload (a local send result, not a receipt), `wsPeerIds`, and the WS copy's
 handle `ws`. A receiver registers on both carriers and deduplicates.
 
+`sendRoomRealtimeAndWs(channels, input)` takes the same input and sends both
+copies at once: the RTC copy as above, and the WS copy to every named recipient,
+whatever its RTC lane answers. Neither waits for the other. An RTC lane accepts
+what a dead link never delivers, so use this for what a recipient must get, and
+the top-up for a stream whose next value makes up for a lost one. The server
+carries as many messages as without RTC. It resolves with the WS copy's handle,
+or `undefined` when no recipient is named or the `signal` is aborted; a failed
+RTC send is no failure, and a WS send that throws rejects the call.
+
 ### Rallar Motion
 
 Rallar Motion is an engine-agnostic toolkit for smoothing remote entity motion

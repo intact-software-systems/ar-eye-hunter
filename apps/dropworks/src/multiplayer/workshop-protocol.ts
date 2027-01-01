@@ -15,12 +15,14 @@ import type { WorkshopRound } from './workshop-round.ts';
 export const WORKSHOP_PROTOCOL = 8;
 
 /**
- * Whom a packet is for. RTC offers a packet to every peer of the page's rooms, so each packet names its room and seats;
- * builds of different protocols read each other's address.
+ * Whom a packet is for, and which of its sender's packets it is. RTC offers a packet to every peer of the page's rooms,
+ * so each packet names its room and seats; builds of different protocols read each other's envelope.
  */
-export interface WorkshopAddress {
+export interface WorkshopEnvelope {
     readonly roomRef: GroupRef;
     readonly recipientPeerIds: readonly string[];
+    /** The copies of one packet carry the same number, and no other packet of this sender does. */
+    readonly sendNumber: number;
 }
 
 export namespace WorkshopPacket {
@@ -145,13 +147,15 @@ export function decodeWorkshopPacket(value: unknown): Either<WorkshopPacket.Reje
     return packet === undefined ? Either.ofLeft('malformed-packet') : Either.ofRight(packet);
 }
 
-export function decodeWorkshopAddress(value: unknown): WorkshopAddress | undefined {
+export function decodeWorkshopEnvelope(value: unknown): WorkshopEnvelope | undefined {
     if (!isApiJsonObject(value)) {
         return undefined;
     }
     const roomRef = decodeRoomRef(value.roomRef);
-    const recipientPeerIds = value.recipientPeerIds;
-    return roomRef !== undefined && isStringList(recipientPeerIds) ? { roomRef, recipientPeerIds } : undefined;
+    const { recipientPeerIds, sendNumber } = value;
+    return roomRef !== undefined && isStringList(recipientPeerIds) && isSafeInteger(sendNumber)
+        ? { roomRef, recipientPeerIds, sendNumber }
+        : undefined;
 }
 
 function decodePacketByType(value: ApiJsonObject, directorEpoch: number): WorkshopPacket | undefined {

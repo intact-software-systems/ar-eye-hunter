@@ -100,7 +100,6 @@ for (const departure of ['temporary', 'expired', 'voluntary']) {
     test(`a reopened player browser respects a ${departure} departure`, async ({ browser }) => {
         test.setTimeout(90000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
-        await Promise.all(contexts.map(keepMatchOnWebSocket));
         const [alice, bob, carol] = await Promise.all(contexts.map((context) => context.newPage()));
         const traffic: string[] = [];
         let expiredSeatProposed = false;

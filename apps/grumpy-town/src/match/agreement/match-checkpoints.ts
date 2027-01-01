@@ -8,6 +8,7 @@ import {
     sameRoster,
     validateCheckpointProposal
 } from './checkpoint-policy.ts';
+import { EarlyAcknowledgements } from './early-acknowledgements.ts';
 import { isShownStateAhead } from './is-shown-state-ahead.ts';
 import {
     canHostGoOnFrom,
@@ -68,8 +69,7 @@ export class TownMatchCheckpoints {
     private authority: TownMatchAuthority;
     private pending: TownMatchCheckpoints.Pending | undefined;
     private committed: TownCheckpoint | undefined;
-    /** Each player's latest acknowledgement of a proposal not seen here yet: direct links keep no order between senders. */
-    private readonly earlyAcknowledgements = new Map<string, TownCheckpointIdentity>();
+    private readonly earlyAcknowledgements = new EarlyAcknowledgements();
     private recoverySessions = new Set<string>();
     private recoveryRequired = false;
     private retainedProposals: readonly TownCheckpoint[] = [];
@@ -122,9 +122,7 @@ export class TownMatchCheckpoints {
             return decision;
         }
         this.retainPendingProposal();
-        const acknowledgements = [...this.earlyAcknowledgements]
-            .filter(([, acknowledged]) => sameCheckpoint(acknowledged, checkpoint))
-            .map(([sessionId]) => sessionId);
+        const acknowledgements = this.earlyAcknowledgements.getSessionIds(checkpoint);
         this.pending = { checkpoint, acknowledgements, commitReceived: false };
         return Either.ofRight(true);
     }
@@ -137,10 +135,7 @@ export class TownMatchCheckpoints {
             return Either.ofRight(false);
         }
         if (!this.pending || !sameCheckpoint(this.pending.checkpoint, checkpoint)) {
-            const earlier = this.earlyAcknowledgements.get(senderId);
-            if (!earlier || isLaterCheckpoint(checkpoint, earlier)) {
-                this.earlyAcknowledgements.set(senderId, checkpoint);
-            }
+            this.earlyAcknowledgements.note(senderId, checkpoint);
             return Either.ofLeft('The acknowledgement does not name the outstanding checkpoint.');
         }
         this.pending = {

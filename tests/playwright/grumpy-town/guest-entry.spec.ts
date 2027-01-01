@@ -444,7 +444,9 @@ test('two players play together while the server takes longer to deliver than a 
         const hostGame = page.locator('#online-game');
         const friendX = Number(await hostGame.getAttribute('data-peer-x'));
         await friend.keyboard.down('KeyD');
-        await expect.poll(async () => Number(await hostGame.getAttribute('data-peer-x'))).toBeGreaterThan(friendX + 0.2);
+        await expect.poll(async () => Number(await hostGame.getAttribute('data-peer-x'))).toBeGreaterThan(
+            friendX + 0.2
+        );
         await friend.keyboard.up('KeyD');
         await friend.getByRole('button', { name: 'Dash and drop', exact: true }).click();
         await expect(friend.locator('#online-game')).toHaveAttribute('data-dashes', '1');

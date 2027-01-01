@@ -78,9 +78,11 @@ describe('Dropworks control messages lost once (D1168)', () => {
         const isLost = loseNext(room, 'incompatible');
         const otherVersion = { type: 'hello', protocol: WORKSHOP_PROTOCOL + 1 };
         room.deliverRaw('guest', 'host', otherVersion);
+        await settleWorkshop();
         expect(isLost()).toBe(true);
         expect(guest.events.incompatibles).toBe(0);
         room.deliverRaw('guest', 'host', otherVersion);
+        await settleWorkshop();
         expect(guest.events.incompatibles).toBe(1);
     });
 
@@ -101,5 +103,34 @@ describe('Dropworks control messages lost once (D1168)', () => {
         expect(readRounds()).toEqual(before);
         expect(before[0]?.ready).toEqual(['guest']);
         expect(readSavedMarks(room)).toEqual([7]);
+    });
+});
+
+describe('Dropworks control messages that go straight between the browsers and through the server at once', () => {
+    /** What the players saw and what the server carried while a guest drew, voted and waited. */
+    async function playTogether(links: FakeWorkshopRoom.Links) {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest'], [], links);
+        const waits = guest.events.waits;
+        void draw(guest, 5);
+        await settleWorkshop();
+        void guest.connection.act({ kind: 'ready' });
+        await settleWorkshop();
+        const savedAtOnce = readSavedMarks(room);
+        const readyAtOnce = host.connection.getState()?.ready;
+        await passTime([host, guest], 20_000);
+        return {
+            savedAtOnce,
+            readyAtOnce,
+            newWaits: guest.events.waits - waits,
+            problems: guest.events.problems,
+            shared: guest.connection.getState()?.strokes.length,
+            carried: room.sent.map(({ from, packet }) => `${from} ${packet.type}`).sort()
+        };
+    }
+
+    it.each(['dead', 'open'] as const)('keep a guest in play as the server alone does, for no more messages, over %s links', async (links) => {
+        const throughServer = await playTogether('none');
+        expect(throughServer).toMatchObject({ savedAtOnce: [5], readyAtOnce: ['guest'], newWaits: 0, shared: 2 });
+        expect(await playTogether(links)).toEqual(throughServer);
     });
 });

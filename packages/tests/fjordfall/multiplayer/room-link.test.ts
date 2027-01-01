@@ -84,7 +84,7 @@ const throughServer = (senderId: string): ServerMessage => ({
     raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: roomRef } }
 });
 
-it('a signal goes straight to the others, and through the server only to those whose direct link does not take it', async () => {
+it('a snapshot goes straight to the others, and through the server only to those whose direct link does not take it', async () => {
     const { link } = openLink('host');
     page.linked = ['guest', 'other'];
     await link.send(snapshot);
@@ -92,19 +92,31 @@ it('a signal goes straight to the others, and through the server only to those w
     expect(page.server).toEqual([]);
     page.linked = ['other'];
     await link.send(snapshot);
-    await link.send({ kind: 'refused' }, 'guest');
     expect(page.server).toEqual([
-        { packet: toPacket(snapshot, { seq: 2 }), to: ['guest'], stream: 'snapshot-room', lifetimeMs: 1000 },
-        { packet: toPacket({ kind: 'refused' }, { seq: 3, recipient: 'guest' }), to: ['guest'], stream: 'refused-guest', lifetimeMs: 1000 }
+        { packet: toPacket(snapshot, { seq: 2 }), to: ['guest'], stream: 'snapshot-room', lifetimeMs: 1000 }
     ]);
     link.close();
 });
 
-it('a guest whose direct link to the host is open needs the server for nobody else', async () => {
-    const { link } = openLink('guest');
-    page.linked = ['host'];
-    await link.send(presence, 'host');
-    expect(page.server).toEqual([]);
+it.each(
+    [
+        ['guest', presence, 'host'],
+        ['guest', { kind: 'quick', round: 0, phrase: 'Wave', cell: -1 }, 'host'],
+        ['guest', { kind: 'lease-live', round: 0, token: 'token', stamp: 0 }, undefined],
+        ['host', { kind: 'pulse', digest: 'a', revision: 1, round: 0, playing: false }, undefined],
+        ['host', { kind: 'announcement', round: 0, phrase: 'Wave', cell: -1, sender: 'guest' }, undefined],
+        ['host', { kind: 'refused' }, 'guest'],
+        ['host', { kind: 'cursor', object: 'fish', cell: 8 }, undefined]
+    ] as const
+)('a %s sends %o straight and through the server at once, though every direct link takes it', async (own, signal, to) => {
+    const { link } = openLink(own);
+    page.linked = page.present;
+    await link.send(signal, to);
+    const packet = toPacket(signal, { recipient: to ?? '' });
+    expect(page.direct).toEqual([packet]);
+    expect(page.server).toEqual([
+        { packet, to: to ? [to] : page.present.filter((id) => id !== own), stream: `${signal.kind}-${to ?? 'room'}`, lifetimeMs: 1000 }
+    ]);
     link.close();
 });
 

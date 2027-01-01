@@ -14,13 +14,13 @@ async function playRound(town: SimulatedTown, players: readonly string[]): Promi
     await town.until('all play', () => players.every((player) => town.view(player).match?.phase === 'playing'), 10_000);
 }
 
-function openTown(players: readonly string[]): SimulatedTown {
+function openTown(players: readonly string[], links: 'none' | 'open' | 'dead' = 'open'): SimulatedTown {
     const town = new SimulatedTown(players[0]);
     onTestFinished(() => town.stop());
     for (const player of players) {
         town.open(player);
     }
-    town.setLinks('open');
+    town.setLinks(links);
     return town;
 }
 
@@ -45,17 +45,29 @@ it('joins, readies and plays over the direct links when the server delivers too 
     expect(await countConfirmedStates(town, 'bob')).toBeGreaterThan(20);
 });
 
-it('keeps a round going through the server when the direct links silently die', async () => {
-    const players = ['zoe', 'bob'];
-    const town = openTown(players);
-    await playRound(town, players);
-    town.setLinks('dead');
-    expect(await countConfirmedStates(town, 'bob')).toBeGreaterThan(20);
+it.each(
+    [
+        ['take everything and deliver nothing', 'dead', 0],
+        ['lose one message in a hundred', 'open', 0.01],
+        ['lose one message in ten', 'open', 0.1]
+    ] as const
+)('plays as fast as through the server alone when the direct links %s', async (_case, links, lostShare) => {
+    const players = ['zoe', 'bob', 'carol'];
+    const counts: number[] = [];
+    for (const way of ['none', links] as const) {
+        const town = openTown(players, way);
+        town.loseOnLinks(lostShare, 7);
+        await playRound(town, players);
+        counts.push(await countConfirmedStates(town, 'bob'));
+    }
+    const [throughServer, withLinks] = counts;
+    expect(withLinks).toBeGreaterThanOrEqual(throughServer * 0.95);
 });
 
-it('waits for no repeat when a player hears another one before it hears the host', async () => {
+it('waits for no repeat when, beside a slow server, a player hears another one before it hears the host', async () => {
     const players = ['zoe', 'bob', 'carol'];
     const town = openTown(players);
+    town.loseDeliveries(1, 1);
     town.delayLink('zoe', 'bob', 200);
     await playRound(town, players);
     expect(await countConfirmedStates(town, 'bob')).toBeGreaterThan(15);

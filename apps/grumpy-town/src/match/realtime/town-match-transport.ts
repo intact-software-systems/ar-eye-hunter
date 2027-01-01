@@ -1,5 +1,6 @@
 import type { RallarMessageHandle, RallarTypedMessageChannel } from '@shared-web/browser/rallar-core.ts';
 import {
+    sendRoomRealtimeAndWs,
     sendRoomRealtimeWithWsTopUp,
     type RallarRoomRealtimeJsonChannel
 } from '@shared-web/browser/rallar-realtime.ts';
@@ -21,16 +22,10 @@ import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts'
 const LIVE_WS_TTL_MS = 1_000;
 /**
  * The server takes about 20 sends a second from one player and drops the rest, whatever they carry. A host's agreement
- * without RTC takes 9 to 12 of them and at most 15, so live frames that need WS leave it room (D1237). While any recipient
- * needs WS, the RTC copy goes at this rate too.
+ * takes 9 to 12 of them and at most 15, so live frames that need WS leave it room (D1237). While any recipient needs
+ * WS, the RTC copy goes at this rate too.
  */
 const LIVE_WS_CADENCE_MS = 100;
-/** One agreement message goes to one peer no sooner again. */
-const AGREEMENT_REPEAT_MS = 1_000;
-/** A page too busy to repeat an agreement message in time still knows for this long that it sent it before. */
-const AGREEMENT_REPEAT_KNOWN_MS = 5_000;
-/** Connected players repeat their agreement about once a second even in a quiet lobby, so a longer silence is a dead link. */
-const RTC_SILENCE_MS = 2_000;
 
 export namespace TownMatchTransport {
     export interface Dependencies {
@@ -50,17 +45,14 @@ export namespace TownMatchTransport {
 }
 
 /**
- * Game transport policy: every frame goes over RTC, and over WS to the recipients RTC does not take it for. RTC neither
- * repeats what the network loses nor tells that a link is dead, so an agreement message goes over both when it is due
- * again and to a peer not heard over RTC lately.
+ * Game transport policy: live frames prefer RTC, since the next one makes up for a lost one. Agreement goes over RTC and
+ * WS at once: RTC neither repeats what it loses nor tells that a link is dead, and a slow server can outlast a message.
  */
 export class TownMatchTransport {
     private readonly dependencies: TownMatchTransport.Dependencies;
     private readonly subscriptions = new SubscriptionScope();
     private readonly lifetime = new AbortController();
-    /** From when each agreement message may go to each peer again. */
-    private readonly repeatAtMs = new Map<string, number>();
-    private readonly heardOverRtcAtMs = new Map<string, number>();
+    private readonly retryAfter = new Map<string, number>();
     private liveSend: TownMatchTransport.LiveSend = 'none';
     /** When a live frame last needed WS; undefined while RTC carries them all. */
     private lastLiveWsAtMs: number | undefined;
@@ -88,7 +80,6 @@ export class TownMatchTransport {
         this.subscriptions.add(this.dependencies.realtime.on(async (message) => {
             const frame = decodeTownMatchFrame(message.data).right;
             if (frame && !this.lifetime.signal.aborted) {
-                this.heardOverRtcAtMs.set(message.peerId, this.dependencies.timers.nowMs());
                 await receiver({ frame, senderId: message.peerId, targetRoomRef: frame.roomRef, transport: 'rtc' });
             }
         }));
@@ -128,7 +119,7 @@ export class TownMatchTransport {
     }
 
     stop(): void {
-        this.repeatAtMs.clear();
+        this.retryAfter.clear();
         this.lifetime.abort();
         this.subscriptions.unsubscribe();
     }
@@ -142,63 +133,64 @@ export class TownMatchTransport {
         });
     }
 
-    /** Receivers take an agreement message that reaches them twice, or late, only once. */
+    /**
+     * Repeat a lost agreement at most once a second per peer; failed admissions can retry immediately. Receivers take
+     * an agreement message that reaches them twice, or late, only once.
+     */
     private async writeAgreement(frame: TownMatchFrame, wire: string, recipients: readonly string[]): Promise<void> {
         const now = this.dependencies.timers.nowMs();
-        this.forgetOldAgreements(now);
-        const decision = [frame.matchId, frame.epoch, frame.action.kind, ...toAgreementDecision(frame)];
-        const toKey = (peerId: string) => JSON.stringify([peerId, ...decision]);
-        const due = recipients.filter((peerId) => (this.repeatAtMs.get(toKey(peerId)) ?? now) <= now);
-        if (due.length === 0) {
+        for (const [key, deadline] of this.retryAfter) {
+            if (deadline <= now) {
+                this.retryAfter.delete(key);
+            }
+        }
+        const decision = toAgreementDecision(frame);
+        const retryAt = now + 1000;
+        const reserved = new Map<string, string>();
+        for (const peer of recipients) {
+            const key = JSON.stringify([peer, frame.matchId, frame.epoch, frame.action.kind, ...decision]);
+            if (!this.retryAfter.has(key)) {
+                this.retryAfter.set(key, retryAt);
+                reserved.set(key, peer);
+            }
+        }
+        if (reserved.size === 0) {
             return;
         }
-        const overBoth = due.filter((peerId) =>
-            this.repeatAtMs.has(toKey(peerId)) ||
-            now - (this.heardOverRtcAtMs.get(peerId) ?? -Infinity) > RTC_SILENCE_MS
-        );
-        const repeatAt = now + AGREEMENT_REPEAT_MS;
-        due.forEach((peerId) => this.repeatAtMs.set(toKey(peerId), repeatAt));
-        const release = (peerIds: readonly string[]) => {
-            // A slow admission can settle after a newer send has reserved the same peer.
-            for (const key of peerIds.map(toKey).filter((key) => this.repeatAtMs.get(key) === repeatAt)) {
-                this.repeatAtMs.delete(key);
+        const release = () => {
+            for (const key of reserved.keys()) {
+                // A slow admission can settle after a newer retry has reserved the same peer.
+                if (this.retryAfter.get(key) === retryAt) {
+                    this.retryAfter.delete(key);
+                }
             }
         };
-        const channels = { messages: this.dependencies.messages, realtime: this.leaveToWs(overBoth) };
-        const sent = await sendRoomRealtimeWithWsTopUp(channels, {
-            payload: wire,
-            recipientPeerIds: due,
-            rtcKey: JSON.stringify([frame.roomRef, ...decision]),
-            rtcMaxAgeMs: TOWN_AGREEMENT_TTL_MS,
-            wsTtlMs: TOWN_AGREEMENT_TTL_MS,
-            signal: this.lifetime.signal
-        }).catch((error) => {
-            release(due);
-            throw error;
-        });
-        if (sent.ws) {
-            this.followAdmission(sent.ws, () => release(sent.wsPeerIds));
+        try {
+            const handle = await sendRoomRealtimeAndWs(this.dependencies, {
+                payload: wire,
+                recipientPeerIds: [...reserved.values()],
+                rtcKey: JSON.stringify([frame.roomRef, frame.matchId, frame.epoch, frame.action.kind, ...decision]),
+                rtcMaxAgeMs: TOWN_AGREEMENT_TTL_MS,
+                wsTtlMs: TOWN_AGREEMENT_TTL_MS,
+                signal: this.lifetime.signal
+            });
+            if (handle) {
+                await this.awaitAgreementAdmission(handle, release);
+            }
         }
-    }
-
-    /** RTC still offers the message to these peers, but what their lane accepts does not count, so the one WS copy names them too. */
-    private leaveToWs(peerIds: readonly string[]): Pick<TownMatchTransport.Dependencies['realtime'], 'send'> {
-        return {
-            send: async (payload, options) => {
-                const sent = await this.dependencies.realtime.send(payload, options);
-                return { ...sent, results: sent.results.filter((result) => !peerIds.includes(result.peerId)) };
-            }
-        };
+        catch (error) {
+            release();
+            throw error;
+        }
     }
 
     /** Admission can arrive after the send returns. The host keeps ticking while it settles. */
-    private followAdmission(handle: RallarMessageHandle, release: () => void): void {
+    private async awaitAgreementAdmission(handle: RallarMessageHandle, release: () => void): Promise<void> {
         const delivery = handle.lifecycle();
         if (isALDeliveryAdmitted(delivery)) {
             return;
         }
         if (isALDeliveryTerminal(delivery)) {
-            release();
             throw new Error('Match traffic could not reach Rallar. Waiting to reconnect.');
         }
         void handle.wait({
@@ -210,14 +202,6 @@ export class TownMatchTransport {
                 release();
             }
         }, release);
-    }
-
-    private forgetOldAgreements(nowMs: number): void {
-        for (const [key, repeatAtMs] of this.repeatAtMs) {
-            if (repeatAtMs + AGREEMENT_REPEAT_KNOWN_MS <= nowMs) {
-                this.repeatAtMs.delete(key);
-            }
-        }
     }
 }
 

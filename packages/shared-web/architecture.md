@@ -118,6 +118,9 @@ runtime directly, with no duplicate browser-root context layer.
   then one best-effort WS copy, scoped to the room, to each named recipient
   whose RTC lane did not accept it. A channel's own fallback decides per message, so
   live room traffic that must reach a peer without RTC uses this top-up.
+  `sendRoomRealtimeAndWs(channels, input)` sends both copies at once, the WS copy
+  to every named recipient, for what must also arrive when a link is dead or the
+  server slow.
 - Low-level `rallar.rtc.*`, `rallar.realtime.sendJson`, and
   `rallar.messages.*` remain stable advanced surfaces for diagnostics,
   black-box testing, targeted peer sends, and custom transports. Room RTC waits

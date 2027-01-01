@@ -93,7 +93,7 @@ export class RoomPresence {
             this.syncing = false;
         }
     }
-    /** A heartbeat that goes out proves that the host is back in the room. */
+    /** A heartbeat that the server takes proves that the host is back in the room. Alone there, it sends none. */
     private async returnHost() {
         if (!isRoomReachable(this.room.identity.roomRef)) {
             return;

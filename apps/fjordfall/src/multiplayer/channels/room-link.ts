@@ -1,5 +1,5 @@
-import { sendRoomRealtimeWithWsTopUp } from '@shared-web/browser/rallar-realtime.ts';
-import { rallar } from '@shared-web/browser/rallar.ts';
+import { sendRoomRealtimeAndWs, sendRoomRealtimeWithWsTopUp } from '@shared-web/browser/rallar-realtime.ts';
+import { rallar, type RallarTypedWsSendOptions } from '@shared-web/browser/rallar.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
@@ -23,7 +23,11 @@ interface Receiver {
 /** A signal older than this is stale, whichever way it goes. */
 const signalLifetimeMs = 1000;
 
-/** Signals go straight between the browsers, and through the server to those whose direct link does not take them. */
+/**
+ * Signals go straight between the browsers and through the server at once: a link can take a signal and never deliver it,
+ * and a slow server can deliver one too late. A snapshot or a move is soon replaced by the next, so it goes through the
+ * server only to those whose direct link does not take it.
+ */
 export class RoomLink {
     private readonly identity: RoomIdentity;
     private readonly receiver: Receiver;
@@ -90,17 +94,27 @@ export class RoomLink {
             await this.live.sendWs(packet, { resourceId, recipientPeerIds: [to] });
             return;
         }
-        await sendRoomRealtimeWithWsTopUp({
+        const channels = {
             realtime: this.direct,
-            messages: { sendWs: (payload, options) => this.live.sendWs(payload, { ...options, resourceId }) }
-        }, {
+            messages: {
+                sendWs: (payload: Transmission, options?: RallarTypedWsSendOptions<Transmission>) =>
+                    this.live.sendWs(payload, { ...options, resourceId })
+            }
+        };
+        const input = {
             payload: packet,
             recipientPeerIds: to ? [to] : readOtherSessionIds(this.identity),
             rtcKey: resourceId,
             rtcMaxAgeMs: signalLifetimeMs,
             wsTtlMs: signalLifetimeMs,
             signal: this.lifetime.signal
-        });
+        };
+        if (data.kind === 'snapshot' || data.kind === 'move') {
+            await sendRoomRealtimeWithWsTopUp(channels, input);
+        }
+        else {
+            await sendRoomRealtimeAndWs(channels, input);
+        }
     }
     /** A signal can arrive both ways, and out of order. Only what is newer than the last of its kind counts. */
     private receive(sender: string, packet: Transmission) {

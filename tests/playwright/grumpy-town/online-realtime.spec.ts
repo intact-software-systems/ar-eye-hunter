@@ -14,11 +14,13 @@ for (const initialTransport of ['rtc', 'ws'] as const) {
         }
         const [host, guest] = await Promise.all(contexts.map((context) => context.newPage()));
         let holdCheckpoints = false;
+        let checkpointWithheld = false;
         await contexts[1].routeWebSocket(/\/api\/ws\//, (socket) => {
             const server = socket.connectToServer();
             server.onMessage((message) => {
                 const frame = decodeMatchWire(message);
                 if (holdCheckpoints && frame && ['proposal', 'commit'].includes(frame.action.kind)) {
+                    checkpointWithheld = true;
                     return;
                 }
                 socket.send(message);
@@ -49,6 +51,8 @@ for (const initialTransport of ['rtc', 'ws'] as const) {
             }).toBeGreaterThan(previous);
             holdCheckpoints = true;
             await guest.evaluate(() => window.__grumpyTownRtcTrial.checkpointDelayMs = Infinity);
+            // Measure the live channel from the injected delivery fault, once the route has actually withheld agreement.
+            await expect.poll(() => checkpointWithheld, { timeout: 1000, intervals: [20] }).toBe(true);
             const tick = Number(await guest.locator('#online-game').getAttribute('data-tick'));
             const before = Number(await guest.locator('#online-game').getAttribute('data-render-peer-x'));
             await host.keyboard.down('KeyD');
