@@ -11,6 +11,7 @@ import {
     isALEdgeEveryWayCopy
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { newALMessageId } from '../../al-contracts/message-id/al-message-id.ts';
+import { resolveALRequestedAckAlgo } from '../../al-contracts/normalize-al-qos-policy.ts';
 import type { GroupRef } from '../../api/group-types.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import { toError } from '../../resilience/to-error.ts';
@@ -133,7 +134,7 @@ export class EdgeDelivery {
         }
         const { message, isSaved } = send;
         if (this.sender.isKnown(message.id.msgId)) {
-            return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: 'receiver' };
+            return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: toReceiptMode(message) };
         }
         const opened = this.sender.openSend(
             toEdgeLedgerSend(send, original, carrierGap === 'hand-over'),
@@ -149,7 +150,7 @@ export class EdgeDelivery {
         if (isCarrierOwned(result.verdict)) {
             this.acceptAdmission(copy.msgId);
             const verdict = result.verdict.kind === 'admitted' ? { ...result.verdict, durable } : result.verdict;
-            return { ...result, verdict, message, trackedReceiptAlgo: 'receiver' };
+            return { ...result, verdict, message, trackedReceiptAlgo: toReceiptMode(message) };
         }
         if (carrierGap === 'hold' && isWorthAnotherTry(result.verdict)) {
             this.sender.acceptRefusal(copy.msgId, copy.number, this.dependencies.nowMs());
@@ -158,7 +159,7 @@ export class EdgeDelivery {
                 verdict: { kind: 'admitted', durable, queuedAttempts: 1 },
                 message,
                 entries: [],
-                trackedReceiptAlgo: 'receiver',
+                trackedReceiptAlgo: toReceiptMode(message),
                 hopAcceptance: result.hopAcceptance
             };
         }
@@ -373,7 +374,7 @@ export class EdgeDelivery {
             traceId: message.id.traceId,
             carrier: 'rtc',
             atMs: nowMs(),
-            mode: 'receiver',
+            mode: toReceiptMode(message),
             cause: 'budget',
             confirmedPeerIds: confirmed,
             refusedPeerIds: [],
@@ -391,7 +392,7 @@ export class EdgeDelivery {
             traceId: message.id.traceId,
             carrier: 'rtc',
             atMs: this.dependencies.nowMs(),
-            mode: 'receiver',
+            mode: toReceiptMode(message),
             confirmedHopPeerIds: [],
             unconfirmedHopPeerIds: [],
             expectedRecipientPeerIds: [...confirmed, ...missing],
@@ -420,6 +421,11 @@ export class EdgeDelivery {
 function isPayloadWithRoomForStamp({ payload }: ALMessage): boolean {
     const stampBytes = 1_024;
     return computeUtf8ByteLength(payload.resource) + stampBytes <= AL_MESSAGE_RESOURCE_LIMITS.payloadBytes;
+}
+
+/** A leader receipt is always asked for by the message itself, never by a default of the page. */
+function toReceiptMode(message: ALMessage): 'leader' | 'receiver' {
+    return resolveALRequestedAckAlgo(message) === 'leader' ? 'leader' : 'receiver';
 }
 
 function isNamed(frame: ALMessage, sessionId: string): boolean {

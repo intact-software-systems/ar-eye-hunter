@@ -9,7 +9,7 @@ import { EdgeSavedSends } from '@shared/alm/edge-delivery/edge-saved-sends.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_VOLATILE_SESSION_LIMITS, ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
-import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
+import { createOriginSnapshot, toOriginDirectedSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import { createTakeableDurableWorkOwnership } from '../checkpoint/al-checkpoint-test-support.ts';
 import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
 
@@ -94,6 +94,22 @@ describe('a saved room send over RTC whose page reloads', () => {
 
             expect(Object.keys(TREE).map((id) => room.deliveredIds(id).length)).toEqual([0, 1, 1, 1, 1]);
             expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
+        });
+
+        it('goes on to the leader of the room, and ends as a leader receipt', async () => {
+            const snapshot = toOriginDirectedSnapshot(createOriginSnapshot(Object.keys(TREE), 4), 'd', Date.now());
+            const room = new EdgeRoom({ layout: TREE, snapshot, sendingSessionIds, savedSendsDbName: crypto.randomUUID() });
+            room.loses = ({ toPeerId }) => toPeerId === 'd';
+            const message = createSavedSend('shot', { delivery: { reliability: 'at-least-once', ack: 'group-leader' } });
+            await room.page('a').enqueue(message);
+            await room.run(1_200, 100);
+            room.loses = () => false;
+
+            await room.reload('a');
+            await room.run(3_000, 100);
+
+            expect(Object.keys(TREE).filter((id) => room.deliveredIds(id).length > 0)).toEqual(['d']);
+            expect(room.readReceipts('a', message).at(-1)).toMatchObject({ mode: 'leader', expectedRecipientPeerIds: ['d'], complete: true });
         });
 
         it.each([1_000, 5_000])('ends 8 s after it was sent, when the page reloads at once after %i ms', async (reloadsAfterMs) => {

@@ -8,6 +8,7 @@ import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/a
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
@@ -22,6 +23,8 @@ type NextHops = Readonly<Record<string, readonly string[]>>;
 
 export interface EdgeRoomInput {
     readonly layout: NextHops;
+    /** The room as every page sees it; absent, one of the layout's sessions, without a leader. */
+    readonly snapshot?: GroupSnapshot;
     readonly policy?: EdgeDeliveryPolicy;
     /** The sessions whose own receipted sends go the edge way; absent, all. Each of the others knows the frames too. */
     readonly sendingSessionIds?: readonly string[];
@@ -97,13 +100,13 @@ export class EdgeRoom {
     }
 
     private createPage(sessionId: string, { sends, openingPeerIds, ownership }: EdgeRoomReload): RtcRelayOverlayFixture {
-        const { layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets } = this.input;
+        const { layout, snapshot, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets } = this.input;
         const neighbourPeerIds = layout[sessionId]!;
         const life = { isOver: false };
         this.lives.set(sessionId, life);
         return createRtcRelayOverlayFixture({
             selfPeerId: sessionId,
-            snapshot: createOriginSnapshot(Object.keys(layout), 4),
+            snapshot: snapshot ?? createOriginSnapshot(Object.keys(layout), 4),
             neighbourPeerIds,
             openingPeerIds,
             onSettlement: (settlement) => {
