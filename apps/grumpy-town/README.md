@@ -74,7 +74,7 @@ creatures, eight additional residents, civic/shop/house facades and street furni
 
 ## Production deployment
 
-[Play Grumpy Town](https://grumpy-town.intact-software-systems.workers.dev). Cloudflare serves the static app and handles navigation to `/guest`. The standard Rallar API on Hetzner handles sign-in, guest invitations, presence and signaling. A player hosts each match.
+[Play Grumpy Town](https://grumpytown.rallar.app). Cloudflare serves the static app and handles navigation to `/guest`. The standard Rallar API on Hetzner handles sign-in, guest invitations, presence and signaling. A player hosts each match.
 
 **Deploy Web + API** deploys it from `main` after the Release Gate passes; see
 [`docs/production-deployment.md`](../../docs/production-deployment.md).

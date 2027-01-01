@@ -10,6 +10,8 @@ function protectedDesignFields(
     return protectedFields;
 }
 
+export const drawingRoles: ReadonlySet<string | undefined> = new Set(['Builder', 'Designer']);
+
 export function designOnly(current: FjordWorld, next: FjordWorld) {
     const { sketch, objects, ...worldSettings } = current;
     const { sketch: nextSketch, objects: proposed, ...nextSettings } = next;

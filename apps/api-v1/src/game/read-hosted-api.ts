@@ -41,7 +41,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     if (database.mode !== 'postgres' || database.pubSub !== 'postgres' || !stateApi.strictReadAuthorization) {
         throw new Error('Hosted games require PostgreSQL, PostgreSQL notifications and strict state reads');
     }
-    for (const origin of Object.values(gameOrigins)) {
+    for (const origin of gameOrigins) {
         if (!http.corsOrigins.includes(origin)) {
             throw new Error('Missing game Worker origin for ' + origin);
         }

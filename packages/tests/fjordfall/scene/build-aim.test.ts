@@ -33,7 +33,7 @@ it('moves the room marker with an active touch brush and drops pending movement 
         tool: 'Paint',
         dragBrush: { shape: 'Brush', size: 1, strength: 1, mirror: 'Off' }
     } as const;
-    const room = { offline: false, pointers, edits: { saving: false } };
+    const room = { offline: false, pointers };
     const stop = bindBuildAim(canvas, scene, { snapshot: () => view, room });
     function touch(type: string, clientX: number, pointerId = 1) {
         canvas.dispatchEvent(Object.assign(new Event(type), {

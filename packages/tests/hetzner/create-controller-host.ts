@@ -54,6 +54,8 @@ export interface ControllerHost {
     readonly authorityDir: string;
     readonly linkDir: string;
     readonly apiEnvironmentFile: string;
+    readonly relicEnvironmentFile: string;
+    readonly arEyeEnvironmentFile: string;
     readonly controlEnvironmentFile: string;
     /** Where the control server stores its runs. */
     readonly controlStateDir: string;
@@ -112,7 +114,10 @@ export async function createControllerHost(context: TestContext, role: Controlle
         await mkdir(at(name), { recursive: true });
     }
     for (const [name, storeName] of [['relic', 'relic_hunter_v1'], ['ar-eye', 'ar_eye_hunter_v1']]) {
-        await writeFile(at(`env/${name}.env`), `DATABASE_URL=postgres://${storeName}:${'a'.repeat(64)}@127.0.0.1:5432/${storeName}\n`);
+        await writeFile(
+            at(`env/${name}.env`),
+            `DATABASE_URL=postgres://${storeName}:${'a'.repeat(64)}@127.0.0.1:5432/${storeName}\nCORS_ORIGINS=https://old.example.test\n`
+        );
     }
     await writeFile(at('env/api.env'), API_ENVIRONMENT);
     if (role === 'control') {
@@ -197,6 +202,8 @@ export async function createControllerHost(context: TestContext, role: Controlle
         authorityDir: at('authority'),
         linkDir: at('link'),
         apiEnvironmentFile: at('env/api.env'),
+        relicEnvironmentFile: at('env/relic.env'),
+        arEyeEnvironmentFile: at('env/ar-eye.env'),
         controlEnvironmentFile: at('env/control.env'),
         controlStateDir: at('control'),
         checkedEnvironmentFile: at('checked.env'),
