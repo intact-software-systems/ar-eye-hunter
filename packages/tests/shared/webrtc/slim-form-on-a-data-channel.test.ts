@@ -67,6 +67,32 @@ describe('the side that opens the data channel', () => {
         expect(native.sent).toEqual([JSON.stringify(MESSAGE), JSON.stringify(MESSAGE), toALSlimWireText(MESSAGE)]);
         expect(read).toEqual(['today', 'slim']);
     });
+
+    it('sends JSON after a text that starts as the slim form and cannot be read', async () => {
+        const { lane, native, read } = await openLane();
+
+        await native.receive('al5{}');
+        lane.sendMessage(MESSAGE);
+
+        expect(native.sent).toEqual([JSON.stringify(MESSAGE)]);
+        expect(read).toEqual([]);
+    });
+
+    it('starts again with JSON when it opens its lane again after one that read the slim form', async () => {
+        const { lane, native: connection } = createLane();
+        lane.connect(true);
+        const first = connection.channels[0]!;
+        await first.open();
+        await first.receive(toALSlimWireText(toMessage('slim'))!);
+        await first.close();
+
+        lane.connect(true);
+        const next = connection.channels[1]!;
+        await next.open();
+        lane.sendMessage(MESSAGE);
+
+        expect(next.sent).toEqual([JSON.stringify(MESSAGE)]);
+    });
 });
 
 describe('the side that accepts the data channel', () => {

@@ -83,10 +83,18 @@ describe('the server\'s side of a socket', () => {
         const encoded = server.encode(message);
         server.sendEncoded('older', encoded);
         server.sendEncoded('newer', encoded);
+        server.trySendEncodedToContext(server.connections.get('newer')!, encoded);
 
-        const texts = [JSON.stringify(message), toALSlimWireText(message)!];
+        const slim = toALSlimWireText(message)!;
+        const texts = [JSON.stringify(message), slim, slim];
         expect([...older.sent, ...newer.sent]).toEqual(texts);
         expect(reported).toEqual(texts.map((text) => Buffer.byteLength(text)));
+    });
+
+    it('writes the slim form of one message once for all the connections that read it', () => {
+        const encoded = createReadingServer().encode(toMessage('a'));
+
+        expect(encoded.toSlim()).toBe(encoded.toSlim());
     });
 
     it('starts again with JSON on the next connection of the same page', () => {
