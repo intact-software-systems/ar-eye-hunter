@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { beginPlacement } from '../../../../apps/fjordfall/src/world/history/build-workspace.ts';
@@ -61,4 +62,17 @@ it('leaves manual recovery available if even the smallest drawing has no level s
     const preview = beginPlacement(new WorkspaceTabs(), { ...view, world: { ...world, terrain } });
     expect(preview.pending).toEqual(draft);
     expect(preview.invalid).toMatch(/overlap/);
+});
+
+it('offers air for a flying boat when the world has no open water', () => {
+    const dry = { ...world, terrain: starterTerrain('Blank world') };
+    const boat = setAbility(draft, 'Float', true);
+    const flyingBoat = setAbility(boat, 'Fly', true);
+    const preview = beginPlacement(new WorkspaceTabs(), { ...view, world: dry, draft: flyingBoat });
+    expect(preview.invalid, preview.notice).toBe('');
+    expect(preview.pending?.height).toBe(4);
+    expect(preview.pending?.abilities).toEqual(flyingBoat.abilities);
+    const grounded = beginPlacement(new WorkspaceTabs(), { ...view, world: dry, draft: boat });
+    expect(grounded.invalid).toBeTruthy();
+    expect(grounded.pending).toEqual(boat);
 });

@@ -70,8 +70,8 @@ export function beginPlacement(tabs: WorkspaceTabs, view: StudioView): Partial<S
         }
     }
     let preview = computePlacementPreview(world, 'new', { pending: item, shared: tabs.shared });
-    if (preview.invalid && !tabs.shared && !world.game && !needsWater && !item.height) {
-        preview = suggestNearbyPlacement(world, item) ?? preview;
+    if (preview.invalid && !tabs.shared && !world.game && !item.height && !item.swim) {
+        preview = suggestNearbyPlacement(world, item, needsWater) ?? preview;
     }
     if (!preview.pending) {
         return { notice: preview.notice ?? 'Cannot place this creation.' };
@@ -79,8 +79,12 @@ export function beginPlacement(tabs: WorkspaceTabs, view: StudioView): Partial<S
     return { ...build, placement: 'new', tool: 'Move', ...preview };
 }
 
-function suggestNearbyPlacement(world: FjordWorld, item: WorldObject) {
-    const surfaces = item.abilities?.enabled.includes('Fly') ? ['Air'] as const : ['Land', 'Road'] as const;
+function suggestNearbyPlacement(world: FjordWorld, item: WorldObject, needsWater: boolean) {
+    const flies = item.abilities?.enabled.includes('Fly');
+    if (needsWater && !flies) {
+        return;
+    }
+    const surfaces = flies ? ['Air'] as const : ['Land', 'Road'] as const;
     const smaller = placementSizes.filter((size) => size < (item.scale ?? 1)).reverse();
     for (const scale of [item.scale, ...smaller]) {
         const pending = { ...item, scale };
@@ -90,7 +94,7 @@ function suggestNearbyPlacement(world: FjordWorld, item: WorldObject) {
                 continue;
             }
             const preview = computePlacementPreview(world, 'new', { pending: withPlacement(item, spot) });
-            if (preview.pending && !preview.invalid) {
+            if (preview.invalid === '') {
                 return preview;
             }
         }
