@@ -14,9 +14,27 @@ const policy = nightEventPolicy({
 it('keeps three courts and the server results for Hearts and Trivia', () => {
     expect(policy).toMatchObject({ maximumCourts: 3, defaultCapacity: 6, maximumCapacity: 6 });
     expect(policy.courtActivities?.toSorted()).toEqual([...eventGames.map(([game]) => game), 'hearts', 'trivia'].sort());
-    expect(policy.courtDestinations?.filter(({ result }) => result.from === 'room-save')).toMatchObject([
-        { activity: 'hearts', capacity: 4, launchUrl: 'https://cards.test/' },
-        { activity: 'trivia', capacity: 6, minimumPlayers: 2, launchUrl: 'https://party.test/' }
+    const serverCourts = policy.courtDestinations?.filter(({ result }) => result.from === 'room-save');
+    expect(serverCourts).toEqual([
+        {
+            activity: 'hearts',
+            capacity: 4,
+            destination: { applicationId: 'rallar-cards', workspaceId: 'default' },
+            launchUrl: 'https://cards.test/',
+            returnUrl: 'https://night.test/',
+            protocol: 'hearts.v1',
+            result: { from: 'room-save', authority: 'rallar-cards', namespace: 'rallar-cards', storeName: 'hearts' }
+        },
+        {
+            activity: 'trivia',
+            capacity: 6,
+            minimumPlayers: 2,
+            destination: { applicationId: 'rallar-party', workspaceId: 'default' },
+            launchUrl: 'https://party.test/',
+            returnUrl: 'https://night.test/',
+            protocol: 'trivia',
+            result: { from: 'room-save', authority: 'trivia', namespace: 'rallar-party', storeName: 'trivia' }
+        }
     ]);
 });
 
