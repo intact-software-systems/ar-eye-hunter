@@ -68,7 +68,7 @@ export class RoomMoveListHost {
 
     constructor(dependencies: RoomMoveListHost.Dependencies) {
         this.dependencies = dependencies;
-        const readSessionIds = () => this.readOtherSessionIds();
+        const readSessionIds = () => this.readOtherSessions().map((session) => session.sessionId);
         this.followers = new RoomMoveListFollowers({
             epoch: dependencies.epoch,
             copy: dependencies.copy,
@@ -119,6 +119,11 @@ export class RoomMoveListHost {
     }
 
     receive(frame: RoomMoveListFrame, from: RoomMoveListLink.Address): void {
+        const player = this.readOtherSessions().find((session) => session.sessionId === from.sessionId);
+        if (player === undefined) {
+            // A frame can come before the news that its sender is in the room. The sender asks again.
+            return;
+        }
         switch (frame.kind) {
             case 'have':
                 return this.receiveHave(frame, from);
@@ -126,7 +131,7 @@ export class RoomMoveListHost {
                 // Only an answer to what a starting host asks adds to its list.
                 return this.phase === 'gathering' ? this.gathering.receivePart(frame, from) : undefined;
             case 'change':
-                return this.receiveChange(frame, from);
+                return this.receiveChange(frame, player, from);
             case 'answer':
                 return;
         }
@@ -149,10 +154,13 @@ export class RoomMoveListHost {
         }
     }
 
-    private receiveChange({ requestId, change }: RoomMoveListFrame.Change, from: RoomMoveListLink.Address): void {
-        const { readSnapshot, link, epoch } = this.dependencies;
-        const session = readSnapshot()?.activeSessions.find((candidate) => candidate.sessionId === from.sessionId);
-        const answer = session && this.judge({ player: session, requestId, change });
+    private receiveChange(
+        { requestId, change }: RoomMoveListFrame.Change,
+        player: RoomMoveListDirector.Seat,
+        from: RoomMoveListLink.Address
+    ): void {
+        const { link, epoch } = this.dependencies;
+        const answer = this.judge({ player, requestId, change });
         if (answer === undefined) {
             return;
         }
@@ -254,11 +262,10 @@ export class RoomMoveListHost {
         }
     }
 
-    private readOtherSessionIds(): readonly string[] {
+    private readOtherSessions(): readonly RoomMoveListDirector.Seat[] {
         const { readSnapshot, self } = this.dependencies;
         return (readSnapshot()?.activeSessions ?? [])
-            .filter((session) => session.status === 'active' && session.sessionId !== self.sessionId)
-            .map((session) => session.sessionId);
+            .filter((session) => session.status === 'active' && session.sessionId !== self.sessionId);
     }
 }
 

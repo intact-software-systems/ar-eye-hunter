@@ -140,6 +140,14 @@ describe('a browser that holds more than a host which took no change yet', () =>
         await room.advance(15_000);
         await expectEveryMove(room, 124);
     });
+
+    it('keeps its list when its frames come before the news that it is back', async () => {
+        const { room, tab } = await openShorterList();
+        room.roomEventDelay = (to) => to === 'ada' ? 300 : 10;
+        room.return('ben', tab);
+        await room.advance(8_000);
+        await expectEveryMove(room, 4);
+    });
 });
 
 describe('a browser that holds more than its host may take from it', () => {
