@@ -19,9 +19,9 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { importEcdsaP256PublicKey } from '@shared/signature/ecdsa-p256-signature.ts';
 
+import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { createAvailablePublicationCryptoFixture } from '../../signature/publication-crypto-fixtures.ts';
 import { ACK, GAP_NACK } from '../receipt-proof/al-receipt-proof-fixtures.ts';
-import { toALSlimWireText } from './to-al-slim-wire-text.ts';
 
 const RANDOM_PART = '0b9f2c1e-5a47-4d1b-9c55-3f6f0f1f2a3b';
 const TS = 1_700_000_000_000;
@@ -119,7 +119,7 @@ describe('parseALWireText', () => {
         ['the marker itself', '"al5{}"']
     ])('keeps a payload with %s as it is', (_name, resource) => {
         const message = { ...USUAL, payload: { ...USUAL.payload, resource } };
-        const text = toALSlimWireText(message);
+        const text = toALSlimWireText(message)!;
 
         expect(text.isWellFormed()).toBe(true);
         expect(parseALWireText(text)).toStrictEqual(message);
@@ -168,7 +168,7 @@ describe('parseALWireText', () => {
         ['an ACK', newALAckControlMessage(CONTROL_ID, ACK.payload)],
         ['a NACK', newALNackControlMessage(CONTROL_ID, GAP_NACK.payload)]
     ])('restores %s', (_name, message) => {
-        const restored = parseALWireText(toALSlimWireText(message));
+        const restored = parseALWireText(toALSlimWireText(message)!);
 
         expect(restored).toStrictEqual(toTodaysValue(message));
         expect(decodeALMessageValue(restored).right).toStrictEqual(decodeALMessageValue(toTodaysValue(message)).right);
@@ -187,13 +187,13 @@ describe('parseALWireText', () => {
             }
         };
 
-        expect(parseALWireText(toALSlimWireText(message))).toStrictEqual(toTodaysValue(message));
+        expect(parseALWireText(toALSlimWireText(message)!)).toStrictEqual(toTodaysValue(message));
     });
 
     it('restores every combination of absent, usual and other fields', () => {
         const messages = createFieldCombinations();
         const altered = messages.filter((message) => {
-            const restored = parseALWireText(toALSlimWireText(message));
+            const restored = parseALWireText(toALSlimWireText(message)!);
             return !isDeepStrictEqual(restored, message) || decodeALMessageValue(restored).right === undefined;
         });
 
@@ -281,7 +281,7 @@ describe('parseALWireText', () => {
     it('keeps the publication proof of a message', async () => {
         const { subtle, keyPair, publicKey } = await createTestSigner();
         const signed = (await signALPublicationProof({ subtle, keyPair, message: USUAL })).right!;
-        const restored = decodeALMessageValue(parseALWireText(toALSlimWireText(signed))).right!;
+        const restored = decodeALMessageValue(parseALWireText(toALSlimWireText(signed)!)).right!;
 
         expect((await verifyALPublicationProof({ subtle, publicKey, message: restored })).right).toBe(restored);
     });
@@ -290,7 +290,7 @@ describe('parseALWireText', () => {
         const { subtle, keyPair, publicKey } = await createTestSigner();
         const proof = (await signALReceiptProof({ subtle, keyPair, control: ACK })).right!;
         const receipt = newALAckControlMessage(CONTROL_ID, { ...ACK.payload, proof });
-        const restored = decodeALMessageValue(parseALWireText(toALSlimWireText(receipt))).right!;
+        const restored = decodeALMessageValue(parseALWireText(toALSlimWireText(receipt)!)).right!;
         const control = parseALControlMessage(restored) as ALReceiptControl;
 
         expect((await verifyALReceiptProof({ subtle, publicKey, control })).right).toBe(true);

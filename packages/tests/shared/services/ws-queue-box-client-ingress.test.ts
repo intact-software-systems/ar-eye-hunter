@@ -33,7 +33,7 @@ import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } fr
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient, type OnWebSocketMessageCallback } from '@shared/websocket/json-web-socket-client.ts';
 
-import { toALSlimWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { peekOutboundWorkReadyAt } from '../alm/outbound-runtime-test-fixture.ts';
 import { runTurnsUntil } from '../run-turns-until.ts';
 import { waitForSettledALInboundWork } from '../wait-for-al-inbound-work.ts';
@@ -257,7 +257,7 @@ describe('WS client typed ingress and transport effects', () => {
         const message = createApplicationEvent('logical-origin', 'self');
 
         fixture.socket.receive('al5{}');
-        fixture.socket.receive(toALSlimWireText(message));
+        fixture.socket.receive(toALSlimWireText(message)!);
 
         await vi.waitFor(() => expect(fixture.delivered).toEqual([JSON.parse(JSON.stringify(message))]));
     });

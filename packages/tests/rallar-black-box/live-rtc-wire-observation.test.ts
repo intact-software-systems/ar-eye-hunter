@@ -8,12 +8,12 @@ import {
 
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 
+import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import {
     hasLiveRtcNotYetInSyncNack,
     installLiveRtcWireObservation,
     summarizeLiveRtcNackWireObservation
 } from '../../../tests/playwright/rallar-black-box/live-rtc-wire-observation.ts';
-import { toALSlimWireText } from '../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 
 describe('live RTC wire observation', () => {
     afterEach(() => vi.unstubAllGlobals());
@@ -86,7 +86,7 @@ describe('received not-yet-in-sync NACK proof', () => {
             route: newALRoute('al-control', 'room-1', 'resource-1'),
             typeId: 'al.control.nack.v5',
             resource: nack
-        }));
+        }))!;
 
         expect(hasLiveRtcNotYetInSyncNack({ ...probe, frames: [slimFrame] })).toBe(true);
     });

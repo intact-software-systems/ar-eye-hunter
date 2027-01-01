@@ -6,13 +6,13 @@ import { expect, it } from 'vitest';
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { WORKSHOP_PROTOCOL } from '../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { startArenaPlayCapture } from '../../../tests/playwright/ar-eye-hunter/arena-play-capture.ts';
 import { startPageFrameCapture } from '../../../tests/playwright/ar-eye-hunter/director-frame-capture.ts';
 import { observeDirectorPoseFrames } from '../../../tests/playwright/ar-eye-hunter/director-pose-frames.ts';
 import { decodeWorkshopFrame } from '../../../tests/playwright/dropworks/workshop-wire.ts';
 import { decodeMatchEnvelope } from '../../../tests/playwright/grumpy-town/match-browser.ts';
-import { toALSlimWireText } from '../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 
 const DIRECTOR_TOPIC = 'room.ar-eye-hunter.director';
 
@@ -50,8 +50,8 @@ function createObservedPage() {
 it('decodes a match frame of the town', () => {
     const message = toMessage('grumpy-town.match.frame', 'grumpy-town.match.frame', { tick: 1 });
 
-    expect(decodeMatchEnvelope(toALSlimWireText(message))).toEqual(decodeMatchEnvelope(JSON.stringify(message)));
-    expect(decodeMatchEnvelope(toALSlimWireText(message))).toBeDefined();
+    expect(decodeMatchEnvelope(toALSlimWireText(message)!)).toEqual(decodeMatchEnvelope(JSON.stringify(message)));
+    expect(decodeMatchEnvelope(toALSlimWireText(message)!)).toBeDefined();
 });
 
 it('decodes a workshop packet', () => {
@@ -63,7 +63,7 @@ it('decodes a workshop packet', () => {
     });
 
     expect(decodeWorkshopFrame(JSON.stringify(message))).toBeDefined();
-    expect(decodeWorkshopFrame(toALSlimWireText(message))).toEqual(decodeWorkshopFrame(JSON.stringify(message)));
+    expect(decodeWorkshopFrame(toALSlimWireText(message)!)).toEqual(decodeWorkshopFrame(JSON.stringify(message)));
 });
 
 it('observes a director\'s pose frame and its delivery', () => {
@@ -71,7 +71,7 @@ it('observes a director\'s pose frame and its delivery', () => {
     const arrivals = observeDirectorPoseFrames(page);
     const pose = { username: 'alice', position: [1, 2, 3], vitals: { health: 100 } };
 
-    receive(toALSlimWireText(toMessage(DIRECTOR_TOPIC, `${DIRECTOR_TOPIC}.live.v1`, { kind: 'director-pose-frame', poses: [pose] })));
+    receive(toALSlimWireText(toMessage(DIRECTOR_TOPIC, `${DIRECTOR_TOPIC}.live.v1`, { kind: 'director-pose-frame', poses: [pose] }))!);
 
     expect(arrivals).toEqual([
         expect.objectContaining({
@@ -85,7 +85,7 @@ it('captures a player\'s pose', async () => {
     const { page, receive } = createObservedPage();
     const observations = await startArenaPlayCapture(page);
 
-    receive(toALSlimWireText(toMessage(DIRECTOR_TOPIC, `${DIRECTOR_TOPIC}.intent.v1`, { pose: { username: 'bob', sentAtEpochMs: 7 } })));
+    receive(toALSlimWireText(toMessage(DIRECTOR_TOPIC, `${DIRECTOR_TOPIC}.intent.v1`, { pose: { username: 'bob', sentAtEpochMs: 7 } }))!);
 
     expect(observations).toContainEqual(expect.objectContaining({ kind: 'pose', username: 'bob', sentAtEpochMs: 7 }));
 });
@@ -95,7 +95,7 @@ it('captures a director message with the bytes its frame had, and an overloaded 
     const readCapture = await startPageFrameCapture(page, 0, DIRECTOR_TOPIC);
     const heartbeat = toMessage(DIRECTOR_TOPIC, `${DIRECTOR_TOPIC}.heartbeat.v1`, { text: 'å' });
     const refusal = toMessage('al-control', 'al.control.nack.v5', { msgId: 'refused', reason: 'overloaded' });
-    const received = [toALSlimWireText(heartbeat), toALSlimWireText(refusal)];
+    const received = [toALSlimWireText(heartbeat)!, toALSlimWireText(refusal)!];
 
     receive(...received);
 
