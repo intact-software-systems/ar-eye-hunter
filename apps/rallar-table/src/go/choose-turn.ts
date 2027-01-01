@@ -7,6 +7,13 @@ import {
     resolveGrid
 } from './stones.ts';
 
+interface Settlement {
+    /** The side to move keeps its lead even if the other side gets every open point. */
+    readonly won: boolean;
+    /** The empty points that can still change the result. */
+    readonly open: ReadonlySet<number>;
+}
+
 export function chooseTurn(position: Position, level: Difficulty, random: number): Action | undefined {
     if (position.result) {
         return;
@@ -32,8 +39,8 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
         if (settlement && !move.captured && !settlement.open.has(point)) {
             continue;
         }
-        const score = level === 'Easy' ? 0 : move.captured * 20 + Math.min(4, move.liberties) +
-            (level === 'Hard' ? computeStrategy(position, point) : 0);
+        const value = computePlacementValue(move.captured, move.liberties, level);
+        const score = level === 'Hard' || level === 'Expert' ? value + computeStrategy(position, point, level) : value;
         if (score > best) {
             best = score;
             choices.length = 0;
@@ -45,13 +52,6 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
     return choices[Math.floor(random * choices.length)] ?? 'pass';
 }
 
-interface Settlement {
-    /** The side to move keeps its lead even if the other side gets every open point. */
-    readonly won: boolean;
-    /** The empty points that can still change the result. */
-    readonly open: ReadonlySet<number>;
-}
-
 function computeSettlement(position: Position): Settlement {
     const { owners, black, white, neutral } = computeArea(position);
     const lead = position.side === 0 ? black - white : white - black;
@@ -61,7 +61,19 @@ function computeSettlement(position: Position): Settlement {
     };
 }
 
-function computeStrategy({ board, side }: Position, point: number) {
+function computePlacementValue(captured: number, liberties: number, level: Difficulty) {
+    const value = captured * 20 + Math.min(level === 'Expert' ? 5 : 4, liberties);
+    if (level === 'Beginner') {
+        return -value;
+    }
+    if (level === 'Easy') {
+        return 0;
+    }
+    const danger = level === 'Expert' && liberties <= 2 ? 6 : 0;
+    return value - danger;
+}
+
+function computeStrategy({ board, side }: Position, point: number, level: 'Hard' | 'Expert') {
     const { size, neighbours } = resolveGrid(board);
     const x = point % size;
     const y = Math.floor(point / size);
@@ -78,6 +90,12 @@ function computeStrategy({ board, side }: Position, point: number) {
         }
         if (board[next] !== side && liberties === 2) {
             score += 3 * members.size;
+        }
+        if (level === 'Expert' && board[next] !== side && (liberties === 3 || liberties === 4)) {
+            score += liberties === 3 ? 6 : 4;
+        }
+        if (level === 'Expert' && board[next] === side && liberties === 2) {
+            score += 3;
         }
         for (const member of members) {
             visited.add(member);

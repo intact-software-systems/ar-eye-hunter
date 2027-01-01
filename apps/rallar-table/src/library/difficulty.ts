@@ -17,6 +17,7 @@ import {
     blackHoleGame,
     chineseCheckersGame,
     dominoesGame,
+    goGames,
     ludoGame,
     stigespillGames,
     sugorokuGame
@@ -40,6 +41,7 @@ const qualifiedGames = new Set<string>([
     blackHoleGame.id,
     chineseCheckersGame.id,
     dominoesGame.id,
+    ...goGames.map((game) => game.id),
     ludoGame.id,
     harborTilesMetadata.id,
     mistPatrolMetadata.id,

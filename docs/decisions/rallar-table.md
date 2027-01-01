@@ -480,7 +480,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 ### RT28
 
 - Date: 2026-12-23
-- Status: In force; amended by [RT65](rallar-table/rt65.md#rt65), [RT66](rallar-table/rt66.md#rt66), [RT67](rallar-table/rt67.md#rt67), [RT68](rallar-table/rt68.md#rt68)
+- Status: In force; amended by [RT65](rallar-table/rt65.md#rt65), [RT66](rallar-table/rt66.md#rt66), [RT67](rallar-table/rt67.md#rt67), [RT68](rallar-table/rt68.md#rt68), [RT69](rallar-table/rt69.md#rt69)
 - Question: Which games can offer Beginner and Expert?
 - Options: Expose all five labels everywhere, or qualify extra choices per game.
 - Decision: Add both choices for Hex, Checkers, Reversi and Four in a Row. Use one list for setup

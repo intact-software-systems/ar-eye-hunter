@@ -5,7 +5,6 @@ import {
 } from '@playwright/test';
 
 import { playDiceTurn } from './game-night/race-turns.ts';
-import { checkersTitle } from './players.ts';
 import { observeComputer } from './private-views.ts';
 
 test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
@@ -18,7 +17,10 @@ for (const level of ['Beginner', 'Expert']) {
             { game: 'Backgammon', seat: 'Onyx' },
             { game: 'Chinese Checkers', seat: 'Ocean', firstMove: /^Coral · / },
             { game: 'Ludo', seat: 'Gold', firstMove: /^Ruby [1-6] · / },
-            { game: 'Nine Men’s Morris', seat: 'Onyx', firstMove: /^[a-g][1-7]$/ }
+            { game: 'Nine Men’s Morris', seat: 'Onyx', firstMove: /^[a-g][1-7]$/ },
+            { game: '9×9 Go', seat: 'White', firstMove: /^Black · [A-HJ][1-9]$/ },
+            { game: '13×13 Go', seat: 'White', firstMove: /^Black · [A-HJ-N](?:1[0-3]|[1-9])$/ },
+            { game: '19×19 Go', seat: 'White', firstMove: /^Black · [A-HJ-T](?:1[0-9]|[1-9])$/ }
         ]
     ) {
         test(`${game} remembers the second seat and plays against the ${level} computer`, async ({ page }) => {
@@ -96,7 +98,7 @@ for (const level of ['Beginner', 'Expert']) {
 
 async function chooseDifficulty(page: Page, game: string, level: string) {
     await page.goto('/');
-    await page.getByRole('button', { name: game === 'Checkers' ? checkersTitle : game }).tap();
+    await page.getByRole('region', { name: 'All games' }).getByText(game, { exact: true }).tap();
     await expect(page.getByRole('button', { name: 'Medium', pressed: true })).toBeVisible();
     await page.getByRole('heading', { name: 'Difficulty' }).evaluate((heading) => heading.scrollIntoView());
     for (const name of ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert']) {
@@ -112,6 +114,6 @@ async function chooseDifficulty(page: Page, game: string, level: string) {
 async function reopenSavedSetup(page: Page, game: string, level: string) {
     await page.reload();
     const recent = page.getByRole('region', { name: 'Play again' });
-    await recent.getByRole('link', { name: game }).tap();
+    await recent.getByRole('link', { name: game, exact: true }).tap();
     await expect(page.getByRole('button', { name: level, pressed: true })).toBeVisible();
 }
