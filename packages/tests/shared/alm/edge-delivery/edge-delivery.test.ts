@@ -118,6 +118,18 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
     });
 
+    it('repairs a copy that was lost past two relays, where today\'s resend stops at the first (D1215)', async () => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] } });
+        let lost = 0;
+        room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd' && (lost += 1) === 1;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(2_000, 50);
+
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
     it.each([
         ['this way, 20 messages once', undefined, 20],
         ['today\'s way, 20 messages all twice', [], 40]

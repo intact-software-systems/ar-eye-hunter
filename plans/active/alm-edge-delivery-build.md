@@ -337,6 +337,10 @@ kB/s of the busiest page, and on the two worse networks the messages acknowledge
 No run had a missed or doubled message, or a wrong `acknowledged` or `failed`. Changes of rows at the server are within about 3 %. A poor network of
 100 pages is more than any way carries: 7 or 8 of 27 messages were acknowledged.
 
+**What it repairs that today's way does not.** Over `rtc` alone today's resend stops at a relay that has finished, a stated limit
+(D1215). In a chain of four pages a copy lost past the second relay ended the message undelivered after three resends. This way
+it arrived after 0.6 s.
+
 **Where this way is worse, or not known to be better:**
 
 | Point                                                | Today                                         | This way                                                                  |
