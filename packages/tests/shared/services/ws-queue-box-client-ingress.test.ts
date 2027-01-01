@@ -33,7 +33,7 @@ import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } fr
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient, type OnWebSocketMessageCallback } from '@shared/websocket/json-web-socket-client.ts';
 
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { peekOutboundWorkReadyAt } from '../alm/outbound-runtime-test-fixture.ts';
 import { runTurnsUntil } from '../run-turns-until.ts';
@@ -188,7 +188,7 @@ describe('WS client typed ingress and transport effects', () => {
         const rows = await Promise.all((await fixture.outbox.getAllKeys()).map((key) => fixture.outbox.getItem(key)));
         expect(rows.map((row) => row?.key.topicId).sort()).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
         await runTurnsUntil(() => fixture.socket.sent.length === 1);
-        expect(fixture.socket.sent).toEqual([toALSlimWireText(event)]);
+        expect(fixture.socket.sent).toEqual([toALWireText(event)]);
     });
 
     // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
@@ -258,7 +258,7 @@ describe('WS client typed ingress and transport effects', () => {
         const message = createApplicationEvent('logical-origin', 'self');
 
         fixture.socket.receive('al5{}');
-        fixture.socket.receive(toALSlimWireText(message)!);
+        fixture.socket.receive(toALWireText(message));
 
         await vi.waitFor(() => expect(fixture.delivered).toEqual([JSON.parse(JSON.stringify(message))]));
     });

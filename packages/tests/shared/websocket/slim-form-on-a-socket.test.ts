@@ -8,13 +8,23 @@ import {
 } from 'vitest';
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { attachTestWebSocket } from './attach-test-web-socket.ts';
 import { TestWebSocket } from './test-web-socket.ts';
+
+const MESSAGE: ALMessage = newALUnicastMessage({
+    createdAtEpochMs: 1_700_000_000_000,
+    senderId: 'sender',
+    route: { topicId: 'notes', resourceId: 'note-1', contextId: 'notes' },
+    toPeerId: 'page',
+    typeId: 'note.v1',
+    resource: { name: 'å' }
+});
+const SLIM = toALWireText(MESSAGE);
 
 beforeEach(() => {
     vi.stubGlobal('WebSocket', TestWebSocket);
@@ -28,14 +38,14 @@ afterEach(() => {
 describe('a page\'s socket', () => {
     it('sends every message in the slim form, from the first one on', async () => {
         const { client, socket } = await connectPage();
-        const message = toMessage('a');
 
-        client.sendAsJsonString(JSON.stringify(message));
+        client.sendAsJsonString(JSON.stringify(MESSAGE));
 
-        expect(socket.sent).toEqual([toALSlimWireText(message)]);
+        expect(SLIM).toMatch(/^al5/);
+        expect(socket.sent).toEqual([SLIM]);
     });
 
-    it.each(['{ "pong": true }', '[1, 2]', '"al5"', '7', 'null'])('sends %s, which is no message, as it is', async (text) => {
+    it.each(['{"type":"ping","ts":1}', '[1,2]', '"al5"', '7', 'null'])('sends %s, which is no message, as it is', async (text) => {
         const { client, socket } = await connectPage();
 
         client.sendAsJsonString(text);
@@ -45,77 +55,53 @@ describe('a page\'s socket', () => {
 });
 
 describe('the server\'s side of a socket', () => {
-    it.each(['sendEncoded', 'trySendEncodedToContext'] as const)('answers slim with %s once it has read slim there, and JSON before', (send) => {
-        const server = createReadingServer();
+    it.each(['sendEncoded', 'trySendEncodedToContext'] as const)('sends with %s in the slim form to a page that has sent nothing', (send) => {
+        const server = new JsonWebSocketServer();
         const page = connect(server, 'page');
-        const message = toMessage('a');
 
-        sendWith(server, send, message);
-        page.receive(toALSlimWireText(toMessage('from-the-page'))!);
-        sendWith(server, send, message);
+        sendWith(server, send, MESSAGE);
 
-        expect(page.sent).toEqual([JSON.stringify(message), toALSlimWireText(message)]);
-        expect(server.read).toEqual(['from-the-page']);
+        expect(page.sent).toEqual([SLIM]);
     });
 
-    it('keeps answering JSON to a page that writes JSON, and to one whose slim text it cannot read', () => {
-        const server = createReadingServer();
+    it('reads JSON and the slim form, and answers each in the slim form', () => {
+        const server = new JsonWebSocketServer();
+        const read: unknown[] = [];
+        server.onMessageDo('read', { onMessage: async (_connection, decode) => void read.push(decode()) });
         const page = connect(server, 'page');
-        const message = toMessage('a');
 
-        page.receive(JSON.stringify(toMessage('from-the-page')));
-        page.receive('al5{}');
-        sendWith(server, 'sendEncoded', message);
+        page.receive(JSON.stringify(MESSAGE));
+        sendWith(server, 'sendEncoded', MESSAGE);
+        page.receive(SLIM);
+        sendWith(server, 'sendEncoded', MESSAGE);
 
-        expect(page.sent).toEqual([JSON.stringify(message)]);
-        expect(server.read).toEqual(['from-the-page', 'al5{}']);
+        expect(read).toEqual([MESSAGE, MESSAGE]);
+        expect(page.sent).toEqual([SLIM, SLIM]);
     });
 
-    it('sends one message in the form of each connection, and reports the bytes each one took', () => {
-        const server = createReadingServer();
-        const older = connect(server, 'older');
-        const newer = connect(server, 'newer');
-        const reported: number[] = [];
-        server.onWebsocketCallbacksDo('frames', { onFrameSent: (frame) => reported.push(frame.byteLength) });
-        const message = toMessage('å');
-        newer.receive(toALSlimWireText(toMessage('from-the-page'))!);
-
-        const encoded = server.encode(message);
-        server.sendEncoded('older', encoded);
-        server.sendEncoded('newer', encoded);
-        server.trySendEncodedToContext(server.connections.get('newer')!, encoded);
-
-        const slim = toALSlimWireText(message)!;
-        const texts = [JSON.stringify(message), slim, slim];
-        expect([...older.sent, ...newer.sent]).toEqual(texts);
-        expect(reported).toEqual(texts.map((text) => Buffer.byteLength(text)));
-    });
-
-    it('writes the slim form of one message once for all the connections that read it', () => {
-        const encoded = createReadingServer().encode(toMessage('a'));
-
-        expect(encoded.toSlim()).toBe(encoded.toSlim());
-    });
-
-    it('starts again with JSON on the next connection of the same page', () => {
-        const server = createReadingServer();
-        const message = toMessage('a');
-        connect(server, 'page').receive(toALSlimWireText(toMessage('from-the-page'))!);
-
+    it('sends the slim form on the connection that takes the place of another', () => {
+        const server = new JsonWebSocketServer();
+        connect(server, 'page');
         const next = connect(server, 'page');
-        sendWith(server, 'sendEncoded', message);
 
-        expect(next.sent).toEqual([JSON.stringify(message)]);
+        sendWith(server, 'sendEncoded', MESSAGE);
+
+        expect(next.sent).toEqual([SLIM]);
     });
 
-    it('sends what is no message as it is, on a connection that reads the slim form too', () => {
-        const server = createReadingServer();
-        const page = connect(server, 'page');
-        page.receive(toALSlimWireText(toMessage('from-the-page'))!);
+    it('asks a restricted socket about the slim text, and reports its bytes', () => {
+        const server = new JsonWebSocketServer();
+        connect(server, 'page');
+        const asked: string[] = [];
+        const reported: number[] = [];
+        const context = server.connections.get('page')!;
+        context.socket.acceptsOutbound = (text) => asked.push(text) > 0;
+        server.onWebsocketCallbacksDo('frames', { onFrameSent: (frame) => reported.push(frame.byteLength) });
 
-        server.sendEncoded('page', server.encode({ route: { topicId: 'no-message' } }));
+        sendWith(server, 'trySendEncodedToContext', MESSAGE);
 
-        expect(page.sent).toEqual(['{"route":{"topicId":"no-message"}}']);
+        expect(asked).toEqual([SLIM]);
+        expect(reported).toEqual([Buffer.byteLength(SLIM)]);
     });
 });
 
@@ -127,22 +113,6 @@ async function connectPage() {
     socket.open();
     await connected;
     return { client, socket };
-}
-
-/** A server that notes the payload of each message it read, and the text of each one it could not read. */
-class ReadingServer extends JsonWebSocketServer {
-    readonly read: string[] = [];
-}
-
-function createReadingServer(): ReadingServer {
-    const server = new ReadingServer();
-    server.onMessageDo('read', {
-        onMessage: async (_connection, decode) => {
-            const value = decode();
-            server.read.push(typeof value === 'string' ? value : JSON.parse((value as ALMessage).payload.resource).name);
-        }
-    });
-    return server;
 }
 
 function connect(server: JsonWebSocketServer, id: string): TestWebSocket {
@@ -159,15 +129,4 @@ function sendWith(server: JsonWebSocketServer, send: 'sendEncoded' | 'trySendEnc
         return;
     }
     expect(server.trySendEncodedToContext(server.connections.get('page')!, encoded)).toBe(true);
-}
-
-function toMessage(name: string): ALMessage {
-    return newALUnicastMessage({
-        createdAtEpochMs: 1_700_000_000_000,
-        senderId: 'sender',
-        route: { topicId: 'notes', resourceId: 'note-1', contextId: 'notes' },
-        toPeerId: 'page',
-        typeId: 'note.v1',
-        resource: { name }
-    });
 }

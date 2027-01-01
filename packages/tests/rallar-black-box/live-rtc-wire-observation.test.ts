@@ -8,7 +8,7 @@ import {
 
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import {
     hasLiveRtcNotYetInSyncNack,
     installLiveRtcWireObservation,
@@ -80,13 +80,13 @@ describe('received not-yet-in-sync NACK proof', () => {
     });
 
     it('accepts the NACK in the slim form of its message', () => {
-        const slimFrame = toALSlimWireText(newALUntargetedMessage({
+        const slimFrame = toALWireText(newALUntargetedMessage({
             createdAtEpochMs: 1,
             senderId: 'session-b',
             route: newALRoute('al-control', 'room-1', 'resource-1'),
             typeId: 'al.control.nack.v5',
             resource: nack
-        }))!;
+        }));
 
         expect(hasLiveRtcNotYetInSyncNack({ ...probe, frames: [slimFrame] })).toBe(true);
     });

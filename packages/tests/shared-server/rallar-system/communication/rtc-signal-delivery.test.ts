@@ -17,6 +17,7 @@ import type { ReplicaLinkReceivedDirectMessage } from '@shared-server/rallar-sys
 import { REPLICA_LINK_MAX_UNANSWERED_BYTES, REPLICA_LINK_SENDER_SHARE } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
@@ -99,7 +100,7 @@ const fromLink = (message: ALMessage, scope: StateScope = SCOPE): ReplicaLinkRec
     message: JSON.parse(JSON.stringify(message))
 });
 
-const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => JSON.stringify(message));
+const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => toALWireText(message));
 
 describe('an RTC signal whose recipient is connected here', () => {
     it('is written once by the time its arrival is answered, and kept in no store', async () => {
@@ -380,7 +381,7 @@ describe('an RTC signal for a session that reconnects to another process', () =>
             const message = createRtcSignalingMessage(name, { toId: SESSION });
             await send(api, message);
             await links.sockets.settle();
-            return JSON.stringify(message);
+            return toALWireText(message);
         };
         const older = await a!.session.connect(1);
         const newer = await b!.session.connect(2);

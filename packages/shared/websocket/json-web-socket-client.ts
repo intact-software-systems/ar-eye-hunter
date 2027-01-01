@@ -1,6 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
-import { toALWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '../al-contracts/wire-form/to-al-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { toError } from '../resilience/to-error.ts';
 import type {
@@ -300,7 +300,7 @@ export class JsonWebSocketClient {
             return;
         }
 
-        this.requireOpenSocket().send(toALWireText(data));
+        this.requireOpenSocket().send(toALWireText(JSON.parse(data)));
     }
 
     private requireOpenSocket(): WebSocket {
@@ -313,7 +313,7 @@ export class JsonWebSocketClient {
     /** A delayed frame settles quietly if the socket closed while it was waiting. */
     private writeToSocketIfOpen(data: string): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(toALWireText(data));
+            this.ws.send(toALWireText(JSON.parse(data)));
         }
     }
 

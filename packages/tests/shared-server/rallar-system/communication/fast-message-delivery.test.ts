@@ -7,6 +7,7 @@ import {
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -20,7 +21,7 @@ import {
 } from './fast-message-fixture.ts';
 import { createRtcSignalingMessage, createRtcSignalingRoom, NO_DIRECT_MESSAGE_COUNTS } from './rtc-signaling-fixture.ts';
 
-const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => JSON.stringify(message));
+const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => toALWireText(message));
 
 /** Lets every step that waits for nothing outside the process be taken. */
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));

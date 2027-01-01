@@ -31,6 +31,7 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { putAuthorisedWsTestTicket } from '../../../../packages/tests/shared-server/rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import { createApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
@@ -401,7 +402,7 @@ test('real runtime counts a lost park in the counter its admin read reports', as
 });
 
 function messages(native: TestWebSocket, topic: string): ALMessage[] {
-    return native.sent.map((value) => JSON.parse(value) as ALMessage).filter((message) => message.route.topicId === topic);
+    return native.sent.map((value) => decodeSentALMessage(value)).filter((message) => message.route.topicId === topic);
 }
 
 test('real runtime judges by the configured capacity figures and reports them in its admin read', async () => {
@@ -433,7 +434,7 @@ test('real runtime judges by the configured capacity figures and reports them in
         assert.equal(counts.refused.sendRate, 1);
         assert.deepEqual(counts.refusalNacks, { sent: 1, withheld: 0, unaddressed: 0 });
         const nacks = alice.native.sent
-            .map((value) => JSON.parse(value) as ALMessage)
+            .map((value) => decodeSentALMessage(value))
             .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
             .map((message) => JSON.parse(message.payload.resource) as { readonly msgId: string; readonly reason: string; });
         assert.deepEqual(nacks.map(({ msgId, reason }) => ({ msgId, reason })), [{ msgId: 'refused', reason: 'overloaded' }]);

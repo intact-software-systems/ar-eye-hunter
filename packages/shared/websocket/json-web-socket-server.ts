@@ -1,6 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { parseALWireText, SLIM_FORM_MARKER } from '../al-contracts/wire-form/parse-al-wire-text.ts';
-import { toALSlimWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import { toALWireText } from '../al-contracts/wire-form/to-al-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
@@ -32,15 +32,9 @@ export interface TopicWebSocketMessage {
     readonly route: { readonly topicId: string; };
 }
 
-export interface JsonWebSocketFrame {
+export interface EncodedJsonWebSocketMessage {
     readonly text: string;
     readonly sentFrame: JsonWebSocketServer.SentFrame;
-}
-
-/** The message as JSON, which every page reads. */
-export interface EncodedJsonWebSocketMessage extends JsonWebSocketFrame {
-    /** The message in the slim form, written at the first call, for the connections that read it. */
-    readonly toSlim: () => JsonWebSocketFrame;
 }
 
 export namespace ConnectionContext {
@@ -91,8 +85,6 @@ export class ConnectionContext {
     public readonly generationStartedAtEpochMs: number;
     /** When this process took the socket, which its generation's start precedes by the connect's commit. */
     public readonly createdAtEpochMs = Date.now();
-    /** Whether its page reads the slim form of a message: a page that writes it does. */
-    public readsSlimForm = false;
 
     constructor(input: ConnectionContext.Input) {
         this.id = input.id;
@@ -340,9 +332,7 @@ export class JsonWebSocketServer {
             return event.data;
         }
         try {
-            const value = parseALWireText(event.data);
-            ctx.readsSlimForm ||= event.data.startsWith(SLIM_FORM_MARKER);
-            return value;
+            return parseALWireText(event.data);
         }
         catch (error) {
             for (const callback of this.webSocketServerCallbacks.values()) {
@@ -394,12 +384,10 @@ export class JsonWebSocketServer {
     // --------------------
 
     encode(message: TopicWebSocketMessage): EncodedJsonWebSocketMessage {
-        const { topicId } = message.route;
-        const json = toFrame(topicId, JSON.stringify(message));
-        let slim: JsonWebSocketFrame | undefined;
+        const text = toALWireText(message);
         return {
-            ...json,
-            toSlim: () => slim ??= toFrame(topicId, toALSlimWireText(message) ?? json.text)
+            text,
+            sentFrame: { topicId: message.route.topicId, byteLength: computeUtf8ByteLength(text) }
         };
     }
 
@@ -416,8 +404,7 @@ export class JsonWebSocketServer {
         // Preserve receiver, method and argument evaluation before stating actual invocation.
         const socket = ctx.socket;
         const send = socket.send;
-        const frame = ctx.readsSlimForm ? encoded.toSlim() : encoded;
-        const text = frame.text;
+        const text = encoded.text;
         if (evidence !== undefined) {
             evidence.nativeCall = 'invoked';
         }
@@ -428,7 +415,7 @@ export class JsonWebSocketServer {
         if (evidence !== undefined) {
             evidence.nativeCall = 'returned';
         }
-        this.reportFrameSent(frame.sentFrame);
+        this.reportFrameSent(encoded.sentFrame);
     }
 
     trySendEncodedToContext(
@@ -443,18 +430,17 @@ export class JsonWebSocketServer {
             if (context.socket.acceptsOutbound?.(encoded.text) === false) {
                 return false;
             }
-            const frame = context.readsSlimForm ? encoded.toSlim() : encoded;
-            if (context.socket.send(frame.text) === DROPPED_FRAME) {
+            if (context.socket.send(encoded.text) === DROPPED_FRAME) {
                 console.error(`WebSocket frame dropped for ${context.id}`);
                 return false;
             }
-            this.reportFrameSent(frame.sentFrame);
-            return true;
         }
         catch (error) {
             console.error(`WebSocket send failed for ${context.id}`, error);
             return false;
         }
+        this.reportFrameSent(encoded.sentFrame);
+        return true;
     }
 
     /** Every send here reports its own frame; a caller that writes to a socket itself reports it here. */
@@ -468,8 +454,4 @@ export class JsonWebSocketServer {
             }
         }
     }
-}
-
-function toFrame(topicId: string, text: string): JsonWebSocketFrame {
-    return { text, sentFrame: { topicId, byteLength: computeUtf8ByteLength(text) } };
 }

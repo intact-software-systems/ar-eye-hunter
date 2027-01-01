@@ -141,8 +141,7 @@ describe('JsonWebSocketServer', () => {
                 order.push('argument');
                 throw original;
             },
-            sentFrame: { topicId: 'room.frames', byteLength: 0 },
-            toSlim: () => expect.fail('this connection reads JSON')
+            sentFrame: { topicId: 'room.frames', byteLength: 0 }
         };
         try {
             server.sendEncoded('one', encoded, evidence);

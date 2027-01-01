@@ -1,5 +1,5 @@
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -60,7 +60,7 @@ describe('JsonWebSocketClient fault port', () => {
         expect(socket.sent).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(100);
-        expect(socket.sent).toEqual([toALSlimWireText(JSON.parse(statusFrame))]);
+        expect(socket.sent).toEqual([toALWireText(JSON.parse(statusFrame))]);
         expect(faults.getObservations().map((observation) => observation.decision)).toEqual([
             'drop',
             'delay'

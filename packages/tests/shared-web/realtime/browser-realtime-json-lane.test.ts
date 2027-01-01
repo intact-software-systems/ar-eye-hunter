@@ -15,7 +15,7 @@ import type * as AuthModule from '@shared/api/auth.ts';
 import type * as ClientStateSnapshotsRepositoryModule from '@shared/repository/client-state-snapshots-repository.ts';
 import type * as GroupStateSnapshotsRepositoryModule from '@shared/repository/group-state-snapshots-repository.ts';
 
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { createNativeRealtimeLaneFixture } from './native-realtime-lane-fixture.ts';
@@ -154,7 +154,7 @@ describe('Rallar realtime JSON lane', () => {
             resource: { text: 'hi' }
         });
 
-        await lane.native.receive(toALSlimWireText(message)!);
+        await lane.native.receive(toALWireText(message));
 
         expect(heard).toEqual([JSON.parse(JSON.stringify(message))]);
     });

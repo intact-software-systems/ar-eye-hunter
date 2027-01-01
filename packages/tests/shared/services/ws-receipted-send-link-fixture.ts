@@ -25,6 +25,7 @@ import {
     toWsDeliveredAckMessage,
     type ControlFrameLabel
 } from '../../ws-receipted-send-test-controls.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { createWorkerHold, type WorkerHold } from '../alm/create-worker-hold.ts';
 import { isInboundAdmissionWriteOf } from '../alm/inbound-runtime-test-fixture.ts';
 import {
@@ -249,7 +250,7 @@ function createLinkExchange(server: ServerIngressFixture, client: LinkClient): L
                 if (lost.has(relayed)) {
                     continue;
                 }
-                const answer = decodePersistedALMessage(String(server.socket.sent[relayed]));
+                const answer = decodeSentALMessage(String(server.socket.sent[relayed]));
                 const admission = (await acceptWsQueueBoxClientControlMessage(client.ws, answer)).kind;
                 serverControls.push({ ...toControlLabel(answer), admission });
             }
@@ -414,7 +415,7 @@ function toAcceptanceKind(accepted: Either<ALMessageRejection, ALInboundMessageR
 }
 
 function toFrames(socket: SimulatedWebSocket): readonly ALMessage[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+    return socket.sent.map((frame) => decodeSentALMessage(String(frame)));
 }
 
 /** The frame as the server's socket would decode it: a JSON copy, never the client's own object. */

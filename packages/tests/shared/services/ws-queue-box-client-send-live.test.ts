@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -38,7 +38,7 @@ describe('WsQueueBoxClientService.sendLive', () => {
 
         expect(service.sendLive(message)).toBe('sent');
 
-        expect(native.sent).toEqual([toALSlimWireText(message)]);
+        expect(native.sent).toEqual([toALWireText(message)]);
     });
 });
 

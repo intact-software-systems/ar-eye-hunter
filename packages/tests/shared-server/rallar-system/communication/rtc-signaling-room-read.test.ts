@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createRoomProcess, type RoomProcess } from './rtc-signal-room-fixture.ts';
@@ -26,7 +27,7 @@ function holdReads(process: RoomProcess, count: number, takenUpAfterMs = 0): rea
 }
 
 function toText(messages: readonly object[]): string[] {
-    return messages.map((message) => JSON.stringify(message));
+    return messages.map((message) => toALWireText(message));
 }
 
 describe('RTC signals that wait for a room read', () => {

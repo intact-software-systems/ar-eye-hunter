@@ -14,7 +14,6 @@ import { createWsServerTargetResolver } from '@shared-server/rallar-system/webso
 import { createGroupRoomWsAuthorizer } from '@shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts';
 import { newALBroadcastMessage, newALEventRoute, type ALMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -35,6 +34,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
 import { createTestGroup } from '../../../../create-test-group.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createRecordingLiveWsPublication } from './recording-live-ws-publication.ts';
@@ -550,7 +550,7 @@ function noneKeptReport(input: { readonly from: SessionId; readonly to: string |
 
 /** Whom each report written to the socket names. */
 function readReportedOrigins(socket: TestWebSocket): readonly (readonly string[])[] {
-    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return socket.sent.map(decodeSentALMessage).flatMap((sent) => {
         const report = readALNoneKeptReport(sent);
         return report === undefined ? [] : [report.refusedChannel.origins.map(({ peerId }) => peerId)];
     });
@@ -777,7 +777,7 @@ async function settle(): Promise<void> {
 }
 
 function readDelivered(socket: TestWebSocket, msgId: string, topicId?: string): number {
-    return socket.sent.map(decodePersistedALMessage)
+    return socket.sent.map(decodeSentALMessage)
         .filter((sent) => sent.id.msgId === msgId && (topicId === undefined || sent.route.topicId === topicId)).length;
 }
 
@@ -788,7 +788,7 @@ function readDeliveredBy(fixture: GrantedFixture, msgId: string): Readonly<Recor
 }
 
 function readOriginReceipts(socket: TestWebSocket, msgId: string) {
-    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return socket.sent.map(decodeSentALMessage).flatMap((sent) => {
         const control = parseALControlMessage(sent);
         return control?.type === 'receipt' && control.payload.msgId === msgId
             ? [{ phase: control.payload.phase, expected: control.payload.expectedRecipientPeerIds, confirmed: control.payload.confirmedRecipientPeerIds }]
@@ -797,7 +797,7 @@ function readOriginReceipts(socket: TestWebSocket, msgId: string) {
 }
 
 function readNacks(socket: TestWebSocket): readonly Readonly<{ msgId: string; reason: string; }>[] {
-    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return socket.sent.map(decodeSentALMessage).flatMap((sent) => {
         const control = parseALControlMessage(sent);
         return control?.type === 'nack' ? [{ msgId: control.payload.msgId, reason: control.payload.reason }] : [];
     });

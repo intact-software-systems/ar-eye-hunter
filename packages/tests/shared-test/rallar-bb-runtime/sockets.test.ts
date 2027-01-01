@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import {
     createDefaultRallarBlackBoxBrowserTestRuntime,
     getRallarBlackBoxEvents,
@@ -80,7 +80,7 @@ describe('rallar-bb runtime sockets', () => {
         });
 
         await runtime.run({ kind: 'ws.open', commandId: 'ws-open', connection: 'raw', url: 'wss://api.example.test/ws' });
-        await runtime.run({ kind: 'ws.send', commandId: 'ws-send', connection: 'raw', data: toALSlimWireText(message)! });
+        await runtime.run({ kind: 'ws.send', commandId: 'ws-send', connection: 'raw', data: toALWireText(message) });
 
         const [received] = toRallarBlackBoxMessages(runtime.state());
         expect(received.payload).toEqual({ data: expect.stringContaining('"typeId":"room.notes"') });

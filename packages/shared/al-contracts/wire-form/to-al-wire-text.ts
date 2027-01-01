@@ -4,12 +4,12 @@ import { toALMessageId, toALMessageIdRandomPart } from '../message-id/al-message
 import { SLIM_FORM_MARKER, toSlimFormDefaults, type FieldDefaults } from './parse-al-wire-text.ts';
 
 /**
- * The slim form of a message, which `parseALWireText` restores to what the message's JSON text parses to. `undefined` for a
- * value that is no message or that the form cannot carry: its sender writes the JSON text.
+ * The text a carrier sends for a value: a message in the slim form, which `parseALWireText` restores to what the message's JSON
+ * text parses to, and any other value as JSON.
  */
-export function toALSlimWireText(value: ApiJsonValue | object): string | undefined {
+export function toALWireText(value: ApiJsonValue | object): string {
     if (!isSlimFormMessage(value)) {
-        return undefined;
+        return JSON.stringify(value);
     }
     const { id, route, payload, qos } = value;
     const randomPart = toALMessageIdRandomPart(id.msgId);
@@ -27,12 +27,7 @@ export function toALSlimWireText(value: ApiJsonValue | object): string | undefin
     return `${SLIM_FORM_MARKER}${JSON.stringify(header)}\n${payloadText}`;
 }
 
-/** What a carrier sends for a JSON text: a message in the slim form, and any other value as it is. */
-export function toALWireText(jsonText: string): string {
-    return toALSlimWireText(JSON.parse(jsonText)) ?? jsonText;
-}
-
-/** `null` in the header says that a field is absent, so a value with a null of its own is not carried. */
+/** `null` in the header says that a field is absent, so a value with a null of its own, which no `ALMessage` has, goes as JSON. */
 function isSlimFormMessage(value: ApiJsonValue | object): value is ALMessage {
     const { id, route, payload, qos = {} }: Partial<ALMessage> = Object(value);
     return [value, id, route, payload, qos].every((section) =>

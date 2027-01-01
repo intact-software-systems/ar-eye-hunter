@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { decodeALAdmissionSupersedenceValue } from '@shared/alm/al-admission-value-validation.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { createRoomMessage, createServerIngressFixture, type ServerIngressFixture } from './ws-queue-box-server-ingress-fixture.ts';
@@ -134,7 +134,7 @@ function createStreamValue(value: StreamValue): ALMessage {
 
 function readStreamFrames(socket: SimulatedWebSocket): readonly string[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.route.topicId === 'room.pose')
         .map((message) => message.id.msgId);
 }

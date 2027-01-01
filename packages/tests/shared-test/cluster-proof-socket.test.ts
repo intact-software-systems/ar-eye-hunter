@@ -15,7 +15,7 @@ import type { ProofSession } from '@shared-test/black-box-runner/topology-replay
 
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { TestWebSocket } from '../shared/websocket/test-web-socket.ts';
 
 const session: ProofSession = {
@@ -69,7 +69,7 @@ describe('ClusterProofSocket', () => {
     it('records a frame in the slim form as the message it holds', async () => {
         const { socket, native } = await openProofSocket();
         const frame = toFrame('view.resync');
-        native.receive(toALSlimWireText(frame)!);
+        native.receive(toALWireText(frame));
 
         expect(socket.frames).toEqual([JSON.parse(JSON.stringify(frame))]);
     });

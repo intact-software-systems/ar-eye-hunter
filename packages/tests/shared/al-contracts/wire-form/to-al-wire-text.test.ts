@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
-import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 
 const RANDOM_PART = '0b9f2c1e-5a47-4d1b-9c55-3f6f0f1f2a3b';
 const TS = 1_700_000_000_000;
@@ -28,9 +28,9 @@ const USUAL: ALMessage = {
  * These texts are written out, not computed: a page and a server of two releases meet, so a text that changes needs another
  * marker. The round trips of every kind of message are in `parse-al-wire-text.test.ts`.
  */
-describe('toALSlimWireText', () => {
+describe('toALWireText', () => {
     it('leaves out what the message repeats and what almost every message has', () => {
-        expect(toALSlimWireText(USUAL)).toBe(
+        expect(toALWireText(USUAL)).toBe(
             `al5{"id":{"random":"${RANDOM_PART}","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},` +
                 '"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},' +
                 '"constraints":{"expiresAtMs":1700000030000},"qos":{}}\n{"text":"hi"}'
@@ -47,7 +47,7 @@ describe('toALSlimWireText', () => {
             payload: { typeId: 'chat.typing.v1', resource: '{}' }
         };
 
-        expect(toALSlimWireText(message)).toBe(
+        expect(toALWireText(message)).toBe(
             'al5{"id":{"msgId":"snapshot-9","ts":1700000000000,"senderId":"server","traceId":"a-trace"},' +
                 '"route":{"topicId":"room.notes","resourceId":"note-7","contextId":"elsewhere"},' +
                 '"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},' +
@@ -64,7 +64,7 @@ describe('toALSlimWireText', () => {
             qos: { ...USUAL.qos, durability: undefined, ack: undefined }
         };
 
-        expect(parseALWireText(toALSlimWireText(message)!)).toStrictEqual(JSON.parse(JSON.stringify(message)));
+        expect(parseALWireText(toALWireText(message))).toStrictEqual(JSON.parse(JSON.stringify(message)));
     });
 
     it.each<readonly [string, object]>([
@@ -78,7 +78,7 @@ describe('toALSlimWireText', () => {
         ['a null durability', { ...USUAL, qos: { durability: null } }],
         ['a null policy', { ...USUAL, qos: null }],
         ['a null delivery', { ...USUAL, delivery: null }]
-    ])('has no text for %s, which the reader could not give back', (_name, value) => {
-        expect(toALSlimWireText(value)).toBeUndefined();
+    ])('writes %s, which the slim form could not give back, as JSON', (_name, value) => {
+        expect(toALWireText(value)).toBe(JSON.stringify(value));
     });
 });

@@ -4,6 +4,7 @@ import { GroupStateRepository } from '@shared-server/rallar-system/group-state/p
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { readFreePort } from '@shared-test/read-free-port.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 
 import {
@@ -13,6 +14,7 @@ import {
     RTC_SIGNALING_ROOM
 } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 import { seedDeadLinkRoom } from '../../../../packages/tests/shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-test-fixtures.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import type { SimulatedWebSocket } from '../../../../packages/tests/shared/native-websocket-fixture.ts';
 import { createApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
 import type { ApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
@@ -155,12 +157,12 @@ describe('two API processes composed with replica links, a client connected to e
         );
         const sender = await connect(first, 'sender');
         const receiver = await connect(second, 'receiver');
-        const signal = JSON.stringify(createRtcSignalingMessage('offer-1'));
+        const signal = createRtcSignalingMessage('offer-1');
 
-        await sender.receive(signal);
+        await sender.receive(toALWireText(signal));
 
         await waitFor('the signal to reach the client of the second process', () => Promise.resolve(receiver.sent[0]));
-        expect(receiver.sent).toEqual([signal]);
+        expect(receiver.sent.map(decodeSentALMessage)).toEqual([signal]);
         expect(first.runtime.readRtcSignalCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, accepted: 1, forwarded: 1 });
         expect(second.runtime.readRtcSignalCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, received: 1, written: 1 });
     });
@@ -226,10 +228,10 @@ describe('an API process that lost its lease', () => {
         const process = compose(database, '127.0.0.1', { topologyDelivery });
         await process.runtime.readiness;
         const [sender, receiver] = [await connect(process, 'sender'), await connect(process, 'receiver')];
-        const inTime = JSON.stringify(createRtcSignalingMessage('in-time'));
-        await sender.receive(inTime);
+        const inTime = createRtcSignalingMessage('in-time');
+        await sender.receive(toALWireText(inTime));
         await waitFor('the signal sent in time', () => Promise.resolve(receiver.sent[0]));
-        expect(receiver.sent).toEqual([inTime]);
+        expect(receiver.sent.map(decodeSentALMessage)).toEqual([inTime]);
         await database`delete from rtc_topology_delivery_stream`;
         await expect(process.runtime.healthFailure).rejects.toThrow('lost its lease');
 
@@ -239,7 +241,7 @@ describe('an API process that lost its lease', () => {
             () => Promise.resolve(process.runtime.readRtcSignalCounts().dropped['lease-not-valid'] === 1 ? true : undefined)
         );
 
-        expect(receiver.sent).toEqual([inTime]);
+        expect(receiver.sent.map(decodeSentALMessage)).toEqual([inTime]);
         expect(process.runtime.readRtcSignalCounts().dropped).toEqual({ ...NO_RTC_SIGNAL_COUNTS.dropped, 'lease-not-valid': 1 });
     });
 });

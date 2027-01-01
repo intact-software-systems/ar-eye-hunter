@@ -2,10 +2,10 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALNackPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { WsServerInboundAuthorization } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 
 import { toTestALAckPayload } from './al-control-test-payloads.ts';
+import { decodeSentALMessage } from './shared/al-contracts/wire-form/decode-sent-al-message.ts';
 
 /** A test socket's record of the frames a server wrote to it. */
 export interface SentFramesSocket {
@@ -41,7 +41,7 @@ export function toControlLabel(frame: ALMessage): ControlFrameLabel {
 /** Every receipt a socket was sent, of any message, in send order. */
 export function readSentReceipts(socket: SentFramesSocket): readonly ALReceiptPayload[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((message) => decodeALReceiptPayload(JSON.parse(message.payload.resource)));
 }

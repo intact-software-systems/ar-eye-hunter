@@ -48,6 +48,7 @@ import type {
 } from '../../shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { WsQueueBoxServerService } from '../../shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '../../shared/websocket/json-web-socket-server.ts';
+import { decodeSentALMessage } from '../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../shared/native-websocket-fixture.ts';
 
 import { reserveNoResourceEntries } from '../shared/reserve-no-resource-entries.ts';
@@ -410,7 +411,7 @@ class ReceiptOwnerFixture {
             this.effects.nativeCalls += 1;
             // An observing sink's run waits for the transport observation instead, which its batch publishes after
             // the release: returning at the send would leave that observation to land after the run reset the clock.
-            if (this.observe === undefined && typeof data === 'string' && data.includes(this.effects.receiptControlMsgId)) {
+            if (this.observe === undefined && typeof data === 'string' && decodeSentALMessage(data).id.msgId === this.effects.receiptControlMsgId) {
                 this.receiptTransported.resolve();
             }
             if (scenario === 'native-throw' || scenario === 'direct-failure') {
@@ -424,7 +425,6 @@ class ReceiptOwnerFixture {
                 const encoded = encode(value);
                 return {
                     text: encoded.text,
-                    toSlim: encoded.toSlim,
                     // The socket server reads this only once the native send returned.
                     get sentFrame(): never {
                         throw new Error('after native return');
@@ -463,7 +463,7 @@ class ReceiptOwnerFixture {
 
     private assertTransportEffects(scenario: ReceiptOwnerScenario): void {
         if (scenario === 'native-return') {
-            assert.ok(this.origin.sent.some((text) => text.includes(this.effects.receiptControlMsgId)));
+            assert.ok(this.origin.sent.some((text) => decodeSentALMessage(text).id.msgId === this.effects.receiptControlMsgId));
         }
         if (scenario === 'native-throw' || scenario === 'direct-failure') {
             assert.ok(this.effects.nativeCalls > 0);
@@ -526,7 +526,7 @@ async function generateCompleteReceipt(service: WsQueueBoxServerService): Promis
 
 /** The phase of a receipt frame written to a socket. */
 function toReceiptPhase(frame: string): string | undefined {
-    const control = decodeALControlMessage(decodePersistedALMessage(frame)).right;
+    const control = decodeALControlMessage(decodeSentALMessage(frame)).right;
     return control?.type === 'receipt' ? control.payload.phase : undefined;
 }
 
