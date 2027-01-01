@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import {
     describe,
     expect,
@@ -986,7 +987,7 @@ class AdminInboxHarness {
     readonly timingEvents: RallarTimingEvent[] = [];
     readonly queue = new TestResourceInbox();
     readonly reader = new InboxQueueReader(this.queue, { newLaneConcurrency: 1 });
-    readonly results = new TestResourceInboxResults();
+    readonly results = new TestResourceInboxResults(() => Temporal.Instant.fromEpochMilliseconds(this.currentTimeEpochMs));
     readonly database: AppInboxTestDatabase;
     readonly service: AppAdminInboxService;
     private currentTimeEpochMs = INITIAL_TIME_EPOCH_MS;

@@ -1,6 +1,6 @@
 import { computeNearestRank } from '../../../packages/shared/measurement/compute-nearest-rank.ts';
 import { computeMachineRooms, computePlayerRooms, type PlayedGame, type PlayerRoom } from './compute-player-rooms.ts';
-import type { MachineRun, PlayPlan, RoomRun } from './machine-run.ts';
+import type { AnswerTimes, MachineRun, PageRecord, PlayPlan, RoomRun } from './machine-run.ts';
 
 /** Every player has a turn within eight actions, and a new round or drop may come between. */
 const EVERYONE_ACTS_WITHIN_SECONDS = 120;
@@ -15,6 +15,16 @@ export interface GameFigures {
     readonly worstMs: number | undefined;
     /** The longest time a room of this game showed no action, such as over a new round; the window's ends count too. */
     readonly longestPauseMs: number | undefined;
+    /** The longest time a room took until all its players were seated. */
+    readonly slowestSeatedMs: number | undefined;
+}
+
+export interface AnswerFigures {
+    readonly what: string;
+    readonly answers: number;
+    readonly p50Ms: number | undefined;
+    readonly p95Ms: number | undefined;
+    readonly worstMs: number | undefined;
 }
 
 /** The most players that were in play at the same moment, and how long that many were. */
@@ -29,6 +39,7 @@ export interface PlayVerdict {
     readonly together: PlayersTogether;
     readonly playersWhoActed: number;
     readonly games: readonly GameFigures[];
+    readonly answers: readonly AnswerFigures[];
     readonly failures: readonly string[];
     /** What the pages went through that does not decide the verdict. */
     readonly observations: readonly string[];
@@ -51,6 +62,7 @@ export function computePlayVerdict(runs: readonly [MachineRun, ...MachineRun[]])
         together,
         playersWhoActed: rooms.reduce((sum, room) => sum + readActors(room).size, 0),
         games: computeGameFigures(rooms),
+        answers: computeAnswerFigures(rooms.flatMap(({ pages }) => pages)),
         failures,
         observations: rooms.flatMap(toRoomObservations)
     };
@@ -157,9 +169,32 @@ function computeGameFigures(rooms: readonly RoomRun[]): readonly GameFigures[] {
             p50Ms: computeNearestRank(times, 0.5),
             p95Ms: computeNearestRank(times, 0.95),
             worstMs: computeNearestRank(times, 1),
-            longestPauseMs: computeNearestRank(played.flatMap(computePauses), 1)
+            longestPauseMs: computeNearestRank(played.flatMap(computePauses), 1),
+            slowestSeatedMs: computeNearestRank(played.flatMap(({ seatedAfterMs }) => seatedAfterMs ?? []), 1)
         };
     });
+}
+
+function computeAnswerFigures(pages: readonly PageRecord[]): readonly AnswerFigures[] {
+    const whileGathering = pages.map(({ answersWhileGathering }) => answersWhileGathering);
+    const whilePlaying = pages.map(({ answersWhilePlaying }) => answersWhilePlaying);
+    return [
+        toAnswerFigures('Clock, while gathering', whileGathering, 'clock'),
+        toAnswerFigures('Everything else, while gathering', whileGathering, 'other'),
+        toAnswerFigures('Clock, during play', whilePlaying, 'clock'),
+        toAnswerFigures('Everything else, during play', whilePlaying, 'other')
+    ];
+}
+
+function toAnswerFigures(what: string, pages: readonly AnswerTimes[], kind: keyof AnswerTimes): AnswerFigures {
+    const times = pages.flatMap((page) => page[kind]);
+    return {
+        what,
+        answers: times.length,
+        p50Ms: computeNearestRank(times, 0.5),
+        p95Ms: computeNearestRank(times, 0.95),
+        worstMs: computeNearestRank(times, 1)
+    };
 }
 
 function toRoomObservations({ roomId, pages }: RoomRun): readonly string[] {
@@ -167,7 +202,8 @@ function toRoomObservations({ roomId, pages }: RoomRun): readonly string[] {
         const counts = [
             { count: page.socketCloses, what: 'WebSocket closes during play' },
             { count: page.tooManyRequests, what: 'API answers 429' },
-            { count: page.serverErrors, what: 'API answers 5xx' }
+            { count: page.serverErrors, what: 'API answers 5xx' },
+            { count: page.unansweredClockRequests, what: 'clock requests without an answer' }
         ].filter(({ count }) => count > 0).map(({ count, what }) => `${what}: ${count}`);
         const errors = Object.entries(page.pageErrors).map(([name, count]) => `page errors ${name}: ${count}`);
         return [...counts, ...errors].map((observation) => `${roomId}, player ${index + 1}, ${observation}`);
