@@ -1260,22 +1260,53 @@ fault that was only read before building its repair.
   decided: decision 11 of [the group dynamics damping plan](active/group-dynamics-damping.md), a reshape only when a fresh plan
   would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
   of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
-  [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+  [run: [the live delivery plan, step 6][live-delivery-step-6]]
 - Set-up times of the signaling rig: measure them in runs without the detailed RTC recording, apart from the runs that need it as evidence. With 30 agents it
-  made a set-up 2 to 3 times longer. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+  made a set-up 2 to 3 times longer. [run: [the live delivery plan, step 6][live-delivery-step-6]]
 - An offer waits at the answering page until that page's own layout names the sender. With 30 pages on 4 cores 23 of 311 offers waited, 1.0 s at the median, 1.8 s
   at most. First record what ends the wait (the layout, the next signal or the check once a second), and how often it happens with one page for each machine.
 - The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
   version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
-  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, its protocol and scripts are in
-  #1219's description, and the comparison with 30 agents does not replace it.
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. The protocol and scripts are in
+  #1219's description; the comparison with 30 agents does not replace it. "Before" is `31e0b0cf0`. It has none of today's signal counters, so compare the
+  times the pages record, over several alternating runs: equal runs differed by -13 % to +24 %. Once it is recorded, the baseline of a stored event in
+  `rtc-signaling-relay-lane.test.ts` goes. [run: [the live delivery plan, step 6][live-delivery-step-6]]
 - How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
   timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 3, 6 and 12 s (D1504). In local runs
   with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
-  count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+  count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: [the live delivery plan, step 6][live-delivery-step-6]]
 - API processes on separate hosts. Today all of them run on one host. Three parts change: one authority signs for all hosts and its key
   stays off them, each host has an address of its own in place of the constant `RALLAR_REPLICA_LINK_HOSTNAME`, and the authority can be replaced
-  with two certificates for a while (D1264). A rollout must then stop all and start all across hosts (D1265).
+  with two certificates for a while (D1264). A rollout must then stop all and start all across hosts (D1265). One that restarts the processes one after
+  another (D1261) is not built.
+- To ask the maintainer before API processes get separate hosts (D1260). Nothing of it is needed while all links stay inside one machine.
+  - Where will they be? Last answer, 2026-12-28: "I haven't decided, but most likely A", which is near each other. Servers whose round trip is
+    near 200 ms or more need a longer time for the handshake first: 0 of 6 links came up at 200, 240 and 300 ms.
+  - May the links be measured over a real network between two rented machines? Answer of 2026-12-28: "When servers separate (Recommended)".
+  - Does the heartbeat timeout stay at 1,000 ms? D1263 set it "for now, then measure". Over a simulated network it gave no false alarm with a round trip of 40 ms
+    and up to 1 % loss, and 4 in 0.8 link-hours with 160 ms and 1 %. How a real network drops out is not measured.
+  - Does the signed hello stay (D1268)? The session chose it; the maintainer has not ruled on it.
+
+  [run: [the live delivery plan, slice 3][live-delivery-links]]
+- **Waits for the maintainer's answer.** Live values over the server take the fast path. A `live` value sent over WebSocket is paced in the page and then
+  stored like any other message: about 31 database statements for one recipient and 59 for three. After pacing it would go the way of a message sent
+  as `fast` and be stored nowhere. Fjordfall first, which sends its live values over WebSocket only and whose topic must then allow `fast`; after it an application without
+  RTC, and the WebSocket top-up that Grumpy Town and Dropworks share.
+  - To answer first: who picks it for a `live` channel. The app picks for each message (D1425), and a `live` channel refuses `fast` (D1426), so one of
+    the two changes.
+  - To settle with it: the mark that the newest value wins, the `onNoneKept` report (D1432), and channels with an order.
+  - Done when a live value over WebSocket stores nothing and arrives sooner than before. Measure that first; only the stored side is measured.
+
+  [run: [the live delivery plan, "After step 7"][live-delivery-after]]
+- Room rows that name the connection they were written for, so that a session's old socket is refused them, as client rows do (D1154, "Client rows now, room next").
+  Two releases, readers first (D1140): room presence accepts an optional connection number, then presence writes it and room rows and room CRDT rows carry it
+  without another read. It is the connection's own number (D1137), not presence's `generationVersion`, which is a connect time. Room chat and live notices are not covered.
+  A row written before presence knows the new connection stays as today: 15 of 512 in a test with 300 ms of delay. [run: D1154]
+- Topics with publication grants have no immediate delivery: only a topic for all members can allow `fast` (D1426). Before one with grants may, prove on three API
+  processes that a player whose grant has ended receives nothing more, as the cluster proof `rtc-signals` does for a removed member. (D1122)
+- An immediate, signed room message over RTC, without the page's queue. D1121 keeps it as a goal. In a local profile of rooms of 7 to 30 pages the queue took 14 to
+  22 % of a room message's processor time, so it is not the first gain. It starts when a measurement shows the need, and the maintainer is asked before it
+  is dropped. [run: "CPU profiles" in the unmerged plan of #1373]
 - The check before a rollout's stop (`scripts/hosted-rallar/controller/rallar-configuration-check.sh`, D1276) does not see four things: a port that is taken, a
   database that is down, a migration that fails, and a setting that only a drop-in file of the unit (`<unit>.d/*.conf`) changes. Each shows only after
   the stop. [read in code, not run]
@@ -2024,8 +2055,8 @@ fault that was only read before building its repair.
   lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
   AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
 - Fjordfall rooms after the host sends one snapshot for the whole room: three things are left. The times come from a
-  busy machine (load 4 to 22 on 4 cores, 60 s a run) and are only a first measure. The first two wait for step 4 of
-  `plans/active/live-delivery.md`.
+  busy machine (load 4 to 22 on 4 cores, 60 s a run) and are only a first measure. The first two wait for the entry on
+  live values over the fast path.
   - The game shows each snapshot as it comes, with nothing between two of them, so each gap is seen. In memory the
     longest gap between two snapshots was 0.3 s with 2 players, 0.3 to 1.4 s with 3 and 1.0 to 2.1 s with 4 and 5.
     [run: this entry]
@@ -2082,3 +2113,7 @@ fault that was only read before building its repair.
   ends. And a guest whose record is missing did not get down to half of what a page sent before D1492. Simulated time only.
   Before another try: let the page know its lease at the server when a round is cut.
   [run: `playground/alm/alm-renewal-growing-wait.md`]
+
+[live-delivery-after]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#after-step-7
+[live-delivery-links]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#steps
+[live-delivery-step-6]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#step-6-as-it-is-built

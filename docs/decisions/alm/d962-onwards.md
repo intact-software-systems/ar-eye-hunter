@@ -10209,7 +10209,7 @@ Record, the question as it was put and the answer, word for word:
   `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
   `packages/tests/hetzner/build-folders-script.test.ts`.
 - Source: the plan's section
-  ["Each build in its own folder"](../../../plans/active/live-delivery.md#each-build-in-its-own-folder).
+  ["Each build in its own folder"](https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#each-build-in-its-own-folder).
 
 ### D1266
 
