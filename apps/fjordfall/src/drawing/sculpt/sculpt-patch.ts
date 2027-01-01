@@ -1,7 +1,11 @@
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { adjacentCell, computeVolume } from '../extrusion.ts';
+import {
+    adjacentCell,
+    computeVolume,
+    MAX_DEPTH
+} from '../extrusion.ts';
 import { protectedPartIssue } from '../revision/reconcile-parts.ts';
 import {
     remapPull,
@@ -12,15 +16,17 @@ import type { PatchEdit } from './shape-patch.ts';
 
 export function sculptPatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
     const { amount, hit, gesture, mirror, protect } = edit;
-    const { cells } = computeVolume(item.sketch);
+    const { cells, hidden } = computeVolume(item.sketch);
     const locked = lockedDrawingBlocks(source, item, cells);
     const recess = gesture === 'Recess';
     const sides = [0, 1, 2, 3, 4, 5].filter((side) => Math.floor(side / 2) !== Math.floor(hit.face / 2));
     function fixed(block: number) {
-        return !!locked?.(block) || (recess && sides.some((side) => !cells[adjacentCell(block, side)])) ||
+        return locked(block) || (recess && sides.some((side) => !cells[adjacentCell(block, side)])) ||
             (protect && sides.some((side) => cells[adjacentCell(block, side)] !== cells[block]));
     }
+    const grow = amount > 0 && (gesture === 'Inflate' || gesture === 'Pull / push') && hit.face >= 4;
     const stroke: BlockStroke = {
+        ...(grow ? { depthBudget: hidden ? 0 : MAX_DEPTH - item.sketch.depth } : {}),
         shape: resolveBrushShape(edit),
         tool: !recess && amount > 0 ? 'Add' : 'Remove',
         hits: [hit],
