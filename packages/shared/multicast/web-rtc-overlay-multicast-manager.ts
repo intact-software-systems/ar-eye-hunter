@@ -478,7 +478,7 @@ export class WebRtcOverlayMulticastManager {
         };
     }
 
-    /** Nothing more goes out for a message that ended, also not a resend that waits. A failed end is the disposal's to tell. */
+    /** A resend that still waits ends with its message. An end that fails is reported when the runtime is disposed. */
     private async endNarrowResends(msgId: string): Promise<void> {
         const resendIds = this.#narrowResends.endMessage(msgId);
         resendIds.forEach((resendId) => this.lateChildCopies.endMessage(resendId));

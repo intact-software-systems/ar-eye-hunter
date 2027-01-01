@@ -2,11 +2,11 @@ import { decodeALAdmissionNumber } from '../../al-admission-value-validation.ts'
 import { readALInboundMessageOwner, type ALInboundMessageRowsRead } from '../al-inbound-source-validation.ts';
 import type { ALInboundLiveIdMarker } from '../lane/al-inbound-live-id-marker.ts';
 
-/** What an arriving copy finds of its message when nothing came under the copy's own id, but something of its key did. */
+/** What an arriving copy finds of its message when something of its dedup key came, and nothing under its own id. */
 export interface ALInboundFirstSentRead {
     /** The id the message was first sent under, which a narrow resend names beside its own. */
     readonly msgId: string;
-    /** Whether the application got it. Undefined with no record of this sender's message: the copy is then a duplicate. */
+    /** Whether the application got it. Undefined with no record of this sender's message: the copy is a duplicate. */
     readonly deliveredLocally: boolean | undefined;
 }
 
