@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
@@ -6,6 +6,8 @@ import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-in
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { WsQueueBoxClientHeldArrivals } from '@shared/services/ws-queue-box-client/ws-queue-box-client-held-arrivals.ts';
+
+import { captureConsoleErrors } from '../../capture-console-errors.ts';
 
 const CREATED_AT_MS = 1_000;
 const EXPIRES_AT_MS = 31_000;
@@ -28,7 +30,7 @@ describe('the arrivals a WS client holds until a consumer takes them', () => {
     });
 
     it('stay held while another kind is let in, and one that fails does not stop the next', async () => {
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const errors = captureConsoleErrors();
         const session = createHeldArrivals();
         const [waiting, failing, last] = ['waiting', 'failing', 'last'].map((id) => createArrival(id));
         for (const message of [waiting, failing, last]) {
@@ -38,12 +40,11 @@ describe('the arrivals a WS client holds until a consumer takes them', () => {
         session.consumes = (message) => message !== waiting;
         await session.held.release();
         expect(session.admitted).toEqual([last.id.msgId]);
-        expect(errors).toHaveBeenCalledOnce();
+        expect(errors).toHaveLength(1);
 
         session.consumes = () => true;
         await session.held.release();
         expect(session.admitted).toEqual([last.id.msgId, waiting.id.msgId]);
-        errors.mockRestore();
     });
 
     it('count each message once, and past the bound a new one is neither kept nor admitted, and its refusal is recorded', async () => {

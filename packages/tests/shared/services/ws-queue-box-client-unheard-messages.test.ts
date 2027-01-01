@@ -1,11 +1,13 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { WsQueueBoxClientUnheardMessages } from '@shared/services/ws-queue-box-client/ws-queue-box-client-unheard-messages.ts';
 
+import { captureConsoleErrors } from '../../capture-console-errors.ts';
+
 // The server clock of a connect throws once its calibration ended, and the dispatches behind a release must still run.
 it('hands over what it kept after a release its clock had no answer for', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errors = captureConsoleErrors();
     let clockAnswers = false;
     const handedOver: string[] = [];
     const unheard = new WsQueueBoxClientUnheardMessages({
@@ -34,10 +36,9 @@ it('hands over what it kept after a release its clock had no answer for', async 
     unheard.keep(message);
 
     await expect(unheard.release()).resolves.toBeUndefined();
-    expect(errors).toHaveBeenCalledOnce();
+    expect(errors).toHaveLength(1);
     clockAnswers = true;
     await unheard.release();
 
     expect(handedOver).toEqual([message.id.msgId]);
-    errors.mockRestore();
 });

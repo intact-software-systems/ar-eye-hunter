@@ -30,6 +30,7 @@ import type WsQueueBoxClientService from '@shared/services/ws-queue-box-client-s
 
 import '../../setup-browser-indexeddb.ts';
 
+import { captureConsoleErrors } from '../../capture-console-errors.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
@@ -198,16 +199,16 @@ describe('the WS inbox while a page connects', () => {
         const connecting = await openConnectingClient();
         await accept(connecting.service, createArrival('waiting'));
         await advance(SETTLE_MS);
-        const reads = vi.spyOn(connecting.workQueue, 'readWorkPage');
+        const reads = countWorkPageReads(connecting);
         await advance(10_000);
-        const readsWhileWaiting = reads.mock.calls.length;
+        const readsWhileWaiting = reads();
 
         const empty = await openConnectingClient();
         await advance(SETTLE_MS);
-        const emptyReads = vi.spyOn(empty.workQueue, 'readWorkPage');
+        const emptyReads = countWorkPageReads(empty);
         await advance(10_000);
 
-        expect(readsWhileWaiting).toBeLessThanOrEqual(emptyReads.mock.calls.length + READS_PER_PASS);
+        expect(readsWhileWaiting).toBeLessThanOrEqual(emptyReads() + READS_PER_PASS);
     });
 
     it('completes and confirms a message of a topic the attached app has no listener for', async () => {
@@ -267,8 +268,7 @@ describe('the WS inbox while a page connects', () => {
     });
 
     it('hands over no room event that expired while it waited, and reports no failure', async () => {
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-        onTestFinished(() => errors.mockRestore());
+        const errors = captureConsoleErrors();
         const connecting = await openConnectingClient();
         const app = createAppInbox(AppTopics.groupStateEvent);
 
@@ -278,7 +278,7 @@ describe('the WS inbox while a page connects', () => {
         await advance(SETTLE_MS);
 
         expect(app.received).toEqual([]);
-        expect(errors).not.toHaveBeenCalled();
+        expect(errors).toEqual([]);
     });
 
     it('keeps a later room event behind the hand-over of an earlier one', async () => {
@@ -299,8 +299,7 @@ describe('the WS inbox while a page connects', () => {
     });
 
     it('hands over the next room events when a listener throws on the first', async () => {
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-        onTestFinished(() => errors.mockRestore());
+        const errors = captureConsoleErrors();
         const connecting = await openConnectingClient();
         const [failing, next, later] = [createRoomEvent(), createRoomEvent(), createRoomEvent()];
         await accept(connecting.service, failing);
@@ -322,7 +321,7 @@ describe('the WS inbox while a page connects', () => {
         await advance(SETTLE_MS);
 
         expect(received).toEqual([next.id.msgId, later.id.msgId]);
-        expect(errors).toHaveBeenCalledOnce();
+        expect(errors).toHaveLength(1);
     });
 
     it('keeps the room events a detached app was not handed for the next attachment, with those that came since', async () => {
@@ -436,6 +435,17 @@ async function openSocketClient(): Promise<ConnectingClient> {
         checkpointStores: resolveWsClientCheckpointStores()
     });
     return { service, budget, workQueue: inboundVolatileStores.workQueue };
+}
+
+/** Counts the pages the client's worker reads from now on. */
+function countWorkPageReads({ workQueue }: ConnectingClient): () => number {
+    const readWorkPage = workQueue.readWorkPage.bind(workQueue);
+    let reads = 0;
+    vi.spyOn(workQueue, 'readWorkPage').mockImplementation(async (request) => {
+        reads += 1;
+        return await readWorkPage(request);
+    });
+    return () => reads;
 }
 
 interface AppInbox {
