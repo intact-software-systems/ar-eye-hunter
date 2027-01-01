@@ -1,3 +1,4 @@
+import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '@shared/alm/ALStoreRetention.ts';
 import { describe, expect, it } from 'vitest';
 
 import { Temporal } from '@js-temporal/polyfill';
@@ -46,6 +47,7 @@ import {
     RECEIPT_SERVER_PEER_ID,
     receiverAck,
     roomMessage,
+    settleQueueEngine,
     toReceiptSets,
     type ClusterInstance,
     type ReceiptAggregationVerdict,
@@ -233,6 +235,28 @@ describe('the WS server counts a receipt through the record every instance share
         expect((await admitting).right?.kind).toBe('admitted');
         await expect.poll(() => tickPhases(cluster)).toEqual(phases);
         expect(readOriginReceipts(cluster.originSockets, MSG_ID)[0]!.receipt.expectedRecipientPeerIds).toEqual(['r1']);
+    });
+
+    // A server beside no other process keeps a volatile message in memory and sweeps what it passed on every 60 s. The
+    // swept copy was its only proof of the addressee of a unicast that names no room: a stated limit (D1512).
+    it.fails('counts an ACK that comes after a sweep, of a volatile unicast that names no room, kept in memory', async () => {
+        const cluster = createRecordCluster();
+        const refusal = await readRefusalAfterSweep(cluster, roomLessUnicast(cluster, 'r1'), { volatile: true, durability: 'volatile' });
+
+        expect(refusal).toBeUndefined();
+    });
+
+    it.each(
+        [
+            { case: 'a volatile unicast that names no room, in the store processes share', toPeerId: 'r1', volatile: false, durability: 'volatile' },
+            { case: 'a stored unicast that names no room', toPeerId: 'r1', volatile: true, durability: 'local-inbox' },
+            { case: 'a room message kept in memory', toPeerId: undefined, volatile: true, durability: 'volatile' }
+        ] as const
+    )('counts an ACK that comes after a sweep, of $case', async ({ toPeerId, volatile, durability }) => {
+        const cluster = createRecordCluster();
+        const send = toPeerId === undefined ? message(cluster) : roomLessUnicast(cluster, toPeerId);
+
+        expect(await readRefusalAfterSweep(cluster, send, { volatile, durability })).toBeUndefined();
     });
 
     // Pins a headless ACK counted from a sender the origin's admission row does not hold.
@@ -1040,6 +1064,31 @@ function readNackReasons(socket: SimulatedWebSocket): readonly string[] {
         const control = parseALControlMessage(sent);
         return control?.type === 'nack' ? [control.payload.reason] : [];
     });
+}
+
+/** Why the server refuses the ACK `r1` sends 2 s after the send, with one sweep of the memory store in between. */
+async function readRefusalAfterSweep(
+    cluster: RecordCluster,
+    send: ALMessage,
+    { volatile, durability }: Readonly<{ volatile: boolean; durability: 'volatile' | 'local-inbox'; }>
+): Promise<string | undefined> {
+    const a = await startInstance(cluster, { ...instanceInput('a', ROOM), volatile });
+    await connectOrigin(cluster, a);
+    await connect(a, 'r1');
+    await settleQueueEngine(a.engine);
+    cluster.clock.nowMs += AL_VOLATILE_STORE_EVICTION_INTERVAL_MS - 1_000;
+    const sent = {
+        ...send,
+        constraints: { expiresAtMs: cluster.clock.nowMs + LIFETIME_MS },
+        qos: { durability: { algo: durability } }
+    };
+    if ((await a.service.acceptIncomingMessage(sent, ORIGIN)).right?.kind !== 'admitted') {
+        return 'the send was not admitted';
+    }
+    await settleQueueEngine(a.engine);
+    cluster.clock.nowMs += 2_000;
+    await settleQueueEngine(a.engine);
+    return (await a.service.acceptIncomingMessage(ackOf(cluster, 'r1'), 'r1')).left?.message;
 }
 
 /** The room send for the sessions it lists alone. */
