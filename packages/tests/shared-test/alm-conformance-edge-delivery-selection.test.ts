@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createAlmConformanceRecipes } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
-import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
+import type { RallarBlackBoxTestRecord } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
@@ -11,10 +11,10 @@ it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
         const input = toConformanceInput(carrier);
         const unselected = createAlmConformanceRecipes(input);
         const selected = createAlmConformanceRecipes({ ...input, edgeDelivery: 'default' });
-        const connectOptions: unknown[] = [];
+        const connectOptions: RallarBlackBoxTestRecord[] = [];
 
-        const selectedWithoutTheField = JSON.stringify(selected, (key, value: unknown) => {
-            if (isJsonRecordValue(value) && value.kind === 'rtc.connect') {
+        const selectedWithoutTheField = JSON.stringify(selected, (key, value) => {
+            if (value?.kind === 'rtc.connect') {
                 connectOptions.push(value.rallar);
             }
             return key === 'edgeDelivery' ? undefined : value;

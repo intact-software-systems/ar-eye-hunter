@@ -2,19 +2,13 @@ import type { ALMessage } from '../al-contracts/al-contract.ts';
 import {
     AL_CONTROL_ACK_TYPE_ID,
     AL_CONTROL_NACK_TYPE_ID,
-    AL_CONTROL_REPAIR_TYPE_ID,
-    isALControlTypeId
+    AL_CONTROL_REPAIR_TYPE_ID
 } from '../al-contracts/al-control-type-ids.ts';
-import { decodeALMessageValue } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     AL_EDGE_CONFIRMATION_TYPE_ID,
-    AL_EDGE_COPY_TYPE_ID,
-    AL_EDGE_EVERY_WAY_COPY_TYPE_ID,
     AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
 } from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { toALMessageIdOfSender } from '../al-contracts/message-id/al-message-id.ts';
-import { isEdgeConfirmationBundle } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
-import { decodeEdgeCopiedMessage } from '../alm/edge-delivery/edge-delivery-frames.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../api/api-json-value.ts';
 import {
     isSeededTransportFaultAction,
@@ -22,6 +16,11 @@ import {
     type TransportFaultLoss
 } from './seeded-transport-fault-action.ts';
 import { SeededTransportFaultDraws } from './seeded-transport-fault-draws.ts';
+import {
+    decodeSerializedFrameFacts,
+    toSerializedFrameFacts,
+    type SerializedFrameFacts
+} from './to-serialized-frame-facts.ts';
 
 export type TransportFaultCarrier = 'ws' | 'rtc';
 
@@ -88,17 +87,6 @@ export interface ScriptedTransportFaultPort extends TransportFaultPort, WebSocke
 
 /** Where a scripted fault acts: before submission, on the written frame, or on the carrier's backpressure read. */
 type TransportFaultStage = 'readiness' | 'frame' | 'backpressure';
-
-/**
- * Both carriers write `JSON.stringify(ALMessage)`, so these facts are read out of the AL envelope:
- * the typeId sits under `payload`, and a control payload's own identities are a JSON string in
- * `payload.resource`. A copy of edge delivery reads as the message it carries.
- */
-interface SerializedFrameFacts {
-    readonly typeId: string | undefined;
-    readonly msgId: string | undefined;
-    readonly referencedMsgId: string | undefined;
-}
 
 /** With edge delivery a recipient's confirmation takes the place of its ACK. */
 const CONTROL_TYPE_IDS: Readonly<Record<NonNullable<TransportFaultMatch['controlType']>, readonly string[]>> = {
@@ -279,57 +267,4 @@ function matchesFault(match: TransportFaultMatch, facts: SerializedFrameFacts): 
         return false;
     }
     return true;
-}
-
-function toSerializedFrameFacts(serialized: string): SerializedFrameFacts | undefined {
-    try {
-        return decodeSerializedFrameFacts(JSON.parse(serialized));
-    }
-    catch {
-        return undefined;
-    }
-}
-
-function decodeSerializedFrameFacts(value: unknown): SerializedFrameFacts | undefined {
-    const frame = isEdgeConfirmationBundle(value) ? value.first : value;
-    if (!isApiJsonObject(frame)) {
-        return undefined;
-    }
-    const id: ApiJsonObject = isApiJsonObject(frame.id) ? frame.id : {};
-    const payload: ApiJsonObject = isApiJsonObject(frame.payload) ? frame.payload : {};
-    const typeId = typeof payload.typeId === 'string' ? payload.typeId : undefined;
-    if (typeId === AL_EDGE_COPY_TYPE_ID || typeId === AL_EDGE_EVERY_WAY_COPY_TYPE_ID) {
-        const copied = decodeALMessageValue(frame).fold<ALMessage | undefined>(
-            () => undefined,
-            decodeEdgeCopiedMessage
-        );
-        return copied && { typeId: copied.payload.typeId, msgId: copied.id.msgId, referencedMsgId: undefined };
-    }
-    return {
-        typeId,
-        msgId: typeof id.msgId === 'string' ? id.msgId : undefined,
-        referencedMsgId: typeId !== undefined && isALControlTypeId(typeId)
-            ? decodeReferencedMsgId(payload.resource)
-            : undefined
-    };
-}
-
-/** An ack references the original message as `ackedMsgId`; a nack or repair references it as `msgId`. */
-function decodeReferencedMsgId(resource: unknown): string | undefined {
-    if (typeof resource !== 'string') {
-        return undefined;
-    }
-    try {
-        const control = JSON.parse(resource);
-        if (!isApiJsonObject(control)) {
-            return undefined;
-        }
-        if (typeof control.ackedMsgId === 'string') {
-            return control.ackedMsgId;
-        }
-        return typeof control.msgId === 'string' ? control.msgId : undefined;
-    }
-    catch {
-        return undefined;
-    }
 }
