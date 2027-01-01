@@ -46,6 +46,7 @@ export function createTrialParticipant(
         errors: [],
         settlements: [],
         fullChannels: [],
+        narrowResends: [],
         linkObservation: undefined,
         ...observed
     };

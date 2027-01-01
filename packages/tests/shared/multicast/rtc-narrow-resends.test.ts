@@ -53,7 +53,7 @@ function createSender() {
                     dropReasonCode: undefined,
                     lane: 'volatile',
                     preparedMessages: [],
-                    ackTracking: { enabled: true, mode: 'receiver', expectedPeerIds: recipientPeerIds, timeoutMs: 2_000, maxAttempts: 3 }
+                    ackTracking: { enabled: true, mode: 'receiver', nextHopPeerIds: [], expectedPeerIds: recipientPeerIds, timeoutMs: 2_000, maxAttempts: 3 }
                 },
                 effective: normalizeALQosPolicy(msg).effective,
                 isAdmission: true
@@ -65,6 +65,7 @@ function createSender() {
             resends.acceptSettlement({
                 kind: 'acknowledgement',
                 msgId: last!.id.msgId,
+                traceId: last!.id.traceId,
                 carrier: 'rtc',
                 atMs: nowMs,
                 mode: 'receiver',

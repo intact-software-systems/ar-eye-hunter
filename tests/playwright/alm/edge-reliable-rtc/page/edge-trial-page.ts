@@ -24,14 +24,14 @@ import {
     type EdgeTrialReceiptRecord,
     type EdgeTrialRepairInput,
     type EdgeTrialResendRecord,
-    type EdgeTrialSendRecord,
-    type EdgeTrialSettlement
+    type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
 import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
 import { EdgeReliableRoomChannel, type EdgeFrameKind } from './edge-reliable-room-channel.ts';
 import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
 import { observeFullChannels } from './observe-full-channels.ts';
-import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
+import { observeNarrowResends } from './observe-narrow-resends.ts';
+import { observeOutboundSettlements, toTrialSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { replaceChannelLimit } from './replace-channel-limit.ts';
@@ -55,6 +55,7 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
 const settlements = observeOutboundSettlements();
+const narrowResends = observeNarrowResends();
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
@@ -300,16 +301,6 @@ function readLinkObservation(): EdgeTrialLinkObservation | undefined {
     return linkObserver && { ...linkObserver.readObservation(), ...probed };
 }
 
-/** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
-function readTrialSettlements(): readonly EdgeTrialSettlement[] {
-    const arrived = peerConnections.readRecord().framesArrived.map(({ frameId }) => frameId);
-    const known = new Set<string | undefined>([
-        ...arrived,
-        ...sends.flatMap(({ msgId, serverMsgId }) => [msgId, serverMsgId])
-    ]);
-    return settlements.filter(({ msgId }) => known.has(msgId));
-}
-
 const page: EdgeTrialPage = {
     enter: async (input) => {
         pageName = input.pageName;
@@ -382,15 +373,18 @@ const page: EdgeTrialPage = {
     stopProbe: () => linkFaults!.probe.stopSending(),
     readRecord: () => {
         todaySendEnds.readOpenHandles();
+        const connections = peerConnections.readRecord();
+        const { framesArrived } = connections;
         return {
             linkObservation: readLinkObservation(),
             sessionId,
             sends,
             receipts,
             ...cost,
-            ...peerConnections.readRecord(),
-            settlements: readTrialSettlements(),
+            ...connections,
+            settlements: toTrialSettlements(settlements, { sends, framesArrived, narrowResends }),
             fullChannels,
+            narrowResends,
             cache: cacheCounts,
             refusals,
             confirmationRefusals,

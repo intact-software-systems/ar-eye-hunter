@@ -156,6 +156,14 @@ export interface EdgeTrialResendRecord {
     readonly owed: readonly string[];
 }
 
+/** A resend that the product sent as a message of its own, to the recipients still missing. */
+export interface EdgeTrialNarrowResend {
+    readonly atMs: number;
+    readonly msgId: string;
+    readonly resendMsgId: string;
+    readonly recipients: readonly string[];
+}
+
 /** One data or lent frame this page put on a data channel, its own or one it relayed. */
 export interface EdgeTrialFrameSent {
     readonly frameId: string;
@@ -320,6 +328,8 @@ export interface EdgeTrialPageRecord {
     /** Of the trial's messages alone. */
     readonly settlements: readonly EdgeTrialSettlement[];
     readonly fullChannels: readonly EdgeTrialFullChannel[];
+    /** Empty where the product sends the same message again; undefined in a run recorded before they were noted. */
+    readonly narrowResends: readonly EdgeTrialNarrowResend[] | undefined;
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;

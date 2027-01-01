@@ -192,7 +192,7 @@ function createCopies(): Readonly<Record<Copy, ALMessage>> {
             groupRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' },
             typeId: 'chat.message.v1',
             resource: { text: 'resent' },
-            options: { reliability: 'at-least-once', ack: 'receiver', ttlMs: 30_000, durability: 'local-inbox' }
+            options: { reliability: 'at-least-once', ack: 'receiver', ttlMs: 30_000 }
         }),
         { recipientPeerIds: ['confirmed', INBOUND_TEST_SELF_PEER_ID], snapshotVersion: 4 }
     );
