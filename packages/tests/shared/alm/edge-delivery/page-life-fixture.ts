@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+type PageTimerHandle = Parameters<typeof clearTimeout>[0];
+
 const runningLife = new AsyncLocalStorage<PageLife>();
 
 /** Every timer that a page starts from now on belongs to it. The fake timers, which a test installs before, take them away again. */
@@ -29,7 +31,7 @@ function toPageTimer(set: 'setTimeout' | 'setInterval', clear: 'clearTimeout' | 
 export class PageLife {
     private state: 'runs' | 'frozen' | 'over' = 'runs';
     /** The timers that came due while the page was frozen, in that order. */
-    private readonly waiting = new Map<unknown, () => void>();
+    private readonly waiting = new Map<PageTimerHandle, () => void>();
 
     get isFrozen(): boolean {
         return this.state === 'frozen';
@@ -59,7 +61,7 @@ export class PageLife {
         };
     }
 
-    runTimer(handle: unknown, run: () => void): void {
+    runTimer(handle: PageTimerHandle, run: () => void): void {
         if (this.state === 'frozen') {
             this.waiting.set(handle, run);
         }
@@ -68,7 +70,7 @@ export class PageLife {
         }
     }
 
-    forgetTimer(handle: unknown): void {
+    forgetTimer(handle: PageTimerHandle): void {
         this.waiting.delete(handle);
     }
 
@@ -82,7 +84,7 @@ export class PageLife {
         return new Proxy(target, {
             get: (_, key) => {
                 const value = Reflect.get(target, key, target);
-                return typeof value === 'function' ? (...input: unknown[]) => this.run(() => Reflect.apply(value, target, input)) : value;
+                return typeof value === 'function' ? (...input: readonly object[]) => this.run(() => Reflect.apply(value, target, input)) : value;
             }
         });
     }
