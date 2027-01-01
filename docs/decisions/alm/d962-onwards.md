@@ -14810,7 +14810,7 @@ Card G, a dead tab's message, asked on its own after the six:
   After: 240, one a room and minute, and none. The write-ahead log grew by 14.8 MB before and 5.5 MB after. The test
   named below counts the same on the test database.
 - Code and tests: `packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts`,
-  `packages/shared-server/rallar-system/group-state/retention/is-archived-group-retirement-due.ts`;
+  `packages/shared-server/rallar-system/group-state/retention/is-group-retirement-due.ts`;
   `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-shared-command.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.

@@ -101,9 +101,7 @@ describe('the documents and layouts of a room that retires', () => {
 
     it('go five documents with each command, and the room retires with the last of them', async () => {
         const { sql } = fixture.storage;
-        for (let index = 0; index < 11; index++) {
-            await seedDocument(sql, toRoomDocument(RETENTION_REF, `drawing-${index}`));
-        }
+        await seedDocuments(sql, 11);
         const left = [];
         for (const requestId of ['first-page', 'second-page', 'last-page']) {
             await reconcile(requestId);
@@ -115,6 +113,41 @@ describe('the documents and layouts of a room that retires', () => {
             { documents: 1, status: 'archived' },
             { documents: 0, status: undefined }
         ]);
+    }, 30_000);
+
+    it('stay, all of them, when the room changed after the command read a full page', async () => {
+        const { sql } = fixture.storage;
+        await seedDocuments(sql, 7);
+        const { computed: stale } = await prepareRetention(fixture, 'page');
+        const stored = await readArchivedRoom(fixture);
+        await fixture.repository.updateGroup(
+            { ...stored.value, status: 'active', archived: null },
+            stored.entry.revision
+        );
+
+        await expect(commitRetention(fixture, stale)).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+
+        expect((await readDocumentKeys(sql)).updates).toHaveLength(7);
+        await reconcile('page');
+        expect((await readDocumentKeys(sql)).updates).toHaveLength(7);
+        expect((await fixture.repository.findGroup(RETENTION_REF))?.status).toBe('active');
+    }, 30_000);
+
+    it('go once when two processes hold the same page: one commits, the other is a conflict', async () => {
+        const { sql } = fixture.storage;
+        await seedDocuments(sql, 7);
+        const pages = [await prepareRetention(fixture, 'page'), await prepareRetention(fixture, 'page')];
+
+        const outcomes = await Promise.allSettled(pages.map(({ computed }) => commitRetention(fixture, computed)));
+
+        expect(outcomes.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+        expect(outcomes.find(({ status }) => status === 'rejected')).toMatchObject({
+            reason: expect.any(RuntimeStateWriteConflictError)
+        });
+        expect((await readDocumentKeys(sql)).documents).toHaveLength(2);
+        await reconcile('last-page');
+        expect((await readDocumentKeys(sql)).documents).toEqual([]);
+        expect(await fixture.repository.findGroup(RETENTION_REF)).toBeUndefined();
     }, 30_000);
 
     it('stay together when a document changed after the command read it, and a fresh attempt removes them', async () => {
@@ -163,12 +196,17 @@ async function seedArchivedRoom(target: RetentionDatabaseFixture): Promise<void>
     }, stored.entry.revision);
 }
 
-/** A room made without a retention, as Fjordfall makes its islands. */
-async function makeRoomPersistent(status: 'active' | 'archived'): Promise<void> {
-    const stored = await fixture.repository.findGroupEntry(RETENTION_REF);
+async function readArchivedRoom(target: RetentionDatabaseFixture) {
+    const stored = await target.repository.findGroupEntry(RETENTION_REF);
     if (stored?.value.status !== 'archived') {
         throw new Error('The archived room is missing');
     }
+    return { entry: stored.entry, value: stored.value };
+}
+
+/** A room made without a retention, as Fjordfall makes its islands. */
+async function makeRoomPersistent(status: 'active' | 'archived'): Promise<void> {
+    const stored = await readArchivedRoom(fixture);
     const { [GROUP_RETENTION_METADATA_KEY]: _retention, ...metadata } = stored.value.metadata;
     const group = { ...stored.value, metadata };
     await fixture.repository.updateGroup(
@@ -186,6 +224,12 @@ function toRoomDocument(roomRef: GroupRef, documentId: string): RallarCrdtDocume
         documentId,
         roomRef
     };
+}
+
+async function seedDocuments(sql: PSqlSql, count: number): Promise<void> {
+    for (let index = 0; index < count; index++) {
+        await seedDocument(sql, toRoomDocument(RETENTION_REF, `drawing-${index}`));
+    }
 }
 
 /** The rows a stored document has; their content is not read when they are removed. */

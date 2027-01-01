@@ -200,12 +200,12 @@ Slice 4 is an outline.
 
 ### Slice 3 in steps
 
-| Step                                | Accepted when                                                                                                                         |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. A removed room takes all (built) | when a temporary room retires, its shared documents with every update and snapshot, and its layout rows, are gone                     |
-| 2. An erased document's content     | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed` |
-| 3. The guests of a removed room     | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                  |
-| 4. Rooms that nobody opens any more | waits for the question below                                                                                                          |
+| Step                                | Accepted when                                                                                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. A removed room takes all (built) | when a temporary room retires, also one that its owner deleted, its shared documents with every update and snapshot, and its layout rows, are gone |
+| 2. An erased document's content     | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed`              |
+| 3. The guests of a removed room     | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                               |
+| 4. Rooms that nobody opens any more | waits for the question below                                                                                                                       |
 
 **Which rows stayed.** Run at `fe7ddf8d0` on PostgreSQL with three API processes: a temporary room of two guests, and one of two signed-in players
 who drew in a shared document. The rows that do not expire, after each room had retired:
@@ -217,15 +217,27 @@ who drew in a shared document. The rows that do not expire, after each room had 
 | the document and its two updates                  |           - |       2.4 KB | gone with the room |
 | principal, device and friends profile of a guest  | 3.3 KB each |            - | step 3             |
 
-**Step 1.** `GROUP_RETENTION_RECONCILE` does it in the transaction that retires the room. A room with more than five documents loses five with each
-command, one command a minute, and retires with the last page. A document always goes whole. A document that changes between the read and
-the write is a conflict, and the command starts again. Finding a room's documents took 107 ms among 50,000 room documents without a new
-index, and only a room that is due looks for them. Deleting a document of 20,000 updates took 12 ms.
+**Step 1.** `GROUP_RETENTION_RECONCILE` does it in the transaction that retires the room. A room with more than five documents loses five
+each time the scan reaches it, and retires with the last page. The scan reads 100 rooms a minute in each process, over all rooms and the markers of
+removed ones, so with many rooms a page waits longer than a minute. A document always goes whole. The first write of each page stores the room
+unchanged at the revision that was read. So a room or a document that changes between the read and the write is a conflict, nothing goes, and
+the command starts again. Of two processes with the same page, one commits. Deleting a document of 20,000 updates took 12 ms.
+
+**Finding a room's documents** has no index that fits. It is a read outside the transaction, only for a room that is due, and its time grows with all
+documents on the server: 107 ms at 50,000 and about 500 ms at 250,000. It holds up no player, and no index is added now. When the
+server nears 250,000 documents, or the `read` phase of `group-retention` takes half a second, a migration adds an index on the room
+reference of the documents with room scope, and the query plan is measured before and after.
+
+**A temporary room that its owner deletes** retires seven days after the deletion, by the same command and with the same pages. The marker keeps the
+moment of the deletion. A test with a real scan showed that the scan used to pass such a room by. A persistent room that its owner deletes
+still stays with its documents, and belongs to step 4.
+
 Settings that an owner stored for a room's layout (`group-topology:config*`) are not part of this step.
 
 **What a player loses, and when: nothing they could still open.** No time changes. A temporary room can be entered again as long as before: 15 minutes
 after the last player left in Dropworks and Grumpy Town, 4 hours at Rallar Table. Then it is archived, and from there on nobody can enter it or open its
 documents. Seven days later it retires, and only now its documents go. An administrator could export them until then.
+A room that its owner deletes is closed to everyone at once, as before.
 
 **A Fjordfall family that comes back after days** finds its island. Fjordfall makes persistent rooms (`connect-room.ts` asks for no
 retention), and the timer neither archives nor retires these. The shared island is in the room's document alone, unless a player saved it to

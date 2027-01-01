@@ -788,8 +788,8 @@ AppInbox reservation lease, as it does when the loss bound above is exceeded.
   removes at most 1,000 events past their kept time in its AppInbox transaction. A receipt names its event, so
   the kept time is at least a day longer than the finished AppInbox retention.
 - The shared documents of a temporary room go with it: `GROUP_RETENTION_RECONCILE` deletes them whole, five with
-  each command, before or with the room's retirement seven days after its archive. The room's layout rows go in the same
-  transaction as the room.
+  each command, before or with the room's retirement seven days after it was archived or its owner deleted it. The first
+  write of each page compares and sets the room's row. The room's layout rows go in the same transaction as the room.
 - CRDT retention and quota policy are owned under `rallar-system/crdt/`, not by
   generic queue or runtime-state maintenance.
 - Topology delivery compaction and stream/cursor retirement use the replay

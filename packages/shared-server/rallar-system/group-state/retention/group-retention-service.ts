@@ -1,7 +1,11 @@
+import { readGroupRetentionState } from '@shared/api/group-retention.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { toCanonicalGroupRef, type Group, type GroupRef } from '@shared/api/group-types.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { RuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
+import { requireConditionalWrite } from '../../../runtime-state/optimistic-runtime-state-write.ts';
+import { writeRuntimeStateConditional } from '../../../runtime-state/postgres/write-runtime-state-conditional.ts';
 import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { readGroupLobbyCommitments, type GroupLobbyRead } from '../lobby/group-lobby-storage.ts';
 import {
@@ -38,7 +42,7 @@ import type { GroupStateRepository } from '../persistence/group-state-repository
 import type { GroupRetirementEntry } from '../persistence/read-group-retirement-entries.ts';
 import { computeGroupRetention } from './compute-group-retention.ts';
 import { GROUP_DOCUMENT_PAGE_SIZE } from './group-document-page-size.ts';
-import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
+import { isGroupRetirementDue } from './is-group-retirement-due.ts';
 
 export namespace GroupRetentionService {
     export interface Command {
@@ -80,9 +84,11 @@ export namespace GroupRetentionService {
         readonly documents: readonly RoomDocument[];
     }
 
-    /** The documents of a due room go first, a page with each command, and the room stays archived until the last. */
+    /** The documents of a due room go first, a page with each command, and the room stays until the last. */
     export interface ComputedDocumentPage {
         readonly outcome: 'document-page';
+        /** Stores the room unchanged at the revision that was read, so a room that changed since keeps its documents. */
+        readonly roomGuard: RuntimeStateConditionalWrite;
         readonly receipt: GroupMutationReceipt;
         readonly documents: readonly RoomDocument[];
     }
@@ -216,6 +222,9 @@ export class GroupRetentionService {
                 await writeRoomOwnedAppData(transaction, write);
             }
         }
+        if (computed.outcome === 'document-page') {
+            requireConditionalWrite(await writeRuntimeStateConditional(transaction, computed.roomGuard));
+        }
         if (computed.outcome === 'write' || computed.outcome === 'document-page') {
             await deleteRoomDocuments(transaction, computed.documents);
         }
@@ -226,7 +235,8 @@ export class GroupRetentionService {
         atEpochMs: number
     ): Promise<readonly RoomDocument[]> {
         const group = authority.group?.value;
-        return group?.status === 'archived' && isArchivedGroupRetirementDue(group, atEpochMs)
+        return group !== undefined && group.status !== 'active' && readGroupRetentionState(group.metadata) !== null &&
+                isGroupRetirementDue(group, atEpochMs)
             ? await this.dependencies.groupDocuments.readRoomDocuments(
                 toCanonicalGroupRef(group),
                 GROUP_DOCUMENT_PAGE_SIZE + 1
