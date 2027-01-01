@@ -1099,9 +1099,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             : admitALOutboundSessionLimits({ plan, orderedTrackRate, volatileBudget, nowMs });
         return {
             lane: this.resolveLaneForPlan(admitted),
-            // The admission gets the plan made here, so it does not plan the same message twice.
-            planner: (planned, authority) =>
-                planned === msg && authority === undefined ? admitted : planOutgoingMessage(planned, authority)
+            planner: toPlannedOnce(msg, admitted, planOutgoingMessage)
         };
     }
 
@@ -1206,6 +1204,18 @@ export class ALOutboundMessageRuntime<TPrepared> {
             console.error('AL outbound delivery settlement sink failed', error);
         }
     }
+}
+
+/** The plan the router already made for this message, so its admission does not plan it twice. */
+function toPlannedOnce<TPrepared>(
+    planned: ALMessage,
+    plan: ALOutboundDispatchPlan<TPrepared>,
+    planner: ALOutboundPlanner<TPrepared>
+): ALOutboundPlanner<TPrepared> {
+    return (msg, authority) =>
+        msg === planned && authority === undefined
+            ? plan
+            : planner(msg, authority);
 }
 
 /** A throwing sink changes nothing the runtime or its carrier decided: the diagnostic follows the decision. */
