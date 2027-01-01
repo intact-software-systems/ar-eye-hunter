@@ -467,6 +467,50 @@ describe('the sender ledger of edge delivery', () => {
         });
     });
 
+    describe('on a page that stood still', () => {
+        it('sends nothing at waking, then only to who is still missing, and ends as much later', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1'), START_MS);
+
+            const atWaking = ledger.takeDueWork(everybodyIsPresent, START_MS + 20_000);
+            ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 20_010);
+            ledger.acceptStatement('bob', toStatement([[1, 1]]), START_MS + 20_020);
+            const afterAnotherWait = ledger.takeDueWork(everybodyIsPresent, START_MS + 22_000);
+
+            expect(atWaking).toMatchObject({ copies: [], unconfirmed: [] });
+            expect(afterAnotherWait.copies.map(({ recipients }) => recipients)).toEqual([['cat']]);
+            // It had gone 2 s without an answer before the standstill counts, so 6 of its 8 s are left.
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 25_999).unconfirmed).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 26_000).unconfirmed).toMatchObject([{ missing: ['cat'] }]);
+        });
+
+        it('hears first what came meanwhile of a message whose time was almost over', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1', { endAfterMs: 2_000 }), START_MS);
+
+            const atWaking = ledger.takeDueWork(everybodyIsPresent, START_MS + 20_000);
+            ROOM.forEach((recipient) => ledger.acceptStatement(recipient, toStatement([[1, 1]]), START_MS + 20_010));
+
+            expect(atWaking.unconfirmed).toEqual([]);
+            expect(ledger.hasEnded('m1')).toBe(true);
+        });
+
+        it('goes on sending, and ends at the message\'s own deadline, when every timer is that late', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1'), START_MS);
+
+            let copies = 0;
+            let nowMs = START_MS;
+            while (ledger.getEarliestDueAtMs() !== undefined) {
+                nowMs = ledger.getEarliestDueAtMs()! + 5_000;
+                copies += ledger.takeDueWork(everybodyIsPresent, nowMs).copies.length;
+            }
+
+            expect(copies).toBeGreaterThan(0);
+            expect(nowMs).toBeLessThanOrEqual(START_MS + 35_000);
+        });
+    });
+
     it('opens a send of the page before this one for those alone who had not confirmed, past its own bounds', () => {
         const ledger = createLedger({ maxOpenMessages: 1 });
         open(ledger, toSend('m1'), START_MS);

@@ -24,15 +24,15 @@ interface OwedConfirmation {
     readonly sentCopies: number;
     readonly waitMs: number;
     readonly dueAtMs: number;
-    /** Why the next copy goes: only a wait that ran out says something about the recipient's round trip. */
-    readonly dueFor: 'timeout' | 'refusal' | 'ask';
+    /** Why the next copy goes: only a wait that ran out while the page ran says something about the recipient's round trip. */
+    readonly dueFor: 'timeout' | 'refusal' | 'ask' | 'standstill';
 }
 
 interface OpenSend<Message> {
     readonly send: EdgeSenderLedger.Send<Message>;
     readonly stream: EdgeSendStream;
     readonly position: number;
-    readonly endsAtMs: number;
+    endsAtMs: number;
     /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
     isAdmitting: boolean;
     /** When each copy was offered to the carrier, by its number less one; refused ones too. */
@@ -300,10 +300,31 @@ export class EdgeSenderLedger<Message> {
         if (nowMs < this.earliestDueAtMs) {
             return { copies: [], dueMsgIds: [], unconfirmed: [], expired: [] };
         }
+        this.open.forEach((opened) => this.passOverStandstill(opened, nowMs));
         const ends = this.takeEnds(nowMs);
         const resends = this.takeResends(readRoomSessionIds, nowMs);
         this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
         return { ...resends, ...ends };
+    }
+
+    /**
+     * A page that was frozen, or whose device slept, has yet to read what came meanwhile. That time does not count, as the
+     * time without a page does not (D1406): the send ends as much later, and whoever is still missing gets a copy after one
+     * more wait. Never two such waits in a row, so that a page whose timers are always that late sends too.
+     */
+    private passOverStandstill(opened: OpenSend<Message>, nowMs: number): void {
+        const { maxMs } = this.policy.resendWait;
+        const standstillMs = nowMs - computeEarliestDueAtMs([opened]);
+        if (standstillMs <= maxMs) {
+            return;
+        }
+        const endsAtMs = Math.max(opened.endsAtMs + standstillMs, nowMs + maxMs);
+        opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
+        for (const [recipient, owed] of opened.owed) {
+            if (owed.dueAtMs <= nowMs && owed.dueFor !== 'standstill') {
+                opened.owed.set(recipient, { ...owed, dueAtMs: nowMs + owed.waitMs, dueFor: 'standstill' });
+            }
+        }
     }
 
     private takeEnds(nowMs: number): Pick<EdgeSenderLedger.DueWork<Message>, 'unconfirmed' | 'expired'> {

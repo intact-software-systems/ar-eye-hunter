@@ -41,4 +41,22 @@ describe('a room message over RTC with the server as its fallback, whose two end
         await page.room.run(3_000, 100);
         expect(page.room.carried.slice(copies).filter(({ message: frame }) => frame.payload.typeId === AL_EDGE_COPY_TYPE_ID)).toEqual([]);
     });
+
+    it.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('does not go to the server over %s when everybody confirmed while its page was frozen for 20 s', async (_name, sendingSessionIds) => {
+        const page = createSendingPage({ sendingSessionIds });
+        page.room.linkDelayMs = 20;
+        const message = createRoomSend('a', 'hello', 'receiver');
+        const handle = page.send(message);
+        await page.room.freeze('a');
+        await page.room.run(20_000, 100);
+
+        await page.room.wake('a', 'timers');
+        await page.room.run(6_000, 100);
+
+        expect(page.wsMessages).toEqual([]);
+        expect(handle.lifecycle().state).toBe('acknowledged');
+    });
 });

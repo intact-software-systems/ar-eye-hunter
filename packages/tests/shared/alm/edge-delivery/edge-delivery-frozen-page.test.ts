@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+
+import { createRoomSend, EdgeRoom } from './edge-delivery-room-fixture.ts';
+
+/** `a` reaches `d` and `e` over the relay `b` alone. */
+const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] };
+
+const EVERYBODY = ['b', 'c', 'd', 'e'];
+
+interface FrozenPage {
+    readonly who: 'the sender' | 'the relay' | 'a receiver';
+    readonly forMs: number;
+    /** What a browser gives the page first when it wakes. */
+    readonly first: 'timers' | 'messages';
+    readonly ends: readonly string[];
+    readonly reaches: readonly string[];
+}
+
+/** Three messages of `a`, which are at their links when the page freezes. Each lives 30 s, and has 8 s over RTC. */
+const FROZEN_PAGES: readonly FrozenPage[] = [
+    { who: 'the sender', forMs: 5_000, first: 'timers', ends: ['acknowledged'], reaches: EVERYBODY },
+    { who: 'the sender', forMs: 5_000, first: 'messages', ends: ['acknowledged'], reaches: EVERYBODY },
+    { who: 'the sender', forMs: 20_000, first: 'timers', ends: ['acknowledged'], reaches: EVERYBODY },
+    { who: 'the sender', forMs: 20_000, first: 'messages', ends: ['acknowledged'], reaches: EVERYBODY },
+    // Past its own deadline a message ends for every observer by itself.
+    { who: 'the sender', forMs: 60_000, first: 'timers', ends: [], reaches: EVERYBODY },
+    { who: 'the relay', forMs: 5_000, first: 'timers', ends: ['acknowledged'], reaches: EVERYBODY },
+    { who: 'the relay', forMs: 20_000, first: 'timers', ends: ['missing b d e'], reaches: EVERYBODY },
+    { who: 'the relay', forMs: 60_000, first: 'timers', ends: ['missing b d e'], reaches: ['c'] },
+    { who: 'a receiver', forMs: 5_000, first: 'timers', ends: ['acknowledged'], reaches: EVERYBODY },
+    { who: 'a receiver', forMs: 20_000, first: 'timers', ends: ['missing d'], reaches: EVERYBODY },
+    { who: 'a receiver', forMs: 60_000, first: 'timers', ends: ['missing d'], reaches: ['b', 'c', 'e'] }
+];
+
+const SESSION_IDS = { 'the sender': 'a', 'the relay': 'b', 'a receiver': 'd' } as const;
+
+describe.each([
+    ['this way', undefined],
+    ['today\'s way', []]
+])('a room send over %s while a page is frozen', (_way, sendingSessionIds) => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(Date.parse('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it.each(FROZEN_PAGES)('ends as what is true, and reaches nobody twice, when $who freezes for $forMs ms and wakes with its $first', async (frozen) => {
+        const { who, forMs, first, ends, reaches } = frozen;
+        const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
+        room.linkDelayMs = 20;
+        const messages: ALMessage[] = [];
+        for (const text of ['one', 'two', 'three']) {
+            messages.push(createRoomSend('a', text));
+            await room.page('a').enqueue(messages.at(-1)!);
+        }
+
+        await room.freeze(SESSION_IDS[who]);
+        await room.run(forMs, 100);
+        const readCopiesOfSender = () => messages.map((message) => room.countArrivals(message, 'c'));
+        const atWaking = readCopiesOfSender();
+        await room.wake(SESSION_IDS[who], first);
+        await room.run(1_000);
+
+        // One copy of each open message at most, and not one for each wait that passed.
+        expect(readCopiesOfSender().filter((count, index) => count > atWaking[index]! + 1)).toEqual([]);
+        await room.run(9_000, 100);
+        for (const message of messages) {
+            expect(room.readEnds('a', message)).toEqual(ends);
+            expect(await room.readApplicationsWith(message)).toEqual(reaches);
+        }
+        const next = createRoomSend('a', 'next');
+        await room.page('a').enqueue(next);
+        await room.run(600);
+        expect(room.readEnds('a', next)).toEqual(['acknowledged']);
+        expect(await room.readApplicationsWith(next)).toEqual(EVERYBODY);
+    });
+});
