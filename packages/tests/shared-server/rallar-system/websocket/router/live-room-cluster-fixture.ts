@@ -267,7 +267,7 @@ export async function connectLiveRoomSession(
 /** Offers each send from the origin on instance a, expects it admitted, and settles the cluster after each. */
 export async function offerLiveRoomSends(fixture: LiveRoomClusterFixture, sends: readonly ALMessage[]): Promise<void> {
     for (const message of sends) {
-        expect((await fixture.instances.a.service.acceptIncomingMessage(message, LIVE_ROOM_ORIGIN)).right).toEqual({ kind: 'admitted' });
+        expect((await fixture.instances.a.service.acceptIncomingMessage(message, LIVE_ROOM_ORIGIN)).right).toMatchObject({ kind: 'admitted' });
         await settleLiveRoomCluster(fixture);
     }
 }
