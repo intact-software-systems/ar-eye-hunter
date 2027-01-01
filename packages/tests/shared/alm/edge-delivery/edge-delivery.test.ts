@@ -387,6 +387,26 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         });
     });
 
+    it.each<[string, number, Partial<ALMessage>]>([
+        ['by default', 8_000, {}],
+        ['best-effort', 250, { delivery: { reliability: 'best-effort', ack: 'receiver' } }],
+        ['whose receipt time is 500 ms', 2_000, { qos: { ack: { algo: 'receiver', opts: { timeoutMs: 500 } } } }],
+        ['with one more attempt', 4_000, { qos: { retry: { algo: 'exp-backoff', opts: { maxAttempts: 1 } } } }]
+    ])('ends a message %s after %i ms over both ways', async (_name, endsAfterMs, change) => {
+        for (const sendingSessionIds of [undefined, []]) {
+            const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+            room.loses = () => true;
+            const message: ALMessage = { ...createRoomSend('a', 'hello'), ...change };
+            const sentAtMs = Date.now();
+            await room.page('a').enqueue(message, 'hand-over');
+            await room.run(endsAfterMs + 1_000, 50);
+
+            const [end] = room.readReceipts('a', message);
+            expect(end).toMatchObject({ kind: 'receipt-exhausted', unconfirmedPeerIds: ['b'] });
+            expect(Math.abs(end!.atMs - sentAtMs - endsAfterMs)).toBeLessThan(200);
+        }
+    });
+
     it('names everybody as missing when nobody confirmed and the page does not know who is in the room', async () => {
         const room = new EdgeRoom({ layout: TREE });
         room.loses = () => true;

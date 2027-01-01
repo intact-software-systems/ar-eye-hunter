@@ -28,3 +28,10 @@ export function computeALOutboundAttemptDeadline(input: {
     }
     return { kind: 'retry', next: { attempts: budget.attempts + 1, deadlineAtMs: nowMs + budget.timeoutMs } };
 }
+
+/** How long such a timer waits from its first attempt until its budget is spent, when every copy left and none was answered. */
+export function computeALOutboundAttemptsDurationMs(
+    { timeoutMs, maxAttempts }: Pick<ALOutboundAttemptBudget, 'timeoutMs' | 'maxAttempts'>
+): number {
+    return timeoutMs * (maxAttempts + 1);
+}

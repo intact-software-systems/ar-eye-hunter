@@ -32,11 +32,20 @@ import { EdgeSenderLedger } from './edge-sender-ledger.ts';
 
 const ENGINE_TASK_ID = 'edge-delivery';
 
+/** As long as a sender waits for its receipts by default; one that waits longer sends again and gets another. */
+const CONFIRMATION_LIFETIME_MS = 8_000;
+
 export namespace EdgeDelivery {
+    /** An own room send with its frozen audience, and how long its policy has it wait for its receipts over one carrier. */
+    export interface OwnSend {
+        readonly message: ALMessage;
+        readonly receiptWaitMs: number;
+    }
+
     /** The RTC carrier, as far as edge delivery needs it. */
     export interface Carrier {
-        /** The own room send with its frozen audience, or undefined when its two ends cannot own the delivery. */
-        readEdgeSend(message: ALMessage): ALMessage | undefined;
+        /** Undefined when the two ends of the message cannot own its delivery. */
+        readEdgeSend(message: ALMessage): OwnSend | undefined;
         /** Admits a first copy as the carrier admits any own send. */
         enqueueLegIfAbsent(copy: ALMessage, carrierGap: 'hold' | 'hand-over'): Promise<ALOutboundEnqueueResult>;
         /** Admits a frame that an earlier send or an arrival caused, which spends no send quota. */
@@ -105,10 +114,11 @@ export class EdgeDelivery {
         original: ALMessage,
         carrierGap: 'hold' | 'hand-over'
     ): Promise<ALOutboundEnqueueResult | undefined> {
-        const message = this.dependencies.sends ? this.dependencies.carrier.readEdgeSend(original) : undefined;
-        if (message === undefined || !isPayloadWithRoomForStamp(message)) {
+        const send = this.dependencies.sends ? this.dependencies.carrier.readEdgeSend(original) : undefined;
+        if (send === undefined || !isPayloadWithRoomForStamp(send.message)) {
             return undefined;
         }
+        const { message, receiptWaitMs } = send;
         if (this.sender.isKnown(message.id.msgId)) {
             return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: 'receiver' };
         }
@@ -118,6 +128,7 @@ export class EdgeDelivery {
             streamKey: toStreamKey(original.targets),
             audience: resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds ?? [],
             byteLength: computeUtf8ByteLength(message.payload.resource),
+            endAfterMs: receiptWaitMs,
             expiresAtMs: message.constraints?.expiresAtMs ?? Infinity,
             hasFallback: carrierGap === 'hand-over'
         }, this.dependencies.nowMs());
@@ -222,15 +233,14 @@ export class EdgeDelivery {
         { roomKey, statements, takesEveryWay }: EdgeReceiverLedger.Confirmation,
         atMs: number
     ): void {
-        const { selfSessionId, outcomes, policy } = this.dependencies;
+        const { selfSessionId, outcomes } = this.dependencies;
         const frames = toEdgeConfirmationMessages({
             selfSessionId,
             groupRef: this.roomRefs.get(roomKey)!,
             statements,
             takesEveryWay,
             nowMs: atMs,
-            // Its sender has given the message up over this carrier by then.
-            expiresAtMs: atMs + policy.sender.endAfterMs
+            expiresAtMs: atMs + CONFIRMATION_LIFETIME_MS
         });
         for (const frame of frames) {
             outcomes.followFrame(frame.id.msgId, 'confirmation');
@@ -262,7 +272,7 @@ export class EdgeDelivery {
 
     /** The time over RTC is over: a fallback carrier takes the message over, or the send has failed. */
     private settleUnconfirmed(receipt: EdgeSenderLedger.Receipt<ALMessage>): void {
-        const { settlements, nowMs, policy } = this.dependencies;
+        const { settlements, nowMs } = this.dependencies;
         const { message, confirmed, missing } = receipt;
         if (receipt.hasFallback) {
             this.cancelFrames(message, receipt.openFrameIds);
@@ -279,9 +289,7 @@ export class EdgeDelivery {
             refusedPeerIds: [],
             unconfirmedPeerIds: missing,
             outsideAudiencePeerIds: [],
-            detail: `${missing.length} of ${
-                confirmed.length + missing.length
-            } recipients did not confirm within ${policy.sender.endAfterMs} ms`
+            detail: `${missing.length} of ${confirmed.length + missing.length} recipients did not confirm in time`
         });
     }
 

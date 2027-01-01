@@ -57,6 +57,8 @@ export namespace EdgeSenderLedger {
         readonly streamKey: string;
         readonly audience: readonly string[];
         readonly byteLength: number;
+        /** How long this carrier waits for the confirmations: then the fallback takes over, or the send has failed. */
+        readonly endAfterMs: number;
         readonly expiresAtMs: number;
         /** Another carrier takes the message over when its time over this one ends. */
         readonly hasFallback: boolean;
@@ -154,7 +156,7 @@ export class EdgeSenderLedger<Message> {
             send,
             stream,
             position: stream.nextPosition,
-            endsAtMs: Math.min(nowMs + this.policy.endAfterMs, send.expiresAtMs),
+            endsAtMs: Math.min(nowMs + send.endAfterMs, send.expiresAtMs),
             isAdmitting: true,
             copies: 0,
             openFrameIds: new Map(),

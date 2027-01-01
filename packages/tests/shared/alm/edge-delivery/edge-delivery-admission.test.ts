@@ -21,7 +21,7 @@ it('sends no second copy while the carrier still decides on the first, whose pos
         sends: true,
         policy: EDGE_DELIVERY_DEFAULT_POLICY,
         carrier: {
-            readEdgeSend: (message) => message,
+            readEdgeSend: (message) => ({ message, receiptWaitMs: 8_000 }),
             enqueueLegIfAbsent: (frame) => {
                 frames.push(frame);
                 return new Promise((resolve) => answers.push(resolve));

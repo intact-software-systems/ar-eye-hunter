@@ -28,6 +28,7 @@ function toSend(msgId: string, send: Partial<EdgeSenderLedger.Send<string>> = {}
         streamKey: 'room',
         audience: ROOM,
         byteLength: 100,
+        endAfterMs: 8_000,
         expiresAtMs: START_MS + 30_000,
         hasFallback: false,
         ...send
