@@ -482,6 +482,30 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         expect(runtime.getState()).toMatchObject({ roomId: undefined, snapshot: undefined });
     });
 
+    it('leaves the room once connected when the connection ended before joinExpedition was sent', async () => {
+        const runtime = await startInExpedition();
+        const told: string[] = [];
+        const sendRestCommand = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = (request) => {
+            told.push(request.command.kind);
+            return sendRestCommand(request);
+        };
+        backend.leaveRoom = async (roomId) => {
+            told.push(roomId);
+        };
+        backend.fetchSnapshot = async () => undefined;
+        void runtime.getState().joinExpedition();
+        const leaving = runtime.getState().leaveRoom();
+        hidePage();
+        expect(told).toEqual([]);
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        setVisibility('visible');
+        await leaving;
+        await vi.waitFor(() => expect(told).toEqual(['join-expedition', 'room-1']));
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, snapshot: undefined });
+    });
+
     it('does not enter the room again when the page was hidden while its player left', async () => {
         const runtime = await startInExpedition();
         backend.roomEntry.returnTo({ ...ROOM_SCOPE, groupId: 'room-1' }, 'client-1');
