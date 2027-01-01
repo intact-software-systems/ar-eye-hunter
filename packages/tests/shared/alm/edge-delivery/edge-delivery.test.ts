@@ -398,6 +398,36 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(statements.at(-1)).toMatchObject({ ranges: [[1, 2]] });
     });
 
+    it.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('takes a message over %s only once, also when everybody has it already', async (_name, sendingSessionIds) => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(300);
+
+        const again = await room.page('a').enqueue(message);
+        await room.run(300);
+
+        expect(again.verdict.kind).toBe('duplicate');
+        expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
+    });
+
+    it.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('sends nothing over %s of a message that was cancelled before it came', async (_name, sendingSessionIds) => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+        const message = createRoomSend('a', 'hello');
+        room.page('a').cancel(message);
+
+        await room.page('a').enqueue(message);
+        await room.run(3_000, 100);
+
+        expect(room.carried).toEqual([]);
+    });
+
     it('stops sending a message its sender cancelled', async () => {
         const room = new EdgeRoom({ layout: TREE });
         room.loses = isCopy;

@@ -1,7 +1,11 @@
+import { LatestRepository } from '../../cache/LatestRepository.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { EdgeDeliverySenderPolicy } from './edge-delivery-policy.ts';
 import { EdgeRoundTrips } from './edge-round-trips.ts';
 import { isPositionInRanges, type PositionRange } from './position-ranges.ts';
+
+/** A page that sends ten messages a second remembers those of almost seven minutes. */
+const MAX_ENDED_SENDS = 4_096;
 
 /** What the sender waits for from one recipient that has not confirmed. */
 interface OwedConfirmation {
@@ -30,6 +34,8 @@ interface OpenSend<Message> {
     readonly stream: SendStream;
     readonly position: number;
     readonly endsAtMs: number;
+    /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
+    isAdmitting: boolean;
     /** Every copy offered to the carrier, refused ones too. */
     copies: number;
     /** The frame of each copy, by its number, that is the last one of a recipient that still owes a confirmation. */
@@ -112,6 +118,7 @@ export class EdgeSenderLedger<Message> {
     private readonly roundTrips: EdgeRoundTrips;
     private readonly streamsByKey = new Map<string, SendStream>();
     private readonly open = new Map<string, OpenSend<Message>>();
+    private readonly endedMsgIds = new LatestRepository<string, true>({ maxEntries: MAX_ENDED_SENDS });
     private openBytes = 0;
     /** No work is due before it. A confirmation may have taken that work away, so there may be none at it either. */
     private earliestDueAtMs = Infinity;
@@ -140,6 +147,7 @@ export class EdgeSenderLedger<Message> {
             stream,
             position: stream.nextPosition,
             endsAtMs: Math.min(nowMs + this.policy.endAfterMs, send.expiresAtMs),
+            isAdmitting: true,
             copies: 0,
             openFrameIds: new Map(),
             owed: new Map()
@@ -151,8 +159,18 @@ export class EdgeSenderLedger<Message> {
         return Either.ofRight(this.sendCopy(opened, send.audience, nowMs));
     }
 
-    isOpen(msgId: string): boolean {
-        return this.open.has(msgId);
+    /** The carrier took the first copy, or will be offered another: from now on copies go again. */
+    acceptAdmission(msgId: string): void {
+        const opened = this.open.get(msgId);
+        if (opened !== undefined) {
+            opened.isAdmitting = false;
+            this.earliestDueAtMs = Math.min(this.earliestDueAtMs, computeEarliestDueAtMs([opened]));
+        }
+    }
+
+    /** Whether the send is open or has ended, so that it goes no second time. */
+    isKnown(msgId: string): boolean {
+        return this.open.has(msgId) || this.endedMsgIds.read(msgId) !== undefined;
     }
 
     readReceipt(msgId: string): EdgeSenderLedger.Receipt<Message> | undefined {
@@ -160,11 +178,16 @@ export class EdgeSenderLedger<Message> {
         return opened && toReceipt(opened);
     }
 
-    /** Ends the send without a word to anybody: it was cancelled, or another carrier took it over. */
-    closeSend(msgId: string): boolean {
+    /** Ends the send without a word to anybody, also one that is not open yet: it was cancelled, or is another carrier's. */
+    closeSend(msgId: string): void {
+        this.endedMsgIds.set(msgId, true);
+        this.forgetSend(msgId);
+    }
+
+    private forgetSend(msgId: string): void {
         const opened = this.open.get(msgId);
         if (opened === undefined) {
-            return false;
+            return;
         }
         this.open.delete(msgId);
         opened.stream.openMsgIds.delete(opened.position);
@@ -172,16 +195,16 @@ export class EdgeSenderLedger<Message> {
         if (this.open.size === 0) {
             this.earliestDueAtMs = Infinity;
         }
-        return true;
     }
 
     /**
-     * Ends a send that the carrier did not take. Nobody has its position, so the next send gets it, unless a later
+     * Forgets a send that the carrier did not take. Nobody has its position, so the next send gets it, unless a later
      * position is out already.
      */
     withdrawSend(msgId: string): void {
         const opened = this.open.get(msgId);
-        if (opened !== undefined && this.closeSend(msgId) && opened.stream.nextPosition === opened.position + 1) {
+        this.forgetSend(msgId);
+        if (opened !== undefined && opened.stream.nextPosition === opened.position + 1) {
             opened.stream.nextPosition = opened.position;
         }
     }
@@ -239,11 +262,11 @@ export class EdgeSenderLedger<Message> {
     }
 
     /**
-     * Takes the work due by `nowMs`. A copy names nobody that left the room: there is no route to them, and its refusal
-     * would only ask for the next try.
+     * Takes the work due by `nowMs`. A copy names nobody that left the room, as far as the page knows who is in it: there
+     * is no route to them, and its refusal would only ask for the next try.
      */
     takeDueWork(
-        isPresent: (send: Message, recipient: string) => boolean,
+        readRoomSessionIds: (send: Message) => ReadonlySet<string> | undefined,
         nowMs: number
     ): EdgeSenderLedger.DueWork<Message> {
         const copies: EdgeSenderLedger.Copy<Message>[] = [];
@@ -259,8 +282,12 @@ export class EdgeSenderLedger<Message> {
                 }
                 continue;
             }
-            const due = this.takeDueRecipients(opened, nowMs);
-            const present = due.filter((recipient) => isPresent(opened.send.message, recipient));
+            const due = opened.isAdmitting ? [] : this.takeDueRecipients(opened, nowMs);
+            if (due.length === 0) {
+                continue;
+            }
+            const roomSessionIds = readRoomSessionIds(opened.send.message);
+            const present = due.filter((recipient) => roomSessionIds?.has(recipient) ?? true);
             if (present.length > 0) {
                 copies.push(this.sendCopy(opened, present, nowMs));
             }
@@ -365,9 +392,9 @@ function replaceFrames<Message>({ openFrameIds, owed, copies }: OpenSend<Message
 
 function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): number {
     let earliestMs = Infinity;
-    for (const { owed, endsAtMs } of sends) {
+    for (const { owed, endsAtMs, isAdmitting } of sends) {
         earliestMs = Math.min(earliestMs, endsAtMs);
-        for (const { dueAtMs } of owed.values()) {
+        for (const { dueAtMs } of isAdmitting ? [] : owed.values()) {
             earliestMs = Math.min(earliestMs, dueAtMs);
         }
     }

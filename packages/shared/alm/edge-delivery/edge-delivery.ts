@@ -42,8 +42,8 @@ export namespace EdgeDelivery {
         /** Admits a frame that an earlier send or an arrival caused, which spends no send quota. */
         enqueueUncharged(frame: ALMessage): Promise<ALOutboundEnqueueResult>;
         cancel(frameId: string, traceId: string): void;
-        /** False also while the page does not know who is in the room. */
-        hasLeftRoom(message: ALMessage, sessionId: string): boolean;
+        /** Undefined while the page does not know who is in the room. */
+        readRoomSessionIds(message: ALMessage): ReadonlySet<string> | undefined;
     }
 
     export interface Dependencies {
@@ -109,7 +109,7 @@ export class EdgeDelivery {
         if (message === undefined || !isPayloadWithRoomForStamp(message)) {
             return undefined;
         }
-        if (this.sender.isOpen(message.id.msgId)) {
+        if (this.sender.isKnown(message.id.msgId)) {
             return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: 'receiver' };
         }
         const opened = this.sender.openSend({
@@ -128,10 +128,13 @@ export class EdgeDelivery {
         this.wakeAtEarliestDue();
         const result = await this.dependencies.carrier.enqueueLegIfAbsent(this.toFrame(copy), carrierGap);
         if (isCarrierOwned(result.verdict)) {
+            this.sender.acceptAdmission(copy.msgId);
+            this.wakeAtEarliestDue();
             return { ...result, message, trackedReceiptAlgo: 'receiver' };
         }
         if (carrierGap === 'hold' && isWorthAnotherTry(result.verdict)) {
             this.sender.acceptRefusal(copy.msgId, copy.number, this.dependencies.nowMs());
+            this.sender.acceptAdmission(copy.msgId);
             this.wakeAtEarliestDue();
             return {
                 verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 },
@@ -145,13 +148,13 @@ export class EdgeDelivery {
         return { ...result, message: original, trackedReceiptAlgo: 'none' };
     }
 
-    /** Ends an own send that the page cancelled or handed to another carrier; false for one it does not hold. */
-    closeSend(msgId: string): boolean {
+    /** Ends an own send that the page cancelled or handed to another carrier, also one that it did not offer yet. */
+    closeSend(msgId: string): void {
         const receipt = this.sender.readReceipt(msgId);
         if (receipt !== undefined) {
             this.cancelFrames(receipt.message, receipt.openFrameIds);
         }
-        return this.sender.closeSend(msgId);
+        this.sender.closeSend(msgId);
     }
 
     /** Takes a frame that the page's ingress admitted for itself. Any other message is not this ledger's. */
@@ -201,10 +204,7 @@ export class EdgeDelivery {
     private runDueWork(): void {
         const { carrier, nowMs } = this.dependencies;
         const atMs = nowMs();
-        const { copies, unconfirmed } = this.sender.takeDueWork(
-            (message, recipient) => !carrier.hasLeftRoom(message, recipient),
-            atMs
-        );
+        const { copies, unconfirmed } = this.sender.takeDueWork((message) => carrier.readRoomSessionIds(message), atMs);
         for (const copy of copies) {
             this.cancelFrames(copy.message, copy.replacedFrameIds);
             this.sendFrame(this.toFrame(copy), copy);
