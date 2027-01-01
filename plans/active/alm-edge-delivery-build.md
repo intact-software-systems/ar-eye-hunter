@@ -25,8 +25,12 @@ comparison on `claude/alm-large-room-today`.
 - **Repairs cost the application nothing.** A copy that goes again and a confirmation spend no send quota and take no place
   in the page's volatile budget. A message is counted once at its sender. The relays and
   receivers count each copy as an arrival, which they never refuse.
-- **Before it goes.** A page that hides, freezes, closes or leaves its room confirms at once what it has, and passes on what
-  it holds of others. A hidden page's timers are late and a closed one has none, so no timer is in that path.
+- **Before it goes.** In this product a page that hides, freezes or closes disconnects in the same tick, as `disconnect()`
+  does. Each of them ends in `closeBrowserTransportResources`, which first confirms what the page has and passes on what it
+  holds of others. The links close once these frames left, at most 100 ms later, and the server clock answers its last
+  reading until then. A page that owes no confirmation closes at once. No timer is in the path of a confirmation, as a
+  closed page runs none. A page that leaves its room, and stays, confirms while it is still a member, and holds no
+  confirmation for the next 250 ms.
 - **Once.** A message that ended or was cancelled is not sent again. The page remembers the last 4,096 of them.
 - **The application sees no difference.** A receiver gets the same message with the same id on either carrier and in every
   copy, so the record that already drops a second copy works for all of them.
@@ -52,8 +56,8 @@ comparison on `claude/alm-large-room-today`.
   about 1.5 s, before the second resend goes around it. That one goes every way, so it costs as much as one of today's sends
   to the same players. Each answer takes one other way, and where the layout has none, its first way again. Answers that took
   every way cost 7,500 more confirmation frames for one message in a room of 100. When it is lost as well, the later ones take one path again until the time over RTC ends.
-- **Leaving.** A page that crashes, or that disconnects within the hold after an arrival without leaving its room, does not
-  confirm that arrival. Nor does one that closes before the copy arrives.
+- **Leaving.** A page that crashes does not confirm what it still holds. Nor does one whose channel is full when it goes, as
+  there is no second try, or one that goes before the copy arrives.
 - **Two layouts in force.** While a room changes its layout, a frame may take the paths of both, which is extra frames.
 - **A hostile sender** can make up streams and push those of others out of the 4,096 that a page remembers. Those senders
   then hear of fewer positions and send again.
@@ -73,8 +77,10 @@ comparison on `claude/alm-large-room-today`.
    always on, sending follows the setting. Proof: a mesh of real carriers in memory with lost frames, a closed link and a
    hand-over; then the first bench run beside today's way.
 3. **Confirmations joined at relays** (built). Those for one neighbour share one frame, each as its author signed it.
-4. **Honest leaving** (built, not yet measured). What a page holds goes out before it goes. The end for a message that only
-   misses players who left stays as today until the maintainer answers.
+4. **Honest leaving** (built, not yet measured in the bench). What a page holds goes out before its links close. Checked in
+   Chromium with two pages of the product and the in-memory API: the second of two messages in a row was confirmed in 40 of 40
+   ends (`disconnect()`, a page told that it is hidden, navigating away, closing the tab; holds of 25 and 2,000 ms), and in 4 of 40 before.
+   The end for a message that only misses players who left stays as today until the maintainer answers.
 
 After that, in this order and not yet in detail: `local-checkpoint`; the other recipient modes and ordered messages;
 measuring the hold; joins, crashes, hidden and frozen pages; the conformance lane; the count of what could be deleted.
