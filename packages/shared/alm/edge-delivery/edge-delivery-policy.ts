@@ -2,6 +2,11 @@
 export interface EdgeDeliveryPolicy {
     readonly sender: EdgeDeliverySenderPolicy;
     readonly receiver: EdgeDeliveryReceiverPolicy;
+    /**
+     * A page that passes confirmations on sends those for one neighbour together, at the marks of this step on the clock.
+     * Undefined sends each at once.
+     */
+    readonly joinConfirmationsMs: number | undefined;
 }
 
 /** How long a copy waits for a recipient's confirmation before it goes again. */
@@ -64,5 +69,6 @@ export const EDGE_DELIVERY_DEFAULT_POLICY: EdgeDeliveryPolicy = Object.freeze({
         confirmationHoldMs: CONFIRMATION_HOLD_MS,
         gapAsk: Object.freeze({ waitMs: 100, randomMs: 50 }),
         maxStreams: 4_096
-    })
+    }),
+    joinConfirmationsMs: 25
 });

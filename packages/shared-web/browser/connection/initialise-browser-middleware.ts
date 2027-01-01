@@ -55,6 +55,7 @@ import {
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
+import { createDefaultEdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
 import { EdgeCopyOutcomes } from '@shared/alm/edge-delivery/edge-copy-outcomes.ts';
 import {
     EDGE_DELIVERY_DEFAULT_POLICY,
@@ -634,7 +635,8 @@ export function toRtcOverlayMulticastManagerInput(
         publicationCrypto: input.publicationCrypto,
         publicationVerifier: input.publicationVerifier,
         topicSubscriptions: input.options.topicSubscriptions,
-        selfPrincipalId: input.clientData.clientId
+        selfPrincipalId: input.clientData.clientId,
+        confirmationJoin: createDefaultEdgeConfirmationJoin(input.options.edgeDelivery, input.workNowEpochMs)
     };
 }
 
@@ -847,7 +849,8 @@ function createBrowserEdgeDelivery(
         queueEngine: input.webSocketTransport.qboxEngine,
         nowMs: input.workNowEpochMs,
         random: Math.random,
-        newStreamId: () => crypto.randomUUID()
+        // Eight random characters tell the streams of one page apart, also from those before a reload.
+        newStreamId: () => crypto.randomUUID().slice(0, 8)
     });
 }
 

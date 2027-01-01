@@ -68,6 +68,18 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             .toBeUndefined();
     });
 
+    it('brings the confirmations of those behind one relay in one frame, and the sender counts each', async () => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a', 'c', 'd', 'e', 'f'], c: ['b'], d: ['b'], e: ['b'], f: ['b'] } });
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(300);
+
+        const toSender = room.carried.filter(({ toPeerId }) => toPeerId === 'a');
+        expect(toSender.map((frame) => frame.message.id.senderId).toSorted()).toEqual(['b', 'c', 'd', 'e', 'f']);
+        expect(room.linkFrameCount, 'fewer frames than messages in them').toBeLessThan(room.carried.length);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
     it('goes again to the one player who missed it, before anybody else gets a second copy', async () => {
         const room = new EdgeRoom({ layout: TREE });
         let lost = 0;

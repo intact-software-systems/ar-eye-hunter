@@ -3,8 +3,7 @@ import {
     type ALAckMode,
     type ALActions,
     type ALDelivery,
-    type ALMessage,
-    type ALMessageId
+    type ALMessage
 } from '../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
@@ -13,7 +12,6 @@ import {
     AL_EDGE_COPY_TYPE_ID
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import {
-    isALMessageIdOfAnotherSender,
     isPageMadeALMessageId,
     newALMessageId,
     toALMessageIdRandomPart
@@ -25,7 +23,11 @@ import type { PositionRange } from './position-ranges.ts';
 
 /** The topic of every confirmation: no room grants it, so each member may send one whatever topic it answers for. */
 const CONFIRMATION_TOPIC_ID = 'al.edge';
+/** The same in every confirmation, so joined ones need not repeat it. Nothing traces a confirmation by itself. */
+const CONFIRMATION_TRACE_ID = 'al-edge';
 const MAX_STREAM_ID_LENGTH = 64;
+/** A UUID, the random part of an id a page made. */
+const MESSAGE_ID_LENGTH = 36;
 const ACK_MODES: readonly ALAckMode[] = ['none', 'receiver', 'all-logical-recipients', 'group-leader'];
 const MAX_TYPE_ID_LENGTH = AL_MESSAGE_RESOURCE_LIMITS.routeIdCharacters;
 
@@ -37,14 +39,32 @@ export interface EdgeCopyStamp {
     readonly isResend: boolean;
 }
 
-/** What a copy's own envelope does not say of the message in it. */
-interface EdgeCopiedMessage {
-    readonly msgId: string;
-    readonly ts: number;
-    readonly typeId: string;
-    readonly delivery: ALDelivery;
+/**
+ * What a copy carries in `payload.resource`. The rest of the message, its sender, time, trace, route, deadline and room,
+ * is that of the copy's own envelope. Most of a large room's traffic is these two frames, so they name little.
+ */
+interface EdgeCopyWire {
+    /** The stream, the position, the lowest open position, and 1 for a copy that goes again. */
+    readonly at: readonly [stream: string, position: number, lowestOpenPosition: number, isResend: 0 | 1];
+    /** The random part of the message's id, which names the sender beside it. */
+    readonly id: string;
+    readonly type: string;
+    /** Absent for the delivery that a notification channel asks for. */
+    readonly delivery?: ALDelivery;
     readonly actions?: ALActions;
 }
+
+/** A statement on the wire: the sender answered, its stream, the ranges, the last arrival with its hold, and 1 for an ask. */
+type EdgeStatementWire = readonly [
+    senderId: string,
+    stream: string,
+    ranges: readonly PositionRange[],
+    latestPosition: number,
+    heldMs: number,
+    asks: 0 | 1
+];
+
+const DEFAULT_DELIVERY: ALDelivery = { reliability: 'at-least-once', ack: 'all-logical-recipients' };
 
 /** A copy taken apart: its place, and the message as its sender gave it, under its own id. */
 export interface EdgeDecodedCopy {
@@ -56,7 +76,6 @@ export interface ToEdgeCopyMessageInput {
     /** The room send with its frozen audience. */
     readonly message: ALMessage;
     readonly copy: EdgeSenderLedger.Copy<ALMessage>;
-    readonly nowMs: number;
 }
 
 export interface ToEdgeConfirmationMessageInput {
@@ -68,54 +87,50 @@ export interface ToEdgeConfirmationMessageInput {
 }
 
 /** The frame that carries `message` to the recipients `copy` names: a room multicast of its own that asks for no receipt. */
-export function toEdgeCopyMessage({ message, copy, nowMs }: ToEdgeCopyMessageInput): ALMessage {
+export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): ALMessage {
     const { proof: _proof, diagnostics: _diagnostics, qos: _qos, actions, ordering: _ordering, ...envelope } = message;
-    const stamp: EdgeCopyStamp = {
-        stream: copy.stream,
-        position: copy.position,
-        lowestOpenPosition: copy.lowestOpenPosition,
-        isResend: copy.number > 1
-    };
-    const copied: EdgeCopiedMessage = {
-        msgId: message.id.msgId,
-        ts: message.id.ts,
-        typeId: message.payload.typeId,
-        delivery: message.delivery ?? { reliability: 'at-least-once', ack: 'receiver' },
+    const wire: EdgeCopyWire = {
+        at: [copy.stream, copy.position, copy.lowestOpenPosition, copy.number > 1 ? 1 : 0],
+        id: toALMessageIdRandomPart(message.id.msgId),
+        type: message.payload.typeId,
+        delivery: toStatedDelivery(message.delivery),
         actions
     };
     return {
         ...envelope,
-        id: { ...message.id, msgId: newALMessageId(message.id.senderId), ts: nowMs },
+        id: { ...message.id, msgId: newALMessageId(message.id.senderId) },
         targets: message.targets?.mode === 'multicast'
             ? { ...message.targets, recipientPeerIds: copy.recipients }
             : message.targets,
         delivery: { reliability: 'best-effort', ack: 'none' },
         payload: {
             typeId: AL_EDGE_COPY_TYPE_ID,
-            contentType: 'application/json',
             // The message's payload is JSON text already, so the frame adds its own bytes only.
-            resource: `{"stamp":${JSON.stringify(stamp)},"message":${
-                JSON.stringify(copied)
-            },"payload":${message.payload.resource}}`
+            resource: `${JSON.stringify(wire).slice(0, -1)},"payload":${message.payload.resource}}`
         }
     };
+}
+
+/** Undefined for the default. Only shared messages travel so, and that is not said. */
+function toStatedDelivery(delivery: ALDelivery | undefined): ALDelivery | undefined {
+    const { reliability, ack } = delivery ?? DEFAULT_DELIVERY;
+    return reliability === DEFAULT_DELIVERY.reliability && ack === DEFAULT_DELIVERY.ack
+        ? undefined
+        : { reliability, ack };
 }
 
 /** One page's statements to the senders it names, in one frame. The publisher's proof signs them as its own word. */
 export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput): ALMessage {
     const { selfSessionId, groupRef, statements, nowMs, expiresAtMs } = input;
-    const msgId = newALMessageId(selfSessionId);
-    const randomPart = toALMessageIdRandomPart(msgId);
-    const id: ALMessageId = {
-        v: AL_MESSAGE_ENVELOPE_VERSION,
-        msgId,
-        ts: nowMs,
-        senderId: selfSessionId,
-        traceId: randomPart
-    };
     return {
-        id,
-        route: { topicId: CONFIRMATION_TOPIC_ID, resourceId: randomPart, contextId: groupRef.groupId },
+        id: {
+            v: AL_MESSAGE_ENVELOPE_VERSION,
+            msgId: newALMessageId(selfSessionId),
+            ts: nowMs,
+            senderId: selfSessionId,
+            traceId: CONFIRMATION_TRACE_ID
+        },
+        route: { topicId: CONFIRMATION_TOPIC_ID, resourceId: CONFIRMATION_TOPIC_ID, contextId: groupRef.groupId },
         targets: {
             mode: 'broadcast',
             scope: 'room',
@@ -126,34 +141,30 @@ export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput)
         delivery: { reliability: 'best-effort', ack: 'none' },
         payload: {
             typeId: AL_EDGE_CONFIRMATION_TYPE_ID,
-            contentType: 'application/json',
-            resource: JSON.stringify({ statements: statements.map(toBoundedStatement) })
+            resource: JSON.stringify(statements.map(toStatementWire))
         }
     };
 }
 
 /** Undefined for a frame that no page makes: it is then no message at all. */
 export function decodeEdgeCopy(frame: ALMessage): EdgeDecodedCopy | undefined {
-    const wire = parseJsonObject(frame.payload.resource);
-    if (wire === undefined || !('payload' in wire)) {
-        return undefined;
-    }
-    const { stamp, message, payload } = wire;
-    if (!isEdgeCopyStamp(stamp) || !isEdgeCopiedMessage(message, frame.id.senderId)) {
+    const wire = parseJson(frame.payload.resource);
+    if (!isEdgeCopyWire(wire) || !('payload' in wire)) {
         return undefined;
     }
     const { proof: _proof, diagnostics: _diagnostics, ...envelope } = frame;
+    const [stream, position, lowestOpenPosition, isResend] = wire.at;
     return {
-        stamp,
+        stamp: { stream, position, lowestOpenPosition, isResend: isResend === 1 },
         message: {
             ...envelope,
-            id: { ...frame.id, msgId: message.msgId, ts: message.ts },
-            delivery: message.delivery,
-            ...(message.actions === undefined ? {} : { actions: message.actions }),
+            id: { ...frame.id, msgId: `${wire.id}.${frame.id.senderId}` },
+            delivery: wire.delivery ?? DEFAULT_DELIVERY,
+            ...(wire.actions === undefined ? {} : { actions: wire.actions }),
             payload: {
-                typeId: message.typeId,
+                typeId: wire.type,
                 contentType: 'application/json',
-                resource: JSON.stringify(payload)
+                resource: JSON.stringify(wire.payload)
             }
         }
     };
@@ -164,22 +175,28 @@ export function decodeEdgeStatements(
     frame: ALMessage,
     selfSessionId: string
 ): readonly EdgeReceiverLedger.Statement[] {
-    const statements = parseJsonObject(frame.payload.resource)?.statements;
+    const statements = parseJson(frame.payload.resource);
     return Array.isArray(statements) && statements.length <= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries &&
-            statements.every(isEdgeStatement)
-        ? statements.filter(({ senderId }) => senderId === selfSessionId)
+            statements.every(isStatementWire)
+        ? statements.filter(([senderId]) => senderId === selfSessionId).map(toStatement)
         : [];
 }
 
 /** A statement holds so many ranges only behind a very bad link; the sender repeats what the left out ones confirmed. */
-function toBoundedStatement(statement: EdgeReceiverLedger.Statement): EdgeReceiverLedger.Statement {
-    return { ...statement, ranges: statement.ranges.slice(-AL_MESSAGE_RESOURCE_LIMITS.repairRanges) };
+function toStatementWire(statement: EdgeReceiverLedger.Statement): EdgeStatementWire {
+    const { senderId, stream, ranges, latest, asks } = statement;
+    const stated = ranges.slice(-AL_MESSAGE_RESOURCE_LIMITS.repairRanges);
+    return [senderId, stream, stated, latest.position, latest.heldMs, asks ? 1 : 0];
 }
 
-function parseJsonObject(text: string): Readonly<Record<string, unknown>> | undefined {
+function toStatement(wire: EdgeStatementWire): EdgeReceiverLedger.Statement {
+    const [senderId, stream, ranges, latestPosition, heldMs, asks] = wire;
+    return { senderId, stream, ranges, latest: { position: latestPosition, heldMs }, asks: asks === 1 };
+}
+
+function parseJson(text: string): unknown {
     try {
-        const value: unknown = JSON.parse(text);
-        return isObject(value) ? value : undefined;
+        return JSON.parse(text);
     }
     catch {
         return undefined;
@@ -190,24 +207,23 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isEdgeCopyStamp(value: unknown): value is EdgeCopyStamp {
-    return isObject(value) && isStreamId(value.stream) && isPosition(value.position) &&
-        isPosition(value.lowestOpenPosition) && value.lowestOpenPosition <= value.position &&
-        typeof value.isResend === 'boolean';
+function isEdgeCopyWire(value: unknown): value is EdgeCopyWire & Readonly<Record<string, unknown>> {
+    return isObject(value) && isCopyPlace(value.at) &&
+        typeof value.id === 'string' && value.id.length === MESSAGE_ID_LENGTH && isPageMadeALMessageId(value.id) &&
+        typeof value.type === 'string' && value.type.length > 0 && value.type.length <= MAX_TYPE_ID_LENGTH &&
+        !isALControlTypeId(value.type) &&
+        (value.delivery === undefined || isSharedDelivery(value.delivery)) &&
+        (value.actions === undefined || isActions(value.actions));
 }
 
-function isEdgeCopiedMessage(value: unknown, senderId: string): value is EdgeCopiedMessage {
-    return isObject(value) && typeof value.msgId === 'string' && isPageMadeALMessageId(value.msgId) &&
-        !isALMessageIdOfAnotherSender(value.msgId, senderId) &&
-        typeof value.ts === 'number' && Number.isFinite(value.ts) &&
-        typeof value.typeId === 'string' && value.typeId.length > 0 && value.typeId.length <= MAX_TYPE_ID_LENGTH &&
-        !isALControlTypeId(value.typeId) && isSharedDelivery(value.delivery) &&
-        (value.actions === undefined || isActions(value.actions));
+function isCopyPlace(value: unknown): value is EdgeCopyWire['at'] {
+    return Array.isArray(value) && value.length === 4 && isStreamId(value[0]) && isPosition(value[1]) &&
+        isPosition(value[2]) && value[2] <= value[1] && isFlag(value[3]);
 }
 
 function isSharedDelivery(value: unknown): value is ALDelivery {
     return isObject(value) && (value.reliability === 'best-effort' || value.reliability === 'at-least-once') &&
-        ACK_MODES.some((mode) => mode === value.ack) && (value.ownership === undefined || value.ownership === 'shared');
+        ACK_MODES.some((mode) => mode === value.ack) && value.ownership === undefined;
 }
 
 function isActions(value: unknown): value is ALActions {
@@ -217,11 +233,14 @@ function isActions(value: unknown): value is ALActions {
         );
 }
 
-function isEdgeStatement(value: unknown): value is EdgeReceiverLedger.Statement {
-    return isObject(value) && typeof value.senderId === 'string' && isStreamId(value.stream) &&
-        isPositionRanges(value.ranges) && typeof value.asks === 'boolean' && isObject(value.latest) &&
-        isPosition(value.latest.position) && typeof value.latest.heldMs === 'number' &&
-        Number.isFinite(value.latest.heldMs) && value.latest.heldMs >= 0;
+function isStatementWire(value: unknown): value is EdgeStatementWire {
+    return Array.isArray(value) && value.length === 6 && typeof value[0] === 'string' && isStreamId(value[1]) &&
+        isPositionRanges(value[2]) && isPosition(value[3]) &&
+        typeof value[4] === 'number' && Number.isFinite(value[4]) && value[4] >= 0 && isFlag(value[5]);
+}
+
+function isFlag(value: unknown): value is 0 | 1 {
+    return value === 0 || value === 1;
 }
 
 /** Rising ranges that do not touch. */

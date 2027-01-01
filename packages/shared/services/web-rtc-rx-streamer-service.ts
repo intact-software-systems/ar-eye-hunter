@@ -14,6 +14,7 @@ import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
 import { isALEdgeDeliveryFrame } from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
+import { decodeEdgeConfirmationBundle } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
 import type { EdgeDelivery } from '../alm/edge-delivery/edge-delivery.ts';
 import {
     ALInboundMessageRuntime,
@@ -299,6 +300,11 @@ export class WebRtcRxStreamerService {
 
     private async admitPeerMessage(peer: WebRtcConnectionService.Peer, value: unknown): Promise<void> {
         if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value) || isRtcRouteNeed(value)) {
+            return;
+        }
+        const confirmations = decodeEdgeConfirmationBundle(value);
+        if (confirmations !== undefined) {
+            await Promise.all(confirmations.map((confirmation) => this.admitPeerMessage(peer, confirmation)));
             return;
         }
         const decoded = decodeALMessageValue(value);

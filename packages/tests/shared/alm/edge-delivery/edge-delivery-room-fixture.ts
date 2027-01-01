@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { decodeEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
 import {
@@ -36,7 +37,10 @@ export interface EdgeRoomFrame {
  */
 export class EdgeRoom {
     readonly pages: ReadonlyMap<string, RtcRelayOverlayFixture>;
+    /** Every message that crossed a link, one for each message in a joined frame. */
     readonly carried: EdgeRoomFrame[] = [];
+    /** How many frames that were. */
+    linkFrameCount = 0;
     loses: (frame: EdgeRoomFrame) => boolean = () => false;
     private readonly layout: NextHops;
     private readonly readCounts = new Map<string, number>();
@@ -105,14 +109,17 @@ export class EdgeRoom {
 
     private async carryFresh(fromPeerId: string, toPeerId: string): Promise<boolean> {
         const key = `${fromPeerId}>${toPeerId}`;
-        const sent = await this.page(fromPeerId).readSent(toPeerId);
+        const sent = await this.page(fromPeerId).readSentFrames(toPeerId);
         const fresh = sent.slice(this.readCounts.get(key) ?? 0);
         this.readCounts.set(key, sent.length);
-        for (const message of fresh) {
-            const frame = { fromPeerId, toPeerId, message };
-            this.carried.push(frame);
-            if (!this.loses(frame)) {
-                await this.page(toPeerId).receive(message, fromPeerId);
+        for (const text of fresh) {
+            const value = JSON.parse(text);
+            const joined = decodeEdgeConfirmationBundle(value);
+            const frames = (joined ?? [value as ALMessage]).map((message) => ({ fromPeerId, toPeerId, message }));
+            this.carried.push(...frames);
+            this.linkFrameCount += 1;
+            if (!frames.some((frame) => this.loses(frame))) {
+                await this.page(toPeerId).receiveFrame(text, fromPeerId);
             }
         }
         return fresh.length > 0;

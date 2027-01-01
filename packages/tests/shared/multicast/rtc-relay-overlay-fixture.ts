@@ -19,6 +19,7 @@ import {
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { createDefaultEdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
 import { EdgeCopyOutcomes } from '@shared/alm/edge-delivery/edge-copy-outcomes.ts';
 import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -141,6 +142,10 @@ export interface RtcRelayOverlayFixture {
     /** Receives each of `messages` from `fromPeerId` in order, then waits once for the work they queued. */
     receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void>;
     readSent(peerId: string): Promise<readonly ALMessage[]>;
+    /** Every frame sent to `peerId` as it crossed the link, once the work queued for it has settled. */
+    readSentFrames(peerId: string): Promise<readonly string[]>;
+    /** Hands the session one frame as its channel does, and waits for none of the work it queues. */
+    receiveFrame(frame: string, fromPeerId: string): Promise<void>;
     /** What `readSent` answers, as it is now: for a test in which a row stays claimed over an open channel. */
     getSent(peerId: string): readonly ALMessage[];
     /** Compares the session's layout with its open channels, as the browser does after each pass of its group manager. */
@@ -300,8 +305,18 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     async readSent(peerId: string): Promise<readonly ALMessage[]> {
-        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        await this.readSentFrames(peerId);
         return this.getSent(peerId);
+    }
+
+    async readSentFrames(peerId: string): Promise<readonly string[]> {
+        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        return this.getSentFrames(peerId);
+    }
+
+    async receiveFrame(frame: string, fromPeerId: string): Promise<void> {
+        await this.ready;
+        await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(frame);
     }
 
     getSent(peerId: string): readonly ALMessage[] {
@@ -653,7 +668,8 @@ function createDefaultRelayOverlayResources(
             findGroupSnapshot: (groupRef) => readRtcGroupSnapshotByRef(groups, groupRef)
         }),
         topicSubscriptions: input.topicSubscriptions ?? NO_RTC_TOPIC_SUBSCRIPTIONS,
-        selfPrincipalId: input.selfPeerId
+        selfPrincipalId: input.selfPeerId,
+        confirmationJoin: createDefaultEdgeConfirmationJoin(input.edgeDelivery?.policy, Date.now)
     });
     onTestFinished(() => multicast.dispose());
     return {

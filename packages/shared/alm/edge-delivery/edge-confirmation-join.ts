@@ -1,0 +1,92 @@
+import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { AL_EDGE_CONFIRMATION_TYPE_ID } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { createDefaultTimers, type Timers } from '../../resilience/timers.ts';
+import { toError } from '../../resilience/to-error.ts';
+import {
+    AL_SUBMISSION_NOT_READY_RETRY_MS,
+    type ALOutboundPreparedSendResult,
+    type ALOutboundSettledSendResult
+} from '../outbound/al-outbound-message-runtime.ts';
+import {
+    toEdgeConfirmationFrames,
+    type EdgeConfirmationFrame
+} from './edge-confirmation-bundle.ts';
+import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
+
+interface HeldConfirmation {
+    readonly message: ALMessage;
+    readonly settle: (result: ALOutboundSettledSendResult) => void;
+}
+
+/** Writes one frame to the neighbour's channel, by the channel's own limit. */
+export type EdgeConfirmationFrameWriter = (
+    frame: EdgeConfirmationFrame['frame']
+) => Promise<ALOutboundSettledSendResult>;
+
+export namespace EdgeConfirmationJoin {
+    export interface Dependencies {
+        /** Frames leave at the marks of this step on the clock, which all pages share, so the holds on a way do not add up. */
+        readonly markMs: number;
+        readonly timers: Timers;
+    }
+}
+
+/** Absent for a page whose policy joins nothing, or that has none. */
+export function createDefaultEdgeConfirmationJoin(
+    policy: EdgeDeliveryPolicy | undefined,
+    nowMs: () => number
+): EdgeConfirmationJoin | undefined {
+    const markMs = policy?.joinConfirmationsMs;
+    return markMs === undefined
+        ? undefined
+        : new EdgeConfirmationJoin({ markMs, timers: { ...createDefaultTimers(), nowMs } });
+}
+
+/**
+ * Holds the confirmations for one neighbour until the next mark and sends them in one frame, the page's own among them. It
+ * decides nothing about a delivery: what it holds when the page goes is asked for again by a resend.
+ */
+export class EdgeConfirmationJoin {
+    private readonly dependencies: EdgeConfirmationJoin.Dependencies;
+    private readonly heldByPeerId = new Map<string, HeldConfirmation[]>();
+
+    constructor(dependencies: EdgeConfirmationJoin.Dependencies) {
+        this.dependencies = dependencies;
+    }
+
+    /** Whether a frame waits for others. A page with one open link passes nothing on, so its own goes at once. */
+    isHeld({ payload }: ALMessage, openLinkCount: number): boolean {
+        return payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID && openLinkCount > 1;
+    }
+
+    /** Holds the confirmation and answers once its frame was written. */
+    hold(peerId: string, message: ALMessage, write: EdgeConfirmationFrameWriter): ALOutboundPreparedSendResult {
+        const { timers, markMs } = this.dependencies;
+        const settled = new Promise<ALOutboundSettledSendResult>((settle) => {
+            const held = this.heldByPeerId.get(peerId);
+            if (held !== undefined) {
+                held.push({ message, settle });
+                return;
+            }
+            this.heldByPeerId.set(peerId, [{ message, settle }]);
+            const untilMarkMs = markMs - timers.nowMs() % markMs;
+            timers.schedule(async () => await this.writeHeld(peerId, write), untilMarkMs);
+        });
+        return { status: 'queued', settled };
+    }
+
+    private async writeHeld(peerId: string, write: EdgeConfirmationFrameWriter): Promise<void> {
+        const held = this.heldByPeerId.get(peerId) ?? [];
+        this.heldByPeerId.delete(peerId);
+        const settleByMessage = new Map(held.map(({ message, settle }) => [message, settle]));
+        for (const { frame, confirmations } of toEdgeConfirmationFrames(held.map(({ message }) => message))) {
+            const result = await write(frame).catch((error): ALOutboundSettledSendResult => ({
+                status: 'not-ready',
+                submissionAttempted: false,
+                reason: toError(error).message,
+                retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+            }));
+            confirmations.forEach((confirmation) => settleByMessage.get(confirmation)?.(result));
+        }
+    }
+}

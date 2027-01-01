@@ -242,7 +242,7 @@ export class EdgeDelivery {
     }
 
     private toFrame(copy: EdgeSenderLedger.Copy<ALMessage>): ALMessage {
-        const frame = toEdgeCopyMessage({ message: copy.message, copy, nowMs: this.dependencies.nowMs() });
+        const frame = toEdgeCopyMessage({ message: copy.message, copy });
         this.dependencies.outcomes.followFrame(frame.id.msgId, { msgId: copy.msgId, number: copy.number });
         this.lastFrameIds.set(copy.msgId, frame.id.msgId);
         return frame;

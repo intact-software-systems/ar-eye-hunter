@@ -18,6 +18,8 @@ import type {
     ALDeliverySettlementSink
 } from '../alm/delivery/al-delivery-lifecycle.ts';
 import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al-delivery-fallback-trigger.ts';
+import type { EdgeConfirmationFrame } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
+import type { EdgeConfirmationJoin } from '../alm/edge-delivery/edge-confirmation-join.ts';
 import type { ALInboundPlanningObservations } from '../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
@@ -206,7 +208,10 @@ interface RtcOriginAdmittedMessage {
 export namespace WebRtcOverlayMulticastManager {
     export interface Channel {
         readHealth(): Pick<RtcDataChannelHealth, 'readyState' | 'bufferedAmount' | 'flowControl'>;
-        sendJson(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
+        sendJson(
+            frame: ALMessage | EdgeConfirmationFrame['frame'],
+            options?: RtcDataChannelSendOptions
+        ): RtcDataChannelSendResult;
     }
 
     export interface Peer {
@@ -250,6 +255,8 @@ export namespace WebRtcOverlayMulticastManager {
         readonly topicSubscriptions: RtcTopicSubscriptionReader;
         /** The session's principal (its clientId), whose subscribe grant a granted frame's delivery reads. */
         readonly selfPrincipalId: string;
+        /** Joins the confirmations of edge delivery for one neighbour; absent, each goes in a frame of its own. */
+        readonly confirmationJoin?: EdgeConfirmationJoin;
     }
 }
 
@@ -328,7 +335,8 @@ export class WebRtcOverlayMulticastManager {
             clock: this.clock,
             faultPort: dependencies.faultPort,
             qosProvider: dependencies.qosProvider,
-            diagnostics: dependencies.outboundDiagnostics
+            diagnostics: dependencies.outboundDiagnostics,
+            confirmationJoin: dependencies.confirmationJoin
         });
         this.#heldRouteForwards = new RtcHeldRouteForwards(dependencies.outboundRuntime.workClock);
         this.#ownLateChildren = new RtcOwnLateChildren({

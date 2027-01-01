@@ -457,7 +457,8 @@ describe('RTC outbound transport results', () => {
             clock: { nowMs: Date.now },
             faultPort: createPassThroughTransportFaultPort(),
             qosProvider: toALCarrierQosInputProvider(AL_RTC_OVERLAY_CAPABILITIES, undefined),
-            diagnostics: undefined
+            diagnostics: undefined,
+            confirmationJoin: undefined
         });
         const failure = new Error('Original RTC serialization failure');
         const message = {
