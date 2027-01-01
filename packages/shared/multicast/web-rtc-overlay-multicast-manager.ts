@@ -1,6 +1,5 @@
 import { isALRoomSend } from '../al-contracts/al-audience-narrowing.ts';
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
-import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     ALMessageHandlingPlan,
@@ -20,7 +19,7 @@ import type {
 import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import type { EdgeConfirmationFrame } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
 import type { EdgeConfirmationJoin } from '../alm/edge-delivery/edge-confirmation-join.ts';
-import type { EdgeDelivery } from '../alm/edge-delivery/edge-delivery.ts';
+import { toEdgeOwnSend, type EdgeOwnSend } from '../alm/edge-delivery/to-edge-own-send.ts';
 import type { ALInboundPlanningObservations } from '../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
@@ -42,12 +41,10 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
-import { computeALOutboundAttemptsDurationMs } from '../alm/outbound/attempt-deadline/compute-al-outbound-attempt-deadline.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
-import { toALOutboundAckTrackingPlan } from '../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import {
     EnqueuedType,
     OverlayId,
@@ -583,25 +580,22 @@ export class WebRtcOverlayMulticastManager {
     }
 
     /**
-     * The own room send with its frozen audience, and how long it waits for its receipts, when its two ends can own the
-     * delivery: a receipt from each recipient, kept in memory, on a topic every member may publish on, and in no order that
-     * the relays keep. Undefined for any other message, and while this page cannot freeze the audience.
+     * The own room send as its two ends deliver it, on a topic that every member may publish on. Undefined for any other
+     * message, and while this page cannot freeze the audience.
      */
-    readEdgeSend(msg: ALMessage): EdgeDelivery.OwnSend | undefined {
+    readEdgeSend(msg: ALMessage): EdgeOwnSend | undefined {
         if (this.disposed || !isALRoomSend(msg) || this.#publications.isGrantedPublication(msg)) {
             return undefined;
         }
         const { policy, message } = this.toRtcOriginAdmittedMessage(msg);
-        const { ack, durability, supersedence, ownership } = policy.effective;
-        const tracking = toALOutboundAckTrackingPlan(policy.effective, []);
-        const isCarried = ack.algo === 'receiver' && durability.algo === 'volatile' && supersedence.algo === 'none' &&
-            ownership.algo === 'shared' && msg.ordering === undefined &&
-            this.computeOriginRefusal({ msg: message, original: msg, policy, storedSend: false, fallbackLeg: false })
-                    .left === undefined;
-        const isAddressed = (resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds.length ?? 0) > 0;
-        return tracking !== undefined && isCarried && isAddressed
-            ? { message, receiptWaitMs: computeALOutboundAttemptsDurationMs(tracking) }
-            : undefined;
+        const refusal = this.computeOriginRefusal({
+            msg: message,
+            original: msg,
+            policy,
+            storedSend: false,
+            fallbackLeg: false
+        });
+        return refusal.left === undefined ? toEdgeOwnSend(message, policy.effective) : undefined;
     }
 
     /**

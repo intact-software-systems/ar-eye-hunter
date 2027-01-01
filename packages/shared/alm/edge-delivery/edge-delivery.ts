@@ -29,6 +29,7 @@ import {
 import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
 import { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
 import { EdgeSenderLedger } from './edge-sender-ledger.ts';
+import type { EdgeOwnSend } from './to-edge-own-send.ts';
 
 const ENGINE_TASK_ID = 'edge-delivery';
 
@@ -36,16 +37,10 @@ const ENGINE_TASK_ID = 'edge-delivery';
 const CONFIRMATION_LIFETIME_MS = 8_000;
 
 export namespace EdgeDelivery {
-    /** An own room send with its frozen audience, and how long its policy has it wait for its receipts over one carrier. */
-    export interface OwnSend {
-        readonly message: ALMessage;
-        readonly receiptWaitMs: number;
-    }
-
     /** The RTC carrier, as far as edge delivery needs it. */
     export interface Carrier {
         /** Undefined when the two ends of the message cannot own its delivery. */
-        readEdgeSend(message: ALMessage): OwnSend | undefined;
+        readEdgeSend(message: ALMessage): EdgeOwnSend | undefined;
         /** Admits a first copy as the carrier admits any own send. */
         enqueueLegIfAbsent(copy: ALMessage, carrierGap: 'hold' | 'hand-over'): Promise<ALOutboundEnqueueResult>;
         /** Admits a frame that an earlier send or an arrival caused, which spends no send quota. */

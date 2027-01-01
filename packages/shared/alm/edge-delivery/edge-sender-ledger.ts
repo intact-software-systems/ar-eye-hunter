@@ -2,6 +2,7 @@ import { LatestRepository } from '../../cache/LatestRepository.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { EdgeDeliverySenderPolicy } from './edge-delivery-policy.ts';
 import { EdgeRoundTrips } from './edge-round-trips.ts';
+import { EdgeSendStreams, type EdgeSendStream } from './edge-send-streams.ts';
 import { isPositionInRanges, type PositionRange } from './position-ranges.ts';
 
 /** A page that sends ten messages a second remembers those of almost seven minutes. */
@@ -28,16 +29,9 @@ interface OwedConfirmation {
     readonly dueFor: 'timeout' | 'refusal' | 'ask';
 }
 
-interface SendStream {
-    readonly id: string;
-    nextPosition: number;
-    /** Ascending, as positions are given out in order. */
-    readonly openMsgIds: Map<number, string>;
-}
-
 interface OpenSend<Message> {
     readonly send: EdgeSenderLedger.Send<Message>;
-    readonly stream: SendStream;
+    readonly stream: EdgeSendStream;
     readonly position: number;
     readonly endsAtMs: number;
     /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
@@ -123,10 +117,9 @@ export namespace EdgeSenderLedger {
  */
 export class EdgeSenderLedger<Message> {
     private readonly policy: EdgeDeliverySenderPolicy;
-    private readonly newStreamId: () => string;
     private readonly newFrameId: () => string;
     private readonly roundTrips: EdgeRoundTrips;
-    private readonly streamsByKey = new Map<string, SendStream>();
+    private readonly streams: EdgeSendStreams;
     private readonly open = new Map<string, OpenSend<Message>>();
     private readonly endedMsgIds = new LatestRepository<string, true>({ maxEntries: MAX_ENDED_SENDS });
     private openBytes = 0;
@@ -135,9 +128,9 @@ export class EdgeSenderLedger<Message> {
 
     constructor({ policy, newStreamId, newFrameId }: EdgeSenderLedger.Dependencies) {
         this.policy = policy;
-        this.newStreamId = newStreamId;
         this.newFrameId = newFrameId;
         this.roundTrips = new EdgeRoundTrips(policy.resendWait);
+        this.streams = new EdgeSendStreams({ maxStreams: policy.maxStreams, newStreamId });
     }
 
     /** Opens the send at the next position of its stream and answers its first copy, or the bound that it passes. */
@@ -151,19 +144,15 @@ export class EdgeSenderLedger<Message> {
         if (this.openBytes + send.byteLength > this.policy.maxOpenBytes) {
             return Either.ofLeft('bytes');
         }
-        const stream = this.openStream(send.streamKey);
         const opened: OpenSend<Message> = {
             send,
-            stream,
-            position: stream.nextPosition,
+            ...this.streams.takePosition(send.streamKey, send.msgId),
             endsAtMs: Math.min(nowMs + send.endAfterMs, send.expiresAtMs),
             isAdmitting: true,
             copies: 0,
             openFrameIds: new Map(),
             owed: new Map()
         };
-        stream.nextPosition += 1;
-        stream.openMsgIds.set(opened.position, send.msgId);
         this.open.set(send.msgId, opened);
         this.openBytes += send.byteLength;
         return Either.ofRight(this.sendCopy(opened, send.audience, nowMs));
@@ -191,31 +180,27 @@ export class EdgeSenderLedger<Message> {
     /** Ends the send without a word to anybody, also one that is not open yet: it was cancelled, or is another carrier's. */
     closeSend(msgId: string): void {
         this.endedMsgIds.set(msgId, true);
-        this.forgetSend(msgId);
+        const opened = this.open.get(msgId);
+        if (opened !== undefined) {
+            this.forgetSend(opened);
+        }
     }
 
-    private forgetSend(msgId: string): void {
-        const opened = this.open.get(msgId);
-        if (opened === undefined) {
-            return;
-        }
-        this.open.delete(msgId);
-        opened.stream.openMsgIds.delete(opened.position);
-        this.openBytes -= opened.send.byteLength;
+    private forgetSend({ send, stream, position }: OpenSend<Message>): void {
+        this.open.delete(send.msgId);
+        stream.openMsgIds.delete(position);
+        this.openBytes -= send.byteLength;
         if (this.open.size === 0) {
             this.earliestDueAtMs = Infinity;
         }
     }
 
-    /**
-     * Forgets a send that the carrier did not take. Nobody has its position, so the next send gets it, unless a later
-     * position is out already.
-     */
+    /** Forgets a send that the carrier did not take, and that nobody has. */
     withdrawSend(msgId: string): void {
         const opened = this.open.get(msgId);
-        this.forgetSend(msgId);
-        if (opened !== undefined && opened.stream.nextPosition === opened.position + 1) {
-            opened.stream.nextPosition = opened.position;
+        if (opened !== undefined) {
+            this.forgetSend(opened);
+            this.streams.takeBackPosition(opened.stream, opened.position);
         }
     }
 
@@ -225,9 +210,8 @@ export class EdgeSenderLedger<Message> {
         statement: EdgeSenderLedger.Statement,
         nowMs: number
     ): readonly EdgeSenderLedger.Receipt<Message>[] {
-        const stream = [...this.streamsByKey.values()].find(({ id }) => id === statement.stream);
         const receipts: EdgeSenderLedger.Receipt<Message>[] = [];
-        for (const msgId of stream?.openMsgIds.values() ?? []) {
+        for (const msgId of this.streams.getOpenMsgIds(statement.stream)) {
             const opened = this.open.get(msgId)!;
             const owed = opened.owed.get(recipient);
             if (owed === undefined) {
@@ -292,11 +276,8 @@ export class EdgeSenderLedger<Message> {
                 }
                 continue;
             }
-            const due = opened.isAdmitting ? [] : this.takeDueRecipients(opened, nowMs);
-            if (due.length === 0) {
-                continue;
-            }
-            const roomSessionIds = readRoomSessionIds(opened.send.message);
+            const due = this.takeDueRecipients(opened, nowMs);
+            const roomSessionIds = due.length > 0 ? readRoomSessionIds(opened.send.message) : undefined;
             const present = due.filter((recipient) => roomSessionIds?.has(recipient) ?? true);
             if (present.length > 0) {
                 copies.push(this.sendCopy(opened, present, nowMs));
@@ -308,7 +289,7 @@ export class EdgeSenderLedger<Message> {
 
     /** Moves each due recipient to its next wait, also one that is not in the room now and gets no copy. */
     private takeDueRecipients(opened: OpenSend<Message>, nowMs: number): readonly string[] {
-        if (![...opened.owed.values()].some(({ dueAtMs }) => dueAtMs <= nowMs)) {
+        if (opened.isAdmitting || ![...opened.owed.values()].some(({ dueAtMs }) => dueAtMs <= nowMs)) {
             return [];
         }
         const due = [...opened.owed].filter(([, { dueAtMs }]) => dueAtMs <= nowMs + this.policy.shareResendMs);
@@ -351,7 +332,7 @@ export class EdgeSenderLedger<Message> {
             number: opened.copies,
             stream: stream.id,
             position,
-            lowestOpenPosition: stream.openMsgIds.keys().next().value ?? position,
+            lowestOpenPosition: this.streams.getLowestOpenPosition(stream),
             recipients,
             takesEveryWay: recipients.some((recipient) => opened.owed.get(recipient)!.sentCopies === EVERY_WAY_COPY)
         };
@@ -366,20 +347,6 @@ export class EdgeSenderLedger<Message> {
         if (owed.sentCopies === 1 && latest.position === opened.position) {
             this.roundTrips.acceptRoundTrip(recipient, nowMs - owed.lastCopyAtMs - latest.heldMs);
         }
-    }
-
-    private openStream(key: string): SendStream {
-        const known = this.streamsByKey.get(key);
-        const stream = known ?? { id: this.newStreamId(), nextPosition: 1, openMsgIds: new Map() };
-        this.streamsByKey.delete(key);
-        this.streamsByKey.set(key, stream);
-        if (this.streamsByKey.size > this.policy.maxStreams) {
-            const idle = [...this.streamsByKey].find(([, { openMsgIds }]) => openMsgIds.size === 0);
-            if (idle !== undefined && idle[0] !== key) {
-                this.streamsByKey.delete(idle[0]);
-            }
-        }
-        return stream;
     }
 }
 

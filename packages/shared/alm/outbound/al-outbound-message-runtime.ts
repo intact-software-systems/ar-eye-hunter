@@ -11,7 +11,7 @@ import {
 import type { ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALReceiptProofKeys, ALReceiptProofRefusal } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
-import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
+import type { ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceInboxResilience } from '../../queuebox/resource-inbox/resource-inbox-resilience.ts';
@@ -43,13 +43,14 @@ import type {
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
-import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
+import { toALOutboundPlannedOnce } from './admission/to-al-outbound-planned-once.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDiagnostic } from './congestion/al-outbound-congestion-diagnostic.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
+import { writeALOutboundCongestionDrop } from './congestion/write-al-outbound-congestion-drop.ts';
 import type { ALOutboundLateChildLeftOutDiagnostic } from './congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
 import type {
     ALOutboundControlAdmissionResult,
@@ -59,7 +60,7 @@ import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-ou
 import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
 import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
 import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
-import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
+import { admitALOutboundSessionLimits } from './lane/admit-al-outbound-session-limits.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundMessageDeadlineKind } from './lane/al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
@@ -1087,35 +1088,17 @@ export class ALOutboundMessageRuntime<TPrepared> {
         catch {
             return { lane: this.durable, planner: planOutgoingMessage };
         }
-        if (plan.congestionDrop !== undefined) {
-            writeALOutboundRuntimeDiagnostic(this.dependencies.diagnostics, {
-                kind: 'congestion',
-                carrier: this.dependencies.carrier,
-                cause: plan.congestionDrop.cause,
-                action: 'drop',
-                priority: plan.congestionDrop.priority,
-                msgId: msg.id.msgId,
-                atMs: this.dependencies.clock.nowMs(),
-                ...toALMessageTrace(msg)
-            });
-        }
-        if (charge === 'uncharged') {
-            return { lane: this.resolveLaneForPlan(plan), planner: toPlannedOnce(msg, plan, planOutgoingMessage) };
-        }
-        const charged = admitALOutboundOrderedTrackRate({
-            plan,
-            orderedTrackRate: this.dependencies.orderedTrackRate,
-            nowMs: this.dependencies.clock.nowMs()
-        });
-        const lane = this.resolveLaneForPlan(charged);
-        const bounded = lane === this.volatile
-            ? admitALOutboundVolatileBudget({
-                plan: charged,
-                budget: this.dependencies.volatileStores?.budget,
-                nowMs: this.dependencies.clock.nowMs()
-            })
-            : charged;
-        return { lane, planner: toPlannedOnce(msg, bounded, planOutgoingMessage) };
+        const { carrier, diagnostics, clock, orderedTrackRate, volatileStores } = this.dependencies;
+        const nowMs = clock.nowMs();
+        writeALOutboundCongestionDrop({ diagnostics, carrier, message: msg, atMs: nowMs, drop: plan.congestionDrop });
+        const volatileBudget = this.resolveLaneForPlan(plan) === this.volatile ? volatileStores?.budget : undefined;
+        const admitted = charge === 'uncharged'
+            ? plan
+            : admitALOutboundSessionLimits({ plan, orderedTrackRate, volatileBudget, nowMs });
+        return {
+            lane: this.resolveLaneForPlan(admitted),
+            planner: toALOutboundPlannedOnce(msg, admitted, planOutgoingMessage)
+        };
     }
 
     /**
@@ -1219,18 +1202,6 @@ export class ALOutboundMessageRuntime<TPrepared> {
             console.error('AL outbound delivery settlement sink failed', error);
         }
     }
-}
-
-/** The plan the router already made for this message, so its admission does not plan it twice. */
-function toPlannedOnce<TPrepared>(
-    planned: ALMessage,
-    plan: ALOutboundDispatchPlan<TPrepared>,
-    planner: ALOutboundPlanner<TPrepared>
-): ALOutboundPlanner<TPrepared> {
-    return (msg, authority) =>
-        msg === planned && authority === undefined
-            ? plan
-            : planner(msg, authority);
 }
 
 /** A throwing sink changes nothing the runtime or its carrier decided: the diagnostic follows the decision. */
