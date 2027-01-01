@@ -36,7 +36,14 @@ comparison on `claude/alm-large-room-today`.
   copy, so the record that already drops a second copy works for all of them.
 - **On time.** The page's engine starts the ledger when its time comes, beside a pass whose other tasks still read storage.
 - **No flood.** A frame that no open link leads to its recipient goes to nobody, and the resend repairs it.
-- **Nothing is stored.** The ledger is in memory (D1340), bounded in messages (500) and bytes (2 MiB).
+- **What is stored.** The ledger is in memory (D1340), bounded in messages (500) and bytes (2 MiB). Of an open
+  `local-checkpoint` send the page also saves one row: the frozen message, who has confirmed, whether it has a fallback
+  carrier, and when its time over RTC ends. The row is in the store that already saves such sends of the RTC carrier, at most
+  once a second. It goes when the send ends: everybody confirmed, cancelled, handed over, expired, or its time over without a
+  fallback carrier. Nothing is stored of a `volatile` send, and nothing at a relay or a receiver.
+- **After a reload.** The page that owns the session's work first lets the fallback watch the saved sends, as today. Then it
+  sends each again, in a new stream, to those alone who had not confirmed. A page with the setting off goes on with them
+  too, and a page with the setting on goes on with those of today's way: each ends the way it began.
 - **Where the ledger sits.** Behind the RTC carrier's own entry points: admit, cancel, hand over, deliver. So the message
   handle, the fallback, the subscriptions and edge order need no second path.
 
@@ -86,13 +93,46 @@ comparison on `claude/alm-large-room-today`.
    Chromium with two pages of the product and the in-memory API: the second of two messages in a row was confirmed in 40 of 40
    ends (`disconnect()`, a page told that it is hidden, navigating away, closing the tab; holds of 25 and 2,000 ms), and in 4 of 40 before.
    The end for a message that only misses players who left stays as today until the maintainer answers.
+5. **Saved messages** (built). A `local-checkpoint` send goes this way too, and goes on after a reload (D1406). Every test
+   of a reload runs over both ways: time, hand-over, a page that does not own the work yet, a store that cannot be read.
 
-After that, in this order and not yet in detail: `local-checkpoint`; the other recipient modes and ordered messages;
+After that, in this order and not yet in detail: the other recipient modes and ordered messages;
 measuring the hold; joins, crashes, hidden and frozen pages; the conformance lane; the count of what could be deleted.
+
+- **A receiver that reloaded too.** Its tab forgot what it had handed its application. It hears a message again if its
+  confirmation did not reach the sender, or if the sender hands the message to the server, which gets the whole audience of a
+  saved message. Both are so today. A receiver whose confirmation was saved hears nothing again over RTC.
+- **The last second.** A page that crashes loses what it changed since its last save, at most a second by default. A send of
+  that second is lost, as today.
+- **`rtc` alone after a reload.** The time over RTC goes on while the links come back, as today. If they take longer, the send
+  ends `failed` and nobody holds its handle.
+- **A saved send in memory.** Its copies are `volatile` frames, so the first one counts in the page's volatile budget, which
+  today's saved send does not. The bounds of the ledger hold for it as well.
+
+## Saving who confirmed, or sending to everybody again
+
+D1406 says that the page sends the saved message to its whole audience again. Both were measured on the in-memory room: one
+player missed the message, and the sender reloaded 1.2 s after the send. Frames are counted on every link, confirmations too.
+
+| Pages | Frames after the reload, to the missing alone | To everybody | Today's way |
+| ----- | --------------------------------------------- | ------------ | ----------- |
+| 5     | 2                                             | 8            | 2           |
+| 15    | 6                                             | 97           | 28          |
+| 30    | 24                                            | 369          | 71          |
+
+Saving who confirmed takes about 15 lines, and no more writes: a page saves once a second at most, however often the row
+changed. In the run with 30 pages the sender wrote 3 times with either. Until the reload all 30 pages together wrote 4 rows
+(4 KB) this way and 265 rows (330 KB) today's way, as today each relay saves what it passes on. It also spares an
+application that reloaded a second copy. So the page saves it.
+
+**The time left.** Today a page that reloads at once ends 8 s after the send, and one that was away for 12 s still had 4 s. So
+time without a page does not count. Here a row is saved with every copy, at most 2 s apart, and only what passed beyond that
+counts as time away: 8 s, and 4 to 5 s.
 
 ## Rulings it touches
 
-**Kept as they are:** D1340 (memory only), D1406 (a saved message goes on over RTC), D56, D1440 and D532 (when and how the
+**Kept as they are:** D1340 (the ledger itself is in memory only), D1406 (a saved message goes on over RTC; the page also saves
+who confirmed, which that entry did not ask for), D56, D1440 and D532 (when and how the
 server takes over, and a leaver it counts as outside).
 
 **Narrowed here:** D1370, as the table above says.

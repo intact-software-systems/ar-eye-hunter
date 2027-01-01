@@ -160,7 +160,7 @@ describe('the sender ledger of edge delivery', () => {
         const ledger = createLedger();
         open(ledger, toSend('m1', { expiresAtMs: START_MS + 2_000 }), START_MS);
 
-        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000)).toEqual({ copies: [], unconfirmed: [] });
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000)).toMatchObject({ copies: [], unconfirmed: [], expired: [{ msgId: 'm1' }] });
         expect(ledger.readReceipt('m1')).toBeUndefined();
     });
 

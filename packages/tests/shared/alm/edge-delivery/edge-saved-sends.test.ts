@@ -5,6 +5,7 @@ import '../../../setup-browser-indexeddb.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 
+import { EdgeSavedSends } from '@shared/alm/edge-delivery/edge-saved-sends.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 
 import { createTakeableDurableWorkOwnership } from '../checkpoint/al-checkpoint-test-support.ts';
@@ -222,6 +223,17 @@ describe('a saved room send over RTC whose page reloads', () => {
             await room.run(3_000, 100);
             expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
         });
+    });
+
+    it('keeps no row of a message that expired while the page was there', async () => {
+        const remove = vi.spyOn(EdgeSavedSends.prototype, 'remove');
+        const room = createSavingRoom(undefined);
+        room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+        const message = createSavedSend('hello', { constraints: { expiresAtMs: Date.now() + 2_000 } });
+        await room.page('a').enqueue(message);
+        await room.run(2_200, 100);
+
+        expect(remove.mock.calls).toEqual([[message.id.msgId]]);
     });
 
     it('states a row that it cannot read, leaves it, and goes on with every other', async () => {
