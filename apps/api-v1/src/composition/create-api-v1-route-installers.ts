@@ -34,6 +34,10 @@ import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
 import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
 import {
+    registerAdminAccountRemovalRoute,
+    type AdminAccountRemovalRouteDependencies
+} from '../admin-operations/register-admin-account-removal-route.ts';
+import {
     registerAdminAccountRoutes,
     type AdminAccountRouteDependencies
 } from '../admin-operations/register-admin-account-routes.ts';
@@ -68,6 +72,10 @@ import {
     type EventInvitationRoutes
 } from '../room-events/register-event-invitation-routes.ts';
 import * as adminSupportRoutes from '../routes/admin-support-routes.ts';
+import {
+    registerAuthPasswordRoutes,
+    type AuthPasswordRouteDependencies
+} from '../routes/auth/register-auth-password-routes.ts';
 import * as configRoutes from '../routes/config-route.ts';
 import * as graphTopologyRoutes from '../routes/graph-topology-routes.ts';
 import * as iceRoutes from '../routes/ice-route.ts';
@@ -96,7 +104,8 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly readiness: ApiV1Runtime['readiness'];
     readonly appAuthInboxService:
         & configRoutes.ConfigRouteDependencies['appAuthInbox']
-        & AdminAccountRouteDependencies['accounts'];
+        & AdminAccountRouteDependencies['accounts']
+        & AuthPasswordRouteDependencies['accounts'];
     readonly groupStateInboxService:
         & ApiV1StateSnapshotRouteRuntime['groupStateInboxService']
         & AdminRoomCloseRouteDependencies['rooms'];
@@ -172,6 +181,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly nearby: NearbyAdmissionRoutes | null;
     readonly eventInvitations: Omit<EventInvitationRoutes, 'requireSession'> | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
+    readonly accountRemoval: AdminAccountRemovalRouteDependencies['removal'];
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
@@ -432,6 +442,11 @@ function registerApiV1StateRoutes<
         build: input.build,
         getWsTopicPolicy: () => ws.getTopicPolicy()
     });
+    registerAuthPasswordRoutes(app, {
+        accounts: input.runtime.appAuthInboxService,
+        requireApiAuthSession: requireSession,
+        rateLimits: input.authentication.rateLimits
+    });
     iceRoutes.registerIceRoutes(app, {
         requireApiAuthSession: requireTransportSession,
         configuration: input.ice,
@@ -516,6 +531,11 @@ function registerApiV1AdministrationRoutes<
     });
     registerAdminAccountRoutes(app, {
         accounts: input.runtime.appAuthInboxService,
+        adminClientIds: input.topology.adminClientIds,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminAccountRemovalRoute(app, {
+        removal: input.accountRemoval,
         adminClientIds: input.topology.adminClientIds,
         requireApiAuthSession: requireSession
     });

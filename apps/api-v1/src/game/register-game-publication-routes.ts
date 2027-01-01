@@ -1,5 +1,4 @@
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 
 import {
     readGamePublications,
@@ -71,7 +70,6 @@ function registerPlayerPublication(app: Hono, dependencies: PublicationRoutes, p
             return gameFailure(context, toError(error));
         }
     });
-    app.use(path + '/requests/*', bodyLimit({ maxSize: 2048 }));
     app.post(path + '/requests/:requestId', async (context) => {
         try {
             const guest = await requireGuest(context, dependencies.scope);

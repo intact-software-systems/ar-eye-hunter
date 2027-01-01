@@ -9,6 +9,7 @@
   "include": [
     "playwright.config.ts",
     "smoke.config.ts",
+    "iphone.config.ts",
     "multiplayer.config.ts",
     "islands.config.ts",
     "vite.config.ts",

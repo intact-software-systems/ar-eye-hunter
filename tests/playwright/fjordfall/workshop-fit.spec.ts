@@ -4,6 +4,7 @@ import {
     type Locator
 } from '@playwright/test';
 
+import { addPageStyle } from '../page-headers/add-page-style.ts';
 import { button, picture } from './studio-controls.ts';
 
 test.use({ hasTouch: true, serviceWorkers: 'block' });
@@ -75,7 +76,7 @@ test('Larger text stays inside paper tools and Wake controls', async ({ page }) 
     const saved = button(page, 'Saved');
     await expect(saved).toBeVisible();
     await picture(page, 'standard');
-    await page.addStyleTag({ content: 'button {font-size:20px !important}' });
+    await addPageStyle(page, 'button {font-size:20px !important}');
     for (const action of ['Home screen', 'Worlds', 'Saved', 'Enter world']) {
         await fits(button(page, action));
     }
@@ -112,7 +113,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
     await name.fill(drawing);
     await name.blur();
     await expect(button(page, 'Saved')).toBeVisible();
-    await page.addStyleTag({ content: 'button, input {font-size:20px !important}' });
+    await addPageStyle(page, 'button, input {font-size:20px !important}');
     for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 480, height: 320 }]) {
         await page.setViewportSize(size);
         await picture(page, 'large-workshop-' + size.width);
@@ -160,7 +161,7 @@ for (const selector of ['button', ':root, button']) {
         for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
             await button(page, name).tap();
         }
-        await page.addStyleTag({ content: selector + ' {font-size:20px !important}' });
+        await addPageStyle(page, selector + ' {font-size:20px !important}');
         await button(page, 'Focus').tap();
         const hint = page.getByRole('status', { name: 'Tap Painted side to see your drawing again.' });
         await expect(hint).toBeVisible();
@@ -196,9 +197,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         expect.soft(box.x - right, name).toBeGreaterThanOrEqual(8);
         right = box.x + box.width;
     }
-    await page.addStyleTag({
-        content: ':root {font-size:20px} button,label,input,summary {font-size:1rem !important}'
-    });
+    await addPageStyle(page, ':root {font-size:20px} button,label,input,summary {font-size:1rem !important}');
     for (const [width, height] of [[320, 568], [568, 320], [480, 320], [844, 390], [820, 1180]]) {
         await page.setViewportSize({ width, height });
         await picture(page, 'shape-large-' + width);

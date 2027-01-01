@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { addPageStyle } from '../page-headers/add-page-style.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('missing targets follow the numbered steps through reordering and repair', async ({ page }) => {
@@ -85,7 +86,7 @@ test('long rule choices remain readable with larger text in a narrow tray', asyn
     await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('Creation arrives');
     await page.getByRole('combobox', { name: 'If', exact: true }).selectOption('Variable at least');
     await page.getByRole('combobox', { name: 'Then', exact: true }).selectOption('Add to variable');
-    await page.addStyleTag({ content: ':root { font-size: 125% !important }' });
+    await addPageStyle(page, ':root { font-size: 125% !important }');
 
     for (const name of ['When', 'If', 'Then']) {
         const choice = page.getByRole('combobox', { name, exact: true });

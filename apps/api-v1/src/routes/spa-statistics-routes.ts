@@ -11,6 +11,7 @@ import type {
 } from '@shared/api/spa-statistics-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { readClientStateRouteScope } from './read-client-state-route-scope.ts';
 
 export interface SpaStatisticsRouteReadWorkspaceInput {
     readonly scope: StateScope;
@@ -59,7 +60,7 @@ export function registerSpaStatisticsRoutes(
                 dependencies,
                 (authSession) =>
                     dependencies.statistics.readWorkspaceSummary({
-                        scope: toScope(context),
+                        scope: readClientStateRouteScope(context),
                         authSession
                     })
             )
@@ -73,7 +74,7 @@ export function registerSpaStatisticsRoutes(
                 dependencies,
                 (authSession) =>
                     dependencies.statistics.readGroupStats({
-                        scope: toScope(context),
+                        scope: readClientStateRouteScope(context),
                         groupId: context.req.param('groupId'),
                         authSession
                     })
@@ -88,7 +89,7 @@ export function registerSpaStatisticsRoutes(
                 dependencies,
                 (authSession) =>
                     dependencies.statistics.readMyRealtimeStatus({
-                        scope: toScope(context),
+                        scope: readClientStateRouteScope(context),
                         authSession
                     })
             )
@@ -109,13 +110,6 @@ async function respondToSpaStatisticsRequest(
     catch (error) {
         return toErrorResponse(context, error);
     }
-}
-
-function toScope(context: Context): StateScope {
-    return {
-        applicationId: context.req.param('applicationId'),
-        workspaceId: context.req.param('workspaceId')
-    };
 }
 
 function toErrorResponse(

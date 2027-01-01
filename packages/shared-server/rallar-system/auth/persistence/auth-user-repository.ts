@@ -1,6 +1,6 @@
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { RuntimeStateJsonStore } from '../../../runtime-state/runtime-state-json-store.ts';
-import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
+import type { RuntimeStateEntryRead, RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type {
     RuntimeStateConditionalWriteResult,
     RuntimeStateRepositoryLike
@@ -14,6 +14,11 @@ import {
     authNormalizedUsernameKey
 } from './auth-storage-keys.ts';
 import { decodePersistedAuthUser, type PersistedAuthUser } from './persisted-auth-user.ts';
+import {
+    AUTH_PASSWORD_RESETS_NAMESPACE,
+    decodePersistedPasswordReset,
+    type PersistedPasswordReset
+} from './persisted-password-reset.ts';
 
 export class AuthUserRepository extends RuntimeStateJsonStore {
     constructor(repository: RuntimeStateRepositoryLike) {
@@ -110,6 +115,15 @@ export class AuthUserRepository extends RuntimeStateJsonStore {
             throw new TypeError('Persisted auth user client id identity differs');
         }
         return { entry: stored.entry, value };
+    }
+
+    async readPasswordResetEntry(clientId: string): Promise<RuntimeStateEntryRead<PersistedPasswordReset>> {
+        const read = await this.getJsonEntryRead(AUTH_PASSWORD_RESETS_NAMESPACE, authClientIdKey(clientId));
+        return {
+            value: read.value &&
+                { entry: read.value.entry, value: decodePersistedPasswordReset(clientId, read.value.value) },
+            expiredEntry: read.expiredEntry
+        };
     }
 
     normalizedUsernameStorageKey(normalizedUsername: string): string {

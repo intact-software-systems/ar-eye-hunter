@@ -73,7 +73,15 @@ describe('durable matchmaking reservations', () => {
                 pool: read.pool,
                 policy,
                 nowEpochMs: now + 2,
-                command: { action: 'cancel', principalId: 'bob', sessionId: 'bob', ...sessionLifetime, searchId: 'search-bob', capturedAtEpochMs: now + 2 }
+                command: {
+                    action: 'cancel',
+                    principalId: 'bob',
+                    sessionId: 'bob',
+                    ...sessionLifetime,
+                    searchId: 'search-bob',
+                    capturedAtEpochMs: now + 2,
+                    beganInEndedSession: false
+                }
             });
             const write = computeMatchmakingStorage({ read, transition, finishedRetentionMs: 60000 });
             await expect(storage.sql.begin(async (transaction) => {

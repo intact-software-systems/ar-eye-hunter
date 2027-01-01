@@ -37,7 +37,7 @@ export function registerEventGuestTransferRoutes(app: Hono, dependencies: EventG
         context.header('Cache-Control', 'no-store');
         try {
             const lobby = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! };
-            const requestId = assertApiMutationRequestId(context.req.param('requestId')!);
+            const requestId = assertApiMutationRequestId(context.req.param('requestId'));
             const body = await context.req.json<ApiJsonValue>();
             if (!isApiJsonObject(body)) throw new TypeError('Expected a guest transfer request.');
             const action = requireOneOf(body.action, ['issue-transfer', 'redeem-transfer', 'cancel-transfer'] as const, 'Guest transfer action');

@@ -62,6 +62,7 @@ it('says beside the sign-in form that the session has ended, and shows a panel e
 
     show(lobbyState(undefined, SESSION_ENDED));
     expect(root.querySelector('#sign-in')).not.toBeNull();
+    expect(root.querySelector('#sign-in')?.textContent).toContain('Forgot your password? Ask the person who invited you for a link.');
     expect(readAlert()).toBe(SESSION_ENDED);
 
     // A failed entry belonged to the session that ended.

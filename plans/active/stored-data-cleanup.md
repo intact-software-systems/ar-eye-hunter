@@ -1,6 +1,6 @@
 # Cleaning up old stored data
 
-Status: slices 1 and 2 are built. The maintainer chose 90 days, and 2 days for renewals
+Status: slices 1, 2 and 4 are built. The maintainer chose 90 days, and 2 days for renewals
 ([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built, and step 4 waits for an answer.
 
 ## Problem
@@ -158,16 +158,39 @@ of a room that has been removed, and a document that an administrator erased. Sl
 
 ### A request to delete a person's data
 
-One AppInbox command for one account, in this order:
+Built as slice 4; the choices are in [D1505](../../docs/decisions/alm/d1505.md), the steps for an administrator in
+[hosted accounts](../../docs/hosted-accounts.md#delete-a-players-data). One request runs these steps, each an AppInbox command of its own:
 
-1. End the sessions and disable the account.
-2. Remove the account, principal, devices, friends profile and party rows. Leave or hand over rooms with the existing commands.
-3. After R, remove the person's `client_state_events`. The key starts with application, workspace and player, so this needs no new index.
-4. Room events hold the person's id inside the text, for the others' history. They leave with the kept time. A kept time "for ever" would need a rewrite of these rows instead.
-5. Remove the person's own shared documents. In a document shared with others, the edits stay and the ids are the open point.
-6. Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+1. Block the account and end its sessions.
+2. Remove the entry in the friends of others, 50 lists a transaction, and the same friends from the player's own list. The last of them deletes that list.
+3. Leave the party, a match search and the rooms with the existing commands. An owned room goes to another member, or closes.
+4. Remove the personal documents, 5 a transaction.
+5. Remove the principal, devices, a friend list that a closing connection stored again, an unused code for a new password and the account, 100 rows a transaction. The
+   account and its username go together, last.
 
-Tournament results name a person too. Whether they are kept without a name needs its own question, asked with slice 4.
+A search of every table on PostgreSQL, before and after, for a player with a friend, a party, two owned rooms, a joined room, a personal and a
+shared document:
+
+| Where                                                                                         | Holds                | Goes                                                 |
+| --------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
+| account, principal, devices, friends profile, friends of others, party, personal documents    | name and id          | with the command                                     |
+| `resource_inbox`, `resource_inbox_results`, expiring rows of `runtime_state_store`            | name and id          | by their own expiry, commands and results in about R |
+| `client_state_events`, `group_state_events`                                                   | id                   | after the kept time                                  |
+| room, member, presence-admission and layout rows of `runtime_state_store`                     | id                   | with the room; a lasting room's rows stay            |
+| `crdt_updates` of documents shared with others                                                | name, id and content | **stays**, question 2                                |
+| tournaments and results (read in code, not run)                                               | id                   | **stays**, the default of question 1                 |
+| weekly series and tournaments the player organized (read, not run)                            | id                   | **stays**; nobody can change them afterwards         |
+| device consents of room events: in the event's rows and its seat reservations (read, not run) | id                   | with the seat or the end of the event                |
+
+The player events are not removed early after R: that would need a second command a day later, and they go after 90 days anyway.
+Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+
+The search is repeated on three processes by a proof that no CI lane runs yet. From `packages/shared-test`, with a test database:
+
+```sh
+bun run black-box-runner/cluster-proofs/account-removal/api-v1-account-removal-proof.mts --backend=postgres \
+  --port=19880 --secondary-port=19881 --tertiary-port=19882 --artifact-dir=../../tmp/api-v1-black-box/account-removal
+```
 
 ## Slices
 
@@ -176,9 +199,7 @@ Tournament results name a person too. Whether they are kept without a name needs
 | 1. Room and player events (built)  | both tables stop growing past their kept time, on three processes, and a repeated command inside R still gets its first answer                      | pure compute and validate at each limit's edge; PostgreSQL: a page, a second run, two runs at once, a rollback; start-up refusal; a black-box recipe on three processes with one short kept time; the medium-scale gate; query plan of the page |
 | 2. The page says it is cut (built) | a cursor older than the kept time gets a named answer                                                                                               | route test, OpenAPI contract, the cursor-paging recipe                                                                                                                                                                                          |
 | 3. Whole documents and idle guests | a removed room's document, layout rows and guests without a room are gone; an erased document's content is gone; a late edit does not bring it back | erase and retirement on PostgreSQL, late append, catch-up of a removed document                                                                                                                                                                 |
-| 4. Delete a person's data          | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
-
-Slice 4 is an outline.
+| 4. Delete a person's data (built)  | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
 
 ### What slices 1 and 2 built
 
@@ -304,7 +325,57 @@ while the API writes, and leaves an invalid index when it fails. The statement t
 
 The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog and in 0.1 ms with nothing due, and 1,000 rows are removed in 16 ms.
 
-## Question for the maintainer
+## Questions for the maintainer about a removed person
+
+The maintainer has not been asked yet. Nothing below is built. Question 1 has a default, question 2 is open.
+
+### 1. Tournament results
+
+"When a player's data is deleted, what happens to that player in finished tournaments?" The rows hold the account id and no name (read).
+
+| Option                                  | Cost to players                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1. **Keep the id (recommended)**        | none: brackets and winners stay right. The id leads to no name once the account is gone     |
+| 2. Put "removed player" in its place    | brackets stay readable. Two removed players must stay apart, so each needs a new made-up id |
+| 3. Delete the tournaments of the player | the other players lose their results                                                        |
+
+**Chosen as the default: 1.** It needs no work and costs the others nothing. It can be changed later, because the rows keep the id that a later
+command would look for. Option 2 is a new command that rewrites finished results.
+
+### 2. Edits in documents shared with others
+
+"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Each edit is stored with the username, the
+account id and its content (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
+
+| Option                                                 | Cost to players                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                         |
+| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. An administrator can no longer look up who made the edit |
+| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                               |
+
+Recommended: 2. It would replace the username and the account id in the stored edits, a page at a time, as one more step of the removal. What the
+person wrote stays; if that itself names the person, an administrator erases the document.
+
+The size of the work, measured on 2026-12-31. The username is only in the column `principal_id`. The account id is in the column `actor_id` and, when the
+browser wrote it, also inside the stored edit, which has a hash.
+
+| Who reads the two columns         | What it does with them                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| the limit of edits a minute       | counts `actor_id` over the last minute, for the person who edits (read)                          |
+| a repeated edit                   | is recognised by its id and hash; the answer gives the columns back as they are stored now (run) |
+| catch-up, debug export and backup | pass both on; the browser uses neither (read)                                                    |
+| the row decoder                   | needs text in both, so they take a fixed word and not null (read)                                |
+| the integrity check               | stays `valid` with both replaced (run)                                                           |
+| authorization and audit           | nothing: they use the session and the command (read)                                             |
+
+- **Only the columns** (the name goes, the id stays inside the edits): one more scope of the page command, a read and an update beside the ones for
+  personal documents. No document row changes, so nobody's edit meets a conflict.
+- **Also the id inside the edits**: each edit is decoded and written again with a new hash, and the document's stored byte count and revision change
+  with it. With the old hash the document cannot be read (run). An edit made at the same time then meets a conflict and is tried again.
+- Time on PostgreSQL 16 with 200,000 made-up edits of 1.4 KB: 500 edits take 20 to 60 ms. Without an index on `actor_id` the last page
+  reads the whole table, 90 ms; an index is a migration and takes 1.4 MB.
+
+## Answered: how long history is kept
 
 Asked on a decision card and answered on 2026-12-30: **90 days**. The options as the plan put them:
 

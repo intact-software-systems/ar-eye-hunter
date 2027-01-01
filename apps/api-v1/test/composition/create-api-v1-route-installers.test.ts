@@ -345,8 +345,12 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
     };
 }
 
-function createFeatureInputs(): Pick<CreateApiV1RouteInstallersInput, 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'> {
+function createFeatureInputs(): Pick<
+    CreateApiV1RouteInstallersInput,
+    'accountRemoval' | 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'
+> {
     return {
+        accountRemoval: { remove: rejectUnusedOperation },
         parties: {
             offers: null,
             reader: { read: rejectUnusedOperation },
@@ -503,7 +507,10 @@ function createAuthRuntime(): Pick<ApiV1RouteInstallerRuntime, 'authSessionRepos
             issueWebSocketTicket: rejectUnusedOperation,
             issueAgentSessionTickets: rejectUnusedOperation,
             consumeAgentSessionTicket: rejectUnusedOperation,
-            setAccountAccess: rejectUnusedOperation
+            setAccountAccess: rejectUnusedOperation,
+            issuePasswordReset: rejectUnusedOperation,
+            changePassword: rejectUnusedOperation,
+            resetPassword: rejectUnusedOperation
         },
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
     };

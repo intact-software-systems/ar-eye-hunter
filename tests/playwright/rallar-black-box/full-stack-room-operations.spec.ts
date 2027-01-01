@@ -10,6 +10,9 @@ import {
 
 const config = readFullStackConfig();
 const SESSION_ENDED_FAILURE = 'Room operation or inspection failed: Your session has ended. Sign in to continue.';
+const FIRST_PASSWORD = 'a-forgotten-password';
+const NEW_PASSWORD = 'a new password of my own';
+const PASSWORD_SET = 'You can now sign in in your game with the new password.';
 
 test.describe('operator room inspection through visible controls', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -249,7 +252,7 @@ test.describe('operator room inspection through visible controls', () => {
         expect(await login()).toBe(200);
         await signInOperator(page, 'admin', 'admin');
 
-        await page.getByText('Block or unblock an account', { exact: true }).click();
+        await page.getByText('Player accounts', { exact: true }).click();
         // The test server's administrator has no account row, so only its client id names it.
         const { clientId } = await readBrowserAuthSession(page);
         const blockRequests = '**/api/admin/operations/accounts/block/requests/*';
@@ -277,6 +280,173 @@ test.describe('operator room inspection through visible controls', () => {
         await expect(page.getByRole('button', { name: 'Close room', exact: true })).toHaveCount(0);
         await page.screenshot({ path: testInfo.outputPath('closed-room.png'), fullPage: true });
     });
+
+    test(
+        'removes an account for good after its username is typed twice on a phone',
+        async ({ page, request }, testInfo) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            const username = `removed-${uniqueSuffix()}`;
+            const credentials = { username, password: 'a-password-for-this-test' };
+            const post = async (operation: 'register' | 'login') =>
+                (await request.post(`${config.apiBaseUrl}/api/auth/${operation}/requests/${crypto.randomUUID()}`, {
+                    data: credentials
+                })).status();
+            expect(await post('register')).toBe(201);
+            expect(await post('login')).toBe(200);
+            await signInOperator(page, 'admin', 'admin');
+            await page.getByText('Player accounts', { exact: true }).click();
+            const remove = page.getByRole('button', { name: 'Remove account for good', exact: true });
+            const confirmation = page.getByLabel('Type the username again to remove the account', { exact: true });
+            await page.getByLabel('Account username', { exact: true }).fill(username);
+            await confirmation.fill(username.slice(0, -1));
+            await expect(remove).toBeDisabled();
+            await confirmation.fill(username);
+            // The answer of the first request is lost; the repeat under the same id gives it.
+            const removals = '**/api/admin/operations/accounts/remove/requests/*';
+            const answered = Promise.withResolvers<void>();
+            await page.route(removals, async (route) => {
+                await answered.promise;
+                await route.fetch();
+                await route.abort('connectionreset');
+            }, { times: 1 });
+            await remove.click();
+            await expectOtherAccountActionsOff(page);
+            answered.resolve();
+            const resume = page.getByRole('button', { name: `Continue the removal of ${username}`, exact: true });
+            await expect(resume).toBeVisible();
+            await expectOtherAccountActionsOff(page);
+            await page.screenshot({ path: testInfo.outputPath('unfinished-removal.png'), fullPage: true });
+            await resume.click();
+            await expect(page.getByText(`${username} is removed.`)).toBeVisible();
+            await expect(page.getByRole('alert')).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Unblock account', exact: true })).toBeEnabled();
+            await page.screenshot({ path: testInfo.outputPath('removed-account.png'), fullPage: true });
+            expect(await post('login')).toBe(401);
+            expect(await post('register')).toBe(201);
+        }
+    );
+});
+
+test.describe('a player sets a new password', () => {
+    test.skip(!config.enabled, config.skipReason);
+
+    test(
+        'with the link that the administrator copies from the console',
+        async ({ page, browser, request }, testInfo) => {
+            const username = await registerPlayer(request);
+            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.setViewportSize({ width: 390, height: 844 });
+            await signInOperator(page, 'admin', 'admin');
+            await page.getByText('Player accounts', { exact: true }).click();
+            await makeCode(page, `no-${username}`);
+            await expect(page.getByRole('alert')).toContainText('Account not found');
+            await makeCode(page, username);
+            await expect(page.getByText(`Code for ${username}:`)).toBeVisible();
+            await page.getByRole('button', { name: 'Copy link', exact: true }).scrollIntoViewIfNeeded();
+            await page.screenshot({ path: testInfo.outputPath('console-code.png'), fullPage: true });
+            const [link, code] = [await copy(page, 'link'), await copy(page, 'code')];
+            expect(new URL(link).search).toBe('');
+
+            const phone = await browser.newContext({ viewport: { width: 320, height: 640 }, hasTouch: true });
+            const player = await phone.newPage();
+            const requested: string[] = [];
+            player.on('request', (sent) => requested.push(sent.url().split('#')[0]));
+            await player.goto(link);
+
+            await expect(player.getByText(`For the account ${username}.`)).toBeVisible();
+            expect(new URL(player.url()).hash).toBe('');
+            await expectFitsWidth(player);
+            const password = player.getByLabel('New password', { exact: true });
+            await password.fill(NEW_PASSWORD);
+            await player.getByRole('button', { name: 'Show new password' }).tap();
+            await expect(password).toHaveAttribute('type', 'text');
+            await player.screenshot({ path: testInfo.outputPath('password-page.png'), fullPage: true });
+            await player.getByRole('button', { name: 'Set password' }).tap();
+
+            await expect(player.getByText(PASSWORD_SET)).toBeVisible();
+            await expect(player.getByRole('heading', { name: 'Your new password is set' })).toBeFocused();
+            await player.screenshot({ path: testInfo.outputPath('password-set.png'), fullPage: true });
+            expect(await signIn(request, username, NEW_PASSWORD)).toBe(200);
+            expect(await signIn(request, username, FIRST_PASSWORD)).toBe(401);
+            expect(requested.filter((url) => url.includes(code) || url.includes(username))).toEqual([]);
+
+            await player.goto(link);
+            await setPassword(player, 'yet another password');
+            await expect(player.getByRole('alert')).toContainText('This code does not work.');
+            await player.screenshot({ path: testInfo.outputPath('refused-code.png'), fullPage: true });
+            await expectFitsWidth(player);
+            expect(await signIn(request, username, NEW_PASSWORD)).toBe(200);
+            await phone.close();
+        }
+    );
+
+    test('with a typed code, and once more when the answer was lost', async ({ page, request }) => {
+        const username = await registerPlayer(request);
+        const code = await issueCode(request, username);
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.goto('/password/');
+        await expectFitsWidth(page);
+        const sent: string[] = [];
+        await page.route('**/api/auth/password/reset/requests/*', async (route) => {
+            sent.push(route.request().url());
+            if (sent.length > 1) {
+                await route.continue();
+                return;
+            }
+            await route.fetch();
+            await route.abort('connectionreset');
+        });
+
+        await page.getByLabel('Username', { exact: true }).fill(username);
+        await page.getByLabel('Code', { exact: true }).fill(code.toLowerCase().replaceAll('-', ' '));
+        await setPassword(page, NEW_PASSWORD);
+        await expect(page.getByRole('alert')).toHaveText('Could not reach the server. Try again in a moment.');
+        await page.getByRole('button', { name: 'Set password' }).click();
+
+        await expect(page.getByText(PASSWORD_SET)).toBeVisible();
+        expect(sent).toEqual([sent[0], sent[0]]);
+        expect(await signIn(request, username, NEW_PASSWORD)).toBe(200);
+    });
+
+    test('with the current password, which must be right', async ({ page, request }) => {
+        const username = await registerPlayer(request);
+        await page.goto('/password/');
+        await page.getByLabel('My current password').check();
+        await page.getByLabel('Username', { exact: true }).fill(username);
+        await page.getByLabel('Current password', { exact: true }).fill('a guess');
+        await setPassword(page, NEW_PASSWORD);
+        await expect(page.getByRole('alert')).toHaveText('Wrong username or password.');
+
+        const signedOut = page.waitForResponse('**/api/auth/logout/requests/*');
+        await page.getByLabel('Current password', { exact: true }).fill(FIRST_PASSWORD);
+        await page.getByRole('button', { name: 'Set password' }).click();
+
+        await expect(page.getByText(PASSWORD_SET)).toBeVisible();
+        expect((await signedOut).status()).toBe(200);
+        expect(await signIn(request, username, NEW_PASSWORD)).toBe(200);
+        expect(await signIn(request, username, FIRST_PASSWORD)).toBe(401);
+    });
+
+    test('and learns that the account is blocked, or that the link has expired', async ({ page, request }) => {
+        const username = await registerPlayer(request);
+        const administrator = await signInAdministrator(request);
+        const code = await issueCode(request, username);
+        const blocked = await administrator(`accounts/block`, { username });
+        expect(blocked.status()).toBe(200);
+
+        await page.goto(`/password/#${new URLSearchParams({ username, code: 'AAAA-AAAA-AAAA-AAAA', until: '1' })}`);
+        await setPassword(page, NEW_PASSWORD);
+        await expect(page.getByRole('alert')).toHaveText(
+            'This link has expired. Ask the person who invited you for a new link.'
+        );
+        // The same tab: only the part behind the `#` changes.
+        await page.goto(`/password/#${new URLSearchParams({ username, code })}`);
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await setPassword(page, NEW_PASSWORD);
+
+        await expect(page.getByText(`But the account ${username} is blocked`)).toBeVisible();
+        expect(await signIn(request, username, NEW_PASSWORD)).toBe(401);
+    });
 });
 
 async function signInOperator(page: Page, username: string, password: string): Promise<void> {
@@ -287,11 +457,20 @@ async function signInOperator(page: Page, username: string, password: string): P
     await page.getByText('Room operations and recovery', { exact: true }).click({ timeout: 15_000 });
 }
 
+/** Nobody may unblock an account, or act on another one, while its removal runs or waits to be continued. */
+async function expectOtherAccountActionsOff(page: Page): Promise<void> {
+    for (const name of ['Make a code', 'Unblock account', 'Remove account for good']) {
+        await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+    }
+    await expect(page.getByLabel('Account username', { exact: true })).toBeDisabled();
+    await expect(page.getByLabel(/^To block:/u)).toBeDisabled();
+}
+
 async function blockAccount(page: Page, username: string): Promise<void> {
     const block = page.getByRole('button', { name: 'Block account', exact: true });
     await page.getByLabel('Account username', { exact: true }).fill(username);
     await expect(block).toBeDisabled();
-    await page.getByLabel('Signed out everywhere, and no sign-in until unblocked.').check();
+    await page.getByLabel('To block: signed out everywhere, and no sign-in until unblocked.').check();
     await block.click();
 }
 
@@ -392,4 +571,57 @@ async function recomputeTopology(
         expect(work.status()).toBe(200);
         return (await work.json()).status;
     }, { timeout: 30_000 }).toBe('completed');
+}
+
+async function makeCode(page: Page, username: string): Promise<void> {
+    await page.getByLabel('Account username', { exact: true }).fill(username);
+    await page.getByRole('button', { name: 'Make a code', exact: true }).click();
+}
+
+async function copy(page: Page, what: 'link' | 'code'): Promise<string> {
+    await page.getByRole('button', { name: `Copy ${what}`, exact: true }).click();
+    await expect(page.getByText(what === 'link' ? 'Link copied.' : 'Code copied.', { exact: true })).toBeVisible();
+    return await page.evaluate(() => navigator.clipboard.readText());
+}
+
+async function setPassword(page: Page, password: string): Promise<void> {
+    await page.getByLabel('New password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Set password' }).click();
+}
+
+async function expectFitsWidth(page: Page): Promise<void> {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+        0
+    );
+}
+
+async function registerPlayer(request: APIRequestContext): Promise<string> {
+    const username = `forgot-${uniqueSuffix()}`;
+    const registered = await postAuth(request, 'register', { username, password: FIRST_PASSWORD });
+    expect(registered.status(), await registered.text()).toBe(201);
+    return username;
+}
+
+async function signIn(request: APIRequestContext, username: string, password: string): Promise<number> {
+    return (await postAuth(request, 'login', { username, password })).status();
+}
+
+async function postAuth(request: APIRequestContext, operation: 'login' | 'register', data: object) {
+    return await request.post(`${config.apiBaseUrl}/api/auth/${operation}/requests/${crypto.randomUUID()}`, { data });
+}
+
+async function signInAdministrator(request: APIRequestContext) {
+    const { accessToken, clientId } = await (await postAuth(request, 'login', { username: 'admin', password: 'admin' }))
+        .json();
+    return async (operation: string, data: object) =>
+        await request.post(`${config.apiBaseUrl}/api/admin/operations/${operation}/requests/${crypto.randomUUID()}`, {
+            data,
+            headers: { authorization: `Bearer ${accessToken}`, 'x-client-id': clientId }
+        });
+}
+
+async function issueCode(request: APIRequestContext, username: string): Promise<string> {
+    const issued = await (await signInAdministrator(request))('accounts/password-reset', { username });
+    expect(issued.status()).toBe(200);
+    return (await issued.json()).code;
 }

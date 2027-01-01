@@ -6,6 +6,7 @@ import type { MatchmakingCommand } from '@shared-server/rallar-system/matchmakin
 import { installMatchmakingDeadline } from '@shared-server/rallar-system/matchmaking/matchmaking-deadline.ts';
 import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
 import { MatchmakingService } from '@shared-server/rallar-system/matchmaking/matchmaking-service.ts';
+import { MATCHMAKING_POOLS_NAMESPACE } from '@shared-server/rallar-system/matchmaking/matchmaking-storage-codec.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
@@ -112,6 +113,28 @@ describe('matchmaking through authenticated AppInbox', () => {
             await storage.close();
         }
     });
+    it('cancels the search of a gathering from another session once the one that began it has ended', async () => {
+        const storage = await createResourceInboxTestStorage('matchmaking_gathering_cancel');
+        try {
+            const fixture = await testRuntime(storage);
+            const alice = fixture.sessions[0]!;
+            const phone = { ...alice, sessionId: 'session-alice-phone', accessToken: 'test-only-alice-phone' };
+            await fixture.auth.putSession(phone);
+            await runCommand(fixture, testCommand(alice, { action: 'start', searchId: 'alice-search' }, 'start-alice'));
+            await storeAsGathering(storage);
+            const cancel = (requestId: string) => testCommand(phone, { action: 'cancel', searchId: 'alice-search' }, requestId);
+
+            expect(await readResult(fixture, cancel('cancel-too-early'))).toMatchObject({ code: 'search-not-current' });
+            await fixture.auth.deleteSession(alice);
+            expect(await readResult(fixture, cancel('cancel-after-the-end'))).toMatchObject({ status: 'applied' });
+
+            expect((await fixture.repository.read(scope)).pool.searching).toEqual([]);
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
     it('refuses an enqueued command after its actor session is revoked', async () => {
         const storage = await createResourceInboxTestStorage('matchmaking_revoked_actor');
         try {
@@ -362,7 +385,34 @@ async function testRuntime(storage: ResourceInboxTestStorage, configuredPolicy: 
 }
 
 async function runCommand(fixture: MatchmakingTestRuntime, command: MatchmakingCommand): Promise<void> {
+    expect(await readResult(fixture, command)).toMatchObject({ status: 'applied' });
+}
+
+async function readResult(fixture: MatchmakingTestRuntime, command: MatchmakingCommand) {
     const admitted = await fixture.service.mutate.enqueue({ command, traceId: command.requestId });
     await fixture.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-    expect((await admitted.right!.wait()).right).toMatchObject({ status: 'applied' });
+    return (await admitted.right!.wait()).right;
+}
+
+/** The stored search as an event's organizer begins it for a whole gathering. */
+async function storeAsGathering(storage: ResourceInboxTestStorage): Promise<void> {
+    const runtime = new PSqlRuntimeStateRepository(storage.sql);
+    const key = 'app=game:ws=default';
+    const entry = await runtime.findEntry(MATCHMAKING_POOLS_NAMESPACE, key);
+    const pool = JSON.parse(entry!.value);
+    const gathering = {
+        activity: 'games',
+        capacity: 6,
+        courtCapacities: [2, 2],
+        groupId: 'gathering',
+        rosterRevision: 'a'.repeat(64),
+        size: 3,
+        validBeforeEpochMs: Date.now() + 600_000
+    };
+    await runtime.upsert({
+        namespace: MATCHMAKING_POOLS_NAMESPACE,
+        key,
+        value: JSON.stringify({ ...pool, searching: pool.searching.map((search: object) => ({ ...search, gathering })) }),
+        expireAtTimestamp: entry!.expireAtTimestamp
+    });
 }
