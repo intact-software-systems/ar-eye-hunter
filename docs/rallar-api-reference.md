@@ -5093,7 +5093,9 @@ The server application exposes:
   `'members'` topic with `scope: 'room'`, has a `validate` or an `authorize`, has
   another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
   declared first. A `ws.on` listener hears a fast message after that write, outside
-  AppInbox, and nobody waits for it: hand work that must last to AppInbox. Defining
+  AppInbox, and nobody waits for it: hand work that must last to AppInbox. The same holds for a
+  `live` value on a topic without a `validate` or an `authorize` (D1518): its runs can overlap,
+  and a message that arrives again with the same id reaches the listener again. Defining
   one `topicId` with two participations, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
   that is not a finite number of bytes at or above 0, throws. Declare

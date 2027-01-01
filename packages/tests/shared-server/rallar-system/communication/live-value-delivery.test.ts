@@ -120,7 +120,7 @@ describe('a live value', () => {
         expectNothingStored(process);
     });
 
-    it('is handed to the server\'s own listeners after its recipients, and waits for none of them', async () => {
+    it('is handed to the server\'s own listeners after its recipients, also a repeated copy, and waits for none of them', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const one = await process.connect('one');
         const heard: (readonly [JsonWireValue, number])[] = [];
@@ -131,10 +131,12 @@ describe('a live value', () => {
             await held.promise;
         });
 
-        await process.hand(createLiveValue('1'));
-        await process.hand(createLiveValue('2'));
+        const second = createLiveValue('2');
+        for (const value of [createLiveValue('1'), second, second]) {
+            await process.hand(value);
+        }
 
-        expect(heard).toEqual([[{ name: '1' }, 1], [{ name: '2' }, 2]]);
+        expect(heard).toEqual([[{ name: '1' }, 1], [{ name: '2' }, 2], [{ name: '2' }, 3]]);
     });
 
     it('is refused before the room is read on a topic that stores its messages (D482)', async () => {
