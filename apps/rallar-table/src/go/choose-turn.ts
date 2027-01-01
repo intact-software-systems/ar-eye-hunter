@@ -1,4 +1,5 @@
 import type { Difficulty } from '../computer-match.tsx';
+import { computeArea } from './area.ts';
 import type { Action, Position } from './go.ts';
 import {
     computeGroup,
@@ -13,6 +14,10 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
     if (position.passes === 2) {
         return position.dead.some((point) => position.board[point] === position.side) ? 'resume' : 'agree';
     }
+    const settlement = position.passes === 1 ? computeSettlement(position) : undefined;
+    if (settlement?.won) {
+        return 'pass';
+    }
     const { points, neighbours } = resolveGrid(position.board);
     const choices: number[] = [];
     let best = -Infinity;
@@ -22,6 +27,9 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
         }
         const move = computePlacement(position, point).right;
         if (!move || (!move.captured && move.liberties === 1)) {
+            continue;
+        }
+        if (settlement && !move.captured && !settlement.open.has(point)) {
             continue;
         }
         const score = level === 'Easy' ? 0 : move.captured * 20 + Math.min(4, move.liberties) +
@@ -35,6 +43,22 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
         }
     }
     return choices[Math.floor(random * choices.length)] ?? 'pass';
+}
+
+interface Settlement {
+    /** The side to move keeps its lead even if the other side gets every open point. */
+    readonly won: boolean;
+    /** The empty points that can still change the result. */
+    readonly open: ReadonlySet<number>;
+}
+
+function computeSettlement(position: Position): Settlement {
+    const { owners, black, white, neutral } = computeArea(position);
+    const lead = position.side === 0 ? black - white : white - black;
+    return {
+        won: lead > neutral,
+        open: new Set(lead < -neutral ? [] : owners.flatMap((owner, point) => owner === null ? point : []))
+    };
 }
 
 function computeStrategy({ board, side }: Position, point: number) {

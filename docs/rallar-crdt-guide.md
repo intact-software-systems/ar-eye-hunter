@@ -294,7 +294,8 @@ Append behavior:
 
 - append sequence is monotonic per document
 - `(documentKey, updateId)` is unique
-- duplicate appends with the same canonical hash are idempotent
+- duplicate appends with the same canonical hash are idempotent; after an erase
+  (`destroy-document`) a repeated append gets `document-destroyed`
 - duplicate appends with a different hash are rejected
 - archived or destroyed documents reject writes
 - snapshots are compact catch-up artifacts, not the source of truth

@@ -96,7 +96,8 @@ export class ClientStateSnapshotRepository extends ClientStateRepositoryReads {
     /**
      * Every co-member's connected sessions from one statement, one selector per co-member; the disconnected sessions a
      * co-member retains stay in the store. No principal row is read: a session row is only ever written with its
-     * principal, and a principal row never expires and no production path deletes it.
+     * principal, and a principal row never expires. The removal of an account deletes its session rows before its
+     * principal row.
      */
     async readAudienceSessionsForPrincipals(
         refs: readonly ClientPrincipalRef[]

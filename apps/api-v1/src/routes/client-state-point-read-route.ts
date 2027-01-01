@@ -6,6 +6,7 @@ import { Hono, type Context } from 'hono';
 import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { ClientStateSnapshotReadOptions, StateSnapshotReadResult } from '@shared/api/state-snapshot-read.ts';
 
+import { readClientStateRouteScope } from './read-client-state-route-scope.ts';
 import {
     readClientSnapshotPointQuery,
     StateSnapshotReadQueryError
@@ -44,7 +45,7 @@ async function readClientStatePoint(
     dependencies: ClientStatePointRouteDependencies
 ): Promise<Response> {
     try {
-        const principalId = context.req.param('principalId');
+        const principalId = context.req.param('principalId')!;
         const guest = await readRoomGuestRequest(context.req);
         let strictMode: boolean;
         if (guest) {
@@ -65,8 +66,7 @@ async function readClientStatePoint(
             strictMode = await assertSelfWhenStrict(context, dependencies, principalId);
         }
         const result = await dependencies.read({
-            applicationId: context.req.param('applicationId'),
-            workspaceId: context.req.param('workspaceId'),
+            ...readClientStateRouteScope(context),
             principalId
         }, {
             ...readClientSnapshotPointQuery(new URL(context.req.raw.url).searchParams),

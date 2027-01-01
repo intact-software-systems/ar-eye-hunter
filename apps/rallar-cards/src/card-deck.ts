@@ -20,6 +20,11 @@ export function toCardName(card: Card): string {
     return `${rankNames[rank] ?? rank} of ${suitNames[card[0]]}`;
 }
 
+/** The cards of one hand by suit, then from low to high. */
+export function toSortedHand(hand: readonly Card[]): readonly Card[] {
+    return deck.filter((card) => hand.includes(card));
+}
+
 export function isCard(value: unknown): value is Card {
     return typeof value === 'string' && isSuit(value[0]) &&
         ranks.some((rank) => value.slice(1) === rank);

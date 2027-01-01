@@ -233,7 +233,7 @@ Startup also rejects:
 
 ### Replica Links
 
-One WebSocket over mutual TLS between each pair of API processes (live delivery, slice 3). The links carry the RTC
+One WebSocket over mutual TLS between each pair of API processes (D1123). The links carry the RTC
 signals (offers, answers and ICE candidates) for a recipient connected to another process, and the notices that a session has
 moved to another process (D1420), and the messages applications send as fast (D1426). Other application messages do not use them. `GET /api/admin/operations/realtime` shows the links under `replicaLinks`, the signals under `rtcSignals` and the fast messages under `fastMessages`.
 

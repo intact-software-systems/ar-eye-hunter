@@ -117,7 +117,10 @@ function withUnsafeOriginalSize(bytes: Uint8Array) {
             changed[index + 2] === 0x01 &&
             changed[index + 3] === 0x02
         ) {
-            new DataView(changed.buffer).setUint32(index + 24, 0xffff_ffff, true);
+            // A stored entry may state any size; 0xffff_ffff would mean that a ZIP64 field states it.
+            const header = new DataView(changed.buffer, index);
+            header.setUint16(10, 0, true);
+            header.setUint32(24, 0xffff_fffe, true);
             return changed;
         }
     }

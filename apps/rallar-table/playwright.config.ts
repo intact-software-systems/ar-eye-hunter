@@ -3,8 +3,36 @@ import { defineConfig } from '@playwright/test';
 // Failed invitation flows can leave private links in browser snapshots.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 
-const baseURL = 'http://127.0.0.1:5281';
+export const baseURL = 'http://127.0.0.1:5281';
 const upstream = 'http://127.0.0.1:18281';
+
+export const browserArguments = [
+    '--enable-unsafe-swiftshader',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding'
+];
+
+export const apiServer = {
+    command:
+        'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../rallar-cards/server/api.ts',
+    url: upstream + '/api/config',
+    env: {
+        TABLE_ORIGIN: baseURL,
+        TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
+        TABLE_API_PORT: '18281',
+        TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',
+        TABLE_PARTIES: process.env.TABLE_PARTIES ?? 'true'
+    }
+};
+
+export const pageEnvironment = {
+    TABLE_API_TARGET: upstream,
+    VITE_GAME_NIGHT: 'true',
+    VITE_TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
+    VITE_TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',
+    VITE_TABLE_PARTIES: process.env.TABLE_PARTIES ?? 'true'
+};
+
 export default defineConfig({
     expect: { timeout: 10000 },
     testDir: './browser',
@@ -20,33 +48,12 @@ export default defineConfig({
         actionTimeout: 12000,
         viewport: { width: 1440, height: 900 },
         launchOptions: {
-            args: [
-                '--enable-unsafe-swiftshader',
-                '--disable-background-timer-throttling',
-                '--disable-renderer-backgrounding'
-            ]
+            args: browserArguments
         }
     },
-    webServer: [{
-        command:
-            'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../rallar-cards/server/api.ts',
-        url: upstream + '/api/config',
-        env: {
-            TABLE_ORIGIN: baseURL,
-            TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
-            TABLE_API_PORT: '18281',
-            TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',
-            TABLE_PARTIES: process.env.TABLE_PARTIES ?? 'true'
-        }
-    }, {
+    webServer: [apiServer, {
         command: 'npm run dev -- --host 127.0.0.1 --port 5281',
         url: baseURL,
-        env: {
-            TABLE_API_TARGET: upstream,
-            VITE_GAME_NIGHT: 'true',
-            VITE_TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
-            VITE_TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',
-            VITE_TABLE_PARTIES: process.env.TABLE_PARTIES ?? 'true'
-        }
+        env: pageEnvironment
     }]
 });

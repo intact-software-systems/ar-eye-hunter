@@ -117,6 +117,12 @@ const identityRejectionSteps = new Set([
 const apiV1RecipeDirectory = 'packages/shared-test/black-box-runner/tests/api-v1';
 const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestIdentityReuse[] = [
     {
+        actionNames: ['administratorErasesTheDocument', 'repeatedEraseGetsTheFirstAnswer'],
+        file: `${apiV1RecipeDirectory}/api-v1-crdt-room-self-registered.json`,
+        kind: 'sequential-replay',
+        requestId: 'crdt-room-erase-document-{runId}'
+    },
+    {
         actionNames: ['queueRoomTopologyRecovery', 'replayTheSameTopologyRecoveryReceipt'],
         file: `${apiV1RecipeDirectory}/api-v1-admin-operations.json`,
         kind: 'sequential-replay',

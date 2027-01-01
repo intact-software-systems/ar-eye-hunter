@@ -2,22 +2,29 @@ import { useState } from 'react';
 
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
+import { FORGOTTEN_PASSWORD_HINT } from '@shared-web/browser/auth/forgotten-password-hint.ts';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { catalogue } from './catalogue.ts';
+import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
+import { toEndingStatus } from './party/table-ending.ts';
+import { useClosedRoom } from './party/use-closed-room.ts';
 import { PrivateEntry } from './private/private-entry.tsx';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
 import { scope } from './table-participants.ts';
 import type { TableRoom } from './table-room.ts';
-import { useLobby } from './use-lobby.ts';
+import { useLobby, type LobbyLifecycle } from './use-lobby.ts';
+
+/** The library opens after this time even when the server has not confirmed that the player left. */
+const longestLeaveMs = 3_000;
 
 interface LobbyProps {
     readonly friends?: boolean;
@@ -28,20 +35,54 @@ interface LobbyProps {
 
 export function FriendLobby(props: LobbyProps) {
     const [ended, setEnded] = useState<EndedTable>();
+    const [leaving, setLeaving] = useState(false);
+    const [guest, setGuest] = useState(() => !!gameNightNavigation.friendTable?.privateSeat);
+    const [closed] = useState(() => Promise.withResolvers<void>());
+    // Only a fresh page brings the stored login back. It loads before the player can open anything else.
+    function leave() {
+        if (guest) {
+            setLeaving(true);
+            const limit = new Promise((resolve) => setTimeout(resolve, longestLeaveMs));
+            void Promise.race([closed.promise, limit]).then(() => gameNightNavigation.returnToLibrary(false));
+        }
+        else {
+            props.leave();
+        }
+    }
+    if (leaving) {
+        return (
+            <main className="page lobby">
+                <p role="status">Leaving the table…</p>
+            </main>
+        );
+    }
     if (!ended) {
-        return <ActiveLobby {...props} onEnd={setEnded} />;
+        return (
+            <ActiveLobby
+                {...props}
+                leave={leave}
+                becameGuest={() => setGuest(true)}
+                closed={closed.resolve}
+                onEnd={setEnded}
+            />
+        );
     }
     return (
         <main className="page lobby">
-            <button className="link back" onClick={props.leave}>← Game library</button>
+            <button className="link back" onClick={leave}>← Game library</button>
             <h1>{ended.title}</h1>
+            {ended.result && <p>{ended.result}</p>}
             <p role="status">{ended.status}</p>
         </main>
     );
 }
 
-function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const lobby = useLobby();
+interface ActiveLobbyProps extends LobbyProps, LobbyLifecycle {
+    readonly onEnd: (ended: EndedTable) => void;
+}
+
+function ActiveLobby(props: ActiveLobbyProps) {
+    const lobby = useLobby(props);
     const { user, busy, error, table, enter, clearError } = lobby;
     const [ready, setReady] = useState(false);
     const [editedLink, setEditedLink] = useState<string>();
@@ -84,7 +125,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                     />
                 )}
                 {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
-                {table && <Waiting table={table} ready={() => setReady(true)} />}
+                {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
                         count={count}
@@ -190,6 +231,7 @@ function Account({ login, asksInvitationCode }: AccountProps) {
             )}
             <button className="primary">Sign in</button>
             <button value="register">Create account</button>
+            <p>{FORGOTTEN_PASSWORD_HINT}</p>
         </form>
     );
 }
@@ -235,8 +277,19 @@ function ChooseTable(
     );
 }
 
-function Waiting({ table, ready }: { readonly table: TableRoom; readonly ready: () => void; }) {
+interface WaitingProps extends Pick<ActiveLobbyProps, 'onEnd'> {
+    readonly table: TableRoom;
+    readonly ready: () => void;
+}
+
+function Waiting({ table, ready, onEnd }: WaitingProps) {
     const Help = table.game.help;
+    useClosedRoom({
+        table,
+        waiting: !table.creator,
+        closed: () => onEnd({ title: table.game.name, result: undefined, status: toEndingStatus('', table.count) }),
+        lose: () => {/* The next read tries again. */}
+    });
     return (
         <>
             <h2>{table.game.name}</h2>

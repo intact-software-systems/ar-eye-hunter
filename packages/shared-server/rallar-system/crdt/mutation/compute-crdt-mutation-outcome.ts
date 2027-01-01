@@ -131,7 +131,8 @@ export function computeCrdtAcceptedAppendOutcome(
             update: command.update,
             append,
             snapshot: null
-        })
+        }),
+        removesContent: false
     };
 }
 
@@ -242,7 +243,8 @@ export function computeCrdtAcceptedAdministrationOutcome(
             update: null,
             append: null,
             snapshot
-        })
+        }),
+        removesContent: false
     };
 }
 

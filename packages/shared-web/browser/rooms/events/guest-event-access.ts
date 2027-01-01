@@ -22,6 +22,10 @@ export function saveEventGuestAccess(proofKey: string, access: RoomGuestAccess):
     return browserCredentialStore.write(proofKey + '.event-access', JSON.stringify(access));
 }
 
+export function removeEventGuestAccess(proofKey: string): Promise<void> {
+    return browserCredentialStore.remove(proofKey + '.event-access');
+}
+
 export async function readGuestEventAccess(proofKey: string): Promise<RoomGuestAccess | null> {
     const saved = await browserCredentialStore.read(proofKey + '.event-access');
     if (!saved) {

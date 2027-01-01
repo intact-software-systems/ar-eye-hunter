@@ -6,6 +6,7 @@ import { defineConfig, type Rolldown } from 'vite';
 import type { ModelLevel } from '../../packages/game-assets/model-quality.ts';
 import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+import { createPageHeadersPlugin } from '../../scripts/page-headers/create-page-headers-plugin.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 
 const proxy = {
@@ -13,19 +14,25 @@ const proxy = {
 };
 
 export default defineConfig({
-    plugins: [react(), createPageBuildPlugin(process.env), createGameAssetPlugin(import.meta.dirname), {
-        name: 'fjordfall-offline',
-        apply: 'build',
-        // Vite rewrites dynamic import preloads during generateBundle. Hash the final bytes.
-        generateBundle: {
-            order: 'post',
-            handler(_, bundle) {
-                inlineStartup(bundle);
-                const index = this.environment.config.define?.['import.meta.env.GAME_ASSET_FILES'];
-                writeOfflineManifest(bundle, JSON.parse(index));
+    plugins: [
+        react(),
+        createPageBuildPlugin(process.env),
+        createPageHeadersPlugin({ camera: false, compilesSchemas: true, unpacksTextures: true }),
+        createGameAssetPlugin(import.meta.dirname),
+        {
+            name: 'fjordfall-offline',
+            apply: 'build',
+            // Vite rewrites dynamic import preloads during generateBundle. Hash the final bytes.
+            generateBundle: {
+                order: 'post',
+                handler(_, bundle) {
+                    inlineStartup(bundle);
+                    const index = this.environment.config.define?.['import.meta.env.GAME_ASSET_FILES'];
+                    writeOfflineManifest(bundle, JSON.parse(index));
+                }
             }
         }
-    }],
+    ],
     resolve: {
         alias: {
             ...pageBundleAlias,

@@ -33,6 +33,9 @@ import type { BrowserDirectorStatusRuntime } from './browser-director-status-run
 import { BrowserDirectorSyncSnapshotWindow } from './browser-director-sync-snapshot-window.ts';
 
 const RALLAR_DIRECTOR_DEFAULT_TOPIC_ID = 'app.rallar.director';
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 2_000;
+const MIN_HEARTBEAT_INTERVAL_MS = 500;
+const HEARTBEATS_PER_ALLOWANCE = 2;
 
 export namespace BrowserDirectorRelaySession {
     export interface Input<TIntent, TOutput, TSnapshot> {
@@ -68,7 +71,9 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     /** Declares no order: a receiver tells a late snapshot by its content or, in a match, by its envelope's sequence. */
     private readonly snapshotChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TSnapshot>>;
     private readonly subscriptions = new SubscriptionScope();
-    private readonly timers: ReturnType<typeof setInterval>[] = [];
+    private snapshotTimer: ReturnType<typeof setInterval> | undefined;
+    private heartbeatIntervalMs: number | undefined;
+    private cancelHeartbeat: (() => void) | undefined;
     private readonly syncSnapshotWindow: BrowserDirectorSyncSnapshotWindow;
     /** The session the relay was created for; another one that logs in on the page does not get it. */
     private readonly owner: string | undefined;
@@ -107,8 +112,8 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     }
 
     public start(): RallarDirectorRelayHandle<TIntent, TOutput, TSnapshot> {
+        this.scheduleHeartbeat();
         this.subscribe();
-        this.startHeartbeatTimer();
         this.startSnapshotTimer();
         return this;
     }
@@ -208,10 +213,8 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             this.subscriptions.unsubscribe();
         }
         finally {
-            for (const timer of this.timers) {
-                clearInterval(timer);
-            }
-            this.timers.length = 0;
+            this.cancelHeartbeat?.();
+            clearInterval(this.snapshotTimer);
             this.syncSnapshotWindow.cancel();
             this.input.onStop(this.stop);
         }
@@ -228,7 +231,11 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             onOutputGap: this.input.config.onOutputGap,
             readStatus: this.status
         }));
-        this.subscriptions.add(this.input.status.onStatus(() => this.syncSnapshotWindow.observeAppointment()));
+        this.subscriptions.add(this.input.status.onStatus(() => {
+            // The appointment goes last: it can find the auth session ended and stop the relay with its heartbeat.
+            this.observeHeartbeatAllowance();
+            this.syncSnapshotWindow.observeAppointment();
+        }));
         this.subscriptions.add(this.input.messages.ws.onMessage<RallarDirectorRelayEnvelope>(
             { topicId: this.topicId },
             async (message) => {
@@ -383,16 +390,30 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         this.syncSnapshotWindow.joinRoomRequest();
     }
 
-    private startHeartbeatTimer(): void {
-        const intervalMs = this.input.config.heartbeatIntervalMs ?? Math.max(
-            500,
-            Math.min(
-                2_000,
-                (this.status().appointment?.heartbeatTtlMs ??
-                    DEFAULT_RALLAR_GROUP_DIRECTOR_HEARTBEAT_TTL_MS) / 2
-            )
+    /** The next heartbeat is scheduled first, because a send can find the auth session ended and stop the relay. */
+    private scheduleHeartbeat(): void {
+        this.heartbeatIntervalMs = this.computeHeartbeatIntervalMs();
+        this.cancelHeartbeat = this.input.timers.schedule(() => {
+            this.scheduleHeartbeat();
+            this.sendOnTimer('heartbeat', this.sendHeartbeat);
+        }, this.heartbeatIntervalMs);
+    }
+
+    /** The appointment often arrives after the relay started, and a later one can allow another silence. */
+    private observeHeartbeatAllowance(): void {
+        if (this.heartbeatIntervalMs !== this.computeHeartbeatIntervalMs()) {
+            this.cancelHeartbeat?.();
+            this.scheduleHeartbeat();
+        }
+    }
+
+    /** Receivers call the director stale after the appointment's allowance, whatever interval the caller asked for. */
+    private computeHeartbeatIntervalMs(): number {
+        const allowanceMs = this.status().appointment?.heartbeatTtlMs ?? DEFAULT_RALLAR_GROUP_DIRECTOR_HEARTBEAT_TTL_MS;
+        return Math.min(
+            this.input.config.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS,
+            Math.max(MIN_HEARTBEAT_INTERVAL_MS, allowanceMs / HEARTBEATS_PER_ALLOWANCE)
         );
-        this.timers.push(setInterval(() => this.sendOnTimer('heartbeat', this.sendHeartbeat), intervalMs));
     }
 
     private startSnapshotTimer(): void {
@@ -402,10 +423,10 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         ) {
             return;
         }
-        this.timers.push(setInterval(
+        this.snapshotTimer = setInterval(
             () => this.sendOnTimer('snapshot', this.sendSnapshot),
             this.input.config.snapshotIntervalMs ?? 2_000
-        ));
+        );
     }
 
     private sendOnTimer(kind: 'heartbeat' | 'snapshot', send: () => Promise<RallarDirectorRelaySendResult>): void {

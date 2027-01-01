@@ -7,7 +7,6 @@ import {
 } from '@shared/queuebox/compute-resource-inbox-release.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from '@shared/queuebox/dequeue/dequeue-controller.ts';
 import {
-    isIdempotentHandlerFinalizedRelease,
     ResourceInboxLostReservationError,
     toResourceInboxFairnessReservationOptions,
     toResourceInboxFinalizationReservationOptions,
@@ -45,6 +44,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { TurnBatchedReads } from '@shared/resilience/turn-batched-reads.ts';
 
 import { isAdminPruneHandlerFinalizedRelease } from '../../rallar-system/admin-operations/prune/is-admin-prune-handler-finalized-release.ts';
+import { isIdempotentHandlerFinalizedRelease } from '../../rallar-system/app-outbox/is-idempotent-handler-finalized-release.ts';
 import type { PSqlResourceInboxRepository } from './create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueReleaseTiming } from './p-sql-queue-release-timing.ts';
 import { computeResourceInboxObservation } from './p-sql-resource-inbox-entry-repository.ts';

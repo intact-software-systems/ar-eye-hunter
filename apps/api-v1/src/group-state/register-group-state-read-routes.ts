@@ -153,10 +153,10 @@ async function readGroupTopicSubscriptionList(
 ): Promise<Response> {
     try {
         const authSession = await requireRoomRouteSession(context, dependencies, 'temporary-room');
-        const sessionId = context.req.param('sessionId');
+        const sessionId = context.req.param('sessionId')!;
         authorization.assertSelfSession(authSession, sessionId);
         const subscriptions = await dependencies.groupStateService.readGroupSessionTopicSubscriptions(
-            { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') },
+            { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! },
             sessionId
         );
         return context.json({ subscriptions } satisfies GroupTopicSubscriptionList);
@@ -240,7 +240,7 @@ async function readGroupSnapshot(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const groupId = context.req.param('groupId');
+        const groupId = context.req.param('groupId')!;
         const result = await readAuthorizedGroupSnapshot(
             {
                 context,
@@ -276,7 +276,7 @@ async function readRoomCheckpoint(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
+        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! };
         const result = await readAuthorizedGroupSnapshot({ context, roomRef, query: {} }, dependencies, authorization);
         if (result.status === 'not-found') {
             return context.json({ error: `Group not found: ${roomRef.groupId}` }, 404);
@@ -334,7 +334,7 @@ async function readGroupEventArray(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const groupId = context.req.param('groupId');
+        const groupId = context.req.param('groupId')!;
         await authorization.assertCanReadGroupRef(context.req, {
             ...toGroupStateRouteScope(context),
             groupId
@@ -360,7 +360,7 @@ async function readGroupEventPage(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const groupId = context.req.param('groupId');
+        const groupId = context.req.param('groupId')!;
         await authorization.assertCanReadGroupRef(context.req, {
             ...toGroupStateRouteScope(context),
             groupId

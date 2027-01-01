@@ -84,6 +84,34 @@ it('needs two approvals for the same whole-group proposal and restores stones on
     expect(chooseTurn(pending, 'Hard', 0)).toBe('resume');
 });
 
+/** Two walls divide the board: Black owns the first `split` columns and White the rest. */
+function dividedBoard(split: number): Action[] {
+    return Array.from({ length: 9 }, (_, row) => [row * 9 + split - 1, row * 9 + split]).flat();
+}
+
+it.each(['Easy', 'Medium', 'Hard'] as const)('%s answers a pass with a pass once the result is settled', (level) => {
+    // White leads by komi, then Black leads by more than komi; no point is left to claim.
+    for (const [split, winner] of [[4, 1], [6, 0]] as const) {
+        const settled = play([...dividedBoard(split), 'pass']);
+        expect(chooseTurn(settled, level, 0.5)).toBe('pass');
+        const scored = play(['pass', 'agree', 'agree'], settled);
+        expect(scored.result?.winner).toBe(winner);
+    }
+});
+
+it.each(['Easy', 'Medium', 'Hard'] as const)('%s plays on after a pass that leaves the board open', (level) => {
+    for (const opening of [['pass'], [40, 20, 'pass']] as const) {
+        expect(chooseTurn(play(opening), level, 0.5)).toBeTypeOf('number');
+    }
+});
+
+it.each(['Easy', 'Medium', 'Hard'] as const)('%s takes the last open point that decides the game', (level) => {
+    // Black owns columns 1 to 5 and White columns 6 to 9, but the shared point 4 can still change the count.
+    const open = play([...dividedBoard(5).slice(2), 3, 5, 'pass']);
+    expect(computeArea(open)).toMatchObject({ black: 44, white: 43.5, neutral: 1 });
+    expect(chooseTurn(open, level, 0.99)).toBe(4);
+});
+
 it.each(['Easy', 'Medium', 'Hard'] as const)('finishes a scored game with %s workers on both sides', (level) => {
     let position = rules.initial();
     for (let turn = 0; turn < 250 && !position.result; turn++) {

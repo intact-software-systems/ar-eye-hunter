@@ -1,9 +1,13 @@
 import { GROUP_RETENTION_METADATA_KEY, readGroupRetentionState } from '@shared/api/group-retention.ts';
 import type { AuditStamp, Group } from '@shared/api/group-types.ts';
+import { computeRuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
+import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
+import { groupStateUpdateGroupDescriptor } from '../persistence/aggregate/group-aggregate-write-descriptors.ts';
 import { computeEmptyGroupLifetime, type GroupRetentionObservation } from './compute-empty-group-lifetime.ts';
 import { computeGroupRetentionWrite, toGroupRetentionReceipt } from './compute-group-retention-write.ts';
+import { GROUP_DOCUMENT_PAGE_SIZE } from './group-document-page-size.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
-import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
+import { isGroupRetirementDue, type EndedGroup } from './is-group-retirement-due.ts';
 
 const RETENTION_REASON = 'temporary-room-retention';
 
@@ -17,11 +21,11 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
     }
     const group = stored.value;
     const policy = readGroupRetentionState(group.metadata);
-    if (group.status === 'archived' && policy !== null) {
-        return computeArchivedGroupRetention(read, group);
-    }
-    if (group.status !== 'active' || policy === null) {
+    if (policy === null) {
         return noChange(read, group);
+    }
+    if (group.status !== 'active') {
+        return computeEndedGroupRetention(read, stored.entry, group);
     }
     const lifetime = computeEmptyGroupLifetime(read.authority, policy, read.attemptAtEpochMs);
     if (lifetime !== 'expired') {
@@ -42,24 +46,29 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
     }, RETENTION_REASON);
 }
 
-function computeArchivedGroupRetention(
+function computeEndedGroupRetention(
     read: GroupRetentionService.Read,
-    group: Extract<Group, { status: 'archived'; }>
+    entry: RuntimeStateEntry,
+    group: EndedGroup
 ): GroupRetentionService.Computed {
-    if (
-        group.archived === null || !Number.isSafeInteger(group.archived.atEpochMs) || group.archived.atEpochMs < 0
-    ) {
-        throw new TypeError('Archived temporary room requires a valid archival timestamp');
+    if (!isGroupRetirementDue(group, read.attemptAtEpochMs)) {
+        return noChange(read, group);
     }
-    return isArchivedGroupRetirementDue(group, read.attemptAtEpochMs)
-        ? computeGroupRetentionWrite(read, {
-            ...group,
-            status: 'deleted',
-            deleted: retentionAudit(read),
-            snapshotVersion: group.snapshotVersion + 1,
-            updated: retentionAudit(read)
-        }, RETENTION_REASON)
-        : noChange(read, group);
+    if (read.documents.length > GROUP_DOCUMENT_PAGE_SIZE) {
+        return {
+            outcome: 'document-page',
+            groupGuard: computeRuntimeStateConditionalWrite(groupStateUpdateGroupDescriptor(group, entry.revision)),
+            receipt: toGroupRetentionReceipt(read, { group, outcome: 'no-op', outboxIds: [] }),
+            documents: read.documents.slice(0, GROUP_DOCUMENT_PAGE_SIZE)
+        };
+    }
+    return computeGroupRetentionWrite(read, {
+        ...group,
+        status: 'deleted',
+        deleted: group.status === 'deleted' ? group.deleted : retentionAudit(read),
+        snapshotVersion: group.snapshotVersion + 1,
+        updated: retentionAudit(read)
+    }, RETENTION_REASON);
 }
 
 function noChange(read: GroupRetentionService.Read, group: Group): GroupRetentionService.Computed {

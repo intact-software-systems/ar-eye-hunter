@@ -44,7 +44,12 @@ import {
 } from './matchmaking-command.ts';
 import { decodeMatchmakingDeadline, type MatchmakingDeadline } from './matchmaking-deadline.ts';
 import { readMatchmakingPartyAuthority, type MatchmakingPartyAuthority } from './matchmaking-party-authority.ts';
-import type { MatchmakingFinished, MatchmakingProposal } from './matchmaking-pool.ts';
+import {
+    activeMatchmakingSearches,
+    type MatchmakingFinished,
+    type MatchmakingPool,
+    type MatchmakingProposal
+} from './matchmaking-pool.ts';
 import type { MatchmakingRepository } from './matchmaking-repository.ts';
 import { recordMatchmakingOutcomes } from './record-matchmaking-outcomes.ts';
 
@@ -89,6 +94,8 @@ export namespace MatchmakingService {
         readonly eventAuthority: EventMatchAuthority | null;
         readonly partyAuthority: MatchmakingPartyAuthority;
         readonly finished: MatchmakingFinished | null;
+        /** Whether the session in which the account's current search began is gone. */
+        readonly searchBeganInEndedSession: boolean;
         readonly sessions: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
         readonly admission: NewGroupCohortAdmissionInput | null;
         readonly finishedRetentionMs: number;
@@ -297,10 +304,17 @@ export class MatchmakingService {
             partyOffersEnabled: this.config.partyOffersEnabled,
             eventAuthority,
             finished,
+            searchBeganInEndedSession: await this.readSearchBeganInEndedSession(command, pool.pool),
             sessions,
             admission,
             finishedRetentionMs: this.config.finishedRetentionMs
         };
+    }
+
+    private async readSearchBeganInEndedSession(command: MatchmakingCommand, pool: MatchmakingPool): Promise<boolean> {
+        const search = activeMatchmakingSearches(pool).find(({ principalId }) => principalId === command.principalId);
+        return command.request.action === 'cancel' && search !== undefined && search.sessionId !== command.sessionId &&
+            await this.dependencies.authSessions.findSessionBySessionIdEntry(search.sessionId) === undefined;
     }
 
     private async readAdmission(

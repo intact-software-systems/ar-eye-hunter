@@ -1,7 +1,3 @@
-// @vitest-environment happy-dom
-
-import '../setup-browser-indexeddb.ts';
-
 import { Temporal } from '@js-temporal/polyfill';
 import {
     describe,
@@ -13,9 +9,6 @@ import {
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { IndexedDbQueueBox } from '@shared/queuebox/indexed-db-queue-box.ts';
 import {
     EntityStatus,
     type Key,
@@ -24,75 +17,27 @@ import {
 
 import { createResourceInboxQueryCapture } from './p-sql-resource-inbox-test-harness.ts';
 
-interface ReleaseAdapter {
-    readonly name: string;
-    release(
-        reserved: ResourceEntry,
-        current: ResourceEntry
-    ): Promise<ResourceEntry>;
+async function release(reserved: ResourceEntry, current: ResourceEntry): Promise<ResourceEntry> {
+    const observedReservation = { ...reserved, db: { id: '1' } };
+    const storedCurrent = { ...current, db: { id: '1' } };
+    const capture = createResourceInboxQueryCapture();
+    const repository = createPSqlResourceInboxRepository(capture.sql, () => new Date());
+    repository.reservations.releaseReserved = vi.fn(async () => [null]);
+    repository.entries.findAnyByKey = vi.fn(async () => storedCurrent);
+    repository.transaction = async (work) => await work(repository);
+    const queue = new PSqlQueueBox(repository, Temporal.Now.instant);
+    return firstValue(
+        await queue.releaseEntries([{
+            entry: observedReservation,
+            disposition: {
+                status: EntityStatus.COMPLETED,
+                delayMs: null
+            }
+        }])
+    );
 }
 
-const ADAPTERS: readonly ReleaseAdapter[] = [
-    {
-        name: 'in-memory',
-        release: async (reserved, current) => {
-            const queue = new InMemoryQueueBox();
-            await queue.enqueue(current);
-            return firstValue(
-                await queue.releaseEntries([{
-                    entry: { ...reserved, db: { id: '1' } },
-                    disposition: {
-                        status: EntityStatus.COMPLETED,
-                        delayMs: null
-                    }
-                }])
-            );
-        }
-    },
-    {
-        name: 'IndexedDB',
-        release: async (reserved, current) => {
-            const queue = new IndexedDbQueueBox({
-                dbName: `indexeddb-rtc-finalized-${crypto.randomUUID()}`,
-                observer: createPassThroughIndexedDbOperationObserver()
-            });
-            await queue.enqueue(current);
-            return firstValue(
-                await queue.releaseEntries([{
-                    entry: reserved,
-                    disposition: {
-                        status: EntityStatus.COMPLETED,
-                        delayMs: null
-                    }
-                }])
-            );
-        }
-    },
-    {
-        name: 'PostgreSQL',
-        release: async (reserved, current) => {
-            const observedReservation = { ...reserved, db: { id: '1' } };
-            const storedCurrent = { ...current, db: { id: '1' } };
-            const capture = createResourceInboxQueryCapture();
-            const repository = createPSqlResourceInboxRepository(capture.sql, () => new Date());
-            repository.reservations.releaseReserved = vi.fn(async () => [null]);
-            repository.entries.findAnyByKey = vi.fn(async () => storedCurrent);
-            repository.transaction = async (work) => await work(repository);
-            const queue = new PSqlQueueBox(repository, Temporal.Now.instant);
-            return firstValue(
-                await queue.releaseEntries([{
-                    entry: observedReservation,
-                    disposition: {
-                        status: EntityStatus.COMPLETED,
-                        delayMs: null
-                    }
-                }])
-            );
-        }
-    }
-];
-
-describe.each(ADAPTERS)('$name handler-finalized RTC topology release', ({ release }) => {
+describe('PostgreSQL handler-finalized RTC topology release', () => {
     it('accepts the exact canonical entry completed atomically by its handler', async () => {
         const reserved = createReservedRtcTopologyEntry();
         const current = complete(reserved);

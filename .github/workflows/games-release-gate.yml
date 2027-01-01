@@ -152,6 +152,13 @@ jobs:
         env:
           FJORDFALL_CHROMIUM_RENDERER: mesa
         run: npx playwright test --config apps/fjordfall/multiplayer.config.ts
+      - name: Install WebKit for the iPhone journey
+        run: npx playwright install --with-deps webkit
+      - name: Play Fjordfall in WebKit on an iPhone screen
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
+        env:
+          FJORDFALL_CHROMIUM_RENDERER: mesa
+        run: npx playwright test --config apps/fjordfall/iphone.config.ts
 
   # Its failures upload no evidence: browser snapshots can hold private invitation links.
   e2e-rallar-table:
@@ -184,6 +191,19 @@ jobs:
 
       - name: Run Rallar Table browser tests
         run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+
+      # The other parts test the development server, which serves no page headers.
+      - name: Run the page header test on the built Rallar Table
+        if: ${{ matrix.project == 'everything-else' && matrix.shard == 1 }}
+        run: npx playwright test --config apps/rallar-table/built-page.config.ts --workers=1
+
+      - name: Install WebKit for the iPhone journey
+        if: ${{ matrix.project == 'everything-else' && matrix.shard == 1 }}
+        run: npx playwright install --with-deps webkit
+
+      - name: Play the built Rallar Table in WebKit on an iPhone screen
+        if: ${{ matrix.project == 'everything-else' && matrix.shard == 1 }}
+        run: npx playwright test --config apps/rallar-table/iphone.config.ts --workers=1
 
   e2e-game-rooms:
     name: Browser tests (game rooms ${{ matrix.lane }})
@@ -229,7 +249,8 @@ jobs:
             tests/playwright/grumpy-town/host-page-reload.spec.ts \
             tests/playwright/grumpy-town/online-clock-skew.spec.ts \
             tests/playwright/grumpy-town/online-player-colors.spec.ts \
-            tests/playwright/grumpy-town/online-presence.spec.ts --trace=retain-on-failure
+            tests/playwright/grumpy-town/online-presence.spec.ts \
+            tests/playwright/grumpy-town/page-headers.spec.ts --trace=retain-on-failure
 
       # An observation (D1211): a failure here is reported on the run and its evidence uploaded, but it fails no lane.
       - name: Observe Grumpy Town host loss and realtime (non-blocking)
@@ -242,6 +263,18 @@ jobs:
             tests/playwright/grumpy-town/online-host-loss.spec.ts \
             tests/playwright/grumpy-town/online-realtime.spec.ts \
             --output=tmp/grumpy-town-playwright-observation --trace=retain-on-failure
+
+      - name: Install WebKit for the iPhone journey
+        if: ${{ matrix.lane == 'dropworks' || matrix.lane == 'grumpy-town' }}
+        run: npx playwright install --with-deps webkit
+
+      - name: Play Dropworks in WebKit on an iPhone screen
+        if: ${{ matrix.lane == 'dropworks' }}
+        run: npx playwright test --config apps/dropworks/iphone.config.ts --workers=1 --trace=retain-on-failure
+
+      - name: Play Grumpy Town in WebKit on an iPhone screen
+        if: ${{ matrix.lane == 'grumpy-town' }}
+        run: npx playwright test --config apps/grumpy-town/iphone.config.ts --trace=retain-on-failure
 
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
@@ -447,7 +480,9 @@ jobs:
             apps/ar-eye-hunter-v1/test-results
             apps/relic-hunters-v1/test-results
             tmp/dropworks-playwright
+            tmp/dropworks-playwright-iphone
             tmp/grumpy-town-playwright
+            tmp/grumpy-town-playwright-iphone
             tmp/grumpy-town-playwright-observation
           if-no-files-found: warn
           retention-days: 7

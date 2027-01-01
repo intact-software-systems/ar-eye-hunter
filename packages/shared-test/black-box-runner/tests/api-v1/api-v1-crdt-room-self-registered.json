@@ -1818,6 +1818,328 @@
       }
     },
     {
+      "name": "loginAdministrator",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/crdt-room-login-administrator-{runId}",
+        "body": {
+          "username": "admin",
+          "password": "admin"
+        },
+        "outputs": {
+          "adminClientId": "body.clientId",
+          "adminAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveAdminAuthHeader",
+      "type": "set",
+      "output": "adminAuthHeader",
+      "secret": true,
+      "redactAs": "adminAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.adminAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "administratorErasesTheDocument",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/crdt/admin/documents/erase/requests/crdt-room-erase-document-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "room",
+            "documentType": "black-box-map",
+            "documentId": "crdt-room-doc-{runId}",
+            "roomRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "mode": "destroy-document",
+          "reason": "black-box-erase"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "metadata": {
+              "lifecycle": "destroyed",
+              "documentRevision": 2,
+              "lastAppendSequence": 1,
+              "updateCount": 0,
+              "snapshotCount": 0,
+              "storedUpdateBytes": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "repeatedEraseGetsTheFirstAnswer",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/crdt/admin/documents/erase/requests/crdt-room-erase-document-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "room",
+            "documentType": "black-box-map",
+            "documentId": "crdt-room-doc-{runId}",
+            "roomRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "mode": "destroy-document",
+          "reason": "black-box-erase"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "metadata": {
+              "lifecycle": "destroyed",
+              "documentRevision": 2,
+              "lastAppendSequence": 1,
+              "updateCount": 0,
+              "snapshotCount": 0,
+              "storedUpdateBytes": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeLateEdit",
+      "type": "set",
+      "output": "lateEditResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "room",
+            "documentType": "black-box-map",
+            "documentId": "crdt-room-doc-{runId}",
+            "roomRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "updateId": "crdt-room-lateEdit-{runId}",
+          "replicaId": "replica-lateEdit-{runId}",
+          "actorId": "{ownerClientId}",
+          "sessionId": "{ownerSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"lateEdit-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "lateEditOfAnErasedDocumentIsRefused",
+      "type": "ws.send",
+      "connection": "wsOwner",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-room-msg-lateEdit-{runId}",
+            "ts": 0,
+            "senderId": "{ownerSessionId}",
+            "sessionId": "{ownerSessionId}",
+            "traceId": "trace-crdt-room-msg-lateEdit-{runId}"
+          },
+          "route": {
+            "topicId": "room.crdt",
+            "resourceId": "crdt-room-lateEdit-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{lateEditResource}"
+          }
+        },
+        "outputs": {
+          "lateEditReply": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsOwner",
+        "withinMs": 20000,
+        "consume": true,
+        "message": {
+          "route": {
+            "topicId": "room.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1"
+          }
+        }
+      }
+    },
+    {
+      "name": "parseLateEditReply",
+      "type": "set",
+      "output": "lateEditReplyBody",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.lateEditReply"
+        }
+      }
+    },
+    {
+      "name": "assertLateEditRefused",
+      "type": "assert",
+      "actual": {
+        "updateId": "{lateEditReplyBody.requestId}",
+        "status": "{lateEditReplyBody.results.0.status}",
+        "code": "{lateEditReplyBody.results.0.code}",
+        "retryable": "{lateEditReplyBody.results.0.retryable}"
+      },
+      "expect": {
+        "body": {
+          "updateId": "crdt-room-lateEdit-{runId}",
+          "status": "rejected",
+          "code": "document-destroyed",
+          "retryable": false
+        }
+      }
+    },
+    {
+      "name": "ownerReadsAnEmptyDocument",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/crdt/catch-up",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "requestId": "ownerReadsErased-{runId}",
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "room",
+            "documentType": "black-box-map",
+            "documentId": "crdt-room-doc-{runId}",
+            "roomRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "replicaId": "owner-{runId}",
+          "createdAtEpochMs": "{createdAtEpochMs}"
+        },
+        "outputs": {
+          "erasedPage": "body.result.page"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "assertTheErasedDocumentIsEmpty",
+      "type": "assert",
+      "actual": {
+        "page": "{erasedPage}"
+      },
+      "expect": {
+        "comparison": "exact",
+        "body": {
+          "page": {
+            "document": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "scope": "room",
+              "documentType": "black-box-map",
+              "documentId": "crdt-room-doc-{runId}",
+              "roomRef": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}",
+                "groupId": "{groupId}"
+              }
+            },
+            "records": [],
+            "hasMore": false
+          }
+        }
+      }
+    },
+    {
       "name": "closeStrangerWs",
       "type": "ws.close",
       "connection": "wsStranger",

@@ -7,6 +7,7 @@ import {
     vi
 } from 'vitest';
 
+import { toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
 
 it('recovers from an invalid submission when an invitation opens in the same tab', async () => {
@@ -54,6 +55,41 @@ it('recovers from an invalid submission when an invitation opens in the same tab
     finally {
         await act(() => root.unmount());
         container.remove();
+        vi.unstubAllGlobals();
+    }
+});
+
+it('explains an invitation that is cut off or for another game, and says nothing on a normal visit', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const scope = { applicationId: 'cards', workspaceId: 'default' };
+    const invitation = { kind: 'join', secret: 'a'.repeat(64) } as const;
+    const link = toTemporaryGameLink(location.href, { ...scope, groupId: 'demo' }, invitation);
+    const otherGame = toTemporaryGameLink(location.href, { ...scope, applicationId: 'trivia', groupId: 'demo' }, invitation);
+    const visits = [
+        { url: location.pathname, explained: false },
+        { url: link, explained: false },
+        { url: link.slice(0, -10), explained: true },
+        { url: otherGame, explained: true }
+    ];
+    try {
+        for (const { url, explained } of visits) {
+            const container = document.createElement('div');
+            document.body.append(container);
+            history.replaceState(null, '', url);
+            const root = createRoot(container);
+            await act(() =>
+                root.render(
+                    createElement(TemporaryGame, { scope, hostLabel: 'Host Hearts', capacity: 4, decodeView: () => undefined, children: () => 'Playing' })
+                )
+            );
+            const alert = container.querySelector('[role=alert]');
+            expect(alert?.textContent ?? '').toMatch(explained ? /cut off or is for another game/ : /^$/);
+            expect(location.hash).toBe('');
+            await act(() => root.unmount());
+            container.remove();
+        }
+    }
+    finally {
         vi.unstubAllGlobals();
     }
 });

@@ -24,8 +24,8 @@ export class EdgeSocket extends EventEmitter {
     send(message: string) {
         this.channel.send(message);
     }
-    close(code = 1000) {
-        this.channel.close(code === 1013 ? 4013 : code);
+    close(code = 1000, reason?: string) {
+        this.channel.close(code === 1013 ? 4013 : code, reason);
     }
     terminate() {
         this.close(4000);

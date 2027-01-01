@@ -10209,7 +10209,7 @@ Record, the question as it was put and the answer, word for word:
   `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
   `packages/tests/hetzner/build-folders-script.test.ts`.
 - Source: the plan's section
-  ["Each build in its own folder"](../../../plans/active/live-delivery.md#each-build-in-its-own-folder).
+  ["Each build in its own folder"](https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#each-build-in-its-own-folder).
 
 ### D1266
 
@@ -14810,7 +14810,7 @@ Card G, a dead tab's message, asked on its own after the six:
   After: 240, one a room and minute, and none. The write-ahead log grew by 14.8 MB before and 5.5 MB after. The test
   named below counts the same on the test database.
 - Code and tests: `packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts`,
-  `packages/shared-server/rallar-system/group-state/retention/is-archived-group-retirement-due.ts`;
+  `packages/shared-server/rallar-system/group-state/retention/is-group-retirement-due.ts`;
   `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-shared-command.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
@@ -15698,7 +15698,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1331
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by [D1506](d1506.md#d1506), which carries out the second option, refused here
 - Other entries: D1323 (the 390 KiB budget, which stays)
 - Question: `browser/rallar.ts` measures 388.65 KiB brotli on `main` (84c5bc444) and 390.34 KiB with #1347, #1268
   and #1362, against a budget of 390 KiB. Which saving is honest: no changed behaviour, and no code made harder to

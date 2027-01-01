@@ -57,7 +57,7 @@ it('accepts a late seat into the next game only with fresh consent and without e
     const activeSessions = snapshot.activeSessions.map((row) => row.sessionId === 'f' ? { ...row, sessionId: 'late' } : row);
     const turn = { ...lobby, snapshot: { ...snapshot, activeSessions }, state, now: state.closes };
     const occurrence = { matchId: state.matchId, position: state.position };
-    const invitation = { host: false, roster: [], waiting: true, round: null, invitation: { ...occurrence, ready: false } };
+    const invitation = { host: false, roster: [], waiting: true, round: null, invitation: { ...occurrence, ready: false, canRematch: false } };
     const late = { ...turn, sessionId: 'late' };
     expect(triviaGame.view(late)).toEqual(invitation);
     for (const { sessionId } of activeSessions.slice(0, 5)) {
@@ -66,7 +66,7 @@ it('accepts a late seat into the next game only with fresh consent and without e
     expect(triviaGame.compute(turn, { kind: 'start' }, 'next').left).toBeDefined();
     const ready = triviaGame.compute({ ...turn, sessionId: 'late' }, { kind: 'ready', ...occurrence }, null).right!;
     turn.state = decodeTriviaState(encodeJsonWireValue(ready), snapshot.group);
-    expect(triviaGame.view({ ...turn, sessionId: 'late' })).toEqual({ ...invitation, invitation: { ...occurrence, ready: true } });
+    expect(triviaGame.view({ ...turn, sessionId: 'late' })).toEqual({ ...invitation, invitation: { ...occurrence, ready: true, canRematch: false } });
     const members = snapshot.members.map((row) =>
         row.principalId === activeSessions[5].principalId ? { ...row, updated: { ...row.updated, atEpochMs: turn.now } } : row
     );
@@ -95,6 +95,56 @@ it('scores committed answers exactly once after recovery and requires every new 
         rematch: null,
         result: null
     });
+});
+
+function presentOnly(...sessionIds: readonly string[]) {
+    return { ...snapshot, activeSessions: snapshot.activeSessions.filter((session) => sessionIds.includes(session.sessionId)) };
+}
+
+it('lets any present player start, advance and rematch while the host is away, and only then', () => {
+    const away = { ...lobby, snapshot: presentOnly('bob', 'c'), sessionId: 'bob' };
+    expect(triviaGame.view({ ...lobby, sessionId: 'bob' })).toMatchObject({ host: false });
+    expect(triviaGame.view(away)).toMatchObject({ host: true, round: null });
+    let state = triviaGame.compute(away, { kind: 'start' }, 'match').right!;
+    for (const position of [1, 2, 3, 4]) {
+        state = closeQuestion(state);
+        const turn = { ...away, state, sessionId: 'c', now: state.closes };
+        expect(triviaGame.view(turn)).toMatchObject({ host: true, round: { position } });
+        state = triviaGame.compute(turn, { kind: 'advance', matchId: 'match', position }, null).right!;
+    }
+    state = closeQuestion(state);
+    const finished = { ...away, now: state.closes };
+    for (const sessionId of ['bob', 'c']) {
+        state = triviaGame.compute({ ...finished, state, sessionId }, { kind: 'ready', matchId: 'match', position: 5 }, null).right!;
+    }
+    expect(triviaGame.view({ ...finished, state })).toMatchObject({ host: true, round: { canRematch: true } });
+    expect(triviaGame.compute({ ...finished, state }, { kind: 'start' }, 'next').right).toMatchObject({ matchId: 'next' });
+});
+
+it('returns control to a playing host, but never waits for a host who missed the start', () => {
+    const played = closeQuestion(triviaGame.compute(lobby, { kind: 'start' }, 'match').right!);
+    const returned = { ...lobby, state: played, sessionId: 'bob', now: played.closes };
+    const advance = { kind: 'advance', matchId: 'match', position: 1 };
+    expect(triviaGame.view({ ...returned, snapshot: presentOnly('bob', 'c') })).toMatchObject({ host: true });
+    expect(triviaGame.view(returned)).toMatchObject({ host: false });
+    expect(triviaGame.compute(returned, advance, null).left).toBeDefined();
+
+    const away = { ...lobby, snapshot: presentOnly('bob', 'c'), sessionId: 'bob' };
+    const missed = closeQuestion(triviaGame.compute(away, { kind: 'start' }, 'match').right!);
+    const late = { ...returned, state: missed };
+    expect(triviaGame.view({ ...late, sessionId: 'host' })).toEqual({ host: false, roster: [], waiting: true, round: null });
+    expect(triviaGame.compute({ ...late, sessionId: 'host' }, advance, null).left).toBeDefined();
+    expect(triviaGame.compute(late, advance, null).right).toMatchObject({ position: 2 });
+});
+
+it('gives newcomers a fresh lobby when everyone from an unfinished game has gone', () => {
+    const game = triviaGame.compute({ ...lobby, snapshot: presentOnly('host', 'bob') }, { kind: 'start' }, 'old').right!;
+    const newcomers = { ...lobby, snapshot: presentOnly('c', 'd'), sessionId: 'c', now: game.closes };
+    expect(triviaGame.view({ ...newcomers, state: game })).toMatchObject({ waiting: true });
+    const state = closeQuestion(game);
+    expect(triviaGame.compute({ ...newcomers, state }, { kind: 'advance', matchId: 'old', position: 1 }, null).left).toBeDefined();
+    expect(triviaGame.view({ ...newcomers, state })).toEqual({ host: true, roster: ['Atlas', 'Comet'], round: null });
+    expect(triviaGame.compute({ ...newcomers, state }, { kind: 'start' }, 'new').right).toMatchObject({ matchId: 'new', position: 1 });
 });
 
 it('rejects a stored quiz under another room and before accepting a tampered alias', () => {
@@ -144,6 +194,14 @@ it('keeps the entire round private from late seats and removed players even duri
             expect(JSON.stringify(view)).not.toMatch(/matchId|position|reveal|answer|standings|closes|prompt|choices|correct|explanation/);
         }
     }
+});
+
+it('keeps the final standings on the watching screen after every player has left', () => {
+    const final = finishMatch();
+    const watching = presentOnly('f');
+    const members = watching.members.map((row) => row.principalId === watching.activeSessions[0].principalId ? { ...row, role: 'spectator' as const } : row);
+    const view = triviaGame.view({ ...lobby, snapshot: { ...watching, members }, state: final, sessionId: 'f', now: final.closes });
+    expect(view).toMatchObject({ host: false, round: null, screen: { position: 5, standings: final.standings } });
 });
 
 it('projects only public question fields to the invited screen and denies every spectator action', () => {

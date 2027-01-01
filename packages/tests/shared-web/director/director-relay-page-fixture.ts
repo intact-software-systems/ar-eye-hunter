@@ -15,6 +15,8 @@ export interface DirectorRelayPage {
     readonly session: AuthSession;
     readonly status: BrowserDirectorStatusRuntime;
     readonly runtime: BrowserDirectorRelayRuntime;
+    /** Signs the page's relays out. */
+    endSession(): void;
 }
 
 /** One page signed in as the given session, whose status reads the directors the given room snapshots appoint. */
@@ -22,6 +24,7 @@ export function createDirectorRelayPage(sessionId: string, snapshots: readonly G
     const page = createEdgeOrderPage({ sessionId });
     const session: AuthSession = { ...createDefaultTestSession(), sessionId };
     const status = createStatusRuntime(session, snapshots);
+    let relaySession: AuthSession | undefined = session;
     const runtime = new BrowserDirectorRelayRuntime({
         status,
         transport: new BrowserDirectorRelayTransport({
@@ -31,10 +34,13 @@ export function createDirectorRelayPage(sessionId: string, snapshots: readonly G
         }),
         messages: page.messages,
         timers: createDefaultTimers(),
-        readSession: () => session,
+        readSession: () => relaySession,
         isConnected: () => true
     });
-    return { page, session, status, runtime };
+    function endSession() {
+        relaySession = undefined;
+    }
+    return { page, session, status, runtime, endSession };
 }
 
 /** Who the director is in each room, read from cached room snapshots whose appointments name the director sessions. */

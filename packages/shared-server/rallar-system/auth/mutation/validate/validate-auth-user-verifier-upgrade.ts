@@ -1,4 +1,8 @@
-import { AUTH_PASSWORD_ALGORITHM, AUTH_PASSWORD_ITERATIONS } from '../../credentials/auth-password-verifier.ts';
+import {
+    AUTH_PASSWORD_ALGORITHM,
+    AUTH_PASSWORD_ITERATIONS,
+    type AuthPasswordVerifier
+} from '../../credentials/auth-password-verifier.ts';
 import type { PersistedAuthUser } from '../../persistence/persisted-auth-user.ts';
 import type {
     AuthMutationDomainComputed,
@@ -22,20 +26,9 @@ export function validateAuthUserVerifierUpgrade(
     validation: ValidateAuthUserVerifierUpgradeInput
 ): readonly AuthMutationValidationIssue[] {
     const { command, read } = validation;
-    const issues: AuthMutationValidationIssue[] = [];
-    if (command.verifier.passwordAlgorithm !== AUTH_PASSWORD_ALGORITHM) {
-        issues.push(
-            toAuthMutationTypeValidationIssue('command.verifier', 'Auth user verifier upgrade algorithm is invalid')
-        );
-    }
-    if (command.verifier.passwordIterations < AUTH_PASSWORD_ITERATIONS) {
-        issues.push(
-            toAuthMutationTypeValidationIssue(
-                'command.verifier',
-                'Auth user verifier upgrade is below the current work factor'
-            )
-        );
-    }
+    const issues: AuthMutationValidationIssue[] = [
+        ...validateNewAuthPasswordVerifier(command.verifier, 'Auth user verifier upgrade')
+    ];
     if ((read.byUsername === null) !== (read.byClientId === null)) {
         issues.push(toAuthMutationValidationIssue('read', 'Auth user indexes are inconsistent', 500));
     }
@@ -43,6 +36,27 @@ export function validateAuthUserVerifierUpgrade(
         return issues;
     }
     return [...issues, ...validateUpgradedUser(command, read.byUsername.value, read.byClientId.value)];
+}
+
+export function validateNewAuthPasswordVerifier(
+    verifier: AuthPasswordVerifier,
+    label: string
+): readonly AuthMutationValidationIssue[] {
+    const issues: AuthMutationValidationIssue[] = [];
+    if (verifier.passwordAlgorithm !== AUTH_PASSWORD_ALGORITHM) {
+        issues.push(
+            toAuthMutationTypeValidationIssue('command.verifier', `${label} algorithm is invalid`)
+        );
+    }
+    if (verifier.passwordIterations < AUTH_PASSWORD_ITERATIONS) {
+        issues.push(
+            toAuthMutationTypeValidationIssue(
+                'command.verifier',
+                `${label} is below the current work factor`
+            )
+        );
+    }
+    return issues;
 }
 
 function validateUpgradedUser(

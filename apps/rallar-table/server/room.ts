@@ -1,5 +1,6 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
+import type { TableEnding } from '../src/party/table-ending.ts';
 import { socketOpen, type TableSocket } from './table-socket.ts';
 
 import type { GameNight } from './game-night.ts';
@@ -49,7 +50,7 @@ export class Room {
             try {
                 const action: ApiJsonValue = JSON.parse(frame.toString());
                 if (action === 'leave') {
-                    return this.end();
+                    return this.end('left');
                 }
                 this.refresh({ sender: peer, action });
             }
@@ -67,7 +68,7 @@ export class Room {
         }
         this.peers.delete(actor);
         if (this.config.night.hasSeat(actor) && !this.timers.has(actor)) {
-            this.timers.set(actor, setTimeout(() => this.end(), 60000));
+            this.timers.set(actor, setTimeout(() => this.end('away'), 60000));
         }
         if (!this.peers.size && !this.timers.size) {
             return this.end();
@@ -134,13 +135,13 @@ export class Room {
         }
     }
 
-    end() {
+    end(reason?: TableEnding) {
         this.config.remove();
         for (const timer of this.timers.values()) {
             clearTimeout(timer);
         }
         for (const peer of this.peers.values()) {
-            peer.socket.close(4004);
+            peer.socket.close(4004, reason);
         }
         this.peers.clear();
     }

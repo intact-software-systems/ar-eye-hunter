@@ -2,8 +2,9 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { enterTemporaryGame, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 
 import { catalogue, playerCounts } from '../catalogue.ts';
-import { scope, tableRules } from '../table-participants.ts';
+import { scope } from '../table-participants.ts';
 import type { TableRoom } from '../table-room.ts';
+import { tableRules } from './private-table-rules.ts';
 
 export async function openPrivateTable(entry: TemporaryGameEntry, signal: AbortSignal): Promise<TableRoom> {
     const seat = await enterTemporaryGame(scope, entry, signal);

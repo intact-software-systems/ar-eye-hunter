@@ -98,6 +98,14 @@ start_postgres() {
 	systemctl start "$@" "${postgres_service}"
 }
 
+# While PostgreSQL is still starting, systemd ends every process of it by itself. PostgreSQL then waits for its clients, may
+# start its background writer again, and never tells that one to end, so systemctl stop would wait for an hour. A fast stop
+# through PostgreSQL ends them in order. It fails when PostgreSQL does not run.
+stop_postgres() {
+	pg_ctlcluster --skip-systemctl-redirect -m fast "${postgres_cluster%/*}" "${postgres_cluster#*/}" stop >/dev/null 2>&1 || true
+	systemctl stop "${postgres_service}"
+}
+
 # systemctl start would wait without end when PostgreSQL stops before systemd has read its process id. The service is then
 # activating without a process that starts it.
 is_postgres_starting_or_running() {
@@ -122,12 +130,24 @@ read_last_change_of_wal_files() {
 	printf '%s' "${change:-${last_change}}"
 }
 
+# PostgreSQL ends its recovery in steps: it removes recovery.signal, writes the history file of a new timeline, and is in
+# that timeline once it has stored a checkpoint there. Stopped before that, it goes on in the old timeline at its next
+# start, although the storage may hold later changes of that one. The new timeline is one that the storage did not have.
+has_begun_new_timeline() {
+	local timeline
+	timeline="$("/usr/lib/postgresql/${postgres_cluster%/*}/bin/pg_controldata" "${data_dir}" |
+		sed -n "s/^Latest checkpoint's TimeLineID: *//p")"
+	# Without an answer nothing is put back.
+	[[ -n "${timeline}" ]] || return 0
+	! grep -q "^$(printf '%08X' "${timeline}") " <<<"${timelines}"$'\n'"${own_timeline} "
+}
+
 # PostgreSQL answers before it has read all WAL files; the restore is done when it leaves recovery. Sets last_change.
-# It then removes recovery.signal, begins a new timeline and copies its first files to the storage. What was here before
-# must not come back after that: the storage would hold a newer timeline that nobody writes, and the next restore would
-# follow it. So a signal is only noted here, and counts while recovery.signal is there after PostgreSQL has stopped.
+# In its new timeline it copies its first files to the storage. What was here before must not come back after that: the
+# storage would hold a newer timeline that nobody writes, and the next restore would follow it. So a signal is only noted
+# here, and counts when PostgreSQL has stopped before it was in the new timeline.
 start_and_wait_for_end_of_recovery() {
-	local answer is_interrupted=0 recovery_signal="${data_dir}/recovery.signal"
+	local answer is_interrupted=0
 	last_change='the backup itself'
 	trap 'is_interrupted=1' HUP INT TERM PIPE
 	start_postgres --no-block
@@ -139,14 +159,14 @@ start_and_wait_for_end_of_recovery() {
 		if [[ "${is_interrupted}" == 1 ]]; then
 			trap '' HUP INT TERM PIPE
 			is_interrupted=0
-			systemctl stop "${postgres_service}"
-			[[ ! -e "${recovery_signal}" ]] || return 1
+			stop_postgres
+			has_begun_new_timeline || return 1
 			start_postgres --no-block
 		fi
 		sleep 1 || true
 	done
 	tail -n 15 "/var/log/postgresql/postgresql-${postgres_cluster/\//-}.log" >&2
-	if [[ ! -e "${recovery_signal}" ]]; then
+	if has_begun_new_timeline; then
 		echo "PostgreSQL stopped after it had begun a new timeline, so what was here before stays in ${previous_dir}. Run the restore again with --replace-existing-database." >&2
 		trap - ERR
 		exit 1
@@ -252,7 +272,7 @@ put_previous_database_back() {
 	trap '' HUP INT TERM PIPE
 	set +e
 	echo "The restore failed or was interrupted. Putting back what was here before." >&2
-	systemctl stop "${postgres_service}"
+	stop_postgres
 	if [[ -d "${previous_dir}" ]]; then
 		rm -rf -- "${data_dir:?}"
 		move_folder "${previous_dir}" "${data_dir}"
@@ -354,7 +374,7 @@ echo "==> Stopping the servers and the backups"
 for service in "${RALLAR_ROLE_APP_SERVICES[@]}" "${RALLAR_DATABASE_BACKUP_TIMERS[@]}"; do
 	[[ "$(systemctl show -p LoadState --value "${service}")" == not-found ]] || systemctl stop "${service}"
 done
-systemctl stop "${postgres_service}"
+stop_postgres
 unset PGBACKREST_CONFIG
 write_rallar_pgbackrest_configuration
 echo "The database of now goes to ${previous_dir}"

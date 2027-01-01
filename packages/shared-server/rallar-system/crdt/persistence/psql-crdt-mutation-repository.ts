@@ -141,6 +141,15 @@ async function writeCrdtMutationRows(
     if (computed.snapshotWrite) {
         await insertSnapshot(sql, computed.snapshotWrite);
     }
+    if (computed.removesContent) {
+        await deleteDocumentContent(sql, computed.documentKey);
+    }
+}
+
+/** The caller holds the document's row at the revision that was read, so no update arrives in between. */
+async function deleteDocumentContent(sql: PSqlSql, documentKey: string): Promise<void> {
+    await sql`delete from crdt_updates where document_key = ${documentKey}`;
+    await sql`delete from crdt_snapshots where document_key = ${documentKey}`;
 }
 
 async function readDocument(sql: PSqlSql, documentKey: string): Promise<CrdtDocumentRow[]> {
@@ -263,11 +272,15 @@ function validateReadSet(input: ValidateReadSetInput): void {
         }
         return;
     }
+    // An erased document keeps its append position, so the updates it still holds start after the removed ones.
+    const removedCount = document.destroyedAtEpochMs === null
+        ? 0
+        : document.lastAppendSequence - document.updateCount;
     if (
         Number(snapshots[0]?.snapshot_count ?? 0) !== document.snapshotCount ||
         (appendCandidate !== null &&
             (appendCandidate.append.appendSequence > document.lastAppendSequence ||
-                appendCandidate.append.appendSequence > document.updateCount))
+                appendCandidate.append.appendSequence > removedCount + document.updateCount))
     ) {
         throw new TypeError('CRDT persisted read set differs from document counters');
     }
@@ -277,8 +290,8 @@ function validateReadSet(input: ValidateReadSetInput): void {
     const sequences = records.map((record) => record.append.appendSequence);
     if (
         records.length !== document.updateCount ||
-        (sequences.at(-1) ?? 0) !== document.lastAppendSequence ||
-        sequences.some((sequence, index) => sequence !== index + 1) ||
+        (sequences.at(-1) ?? removedCount) !== document.lastAppendSequence ||
+        sequences.some((sequence, index) => sequence !== removedCount + index + 1) ||
         records.reduce((bytes, record) => bytes + byteLengthOfRallarCrdtJson(record.update), 0) !==
             document.storedUpdateBytes
     ) {

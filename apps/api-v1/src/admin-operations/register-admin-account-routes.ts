@@ -16,7 +16,7 @@ import { requireAuthMutationResult } from '../routes/auth/auth-mutation-route-su
 import { withAdminMutationJson, type AdminMutationRouteDependencies } from './with-admin-mutation-json.ts';
 
 export interface AdminAccountRouteDependencies extends AdminMutationRouteDependencies {
-    readonly accounts: Pick<AppAuthInboxService, 'setAccountAccess'>;
+    readonly accounts: Pick<AppAuthInboxService, 'setAccountAccess' | 'issuePasswordReset'>;
 }
 
 export function registerAdminAccountRoutes(app: Hono, dependencies: AdminAccountRouteDependencies): void {
@@ -34,6 +34,19 @@ export function registerAdminAccountRoutes(app: Hono, dependencies: AdminAccount
             withAdminMutationJson(context, dependencies, async (input) =>
                 requireAuthMutationResult(
                     await dependencies.accounts.setAccountAccess(toAccountAccessInput(input, 'active'))
+                ))
+    );
+    app.post(
+        '/api/admin/operations/accounts/password-reset/requests/:requestId',
+        (context) =>
+            withAdminMutationJson(context, dependencies, async (input) =>
+                requireAuthMutationResult(
+                    await dependencies.accounts.issuePasswordReset({
+                        administrator: input.adminSession,
+                        requestId: input.requestId,
+                        traceId: input.traceId,
+                        target: decodeAccountTarget(input.request)
+                    })
                 ))
     );
 }

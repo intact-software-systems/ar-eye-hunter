@@ -17,8 +17,13 @@ function handButtons(page: Page) {
 
 export async function selectPass(page: Page) {
     const hand = handButtons(page);
-    for (const index of [0, 1, 2]) {
-        await hand.nth(index).click();
+    const names = await hand.evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label')!));
+    const suitLength = (name: string) =>
+        names.filter((other) => other.split(' of ')[1] === name.split(' of ')[1]).length;
+    // The recovery deal gives each player a single suit once everyone passes the shortest one.
+    const shortest = names.toSorted((a, b) => suitLength(a) - suitLength(b)).slice(0, 3);
+    for (const [index, name] of shortest.entries()) {
+        await page.getByRole('button', { name, exact: true }).click();
         await expect(page.getByRole('status').filter({ hasText: (index + 1) + ' of 3' })).toBeVisible();
     }
 }

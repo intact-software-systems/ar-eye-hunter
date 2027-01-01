@@ -37,6 +37,7 @@ import {
     type JsonWireValue
 } from '../rallar-system/protocol/json-wire-identity.ts';
 
+import { RuntimeStateWriteConflictError } from '../runtime-state/optimistic-runtime-state-write.ts';
 import { canView, readGame, type GameReadDependencies, type Observation } from './read-game.ts';
 
 export interface TemporaryGameTurn<State> {
@@ -166,11 +167,14 @@ export class TemporaryGameService<State> {
         }
         const current = await this.dependencies.groups.readSnapshotWithAuthorityGuard(guest.roomRef);
         const now = this.dependencies.now();
+        if (!current || !canView(guest, current.snapshot, now)) {
+            throw authorizationDenied('The guest seat ended during refresh.');
+        }
+        // Another player's turn, arrival or expired session outdates this read, not the guest's seat.
         if (
-            !current || current.authorityGuard.entry.revision !== observation.guard.expectedRevision ||
-            now >= observation.deadline || !canView(guest, current.snapshot, now)
+            current.authorityGuard.entry.revision !== observation.guard.expectedRevision || now >= observation.deadline
         ) {
-            throw authorizationDenied('The guest seat changed during refresh.');
+            throw new RuntimeStateWriteConflictError();
         }
         if (current.snapshot.group.eventRoom?.destination) {
             const access = await this.dependencies.groups.readCourtDestinationAccess(

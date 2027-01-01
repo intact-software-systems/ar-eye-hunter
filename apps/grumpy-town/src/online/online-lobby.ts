@@ -1,5 +1,6 @@
 import './online.css';
 
+import { FORGOTTEN_PASSWORD_HINT } from '@shared-web/browser/auth/forgotten-password-hint.ts';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
@@ -68,7 +69,7 @@ export class OnlineLobby {
             this.signedIn = signedIn;
             account.innerHTML = signedIn
                 ? '<button data-action="logout">Sign out</button>'
-                : `<form id="sign-in"><label>Username<input name="username" autocomplete="username" required maxlength="64"></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label id="invitation-code" hidden>Invitation code, for a new account<input name="invitationCode" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="128"></label><div class="button-row"><button class="primary" name="intent" value="login">Sign in</button><button name="intent" value="register">Create account</button></div></form>`;
+                : `<form id="sign-in"><label>Username<input name="username" autocomplete="username" required maxlength="64"></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label id="invitation-code" hidden>Invitation code, for a new account<input name="invitationCode" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="128"></label><div class="button-row"><button class="primary" name="intent" value="login">Sign in</button><button name="intent" value="register">Create account</button></div><p>${FORGOTTEN_PASSWORD_HINT}</p></form>`;
             const code = account.querySelector<HTMLInputElement>('[name=invitationCode]');
             if (code) {
                 code.value = takeAccountInvitationCode();

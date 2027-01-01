@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
+import { COALESCED_APP_OUTBOX_WORK_FIELD } from '@shared-server/rallar-system/app-outbox/coalesced-app-outbox-work-envelope.ts';
 import {
     toRtcRttMutationReceiptId,
     toRtcRttTopologyOutboxId
@@ -24,7 +25,6 @@ import { isAdminTopologyOutboxId } from '@shared/api/admin-rooms/decode-admin-ro
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { toCanonicalGroupTopologyConfigPatch } from '@shared/api/group-topology-config-canonical.ts';
 import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
-import { COALESCED_APP_OUTBOX_WORK_FIELD } from '@shared/queuebox/coalesced-app-outbox-work-envelope.ts';
 import { isCanonicalRtcTopologyWorkEntry } from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
 
 import { createRtcTopologyGroupSnapshot, createRtcTopologyRttMeasurement } from '../../rtc-topology-test-fixtures.ts';

@@ -1,8 +1,10 @@
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
+import { isRetryableApiViewFailure, readApiView } from '../browser/api/read-api-view.ts';
 import { sendApiHttpRequest } from '../browser/api/send-api-http-request.ts';
 import { rallar } from '../browser/rallar.ts';
 import type { TemporaryGameSeat } from './temporary-game-seat.ts';
@@ -22,6 +24,8 @@ export interface TemporaryGameObservation<T> {
     readonly snapshot: TemporaryGameSnapshot<T> | undefined;
     readonly pending: boolean;
     readonly retry: boolean;
+    /** The last read failed on the way; the snapshot is the last one that arrived. */
+    readonly reconnecting: boolean;
     readonly error: string | undefined;
 }
 
@@ -41,6 +45,7 @@ export class TemporaryGameFeed<T> {
     private snapshot: TemporaryGameSnapshot<T> | undefined;
     private attempt: ActionAttempt | undefined;
     private pending = false;
+    private reconnecting = false;
     private error: string | undefined;
     private unsubscribe: (() => void) | undefined;
 
@@ -52,8 +57,8 @@ export class TemporaryGameFeed<T> {
 
     start() {
         const signal = this.lifetime.signal;
-        document.addEventListener('visibilitychange', this.visibility, { signal });
-        this.unsubscribe = rallar.auth.onChange(this.visibility);
+        document.addEventListener('visibilitychange', this.recheckSeat, { signal });
+        this.unsubscribe = rallar.auth.onChange(this.recheckSeat);
         void tryRunInIntervals({
             signal,
             intervalMsecs: 1250,
@@ -88,8 +93,10 @@ export class TemporaryGameFeed<T> {
         }
     }
 
-    private readonly visibility = () => {
-        this.clear();
+    private readonly recheckSeat = () => {
+        if (!this.active()) {
+            this.clear();
+        }
         void this.refresh();
     };
 
@@ -100,9 +107,11 @@ export class TemporaryGameFeed<T> {
             !!session.guestRoom && isSameGroupRef(this.options.seat.roomRef, session.guestRoom);
     }
 
+    /** A private view leaves the page with the tab, the account or the seat it was shown to. */
     private clear() {
         this.readController?.abort();
         this.snapshot = undefined;
+        this.reconnecting = false;
         this.publish();
     }
 
@@ -112,45 +121,36 @@ export class TemporaryGameFeed<T> {
                 snapshot: this.snapshot,
                 pending: this.pending,
                 retry: !!this.attempt && !this.pending,
+                reconnecting: this.reconnecting,
                 error: this.error
             });
         }
     }
 
     private async refresh() {
-        if (!this.active() || this.pending || (this.readController && !this.readController.signal.aborted)) {
+        const session = rallar.session();
+        if (
+            !session || !this.active() || this.pending || (this.readController && !this.readController.signal.aborted)
+        ) {
             return;
         }
         const controller = new AbortController();
         this.readController = controller;
         try {
-            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
-            const value = await sendApiHttpRequest<undefined, ApiJsonValue>({
+            const value = await readApiView({
                 baseUrl: location.origin,
                 path: this.path,
-                method: 'GET',
-                body: undefined,
-                options: { signal }
+                session,
+                signal: controller.signal,
+                timeoutMs: 5000
             });
-            if (controller.signal.aborted || !this.active()) {
-                return;
+            if (!controller.signal.aborted && this.active()) {
+                this.receive(value);
             }
-            if (
-                !isApiJsonObject(value) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision)
-            ) {
-                throw new Error('Invalid revision');
-            }
-            const view = this.options.decodeView(value.view);
-            this.snapshot = { revision: value.revision, view };
-            if (this.attempt && this.options.received?.(view, this.attempt.action)) {
-                this.attempt = undefined;
-                this.error = undefined;
-            }
-            this.publish();
         }
-        catch {
+        catch (error) {
             if (!controller.signal.aborted) {
-                this.clear();
+                this.refuse(toError(error));
             }
         }
         finally {
@@ -158,6 +158,42 @@ export class TemporaryGameFeed<T> {
                 this.readController = undefined;
             }
         }
+    }
+
+    private receive(value: ApiJsonValue) {
+        const snapshot = this.decodeSnapshot(value);
+        if (!snapshot) {
+            this.clear();
+            return;
+        }
+        this.snapshot = snapshot;
+        this.reconnecting = false;
+        if (this.attempt && this.options.received?.(snapshot.view, this.attempt.action)) {
+            this.attempt = undefined;
+            this.error = undefined;
+        }
+        this.publish();
+    }
+
+    private decodeSnapshot(value: ApiJsonValue): TemporaryGameSnapshot<T> | undefined {
+        if (!isApiJsonObject(value) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision)) {
+            return undefined;
+        }
+        try {
+            return { revision: value.revision, view: this.options.decodeView(value.view) };
+        }
+        catch {
+            return undefined;
+        }
+    }
+
+    private refuse(error: Error) {
+        if (!isRetryableApiViewFailure(error)) {
+            this.clear();
+            return;
+        }
+        this.reconnecting = true;
+        this.publish();
     }
 
     private async submit(attempt: ActionAttempt) {
