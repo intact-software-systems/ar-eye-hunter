@@ -384,6 +384,33 @@ it.each([
     expect(readPhaseText()).toBe(text);
 });
 
+it('says in its entry panel, from the moment its status line says so, that it is still trying while its socket reconnects', async () => {
+    const stillTrying = 'No connection to the room right now. Still trying to connect you…';
+    const ws = new SwitchableWsStatus(WS_STATUS.open);
+    rallarMock.onWsStatus.mockImplementation(ws.onStatus);
+    writeSession(session());
+    const room = new URLSearchParams({ applicationId: 'rallar-server', workspaceId: 'default', groupId: 'room-1', participation: 'preserve' });
+    window.history.replaceState(null, '', `/#rallar-room?${room}`);
+    stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
+    await renderApp();
+    await waitFor(() => sceneMoveButton() !== undefined && container.textContent?.includes('Entered room-1.') === true);
+    await flushBrowserEffects();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+
+    act(() => ws.publish(WS_STATUS.dropped));
+    act(() => void vi.advanceTimersByTime(6_999));
+    expect(container.textContent).toContain('Entered room-1.');
+    act(() => void vi.advanceTimersByTime(1));
+    expect(readPhaseText()).toBe('Returning to your expedition');
+    expect(container.textContent).toContain(stillTrying);
+    expect(container.textContent).not.toContain('Entered room-1.');
+
+    act(() => ws.publish(WS_STATUS.open));
+    expect(container.textContent).toContain('Entered room-1.');
+    expect(container.textContent).not.toContain(stillTrying);
+});
+
 it('says that it is still trying for as long as it tries to return to its room, and what failed once it has given up', async () => {
     const stillTrying = 'No connection to the room right now. Still trying to connect you…';
     const noAnswer = 'Could not enter the room. Check your connection and retry.';

@@ -13,8 +13,12 @@ import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-roo
 import { RELIC_ROOM_SCOPE } from '../relic-hunters-browser.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 
-interface RelicRoomEntryProps {
+interface RelicRoomEntryGameProps {
     readonly game: RelicHuntersRuntime.Connection;
+}
+
+interface RelicRoomEntryProps extends RelicRoomEntryGameProps {
+    readonly longReconnect: boolean;
 }
 
 interface RelicRoomEntryDraft {
@@ -23,7 +27,7 @@ interface RelicRoomEntryDraft {
     readonly participation: 'preserve' | 'spectator';
 }
 
-export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
+export function RelicRoomEntry({ game, longReconnect }: RelicRoomEntryProps) {
     const watchBlocked = game.participation === 'player' &&
         hasUnfinishedRelicParticipation(game.snapshot, game.playerId);
     const owner = game.roomEntry;
@@ -73,7 +77,7 @@ export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
                 joining={entry.status === 'joining'}
                 watchBlocked={watchBlocked}
             />
-            <RelicRoomEntryStatus game={game} entry={entry} />
+            <RelicRoomEntryStatus game={game} entry={entry} longReconnect={longReconnect} />
             <RelicRecentRooms game={game} joining={entry.status === 'joining'} />
         </section>
     );
@@ -83,9 +87,10 @@ interface RelicRoomEntryStatusProps extends RelicRoomEntryProps {
     readonly entry: RallarRoomEntry.State;
 }
 
-function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
+function RelicRoomEntryStatus({ game, entry, longReconnect }: RelicRoomEntryStatusProps) {
     const pending = entry.status !== 'idle' && entry.status !== 'entered';
-    const rejoining = game.connectionState === 'rejoining';
+    // While only the socket reconnects, nothing but the room the hunter is in is tried again without them.
+    const rejoining = game.connectionState === 'rejoining' || longReconnect && entry.status === 'entered';
     return (
         <>
             {pending && entry.destination && <p>Room destination: {entry.destination.roomRef.groupId}</p>}
@@ -120,7 +125,7 @@ function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
     );
 }
 
-interface RelicRecentRoomsProps extends RelicRoomEntryProps {
+interface RelicRecentRoomsProps extends RelicRoomEntryGameProps {
     readonly joining: boolean;
 }
 

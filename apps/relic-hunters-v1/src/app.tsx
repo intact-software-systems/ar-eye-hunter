@@ -52,7 +52,15 @@ export default function App({ pageReload }: AppProps) {
                 // The panels' own reads can connect the page again, so a disconnection closes them.
                 showsDisconnectionNotice(game)
                     ? null
-                    : <RelicSidePanel game={game} turn={turn} preferences={preferences} playback={playback} />
+                    : (
+                        <RelicSidePanel
+                            game={game}
+                            longReconnect={longReconnect}
+                            turn={turn}
+                            preferences={preferences}
+                            playback={playback}
+                        />
+                    )
             }
             bottom={
                 <RelicTimeline

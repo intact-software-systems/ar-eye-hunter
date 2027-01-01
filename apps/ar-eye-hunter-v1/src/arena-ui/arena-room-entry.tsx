@@ -1,6 +1,6 @@
-import { RoomEntryStatus } from '@shared-react/disconnection/room-entry-status.tsx';
-import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
+import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
+import { RoomEntryStatus } from '@shared-react/disconnection/room-entry-status.tsx';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import {
     useEffect,
@@ -54,11 +54,7 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
                 maxPlayers={ARENA_PLAYER_LIMIT}
             />
             {(!arena.session || arena.session.guestRoom) && entry.destination?.intent === 'preview-session' && (
-                <GuestSessionBookingPanel
-                    key={JSON.stringify(entry.destination.roomRef)}
-                    room={entry.destination.roomRef}
-                    entry={arenaRoomEntry}
-                />
+                <GuestSessionBookingPanel key={JSON.stringify(entry.destination.roomRef)} room={entry.destination.roomRef} entry={arenaRoomEntry} />
             )}
             <ArenaRoomEntryForm
                 participation={participation}

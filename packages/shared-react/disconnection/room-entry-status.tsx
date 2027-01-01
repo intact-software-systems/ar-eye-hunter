@@ -10,8 +10,8 @@ interface RoomEntryStatusProps {
 
 /** What a game's page says of the room its player enters or is in. */
 export function RoomEntryStatus({ entry, rejoining, enteringText }: RoomEntryStatusProps) {
-    // One attempt's failure is not the last word while the page goes on trying.
-    if (rejoining && entry.destination && !isRoomEntryRefused(entry.failure)) {
+    // One attempt's failure is not the last word while the page goes on trying. A session preview enters no room.
+    if (rejoining && entry.destination?.intent === 'join' && !isRoomEntryRefused(entry.failure)) {
         return <p role="status">No connection to the room right now. Still trying to connect you…</p>;
     }
     return (

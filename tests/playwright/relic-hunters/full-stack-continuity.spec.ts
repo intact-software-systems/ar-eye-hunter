@@ -4,6 +4,7 @@ import { observeBrowserWebGlContexts } from '../../../packages/shared-test/obser
 import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
 import { roomBrowserTest, useIsolatedRoomPage } from '../room-browser-fixture.ts';
 import { joinRelicHuntersWithKeeper, toGroupId } from '../room-player-journey.ts';
+import { RoomSocketInterruption } from '../room-socket-interruption.ts';
 import { registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
 
 roomBrowserTest(
@@ -418,6 +419,26 @@ roomBrowserTest(
         await host.getByRole('button', { name: 'Submit Plan' }).click();
         await guest.getByRole('button', { name: 'Submit Plan' }).click();
         await expect(host.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+    }
+);
+
+roomBrowserTest(
+    'a visible hunter without a network reads in both places that the page is returning to the expedition',
+    async ({ page: host, guest }) => {
+        const interruption = await RoomSocketInterruption.install(guest);
+        await joinTwoHunters(host, guest);
+        const entryPanel = guest.getByRole('region', { name: 'Shared room entry', exact: true });
+        await expect(entryPanel).toContainText('Entered ');
+
+        await interruption.disconnect();
+        await expect(guest.getByText('Returning to your expedition', { exact: true })).toBeVisible();
+        await expect(entryPanel).toContainText('Still trying to connect you', { timeout: 1_000 });
+        await expect(entryPanel).not.toContainText('Entered ');
+
+        await interruption.reconnect();
+        await expect(guest.getByText('Returning to your expedition', { exact: true })).toHaveCount(0);
+        await expect(entryPanel).toContainText('Entered ');
+        await expect(entryPanel).not.toContainText('Still trying to connect you');
     }
 );
 
