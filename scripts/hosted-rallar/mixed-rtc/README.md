@@ -178,6 +178,18 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc \
   --peak 50 --cloudflare-minutes 2265
 ```
 
+To end at 75 browsers, use this command:
+
+```sh
+RALLAR_MIXED_RTC_EVIDENCE_DIR="$(mktemp -d)/campaign" \
+node scripts/hosted-rallar/mixed-rtc/dispatch.ts "$(git branch --show-current)" \
+  --qualify 50-25 --allow-15 --repeat-15 3 --allow-25 --allow-50-25 \
+  --commit "$WORKFLOW_SHA" --api-build "$API_BUILD" --spa-asset "$SPA_ASSET" \
+  --peak 25 --cloudflare-minutes 1515
+```
+
+Run the [WebSocket manifests 35 to 37](../../../docs/rallar-hetzner-distributed-recipes.md) with 50, 75 and 100 browsers first, and the mixed stages after them. 50+25 starts only after 25+25 has passed.
+
 [dispatch.ts](dispatch.ts) checks the [plan](qualification-plan.ts) before funding a workflow. [HostedTrial](hosted-trial.ts) waits for the matching runner steps, acquires sessions, watches the workflow, collects observations and verifies cleanup. The first failed cohort ends the command. Each finished stage produces a private cumulative checkpoint, `through-N.json`, or a final `comparison.json` on completion or failure. Keep prior campaigns including failures. A new invocation starts from 1+1 with no credit for prior runs.
 
 [Trial comparison](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-trial-comparison.ts) distinguishes three successful 15+15 trials from completion of the requested ladder. Compare startup and per-run p95 timings across successful repetitions. Each attempt includes total elapsed time. Startup runs from waiting for GitHub after dispatch until Cloudflare launch completes. [Receiver timing](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/timing/compute-fleet-timing.ts) uses each browser's own history. Connection measures arrival to release. Layout measures first layout arrival to the common ready round. Delivery measures time from that local release until the last expected inbound control, zero if all were already present. This is a completion interval, not an application RTT. Repeated campaigns require full timing coverage from 15+15 onward. Pair runs have no event timings.

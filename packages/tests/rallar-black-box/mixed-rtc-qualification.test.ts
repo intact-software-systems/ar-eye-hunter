@@ -151,8 +151,22 @@ const scale = [
     '--allow-50-25',
     '--allow-50'
 ];
+const scaleTo75 = [
+    '--qualify',
+    '50-25',
+    ...pins,
+    '--peak',
+    '25',
+    '--cloudflare-minutes',
+    '1515',
+    '--allow-15',
+    '--repeat-15',
+    '3',
+    '--allow-25',
+    '--allow-50-25'
+];
 
-it('requires every size approval and a complete 2,265 minute budget before any dispatch', () => {
+it('requires every size approval, the exact budget and a peak within the target before any dispatch', () => {
     const root = mkdtempSync(join(tmpdir(), 'scale-'));
     try {
         for (
@@ -162,13 +176,36 @@ it('requires every size approval and a complete 2,265 minute budget before any d
                 scale.filter((v) => v !== '--allow-50-25'),
                 scale.map((v) => v === '2265' ? '2264' : v),
                 scale.map((v, i) => i === 9 ? '49' : v),
-                scale.filter((_, i) => i !== 13 && i !== 14)
+                scale.filter((_, i) => i !== 13 && i !== 14),
+                scaleTo75.slice(0, -1),
+                [...scaleTo75, '--allow-50'],
+                scaleTo75.map((v) => v === '1515' ? '1514' : v),
+                // Cloudflare runs 25 browsers at most on the way to 50 + 25, so a peak of 50 is not approved for it.
+                scaleTo75.map((v) => v === '25' ? '50' : v)
             ]
         ) {
             const result = simulate('deny', args, join(root, 'output'));
             expect(result.events).toEqual([]);
             expect(result.status).toBe(2);
         }
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('ends at 50 GitHub and 25 Cloudflare browsers when that is the target', () => {
+    const root = mkdtempSync(join(tmpdir(), 'campaign-75-'));
+    const directory = join(root, 'evidence');
+    try {
+        const result = simulate('scale', scaleTo75, directory);
+        expect(result.status, JSON.stringify(result.summary)).toBe(0);
+        const report = JSON.parse(readFileSync(join(directory, 'comparison.json'), 'utf8'));
+        expect(report.passed).toBe(true);
+        expect(report.reservedMinutes).toBe(1515);
+        expect(report.attempts.map((item: { planned: number; }) => item.planned)).toEqual([2, 10, 30, 30, 30, 50, 75]);
+        expect(result.summary).toMatchObject({ planned: 75, measured: 75, acquired: 25, deleted: 25, cleanup: true });
+        expect(result.events).not.toContain('dispatch100');
     }
     finally {
         rmSync(root, { recursive: true, force: true });
@@ -479,7 +516,7 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
         for (const [command, script] of Object.entries({ gh, cf, curl })) {
             writeFileSync(join(root, command), '#!/bin/sh\nset -e\n' + script, { mode: 0o700 });
         }
-        for (const size of args.includes('--allow-50') ? [2, 10, 30, 50, 75, 100] : [2, 10, 30]) {
+        for (const size of args.includes('--allow-25') ? [2, 10, 30, 50, 75, 100] : [2, 10, 30]) {
             writeArtifacts(root, size, scenario);
         }
         if (args.includes('--repeat-15')) {
@@ -510,7 +547,7 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
                 SCENARIO: scenario,
                 RALLAR_MIXED_RTC_EVIDENCE_DIR: evidenceDirectory
             },
-            timeout: args.includes('--allow-50') ? 80000 : 10000
+            timeout: args.includes('--allow-25') ? 80000 : 10000
         });
         const output = result.stdout + result.stderr;
         expect(output).not.toMatch(/private|https?:|cloudflare-0|github-0|sessionId/);

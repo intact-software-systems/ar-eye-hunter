@@ -51,6 +51,8 @@ describe.each(LARGE_ROOMS)('the hosted manifest of one ws room of $size', ({ siz
     });
 
     // `.github/workflows/github-free-distributed-recipe.yml` gives the job that runs the agents `timeout-minutes: 75`.
+    // The recommended time does not hold the job's set-up. With set-up and the wait for all agents, 100 agents come to about
+    // 4,545 s of the job's 4,500 s. That matters only for a run that hangs until its time is over.
     it('recommends a terminal timeout inside the 75-minute agent job of the GitHub Free flow', () => {
         expect(entry.manifest.metadata.recommendedTerminalTimeoutSeconds).toBeLessThan(75 * 60);
     });
