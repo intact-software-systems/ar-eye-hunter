@@ -25,7 +25,9 @@ test('the sculpture gets a stable way back and a single primary placement action
         expect(box.width * box.height / (width * height)).toBeGreaterThanOrEqual(minimum);
         const back = button(page, 'Back one stage');
         expect((await back.boundingBox())!.y).toBeLessThan(44);
-        await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveAccessibleName('Play in world');
+        await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveAccessibleName('Choose spot', {
+            timeout: 1500
+        });
         await expect(page.getByRole('button', { name: /Save & fly copy/ })).toBeHidden();
         for (
             const name of [
@@ -38,6 +40,7 @@ test('the sculpture gets a stable way back and a single primary placement action
                 'Parts',
                 'Powers',
                 'Play in world',
+                'Change world · Fjordfall',
                 'Choose spot'
             ]
         ) {
@@ -49,6 +52,15 @@ test('the sculpture gets a stable way back and a single primary placement action
                 return Math.min(rect.width, rect.height) >= 44 && element.contains(hit);
             });
             expect(reachable, name + ' at ' + width).toBe(true);
+        }
+        for (const name of ['Play in world', 'Change world · Fjordfall', 'Choose spot']) {
+            const action = button(page, name);
+            await expect(action.locator('svg')).toBeVisible({ timeout: 1500 });
+            expect(
+                await action.evaluate((node) =>
+                    node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth
+                )
+            ).toBe(true);
         }
         const draw = (await button(page, 'Pencil').boundingBox())!;
         for (const tool of ['Pencil', 'Sculpt', 'Shape', 'Paint', 'Parts', 'Powers']) {

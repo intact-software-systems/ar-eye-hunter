@@ -177,24 +177,23 @@ function MovementButtons({ current, issue, returnFocus, choose, followHint }: Mo
 }
 
 interface PowersButtonProps {
-    readonly suggestMotion?: boolean;
     readonly item: WorldObject;
     readonly disabled: boolean;
     readonly open: () => void;
 }
 
-export function PowersButton({ item, disabled, open, suggestMotion }: PowersButtonProps) {
+export function PowersButton({ item, disabled, open }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
     return (
         <button
-            className={suggestMotion ? 'current-powers primary' : 'current-powers'}
+            className="current-powers"
             aria-label="Powers"
             aria-description={movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{suggestMotion ? 'To steer' : movement}</span>
+            <span>{movement}</span>
         </button>
     );
 }
