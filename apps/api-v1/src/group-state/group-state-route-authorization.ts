@@ -56,7 +56,7 @@ export async function requireRoomRouteSession(
 ): Promise<GroupStateRouteAuthSession> {
     return await requireRoomParticipantSession({
         request: context.req,
-        roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') },
+        roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! },
         dependencies,
         guestScope
     });

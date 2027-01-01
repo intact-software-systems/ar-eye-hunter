@@ -1,5 +1,4 @@
 import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 
 import { requireRoomOwnedAppDataBinding, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { TemporaryGameService, type TemporaryGame } from '@shared-server/game/temporary-game.ts';
@@ -70,7 +69,6 @@ export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryG
 function registerGameRoutes<State>(app: Hono, binding: RoomOwnedAppData.Binding, service: TemporaryGameService<State>) {
     const { applicationId, workspaceId } = binding;
     const path = `/api/games/${applicationId}/${workspaceId}/:groupId`;
-    app.use(path + '/*', bodyLimit({ maxSize: 16384 }));
     app.use(path, async (context, next) => {
         context.header('Cache-Control', 'private, no-store');
         await next();

@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { publicOrigins } from '../../../scripts/public-apps/public-root.ts';
 import {
     API_ENVIRONMENT,
     CONTROL_ENVIRONMENT,
@@ -16,6 +17,14 @@ const relicService = 'rallar-relic-hunter-server-v1.service';
 
 function rollOut(host: ControllerHost, check: ControllerRun['check']) {
     return host.rollOut({ ...GOOD_RUN, check });
+}
+
+function readOrigins(environment: string): readonly string[] | undefined {
+    return /^CORS_ORIGINS=(.*)$/m.exec(environment)?.[1]!.split(',').toSorted();
+}
+
+function withoutOrigins(environment: string): string {
+    return environment.replace(/^CORS_ORIGINS=.*$/m, '');
 }
 
 describe('the configuration check of a rollout', () => {
@@ -87,7 +96,7 @@ describe('the configuration check of a rollout', () => {
         const checks = commands.filter((command) => command.startsWith('systemd-run '));
         expect(checks).toHaveLength(2);
         const unit = await readFile(path.join(host.unitDir, relicService), 'utf8');
-        // The checked certificates are the ones that go to the live folder, still in the folder they were prepared in.
+        // The checked certificates and environment are the ones that go live, still in the folder they were prepared in.
         const stagedLinkDir = /CA_PATH=(\S+)\/ca\.crt/.exec(checks[0]!)![1]!;
         expect(path.dirname(path.dirname(stagedLinkDir))).toBe(host.linkDir);
         const kept = unit.split('[Service]\n')[1]!.split('\n\n')[0]!.split('\n').filter((line) =>
@@ -97,7 +106,9 @@ describe('the configuration check of a rollout', () => {
         expect(kept).toContain('User=rallar');
         expect(checks[0]).toBe(
             `systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 ${
-                kept.map((line) => `--property=${line}`).join(' ').replaceAll(`=${host.linkDir}/`, `=${stagedLinkDir}/`)
+                kept.map((line) => `--property=${line}`).join(' ')
+                    .replaceAll(`=${host.linkDir}/`, `=${stagedLinkDir}/`)
+                    .replace(`=${host.relicEnvironmentFile} `, `=${path.dirname(stagedLinkDir)}/relic.env `)
             } ` +
                 '/usr/local/bin/bun run src/check-configuration.ts'
         );
@@ -105,6 +116,38 @@ describe('the configuration check of a rollout', () => {
         const lastCheck = commands.lastIndexOf(checks[1]!);
         expect(commands.indexOf(`systemctl stop ${relicService}`)).toBeGreaterThan(lastCheck);
         expect(commands.indexOf(`systemctl enable --now ${relicService}`)).toBeGreaterThan(lastCheck);
+    });
+
+    it('lets both game servers answer their pages on every address of the two games, once the new build accepts that', async (context) => {
+        const host = await createControllerHost(context, 'games');
+        const environmentFiles = [host.relicEnvironmentFile, host.arEyeEnvironmentFile];
+        const readEnvironments = () => Promise.all(environmentFiles.map((file) => readFile(file, 'utf8')));
+        const before = await readEnvironments();
+        const origins = ['ar-eye-hunter', 'relic-hunters-v1'].flatMap(publicOrigins).toSorted();
+
+        await expect(rollOut(host, 'refuses')).rejects.toThrow();
+        expect(await readEnvironments()).toEqual(before);
+        expect(readOrigins(await readFile(host.checkedEnvironmentFile, 'utf8'))).toEqual(origins);
+
+        await rollOut(host, 'accepts');
+        const after = await readEnvironments();
+        expect(after.map(readOrigins)).toEqual([origins, origins]);
+        expect(after.map(withoutOrigins)).toEqual(before.map(withoutOrigins));
+    });
+
+    it('gives each game server the browser origins the operator names for it', async (context) => {
+        const host = await createControllerHost(context, 'games');
+
+        await host.rollOut({
+            ...GOOD_RUN,
+            environment: {
+                RALLAR_RELIC_CORS_ORIGINS: 'https://relic.example.test',
+                RALLAR_AR_EYE_CORS_ORIGINS: 'https://ar-eye.example.test'
+            }
+        });
+
+        expect(readOrigins(await readFile(host.relicEnvironmentFile, 'utf8'))).toEqual(['https://relic.example.test']);
+        expect(readOrigins(await readFile(host.arEyeEnvironmentFile, 'utf8'))).toEqual(['https://ar-eye.example.test']);
     });
 
     it('leaves the servers and their folder alone for a build that cannot be asked', async (context) => {

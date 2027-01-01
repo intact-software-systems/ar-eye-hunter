@@ -13,7 +13,7 @@ export function isApiMutationRequestId(
     );
 }
 
-export function assertApiMutationRequestId(requestId: string): string {
+export function assertApiMutationRequestId(requestId: string | undefined): string {
     if (!isApiMutationRequestId(requestId)) {
         throw new TypeError(
             'API mutation requestId must contain 20 to 128 letters, digits, underscores, or hyphens'

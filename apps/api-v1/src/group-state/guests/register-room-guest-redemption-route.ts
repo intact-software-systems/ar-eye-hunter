@@ -129,7 +129,7 @@ async function previewGuestInvitation(context: Context, dependencies: GroupState
             throw new TypeError('Preview requires an invitation secret.');
         }
         const verifier = await hashRoomInvitationSecret(request.invitationSecret);
-        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
+        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId')! };
         const snapshot = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
         const group = snapshot?.group;
         const playerVerifier = hasWatchInvitation(group)

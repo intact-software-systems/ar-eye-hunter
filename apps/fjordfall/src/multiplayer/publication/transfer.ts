@@ -56,7 +56,7 @@ export class ProposalInbox {
     clear() {
         this.pending.clear();
     }
-    async add(sender: string, part: ProposalChunk): Promise<Proposal | undefined> {
+    async add(account: string, part: ProposalChunk): Promise<Proposal | undefined> {
         const { manifest, index, base, id } = part;
         if (
             index < 0 || index >= manifest.count || manifest.count > transferLimit / packetLimit ||
@@ -64,13 +64,13 @@ export class ProposalInbox {
         ) {
             return;
         }
-        let entry = this.pending.get(sender);
+        let entry = this.pending.get(account);
         if (!entry || entry.part.id !== id) {
             if (this.pending.size >= 16 && !entry) {
                 return;
             }
             entry = { part, pieces: new Map() };
-            this.pending.set(sender, entry);
+            this.pending.set(account, entry);
         }
         if (
             entry.part.manifest.digest !== manifest.digest || entry.part.manifest.count !== manifest.count ||
@@ -82,7 +82,7 @@ export class ProposalInbox {
         if (entry.pieces.size !== manifest.count) {
             return;
         }
-        this.pending.delete(sender);
+        this.pending.delete(account);
         const data = await combineTransfer(
             manifest,
             Array.from({ length: manifest.count }, (_, index) => entry.pieces.get(index)!)
