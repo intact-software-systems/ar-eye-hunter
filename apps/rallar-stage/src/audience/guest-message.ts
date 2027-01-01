@@ -60,12 +60,19 @@ function decodeQuestion(payload: ApiJsonValue): Question | undefined {
 }
 
 /**
- * What the scene says about a guest's own message: the host's page `has` it, is `done` with it, or is still `missing`
- * it; undefined while the scene does not take it. The host saves a message before it says so.
+ * What the scene says about a guest's own message: the host's page `has` it, is `done` with it, is still `missing` it,
+ * or has closed the vote without it, `late`; undefined while the scene does not take it. The host saves a message
+ * before it says so.
  */
-export function resolveReceipt(message: GuestMessage, scene: Scene): 'missing' | 'has' | 'done' | undefined {
-    if (message.kind === 'vote' && scene.kind === 'poll' && scene.pollId === message.pollId) {
-        return scene.receivedIds.includes(message.id) ? 'has' : 'missing';
+export function resolveReceipt(message: GuestMessage, scene: Scene): 'missing' | 'late' | 'has' | 'done' | undefined {
+    if (message.kind === 'vote' && (scene.kind === 'poll' || scene.kind === 'result')) {
+        if (scene.pollId !== message.pollId) {
+            return undefined;
+        }
+        if (scene.receivedIds.includes(message.id)) {
+            return 'has';
+        }
+        return scene.kind === 'poll' ? 'missing' : 'late';
     }
     if (message.kind === 'question' && scene.kind === 'questions') {
         if (scene.doneIds.includes(message.id)) {

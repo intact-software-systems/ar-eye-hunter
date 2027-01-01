@@ -42,6 +42,13 @@ describe('what the show says about a message of this phone', () => {
         expect(resolveReceipt(vote, { ...poll, receivedIds: ['other', ID] })).toBe('has');
     });
 
+    it('calls a vote late when the result has come without it', () => {
+        const result = { ...poll, kind: 'result', totals: [0, 1], rightChoice: null } as const;
+        expect(resolveReceipt(vote, { ...result, receivedIds: [ID] })).toBe('has');
+        expect(resolveReceipt(vote, { ...result, receivedIds: ['other'] })).toBe('late');
+        expect(resolveReceipt(vote, { ...result, pollId: 9 })).toBeUndefined();
+    });
+
     it('misses a question until the host has it, and tells when the host is done with it', () => {
         expect(resolveReceipt(question, questions)).toBe('missing');
         expect(resolveReceipt(question, { ...questions, waitingIds: [ID] })).toBe('has');

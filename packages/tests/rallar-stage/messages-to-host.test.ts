@@ -89,6 +89,20 @@ describe('a vote on its way to the host', () => {
         expect(older.sent.at(-1)!.message.order).toBeGreaterThan(newer.sent.at(-1)!.message.order);
     });
 
+    it('outnumbers it also in a tab whose own clock stood still while the phone slept', () => {
+        const older = openPhone(poll);
+        older.toHost.vote(2, 1);
+        const wokenAtMs = performance.now();
+        vi.setSystemTime(Date.now() + 600_000);
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(wokenAtMs + 600_000);
+        const newer = openPhone(poll);
+        newer.toHost.vote(2, 0);
+        clock.mockReturnValue(wokenAtMs);
+        vi.setSystemTime(Date.now() + 1_000);
+        older.toHost.vote(2, 0);
+        expect(older.sent.at(-1)!.message.order).toBeGreaterThan(newer.sent.at(-1)!.message.order);
+    });
+
     it('is forgotten when one from another tab of this guest took its place', async () => {
         const { toHost, sent } = openPhone(poll);
         toHost.vote(2, 1);
@@ -99,6 +113,18 @@ describe('a vote on its way to the host', () => {
         expect(sent).toHaveLength(1);
         toHost.vote(2, 1);
         expect(sent).toHaveLength(2);
+    });
+
+    it('is no late one at the result when the host had it and another tab of this guest replaced it', () => {
+        const first = openPhone(poll);
+        first.toHost.vote(2, 1);
+        const [vote] = first.toHost.getKept().votes;
+        first.toHost.follow({ scene: { ...poll, receivedIds: [vote!.id] }, hostSessionIds: HOST_PAGE });
+        const result = { ...poll, kind: 'result', totals: [1, 0], rightChoice: null } as const;
+        const counted = openPhone({ ...result, receivedIds: [vote!.id] });
+        expect(counted.toHost.getKept().votes).toEqual([vote]);
+        first.toHost.follow({ scene: { ...result, receivedIds: ['of-the-other-tab'] }, hostSessionIds: HOST_PAGE });
+        expect(first.toHost.getKept().votes).toEqual([]);
     });
 
     it('stays known after a change, until the next vote', () => {
@@ -139,6 +165,29 @@ describe('a question that is no longer with the host', () => {
     });
 });
 
+describe('a question that another tab of this guest replaced', () => {
+    const toWaiting = (id: string): Scene => ({ ...questions, waitingIds: [id] });
+
+    it('is forgotten also after another scene', () => {
+        const { toHost } = openPhone(questions);
+        toHost.ask('Why?');
+        toHost.follow({ scene: toWaiting(toHost.getKept().question!.id), hostSessionIds: HOST_PAGE });
+        toHost.follow({ scene: { kind: 'line', line: 'Break' }, hostSessionIds: HOST_PAGE });
+        expect(toHost.getKept().question).toMatchObject({ text: 'Why?' });
+        toHost.follow({ scene: toWaiting('later'), hostSessionIds: HOST_PAGE });
+        expect(toHost.getKept().question).toBeUndefined();
+    });
+
+    it('is forgotten also after a reload', () => {
+        const first = openPhone(questions);
+        first.toHost.ask('Why?');
+        first.toHost.follow({ scene: toWaiting(first.toHost.getKept().question!.id), hostSessionIds: HOST_PAGE });
+        const again = openPhone(toWaiting('later'));
+        expect(again.toHost.getKept().question).toBeUndefined();
+        expect(again.sent).toEqual([]);
+    });
+});
+
 describe('a phone that reloads', () => {
     it('still has what it said, and goes on sending the same message', () => {
         const first = openPhone(questions);
@@ -150,10 +199,9 @@ describe('a phone that reloads', () => {
     });
 
     it('goes on above the order it used, also when its clock was set back', () => {
-        const clock = vi.spyOn(performance, 'now').mockReturnValue(3_600_000);
         const first = openPhone(poll);
         first.toHost.vote(2, 1);
-        clock.mockReturnValue(0);
+        vi.setSystemTime(Date.now() - 3_600_000);
         const again = openPhone(poll);
         again.toHost.vote(2, 0);
         expect(again.toHost.getKept().votes.at(-1)!.order).toBeGreaterThan(first.toHost.getKept().votes.at(-1)!.order);
@@ -161,7 +209,7 @@ describe('a phone that reloads', () => {
 
     it('starts from nothing when what it kept cannot be read', () => {
         sessionStorage.setItem('rallar-stage.to-host.show-room', '{broken');
-        expect(openPhone(poll).toHost.getKept()).toEqual({ votes: [], question: undefined });
+        expect(openPhone(poll).toHost.getKept()).toEqual({ votes: [], question: undefined, confirmedIds: [] });
     });
 });
 

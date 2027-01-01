@@ -29,7 +29,7 @@ export function StageControls({ stage, hosted, isDisabled }: StageControlsProps)
     const isVoting = scene.kind === 'poll';
     return (
         <>
-            <div className={`on-screen ${scene.kind}`}>
+            <div className={scene.kind === 'result' ? 'on-screen one-line' : 'on-screen'}>
                 <span>On the big screen now</span>
                 <output ref={onScreen} tabIndex={-1} aria-label="On the big screen now">{toScreenText(scene)}</output>
                 {(isVoting || scene.kind === 'result') && (

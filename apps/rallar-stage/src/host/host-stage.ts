@@ -145,10 +145,11 @@ export class HostStage {
 
     /**
      * Listens on the server's connection alone. A phone repeats a message until the show says that the host has it, so
-     * the show also goes out again for one that changes nothing.
+     * the show also goes out again for one that changes nothing. Before this page is in the room, another tab can still
+     * have the newer show.
      */
     private receive(payload: ApiJsonObject, { senderId, raw }: RallarMessage<ApiJsonObject>): void {
-        if (this.current.show.phase === 'ended') {
+        if (this.current.show.phase === 'ended' || this.connection.getState().kind !== 'here') {
             return;
         }
         const message = decodeGuestMessage(payload);
@@ -177,11 +178,14 @@ export class HostStage {
             await this.close();
             return;
         }
-        if (saved.show.revision > this.current.show.revision) {
-            this.current = saved;
-            this.stored = saved;
-        }
         await enterStage(this.rallar, this.roomRef, signal);
+        // Until this page was in the room, the tab before it could still confirm votes and questions.
+        const latest = await readSavedShow(this.hostPrincipalId);
+        signal.throwIfAborted();
+        if (latest?.roomId === this.current.roomId && latest.show.revision > this.current.show.revision) {
+            this.current = latest;
+            this.stored = latest;
+        }
     }
 
     private followConnection(): void {

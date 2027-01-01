@@ -88,11 +88,11 @@ function EndShow({ isEnding, end }: EndShowProps) {
     }
     return (
         <div className="actions end-show">
-            {isAsking && <button type="button" className="danger" onClick={end}>End it for everyone</button>}
-            {/* The same button, so that it keeps the focus and a second press ends nothing. */}
+            {/* The same button in the same place: it keeps the focus, and a second press or click ends nothing. */}
             <button type="button" className="quiet" onClick={() => setAsking(!isAsking)}>
                 {isAsking ? 'Keep going' : 'End the show'}
             </button>
+            {isAsking && <button type="button" className="danger" onClick={end}>End it for everyone</button>}
         </div>
     );
 }

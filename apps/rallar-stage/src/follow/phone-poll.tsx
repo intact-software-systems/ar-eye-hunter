@@ -54,7 +54,7 @@ interface PhoneResultProps {
 /** The host counted the last choice that arrived in time, which need not be the last one the guest made. */
 export function PhoneResult({ result, votes }: PhoneResultProps) {
     const chosen = votes.findLast(({ pollId }) => pollId === result.pollId);
-    const counted = votes.find(({ id }) => result.receivedIds.includes(id));
+    const counted = votes.find((vote) => resolveReceipt(vote, result) === 'has');
     const isLateChange = counted !== undefined && chosen?.choice !== counted.choice;
     const toText = (vote: Vote | undefined) => vote && result.choices[vote.choice];
     return (

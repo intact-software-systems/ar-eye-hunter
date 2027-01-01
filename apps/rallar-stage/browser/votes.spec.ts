@@ -151,6 +151,24 @@ test('a change that comes after the result leaves the vote before it counted, an
     ]);
 });
 
+test('a vote from another tab of the same guest counts, and the first tab does not call its own one late', async ({ browser }) => {
+    const host = await openShow(browser, 'Two tabs');
+    const first = await joinAs(browser, host, 'Ada');
+    await startVote(host, CAPITALS);
+    await first.getByRole('button', { name: 'Oslo' }).click();
+    await expect(first.getByText(IS_IN)).toBeVisible();
+    const second = await first.context().newPage();
+    await second.goto(first.url());
+    await expect(first.getByText('This show is open in another tab of this browser.')).toBeVisible();
+    await second.getByRole('button', { name: 'Helsinki' }).click();
+    await expect(second.getByText(IS_IN)).toBeVisible();
+    await expect(host.getByText('1 vote so far')).toBeVisible();
+
+    await host.getByRole('button', { name: 'Show the result' }).click();
+    await first.getByRole('button', { name: 'Use this tab' }).click();
+    await expect(first.getByRole('listitem')).toHaveText(['Oslo0 votes', 'Helsinki1 vote', 'Tallinn0 votes']);
+});
+
 test('a guest cannot vote in the name of another', async ({ browser }) => {
     const host = await openShow(browser, 'Forged vote');
     const ada = await joinAs(browser, host, 'Ada');

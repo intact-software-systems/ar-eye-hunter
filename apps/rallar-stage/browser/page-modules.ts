@@ -41,7 +41,7 @@ export function repeatToHost(guest: Page): Promise<void> {
         const { group, activeSessions } = rallar.rooms.session(roomRef).snapshot();
         const hosts = activeSessions.filter(({ principalId }) => principalId === group.ownerPrincipalId);
         const message = JSON.parse(sessionStorage.getItem('rallar-stage.to-host.' + roomRef.groupId))
-            .findLast(({ kind }) => kind === 'vote');
+            .messages.findLast(({ kind }) => kind === 'vote');
         const sent = await rallar.messages.room(toGuestMessageChannel(roomRef))
             .sendWs(message, { recipientPeerIds: hosts.map(({ sessionId }) => sessionId) });
         const { lifecycle } = await sent.wait({ timeoutMs: 5000 });

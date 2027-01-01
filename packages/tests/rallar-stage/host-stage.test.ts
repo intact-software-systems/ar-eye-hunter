@@ -78,6 +78,55 @@ it('does not bring back a question that another tab of the host removed while no
     expect((await readSavedShow(HOST))?.questions).toMatchObject([{ isWaiting: false }]);
 });
 
+describe('a tab that takes the show over', () => {
+    const ID = '00000000-0000-4000-8000-000000000001';
+
+    async function openTakeOver() {
+        const { rallar: olderRallar, stage: older } = await openStage('show-room');
+        older.start();
+        await vi.waitFor(() => expect(older.getState().connection.kind).toBe('here'));
+        older.update((hosted) => openPoll(hosted, { question: 'Yes?', choices: ['Yes', 'No'], rightChoice: null }));
+        await vi.waitFor(async () => expect((await readSavedShow(HOST))?.show.scene.kind).toBe('poll'));
+
+        const rallar = new FakeStageRallar();
+        const entry = Promise.withResolvers<void>();
+        const reached = Promise.withResolvers<void>();
+        rallar.connect = () => {
+            reached.resolve();
+            return entry.promise;
+        };
+        for (const one of [rallar, olderRallar]) {
+            one.guests = ['guest-1'];
+        }
+        const stage = new HostStage({ rallar: rallar.facade, hostPrincipalId: HOST, saved: (await readSavedShow(HOST))! });
+        onTestFinished(() => stage.stop());
+        stage.start();
+        await reached.promise;
+        const vote: Vote = { kind: 'vote', id: ID, order: 1, pollId: older.getState().hosted.show.revision, choice: 0 };
+        return { olderRallar, rallar, stage, entry, vote };
+    }
+
+    it('keeps the votes that the older tab confirmed until this one was connected', async () => {
+        const { olderRallar, stage, entry, vote } = await openTakeOver();
+        olderRallar.tellHost('guest-1', vote);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.waitFor(() => expect(olderRallar.sent.at(-1)?.scene).toMatchObject({ receivedIds: [ID] }));
+        entry.resolve();
+        await vi.waitFor(() => expect(stage.getState().connection.kind).toBe('here'));
+        expect(stage.getState().hosted.votes).toMatchObject([{ vote: { id: ID } }]);
+    });
+
+    it('takes no vote before it is connected, and takes it when the phone sends again', async () => {
+        const { rallar, stage, entry, vote } = await openTakeOver();
+        rallar.tellHost('guest-1', vote);
+        expect(stage.getState().hosted.votes).toEqual([]);
+        entry.resolve();
+        await vi.waitFor(() => expect(stage.getState().connection.kind).toBe('here'));
+        rallar.tellHost('guest-1', vote);
+        expect(stage.getState().hosted.votes).toHaveLength(1);
+    });
+});
+
 it('does not say that nobody is in the room before it has read the room', async () => {
     const { rallar, stage } = await openStage('show-room');
     rallar.guests = ['guest'];
