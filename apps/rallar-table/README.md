@@ -308,6 +308,9 @@ with the [platform settings](../api-v1/src/configuration/README.md) above.
       { "activity": "chess", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "shogi", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "xiangqi", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "go", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "go-13", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "go-19", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
@@ -467,7 +470,8 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
   "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
   "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
   "four-in-a-row", "reversi", "battleship", "nine-mens-morris", "mancala", "hnefatafl",
-  "ludo", "chinese-checkers", "backgammon", "dominoes", "chess", "shogi", "xiangqi"
+  "ludo", "chinese-checkers", "backgammon", "dominoes", "chess", "shogi", "xiangqi",
+  "go", "go-13", "go-19"
 ]
 ```
 
@@ -552,6 +556,9 @@ choice leaves the deadline unchanged. So does previewing a tile placement.
 In Checkers, finish the entire capture sequence before the deadline.
 In Chess and Shogi, complete any promotion choice before the clock expires.
 Picking up a piece to drop in Shogi also leaves the clock running.
+In all three Go sizes the clock times moves and passes. After two passes,
+take as long as needed to mark dead groups and agree on the score. Resuming
+play starts a fresh clock for the player who resumes.
 In Hex, swapping the opening stone completes the second turn.
 In Reversi, if your opponent has to pass, you get a fresh 30 seconds for your next move.
 In Nine Men’s Morris, finish a mill by removing a piece within the same turn.
@@ -648,7 +655,8 @@ winner stays require a replay with starting seats swapped.
 Check attendance and review the pairings and estimated duration before locking the draw.
 Allow five minutes for Four in a Row, twenty for Stigespill Tactical, Nine Men’s Morris
 and Backgammon, thirty for Hnefatafl, Ludo, Chinese Checkers, Chess and Xiangqi,
-and forty-five for Shogi.
+and forty-five for Shogi. Allow fifteen minutes for 9×9 Go, thirty for
+13×13 and sixty for 19×19.
 Black Hole, Stigespill Classic, Sugoroku, Harbor Tiles and Festival Faces allow ten minutes.
 The other games, including Hex, Reversi, Battleship and Dominoes, allow fifteen minutes.
 These are planning assumptions. Players can wait for a station without losing on time.
