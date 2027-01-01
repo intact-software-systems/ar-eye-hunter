@@ -4,7 +4,8 @@ import { decodePartyView } from '../../../packages/shared/api/parties/party-view
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
-import { readTableParticipants, scope, tableRules } from '../src/table-participants.ts';
+import { tableRules } from '../src/private/private-table-rules.ts';
+import { readTableParticipants, scope } from '../src/table-participants.ts';
 
 export interface VerifiedPlayer {
     readonly groupId: string;

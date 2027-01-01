@@ -32,12 +32,13 @@ class TableSocket {
     close() {}
 }
 
-const leaveRoom = vi.fn<TableRoom['room']['leave']>();
-const disconnect = vi.fn();
-const reload = vi.fn();
+const disconnect = vi.fn<typeof rallar.disconnect>();
 let container: HTMLElement;
 let root: Root;
 let left: boolean;
+let seatFreed: boolean;
+let guestSession: 'open' | 'ended';
+let page: 'same' | 'fresh';
 let endSession: () => void;
 
 beforeEach(async () => {
@@ -55,9 +56,17 @@ beforeEach(async () => {
         return () => {};
     });
     vi.spyOn(rallar.ws, 'onLifecycle').mockReturnValue(() => {});
-    vi.spyOn(rallar, 'disconnect').mockImplementation(disconnect.mockReset().mockResolvedValue(undefined));
-    vi.spyOn(window.location, 'reload').mockImplementation(reload.mockReset());
+    disconnect.mockReset().mockImplementation(async () => {
+        guestSession = 'ended';
+    });
+    vi.spyOn(rallar, 'disconnect').mockImplementation(disconnect);
+    vi.spyOn(window.location, 'reload').mockImplementation(() => {
+        page = 'fresh';
+    });
     left = false;
+    seatFreed = false;
+    guestSession = 'open';
+    page = 'same';
     await openPlayingGuest();
 });
 
@@ -70,7 +79,12 @@ afterEach(async () => {
 /** A guest back at the private table it was playing at. */
 async function openPlayingGuest() {
     const game = catalogue.find(({ id }) => id === 'black-hole');
-    const room: Partial<TableRoom['room']> = { roomRef, leave: leaveRoom.mockReset() };
+    const room: Partial<TableRoom['room']> = {
+        roomRef,
+        leave: async () => {
+            seatFreed = true;
+        }
+    };
     vi.mocked(openPrivateTable).mockResolvedValue(
         { game, room: room as TableRoom['room'], count: 2, creator: false, temporary: {} } as Partial<TableRoom> as TableRoom
     );
@@ -96,15 +110,15 @@ async function pressLibrary() {
 it('tells the player who stays why a private table closed, until they choose the library', async () => {
     await act(async () => TableSocket.current.onclose!({ code: 4004, reason: 'left' }));
     await act(async () => {});
-    expect(leaveRoom).toHaveBeenCalledTimes(1);
-    expect(disconnect).toHaveBeenCalledTimes(1);
-    expect(reload).not.toHaveBeenCalled();
+    expect(seatFreed).toBe(true);
+    expect(guestSession).toBe('ended');
+    expect(page).toBe('same');
     expect(container.querySelector('[role=status]')?.textContent).toBe('Your friend left. The table has closed.');
     expect(gameNightNavigation.friendTable).toBeUndefined();
 
     await pressLibrary();
     // The fresh page signs the stored account in again after the guest session ended.
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(page).toBe('fresh');
 });
 
 it('keeps the player who leaves a private table on the leaving screen until the library can load with their login', async () => {
@@ -114,9 +128,9 @@ it('keeps the player who leaves a private table on the leaving screen until the 
     // The library would be open for play here, and the reload would end whatever the player opened in it.
     expect(left).toBe(false);
     expect(container.textContent).toBe('Leaving the table…');
-    expect(reload).not.toHaveBeenCalled();
+    expect(page).toBe('same');
     await act(async () => ending.resolve());
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(page).toBe('fresh');
 });
 
 it('keeps the finished result when a friend leaves instead of playing again', async () => {
@@ -144,9 +158,9 @@ it('opens the library after three seconds when the server does not confirm that 
         disconnect.mockReturnValue(new Promise(() => {}));
         await pressLibrary();
         await vi.advanceTimersByTimeAsync(2_900);
-        expect(reload).not.toHaveBeenCalled();
+        expect(page).toBe('same');
         await vi.advanceTimersByTimeAsync(200);
-        expect(reload).toHaveBeenCalledTimes(1);
+        expect(page).toBe('fresh');
     }
     finally {
         vi.useRealTimers();

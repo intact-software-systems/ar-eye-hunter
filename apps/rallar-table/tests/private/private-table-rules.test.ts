@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
-import { catalogue } from '../src/catalogue.ts';
-import { privateTableName, tableRules } from '../src/table-participants.ts';
+import { catalogue } from '../../src/catalogue.ts';
+import { privateTableName, tableRules } from '../../src/private/private-table-rules.ts';
 
 function privateRoom(displayName: string) {
     const { group } = createGroupSnapshotFixture({
