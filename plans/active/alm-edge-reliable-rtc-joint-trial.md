@@ -843,7 +843,11 @@ After the test without it, on the same code:
 
 ### The raw records
 
-The records of the second test are kept, compressed. Their size, and what they hold that should not be published, is told here once it is known.
+The records of all 128 runs of the second test are in [alone-records.tar.xz](alm-edge-reliable-rtc-joint-trial/alone-records.tar.xz), 27 MB, in a commit of its own on this branch, which is never merged. Unpacked they take 0.8 GB, `<room>/<way>/<run>.json` as the harness reads them.
+
+- **Left out:** the server's logs; 12.2 million notes that a channel was full; 11.1 million tries that ended so, with their starts; and the random part of each try's id. How many of the notes and tries were left out stands in each page's record as `leftOut`.
+- **Every figure comes out the same from them** (recalculated for all runs), but for two counts that rest on what was left out: answers of a full channel, and resends. Both are in the figures beside this page.
+- **They hold no token, no address and no name,** but for the ids that the trial's rooms made up.
 
 ## Writes outside AppInbox
 
