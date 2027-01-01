@@ -1,11 +1,12 @@
-import { assertDestinationCapacity } from '@shared/api/room-guests/court-destination-policy.ts';
 import type { Context, Hono } from 'hono';
 
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
+import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { assertDestinationCapacity } from '@shared/api/room-guests/court-destination-policy.ts';
 import {
     hashRoomInvitationSecret,
     isGuestInvitationVerifier,
@@ -248,6 +249,9 @@ function toGuestEventCourts(
         if (activities.some((activity) => !policy.courtActivities?.includes(activity))) {
             throw new TypeError('Unsupported court activity.');
         }
+        if (hasConflictingActivities(policy, activities)) {
+            throw new TypeError('Choose one activity per game for this event.');
+        }
     }
     return capacities.map((seats, index) => {
         assertDestinationCapacity(policy.courtDestinations, activities?.[index], seats);
@@ -260,4 +264,14 @@ function toGuestEventCourts(
             ...(activities && { activity: activities[index] })
         };
     });
+}
+
+function hasConflictingActivities(policy: GuestEventPolicy, activities: readonly string[]): boolean {
+    const selected = policy.courtDestinations?.filter((court) => activities.includes(court.activity)) ?? [];
+    return selected.some((court, index) =>
+        selected.slice(0, index).some((other) =>
+            isSameGroupScope(court.destination, other.destination) &&
+            court.namespace === other.namespace && court.storeName === other.storeName
+        )
+    );
 }

@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
 import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
+import { beaconCourses, courseNames, type BeaconCourse } from '../../rallar-party/beacon-course.ts';
 import { beaconScope } from '../../rallar-party/beacon-protocol.ts';
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
@@ -135,8 +136,31 @@ test('two people play Trivia to the end while a latecomer and an absent player h
     }
 });
 
-async function gather(browser: Browser, page: Page): Promise<EveningPages> {
-    await host(page);
+// English runs in the mixed evening above, including the handoff from Trivia.
+for (const course of beaconCourses.filter((course) => course !== 'en')) {
+    test(course + ' six racers return, collect once and release the typing court', async ({ browser, page }) => {
+        const { tv, guests } = await gather(browser, page, course);
+        try {
+            const players = [page, ...guests];
+            await tv.goto('/');
+            await tv.getByRole('link', { name: 'Show on TV' }).click();
+            await page.getByText('Pair TV').click();
+            await pairTelevision(page, tv);
+            await expect(tv.getByRole('heading', { name: 'Beacon Dash · ' + courseNames[course] })).toBeVisible();
+            const totals = new Map(players.map((player) => [player, 0]));
+            await playBeaconCourt(players, tv, totals);
+            for (const [player, points] of totals) {
+                await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();
+            }
+        }
+        finally {
+            await Promise.all([tv, ...guests].map((player) => player.close()));
+        }
+    });
+}
+
+async function gather(browser: Browser, page: Page, course?: BeaconCourse): Promise<EveningPages> {
+    await host(page, course);
     await page.getByText('Invite players').click();
     const invitation = await page.getByLabel('Private link').inputValue();
     const tv = await browser.newPage();

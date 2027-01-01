@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
 
-import { beaconHeatCount, beaconPackVersion } from '../beacon-course.ts';
+import { beaconPackVersion } from '../beacon-course.ts';
 import type { BeaconRound, BeaconView } from '../beacon-protocol.ts';
 import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconInput } from './beacon-input.tsx';
@@ -17,8 +17,8 @@ interface HeatProps extends TemporaryGamePlay<BeaconView> {
 
 export function BeaconHeat(props: HeatProps) {
     const { view, language, round } = props;
-    const { confirmed, words, position, closed, final } = round;
-    const { course, spectator } = view;
+    const { confirmed, words, closed } = round;
+    const { course, spectator, alias } = view;
     const text = beaconText[language];
     const timer = useRoundTimer(round, closed);
     const running = !closed && typeof timer === 'number';
@@ -27,7 +27,7 @@ export function BeaconHeat(props: HeatProps) {
     const next = confirmed + count;
     const header = (
         <header>
-            <h2 aria-live="polite">{final ? text.final : text.heat + ' ' + position + ' / ' + beaconHeatCount}</h2>
+            <span>{spectator ? text.watching : alias && text.you + ' · ' + alias}</span>
             {!closed && <b>{toTimerLabel(timer, language)}</b>}
         </header>
     );
@@ -129,16 +129,11 @@ interface HeatResultProps {
 }
 function HeatResult({ round, language, count }: HeatResultProps) {
     const text = beaconText[language];
-    const { final, standings } = round;
+    const { standings } = round;
     return (
         <>
             <img className="beacon-coast" src="/beacon-dash.svg" alt="" />
             {count > 0 && <p>{text.lost} · {count}</p>}
-            {final && (
-                <h2>
-                    {text.win} · {standings.filter((row) => row.rank === 1).map((row) => row.alias).join(' · ')}
-                </h2>
-            )}
             <ol>
                 {standings.map((row) => (
                     <li key={row.alias}>

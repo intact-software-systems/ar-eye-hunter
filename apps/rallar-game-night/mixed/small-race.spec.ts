@@ -1,13 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { join } from '../browser/evening.ts';
+import { host, join } from '../browser/evening.ts';
 import { startBeaconCourt } from './beacon.ts';
 
 test('a two-person kana court can reopen after an outage and closes with the evening', async ({ page, browser }) => {
-    await page.goto('/');
-    await page.getByLabel('Display name').fill('Alex');
-    await page.getByLabel('Course').selectOption('ja-kana');
-    await page.getByRole('button', { name: 'Host Game Night' }).click();
+    await host(page, 'ja-kana');
     await page.getByText('Invite players').click();
     const guest = await browser.newPage();
     try {

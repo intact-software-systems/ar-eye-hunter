@@ -40,14 +40,23 @@ count before retrying. Reloading resumes at the first unconfirmed word.
 A tie shares the rank. Choose **Play again** individually to rematch on
 the same course. Host a new room to change course.
 
+### How the race works
+
+[Entry](src/beacon-entry.tsx) restores a seat or opens an invitation.
+[Race](src/beacon-race.tsx) shows the lobby, heats and standings.
+[Input](src/beacon-input.tsx) commits complete words to the [queue](src/beacon-queue.ts).
+Only the [referee](server/beacon-game.ts) can accept words, close a heat
+and award points. [Projections](server/beacon-projection.ts) decide what
+players and spectators can see. [Game Night](../rallar-game-night/night-event-policy.ts)
+binds the chosen course to the evening. [Arena](../rallar-arena/src/live-games.tsx)
+lists public games after consent.
+
 ## Playing from Game Night
 
 For Beacon Dash, claim a seat in the [evening](../rallar-game-night/README.md).
 Open Party from your seat. Two to six people can race. Each confirms their keyboard.
 Any assigned racer can start and advance. Return to the evening after the
 fifth heat for collection. The lobby TV stays on anonymous table status.
-
-
 
 In an evening with a six-seat Trivia court, each player claims a seat
 and opens Trivia from Game Night. The quiz needs two to six players.

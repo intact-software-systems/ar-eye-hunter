@@ -86,11 +86,16 @@ export async function enterEvening(
         const admission = await readEveningAdmission(entry, displayName, signal);
         return admission && openLobby(admission, signal);
     }
-    const creation = new TemporaryRoomCreation(scope);
+    const activity = beaconActivity(entry.course);
+    // A lost response may only be retried for the same course.
+    const creation = new TemporaryRoomCreation(scope, {
+        readOrCreate: (key, candidate) => browserCredentialStore.readOrCreate(key + '.' + activity, candidate),
+        removeIfEqual: (key, saved) => browserCredentialStore.removeIfEqual(key + '.' + activity, saved)
+    });
     const { room: lobby, invitationSecret, access } = await creation.startEvent({
         displayName: 'Game Night',
         capacity: courtCapacities.trivia,
-        courtActivities: [...Object.keys(courtCapacities), beaconActivity(entry.course)],
+        courtActivities: [...Object.keys(courtCapacities), activity],
         courtCapacities: [...Object.values(courtCapacities), beaconDescription.capacity]
     }, signal);
     await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);

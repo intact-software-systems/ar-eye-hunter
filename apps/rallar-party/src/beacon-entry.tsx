@@ -100,6 +100,11 @@ function PrivateRace({ language }: { readonly language: BeaconLanguage; }) {
     );
 }
 
+function formatBeaconName(name: string) {
+    const course = beaconCourses.find((candidate) => beaconRoomName(candidate) === name);
+    return course ? 'Beacon Dash · ' + courseNames[course] : name;
+}
+
 interface RaceInvitationProps {
     readonly language: BeaconLanguage;
     readonly link: string;
@@ -140,7 +145,9 @@ function RaceInvitation({ language, link, problem, update, join, host }: RaceInv
                         }}
                     />
                 </label>
-                {invitation && <InvitationPreview key={link} invitation={invitation} publication />}
+                {invitation && (
+                    <InvitationPreview key={link} invitation={invitation} formatName={formatBeaconName} publication />
+                )}
                 <button onClick={() => join(invitation)}>
                     {invitation?.kind === 'watch' ? text.watch : text.join}
                 </button>

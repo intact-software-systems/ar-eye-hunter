@@ -48,6 +48,7 @@ it('sorts the dealt hand by suit and rank and reports progress beside selected c
             roomRef: { ...scope, groupId: 'room' },
             revision: 1,
             pending: false,
+            refresh: async () => {},
             send: () => {},
             view: {
                 interrupted: false,

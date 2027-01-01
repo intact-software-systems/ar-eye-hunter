@@ -12,9 +12,13 @@ import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-li
 
 export const privateHostingNotice = 'Host with a temporary account. No sign-up needed.';
 
-export function InvitationPreview(
-    { invitation, publication }: { readonly invitation: TemporaryGameLink; readonly publication?: boolean; }
-) {
+interface InvitationPreviewProps {
+    readonly invitation: TemporaryGameLink;
+    readonly publication?: boolean;
+    readonly formatName?: (name: string) => string;
+}
+
+export function InvitationPreview({ invitation, publication, formatName }: InvitationPreviewProps) {
     const text = useContext(GameMessagesContext);
     const [preview, setPreview] = useState<RoomGuestPreview | null>();
     const { kind, secret, roomRef } = invitation;
@@ -41,7 +45,8 @@ export function InvitationPreview(
         ? text.previewPending
         : preview === null
         ? text.previewUnavailable
-        : preview.displayName + (preview.availableSeats === null ? '' : ' · ' + text.openSeats(preview.availableSeats));
+        : (formatName?.(preview.displayName) ?? preview.displayName) +
+            (preview.availableSeats === null ? '' : ' · ' + text.openSeats(preview.availableSeats));
     return (
         <>
             <p>

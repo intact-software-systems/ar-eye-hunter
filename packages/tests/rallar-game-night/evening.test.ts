@@ -70,3 +70,22 @@ it('creates a six-person lobby with Checkers, Hearts, Trivia and a six-seat kana
     });
     expect(proposal).toMatchObject({ capacity: 6, courtActivities: ['checkers', 'hearts', 'trivia', 'beacon-dash-ja-kana'], courtCapacities: [2, 4, 6, 6] });
 });
+
+it('retries interrupted evenings only for the selected course', async () => {
+    const requests: string[] = [];
+    const activities: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, request: RequestInit) => {
+        requests.push(url);
+        const body = JSON.parse(String(request.body));
+        activities.push(body.courtActivities.at(-1));
+        return new Response(null, { status: requests.length === 1 ? 503 : 400 });
+    });
+    const signal = new AbortController().signal;
+    const english = { kind: 'host', course: 'en' } as const;
+    await expect(enterEvening(english, 'Robin', signal)).rejects.toMatchObject({ status: 503 });
+    await expect(enterEvening({ kind: 'host', course: 'nb' }, 'Robin', signal)).rejects.toMatchObject({ status: 400 });
+    await expect(enterEvening(english, 'Robin', signal)).rejects.toMatchObject({ status: 400 });
+    expect(activities).toEqual(['beacon-dash-en', 'beacon-dash-nb', 'beacon-dash-en']);
+    expect(requests[0]).toBe(requests[2]);
+    expect(requests[1]).not.toBe(requests[0]);
+});
