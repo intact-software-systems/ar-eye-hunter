@@ -128,6 +128,28 @@ describe('JSON websocket subscription wire limits', () => {
         expect(decoded.slice(3)).toEqual(['not-json', 'not-json', 'not-json']);
     });
 
+    it('restores a slim message once for its callbacks, and hands on a slim text it cannot read as any other bad text', async () => {
+        const server = new JsonWebSocketServer();
+        const connection = new ConnectionContext({ id: 'self', socket: new TestWebSocket('server') });
+        attachTestWebSocket(server, connection);
+        const decoded: unknown[] = [];
+        const parseErrors: string[] = [];
+        server.onWebsocketCallbacksDo('errors', { onParseError: (_context, rawText) => parseErrors.push(rawText) });
+        server.onMessageDo('twice', {
+            onMessage: async (_context, decode) => {
+                decoded.push(decode(), decode());
+            }
+        });
+
+        await server.dispatchConnectionMessage(connection, 'al5{"id":{"msgId":"m"}}\n{"a":1}');
+        await server.dispatchConnectionMessage(connection, 'al5{"id":{"msgId":"m"}}');
+
+        expect(decoded[0]).toMatchObject({ id: { msgId: 'm', traceId: 'm' }, payload: { resource: '{"a":1}' } });
+        expect(decoded[1]).toBe(decoded[0]);
+        expect(parseErrors).toEqual(['al5{"id":{"msgId":"m"}}']);
+        expect(decoded.slice(2)).toEqual(['al5{"id":{"msgId":"m"}}', 'al5{"id":{"msgId":"m"}}']);
+    });
+
     it('checks native binary sizes without Blob conversion or JSON coercion', async () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         const server = new JsonWebSocketServer();

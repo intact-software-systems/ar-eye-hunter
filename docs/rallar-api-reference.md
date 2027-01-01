@@ -3836,6 +3836,45 @@ receiving WS client trusts it, and a room publication the server originates
 carries no fence. The envelope version is `AL_MESSAGE_ENVELOPE_VERSION` (4), which
 requires `id.traceId`; an envelope of any other version is refused `unsupported`.
 
+#### The Text Of A Message On The Wire
+
+On both carriers a message is one text frame, the envelope as JSON. A receiver also reads a slim form of it, which no
+Rallar sender writes yet (RW30):
+
+```text
+al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},"constraints":{"expiresAtMs":1700000030000},"qos":{}}
+{"text":"hi"}
+```
+
+It is the marker `al5`, one line of JSON, and after that line's break the text of `payload.resource`, unchanged. The marker
+names the form of the text; the version of the envelope stays 4. A sender writes the line with `JSON.stringify`, and a reader
+refuses one of another length. It is the envelope, and a field it leaves out has this value:
+
+| Left out                              | Value                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `id.v`                                | `4`                                                                                                                                    |
+| `id.msgId`, when `id.random` is there | `<random>.<senderId>`                                                                                                                  |
+| `id.traceId`, `route.resourceId`      | the random part of the message id (its first 36 characters)                                                                            |
+| `route.contextId`                     | `targets.groupRef.groupId`                                                                                                             |
+| `payload.typeId`                      | `route.topicId`                                                                                                                        |
+| `payload.contentType`                 | `application/json`                                                                                                                     |
+| `payload.resource`                    | the text after the line                                                                                                                |
+| `audit`                               | the sender and time of `id`                                                                                                            |
+| `delivery`                            | `shared`, `best-effort`, ack `none`                                                                                                    |
+| `qos.durability`, when `qos` is there | `volatile`                                                                                                                             |
+| `qos.expiry`, when `qos` is there     | `expires-at` with `constraints.expiresAtMs` and the usual `maxStalenessMs` (5,000 for a type that ends with `.typing.v1`, else 60,000) |
+
+`null` for one of these says that the message has no such field. That differs from its usual value: a publication's
+signature covers most of them. Any other field the line leaves out is absent, and `null` for one is refused.
+
+A slim text names its message id and its payload once: `id.random` excludes `id.msgId`, and `payload.resource` in the line
+excludes a text after it. A payload with a lone surrogate, which no text frame carries unescaped, is written in
+`payload.resource`, and nothing follows the line's break.
+
+The receiver restores the envelope and then decodes it as it decodes the JSON form, so every size limit binds the restored
+message, and a text it cannot read is treated as text that is no JSON. The reader is
+[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts).
+
 ### RTC Status And Readiness
 
 `rtc.status(options?)` returns a snapshot of peer/lane readiness.

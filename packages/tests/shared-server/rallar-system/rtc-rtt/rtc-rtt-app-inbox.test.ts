@@ -107,7 +107,7 @@ describe('durable RTC RTT refinement work', () => {
         { degreeLimit: 2, slots: 'a free slot' },
         { degreeLimit: 1, slots: 'only the slot of the ended lease' }
     ])('stores a measurement when the lease of another peer ends while it is written, with $slots', async ({ degreeLimit }) => {
-        let nowEpochMs = 1_800_000_000_000;
+        let nowEpochMs = Date.now();
         let policyReadMs = 0;
         const harness = await createAuthorityHarness(['alice', 'bob', 'carol'], { now: () => nowEpochMs });
         const repository = new RtcRttRepository(harness.runtimeRepository, { now: () => nowEpochMs, ttlMs: 1_000 });
