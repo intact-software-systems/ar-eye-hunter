@@ -621,7 +621,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 ### RT37
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force, amended by RT61
 - Question: How can a pilot pause one feature without stranding a guest?
 - Options: Disable all Game Night entry or independently hide new actions in the next client build.
 - Decision: Gate enrollment, issuing transfer codes, hosting extra games, mixed

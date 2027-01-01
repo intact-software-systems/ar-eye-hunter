@@ -235,35 +235,18 @@ keep them stable across restarts. The browser uses the public capability endpoin
 Delivery needs internet access even on home Wi-Fi. The browser tests use temporary
 keys and a simulated push service. Use the [phone checklist](field-test.md) for delivery.
 
-## Roll out or pause Game Night features
+## Deploy Game Night
 
-Install the app first. To run a lobby without new alert subscriptions, build with
-`VITE_GAME_NIGHT=true VITE_TABLE_ALERTS=false`. Enable enrollment after configuring
-the API and verifying the public key. Keep the same HTTPS origin and serve the
-replacement worker at `/table-worker.js` with root scope. Keep previous assets
-available to open games. Close all Table windows after play to activate the update.
-Leave guest storage and subscriptions intact.
+Build with `VITE_GAME_NIGHT=true` and configure the guest event API. Hosts see all supported games.
+Each game determines whether it offers timed turns, a different game at Table 2 or a tournament.
+Computer opponents at Table 2 require a single title. TV viewing requires a free spectator,
+and alerts still require a compatible device, a configured service and player consent.
 
-These build settings default to enabled inside Game Night. Each `false` setting
-changes the controls shown by the next client build. The referee and Rallar still
-validate every move and event action. Already open clients keep their prior settings.
-
-| Build setting                  | What pauses                                  | What remains available                     |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------ |
-| `VITE_TABLE_ALERTS=false`      | New alert enrollment                         | Opt-out and verification of pending clicks |
-| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                   | Cancel or redeem an existing code          |
-| `VITE_TABLE_EXTRA_GAMES=false` | Extra games for hosts and new party searches | Existing invitations and rounds            |
-| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2         | Existing computer tables                   |
-| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                     | Ordinary watching and referee scoring      |
-| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                   | Existing deadlines and results             |
-
-With extra games paused, hosts can start Checkers and Battleship nights. New party
-searches offer Checkers only. A matched invitation already issued for another supported
-game can still be accepted. Keep parties and event invitations enabled for this.
-
-After deployment reopen from the Home Screen. Confirm **Resume Game Night**
-restores the same guest, check an outstanding alert, and verify **Turn off alerts**
-still works. Rebuild without the relevant override to resume offering the feature.
+Keep the same HTTPS origin and serve the replacement worker at `/table-worker.js` with root scope.
+Keep previous assets available to open games. Close all Table windows after play to activate the update.
+Leave guest storage and subscriptions intact. Reopen from the Home Screen and confirm
+**Resume Game Night** restores the same guest. Check an outstanding alert and verify
+**Turn off alerts** still works.
 
 ## Gather two parties
 

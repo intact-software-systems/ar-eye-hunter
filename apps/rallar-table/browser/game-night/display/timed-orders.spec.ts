@@ -6,7 +6,7 @@ import { pairDisplay } from '../pair-display.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(
-    process.env.TABLE_GAME_NIGHT_API === 'false' || process.env.VITE_TABLE_CLOCK === 'false',
+    process.env.TABLE_GAME_NIGHT_API === 'false',
     'Requires timed guest events'
 );
 

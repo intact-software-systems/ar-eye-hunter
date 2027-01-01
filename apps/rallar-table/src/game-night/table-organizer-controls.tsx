@@ -30,7 +30,7 @@ export function TableOrganizerControls(props: TableOrganizerProps) {
                 />
             )}
             {!opposing && <NearbyHost roomRef={visit.lobby} />}
-            {tableRollout.showStandings && <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />}
+            <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />
             {!opposing && visit.invitationSecret !== null && <GameNightShare link={toGameNightLink(visit)} />}
         </OrganizerControls>
     );

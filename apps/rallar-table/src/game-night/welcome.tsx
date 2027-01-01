@@ -19,7 +19,6 @@ import {
     turnSeconds
 } from './round.ts';
 import { courtGames, isCourtGame } from './table-layout.ts';
-import { tableRollout } from './table-rollout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
@@ -30,9 +29,7 @@ interface AdmissionForm {
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
 }
 
-const hostGames = Object.entries(nightGames).filter(([id]) =>
-    tableRollout.hostExtraGames || id === 'checkers' || id === 'battleship'
-);
+const hostGames = Object.entries(nightGames);
 
 interface AdmissionFieldsProps {
     readonly entry: WelcomeProps<'host' | 'join'>['entry'];
@@ -162,7 +159,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     </select>
                 </label>
             )}
-            {tableRollout.hostTimedGames && chooseFormat && !second && supportsTurnClock(first) && (
+            {chooseFormat && !second && supportsTurnClock(first) && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn
@@ -185,7 +182,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
 
 function SecondTableFields({ first, second, setSecond, busy }: SecondTableFieldsProps) {
     const [twoTables, setTwoTables] = useState(false);
-    const chooseSecond = twoTables && tableRollout.hostExtraGames && isCourtGame(first);
+    const chooseSecond = twoTables && isCourtGame(first);
     return (
         <>
             <label className="night-size">
@@ -218,7 +215,7 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                     </select>
                 </label>
             )}
-            {tableRollout.hostMixedTables && twoTables && !second && (
+            {twoTables && !second && (
                 <>
                     <label className="night-size">
                         <input type="checkbox" name="computer" disabled={busy} />
