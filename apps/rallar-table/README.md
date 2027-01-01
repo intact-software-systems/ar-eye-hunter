@@ -7,8 +7,8 @@ From the repository root with workspace dependencies installed, run
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
-Black Hole, Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs,
-Harbor Tiles, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert.
+Some games, including Mancala, offer Beginner and Expert. Choose a game to see
+its available levels. The library remembers the level you last played.
 Where a move offers a choice, the level changes the computer’s strategy. Dice stay fair.
 
 ## Six games for two to four players

@@ -10,6 +10,7 @@ for (
         { game: 'Black Hole', opening: ['A1'] },
         { game: 'Checkers', opening: ['a3', 'b4'] },
         { game: 'Reversi', opening: ['c4'] },
+        { game: 'Mancala', opening: ['Pit 3,', 'Pit 1,'] },
         { game: 'Four in a Row', opening: ['Column 4'] }
     ]
 ) {
@@ -34,7 +35,14 @@ for (
             for (const point of opening) {
                 await board.getByRole('button', { name: new RegExp('^' + point + ' ') }).tap();
             }
-            await expect(page.getByRole('listitem')).toHaveCount(2);
+            const history = page.getByRole('listitem');
+            if (game === 'Mancala') {
+                // Pit 3 earns a second sow, and the worker can earn bonus turns too.
+                await expect(history.nth(2)).toHaveText(/^Pit (?:[789]|1[012])$/);
+            }
+            else {
+                await expect(history).toHaveCount(2);
+            }
             await expect(page.getByText('Your turn', { exact: true })).toBeVisible();
 
             await page.reload();
@@ -44,12 +52,3 @@ for (
         });
     }
 }
-
-test('Mancala keeps its three computer levels', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Mancala' }).tap();
-    for (const name of ['Easy', 'Medium', 'Hard']) {
-        await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
-    }
-    await expect(page.getByRole('button', { name: /Beginner|Expert/ })).toHaveCount(0);
-});
