@@ -2,7 +2,7 @@ import type { RoomMoveListFrame } from '@shared-web/browser/rooms/move-list/host
 import { addRoomMoveListEntries, toRoomMoveListLog, type RoomMoveListLog } from '@shared-web/browser/rooms/move-list/host/room-move-list-log.ts';
 import { describe, expect, it } from 'vitest';
 
-import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
+import { openRoom, openWatchedRoom, play, playLong, upTo, valuesOf } from './play-simulated-move-list.ts';
 import { MemoryStorage, ROOM, SimulatedMoveListRoom } from './simulated-move-list-room.ts';
 
 const OTHER_LIST = ['a move nobody made'];
@@ -141,15 +141,6 @@ describe('a browser that names a list which its host does not take', () => {
 });
 
 describe('two lists that differ behind a common part of several frames', () => {
-    const toLongValue = (number: number): string => `${number} ${'x'.repeat(2_000)}`;
-
-    async function playLong(room: SimulatedMoveListRoom, names: readonly string[], [from, to]: readonly [number, number]): Promise<void> {
-        for (let number = from; number <= to; number += 1) {
-            expect(await room.answer(room.browser(names[number % names.length]).append(number, toLongValue(number))))
-                .toMatchObject({ status: 'appended' });
-        }
-    }
-
     it('shows a host that returns to another one’s list what it lost, after a bounded exchange', async () => {
         const room = await openWatchedRoom(['ben', 'cy']);
         await playLong(room, ['ben', 'cy'], [1, 24]);

@@ -1,21 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
+import { openRoom, openWatchedRoom, play, playLong, upTo, valuesOf } from './play-simulated-move-list.ts';
 import { MemoryStorage, type SimulatedMoveListRoom } from './simulated-move-list-room.ts';
 
 interface ShorterList {
     readonly room: SimulatedMoveListRoom;
-    /** The tab of Ben, who is away and alone has the fourth move. */
+    /** The tab of Ben, who is away and alone has what was played after the third move. */
     readonly tab: MemoryStorage;
 }
 
-/** Ada hosts on with the three moves that Cy gave her, after her own tab kept nothing. */
-async function openShorterList(): Promise<ShorterList> {
+/** Ada hosts on with the three moves that Cy gave her, after her own tab kept nothing. Ben alone has what `playOn` adds. */
+async function openShorterList(
+    playOn: (room: SimulatedMoveListRoom) => Promise<void> = (room) => play(room, ['ben'], [4, 4])
+): Promise<ShorterList> {
     const room = await openRoom(['ada', 'ben', 'cy']);
     await play(room, ['ada', 'ben', 'cy'], [1, 3]);
     await room.advance(1_000);
     room.carry = ({ from, to }) => from === 'ada' && to === 'cy' ? [] : [10];
-    await play(room, ['ben'], [4, 4]);
+    await playOn(room);
     const tab = room.vanish('ben');
     room.vanish('ada');
     room.carry = () => [10];
@@ -120,6 +122,23 @@ describe('a browser that returns to a host with an older copy', () => {
         await room.advance(8_000);
         expect(ben.last).toMatchObject({ status: 'diverged', list: { lastNumber: 4 }, lostMoves: [{ number: 4, value: 'move 4' }] });
         expect(valuesOf(room, 'cy')).toEqual([...upTo(3), 'another move 4']);
+    });
+});
+
+describe('a browser that holds more than a host which took no change yet', () => {
+    async function expectEveryMove(room: SimulatedMoveListRoom, count: number): Promise<void> {
+        for (const name of room.browsers.keys()) {
+            expect(room.browser(name).last).toMatchObject({ status: 'current', list: { lastNumber: count } });
+            expect(room.browser(name).moves).toHaveLength(count);
+        }
+    }
+
+    it('keeps its list while it gives it in many frames over a slow way', async () => {
+        const { room, tab } = await openShorterList((opened) => playLong(opened, ['ben'], [4, 124]));
+        room.carry = () => [150];
+        room.return('ben', tab);
+        await room.advance(15_000);
+        await expectEveryMove(room, 124);
     });
 });
 

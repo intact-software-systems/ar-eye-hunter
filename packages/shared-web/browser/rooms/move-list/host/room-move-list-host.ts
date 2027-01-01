@@ -84,7 +84,10 @@ export class RoomMoveListHost {
         return this.phase === 'serving';
     }
 
+    /** Collects the lists, and says nothing about its own until it serves. */
     start(): void {
+        this.phase = 'gathering';
+        this.followers.stop();
         this.gathering.start();
     }
 
@@ -139,8 +142,7 @@ export class RoomMoveListHost {
         }
         if (isLater && !this.hasTakenChange && this.phase === 'serving') {
             // The host began with an older copy, or without any. No player's change builds on that yet, so it starts over.
-            this.phase = 'gathering';
-            this.gathering.start();
+            this.start();
         }
         else if (asks) {
             this.followers.sendNext(from);

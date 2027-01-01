@@ -37,6 +37,14 @@ export async function play(room: SimulatedMoveListRoom, names: readonly string[]
     }
 }
 
+/** Moves so long that the list needs a frame for about every nineteen of them. */
+export async function playLong(room: SimulatedMoveListRoom, names: readonly string[], [from, to]: readonly [number, number]): Promise<void> {
+    for (let number = from; number <= to; number += 1) {
+        const value = `${number} ${'x'.repeat(2_000)}`;
+        expect(await room.answer(room.browser(names[number % names.length]).append(number, value))).toMatchObject({ status: 'appended' });
+    }
+}
+
 export function valuesOf(room: SimulatedMoveListRoom, name: string): readonly ApiJsonValue[] {
     return room.browser(name).moves.map((move) => move.value);
 }
