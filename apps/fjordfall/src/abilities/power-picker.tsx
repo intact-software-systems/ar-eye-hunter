@@ -168,7 +168,7 @@ function MovementButtons({ current, issue, returnFocus, choose, followHint }: Mo
             )}
             {current.includes('Stay') && !issue && (
                 <small className="power-hint">
-                    Walk, Crawl, Drive on land. Swim, Float on water. Fly adds wings. Same size.
+                    Walk, Crawl, Drive on land. Swim, Float on water. Fly adds wings. Size stays the same.
                 </small>
             )}
             {issue && <small role="alert">{issue}</small>}
