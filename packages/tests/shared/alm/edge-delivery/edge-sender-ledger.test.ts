@@ -486,6 +486,18 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 13_900).unconfirmed).toMatchObject([{ missing: ['ann'] }]);
         });
 
+        it('waits for the answer to a later copy from the time that one leaves for its first neighbour', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1', { audience: ['ann'], endAfterMs: 20_000 }), START_MS);
+            ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000);
+
+            ledger.acceptDeparture({ msgId: 'm1', number: 2 }, START_MS + 5_900);
+            ledger.acceptDeparture({ msgId: 'm1', number: 2 }, START_MS + 7_000);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_899).copies).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_900).copies).toMatchObject([{ number: 3 }]);
+        });
+
         it('measures the round trip of a copy that waited for its channel from the time it left', () => {
             const ledger = createLedger();
             ledger.openSend(toSend('m1', { audience: ['ann'] }), START_MS);
@@ -541,7 +553,7 @@ describe('the sender ledger of edge delivery', () => {
             open(ledger, toSend('m1', { hasFallback: true }), START_MS);
 
             let wakesAtMs = START_MS;
-            const unconfirmed: unknown[] = [];
+            const unconfirmed: EdgeSenderLedger.Receipt<string>[] = [];
             for (const [frozenMs, runsMs] of [[6_000, 1_000], [8_000, 750], [5_250, 1_500]] as const) {
                 wakesAtMs += frozenMs;
                 for (let nowMs = wakesAtMs; nowMs <= wakesAtMs + runsMs; nowMs += 50) {
@@ -577,8 +589,8 @@ describe('the sender ledger of edge delivery', () => {
         const ledger = createLedger({ maxOpenMessages: 1 });
         open(ledger, toSend('m1'), START_MS);
 
-        const copy = ledger.resumeSend(toSend('before', { endAfterMs: 3_000 }), ['ann', 'cat'], START_MS);
-        ledger.acceptDeparture({ msgId: 'before', number: 1 }, START_MS);
+        const resumed = { ...toSend('before', { endAfterMs: 3_000 }), confirmed: ['ann', 'cat'], isTimeRunning: true };
+        const copy = ledger.resumeSend(resumed, START_MS);
 
         expect(copy).toMatchObject({ msgId: 'before', position: 2, recipients: ['bob'] });
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000).copies).toMatchObject([

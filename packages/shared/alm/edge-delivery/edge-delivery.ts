@@ -214,12 +214,7 @@ export class EdgeDelivery {
     private resumeSend(send: EdgeSavedSend, nowMs: number): void {
         const { maxMs } = this.dependencies.policy.sender.resendWait;
         const resumed = toEdgeResumedLedgerSend(send, maxMs, nowMs);
-        const copy = this.sender.resumeSend(resumed, send.confirmed, nowMs);
-        // Its time went on while the page was away. A fallback carrier must not wait for a link that may never come back.
-        if (send.hasLeft || send.hasFallback) {
-            this.sender.acceptDeparture(copy, nowMs);
-        }
-        this.sendCopy(copy);
+        this.sendCopy(this.sender.resumeSend(resumed, nowMs));
         this.saveOpenSend(resumed.msgId);
     }
 

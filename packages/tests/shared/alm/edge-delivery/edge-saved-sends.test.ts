@@ -130,11 +130,12 @@ describe('a saved room send over RTC whose page reloads', () => {
 
         it('ends at that time too, and names who is missing, when no link comes back after the reload', async () => {
             const room = createSavingRoom(sendingSessionIds);
-            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            room.loses = isSentByA;
             const message = createSavedSend('hello');
             const sentAtMs = Date.now();
             await room.page('a').enqueue(message);
-            await room.run(3_000, 100);
+            // Nobody confirmed and no copy fell due again yet, so the page saved it when it left.
+            await room.run(1_200, 100);
 
             await room.reload('a', { openingPeerIds: ['b', 'c'] });
             await room.run(9_000, 100);
@@ -165,6 +166,24 @@ describe('a saved room send over RTC whose page reloads', () => {
                 expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(300);
             }
         );
+
+        it('has all its time still when the page reloads again and again before a copy could leave', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            await room.reload('a', { openingPeerIds: ['b', 'c'] });
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            await room.page('a').enqueue(message);
+            for (const openingPeerIds of [['b', 'c'], ['b', 'c'], []]) {
+                await room.run(1_900, 100);
+                await room.reload('a', { openingPeerIds });
+            }
+            const opensAtMs = Date.now();
+            await room.run(9_000, 100);
+
+            const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(end).toMatchObject({ unconfirmedPeerIds: ['d'] });
+            expect(Math.abs(end!.atMs - opensAtMs - 8_000)).toBeLessThan(500);
+        });
 
         it('does not count the time without a page, so it still has some when the page comes back late', async () => {
             const room = createSavingRoom(sendingSessionIds);
@@ -322,6 +341,23 @@ describe('a saved room send over RTC whose page reloads', () => {
         await room.reload('a', { watch: (resumed) => watched.push(...resumed.map(({ id }) => id.msgId)) });
 
         expect(watched).toEqual([message.id.msgId]);
+    });
+
+    it('is handed over this way in time when no copy left before the reload and no link comes back', async () => {
+        const room = createSavingRoom(undefined);
+        for (const peerId of ['b', 'c']) {
+            vi.spyOn(room.page('a').readLane(peerId), 'sendJson').mockReturnValue({ status: 'dropped', bufferedAmount: 50_000_000, reason: 'overflow' });
+        }
+        const message = createSavedSend('hello');
+        const sentAtMs = Date.now();
+        await room.page('a').enqueue(message, 'hand-over');
+        await room.run(1_500, 100);
+
+        await room.reload('a', { openingPeerIds: ['b', 'c'] });
+        await room.run(12_000, 100);
+
+        const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+        expect(end!.atMs - sentAtMs).toBeLessThan(11_000);
     });
 
     it('keeps no row of a message that expired while the page was there', async () => {

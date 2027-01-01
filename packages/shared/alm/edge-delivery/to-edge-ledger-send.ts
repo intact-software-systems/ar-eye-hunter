@@ -29,14 +29,18 @@ export function toEdgeLedgerSend(
  * it does not for today's receipts.
  */
 export function toEdgeResumedLedgerSend(
-    { message, hasFallback, endsAtMs, savedAtMs }: EdgeSavedSend,
+    { message, confirmed, hasFallback, hasLeft, endsAtMs, savedAtMs }: EdgeSavedSend,
     longestWaitMs: number,
     nowMs: number
-): EdgeSenderLedger.Send<ALMessage> {
+): EdgeSenderLedger.ResumedSend<ALMessage> {
+    // A fallback carrier does not wait for a link that may never come back.
+    const isTimeRunning = hasLeft || hasFallback;
     return {
         ...toMessageFacts(message),
+        confirmed,
+        isTimeRunning,
         streamKey: toStreamKey(message, message.targets),
-        endAfterMs: endsAtMs - Math.min(nowMs, savedAtMs + longestWaitMs),
+        endAfterMs: endsAtMs - (isTimeRunning ? Math.min(nowMs, savedAtMs + longestWaitMs) : savedAtMs),
         hasFallback,
         isSaved: true
     };
