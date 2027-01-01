@@ -9,6 +9,7 @@ import { EdgeSavedSends } from '@shared/alm/edge-delivery/edge-saved-sends.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_VOLATILE_SESSION_LIMITS, ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
+import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import { createTakeableDurableWorkOwnership } from '../checkpoint/al-checkpoint-test-support.ts';
 import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
 
@@ -110,6 +111,28 @@ describe('a saved room send over RTC whose page reloads', () => {
             expect(end).toMatchObject({ unconfirmedPeerIds: ['d'] });
             expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(300);
         });
+
+        it.each(['stays', 'has left the room'])(
+            'ends 8 s after it was sent, when the page reloads at once after 7 s and the missing player %s',
+            async (player) => {
+                const room = createSavingRoom(sendingSessionIds);
+                room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+                const message = createSavedSend('hello');
+                const sentAtMs = Date.now();
+                await room.page('a').enqueue(message, 'hand-over');
+                await room.run(300, 100);
+                if (player === 'has left the room') {
+                    room.page('a').acceptSnapshot(toOriginSnapshotAfterLeave(createOriginSnapshot(Object.keys(TREE), 4), 'd'));
+                }
+                await room.run(6_700, 100);
+
+                await room.reload('a');
+                await room.run(9_000, 100);
+
+                const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+                expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(300);
+            }
+        );
 
         it('does not count the time without a page, so it still has some when the page comes back late', async () => {
             const room = createSavingRoom(sendingSessionIds);

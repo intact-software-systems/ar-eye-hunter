@@ -100,6 +100,8 @@ export namespace EdgeSenderLedger {
 
     export interface DueWork<Message> {
         readonly copies: readonly Copy<Message>[];
+        /** The open sends that fell due for somebody, also for one who is not in the room and gets no copy. */
+        readonly dueMsgIds: readonly string[];
         /** The sends whose time over this carrier is over, with who still owes a confirmation. */
         readonly unconfirmed: readonly Receipt<Message>[];
         /** The sends past their own deadline, which every observer reads by itself. */
@@ -299,10 +301,11 @@ export class EdgeSenderLedger<Message> {
         nowMs: number
     ): EdgeSenderLedger.DueWork<Message> {
         const copies: EdgeSenderLedger.Copy<Message>[] = [];
+        const dueMsgIds: string[] = [];
         const unconfirmed: EdgeSenderLedger.Receipt<Message>[] = [];
         const expired: EdgeSenderLedger.Receipt<Message>[] = [];
         if (nowMs < this.earliestDueAtMs) {
-            return { copies, unconfirmed, expired };
+            return { copies, dueMsgIds, unconfirmed, expired };
         }
         for (const opened of [...this.open.values()]) {
             if (opened.endsAtMs <= nowMs) {
@@ -313,14 +316,18 @@ export class EdgeSenderLedger<Message> {
                 continue;
             }
             const due = this.takeDueRecipients(opened, nowMs);
-            const roomSessionIds = due.length > 0 ? readRoomSessionIds(opened.send.message) : undefined;
+            if (due.length === 0) {
+                continue;
+            }
+            dueMsgIds.push(opened.send.msgId);
+            const roomSessionIds = readRoomSessionIds(opened.send.message);
             const present = due.filter((recipient) => roomSessionIds?.has(recipient) ?? true);
             if (present.length > 0) {
                 copies.push(this.sendCopy(opened, present, nowMs));
             }
         }
         this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
-        return { copies, unconfirmed, expired };
+        return { copies, dueMsgIds, unconfirmed, expired };
     }
 
     /** Moves each due recipient to its next wait, also one that is not in the room now and gets no copy. */
