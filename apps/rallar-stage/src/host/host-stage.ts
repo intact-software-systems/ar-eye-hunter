@@ -1,0 +1,298 @@
+import { isApiAnswer } from '@shared-web/browser/api/read-api-view.ts';
+import type { RallarFacade, RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
+import { settleAll } from '@shared/resilience/settle-all.ts';
+import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import { enterStage } from '../connection/enter-stage.ts';
+import { StageConnection } from '../connection/stage-connection.ts';
+import { computeRepeatWaitMs } from '../show/compute-repeat-wait-ms.ts';
+import { toNextShow, type ShowState } from '../show/show-state.ts';
+import { SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } from '../show/show-topic.ts';
+import { isInvitationDue } from './is-invitation-due.ts';
+import { resolveMissingTopicRights } from './resolve-missing-topic-rights.ts';
+import {
+    readSavedShow,
+    removeSavedShow,
+    writeSavedShow,
+    type SavedShow
+} from './saved-show.ts';
+import { issueStageInvitation } from './stage-invitation.ts';
+
+/** How long the end waits for its receipts before the room closes. */
+const LAST_MESSAGE_WAIT_MS = 3_000;
+
+export namespace HostStage {
+    export interface State {
+        readonly roomId: string;
+        readonly show: ShowState;
+        readonly connection: StageConnection.State;
+        /** The names of the guests and the big screen that are in the room now. */
+        readonly present: readonly string[];
+        /** The last work on the room failed; the page tries again by itself. */
+        readonly isBehind: boolean;
+        readonly isOver: boolean;
+    }
+
+    export interface Input {
+        readonly rallar: RallarFacade;
+        readonly hostPrincipalId: string;
+        readonly saved: SavedShow;
+    }
+}
+
+/**
+ * The host's running show: it gives each newcomer the right to follow, keeps the invitation fresh, and sends the whole
+ * state at once after a change and after an arrival, and then again at growing waits.
+ */
+export class HostStage {
+    private readonly rallar: RallarFacade;
+    private readonly hostPrincipalId: string;
+    private readonly roomRef: GroupRef;
+    private readonly channel: RallarTypedMessageChannel<ShowState>;
+    private readonly connection: StageConnection;
+    private readonly timers = createDefaultTimers();
+    private readonly upkeep: ThrottledFlush;
+    private readonly subscriptions = new SubscriptionScope();
+    private readonly changes = new SynchronousNotifications<void>((error) => console.error('Stage view failed', error));
+    private current: SavedShow;
+    private stored: SavedShow;
+    private knownPresences: ReadonlySet<string> = new Set();
+    private sentCount = 0;
+    private nextSendAtMs = 0;
+    private cancelWake = (): void => {};
+    private isBehind = false;
+    private isOver = false;
+    private state: HostStage.State;
+
+    constructor({ rallar, hostPrincipalId, saved }: HostStage.Input) {
+        this.rallar = rallar;
+        this.hostPrincipalId = hostPrincipalId;
+        this.roomRef = { ...STAGE_SCOPE, groupId: saved.roomId };
+        this.current = saved;
+        this.stored = saved;
+        this.channel = rallar.messages.room<ShowState>(toShowChannel(this.roomRef));
+        this.upkeep = new ThrottledFlush(
+            { timers: this.timers, write: () => this.keepUp() },
+            { minIntervalMs: 0, firstMarkDelayMs: 0 }
+        );
+        this.connection = new StageConnection({
+            ws: rallar.ws,
+            enterRoom: (signal) => this.enterRoom(signal),
+            changed: () => this.followConnection()
+        });
+        this.state = this.toState();
+    }
+
+    start(): void {
+        this.subscriptions
+            .add(() => this.connection.stop())
+            .add(() => this.cancelWake())
+            .add(this.rallar.rooms.onChange(() => {
+                void this.upkeep.mark();
+                this.publishState();
+            }, { emitCurrent: false }));
+        this.connection.enter();
+    }
+
+    stop(): void {
+        this.subscriptions.unsubscribe();
+        this.changes.clear();
+    }
+
+    readonly onChange = (listener: () => void): () => void => this.changes.subscribe(listener).unsubscribe;
+    readonly getState = (): HostStage.State => this.state;
+
+    putOnScreen(line: string): void {
+        this.change({ ...this.current, show: toNextShow(this.current.show, { line }) });
+    }
+
+    end(): void {
+        this.change({ ...this.current, show: toNextShow(this.current.show, { phase: 'ended' }) });
+    }
+
+    reconnect(): void {
+        this.connection.enter();
+    }
+
+    private change(next: SavedShow): void {
+        this.current = next;
+        this.sendSoon();
+        this.publishState();
+    }
+
+    private sendSoon(): void {
+        this.sentCount = 0;
+        this.nextSendAtMs = 0;
+        void this.upkeep.mark();
+    }
+
+    /** Another tab of this browser can have gone on with the show, or ended it, while this one was replaced. */
+    private async enterRoom(signal: AbortSignal): Promise<void> {
+        const saved = await readSavedShow(this.hostPrincipalId);
+        if (saved?.roomId !== this.current.roomId) {
+            await this.close();
+            return;
+        }
+        if (saved.show.revision > this.current.show.revision) {
+            this.current = saved;
+            this.stored = saved;
+        }
+        await enterStage(this.roomRef, signal);
+    }
+
+    private followConnection(): void {
+        const connection = this.connection.getState();
+        if (connection.kind === 'here') {
+            this.sendSoon();
+        }
+        // The room closes for good only after the end, or after a day without anybody in it.
+        if (connection.kind === 'lost' && isApiAnswer(connection.error, [403, 404])) {
+            void this.close();
+        }
+        this.publishState();
+    }
+
+    /** One run at a time. A failed run is tried again at the next wake, which comes within 15 seconds. */
+    private async keepUp(): Promise<void> {
+        if (this.isOver) {
+            return;
+        }
+        this.cancelWake();
+        try {
+            await this.saveShow();
+            const room = this.readRoom();
+            if (room !== undefined && this.connection.getState().kind === 'here') {
+                await this.serveRoom(room);
+            }
+            this.isBehind = false;
+        }
+        catch (error) {
+            this.isBehind = true;
+            console.warn('The show is behind:', toError(error).message);
+        }
+        this.publishState();
+    }
+
+    private async serveRoom(room: GroupSnapshot): Promise<void> {
+        if (room.group.status !== 'active') {
+            await this.close();
+            return;
+        }
+        this.noticeArrivals(room);
+        const isSendDue = this.timers.nowMs() >= this.nextSendAtMs;
+        if (isSendDue) {
+            this.sentCount += 1;
+            this.nextSendAtMs = this.timers.nowMs() + computeRepeatWaitMs(this.sentCount);
+        }
+        this.cancelWake = this.timers.schedule(
+            () => void this.upkeep.mark(),
+            this.nextSendAtMs - this.timers.nowMs()
+        );
+        if (isSendDue && this.rallar.rooms.session(this.roomRef).topicRole(SHOW_TOPIC_ID) === 'publisher') {
+            await this.send();
+        }
+        if (!this.isOver) {
+            // A member who cannot be served must hold up neither the others nor the invitation.
+            await settleAll([this.giveMissingRights(room), this.renewInvitation(room)]);
+        }
+    }
+
+    private async send(): Promise<void> {
+        const { show } = this.stored;
+        const sent = await this.channel.send(show, { strategy: 'rtc-with-ws-fallback' });
+        if (show.phase === 'ended') {
+            await sent.wait({ timeoutMs: LAST_MESSAGE_WAIT_MS });
+            await this.rallar.rooms.archive(this.roomRef);
+            await this.close();
+            await this.rallar.disconnect();
+        }
+    }
+
+    private async giveMissingRights(room: GroupSnapshot): Promise<void> {
+        const missing = resolveMissingTopicRights(room);
+        await settleAll(
+            missing.map(({ principalId, rights }) =>
+                this.rallar.rooms.grantTopic({ room: this.roomRef, principalId }, SHOW_TOPIC_ID, rights)
+            )
+        );
+        if (missing.length > 0) {
+            this.sendSoon();
+        }
+    }
+
+    /** Before anything is sent, so that a reload never uses a revision for a second time. */
+    private async saveShow(): Promise<void> {
+        const saving = this.current;
+        if (this.stored !== saving) {
+            await writeSavedShow(this.hostPrincipalId, saving);
+            this.stored = saving;
+        }
+    }
+
+    private noticeArrivals(room: GroupSnapshot): void {
+        const presences = new Set(
+            room.activeSessions
+                .filter(({ status, principalId }) => status === 'active' && principalId !== this.hostPrincipalId)
+                .map(({ generationId }) => generationId)
+        );
+        if ([...presences].some((presence) => !this.knownPresences.has(presence))) {
+            this.sentCount = 0;
+            this.nextSendAtMs = 0;
+        }
+        this.knownPresences = presences;
+    }
+
+    private async renewInvitation(room: GroupSnapshot): Promise<void> {
+        const due = isInvitationDue({
+            invitation: this.current.invitation,
+            roomVerifier: room.group.guestInvitation?.verifier,
+            nowEpochMs: Date.now()
+        });
+        if (due) {
+            const invitation = await issueStageInvitation(this.rallar.rooms, this.roomRef);
+            const show = toNextShow(this.current.show, { invitationSecret: invitation.secret });
+            this.change({ ...this.current, show, invitation });
+        }
+    }
+
+    private async close(): Promise<void> {
+        this.isOver = true;
+        this.publishState();
+        await removeSavedShow(this.hostPrincipalId);
+    }
+
+    private readRoom(): GroupSnapshot | undefined {
+        return this.rallar.rooms.session(this.roomRef).snapshot();
+    }
+
+    private publishState(): void {
+        this.state = this.toState();
+        this.changes.publishLatest(undefined);
+    }
+
+    private toState(): HostStage.State {
+        return {
+            roomId: this.current.roomId,
+            show: this.current.show,
+            connection: this.connection.getState(),
+            present: toPresentNames(this.readRoom(), this.hostPrincipalId),
+            isBehind: this.isBehind,
+            isOver: this.isOver
+        };
+    }
+}
+
+function toPresentNames(room: GroupSnapshot | undefined, hostPrincipalId: string): readonly string[] {
+    const present = new Set(
+        room?.activeSessions.filter(({ status }) => status === 'active').map(({ principalId }) => principalId)
+    );
+    return room?.members
+        .filter(({ principalId }) => principalId !== hostPrincipalId && present.has(principalId))
+        .map(({ guestLease }) => guestLease?.displayName ?? 'Guest')
+        .sort((one, other) => one.localeCompare(other)) ?? [];
+}

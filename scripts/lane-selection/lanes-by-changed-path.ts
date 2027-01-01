@@ -109,7 +109,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     {
         paths: [
             /^packages\/tests\/(?:dropworks|fjordfall|game-assets|grumpy-town|helpers|hetzner|playwright|shared-graph|shared-react)\//u,
-            /^packages\/tests\/(?:rallar-black-box|rallar-black-box-headless)\//u,
+            /^packages\/tests\/(?:rallar-black-box|rallar-black-box-headless|rallar-stage)\//u,
             /^packages\/tests\/(?:shared|shared-web)\/.*\.test\.tsx?$/u,
             /^packages\/shared-rtc-bench\/tests\//u,
             /^apps\/(?:rallar-table|relic-hunters-v1)\/tests\//u,
@@ -193,6 +193,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },
     { paths: [/^apps\/fjordfall\//u], lanes: ['unit', ...FJORDFALL_LANES] },
     { paths: [/^apps\/grumpy-town\//u], lanes: ['unit', 'grumpy-town'] },
+    // Its browser tests are a manual suite.
+    { paths: [/^apps\/rallar-stage\//u], lanes: ['unit'] },
     { paths: [/^apps\/ar-eye-hunter-v1\//u], lanes: ['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS] },
     {
         paths: [/^apps\/ar-eye-hunter-server-v1\//u],

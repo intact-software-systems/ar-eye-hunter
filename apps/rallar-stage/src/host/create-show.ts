@@ -1,0 +1,25 @@
+import type { BrowserRallarRooms } from '@shared-web/browser/rooms/browser-rallar-rooms.ts';
+
+import { startShow } from '../show/show-state.ts';
+import { STAGE_SCOPE } from '../show/show-topic.ts';
+import type { SavedShow } from './saved-show.ts';
+import { issueStageInvitation } from './stage-invitation.ts';
+
+/** The host, the big screen and 16 guests. */
+const STAGE_CAPACITY = 18;
+/** The longest the server takes. An empty room closes after it, so a show prepared in the morning is there at night. */
+const EMPTY_ROOM_GRACE_MS = 24 * 60 * 60_000;
+
+/** A room of the host's account: only its owner may give others rights on a topic. Guests enter by invitation alone. */
+export async function createShow(rooms: BrowserRallarRooms, showName: string): Promise<SavedShow> {
+    const { group } = await rooms.create({
+        scope: STAGE_SCOPE,
+        displayName: showName,
+        joinMode: 'invite-only',
+        directoryListing: 'unlisted',
+        retention: { mode: 'temporary', reconnectGraceMs: EMPTY_ROOM_GRACE_MS },
+        maxMembers: STAGE_CAPACITY
+    });
+    const invitation = await issueStageInvitation(rooms, { ...STAGE_SCOPE, groupId: group.groupId });
+    return { roomId: group.groupId, show: startShow(showName, invitation.secret), invitation };
+}
