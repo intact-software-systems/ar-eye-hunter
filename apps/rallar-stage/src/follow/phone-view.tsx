@@ -19,7 +19,7 @@ export function PhoneView({ view, reconnect }: PhoneViewProps) {
             <div className="centre" aria-live="polite">
                 {show?.line
                     ? <p className="line">{show.line}</p>
-                    : <p>Watch the big screen. The show starts soon.</p>}
+                    : <p>{show ? 'Watch the big screen.' : 'Getting the show…'}</p>}
             </div>
         </>
     );

@@ -23,7 +23,7 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
         return (
             <section className="card">
                 <h2>“{show.showName}” has ended</h2>
-                <p>Everyone who followed it has been told.</p>
+                <p>Nobody can join it any more.</p>
                 <div className="actions">
                     <button type="button" onClick={startAnother}>Open another show</button>
                 </div>
@@ -47,9 +47,21 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
                     </p>
                     <LineForm putOnScreen={(line) => stage.putOnScreen(line)} isDisabled={isEnding} />
                     <EndShow isEnding={isEnding} end={() => stage.end()} />
+                    <InTheRoom names={present} />
                 </section>
-                <ShowLinks roomId={state.roomId} invitationSecret={show.invitationSecret} present={present} />
+                <ShowLinks roomId={state.roomId} invitationSecret={show.invitationSecret} />
             </div>
+        </>
+    );
+}
+
+function InTheRoom({ names }: { readonly names: readonly string[]; }) {
+    return (
+        <>
+            <h3>In the room: {names.length}</h3>
+            {names.length === 0
+                ? <p>Nobody yet</p>
+                : <ul className="present">{names.map((name, index) => <li key={index}>{name}</li>)}</ul>}
         </>
     );
 }

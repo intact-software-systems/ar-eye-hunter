@@ -59,7 +59,9 @@ export function JoinRefusalNotice({ refusal, page, retry }: JoinRefusalNoticePro
 function toRefusalText(refusal: JoinRefusal, page: 'join' | 'screen'): string {
     switch (refusal) {
         case 'room-full':
-            return 'The show is full. Try again when someone has left.';
+            return page === 'join'
+                ? 'The show is full, and no place will open soon. Follow it on the big screen.'
+                : 'The show is full, so the big screen has no place. Next time, open it before the guests join.';
         case 'invitation-ended':
             return page === 'join'
                 ? 'This code no longer works. Scan the code on the big screen again.'

@@ -2,6 +2,14 @@ import { expect, type Browser, type Page } from '@playwright/test';
 
 import { installPageVisibility } from '../../../tests/playwright/page-visibility.ts';
 
+export const CODE = 'Code to scan with a phone to join the show';
+export const HOST_AWAY = 'The host will be right back';
+
+/** Otherwise every page of every earlier show would still run beside the next test. */
+export async function closeEveryPage(browser: Browser): Promise<void> {
+    await Promise.all(browser.contexts().map((context) => context.close()));
+}
+
 /** A browser of its own, as each person has: with a page whose visibility the test can set. */
 export async function openPerson(browser: Browser, address: string): Promise<Page> {
     const context = await browser.newContext();

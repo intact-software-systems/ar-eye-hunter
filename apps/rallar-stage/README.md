@@ -22,8 +22,9 @@ guests in a private window or another browser.
 One browser holds one place in a show. The big screen may run in the host's browser, but a guest in that same browser
 would take the big screen's place.
 
-Keep the big screen in a window of its own. Rallar disconnects a page that is hidden, so the host who opens the big
-screen as a tab in front of the host's page is away until that page is in sight again.
+Open the big screen before the guests join, since no place is kept for it. **Open the big screen** opens a window of its
+own, to move to the big screen. Rallar disconnects a page that is hidden, so keep the host's page in sight too. A browser
+that blocks the window opens a tab instead, and the host is away until the host's page is in sight again.
 
 ## How it uses the topic
 
@@ -38,7 +39,9 @@ The show is one topic, `room.granted.stage.show`, that only the host may send on
   if it is newer, names this room and comes from the room's owner.
 - **The host repeats it.** A granted topic does not send a missed message again after an absence. The host's page
   therefore sends the state at once after a change or an arrival, again after 0.5, 1, 2, 4 and 8 seconds, and then
-  every 15 seconds. The close repeats are for a newcomer, who can subscribe only when the right has arrived.
+  every 15 seconds. The close repeats are for a newcomer, who can subscribe only when the right has arrived. From
+  **Join** to the line takes about 1.6 seconds on one computer, and an even repeat every 0.5 seconds was no faster
+  (median of 24 joins each: 1.5 and 1.6 seconds).
 - **It sends with `rtc-with-ws-fallback`.**
 
 ### Why the purpose is `notification`
@@ -55,7 +58,8 @@ because the follower compares the revision.
   The host's page renews it every 10 minutes, and the code on the big screen follows with the next message. Someone
   who scanned the old code but has not joined yet is asked to scan again.
 - The message carries the invitation, so every follower can read the link, as everyone who sees the big screen can.
-- A guest's place lasts 4 hours.
+- A place lasts 4 hours and then asks for a new scan. Until then nothing frees it: a guest cannot leave, and the host
+  cannot remove one. A guest who closes the page keeps the place.
 - Ending the show closes the room. A room that nobody is in for 24 hours closes too. The server removes a closed room
   after 7 days.
 - The host's browser keeps a copy of the show until it ends. A reload goes on from it, but another computer cannot.

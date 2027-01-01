@@ -4,6 +4,9 @@ import { setPageVisibility } from '../../../tests/playwright/page-visibility.ts'
 
 import { replaceInvitationElsewhere, sendForgedShow, takeSeats } from './page-modules.ts';
 import {
+    closeEveryPage,
+    CODE,
+    HOST_AWAY,
     joinAs,
     nameShow,
     openPerson,
@@ -13,13 +16,7 @@ import {
     readJoinLink
 } from './stage-pages.ts';
 
-const CODE = 'Code to scan with a phone to join the show';
-const HOST_AWAY = 'The host will be right back';
-
-/** Otherwise every page of every earlier show would still run beside the next test. */
-test.afterEach(async ({ browser }) => {
-    await Promise.all(browser.contexts().map((context) => context.close()));
-});
+test.afterEach(({ browser }) => closeEveryPage(browser));
 
 test('a guest and the big screen follow the show without an account', async ({ browser }) => {
     const host = await openShow(browser, 'Friday quiz');
@@ -29,6 +26,8 @@ test('a guest and the big screen follow the show without an account', async ({ b
     const guest = await joinAs(browser, host, 'Ada');
     await expect(guest.getByRole('heading', { name: 'Friday quiz' })).toBeVisible();
     await expect(host.getByRole('listitem')).toHaveText(['Ada', 'Big screen']);
+    await expect(host.getByRole('heading', { name: 'In the room: 2' })).toBeInViewport({ ratio: 1 });
+    await expect(host.getByText('Ada')).toBeInViewport({ ratio: 1 });
 
     for (const line of ['Welcome, everybody!', 'First question']) {
         await putOnScreen(host, line);
@@ -92,7 +91,11 @@ test('another tab of the host takes the show over, and the first tab can take it
     await putOnScreen(second, 'From the second tab');
     await expect(guest.getByText('From the second tab')).toBeVisible();
 
-    await first.getByRole('button', { name: 'Use this tab' }).click();
+    const takeBack = first.getByRole('button', { name: 'Use this tab' });
+    await first.keyboard.press('Tab');
+    await expect(takeBack).toBeFocused();
+    await expect(takeBack).toHaveCSS('outline-color', 'rgb(20, 22, 31)');
+    await takeBack.press('Enter');
 
     await expect(first.getByLabel('On the big screen now')).toHaveText('From the second tab');
     await putOnScreen(first, 'From the first tab');
@@ -124,6 +127,7 @@ test('a newcomer who cannot be given the right does not hold up the others', asy
     await expect(guest.getByRole('heading', { name: 'One left out' })).toBeVisible();
     await host.route('**/publication-grants/**', (route) => route.abort());
     const newcomer = await joinAs(browser, host, 'Grace');
+    await expect(newcomer.getByText('Getting the show…')).toBeVisible();
     await expect(host.getByText('Not everyone may see the latest yet. Trying again…')).toBeVisible();
 
     await putOnScreen(host, 'The show goes on');
@@ -161,6 +165,7 @@ test('everyone sees that the show has ended, also a guest who was away', async (
     await host.getByRole('button', { name: 'End it for everyone' }).click();
 
     await expect(host.getByRole('heading', { name: '“The end” has ended' })).toBeVisible();
+    await expect(host.getByText('Nobody can join it any more.')).toBeVisible();
     for (const follower of [screen, guest]) {
         await expect(follower.getByRole('heading', { name: 'The show has ended' })).toBeVisible();
     }
@@ -203,7 +208,8 @@ test('a full show says so', async ({ browser }) => {
     await guest.getByLabel('Your name').fill('Ada');
     await guest.getByRole('button', { name: 'Join', exact: true }).click();
 
-    await expect(guest.getByText('The show is full. Try again when someone has left.')).toBeVisible();
+    await expect(guest.getByText('The show is full, and no place will open soon. Follow it on the big screen.'))
+        .toBeVisible();
 });
 
 test('a server that cannot be reached says so, and the next try gets in', async ({ browser }) => {
