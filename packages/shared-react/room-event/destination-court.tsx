@@ -11,7 +11,15 @@ interface DestinationCourtProps extends EventActions {
     readonly index: number;
 }
 
-const destinations = {
+interface Destination {
+    readonly name: string;
+    readonly app: string;
+    readonly description: string;
+    /** The fewest players a result may hold. Without it the result needs every seat. */
+    readonly minimumPlayers?: number;
+}
+
+const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destination>> = {
     trivia: {
         name: 'Trivia',
         app: 'Party',
@@ -21,14 +29,12 @@ const destinations = {
     hearts: {
         name: 'Hearts',
         app: 'Cards',
-        description: 'Four players. Each player opens their own hand in Cards.',
-        minimumPlayers: 4
+        description: 'Four players. Each player opens their own hand in Cards.'
     },
     checkers: {
         name: 'Checkers',
         app: 'Table',
-        description: 'Two players. Open the board in Table from your own seat.',
-        minimumPlayers: 2
+        description: 'Two players. Open the board in Table from your own seat.'
     }
 };
 
@@ -38,7 +44,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
     if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
-    const { name, app, description, minimumPlayers } = destinations[activity];
+    const { name, app, description, minimumPlayers = capacity } = destinations[activity];
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">

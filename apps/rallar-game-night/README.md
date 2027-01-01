@@ -55,7 +55,8 @@ guest can choose Trivia again. Each player opens Trivia from their own
 seat. The quiz can start once two have opened it, and others can join
 until then. Only the people who played get evening points. Someone who
 chooses Trivia after the result is accepted waits for the next round,
-which starts when the host releases the table. The paired TV stays in
+which starts when the host releases the table. Someone who was offered a
+seat but had not taken it by then is first in line for that round. The paired TV stays in
 Game Night and shows only court occupancy, round and result status.
 
 ## Production Worker
