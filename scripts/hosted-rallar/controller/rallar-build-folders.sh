@@ -7,6 +7,9 @@
 
 RALLAR_BUILDS_DIR="${RALLAR_BUILDS_DIR:-/opt/rallar/releases}"
 
+# The file in the folder of the running API build that holds later rollouts (rallar-api-hold.sh).
+RALLAR_API_HOLD_FILE=API-ROLLOUTS-ARE-ON-HOLD
+
 # Root runs git here on folders that belong to the rallar user, and each build has another path.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 
@@ -23,6 +26,11 @@ read_rallar_running_build_dir() {
 		return 1
 	fi
 	printf '%s\n' "${app_dir%/apps/*}"
+}
+
+# What somebody changed in a build's own files. The hold is not such a change.
+read_rallar_build_changes() {
+	git --no-optional-locks -C "$1" status --porcelain -- . ":(exclude)${RALLAR_API_HOLD_FILE}"
 }
 
 # Adds a folder for a commit and sets RALLAR_BUILD_DIR to it. The folder is always new, also for a commit that has one,
@@ -62,12 +70,13 @@ has_rallar_process_ended() {
 	grep -qs '^State:[[:space:]]*[ZX]' "$1/status" || [[ ! -e "$1" ]]
 }
 
-# Removes the build folders no unit and no process uses, and the clone's own packages once nothing runs from the
-# clone. It only takes folders named like a build, and git removes nothing but a worktree of this clone; rmdir takes
+# Removes the build folders no unit and no process uses, but for those named after the clone, and the clone's own packages
+# once nothing runs from the clone. It only takes folders named like a build, and git removes nothing but a worktree of this clone; rmdir takes
 # the empty folder of a rollout that was killed before git knew it. A folder that stays costs disk space, so it does
 # not end the rollout.
 remove_unused_rallar_builds() {
 	local clone_dir="$1" build_dir build_name
+	local kept_build_dirs=" ${*:2} "
 	# A removal that was killed can leave a worktree without its .git file, which git removes only after a repair.
 	git -C "${clone_dir}" worktree repair || echo "::warning::Could not repair the worktrees of ${clone_dir}." >&2
 	for build_dir in "${RALLAR_BUILDS_DIR}"/*; do
@@ -75,6 +84,8 @@ remove_unused_rallar_builds() {
 		[[ "${build_name}" =~ ^[0-9a-f]{40}-[A-Za-z0-9]{6}$ && -d "${build_dir}" && ! -L "${build_dir}" ]] || continue
 		if is_rallar_folder_in_use "${build_name}"; then
 			echo "Kept ${build_dir}: in use."
+		elif [[ "${kept_build_dirs}" == *" ${build_dir} "* ]]; then
+			echo "Kept ${build_dir}: an undo returns to it."
 		elif rmdir -- "${build_dir}" 2>/dev/null || git -C "${clone_dir}" worktree remove --force --force "${build_dir}"; then
 			echo "Removed ${build_dir}."
 		else

@@ -159,6 +159,7 @@ describe('a live value the direct way cannot serve', () => {
         ['its topic checks the payload', define({ validate: () => true }), createLiveValue('1')],
         ['its topic authorizes the message', define({ authorize: () => true }), createLiveValue('1')],
         ['its topic has publication grants', define({ participation: 'granted', serverProducerIds: [] }), createLiveValue('1')],
+        ['its topic has grants by its name (D1515)', nothing, createLiveValue('1', { topicId: 'room.granted.live' })],
         ['its topic passes nothing on', define({ fanout: 'none' }), createLiveValue('1')],
         ['a proxy rule meets it', ({ router }) => void router.proxy({ from: { topicId: LIVE_TOPIC } }), createLiveValue('1')],
         ['it is for the server', nothing, createLiveValue('1', { toPeerId: 'server' })],

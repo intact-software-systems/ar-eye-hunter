@@ -350,8 +350,10 @@ jobs:
           HEADLESS_ACTION: ${{ inputs.action }}
         run: |
           set -euo pipefail
+          operation_log="${RUNNER_TEMP}/headless-operation.log"
+          set +e
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s -- "${HEADLESS_ACTION}" <<'REMOTE'
+            bash -s -- "${HEADLESS_ACTION}" <<'REMOTE' | tee "${operation_log}"
           set -euo pipefail
           action="$1"
 
@@ -405,3 +407,7 @@ jobs:
               ;;
           esac
           REMOTE
+          exit_code="${PIPESTATUS[0]}"
+          set -e
+          sed -n 's/^RALLAR_RUN_SUMMARY=//p' "${operation_log}" >> "${GITHUB_STEP_SUMMARY}"
+          exit "${exit_code}"

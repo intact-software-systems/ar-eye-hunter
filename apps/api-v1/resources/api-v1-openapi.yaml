@@ -10241,7 +10241,9 @@ components:
           $ref: '#/components/schemas/WsTopicFanout'
         allowImplicitUserTopics:
           type: boolean
-          description: Whether the server carries an undeclared `app.*` or `room.*` topic as a `members` topic.
+          description: >-
+            Whether the server carries an undeclared `app.*` or `room.*` topic. It is a `members` topic, except that an id
+            that starts with `room.granted.` is always `granted`.
         topics:
           type: array
           items:
@@ -10268,7 +10270,8 @@ components:
       type: object
       description: >-
         A declared topic. A declaration without `typeId` meets every type id on its topic; the first declaration a
-        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default.
+        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default. A topic id that
+        starts with `room.granted.` is granted whether or not it is declared.
       required: [topicId, participation, fanout]
       properties:
         topicId:

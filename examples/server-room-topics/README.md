@@ -132,7 +132,9 @@ rallar.ws.defineTopic<Headline>({
 });
 ```
 
-A granted topic needs `scope: 'room'`, and one `topicId` has one
+A topic whose id starts with `room.granted.` is granted without a definition;
+its definition, where there is one, must say `granted` too. A granted topic
+needs `scope: 'room'`, and one `topicId` has one
 participation. The server refuses a publication without a grant with the NACK
 reason `no-publish-grant`, and a server publish whose producer the topic does
 not list with `status: 'refused'`. The browser channel on a granted topic

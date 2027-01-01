@@ -895,7 +895,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
   - Removed by: Nothing planned.
   - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts); #1011. The count is of 2026-12-25, from the runs of [D1354](decisions/alm/d962-onwards.md#d1354); its cause is read from the times and the code. Ruled 2026-12-22 ([D1160](decisions/alm/d962-onwards.md#d1160)). [plan item 22]
-- **Stated limit for 1.0.** A topic the WS server does not carry (implicit topics off and no declaration, or a type a granted topic's declarations do not name) is carried over RTC and refused on a WS leg, at the origin: `rejected`, `refused` `unsupported`. Under `rtc-with-ws-fallback` such a send rides RTC and a hand-over to WS ends it `rejected`. Declare the topic on the server if both carriers must carry it.
+- **Stated limit for 1.0.** A topic the WS server does not carry (implicit topics off and no declaration, also for a `room.granted.` id, or a type a granted topic's declarations do not name) is carried over RTC and refused on a WS leg, at the origin: `rejected`, `refused` `unsupported`. Under `rtc-with-ws-fallback` such a send rides RTC and a hand-over to WS ends it `rejected`. Declare the topic on the server if both carriers must carry it.
   - Applies to: Every carrier; servers with `allowImplicitUserTopics: false`, and granted topics declared per type.
   - Removed by: Nothing planned.
   - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); matrix row `topic-ws-does-not-carry`; `packages/tests/shared-web/messages/publication/browser-topic-policy-dispatch.test.ts`. Ruled 2026-12-03: "Refuse the WS leg only (Recommended)". [A7]
@@ -1225,6 +1225,14 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Every carrier.
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #939; #992. [decision 4, T2]
+- **Preview.** A topic granted by its name (an id that starts with `room.granted.`) with no declaration takes no `reliability: 'fast'` send and no server producer, and the server's default fanout applies (`live-only` on API-v1). Each page that reads it renews its subscription every 20 s through AppInbox, for each topic.
+  - Applies to: Every carrier; ids that start with `room.granted.` and that the server does not declare.
+  - Removed by: A declaration of the topic on the server gives it its own fanout and its server producers. Nothing planned for the renewals, or for fast sends on a granted topic.
+  - Source: [D1515](decisions/alm/d1515.md#d1515); `SESSION_HEARTBEAT_INTERVAL_MS` in [`browser-topic-subscriptions.ts`](../packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts).
+- **Preview.** A guest who hosts a temporary room cannot give topic rights there: the server refuses the grant.
+  - Applies to: Every carrier; temporary rooms that a guest hosts.
+  - Removed by: Nothing planned.
+  - Source: [`assert-group-guest-permission.ts`](../packages/shared-server/rallar-system/group-state/mutation/membership/assert-group-guest-permission.ts); [D1515](decisions/alm/d1515.md#d1515).
 - **Preview.** Under a granted topic, an unsubscribe followed by a subscribe on the same connection, before the earlier row's lease ends, counts as one subscription: repair can send that session a message published while it was unsubscribed.
   - Applies to: Every carrier; granted topics and subscriptions.
   - Removed by: Nothing planned. A subscription generation on the row would remove it, reversing D503, after 1.0 if a consumer needs it.
