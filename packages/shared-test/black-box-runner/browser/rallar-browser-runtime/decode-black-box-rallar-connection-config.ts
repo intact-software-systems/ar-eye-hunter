@@ -84,7 +84,8 @@ export function decodeBlackBoxRallarConfigFields(value: unknown): Partial<BlackB
         recoveryOwner: optionalChoice(record.recoveryOwner, ['record']),
         trackBreakListener: optionalChoice(record.trackBreakListener, ['record']),
         channelOrder: optionalChoice(record.channelOrder, ['edge']),
-        rejoin: optionalChoice(record.rejoin, ['none', 'after-suspension'])
+        rejoin: optionalChoice(record.rejoin, ['none', 'after-suspension']),
+        edgeDelivery: optionalChoice(record.edgeDelivery, ['default'])
     };
 }
 

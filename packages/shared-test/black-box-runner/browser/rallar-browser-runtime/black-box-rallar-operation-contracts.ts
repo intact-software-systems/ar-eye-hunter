@@ -172,6 +172,11 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
      * Absent or `none`, a page that sends nothing stays away.
      */
     readonly rejoin?: 'none' | 'after-suspension';
+    /**
+     * Harness-only: `default` connects with `rtc.edgeDelivery` at the product's own default policy. Absent, the page's
+     * receipted RTC sends go as they do for a product page that names no policy.
+     */
+    readonly edgeDelivery?: 'default';
 }
 
 export interface BlackBoxRallarConnectionConfig {
