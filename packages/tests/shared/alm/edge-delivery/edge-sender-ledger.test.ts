@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    EDGE_DELIVERY_DEFAULT_POLICY,
+    type EdgeDeliverySenderPolicy
+} from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+import { EdgeSenderLedger } from '@shared/alm/edge-delivery/edge-sender-ledger.ts';
+
+const START_MS = 10_000;
+const ROOM = ['ann', 'bob', 'cat'];
+/** No hold, so that a copy waits its resend wait alone. */
+const POLICY: EdgeDeliverySenderPolicy = { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, confirmationHoldMs: 0 };
+
+function createLedger(policy: Partial<EdgeDeliverySenderPolicy> = {}): EdgeSenderLedger<string> {
+    let streams = 0;
+    return new EdgeSenderLedger({
+        policy: { ...POLICY, ...policy },
+        newStreamId: () => `stream-${streams += 1}`
+    });
+}
+
+function toSend(msgId: string, send: Partial<EdgeSenderLedger.Send<string>> = {}): EdgeSenderLedger.Send<string> {
+    return {
+        msgId,
+        message: msgId,
+        streamKey: 'room',
+        audience: ROOM,
+        byteLength: 100,
+        expiresAtMs: START_MS + 30_000,
+        ...send
+    };
+}
+
+function toStatement(
+    ranges: EdgeSenderLedger.Statement['ranges'],
+    statement: Partial<EdgeSenderLedger.Statement> = {}
+): EdgeSenderLedger.Statement {
+    return {
+        stream: 'stream-1',
+        ranges,
+        latest: { position: ranges.at(-1)?.[1] ?? 1, heldMs: 0 },
+        asks: false,
+        ...statement
+    };
+}
+
+const everybodyIsPresent = () => true;
+
+describe('the sender ledger of edge delivery', () => {
+    it('numbers the sends of one audience in one stream and those of another audience in their own', () => {
+        const ledger = createLedger();
+
+        const copies = [
+            ledger.openSend(toSend('m1'), START_MS),
+            ledger.openSend(toSend('to-ann', { streamKey: 'ann', audience: ['ann'] }), START_MS),
+            ledger.openSend(toSend('m2'), START_MS)
+        ].map((opened) => opened.right!);
+
+        expect(copies.map(({ stream, position }) => [stream, position])).toEqual([
+            ['stream-1', 1],
+            ['stream-2', 1],
+            ['stream-1', 2]
+        ]);
+    });
+
+    it('names after each statement who confirmed and who is missing, and ends with the last', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+
+        const first = ledger.acceptStatement('bob', toStatement([[1, 1]]), START_MS + 20);
+        ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 30);
+        const last = ledger.acceptStatement('cat', toStatement([[1, 1]]), START_MS + 40);
+
+        expect(first).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'] }]);
+        expect(last).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ROOM, missing: [] }]);
+        expect(ledger.getOpenCount()).toBe(0);
+        expect(ledger.getEarliestDueAtMs()).toBeUndefined();
+    });
+
+    it('takes nothing for a confirmation from a session outside the audience or of another stream', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+
+        expect(ledger.acceptStatement('eve', toStatement([[1, 1]]), START_MS + 20)).toEqual([]);
+        expect(ledger.acceptStatement('ann', toStatement([[1, 1]], { stream: 'older' }), START_MS + 20)).toEqual([]);
+        expect(ledger.readReceipt('m1')?.missing).toEqual(ROOM);
+    });
+
+    it('sends again only to who is missing and in the room, and doubles the wait after each miss', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+        ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 20);
+
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 500);
+        const isBobPresent = (_send: string, recipient: string) => recipient === 'bob';
+        const second = ledger.takeDueWork(isBobPresent, START_MS + 500);
+        expect(second.copies).toMatchObject([{ msgId: 'm1', number: 2, position: 1, recipients: ['bob'] }]);
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 1_500);
+        const third = ledger.takeDueWork(everybodyIsPresent, START_MS + 1_500);
+        expect(third.copies).toMatchObject([{ number: 3, recipients: ['bob', 'cat'] }]);
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 3_500);
+    });
+
+    it('ends its part 8 s after the send and names who did not confirm, in time for a fallback carrier', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+        ledger.acceptStatement('bob', toStatement([[1, 1]]), START_MS + 20);
+        const ends = [500, 1_500, 3_500, 7_500, 7_999].flatMap((afterMs) => ledger.takeDueWork(everybodyIsPresent, START_MS + afterMs).unconfirmed);
+
+        expect(ends).toEqual([]);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 8_000).unconfirmed).toEqual([
+            { msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'] }
+        ]);
+        expect(ledger.getOpenCount()).toBe(0);
+    });
+
+    it('forgets a send at its own deadline without an end of its own, which every observer reads by itself', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1', { expiresAtMs: START_MS + 2_000 }), START_MS);
+
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000)).toEqual({ copies: [], unconfirmed: [] });
+        expect(ledger.getOpenCount()).toBe(0);
+    });
+
+    it('offers a refused copy again soon, and takes no notice of the refusal of an older copy', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+        ledger.acceptRefusal('m1', 1, START_MS + 10);
+
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 260).copies).toMatchObject([{ number: 2 }]);
+        ledger.acceptRefusal('m1', 1, START_MS + 270);
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 760);
+    });
+
+    it('answers those who ask for a gap with one shared copy, each once', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+        ledger.openSend(toSend('m2'), START_MS + 100);
+
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asks: true }), START_MS + 200);
+        ledger.acceptStatement('bob', toStatement([[2, 2]], { asks: true }), START_MS + 220);
+        const answer = ledger.takeDueWork(everybodyIsPresent, START_MS + 250).copies;
+        expect(answer).toMatchObject([{ msgId: 'm1', number: 2, recipients: ['ann', 'bob'] }]);
+
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asks: true }), START_MS + 260);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 499).copies).toEqual([]);
+    });
+
+    it('sends nothing for a gap that did not name the asker', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1', { audience: ['bob'] }), START_MS);
+        ledger.openSend(toSend('m2'), START_MS);
+
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asks: true }), START_MS + 200);
+
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 300).copies).toEqual([]);
+    });
+
+    it('waits as long as the measured round trip says, without the time a confirmation was held', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1', { audience: ['ann'] }), START_MS);
+        ledger.acceptStatement(
+            'ann',
+            toStatement([[1, 1]], { latest: { position: 1, heldMs: 2_000 } }),
+            START_MS + 2_400
+        );
+        ledger.openSend(toSend('m2', { audience: ['ann'] }), START_MS + 3_000);
+
+        // 400 ms and four times half of it.
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 3_000 + 1_200);
+    });
+
+    it('states the lowest position that is still open, past those another carrier took over', () => {
+        const ledger = createLedger();
+        ledger.openSend(toSend('m1'), START_MS);
+        expect(ledger.openSend(toSend('m2'), START_MS).right!.lowestOpenPosition).toBe(1);
+
+        expect(ledger.closeSend('m1')).toBe(true);
+
+        expect(ledger.openSend(toSend('m3'), START_MS).right!.lowestOpenPosition).toBe(2);
+        expect(ledger.closeSend('m1')).toBe(false);
+    });
+
+    it('refuses a send past its bound in number or in bytes, and drops nothing that is open', () => {
+        const byNumber = createLedger({ maxOpenMessages: 1 });
+        byNumber.openSend(toSend('m1'), START_MS);
+        const byBytes = createLedger({ maxOpenBytes: 150 });
+        byBytes.openSend(toSend('m1'), START_MS);
+
+        expect(byNumber.openSend(toSend('m2'), START_MS).left).toBe('admissions');
+        expect(byBytes.openSend(toSend('m2'), START_MS).left).toBe('bytes');
+        expect(byBytes.isOpen('m1')).toBe(true);
+        byBytes.closeSend('m1');
+        expect(byBytes.openSend(toSend('m2'), START_MS).right).toBeDefined();
+    });
+});

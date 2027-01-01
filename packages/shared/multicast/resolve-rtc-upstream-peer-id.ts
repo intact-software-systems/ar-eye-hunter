@@ -1,7 +1,7 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT, computeALGapNackRelayHops } from '../al-contracts/al-message-resource-limits.ts';
+import { isALSessionPlaced } from '../al-contracts/audience-path/is-al-session-placed.ts';
 import {
-    isALSessionPlaced,
     resolveALChildPeerIdsTowardRecipients,
     resolveALUpstreamPeerId,
     toALOverlayAdjacency,
