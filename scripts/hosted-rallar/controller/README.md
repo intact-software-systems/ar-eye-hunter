@@ -620,8 +620,8 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
 - A build takes about 1 GB. The host keeps the running and the previous one, and one
   more while the headless workers' unit names an older one.
 - To go back, roll out the older commit, but none behind 59d6e29a14
-  ([why](../../../docs/rallar-alm-upgrade-rule.md#the-rule), rule 1): an older server
-  drops the messages of pages that are open now. A commit from before the build folders uses
+  ([why](../../../docs/rallar-alm-upgrade-rule.md#the-rule), rule 1): an older page or
+  server drops the messages that current ones send it. A commit from before the build folders uses
   its own scripts, which install in `/opt/rallar/ar-eye-hunter` and run from there.
   The next rollout of a newer commit starts from that state by itself.
 

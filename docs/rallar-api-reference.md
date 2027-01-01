@@ -3839,8 +3839,8 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 #### The Text Of A Message On The Wire
 
-On both carriers a message is one text frame. Every receiver reads two forms of it (RW30): the envelope as JSON, and this
-slim form, which leaves out what the receiver can restore:
+On both carriers a message is one text frame. Every sender writes it in this slim form, which leaves out what the receiver
+can restore (RW30, RW31). A receiver also reads the envelope as JSON.
 
 ```text
 al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},"constraints":{"expiresAtMs":1700000030000},"qos":{}}
@@ -3876,18 +3876,10 @@ The receiver restores the envelope and then decodes it as it decodes the JSON fo
 the restored message, and a text it cannot read is treated as text that is no JSON. What a frame itself may measure, and what
 a socket or data channel holds unsent, counts the text that was sent. The reader is
 [`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts), the writer
-[`toALSlimWireText`](../packages/shared/al-contracts/wire-form/to-al-slim-wire-text.ts).
+[`toALWireText`](../packages/shared/al-contracts/wire-form/to-al-wire-text.ts).
 
-A sender uses the slim form as soon as it knows that the other end of this connection reads it, and JSON until then:
-
-- A page always sends it on its WebSocket.
-- The server sends it on a WebSocket once it has read it there. A new connection starts with JSON again.
-- The side that opens an RTC data channel sets the channel's `protocol` to `al5`, unless the lane's `dataChannelInit` has a
-  `protocol` of its own. The side that accepts a channel with that protocol sends the slim form at once. The other side does
-  once it has read it there.
-
-Only messages have a slim form. Clock requests, heartbeats and application JSON (`rallar.realtime`) go out as they are, and
-so does a message with a field the form cannot carry. Stored rows and the links between servers hold the JSON form.
+Only messages have a slim form. Clock requests, heartbeats, route needs and application JSON (`rallar.realtime`) go out as
+they are. Stored rows and the links between servers hold a message as JSON.
 
 ### RTC Status And Readiness
 

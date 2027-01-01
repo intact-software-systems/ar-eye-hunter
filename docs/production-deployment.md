@@ -214,7 +214,7 @@ in Game Night. Verify an unrelated room cannot read a hand or answer.
 Keep private links and credentials out of logs.
 
 To roll back, restore the last compatible Worker version and keep its API
-available for existing rooms. No API or game server goes back behind 59d6e29a14
+available for existing rooms. No page, API server or game server goes back behind 59d6e29a14
 ([why](rallar-alm-upgrade-rule.md#the-rule), rule 1). Deployment does not authorize discovery or public play.
 
 ## Cloudflare settings

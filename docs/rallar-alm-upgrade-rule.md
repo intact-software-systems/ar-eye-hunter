@@ -15,14 +15,12 @@ compatibility window"; "no legacy is retained").
 ## The rule
 
 1. **No wire freeze, no compatibility window.** A change to the wire or to a stored shape may land
-   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Three
-   exceptions stand: the `admittedConnections` field (below), a stored plan may still name the
-   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed, and the
-   [text of a message on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) changes in three releases:
-   the first reads both forms, the second writes the slim one to an end that reads it, and the third takes out what is
-   then no longer needed (RW30). Its content is not decided: the second still sends JSON on a connection until it knows that the
-   other end reads the slim form, so the reader of JSON cannot go while a page or server of the second runs. A page of the second writes the slim form on its WebSocket from the start, so every API and game server runs the
-   first before such a page is live, and none goes back behind it (59d6e29a14). A
+   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Two
+   exceptions stand: the `admittedConnections` field (below), and a stored plan may still name the
+   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed. Every page and server writes a message in the
+   slim form of its [text on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) (RW31). Builds read it since
+   59d6e29a14 (#1611), so no page, API server or game server goes back behind that one; what a page from before it loses is a
+   [stated limit](rallar-alm-limits.md#upgrade-skew). The reader of JSON text stays, because heartbeats and some application data are JSON. A
    decoder refuses what it does not know: a stored envelope of another version is refused
    `unsupported`
    ([`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts),
