@@ -4,27 +4,27 @@ interface OnTimeTask {
     isRunning: boolean;
 }
 
-export namespace InboxOutboxEngineOnTimeTasks {
+export namespace OnTimeTasks {
     export interface Dependencies {
         readonly nowEpochMs: () => number;
         /** The longest wait for one timer, after which a time that a leap of the clock brought is found. */
         readonly maxWaitMs: number;
-        /** Takes each run that started, so that the engine reports its failure and waits for it when it stops. */
+        /** Takes each run that started, whose failure and end are the owner's to look after. */
         readonly retainRun: (taskId: string, run: Promise<void>) => void;
     }
 }
 
 /**
- * The engine's tasks that work in memory and say exactly when. Each starts when its time comes, beside a pass whose
- * other tasks still read storage to answer whether they have work, and never while it runs.
+ * Tasks that work in memory and say exactly when. One timer starts each when its time comes, and never while it runs: a
+ * time that comes meanwhile starts it again once it is done.
  */
-export class InboxOutboxEngineOnTimeTasks {
-    private readonly dependencies: InboxOutboxEngineOnTimeTasks.Dependencies;
+export class OnTimeTasks {
+    private readonly dependencies: OnTimeTasks.Dependencies;
     private readonly tasks = new Map<string, OnTimeTask>();
     private isStarted = false;
     private timer: ReturnType<typeof setTimeout> | undefined;
 
-    constructor(dependencies: InboxOutboxEngineOnTimeTasks.Dependencies) {
+    constructor(dependencies: OnTimeTasks.Dependencies) {
         this.dependencies = dependencies;
     }
 

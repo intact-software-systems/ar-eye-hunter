@@ -8,7 +8,9 @@ import { BrowserPublicationStages } from '@shared-web/browser/messages/publicati
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
+import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createRoomSend, EdgeRoom } from '../../shared/alm/edge-delivery/edge-delivery-room-fixture.ts';
@@ -59,6 +61,18 @@ describe('a room message over RTC with the server as its fallback, whose two end
 function createSendingPage(sendingSessionIds: readonly string[] | undefined) {
     const wsMessages: ALMessage[] = [];
     const feed = new BrowserDeliverySettlements();
+    const rtcSettlements = new SynchronousNotifications<ALDeliverySettlement>((error) => {
+        throw error;
+    });
+    const room = new EdgeRoom({
+        layout: TREE,
+        sendingSessionIds,
+        onSettlement: (sessionId, settlement) => {
+            if (sessionId === 'a') {
+                rtcSettlements.publishLatest(settlement);
+            }
+        }
+    });
     let snapshot = createOriginSnapshot(Object.keys(TREE), 4);
     const admitToServer = async (message: ALMessage) => {
         wsMessages.push(message);
@@ -93,15 +107,7 @@ function createSendingPage(sendingSessionIds: readonly string[] | undefined) {
     }, () => context.session);
     sessionDeliveries.beginSession(context.session);
     const epoch = feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
-    const room = new EdgeRoom({
-        layout: TREE,
-        sendingSessionIds,
-        onSettlement: (sessionId, settlement) => {
-            if (sessionId === 'a') {
-                epoch.settlements.rtc(settlement);
-            }
-        }
-    });
+    rtcSettlements.subscribe((settlement) => epoch.settlements.rtc(settlement));
     const dispatch = new BrowserRallarMessageDispatch({
         deliveries,
         sessionDeliveries,

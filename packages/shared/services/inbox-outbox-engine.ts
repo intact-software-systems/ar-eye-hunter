@@ -2,8 +2,8 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { CircuitBreaker, CircuitBreakerPolicy } from '../resilience/circuit-breaker.ts';
 import * as ComputeAsyncTask from '../resilience/ComputeAsyncTask.ts';
+import { OnTimeTasks } from '../resilience/timing/on-time-tasks.ts';
 import { toError } from '../resilience/to-error.ts';
-import { InboxOutboxEngineOnTimeTasks } from './inbox-outbox-engine-on-time-tasks.ts';
 
 const NOT_SET = -1;
 
@@ -78,7 +78,7 @@ export class InboxOutboxEngine {
     private readonly tasksInFlight = new Map<Promise<void>, Promise<void>>();
 
     private readonly tasks = new Map<string, ComputeAsyncTask.LoopsTaskDto>();
-    private readonly onTimeTasks: InboxOutboxEngineOnTimeTasks;
+    private readonly onTimeTasks: OnTimeTasks;
     private readonly readyAtByTask = new Map<string, number>();
     private readonly wakeListeners = new Map<string, InboxOutboxEngineWakeListener>();
     private readonly stopFailureSources = new Map<string, () => Error | undefined>();
@@ -91,7 +91,7 @@ export class InboxOutboxEngine {
             InboxOutboxEngine.circuitBreakerPolicy,
             dependencies.nowEpochMs()
         );
-        this.onTimeTasks = new InboxOutboxEngineOnTimeTasks({
+        this.onTimeTasks = new OnTimeTasks({
             nowEpochMs: dependencies.nowEpochMs,
             maxWaitMs: INBOX_OUTBOX_ENGINE_MAX_IDLE_MS,
             retainRun: (taskId, run) => this.retainOnTimeRun(taskId, run)
