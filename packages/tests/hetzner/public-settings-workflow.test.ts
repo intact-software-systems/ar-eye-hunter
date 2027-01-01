@@ -174,6 +174,7 @@ function toRunnerEnvironment(directory: string): Readonly<Record<string, string>
         EFFECTS: path.join(directory, 'effects'),
         RUNNER_TEMP: directory,
         GITHUB_OUTPUT: path.join(directory, 'outputs'),
+        GITHUB_STEP_SUMMARY: path.join(directory, 'summary'),
         HETZNER_HOST: 'fixture',
         HETZNER_USER: 'fixture',
         RALLAR_API_ENV_FILE: path.join(directory, 'api.env'),
