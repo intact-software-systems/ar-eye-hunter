@@ -38,17 +38,18 @@ test('wrap a scarf around a model from a single touch', async ({ page, hasTouch 
     for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
+    await button(page, 'More').click();
     await page.getByLabel('Shape gesture').selectOption('Scarf', { timeout: 3000 });
-    const model = page.getByLabel('Touch model');
+    const model = page.getByLabel('Creation workshop', { exact: true });
+    await button(page, 'More').click();
     if (hasTouch) {
         await model.tap();
     }
     else {
         await model.click();
     }
-    await page.getByLabel('Touch model').press('ArrowDown');
-    await expect(page.locator('.touch-view output')).toHaveText('1');
-    await button(page, 'Keep edit').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     const item = (await worldFile(page)).world.objects[0];

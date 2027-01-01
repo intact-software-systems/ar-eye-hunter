@@ -40,7 +40,7 @@ import { placeDraft } from './actions/place-draft.ts';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
-import { ShapeHandle } from './profiles/shape-handle.tsx';
+import { SculptButton } from './profiles/sculpt-tools.tsx';
 import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { Reshape } from './reshape.tsx';
 import type { Panel, WorkshopProps } from './workshop-panel.tsx';
@@ -107,7 +107,7 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
             actions={
                 <div ref={choices} className="shape-choices">
                     {!studio.room && <SpatialDrawing {...focus} />}
-                    {!studio.room && <ShapeHandle {...focus} />}
+                    {!studio.room && <SculptButton compact={false} />}
                     {round && <button onClick={() => studio.outline('try shapes')}>Change shape</button>}
                     <button aria-expanded={details} onClick={() => showDetails(!details)}>
                         Edit details <ChevronDown aria-hidden="true" />

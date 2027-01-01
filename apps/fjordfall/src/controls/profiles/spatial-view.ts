@@ -11,10 +11,38 @@ import {
 import type { SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
 import type { SceneStage } from '../../scene/rendering/scene-stage.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
 
 export interface CanvasPoint {
     readonly x: number;
     readonly y: number;
+}
+export interface CanvasPointer extends CanvasPoint {
+    readonly clientX: number;
+    readonly clientY: number;
+}
+
+interface CanvasMotion {
+    readonly dx: number;
+    readonly dy: number;
+    readonly scale: number;
+}
+
+export function computeCanvasMotion(
+    previous: CanvasPointer,
+    point: CanvasPointer,
+    other: CanvasPointer | undefined
+): CanvasMotion | undefined {
+    const dx = point.x - previous.x;
+    const dy = point.y - previous.y;
+    if (!other) {
+        return dx || dy ? { dx, dy, scale: 1 } : undefined;
+    }
+    const distance = (p: CanvasPointer) => Math.hypot(other.clientX - p.clientX, other.clientY - p.clientY);
+    const scale = distance(point) / distance(previous);
+    if (Number.isFinite(scale) && scale > 0) {
+        return { dx: dx / 2, dy: dy / 2, scale };
+    }
 }
 
 export interface DrawingPlane {
@@ -141,4 +169,10 @@ export class SpatialView {
         }
         return position ? cellAt(position, backRoom) : undefined;
     }
+}
+
+// Camera yaw is relative to the chosen front. Shape patches use the original drawing columns.
+export function toDrawingColumns(item: WorldObject, cameraYaw: number, sideways: number) {
+    const yaw = cameraYaw + item.forward * Math.PI / 2 + Math.PI - (item.headingOffset ?? 0);
+    return Math.cos(yaw) < -1e-6 ? -sideways : sideways;
 }

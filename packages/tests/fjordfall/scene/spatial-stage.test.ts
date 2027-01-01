@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { SpatialStage } from '../../../../apps/fjordfall/src/controls/profiles/spatial-stage.ts';
+import { toDrawingColumns } from '../../../../apps/fjordfall/src/controls/profiles/spatial-view.ts';
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { boot } from './travel/travel-fixture.ts';
@@ -40,4 +41,11 @@ it('aligns new strokes with the scaled body above its legs', () => {
         creation.dispose();
         paint.dispose();
     }
+});
+
+it('keeps a rightward drag aligned with a model whose heading crosses the side view', () => {
+    const drawing = { ...boot, forward: 0 };
+    const yaw = -80 * Math.PI / 180;
+    expect(toDrawingColumns(drawing, yaw, 3)).toBe(-3);
+    expect(toDrawingColumns({ ...drawing, headingOffset: Math.PI / 6 }, yaw, 3)).toBe(3);
 });

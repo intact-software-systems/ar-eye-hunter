@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { button, drawSquare, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawSquare,
+    worldFile
+} from './studio-controls.ts';
 
 test('reconnect a split body from left to right and undo the whole join', async ({ page }) => {
     await drawSquare(page);
@@ -15,14 +19,17 @@ test('reconnect a split body from left to right and undo the whole join', async 
     for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
+    await button(page, 'More').click();
     await page.getByLabel('Shape gesture').selectOption('Soft join');
-    const model = page.getByLabel('Touch model');
+    await button(page, 'More').click();
+    const model = page.getByLabel('Creation workshop', { exact: true });
     await model.click();
     for (let i = 0; i < 6; i++) {
         await model.press('ArrowRight');
     }
     await expect(page.getByRole('status').filter({ hasText: 'Across 6' })).toBeVisible();
-    await button(page, 'Keep edit').click();
+    await model.press('Enter');
+    await button(page, 'Done').click();
     await button(page, 'Undo').click();
     await button(page, 'Redo').click();
     await button(page, 'Place in world').click();

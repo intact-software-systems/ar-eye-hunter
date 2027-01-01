@@ -11,6 +11,7 @@ import { bindBuildGestures } from '../controls/build/bind-build-gestures.ts';
 import { localSculpt } from '../controls/build/build-selection.ts';
 import { ChooseCreation, CreationActions } from '../controls/build/creation-actions.tsx';
 import { PlaySession } from '../controls/play-session.tsx';
+import { SculptTools } from '../controls/profiles/sculpt-tools.tsx';
 import { DrawingModeContext, SpatialTools } from '../controls/profiles/spatial-drawing.tsx';
 import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -44,6 +45,7 @@ export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLan
         showCamera(false);
     }, [mode, draft?.id]);
     const showTray = mode === 'Create' && !view.target && cameraOpen;
+    const Tools = drawing?.active === 'Sculpt' ? SculptTools : SpatialTools;
     const spatial = drawing?.active && draft && scene && !studio.room;
     const cameraOnly = !!spatial || showTray || !!view.outline;
     const editable = mode === 'Build' || mode === 'Create';
@@ -61,7 +63,9 @@ export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLan
                     key={generation}
                     ref={canvas}
                     aria-label={draft ? 'Creation workshop' : 'Fjordfall landscape'}
-                    aria-description={spatial
+                    aria-description={drawing?.active === 'Sculpt'
+                        ? 'Shift and arrows to aim, arrows to shape, Enter to finish. Plus and minus to zoom.'
+                        : spatial
                         ? 'Arrows to draw or turn, Enter to finish a stroke. Plus and minus to zoom.'
                         : undefined}
                     tabIndex={editable ? 0 : undefined}
@@ -83,9 +87,7 @@ export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLan
                     ? <MotionSurface tool={tool} scene={scene} studio={studio} />
                     : <ViewTools scene={scene} studio={studio} open={showTray} show={showCamera} />)}
             </div>
-            {spatial && (
-                <SpatialTools item={draft} studio={studio} scene={scene} canvas={canvas} close={drawing.close} />
-            )}
+            {spatial && <Tools item={draft} studio={studio} scene={scene} canvas={canvas} close={drawing.close} />}
         </>
     );
 }

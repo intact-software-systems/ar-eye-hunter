@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 
-import type { Attention } from './companions/invention-interest.ts';
-
 import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { Explorer } from '../controls/explorer/explorer.ts';
@@ -24,6 +22,7 @@ import type {
 import { BuildCamera } from './camera/build-camera.ts';
 import type { CameraView } from './camera/camera-framing.ts';
 import { meetingTicks, type CompanionGesture } from './companions/companion-reaction.ts';
+import type { Attention } from './companions/invention-interest.ts';
 import { neighbourToy, type Neighbours } from './companions/neighbour-toy.ts';
 import type { BuildMarker } from './editing/build-markers.ts';
 import { displayCreations } from './editing/display-creations.ts';
@@ -133,6 +132,13 @@ export class FjordScene {
     startDrawing(item: WorldObject) {
         this.finishMotion();
         return new SpatialStage(this.stage, item, this);
+    }
+    previewPatch(current: WorldObject, next: WorldObject) {
+        const { disposed, objects, preview } = this.stage;
+        if (!disposed && preview && preview.isolated && objects.get(current.id)?.item === current) {
+            this.show([next], '', preview);
+            this.stage.draw();
+        }
     }
     showMirror(axis: BlockStroke['mirror']) {
         if (!this.stage.disposed && this.stage.workshop?.showMirror(axis)) {

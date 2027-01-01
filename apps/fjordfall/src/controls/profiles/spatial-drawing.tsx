@@ -42,8 +42,8 @@ import type { DrawingSession } from './spatial-input.ts';
 import './spatial-drawing.css';
 
 interface DrawingMode {
-    readonly active: boolean;
-    readonly open: (trigger: HTMLButtonElement) => void;
+    readonly active: 'Draw' | 'Sculpt' | undefined;
+    readonly open: (trigger: HTMLButtonElement, tool: 'Draw' | 'Sculpt') => void;
     readonly close: () => void;
 }
 export const DrawingModeContext = createContext<DrawingMode | undefined>(undefined);
@@ -55,7 +55,7 @@ const hints = {
     Turn: 'Drag to turn. Pinch or scroll to zoom.'
 };
 
-interface DrawingToolsProps extends RuleFocus {
+export interface DrawingToolsProps extends RuleFocus {
     readonly scene: FjordScene;
     readonly canvas: RefObject<HTMLCanvasElement | null>;
     readonly close: () => void;
@@ -69,16 +69,21 @@ interface Protection {
 type DrawingSessionGuard = (block: number) => string;
 
 export function DrawingModeProvider({ children, view }: { readonly children: ReactNode; readonly view: StudioView; }) {
-    const [trigger, open] = useState<HTMLButtonElement>();
+    const [selection, select] = useState<{ readonly trigger: HTMLButtonElement; readonly tool: 'Draw' | 'Sculpt'; }>();
+    const open: DrawingMode['open'] = (trigger, tool) => select({ trigger, tool });
     const current = view.mode === 'Create' && !view.target && !view.pending && !view.outline
         ? view.draft?.id
         : undefined;
-    useEffect(() => open(undefined), [current, view.world.id]);
+    useEffect(() => select(undefined), [current, view.world.id]);
     function close() {
-        open(undefined);
-        requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+        select(undefined);
+        requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }));
     }
-    return <DrawingModeContext value={{ active: !!trigger && !!current, open, close }}>{children}</DrawingModeContext>;
+    return (
+        <DrawingModeContext value={{ active: current ? selection?.tool : undefined, open, close }}>
+            {children}
+        </DrawingModeContext>
+    );
 }
 
 export function SpatialDrawing({ compact }: RuleFocus & { readonly compact?: boolean; }) {
@@ -87,12 +92,18 @@ export function SpatialDrawing({ compact }: RuleFocus & { readonly compact?: boo
         <button
             className={compact ? undefined : 'primary'}
             title="Draw in 3D"
-            onClick={(event) => drawing?.open(event.currentTarget)}
+            onClick={(event) => drawing?.open(event.currentTarget, 'Draw')}
         >
             <PencilLine aria-hidden="true" />
             {compact ? 'Pencil' : 'Draw in 3D'}
         </button>
     );
+}
+
+export function canEditDrawing({ studio, item }: RuleFocus, source: StudioView['draftSource']) {
+    const view = studio.snapshot();
+    return !studio.room && view.mode === 'Create' && view.draft === item && view.draftSource === source &&
+        !view.target && !view.pending && !view.busy && !view.revision && !view.outline && !view.testing;
 }
 
 function useDrawing({ studio, item }: RuleFocus) {
@@ -114,11 +125,7 @@ function useDrawing({ studio, item }: RuleFocus) {
             report(result);
             return;
         }
-        const view = studio.snapshot();
-        if (
-            studio.room || view.mode !== 'Create' || view.draft !== item || view.draftSource !== source ||
-            view.target || view.pending || view.busy || view.revision || view.outline || view.testing
-        ) {
+        if (!canEditDrawing({ studio, item }, source)) {
             report('Drawing changed. Try again.');
             return;
         }

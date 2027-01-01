@@ -17,14 +17,14 @@ async function reopenFoldedShape(page: Page) {
     await expect(touch).toBeVisible();
 }
 
-test('Continue restores the open Shape tray after cancelling a touch preview', async ({ page }) => {
+test('Continue restores the open Shape tray after leaving inline sculpting', async ({ page }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const touch = button(page, 'Shape by touch');
     await expect(button(page, 'Sculpt')).toBeVisible();
-    for (const name of ['Shape', 'Edit details', 'Shape by touch', 'Cancel']) {
+    for (const name of ['Shape', 'Edit details', 'Shape by touch', 'Done']) {
         await button(page, name).click();
     }
     await expect(touch).toBeVisible();

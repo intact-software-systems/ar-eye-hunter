@@ -965,6 +965,8 @@ In **Shape → Edit details → Edit six views**, all six sides show the same mo
 
 Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Camera → Side → Set as front → Done** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus.
 
+Choose **Sculpt** on the workshop toolbar or **Shape → Shape by touch**. Drag up to pull, down to push, or drag beside the model to turn it. Pinch or scroll to zoom. **View** lets you turn the model without shaping it. Choose **Sculpt** to resume. **More** offers other gestures, brush width and mirror controls. On the canvas, use Shift and arrow keys to aim, arrows to adjust and Enter to finish. Each drag or keyboard edit takes one **Undo**. **Done** returns to the workshop tools.
+
 Open Shape → Edit details → Sculpt and try **Pull** to
 draw out a snout. **Push** makes a dent, **Puff** makes a rounded bump and
 **Smooth** softens a ridge. Choose a brush size and set the strength from

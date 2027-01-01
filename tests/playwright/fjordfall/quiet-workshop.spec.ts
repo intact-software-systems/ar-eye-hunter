@@ -64,7 +64,9 @@ test('the sculpture gets a stable way back and a single primary placement action
         await picture(page, 'workshop-' + width);
     }
     await button(page, 'Sculpt').click();
-    await button(page, 'Cancel').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
+    await button(page, 'Done').click();
     await expect(button(page, 'Pencil')).toBeVisible();
     await button(page, 'Powers').click();
     await expect(page.getByRole('button', { name: /Save & fly copy/ })).toBeVisible();

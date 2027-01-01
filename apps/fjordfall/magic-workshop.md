@@ -61,6 +61,8 @@ away from your drawing hand. Check tiny marks after shrinking a selection.
 
 ### 6 · Sculpt like clay
 
+Choose **Sculpt** on the workshop toolbar. Drag up to pull a patch out or down to push it in. Use **More** for brush width, mirroring or a scarf. Each release is one undo step. Drag beside the drawing to turn it, or pinch to zoom. **Done** brings back the workshop tools.
+
 Pull a snout, push it back, puff a cheek or smooth a ridge. Mirror the
 brush footprint to make matching ears.
 **Shape → Edit details → Stretch** works through the drawing. Stretch and bend a tail,

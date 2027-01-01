@@ -17,7 +17,7 @@ import { chooseSculpt, localSculptName } from '../world/build/brush-tools.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
-import { ShapeHandle } from './profiles/shape-handle.tsx';
+import { SculptButton } from './profiles/sculpt-tools.tsx';
 import { DrawingModeContext, SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { TrayVisible } from './settings/advanced-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
@@ -100,7 +100,7 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
             {direct && (
                 <div className="workshop-direct" role="group" aria-label="Edit in 3D">
                     <SpatialDrawing compact studio={studio} item={item} />
-                    <ShapeHandle compact studio={studio} item={item} />
+                    <SculptButton compact />
                 </div>
             )}
             <ToolTrayHeader tray={tray} closedLabel={direct ? false : 'More tools'}>

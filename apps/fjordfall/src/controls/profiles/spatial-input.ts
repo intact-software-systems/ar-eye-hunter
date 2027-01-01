@@ -1,6 +1,11 @@
 import type { PullShape, SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { SpatialStage } from './spatial-stage.ts';
-import type { CanvasPoint, DrawingPlane } from './spatial-view.ts';
+import {
+    computeCanvasMotion,
+    type CanvasPoint,
+    type CanvasPointer,
+    type DrawingPlane
+} from './spatial-view.ts';
 
 export interface DrawingSession {
     readonly mode: SpatialStroke['tool'] | 'Turn';
@@ -10,11 +15,6 @@ export interface DrawingSession {
     readonly busy: (active: boolean) => void;
     readonly report: (message: string) => void;
     readonly finish: (stroke: SpatialStroke) => void;
-}
-
-interface CanvasPointer extends CanvasPoint {
-    readonly clientX: number;
-    readonly clientY: number;
 }
 
 type ActiveStroke = SpatialStroke & {
@@ -153,15 +153,9 @@ export class SpatialInput {
             return;
         }
         const other = [...this.pointers.values()].find((p) => p !== point);
-        if (other) {
-            const distance = (p: CanvasPointer) => Math.hypot(other.clientX - p.clientX, other.clientY - p.clientY);
-            const factor = distance(point) / distance(previous);
-            if (Number.isFinite(factor) && factor > 0) {
-                this.stage.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
-            }
-        }
-        else if (this.gesture === 'orbit') {
-            this.stage.turn(point.x - previous.x, point.y - previous.y);
+        const motion = computeCanvasMotion(previous, point, other);
+        if (motion && (other || this.gesture === 'orbit')) {
+            this.stage.turn(motion.dx, motion.dy, motion.scale);
         }
     }
 
