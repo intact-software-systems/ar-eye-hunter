@@ -229,7 +229,8 @@ test('both game selectors offer untimed human play without a computer or a Heart
         'Sugoroku',
         'Harbor Tiles',
         'Mist Patrol',
-        'Signal Runs'
+        'Signal Runs',
+        'Four in a Row'
     ];
     for (const [index, game] of games.entries()) {
         await first.selectOption({ label: game });

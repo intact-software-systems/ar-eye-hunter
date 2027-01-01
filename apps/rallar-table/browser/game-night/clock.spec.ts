@@ -4,7 +4,11 @@ import {
     type Page
 } from '@playwright/test';
 
-import { play } from '../players.ts';
+import { wonCheckersGame } from '../../tests/checkers/won-checkers-game.ts';
+import {
+    clickSquare,
+    play
+} from '../players.ts';
 import {
     copyInvitation,
     join,
@@ -75,6 +79,52 @@ test('a timed turn stays playable when the opponent disconnects and expires once
     await Promise.all([guest.close(), watcher.close()]);
 });
 
+test('timed Checkers passes the clock only after the last jump of a capture', async ({ page: host, browser }) => {
+    test.setTimeout(180000);
+    await hostTimedGame(host, 'checkers');
+    const guest = await browser.newPage({ viewport: { width: 375, height: 745 } });
+    try {
+        await openInvitation(guest, await copyInvitation(host));
+        await expect(guest.getByText(/Join the Checkers evening.*Each turn lasts 30 seconds/)).toBeVisible();
+        await join(guest, 'Bea');
+        await takeSeat(host);
+        await expect(host.getByText('Waiting for opponent')).toBeVisible();
+        await takeSeat(guest);
+        for (const [index, path] of wonCheckersGame.slice(0, 6).entries()) {
+            await play(index % 2 ? guest : host, path);
+        }
+
+        await expect(host.getByText('Your turn')).toBeVisible();
+        await expect(turnClock(host)).toHaveText(/^2[0-5]s to move$/);
+        await play(host, ['h4', 'f6']);
+        await clickSquare(host, 'g7');
+        await expect(host.getByRole('button', { name: 'd8 empty available' })).toBeEnabled();
+        await expect(guest.getByRole('button', { name: 'h4 red' })).toBeDisabled();
+        const moves = guest.getByRole('list', { name: 'Moves' }).getByRole('listitem');
+        await expect(moves).toHaveCount(6);
+        expect(await turnClock(host).innerText()).toMatch(/^(?:2[0-5]|1\d|\d)s to move$/);
+
+        await clickSquare(host, 'd8');
+        await expect(guest.getByText('Your turn')).toBeVisible();
+        await expect(turnClock(guest)).toHaveText(/^(?:30|2[6-9])s to move$/);
+        await expect(moves).toHaveCount(7);
+        await expect(moves.last()).toHaveText('h4–f6–d8');
+        await expect(guest.getByRole('button', { name: 'd8 red king' })).toBeVisible();
+
+        await guest.reload();
+        await expect(host.getByText(/Waiting for reconnect/)).toBeVisible();
+        await expect(host.getByText(/Time expired/)).toBeVisible({ timeout: 40000 });
+        await guest.getByRole('button', { name: 'Resume seat' }).click();
+        await expect(guest.getByText('You lost')).toBeVisible();
+        await expect(host.getByText('You won')).toBeVisible();
+        await expect(moves).toHaveCount(7);
+        await expect(turnClock(guest)).toBeHidden();
+    }
+    finally {
+        await guest.close();
+    }
+});
+
 test('both phones and the paired TV agree on a timed Black Hole finish', async ({ page: host, browser }) => {
     test.setTimeout(180000);
     await hostTimedGame(host, 'black-hole');
@@ -105,7 +155,10 @@ test('both phones and the paired TV agree on a timed Black Hole finish', async (
     await Promise.all([guest.close(), tv.close()]);
 });
 
-async function hostTimedGame(host: Page, game: 'four-in-a-row' | 'black-hole' | 'stigespill-tactical' | 'sugoroku') {
+async function hostTimedGame(
+    host: Page,
+    game: 'checkers' | 'four-in-a-row' | 'black-hole' | 'stigespill-tactical' | 'sugoroku'
+) {
     await host.goto('/');
     await host.getByRole('button', { name: 'Host Game Night' }).click();
     await host.getByLabel('Display name').fill('Alex');

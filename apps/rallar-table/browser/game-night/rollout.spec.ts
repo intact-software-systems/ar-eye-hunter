@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { play } from '../players.ts';
 import { prepareDevice } from './alerts/prepare-device.ts';
 import { hostParty } from './gathering/households.ts';
 import {
@@ -77,7 +78,7 @@ test('a guest can see standings and alert controls, cancel a transfer and take a
     await host.close();
 });
 
-test('party hosts search for the same game and keep it through confirmation and play', async ({ page, browser }) => {
+test('party hosts keep Four in a Row through reload, confirmation, invitations and play', async ({ page, browser }) => {
     test.setTimeout(120000);
     test.skip(process.env.TABLE_PARTIES === 'false', 'Requires parties');
     await hostParty(page, 'Blue house', '192.0.2.11');
@@ -89,9 +90,11 @@ test('party hosts search for the same game and keep it through confirmation and 
         await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeEnabled();
         return;
     }
+    await expect(games).toHaveValue('checkers');
     await expect(games.getByRole('option')).toHaveText(
         [
             'Checkers',
+            'Four in a Row',
             'Black Hole',
             'Stigespill Classic',
             'Mist Patrol',
@@ -110,34 +113,45 @@ test('party hosts search for the same game and keep it through confirmation and 
     const other = await browser.newPage();
     try {
         await hostParty(other, 'Red house', '192.0.2.12');
-        await games.selectOption('black-hole');
+        await games.selectOption('four-in-a-row');
         await find.click();
-        await expect(page.getByText(/Searching for another party.*black-hole/)).toBeVisible();
+        await expect(page.getByText(/Searching for another party.*four-in-a-row/)).toBeVisible();
         await page.reload();
-        await expect(games).toHaveValue('black-hole');
-        await other.getByLabel('Match game').selectOption('black-hole');
+        await expect(games).toHaveValue('four-in-a-row');
+        await expect(games).toBeDisabled();
+        await other.getByLabel('Match game').selectOption('four-in-a-row');
         await other.getByRole('button', { name: 'Find another party' }).click();
         await page.getByRole('button', { name: 'Host matched Game Night' }).click();
-        await expect(page.getByText(/Black Hole on two tables/)).toBeVisible();
+        await expect(page.getByText(/Four in a Row on two tables/)).toBeVisible();
         await page.reload();
-        await expect(page.getByText(/Black Hole on two tables/)).toBeVisible();
+        await expect(page.getByText(/Four in a Row on two tables/)).toBeVisible();
         await expect(page.getByRole('combobox')).toHaveCount(0);
         await page.getByLabel('Display name').fill('Alex');
         await page.getByRole('button', { name: 'Create', exact: true }).click();
         for (const host of [page, other]) {
             const invitation = host.getByRole('region', { name: 'Party invitation' });
-            await expect(invitation.getByRole('heading')).toHaveText('Black Hole');
+            await expect(invitation.getByRole('heading')).toHaveText('Four in a Row');
         }
         await other.getByRole('button', { name: 'Accept invitation' }).click();
         await other.getByLabel('Player name').fill('Bea');
         await other.getByRole('button', { name: 'Join Game Night' }).click();
-        await expectVisitor(other, 'Black Hole');
-        await expect(page.getByText('Table 2 · Black Hole', { exact: true })).toBeVisible();
+        await expectVisitor(other, 'Four in a Row');
+        await expect(page.getByText('Table 2 · Four in a Row', { exact: true })).toBeVisible();
         await takeSeat(page);
+        await expect(page.getByText('Waiting for opponent')).toBeVisible();
         await takeSeat(other);
-        await page.getByRole('button', { name: 'A1 empty available' }).click();
+        await play(page, ['Column 4']);
         await expect(other.getByText('Your turn')).toBeVisible();
-        await expect(other.getByRole('group', { name: 'Black Hole board' })).toBeVisible();
+        await expect(other.getByRole('button', { name: 'Column 4 Red available' })).toBeEnabled();
+        await expect(other.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
+        for (let pair = 0; pair < 3; pair++) {
+            await play(other, ['Column 5']);
+            await play(page, ['Column 4']);
+        }
+        await expect(page.getByText('You won')).toBeVisible();
+        await expect(other.getByText('You lost')).toBeVisible();
+        await other.getByRole('button', { name: 'Back to lobby' }).click();
+        await expectVisitor(other, 'Four in a Row');
     }
     finally {
         await other.close();
