@@ -16790,10 +16790,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: "Save who confirmed too"; "Keep the rulings".
 - Decision: "Save who confirmed too". For a `local-checkpoint` message the sender's page also saves, in its own browser storage,
   who has confirmed, whether a copy has left and when the time over RTC ends. After a reload the message goes to those missing
-  alone, with the time that was left. The ledger of every other message stays in memory only, as D1340 rules. Anything saved
+  alone, with the time that was left. It also saves when it stored the message and whether the application asked for the server as
+  fallback (second question below). The ledger of every other message stays in memory only, as D1340 rules. Anything saved
   beyond these values is a new question.
 - Reason not recorded. The question was put with these figures from simulated rooms with one player missing, frames after one reload
   at 5, 15 and 30 pages: 2, 6 and 24 to those missing, 8, 97 and 369 to everybody, 2, 28 and 71 under today's way.
+- Second question, the same day, since the first had named three of the five values that the draft stores: "For saved messages, may the
+  browser also store when the message was saved and whether the app allows the server as backup?" Options: "Yes, both"; "No". Decision: "Yes, both".
 - Not a decision to ship edge-owned delivery. It holds for the draft #1626, off by default.
 - Code and tests: `packages/shared/alm/edge-delivery/` on `claude/alm-edge-delivery`.
 - Database writes outside AppInbox: none; nothing of it is written at the server.
