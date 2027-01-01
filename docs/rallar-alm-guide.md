@@ -235,8 +235,9 @@ again, the router publishes the message's copies again too, and receiving pages 
 live resend never runs a handler: "A topic handler or proxy rule never runs a second time" (WS
 server README).
 
-A handler also hears the messages sent as [fast](#sending-fast), after they went to their recipients and outside AppInbox, and
-twice when one id arrives twice. One that selects by `typeId` alone hears those of every `room.fast.` and `app.fast.` topic an
+A handler also hears the messages sent as [fast](#sending-fast), and `live` values on a topic without a `validate` or an
+`authorize` ([D1521](decisions/alm/d1521.md#d1521)), after they went to their recipients and outside AppInbox, and twice when
+one id arrives twice. One that selects by `typeId` alone hears the fast ones of every `room.fast.` and `app.fast.` topic an
 app makes up, so name the `topicId` where that is not wanted.
 
 The handler receives a `RallarServerWsMessage<T>` whose `raw` is the envelope
