@@ -15,7 +15,7 @@ const context = {
     now: 100
 };
 
-function notice(resource: 'room-access' | 'room-event' | 'room-move-list' | 'guest-booking') {
+function notice(resource: 'room-access' | 'room-event' | 'room-move-list' | 'room-viewing' | 'guest-booking') {
     const publication = computeViewInvalidationPublication({
         scope: TEST_GROUP_SCOPE,
         groupId: guest.roomRef.groupId,
@@ -35,18 +35,22 @@ test('a guest socket receives its own room access changes as well as event updat
     assert.equal(allowsGuestRoomFrame(notice('room-access'), context), true);
 });
 
-test('a guest socket receives the notices of its room move list', () => {
+test('a guest socket receives the notices of its room move list and of its room viewing', () => {
     assert.equal(allowsGuestRoomFrame(notice('room-move-list'), context), true);
+    assert.equal(allowsGuestRoomFrame(notice('room-viewing'), context), true);
 });
 
-test.each(['room-access', 'room-move-list'] as const)('a guest cannot send a %s notice or receive one for another principal, room or scope', (resource) => {
-    const frame = notice(resource);
-    const spoof = { ...frame, id: { ...frame.id, senderId: guest.sessionId } };
-    assert.equal(allowsGuestRoomFrame(spoof, { ...context, direction: 'inbound' }), false);
-    assert.equal(allowsGuestRoomFrame(notice('guest-booking'), context), false);
-    assert.equal(allowsGuestRoomFrame(frame, { ...context, guest: { ...guest, clientId: 'other' } }), false);
-    for (const key of ['applicationId', 'workspaceId', 'groupId']) {
-        const roomRef = { ...guest.roomRef, [key]: 'other' };
-        assert.equal(allowsGuestRoomFrame(frame, { ...context, guest: { ...guest, roomRef } }), false);
+test.each(['room-access', 'room-move-list', 'room-viewing'] as const)(
+    'a guest cannot send a %s notice or receive one for another principal, room or scope',
+    (resource) => {
+        const frame = notice(resource);
+        const spoof = { ...frame, id: { ...frame.id, senderId: guest.sessionId } };
+        assert.equal(allowsGuestRoomFrame(spoof, { ...context, direction: 'inbound' }), false);
+        assert.equal(allowsGuestRoomFrame(notice('guest-booking'), context), false);
+        assert.equal(allowsGuestRoomFrame(frame, { ...context, guest: { ...guest, clientId: 'other' } }), false);
+        for (const key of ['applicationId', 'workspaceId', 'groupId']) {
+            const roomRef = { ...guest.roomRef, [key]: 'other' };
+            assert.equal(allowsGuestRoomFrame(frame, { ...context, guest: { ...guest, roomRef } }), false);
+        }
     }
-});
+);

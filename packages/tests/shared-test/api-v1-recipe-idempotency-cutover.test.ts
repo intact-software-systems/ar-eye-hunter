@@ -60,6 +60,7 @@ const mutationRoutes: readonly MutationRoutePattern[] = [
     { method: 'POST', path: exact(groupCollection) },
     { method: 'PUT', path: exact(group) },
     { method: 'POST', path: exact(`${group}/move-list`) },
+    { method: 'POST', path: exact(`${group}/viewing`) },
     ...[
         'director/appoint',
         'lifecycle/plan',
@@ -296,6 +297,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         file: `${apiV1RecipeDirectory}/api-v1-room-move-list.json`,
         kind: 'sequential-replay',
         requestId: 'movelist-append-first-move-{runId}'
+    },
+    {
+        actionNames: ['playerAAgrees', 'playerARetriesItsAgreementAndGetsItsReceipt'],
+        file: `${apiV1RecipeDirectory}/api-v1-room-viewing.json`,
+        kind: 'sequential-replay',
+        requestId: 'viewing-player-a-agrees-{runId}'
     },
     {
         actionNames: ['changedDuplicatePrimary', 'changedDuplicateSecondary'],

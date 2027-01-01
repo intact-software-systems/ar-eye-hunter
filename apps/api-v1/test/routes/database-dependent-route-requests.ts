@@ -104,6 +104,7 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
         displayName: 'Series'
     }],
     [`POST ${GROUP_PATH}/move-list/requests/:requestId`, { action: 'open', listId: 'list', rulesId: 'rules' }],
+    [`POST ${GROUP_PATH}/viewing/requests/:requestId`, { action: 'agree' }],
     [`POST ${GROUP_PATH}/session/requests/:requestId`, SESSION_CHANGE],
     [`POST ${GROUP_PATH}/session/guest/preview`, { guestSecret: SECRET }],
     [`POST ${GROUP_PATH}/session/guest/requests/:requestId`, {

@@ -61,7 +61,7 @@ export interface RoomPlayerMutationInput {
     readonly fencesRoom: boolean;
     readonly guard: RuntimeStateGuardedBatchGuard;
     readonly effects: readonly RuntimeStateGuardedBatchEffect[];
-    readonly resource: ViewInvalidation.RoomMoveList['resource'];
+    readonly resource: (ViewInvalidation.RoomMoveList | ViewInvalidation.RoomViewing)['resource'];
 }
 
 /** The write of a present player's accepted change: it holds while the room and the player's session stay as read. */

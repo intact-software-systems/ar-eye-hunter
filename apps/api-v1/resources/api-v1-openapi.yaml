@@ -1679,6 +1679,90 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing:
+    get:
+      tags: [Group State]
+      summary: Read whether people outside the room may view it
+      description: >-
+        Every current room member may read, spectators and room guests included. A former member receives 403.
+        The answer holds counts and the caller's own choice, and never who else agreed.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: The room's viewing as the caller may know it.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomViewing'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Agree that people outside the room may view it, or withdraw that
+      description: >-
+        One idempotent AppInbox change by a present player, a guest included, for itself: a retry with the same request ID
+        and body receives the same outcome. The viewing is open while every present player has agreed. A withdrawal
+        replaces the viewing id for good. Repeating a choice changes nothing. A refusal is a 200 outcome with a code.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomViewingChange'
+      responses:
+        '200':
+          description: What the server committed for this request ID.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomViewingOutcome'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/room-event-alerts/public-key:
     get:
       tags: [Group State]
@@ -11255,6 +11339,40 @@ components:
         - result-too-large
         - move-limit
         - list-too-large
+
+    RoomViewing:
+      type: object
+      additionalProperties: false
+      required: [agreed, agreedCount, playerCount, open, viewingId]
+      properties:
+        agreed: { type: boolean, description: Whether the caller has agreed. }
+        agreedCount: { type: integer, minimum: 0, description: The present players who have agreed. }
+        playerCount: { type: integer, minimum: 0, description: The present players. Spectators do not count. }
+        open: { type: boolean, description: Whether at least one player is present and every present player has agreed. }
+        viewingId:
+          type: [string, 'null']
+          description: The id to share. Only a present player gets it, and only while the viewing is open.
+
+    RoomViewingChange:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, enum: [agree, withdraw] }
+
+    RoomViewingOutcome:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [agreed, withdrawn] }
+        - type: object
+          additionalProperties: false
+          required: [status, code]
+          properties:
+            status: { type: string, const: refused }
+            code: { type: string, enum: [not-present-player] }
 
     RoomDeadline:
       type: object

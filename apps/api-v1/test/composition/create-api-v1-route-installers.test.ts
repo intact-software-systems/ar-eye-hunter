@@ -352,6 +352,7 @@ function createFeatureInputs(): Pick<
     | 'series'
     | 'roomEvents'
     | 'roomMoveLists'
+    | 'roomViewing'
     | 'tournaments'
     | 'matchmaking'
     | 'friends'
@@ -359,6 +360,7 @@ function createFeatureInputs(): Pick<
     return {
         accountRemoval: { remove: rejectUnusedOperation },
         roomMoveLists: { change: { submit: rejectUnusedOperation }, moveLists: { readPage: rejectUnusedOperation } },
+        roomViewing: { change: { submit: rejectUnusedOperation }, readMemberViewing: rejectUnusedOperation },
         parties: {
             offers: null,
             reader: { read: rejectUnusedOperation },

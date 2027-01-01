@@ -21,7 +21,8 @@ export type ViewInvalidationPublicationInput =
                     | ViewInvalidation.GuestBooking
                     | ViewInvalidation.RoomAccess
                     | ViewInvalidation.RoomEvent
-                    | ViewInvalidation.RoomMoveList,
+                    | ViewInvalidation.RoomMoveList
+                    | ViewInvalidation.RoomViewing,
                     'resource' | 'scope' | 'groupId'
                 >
                 | Pick<ViewInvalidation.RoomProgram, 'resource' | 'scope' | 'groupId' | 'name'>

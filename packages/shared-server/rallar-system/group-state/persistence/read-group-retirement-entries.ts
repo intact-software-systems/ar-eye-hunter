@@ -13,6 +13,7 @@ import {
     ROOM_MOVE_LISTS_NAMESPACE,
     ROOM_MOVES_NAMESPACE
 } from '../../room-move-lists/room-move-list-storage.ts';
+import { canonicalStoredRoomViewing, ROOM_VIEWINGS_NAMESPACE } from '../../room-viewing/room-viewing-storage.ts';
 import {
     RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
     RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE
@@ -96,6 +97,7 @@ export async function readGroupRetirementEntries(
             GROUP_SESSION_RESERVATIONS_NAMESPACE,
             GROUP_CHECKPOINTS_NAMESPACE,
             ROOM_MOVE_LISTS_NAMESPACE,
+            ROOM_VIEWINGS_NAMESPACE,
             ...LAYOUT_NAMESPACES
         ].map(
             (namespace) => ({
@@ -150,6 +152,9 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
                 return;
             case ROOM_MOVES_NAMESPACE:
                 canonicalStoredRoomMove(stored, ref);
+                return;
+            case ROOM_VIEWINGS_NAMESPACE:
+                canonicalStoredRoomViewing(stored, ref);
                 return;
             case SUBSCRIPTIONS_NAMESPACE:
                 canonicalStoredTopicSubscription(stored, ref);

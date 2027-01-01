@@ -124,6 +124,19 @@ const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
         responseSchema: { reference: 'RoomMoveListOutcome' }
     },
     {
+        path: `${GROUP_ID_PATH}/viewing`,
+        method: 'get',
+        status: '200',
+        responseSchema: { reference: 'RoomViewing' }
+    },
+    {
+        path: `${GROUP_ID_PATH}/viewing`,
+        method: 'post',
+        requestSchema: 'RoomViewingChange',
+        status: '200',
+        responseSchema: { reference: 'RoomViewingOutcome' }
+    },
+    {
         path: `${GROUP_ID_PATH}/events`,
         method: 'get',
         status: '200',

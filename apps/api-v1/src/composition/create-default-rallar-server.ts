@@ -21,6 +21,8 @@ import { RoomEventRepository } from '@shared-server/rallar-system/room-events/ro
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
+import { RoomViewingRepository } from '@shared-server/rallar-system/room-viewing/room-viewing-repository.ts';
+import { RoomViewingService } from '@shared-server/rallar-system/room-viewing/room-viewing-service.ts';
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
@@ -455,13 +457,7 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         timing: rest.timing
     });
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
-    const moveLists = new RoomMoveListRepository(runtimeStateRepository);
-    const roomMoveLists = new RoomMoveListService({
-        appInbox: runtime.appInbox,
-        groups: runtime.topologyServices.groupStateRepository,
-        moveLists,
-        nowEpochMs
-    }, { serviceId: myServerId, finishedRetentionMs: configuration.appInbox.finishedRetentionMs });
+    const { roomMoveLists, roomViewing } = createDefaultApiV1RoomPlayerServices(rest, runtimeStateRepository);
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
     return createDefaultApiV1RouteInstallers({
         configuration,
@@ -474,7 +470,8 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         roomEvents,
         tournaments,
         parties,
-        roomMoveLists: { change: roomMoveLists.change, moveLists },
+        roomMoveLists,
+        roomViewing,
         accountRemoval: createApiV1AccountRemoval({
             configuration,
             runtime,
@@ -665,6 +662,33 @@ function createDefaultApiV1CompetitionServices(
     return { tournaments, parties };
 }
 
+type DefaultApiV1RoomPlayerServices = Pick<DefaultApiV1RouteInstallersInput, 'roomMoveLists' | 'roomViewing'>;
+
+/** What the players of any room can keep in it: a move list, and their agreement that outsiders may view the room. */
+function createDefaultApiV1RoomPlayerServices(
+    { input, runtime, nowEpochMs }: DefaultApiV1RestInput,
+    runtimeStateRepository: PSqlRuntimeStateRepository
+): DefaultApiV1RoomPlayerServices {
+    const config = {
+        serviceId: myServerId,
+        finishedRetentionMs: input.configuration.appInbox.finishedRetentionMs
+    };
+    const dependencies = {
+        appInbox: runtime.appInbox,
+        groups: runtime.topologyServices.groupStateRepository,
+        nowEpochMs
+    };
+    const moveLists = new RoomMoveListRepository(runtimeStateRepository);
+    return {
+        roomMoveLists: { change: new RoomMoveListService({ ...dependencies, moveLists }, config).change, moveLists },
+        roomViewing: new RoomViewingService({
+            ...dependencies,
+            viewings: new RoomViewingRepository(runtimeStateRepository),
+            createViewingId: () => crypto.randomUUID()
+        }, config)
+    };
+}
+
 interface DefaultApiV1RouteInstallersInput {
     readonly configuration: ApiV1Configuration;
     readonly runtime: ApiV1Runtime;
@@ -682,6 +706,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly roomMoveLists: CreateApiV1RouteInstallersInput['roomMoveLists'];
+    readonly roomViewing: CreateApiV1RouteInstallersInput['roomViewing'];
     readonly accountRemoval: AccountRemovalService;
     readonly nowEpochMs: () => number;
 }
@@ -702,6 +727,7 @@ function createDefaultApiV1RouteInstallers({
     tournaments,
     parties,
     roomMoveLists,
+    roomViewing,
     accountRemoval,
     authUserRepository,
     nowEpochMs
@@ -735,6 +761,7 @@ function createDefaultApiV1RouteInstallers({
         tournaments,
         parties,
         roomMoveLists,
+        roomViewing,
         accountRemoval,
         authUserRepository,
         ...toApiV1RouteConfiguration(configuration, runtime),
