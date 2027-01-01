@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { slowServerMessages } from '../slow-server-messages.ts';
 import {
     readBoundingBox,
     readCanvasHasInk,
@@ -105,5 +106,29 @@ workshopTest(
         const frames = (await readReceivedRtc(rtc.page)).motion;
         expect(rtc.ws.motion.filter((number) => frames.includes(number))).toEqual([]);
         expect((await readReceivedRtc(fallback.page)).motion).toEqual([]);
+    }
+);
+
+// A message through the server would arrive after its one second, so only the browsers' own links can carry the round.
+workshopTest(
+    'two players draw and drop together while the server delivers every message 2.5 s late',
+    async ({ player }) => {
+        test.setTimeout(90000);
+        const host = await player('/', (page) => slowServerMessages(page, 2500));
+        const invite = await host.locator('#invite').inputValue();
+        const guest = await player(invite, (page) => slowServerMessages(page, 2500));
+        await expect(guest.locator('#room-status')).toContainText('2/4 players', { timeout: 20000 });
+        const board = await readBoundingBox(guest.locator('#drawing'));
+        await guest.locator('#drawing').click({ position: { x: board.width * .4, y: board.height * .25 } });
+        for (const page of [host, guest]) {
+            await expect(page.locator('#count')).toHaveText('1 shape', { timeout: 15000 });
+        }
+        await guest.getByRole('button', { name: 'Ready to drop' }).click();
+        await expect(host.locator('#room-status')).toContainText('1 ready');
+        await expect(guest.locator('#drop')).toHaveText('Keep drawing');
+        await host.getByRole('button', { name: 'Ready to drop' }).click();
+        for (const page of [host, guest]) {
+            await expect(page.locator('#phase')).toHaveText('Under way', { timeout: 15000 });
+        }
     }
 );

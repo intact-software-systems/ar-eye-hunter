@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
+import { settleWorkshop } from './fake-workshop-room.ts';
 import type { FakeWorkshopRoom } from './fake-workshop-room.ts';
 import { openSeat, openWorkshop } from './open-workshop-seats.ts';
 import { draw, passTime, readSavedMarks } from './play-workshop-seats.ts';
@@ -33,11 +34,13 @@ describe('Dropworks control messages lost once (D1168)', () => {
         expect(guest.connection.getState()?.players).toEqual(['guest', 'host']);
     });
 
-    it('sends a guest’s hello to its host alone, the only seat that answers it', async () => {
-        const { room } = await openWorkshop(['guest', 'other']);
-        const hellos = room.sent.filter((sent) => sent.packet.type === 'hello');
-        expect(hellos.length).toBeGreaterThan(0);
-        expect(hellos.every((sent) => sent.recipients?.join() === 'host')).toBe(true);
+    it('sends a guest’s hellos and commands to its host alone, the only seat that answers them', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest', 'other']);
+        void guest.connection.act({ kind: 'ready' });
+        await settleWorkshop();
+        const sent = room.sent.filter(({ from }) => from === 'guest');
+        expect(new Set(sent.map(({ packet }) => packet.type))).toEqual(new Set(['hello', 'action']));
+        expect(new Set(sent.map(({ recipients }) => recipients.join()))).toEqual(new Set(['host']));
     });
 
     it.each(['action', 'state'] as const)('saves a drawing whose %s is lost at the next heartbeat', async (type) => {
@@ -79,5 +82,24 @@ describe('Dropworks control messages lost once (D1168)', () => {
         expect(guest.events.incompatibles).toBe(0);
         room.deliverRaw('guest', 'host', otherVersion);
         expect(guest.events.incompatibles).toBe(1);
+    });
+
+    // A packet can come straight from the other browser or through the server, so an earlier one can arrive last.
+    it('changes nothing when every packet arrives once more, the latest first', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        await draw(guest, 7);
+        await guest.connection.act({ kind: 'ready' });
+        await settleWorkshop();
+        const readRounds = () => [host, guest].map(({ connection }) => connection.getState());
+        const before = structuredClone(readRounds());
+        for (const { from, packet, recipients } of [...room.sent].reverse()) {
+            for (const to of recipients) {
+                room.deliverRaw(from, to, { ...packet, protocol: WORKSHOP_PROTOCOL });
+            }
+        }
+        await settleWorkshop();
+        expect(readRounds()).toEqual(before);
+        expect(before[0]?.ready).toEqual(['guest']);
+        expect(readSavedMarks(room)).toEqual([7]);
     });
 });

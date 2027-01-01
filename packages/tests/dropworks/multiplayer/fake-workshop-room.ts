@@ -24,11 +24,11 @@ import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { waitUnanswered } from './manual-answer-limits.ts';
 
 export namespace FakeWorkshopRoom {
-    /** One control packet a seat sent, as the room's WebSocket topic carried it. */
+    /** One control packet a seat sent, and the seats it was for. */
     export interface Sent {
         readonly from: string;
         readonly packet: WorkshopPacket.Control;
-        readonly recipients: readonly string[] | undefined;
+        readonly recipients: readonly string[];
     }
 
     /** Whether the wire delivers a packet; a false answer loses it. */
@@ -43,7 +43,7 @@ const LEASE_END_MS = 1_000_000_000;
 
 /**
  * One workshop room shared by every seat a test opens: its roster, its director metadata judged by the server rule,
- * its saved drawing with the server's revision check, and a WebSocket topic that decodes what it carries as a
+ * its saved drawing with the server's revision check, and a wire that decodes what it carries as a
  * receiving build would.
  */
 export class FakeWorkshopRoom {
@@ -203,7 +203,7 @@ export class FakeWorkshopRoom {
     private carry(sent: FakeWorkshopRoom.Sent): void {
         this.sent.push(sent);
         for (const to of [...this.receivers.keys()]) {
-            const addressed = sent.recipients?.includes(to) ?? true;
+            const addressed = sent.recipients.includes(to);
             if (to !== sent.from && addressed && this.delivers(sent, to)) {
                 this.deliverRaw(sent.from, to, { ...sent.packet, protocol: WORKSHOP_PROTOCOL });
             }

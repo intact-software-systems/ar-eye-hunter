@@ -61,7 +61,7 @@ export class WorkshopReceiver {
             return;
         }
         if (packet.type === 'incompatible') {
-            if (packet.recipient === this.dependencies.own && seat.sessionId === role.director.sessionId) {
+            if (seat.sessionId === role.director.sessionId) {
                 this.dependencies.events.showIncompatible();
             }
         }

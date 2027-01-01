@@ -100,7 +100,7 @@ describe('Dropworks host that paces its answers to a guest', () => {
         await settleWorkshop();
         const hello = readLastHello(room, 'guest');
         const sentBefore = room.sent.length;
-        const readAnswers = (to: string) => room.sent.slice(sentBefore).filter((sent) => sent.from === 'host' && sent.recipients?.includes(to)).length;
+        const readAnswers = (to: string) => room.sent.slice(sentBefore).filter((sent) => sent.from === 'host' && sent.recipients.includes(to)).length;
         let turn = 0;
         const repeat = async () => {
             for (let sent = 0; sent < REPEATS; sent++) {
