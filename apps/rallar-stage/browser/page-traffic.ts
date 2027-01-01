@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
+
 interface TrafficWindow {
     readonly stageTraffic: {
         readonly carrier: 'server' | 'device';
@@ -54,15 +56,17 @@ export function installPageTraffic(): void {
 interface TrafficSelection {
     readonly carrier?: 'server' | 'device';
     readonly way: 'in' | 'out';
-    /** Only messages that contain this text. */
+    /** Only messages whose JSON text contains this text. */
     readonly text: string;
 }
 
-export function readTraffic(page: Page, selection: TrafficSelection): Promise<readonly string[]> {
-    return page.evaluate(({ carrier, way, text }) =>
-        (window as Window & Partial<TrafficWindow>).stageTraffic!
-            .filter((one) => one.way === way && (!carrier || one.carrier === carrier) && one.text.includes(text))
-            .map((one) => one.text), selection);
+/** The messages that crossed the page's connections, each as JSON text, whatever form it had on the wire. */
+export async function readTraffic(page: Page, { carrier, way, text }: TrafficSelection): Promise<readonly string[]> {
+    const traffic = await page.evaluate(() => (window as Window & Partial<TrafficWindow>).stageTraffic!);
+    return traffic
+        .filter((one) => one.way === way && (!carrier || one.carrier === carrier))
+        .map((one) => toALJsonText(one.text))
+        .filter((message) => message.includes(text));
 }
 
 /** Sends a frame past all code of the app and the platform, as a changed browser could. */
