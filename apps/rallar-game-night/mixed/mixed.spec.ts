@@ -6,7 +6,7 @@ import { beaconScope } from '../../rallar-party/beacon-protocol.ts';
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
 import { playBeaconCourt } from './beacon.ts';
-import { playReunion, seatFriends } from './reunion.ts';
+import { playReunion, playSmallTrivia, seatFriends } from './reunion.ts';
 
 interface EveningPages {
     readonly tv: Page;
@@ -121,6 +121,17 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
     }
     finally {
         await Promise.all([tv, ...guests].map((guest) => guest.close()));
+    }
+});
+
+test('two people play Trivia to the end while a latecomer and an absent player hold seats', async ({ browser, page }) => {
+    const { tv, guests } = await gather(browser, page);
+    try {
+        const [bea, cam, dan, eli] = guests;
+        await playSmallTrivia([page, bea, cam, dan, eli]);
+    }
+    finally {
+        await Promise.all([tv, ...guests].map((player) => player.close()));
     }
 });
 

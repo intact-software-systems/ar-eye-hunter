@@ -30,6 +30,7 @@ export interface TriviaStanding {
 
 export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' };
 export const { capacity } = publicDescription;
+export const minimumPlayers = 2;
 
 export interface TriviaView {
     /** True for the host, and for any seated player while the host cannot act. */
@@ -37,6 +38,8 @@ export interface TriviaView {
     readonly court?: true;
     readonly roster: readonly string[];
     readonly waiting?: true;
+    /** The quiz of this court started without this player. */
+    readonly missed?: true;
     readonly invitation?: TriviaRematchInvitation;
     readonly round: TriviaRoundView | null;
     readonly screen?: TriviaScreen;
@@ -92,8 +95,9 @@ export function decodeTriviaView(value: ApiJsonValue): TriviaView {
     ) {
         throw new TypeError('Invalid Trivia lobby');
     }
-    const { round, waiting, invitation } = value;
+    const { round, waiting, missed, invitation } = value;
     if (
+        (missed !== undefined && (missed !== true || !waiting)) ||
         (waiting !== undefined && (waiting !== true || round !== null)) ||
         (invitation !== undefined && (!waiting || !isApiJsonObject(invitation) ||
             typeof invitation.matchId !== 'string' || !Number.isSafeInteger(invitation.position) ||
@@ -120,7 +124,7 @@ export function decodeTriviaView(value: ApiJsonValue): TriviaView {
     return value as typeof value & TriviaView;
 }
 
-export function receivedTriviaAction(view: TriviaView, action: object) {
+export function receivedTriviaAction(view: TriviaView, action: object): boolean {
     if (!('kind' in action)) {
         return false;
     }
@@ -128,7 +132,7 @@ export function receivedTriviaAction(view: TriviaView, action: object) {
         return view.invitation.ready;
     }
     if (action.kind === 'start') {
-        return view.round !== null && !view.round.final;
+        return !!view.missed || view.round !== null && !view.round.final;
     }
     if (
         !view.round || !('matchId' in action) || action.matchId !== view.round.matchId || !('position' in action) ||

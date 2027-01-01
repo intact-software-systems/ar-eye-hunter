@@ -1,6 +1,7 @@
 # Beacon Dash · a typing competition for Rallar Party
 
-**Implementation ruling.** A Game Night organizer chooses one course and two through six racers at evening creation. All selected seats must be claimed, present and ready. Six-player scenarios below exercise the maximum. The internal Party scope is `rallar-party-beacon` to fit the timer and publication topics. See [RM17](../../docs/decisions/rooms/rm17.md).
+**Implementation ruling.** A Game Night organizer chooses one course at evening creation. Two through six people can race. Start when everyone playing has opened Party and confirmed their keyboard. Six-player scenarios below exercise the maximum. The internal Party scope is `rallar-party-beacon` to fit the timer and publication topics. See [RM17](../../docs/decisions/rooms/rm17.md).
+
 **Proposal.** Add an original simultaneous typing race at `/beacon-dash` in the existing Party SPA. Two to six friends race to light a chain of coastal beacons. Each correctly typed word lights one window. Every third window sends a beam across the bay. Players see their own next word immediately and compare routes between rounds. A six-person Game Night can move together from Trivia to Beacon Dash and back.
 
 Use the pressure of a timed typing challenge as inspiration. Create the coastline, lighthouse silhouettes, animations, text, rules and word packs for Party. Give the game its own card and icon. The working name, timing and scoring below are proposals to playtest. This document changes no runtime settings.

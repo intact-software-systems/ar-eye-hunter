@@ -1,4 +1,4 @@
-import {eveningAward,type CourtReceipt} from './court-receipt.ts';
+import {eveningAward,isCourtResultAccepted,type CourtReceipt} from './court-receipt.ts';
 import {retainCourtLaunches,type CourtLaunch} from './court-destination.ts';
 import {
     acceptParty,
@@ -13,7 +13,6 @@ import {
     retainCurrentGuestTransfers
 } from './room-event-guest-transfer.ts';
 import type { MatchSide } from '../matchmaking/match-side.ts';
-import { projectCourtReadiness, type CourtDestinationPolicy } from '../room-guests/court-destination-policy.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import {
     enableEventAlerts,
@@ -91,10 +90,6 @@ export namespace RoomEvent {
         readonly players: readonly { readonly principalId: string; readonly displayName: string }[];
     }
     export interface Handover { readonly offerId: string; readonly recipientId: string; readonly offeredBy: string; readonly expiresAt: number; }
-    export interface Projection {
-        readonly nowEpochMs: number;
-        readonly courtDestinations: readonly CourtDestinationPolicy[];
-    }
     export interface View {
         readonly eveningPoints?: number;
         readonly eveningStanding?: { readonly rank: number; readonly tied: boolean; readonly participants: number; };
@@ -113,7 +108,6 @@ export namespace RoomEvent {
         readonly courts: readonly (CourtSetup & {
             readonly occurrence: number;
             readonly accepted?: true;
-            readonly allClaimed?: true;
             readonly availableSeats: number;
         })[];
         readonly queue: Party | null;
@@ -162,25 +156,18 @@ export function createRoomEvent(input: {
 export function projectRoomEvent(
     event: RoomEvent,
     principalId: string,
-    projection?: number | RoomEvent.Projection
+    nowEpochMs?: number
 ): RoomEvent.View {
-    const { nowEpochMs, courtDestinations } = typeof projection === 'object'
-        ? projection
-        : { nowEpochMs: projection, courtDestinations: [] };
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
     const courts = event.courts.map((court) => {
         const { groupId, capacity, activity, occurrence, seats } = court;
-        const accepted = event.receipts?.some(({ destination }) =>
-            destination.courtId === groupId && destination.occurrence === occurrence
-        );
         return {
             groupId,
             capacity,
             ...(activity && { activity }),
             occurrence,
-            ...projectCourtReadiness(court, courtDestinations, event.closed),
-            ...(accepted && { accepted: true as const }),
+            ...(isCourtResultAccepted(event, court) && { accepted: true as const }),
             availableSeats: event.closed ? 0 : capacity - seats.length
         };
     });

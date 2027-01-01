@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
+import { takeSeat } from '../browser/evening.ts';
+
 const open = (page: Page) => page.getByRole('button', { name: 'Open Trivia' });
 const start = (page: Page) => page.getByRole('button', { name: 'Start game' });
 const origin = 'http://127.0.0.1:5581';
@@ -10,13 +12,11 @@ export async function seatFriends(players: readonly Page[], tv: Page) {
         await player.getByRole('button', { name: 'Play Trivia' }).click();
         if (index === 5) {
             await player.getByRole('button', { name: 'Decline' }).click();
-            await expect(open(first)).toBeDisabled();
             await player.getByRole('button', { name: 'Play Trivia' }).click();
             await expect(player.getByRole('button', { name: 'Take seat' })).toBeEnabled();
-            await expect(open(first)).toBeDisabled();
         }
         await player.getByRole('button', { name: 'Take seat' }).click();
-        await expect(open(player)).toBeVisible();
+        await expect(open(player)).toBeEnabled();
     }
     await expect(tv.getByText('6 of 6 seats taken')).toBeVisible();
     await expect(open(first)).toBeEnabled();
@@ -27,16 +27,13 @@ export async function seatFriends(players: readonly Page[], tv: Page) {
     }, { times: 1 });
     await open(first).click();
     await expect(first.getByText(/Could not open Party/)).toBeVisible();
-    for (const [index, player] of players.entries()) {
-        if (index === 5) {
-            await expect(start(first)).toBeDisabled();
-        }
+    for (const player of players) {
         const [redemption] = await Promise.all([
             player.waitForResponse('**/event/launch/redeem'),
             open(player).click()
         ]);
         expect(redemption.status()).toBe(200);
-        await expect(player.getByText('Game Night · All six players must join')).toBeVisible();
+        await expect(player.getByText('Game Night · 2 to 6 players')).toBeVisible();
         expect(new URL(player.url()).origin).toBe(origin);
         expect(new URL(player.url()).hash === '').toBe(true);
         await expect(player.getByText(/Invite players|Arena audience/)).toHaveCount(0);
@@ -92,4 +89,55 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     await expect(first.getByText(/Question |Standings/)).toHaveCount(0);
     await first.goBack();
     await expect(first.getByRole('region', { name: 'Table 3' }).getByText('0 of 6 seats taken')).toBeVisible();
+}
+
+/** Four people claim the court. Two play, one opens it after the start, one never does, and a fifth asks after the result. */
+export async function playSmallTrivia(players: readonly [Page, Page, Page, Page, Page]) {
+    const [host, peer, late, idle, next] = players;
+    await takeSeat(host, 'Trivia');
+    await open(host).click();
+    await expect(host.getByText('1 more player must open Trivia before the quiz can start.')).toBeVisible();
+    await expect(start(host)).toBeDisabled();
+    await takeSeat(peer, 'Trivia');
+    await takeSeat(late, 'Trivia');
+    await takeSeat(idle, 'Trivia');
+    await open(peer).click();
+    await expect(peer.getByText('Anyone here can start. Nobody can join after the quiz starts.')).toBeVisible();
+    await start(peer).click();
+
+    await host.getByRole('radio', { name: 'B Octopus' }).click();
+    await host.getByText('Confirm answer').click();
+    await open(late).click();
+    await expect(late.getByText(/This quiz started without you/)).toBeVisible();
+    await expect(late.getByRole('alert')).toHaveCount(0);
+    await expect(late.getByRole('radio')).toHaveCount(0);
+    for (let question = 1; question <= 5; question++) {
+        await expect(host.getByText('Question ' + question + ' of 5')).toBeVisible();
+        await expect(host.getByRole('heading', { name: 'Standings' })).toBeVisible();
+        if (question < 5) {
+            await (question % 2 ? peer : host).getByText('Next question').click();
+        }
+    }
+    await expect(host.getByRole('list', { name: 'Standings' }).getByRole('listitem')).toHaveCount(2);
+
+    for (const player of [host, peer, late]) {
+        await player.getByRole('link', { name: 'Return to Game Night' }).click();
+        await expect(player.getByText('4 of 6 seats taken')).toBeVisible();
+    }
+    await idle.getByRole('button', { name: 'Collect Trivia result' }).click();
+    await expect(idle.getByText(/Could not collect the result\. .* the host can collect it\./)).toBeVisible();
+    await host.getByRole('button', { name: 'Collect Trivia result' }).click();
+    for (const [player, points] of [[host, 1], [peer, 0], [late, 0], [idle, 0]] as const) {
+        await expect(player.getByText('Trivia result accepted')).toBeVisible();
+        await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();
+        await expect(player.getByText(/Your rank ·/)).toHaveCount(player === host || player === peer ? 1 : 0);
+    }
+    await next.getByRole('button', { name: 'Play Trivia' }).click();
+    await expect(next.getByText('Waiting for a seat · Trivia')).toBeVisible();
+    await expect(next.getByRole('button', { name: 'Take seat' })).toHaveCount(0);
+    await host.getByRole('button', { name: 'Release Trivia' }).click();
+    await next.getByRole('button', { name: 'Take seat' }).click();
+    await expect(open(next)).toBeEnabled();
+    await expect(idle.getByText('1 of 6 seats taken')).toBeVisible();
+    await expect(idle.getByRole('button', { name: 'Play Trivia' })).toBeEnabled();
 }

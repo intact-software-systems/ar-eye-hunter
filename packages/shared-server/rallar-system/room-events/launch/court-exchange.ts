@@ -1,10 +1,9 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { acceptCourtResult } from '@shared/api/room-events/room-event-courts.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import { resolveCourtDestination } from '@shared/api/room-guests/court-destination-policy.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import type { GuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-
 import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import type { RallarServerAppInbox } from '../../../rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
@@ -21,8 +20,7 @@ export interface CourtDeployments {
     readonly policies: Readonly<Record<string, GuestEventPolicy>>;
     readonly data: Pick<RoomOwnedAppData, 'read'>;
 }
-
-interface CourtExchangeDependencies extends CourtDeployments {
+interface Dependencies extends CourtDeployments {
     readonly repository: RoomEventRepository;
     readonly authority: RoomEventAuthority;
     readonly appInbox: RallarServerAppInbox;
@@ -41,9 +39,8 @@ interface CourtTransitionBase extends Pick<EventTransition, 'nowEpochMs' | 'trac
 
 export class CourtExchange {
     readonly operation: RallarServerAppInbox.Operation<CourtCommand, TemporaryEventService.Result>;
-    private readonly dependencies: CourtExchangeDependencies;
-
-    constructor(dependencies: CourtExchangeDependencies) {
+    private readonly dependencies: Dependencies;
+    constructor(dependencies: Dependencies) {
         this.dependencies = dependencies;
         this.operation = dependencies.appInbox.register({
             type: 'app:rallar-events:court-exchange',
@@ -65,8 +62,9 @@ export class CourtExchange {
         const { lobby } = event;
         const policy = this.dependencies.policies[lobby.applicationId];
         const court = event.courts.find((c) => c.groupId === groupId);
-        const deployment = court && policy?.courtDestinations &&
-            resolveCourtDestination(policy.courtDestinations, court);
+        const deployment = policy?.courtDestinations?.find((p) =>
+            p.activity === court?.activity && p.capacity === court.capacity
+        );
         if (!deployment || policy.workspaceId !== lobby.workspaceId) {
             throw new TypeError('Court deployment unavailable.');
         }
@@ -75,7 +73,8 @@ export class CourtExchange {
 
     private async collect(
         event: RoomEvent,
-        command: Extract<CourtCommand, { action: 'collect'; }>
+        command: Extract<CourtCommand, { action: 'collect'; }>,
+        now: number
     ): Promise<RoomEvent> {
         const { groupId, occurrence, principalId, origin } = command;
         const policy = this.policy(event, groupId);
@@ -91,15 +90,14 @@ export class CourtExchange {
             throw new TypeError('This match is not available for collection.');
         }
         const receipt = await collectReceipt(this.dependencies.data, launch, policy);
-        const receipts = event.receipts ?? [];
-        const previous = receipts.find((r) => r.destination.matchId === launch.destination.matchId);
+        const previous = event.receipts?.find((r) => r.destination.matchId === launch.destination.matchId);
         if (previous) {
             if (!jsonEquals(previous, receipt)) {
                 throw new TypeError('A different result has already been accepted.');
             }
             return event;
         }
-        return { ...event, revision: event.revision + 1, receipts: [...receipts, receipt] };
+        return acceptCourtResult(event, receipt, now);
     }
 
     async current(lobby: GroupRef, digest: string) {
@@ -133,7 +131,7 @@ export class CourtExchange {
         const verified = await authority.read(command, event, now);
         const after = command.action === 'issue'
             ? issueLaunch({ event, policy: this.policy(event, command.offer.groupId), input: command, now })
-            : await this.collect(event, command);
+            : await this.collect(event, command, now);
         if (after === event) {
             return await appInbox.commit(context, { revision: event.revision }, async () => {});
         }

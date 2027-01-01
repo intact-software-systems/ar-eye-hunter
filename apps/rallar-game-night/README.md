@@ -41,31 +41,36 @@ Stop the manual servers before running the browser checks. Run
 Playwright starts the shared API, Table and Game Night.
 
 Run `npm run test:mixed -w rallar-game-night` for the complete six-player
-exercise with all four apps. It uses the same ports as the manual setup.
+exercise with all four apps, and a Trivia round that two people play.
+It uses the same ports as the manual setup.
 Only this test uses a fixed Hearts deal near the scoring threshold so a
 single deal can finish a match.
 
 ## Choose a Beacon Dash race
 
-Before hosting, choose the course and number of racers for the evening.
-The fourth table seats two to six people. Choose a size everyone can fill.
+Before hosting, choose one course for the evening.
+The fourth table seats two to six people. Start with everyone who has opened Party and confirmed their keyboard.
 The evening still admits six friends. An existing evening keeps its original
-tables. Start a new evening to change the course or size.
+tables. Start a new evening to change the course.
 
-Choose **Play Beacon Dash** and **Take seat** on each device. After the last
+Choose **Play Beacon Dash** and **Take seat** on each device. After your
 claim, open the race in Party. Confirm each keyboard and start the race.
 Return to the lobby after five heats, collect the result and release the
 table. Evening points follow ranks, including ties. An abandoned race earns
 no points. Reopening an active race keeps the same server deadline.
 
-## Bring all six players to Trivia
+## Play Trivia with two to six people
 
 After collecting and releasing the two smaller
-games, have each person choose **Play Trivia** and **Take seat**. An
+games, have everyone who wants to play choose **Play Trivia** and **Take seat**. An
 outstanding offer still needs a claim. After a decline or expiry, that
-guest can choose Trivia again. **Open Trivia** becomes available when
-all six have claimed the same round. The paired TV stays in Game Night
-and shows only court occupancy, round and result status.
+guest can choose Trivia again. Each player opens Trivia from their own
+seat. The quiz can start once two have opened it, and others can join
+until then. Only the people who played get evening points. Someone who
+chooses Trivia after the result is accepted waits for the next round,
+which starts when the host releases the table. Someone who was offered a
+seat but had not taken it by then is first in line for that round. The paired TV stays in
+Game Night and shows only court occupancy, round and result status.
 
 ## Production Worker
 

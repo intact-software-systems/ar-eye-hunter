@@ -51,13 +51,23 @@ export function assertCourtReceipts(event: RoomEvent) {
         const occurrence = JSON.stringify([destination.courtId, destination.occurrence]);
         if (
             !court || !isSameGroupRef(event.lobby, destination.lobby) || destination.occurrence > court.occurrence ||
-            court.capacity !== awards.length || matches.has(destination.matchId) || occurrences.has(occurrence)
+            awards.length > court.capacity || matches.has(destination.matchId) || occurrences.has(occurrence)
         ) {
             throw new TypeError('Invalid receipt binding.');
         }
         matches.add(destination.matchId);
         occurrences.add(occurrence);
     }
+}
+
+/** The result of the court's current round was collected, so the court waits for its release. */
+export function isCourtResultAccepted(
+    { receipts }: Pick<RoomEvent, 'receipts'>,
+    { groupId, occurrence }: Pick<RoomEvent.Court, 'groupId' | 'occurrence'>
+): boolean {
+    return !!receipts?.some(({ destination }) =>
+        destination.courtId === groupId && destination.occurrence === occurrence
+    );
 }
 
 export function assertCourtRelease(

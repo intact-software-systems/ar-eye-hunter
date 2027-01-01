@@ -13,12 +13,17 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 
-function decodeAwards(standings: unknown, { grants }: CourtLaunch, capacity: number): CourtReceipt['awards'] {
-    const seats = new Map(grants.map((grant) => [grant.sessionId, grant]));
+/** A player who claimed a seat but is not in the native standings gets no award. */
+function decodeAwards(
+    standings: unknown,
+    { grants }: CourtLaunch,
+    { capacity, minimumPlayers = capacity }: CourtDestinationPolicy
+): CourtReceipt['awards'] {
+    const arrived = grants.filter((grant) => grant.sessionId !== null);
+    const seats = new Map(arrived.map((grant) => [grant.sessionId, grant]));
     if (
-        !Array.isArray(standings) || standings.length !== capacity || grants.length !== capacity ||
-        seats.size !== capacity ||
-        new Set(grants.map((g) => g.clientId)).size !== capacity
+        !Array.isArray(standings) || standings.length < minimumPlayers || standings.length > capacity ||
+        seats.size !== arrived.length
     ) {
         throw new TypeError('Incomplete court roster.');
     }
@@ -39,7 +44,7 @@ function decodeAwards(standings: unknown, { grants }: CourtLaunch, capacity: num
         if (row.rank !== rank || row.tieGroup !== tieGroup) {
             throw new TypeError('Invalid native match rank.');
         }
-        return { principalId: seat.principalId, points: capacity - rank };
+        return { principalId: seat.principalId, points: standings.length - rank };
     });
 }
 
@@ -85,7 +90,7 @@ export async function collectReceipt(
         digest: computeSha256CanonicalJson(result),
         idempotencyKey,
         finishedAtEpochMs,
-        awards: decodeAwards(result.standings, launch, policy.capacity)
+        awards: decodeAwards(result.standings, launch, policy)
     });
 }
 

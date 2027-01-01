@@ -15,7 +15,7 @@ import { createRallarGameRematch, isRallarGameRematch, type RallarGameRematch } 
 import type { RallarServerValidatedMatchResult } from '@shared/rallar-match/types.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { capacity, letters, triviaProtocol, type Letter, type TriviaStanding } from '../trivia.ts';
+import { capacity, letters, minimumPlayers, triviaProtocol, type Letter, type TriviaStanding } from '../trivia.ts';
 import { computeTriviaStandings } from './compute-trivia-standings.ts';
 import { pilotPack } from './pilot-pack.ts';
 
@@ -128,8 +128,8 @@ export function decodeTriviaState(raw: JsonWireValue, expectedRoom: GroupRef): T
     if (
         !isSameGroupRef(roomRef, expectedRoom) || pack !== pilotPack.version ||
         position > pilotPack.questions.length ||
-        typeof closed !== 'boolean' || !Array.isArray(value.players) || value.players.length < 2 ||
-        value.players.length > capacity || (courtOccurrence && value.players.length !== capacity) ||
+        typeof closed !== 'boolean' || !Array.isArray(value.players) || value.players.length < minimumPlayers ||
+        value.players.length > capacity ||
         opens < started || closes !== opens + 20000
     ) {
         throw new TypeError('Invalid Trivia game');
@@ -174,7 +174,7 @@ function decodeRoster(roster: readonly JsonWireValue[], progress: TriviaProgress
     const players = roster.map((player) => decodePlayer(player, progress));
     if (
         new Set(players.map((player) => player.sessionId)).size !== players.length ||
-        (progress.court && new Set(players.map((player) => player.principalId)).size !== capacity) ||
+        (progress.court && new Set(players.map((player) => player.principalId)).size !== players.length) ||
         players.some((player, index) => player.alias !== names[index])
     ) {
         throw new TypeError('Duplicate Trivia player');

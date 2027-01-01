@@ -7,7 +7,6 @@ test('a two-person kana court can reopen after an outage and closes with the eve
     await page.goto('/');
     await page.getByLabel('Display name').fill('Alex');
     await page.getByLabel('Course').selectOption('ja-kana');
-    await page.getByLabel('Racers').selectOption('2');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     await page.getByText('Invite players').click();
     const guest = await browser.newPage();

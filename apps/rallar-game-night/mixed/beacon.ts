@@ -7,9 +7,7 @@ export async function startBeaconCourt(players: readonly Page[]) {
         await player.getByRole('button', { name: /^Play Beacon Dash/ }).click();
         await player.getByRole('button', { name: 'Take seat' }).click();
         await expect(open(player)).toBeVisible();
-        if (player !== players.at(-1)) {
-            await expect(open(player)).toBeDisabled();
-        }
+        await expect(open(player)).toBeEnabled();
     }
     for (const player of players) {
         await open(player).click();
@@ -39,7 +37,7 @@ export async function playBeaconCourt(players: readonly Page[], tv: Page, totals
         await expect(player.getByText('Play again')).toHaveCount(0);
         await player.getByRole('link', { name: 'Return to Game Night' }).click();
         await expect(player.getByRole('region', { name: 'Table 4' })).toContainText(
-            players.length + ' of ' + players.length
+            players.length + ' of 6'
         );
         totals.set(player, totals.get(player)! + players.length - (player === first ? 1 : 2));
     }

@@ -73,19 +73,19 @@ describe('private games on the controller API', () => {
                 launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
-                requireFullCourt: true
+                minimumPlayers: 2
             },
             ...['en', 'nb', 'ja-romaji', 'ja-kana'].map((course) => ({
                 activity: 'beacon-dash-' + course,
                 launchUrl: 'https://party.rallar.app/beacon-dash',
                 returnUrl,
                 capacity: 6,
-                minimumCapacity: 2,
-                requireFullCourt: true,
+                minimumPlayers: 2,
                 storeName: 'beacon-dash',
                 destination: beaconScope
             }))
         ]);
+        expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2, 2, 2, 2, 2]);
     });
 
     it('leaves local API processes with their own application policies', async () => {

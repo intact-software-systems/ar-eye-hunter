@@ -5,7 +5,7 @@ import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.
 import { beaconAuthority, beaconCapacity, beaconProtocol } from '../rallar-party/beacon-protocol.ts';
 import { beaconGame } from '../rallar-party/server/beacon-game.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
-import { triviaProtocol } from '../rallar-party/trivia.ts';
+import { minimumPlayers, triviaProtocol } from '../rallar-party/trivia.ts';
 import { checkersCourt, protocol as checkersProtocol } from '../rallar-table/server/checkers-court.ts';
 import { courtCapacities, typingActivities } from './night-activities.ts';
 
@@ -38,7 +38,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             protocol: triviaProtocol,
             capacity: courtCapacities.trivia,
             authority: 'trivia',
-            requireFullCourt: true
+            minimumPlayers
         }
     ];
     const fixed = games.map(({ binding, ...game }) => {
@@ -62,8 +62,7 @@ export function nightEventPolicy(origins: NightOrigins) {
         returnUrl: origins.night + '/',
         protocol: beaconProtocol,
         authority: beaconAuthority,
-        requireFullCourt: true,
-        minimumCapacity: 2,
+        minimumPlayers: 2,
         capacity: beaconCapacity
     }));
     const courtDestinations = [...fixed, ...typing];
