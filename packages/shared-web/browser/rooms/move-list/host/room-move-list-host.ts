@@ -46,8 +46,10 @@ export namespace RoomMoveListHost {
     /** `outcome` is null when the request ID already belongs to another change. */
     export interface Answer {
         readonly outcome: RoomMoveListChange.Outcome | null;
-        /** Whether this request was answered before. */
-        readonly isRepeated: boolean;
+        /** Whether the change is an entry of the list, which then is the player's answer. */
+        readonly isInList: boolean;
+        /** Whether this call added an entry, which then went to the room. */
+        readonly isPublished: boolean;
     }
 }
 
@@ -198,10 +200,10 @@ export class RoomMoveListHost {
         if (answer === undefined) {
             return;
         }
-        if (answer.outcome?.status !== 'appended') {
+        if (!answer.isInList) {
             link.send({ kind: 'answer', epoch, requestId, outcome: answer.outcome }, from);
         }
-        else if (answer.isRepeated) {
+        else if (!answer.isPublished) {
             this.followers.sendNext(from);
         }
     }
@@ -217,10 +219,9 @@ export class RoomMoveListHost {
             return undefined;
         }
         const key = JSON.stringify([player.principalId, requestId]);
-        const kept = this.answers.get(key) ??
-            findAcceptedRoomMove(this.dependencies.copy.log, player.principalId, requestId);
+        const kept = this.findKeptAnswer(key, player.principalId, requestId);
         if (kept) {
-            return { outcome: jsonEquals(kept.change, change) ? kept.outcome : null, isRepeated: true };
+            return toAnswer(jsonEquals(kept.change, change) ? kept.outcome : null, false);
         }
         const { outcome, entry } = computeHostedRoomMoveListChange({
             log: this.dependencies.copy.log,
@@ -237,7 +238,14 @@ export class RoomMoveListHost {
         if (entry !== null) {
             this.write(entry);
         }
-        return { outcome, isRepeated: false };
+        return toAnswer(outcome, entry !== null);
+    }
+
+    /** The answer to a report is its entry, so it goes with the list. */
+    private findKeptAnswer(key: string, principalId: string, requestId: string): KeptAnswer | undefined {
+        const { log } = this.dependencies.copy;
+        const kept = this.answers.get(key) ?? findAcceptedRoomMove(log, principalId, requestId);
+        return kept?.outcome.status === 'reported' && kept.change.listId !== log?.list.listId ? undefined : kept;
     }
 
     /** A room without a list has nothing to hand over but the appointment. */
@@ -329,4 +337,8 @@ export class RoomMoveListHost {
             .filter((session) => session.status === 'active' && session.sessionId !== self.sessionId)
             .map((session) => session.sessionId);
     }
+}
+
+function toAnswer(outcome: RoomMoveListChange.Outcome | null, isPublished: boolean): RoomMoveListHost.Answer {
+    return { outcome, isInList: outcome?.status === 'appended' || outcome?.status === 'reported', isPublished };
 }

@@ -322,13 +322,13 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         const { role, participation } = this;
         if (role?.kind === 'host') {
             const answer = role.host.judgeOwn(request);
-            if (attempt === 1 && answer?.isRepeated) {
-                role.host.followers.resendNow();
-            }
-            if (answer && answer.outcome?.status !== 'appended') {
+            if (answer?.isInList === false) {
                 this.requests.answer(request.requestId, answer.outcome);
             }
-            return this.settleAppends();
+            else if (answer?.isPublished === false && attempt === 1) {
+                role.host.followers.resendNow();
+            }
+            return this.settleAccepted();
         }
         if (attempt >= ATTEMPTS_BEFORE_CHECK) {
             void participation?.director.check();
@@ -337,12 +337,12 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
     }
 
     private update(): void {
-        this.settleAppends();
+        this.settleAccepted();
         this.watchers.forEach((watcher) => this.deliver(watcher));
     }
 
-    /** An append is answered once its move is in this browser's copy and in one more, so no single browser can lose it. */
-    private settleAppends(): void {
+    /** A move or report is answered once it is in this browser's copy and in one more, so no single browser can lose it. */
+    private settleAccepted(): void {
         const { participation, role } = this;
         if (participation === null || (role?.kind === 'host' && !role.host.followers.isHeldElsewhere())) {
             return;

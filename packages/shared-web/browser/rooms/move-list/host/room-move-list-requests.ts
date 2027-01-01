@@ -4,6 +4,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
 import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
+import { findAcceptedRoomReport } from './find-accepted-room-report.ts';
 import type { RoomMoveListLog } from './room-move-list-log.ts';
 
 const FIRST_ATTEMPT_AGAIN_MS = 1_000;
@@ -58,12 +59,20 @@ export class RoomMoveListRequests {
         }
     }
 
-    /** Answers the appends whose move is in the list. */
+    /** Answers the appends and reports that are in the list. */
     answerAccepted(log: RoomMoveListLog | null, principalId: string): void {
         for (const [requestId, { change }] of [...this.pending]) {
-            const accepted = change.action === 'append' ? findAcceptedRoomMove(log, principalId, requestId) : undefined;
-            if (accepted !== undefined) {
-                this.answer(requestId, jsonEquals(accepted.change, change) ? accepted.outcome : null);
+            if (change.action === 'append') {
+                const accepted = findAcceptedRoomMove(log, principalId, requestId);
+                if (accepted !== undefined) {
+                    this.answer(requestId, jsonEquals(accepted.change, change) ? accepted.outcome : null);
+                }
+            }
+            else if (change.action === 'report') {
+                const accepted = findAcceptedRoomReport(log, principalId, change);
+                if (accepted !== undefined) {
+                    this.answer(requestId, accepted);
+                }
             }
         }
     }

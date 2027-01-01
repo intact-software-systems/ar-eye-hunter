@@ -8,6 +8,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
+import { validateRallarJsonPayload } from '@shared/api/rallar-validation.ts';
 import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
 import {
     observeRoomDirectorLoss,
@@ -107,7 +108,7 @@ export class SimulatedBrowser {
 
 /**
  * A room with a server that keeps only members, sessions and the director, by the server's own rules, and a carrier that
- * can lose, double and delay each frame. The clock moves by hand.
+ * can lose, double and delay each frame, and takes none over the size of one message. The clock moves by hand.
  */
 export class SimulatedMoveListRoom {
     readonly timers = createManualTimers(1_000_000);
@@ -297,6 +298,9 @@ export class SimulatedMoveListRoom {
 
     private send(from: string, frame: RoomMoveListFrame, { sessionId, route }: RoomMoveListLink.Address): void {
         const text = JSON.stringify(frame);
+        if (!validateRallarJsonPayload(frame).ok) {
+            return;
+        }
         for (const { name: to } of this.browsers.values()) {
             if (to !== sessionId) {
                 continue;

@@ -1,3 +1,4 @@
+import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
@@ -51,6 +52,36 @@ describe('a list that a browser hosts', () => {
     });
 });
 
+describe('the reports of a full room', () => {
+    const names = Array.from({ length: ROOM_MOVE_LIST_LIMITS.seats }, (_, index) => `player-${index + 1}`);
+    const value = 'x'.repeat(ROOM_MOVE_LIST_LIMITS.resultBytes - 2);
+
+    it('answers each player, also when the reports together pass the size of one message', async () => {
+        const room = await openRoom(names);
+        for (const [index, name] of names.entries()) {
+            expect(await room.answer(room.browser(name).report(0, value))).toMatchObject({
+                status: 'reported',
+                result: { status: index + 1 === names.length ? 'agreed' : 'unconfirmed' }
+            });
+        }
+    });
+
+    it('gives a report that is sent again its first answer', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        const first = await room.answer(room.browser('ben').report(0, 'a draw'));
+        await room.answer(room.browser('cy').report(0, 'another result'));
+        expect(await room.answer(room.browser('ben').report(0, 'a draw'))).toEqual(first);
+    });
+});
+
+it('refuses a report that is sent again after another list replaced its own', async () => {
+    const room = await openRoom(['ada', 'ben']);
+    await room.answer(room.browser('ben').report(0, 'a draw'));
+    expect(await room.answer(room.browser('ada').open('list-2'))).toMatchObject({ status: 'opened' });
+    await room.advance(1_000);
+    expect(await room.answer(room.browser('ben').report(0, 'a draw'))).toEqual({ status: 'refused', code: 'list-unavailable' });
+});
+
 describe('a carrier that loses, doubles and reorders', () => {
     it.each([1, 2, 3, 4, 5])('keeps every browser at the same list (seed %i)', async (seed) => {
         const room = await openRoom(['ada', 'ben', 'cy']);
@@ -100,6 +131,15 @@ describe('a carrier that loses, doubles and reorders', () => {
         room.carry = () => [10];
         expect(await room.answer(room.browser('ada').append(1, 'move 1'))).toMatchObject({ status: 'appended' });
         expect(valuesOf(room, 'ben')).toEqual(upTo(1));
+    });
+
+    it('does not call a report of the host accepted before another browser has it', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        room.carry = ({ from }) => from === 'ada' ? [] : [10];
+        expect(await room.answer(room.browser('ada').report(0, 'a draw'))).toEqual({ status: 'unanswered' });
+        room.carry = () => [10];
+        expect(await room.answer(room.browser('ada').report(0, 'a draw'))).toMatchObject({ status: 'reported' });
+        expect(room.browser('ben').last).toMatchObject({ list: { result: { reports: [{ seat: 1, value: 'a draw' }] } } });
     });
 
     it('brings a browser that comes late a list that needs several frames', async () => {
