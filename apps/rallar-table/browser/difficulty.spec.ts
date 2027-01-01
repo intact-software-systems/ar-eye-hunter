@@ -12,12 +12,13 @@ test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
 
 for (const level of ['Beginner', 'Expert']) {
     for (
-        const { game, seat } of [
+        const { game, seat, firstMove } of [
             { game: 'Battleship', seat: 'Gold' },
             { game: 'Dominoes', seat: 'Ivory' },
             { game: 'Backgammon', seat: 'Onyx' },
-            { game: 'Chinese Checkers', seat: 'Ocean' },
-            { game: 'Ludo', seat: 'Gold' }
+            { game: 'Chinese Checkers', seat: 'Ocean', firstMove: /^Coral · / },
+            { game: 'Ludo', seat: 'Gold', firstMove: /^Ruby [1-6] · / },
+            { game: 'Nine Men’s Morris', seat: 'Onyx', firstMove: /^[a-g][1-7]$/ }
         ]
     ) {
         test(`${game} remembers the second seat and plays against the ${level} computer`, async ({ page }) => {
@@ -28,7 +29,10 @@ for (const level of ['Beginner', 'Expert']) {
             await expect(page.getByText(`Computer (${level})`)).toBeVisible();
             const history = page.getByRole('list', { name: 'Moves' }).getByRole('listitem');
             const humanTurn = page.getByText('Your turn', { exact: true });
-            if (game === 'Backgammon') {
+            if (firstMove) {
+                await expect(history.first()).toHaveText(firstMove);
+            }
+            else if (game === 'Backgammon') {
                 // An empty history on Onyx's turn means Onyx won the opening roll.
                 await expect(humanTurn).toBeVisible();
                 const onyxStarts = await history.count() === 0;
@@ -45,11 +49,8 @@ for (const level of ['Beginner', 'Expert']) {
                     /^Navy [A-J](?:10|[1-9]) · (Hit|Miss)$/
                 ]);
             }
-            else if (game === 'Dominoes') {
-                await expect(page.getByRole('group', { name: 'Chain' }).getByRole('img')).toBeVisible();
-            }
             else {
-                await expect(history.first()).toHaveText(game === 'Ludo' ? /^Ruby [1-6] · / : /^Coral · /);
+                await expect(page.getByRole('group', { name: 'Chain' }).getByRole('img')).toBeVisible();
             }
             await expect(humanTurn).toBeVisible();
             const request = await page.locator('body').getAttribute('data-computer');

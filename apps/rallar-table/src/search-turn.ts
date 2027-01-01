@@ -4,30 +4,37 @@ import type {
     TurnState
 } from './table-match.ts';
 
+export interface SearchLimits {
+    readonly maximumDepth: number;
+    readonly nodes: number;
+}
+
 interface SearchStrategy<P extends TurnState<number>, A> {
     readonly legalTurns: (position: P) => readonly A[];
     readonly apply: TableRules<P, A>['apply'];
     readonly evaluate: (position: P, side: P['side'], depth: number) => number;
+}
+
+interface SearchBudget {
     readonly mediumNodes: number;
     readonly hardNodes: number;
+}
+
+interface SearchDepthPolicy {
+    computeLimits(level: 'Medium' | 'Hard' | 'Expert', turnCount: number): SearchLimits;
 }
 
 interface SearchTurnInput<P extends TurnState<number>, A> {
     readonly position: P;
     readonly level: Difficulty;
     readonly random: number;
-    readonly strategy: SearchStrategy<P, A>;
+    readonly strategy: SearchStrategy<P, A> & (SearchBudget | SearchDepthPolicy);
 }
 
 interface SearchWindow {
     readonly depth: number;
     readonly alpha: number;
     readonly beta: number;
-}
-
-interface SearchLimits {
-    readonly maximumDepth: number;
-    readonly nodes: number;
 }
 
 export function searchTurn<P extends TurnState<number>, A>(
@@ -62,14 +69,18 @@ export function searchTurn<P extends TurnState<number>, A>(
     return chosen;
 }
 
-function computeSearchLimits<P extends TurnState<number>, A>(
+function computeSearchLimits(
     level: Exclude<Difficulty, 'Easy'>,
-    strategy: SearchStrategy<P, A>,
+    strategy: SearchBudget | SearchDepthPolicy,
     turnCount: number
 ): SearchLimits {
+    if (level === 'Beginner') {
+        return { maximumDepth: 1, nodes: turnCount };
+    }
+    if ('computeLimits' in strategy) {
+        return strategy.computeLimits(level, turnCount);
+    }
     switch (level) {
-        case 'Beginner':
-            return { maximumDepth: 1, nodes: turnCount };
         case 'Medium':
             return { maximumDepth: 4, nodes: strategy.mediumNodes };
         case 'Hard':

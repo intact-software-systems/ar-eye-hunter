@@ -1,4 +1,8 @@
+import { Either } from '../../../../packages/shared/resilience/Either.ts';
+
 import type { Difficulty } from '../computer-match.tsx';
+import { searchTurn, type SearchLimits } from '../search-turn.ts';
+import type { Seat } from '../table-match.ts';
 import {
     legalTurns,
     lines,
@@ -7,45 +11,36 @@ import {
     type Position
 } from './morris.ts';
 
+const strategy = {
+    legalTurns,
+    apply: (position: Position, action: Action) => Either.ofRight<string, Position>(playLegalTurn(position, action)),
+    evaluate,
+    computeLimits
+};
+
 export function chooseTurn(position: Position, level: Difficulty, random: number): Action | undefined {
-    const turns = legalTurns(position);
-    if (level === 'Easy' || turns.length <= 1) {
-        return turns[Math.floor(random * turns.length)];
-    }
-
-    // Flying can give both players over fifty choices per turn.
-    const replies = level === 'Medium' ? 0 : turns.length > 24 ? 1 : 2;
-    let best = -Infinity;
-    let chosen = turns[0];
-    for (const turn of turns) {
-        const score = -negamax(playLegalTurn(position, turn), replies, -best);
-        if (score > best) {
-            best = score;
-            chosen = turn;
-        }
-    }
-    return chosen;
+    return searchTurn({ position, level, random, strategy });
 }
 
-function negamax(position: Position, depth: number, beta: number): number {
-    if (position.result) {
-        return position.result.winner === 'draw' ? 0 : -10000 - depth;
+function computeLimits(level: 'Medium' | 'Hard' | 'Expert', turnCount: number): SearchLimits {
+    switch (level) {
+        case 'Medium':
+            return { maximumDepth: 1, nodes: turnCount };
+        case 'Hard':
+            // Flying can give both players over fifty choices per turn.
+            return { maximumDepth: turnCount > 24 ? 2 : 3, nodes: Infinity };
+        case 'Expert':
+            return { maximumDepth: 10, nodes: 4000 };
     }
-    if (depth === 0) {
-        return evaluate(position);
-    }
-    let best = -Infinity;
-    for (const turn of legalTurns(position)) {
-        const score = -negamax(playLegalTurn(position, turn), depth - 1, -best);
-        best = Math.max(best, score);
-        if (best >= beta) {
-            break;
-        }
-    }
-    return best;
 }
 
-function evaluate({ board, reserves, side }: Position): number {
+function evaluate({ board, reserves, result }: Position, side: Seat, depth: number): number {
+    if (result) {
+        if (result.winner === 'draw') {
+            return 0;
+        }
+        return result.winner === side ? 10000 + depth : -10000 - depth;
+    }
     let advantage = reserves[0] - reserves[1];
     for (const piece of board) {
         if (piece !== null) {

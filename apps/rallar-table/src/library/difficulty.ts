@@ -5,6 +5,7 @@ import {
     fourInARowGame,
     hexGame,
     mancalaGame,
+    morrisGame,
     reversiGame
 } from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
@@ -33,6 +34,7 @@ const qualifiedGames = new Set<string>([
     fourInARowGame.id,
     hexGame.id,
     mancalaGame.id,
+    morrisGame.id,
     reversiGame.id,
     battleshipGame.id,
     blackHoleGame.id,
