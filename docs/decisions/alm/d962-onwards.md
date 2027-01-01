@@ -16705,7 +16705,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1340
 
 - Date: 2026-12-25
-- Status: In force; amended by D1518
+- Status: In force; amended by D1520
 - Other entries: D1406 (a `local-checkpoint` message is itself saved, and sent again after a reload)
 - Question: "Should the ledger live only in the page's memory, or survive a reload?" The ledger is the sender's and the
   receiver's record of what was sent, received and confirmed, for reliable RTC delivery that the two ends own instead of
@@ -16763,7 +16763,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1406
 
 - Date: 2026-12-25
-- Status: In force; amended by D1518
+- Status: In force; amended by D1520
 - Other entries: D1340 (the ledger is in memory only, unchanged), D1370 (mark 2, whose reading this settles)
 - Question: "Shall I plan on both: keep `local-checkpoint` over RTC, and report leavers separately?"
 - Options: "Plan on both"; "Discuss first". Claude had first advised refusing stored messages over RTC. The maintainer asked
@@ -16780,7 +16780,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 - Number: this entry was D1371 on its branch until 2026-12-27. `main` had given that id to another decision first.
 
-### D1518
+### D1520
 
 - Date: 2027-01-01
 - Status: In force
