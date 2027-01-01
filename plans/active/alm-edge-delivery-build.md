@@ -47,6 +47,39 @@ comparison on `claude/alm-large-room-today`.
 - **Where the ledger sits.** Behind the RTC carrier's own entry points: admit, cancel, hand over, deliver. So the message
   handle, the fallback, the subscriptions and edge order need no second path.
 
+## Which sends go this way
+
+| Send over RTC that asks for a receipt                        | Way     | Its audience and its end                                                                                                                                                                                     |
+| ------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Whole room, a list, all but some, one principal              | This    | As today: frozen when it is sent                                                                                                                                                                             |
+| To the room's leader (`group-leader`)                        | This    | The leader at the send alone, whoever leads later (D164). The receipt says `leader`. Without a leader, or when the sender leads, it is refused `no-leader` before either way, and no fallback follows (D165) |
+| To nobody, as the page is alone in the room                  | Today's | Complete at once                                                                                                                                                                                             |
+| With edge order (`order: 'edge'`)                            | This    | See below                                                                                                                                                                                                    |
+| On a granted topic                                           | Today's | A player whose tab has not subscribed counts as outside the audience                                                                                                                                         |
+| With a receipt of hops or subtrees                           | Today's | It is about the relays by meaning                                                                                                                                                                            |
+| With an order that the relays keep (`orderingKey` and `seq`) | Today's | Each relay sorts by it                                                                                                                                                                                       |
+| A latest value (`latest-wins`)                               | Today's | A newer one replaces it on the way                                                                                                                                                                           |
+| For one owner (`exclusive`)                                  | None    | The RTC carrier refuses it, before either way                                                                                                                                                                |
+
+**Edge order keeps its own number.** A send on such a channel has two. The number of the channel is in the payload. It is taken
+when the application calls `send`, and counts the sends of one topic and type to one audience over both carriers. The number of
+the ledger is taken when RTC gets the send, and counts all topics of one audience. With one number, a message on another topic,
+or one that went to the server, would be a gap to one of the two. So they stay two. A lost message whose repair is asked for
+comes well within the 3 s that the director's output waits for it, so the application gets all in order.
+
+**Granted topics stay on today's way.** The other way was tried, and not kept. The signed copies, the
+audience of those who hold the grant, one player alone, and a repair to one player worked with about ten more lines. But a player whose
+tab has not subscribed counted as having the message, since a copy asks for no receipt. To go this way it would take:
+
+- a word "has it, not subscribed" in the statement, and a third state beside "has it" and "misses it" in both ledgers, the saved row and both receipts;
+- a receipt that stays open when everybody is outside the audience, as today;
+- an end at once when the sender lost the right to publish. Today's next resend says so after 2 s, and this way ran out after 8 s;
+- no resend to a player who lost the right to subscribe.
+
+No app in this repository has such a topic, and the limits document calls them a preview. Nothing of today's code could go for it
+either, as the other sends above still need it. The word in the statement would be a change of the wire format, with two updates
+of its own.
+
 ## Where it differs from the prototype, and why
 
 | Prototype                                            | Here                                                                                              | Reason                                                                                                                                                                                                      |
@@ -83,6 +116,9 @@ comparison on `claude/alm-large-room-today`.
 - **The join delays** a confirmation at each page with more than one link. Measured over four links in a row: 82 ms added when
   a link takes 2 ms, 28 ms when it takes 20 ms.
 - **Memory.** The bound of 2 MiB counts the payloads of the open messages and nothing else.
+- **A topic that became granted** while pages stay connected. A page that connected before reads it as open and sends this way.
+  A page that connected after it, and has not subscribed, then confirms a message that its application does not get. Today's way
+  counts it outside. It ends when the sender connects again.
 - **An old tab as a relay** cannot read a joined frame, so every confirmation joined towards it is lost. Only an answer to the
   second resend, whose other way leads around the old tab, still arrives.
 
@@ -102,8 +138,10 @@ comparison on `claude/alm-large-room-today`.
 5. **Saved messages** (built). A `local-checkpoint` send goes this way too, and goes on after a reload (D1406). Every test
    of a reload runs over both ways: time, hand-over, a page that does not own the work yet, a store that cannot be read.
 
-After that, in this order and not yet in detail: the other recipient modes and ordered messages;
-measuring the hold; joins, crashes, hidden and frozen pages; the conformance lane; the count of what could be deleted.
+6. **Every recipient mode, and order** (built). Sends to the room's leader go this way too. The section "Which sends go this
+   way" says which do not, and each of those has a test that it goes and ends with the setting on as with it off.
+
+After that, in this order and not yet in detail: measuring the hold; joins, crashes, hidden and frozen pages; the conformance lane; the count of what could be deleted.
 
 - **A receiver that reloaded too.** Its tab forgot what it had handed its application. It hears a message again if its
   confirmation did not reach the sender, or if the sender hands the message to the server, which gets the whole audience of a
