@@ -99,6 +99,7 @@ One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 
 
 - **F stays in the other rooms.** It lost nothing among the pages that were not slowed.
 - **O is undecided, not failed:** one round more with a loss than T (one-sided p 0.50), and more cases of both kinds. 375 of its 469 lost pairs are of round 65303, in which T, EB and the slowed page under F lost messages too. Read so far: nearly all copies arrived at the pages they were sent to, and the players behind the slowed page then lacked the message. Why the server's copies did not reach them in time is traced after the last counted round, for T and O alike.
+- **A fault of `main` that every way shares is to be looked for in that trace.** While a page connects or connects again, only the state cache reads what comes in from the server. A room message sent to it then is confirmed `delivered`, and the application never gets it. Another session found this, with a failing test at 4759ee07f on `claude/alm-narrow-resend-trial`. Misses and wrong `acknowledged` at a page that had just connected again are told apart, counted alike for all ways. The marks stand as they are.
 - **3 rounds started unlike** (65312, 65314, 65316): the slowed page served shares that differ by more than 0.15 between two ways. Without them the verdicts are the same.
 
 Told, and no mark in this room:
