@@ -18,8 +18,10 @@ export interface ResolveALAudiencePathPeerIdsInput {
  * The next hops of an edge delivery frame that names fewer than half of the sessions its layout places: one shortest
  * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
  * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
- * left. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for any
- * other message, and when no open neighbour leads to a recipient this peer owes, which leaves the choice to the caller.
+ * left. Beside an open neighbour, one whose link is closed stays in the answer when no other way leads to its recipient.
+ * Empty when no open neighbour leads to a recipient this peer owes: the frame's two ends repair that sooner, and cheaper,
+ * than every neighbour carrying it. Undefined for any other message, and where no layout places a recipient, which leaves
+ * the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { layouts, msg, recipientPeerIds } = input;
@@ -83,7 +85,7 @@ function resolveLayoutPathPeerIds(
     { msg, fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
     { ownablePeerIds, adjacency, placedPeerIds, originTree }: LayoutPaths,
     onPathPeerIds: ReadonlySet<string>
-): readonly string[] | undefined {
+): readonly string[] {
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const visitedPeerIds = new Set([...msg.diagnostics?.visitedPeerIds ?? [], msg.id.senderId, selfPeerId]);
     const leftTree = (fromPeerId !== undefined && originTree.get(selfPeerId) !== fromPeerId) ||
@@ -105,9 +107,9 @@ function resolveLayoutPathPeerIds(
         }
         return isBelowSelf ? [branchPeerId] : [];
     }));
-    return branches.length > 0 && !openPeerIds.some((peerId) => hopPeerIds.has(peerId))
-        ? undefined
-        : ownablePeerIds.filter((peerId) => hopPeerIds.has(peerId));
+    return openPeerIds.some((peerId) => hopPeerIds.has(peerId))
+        ? ownablePeerIds.filter((peerId) => hopPeerIds.has(peerId))
+        : [];
 }
 
 /**

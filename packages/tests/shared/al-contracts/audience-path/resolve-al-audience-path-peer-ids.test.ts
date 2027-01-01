@@ -56,6 +56,19 @@ describe('the children a peer owns for an edge delivery frame to a small part of
             .toEqual(['d', 'y']);
     });
 
+    it('sends to nobody when no neighbour with an open link leads to a recipient', () => {
+        const layout: NextHops = { o: ['a', 'b'], a: ['o', 'x'], b: ['o', 'y'], x: ['a'], y: ['b'] };
+
+        expect(resolveChildren({ layout, self: 'o', recipients: ['x'], connected: ['b'] })).toEqual([]);
+        expect(resolveChildren({ layout, self: 'a', from: 'o', visited: ['o', 'a'], recipients: ['x'], connected: ['o'] })).toEqual([]);
+    });
+
+    it('sends the first copy to half of the room or more to every neighbour that leads to somebody, open or not', () => {
+        const layout: NextHops = { o: ['a', 'b'], a: ['o', 'x'], b: ['o', 'y'], x: ['a'], y: ['b'] };
+
+        expect(resolveChildren({ layout, self: 'o', recipients: ['a', 'b', 'x', 'y'], connected: ['b'] })).toEqual(['a', 'b']);
+    });
+
     it('carries a copy on that reached it another way', () => {
         expect(resolveChildren({ self: 'b', from: 'o', visited: ['o', 'b'], recipients: ['y'] })).toEqual(['x']);
         expect(resolveChildren({ self: 'x', from: 'b', visited: ['o', 'b', 'x'], recipients: ['y'] })).toEqual(['y']);
