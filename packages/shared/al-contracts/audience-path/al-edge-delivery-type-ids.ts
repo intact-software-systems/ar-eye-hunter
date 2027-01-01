@@ -9,7 +9,7 @@ export const AL_EDGE_CONFIRMATION_TYPE_ID = 'al.edge.confirmation';
 
 /**
  * The same two for a repair that one way did not bring. A relay passes the one copy on every way there is. The answers to
- * it, one from each recipient, would flood a mesh that way, so each takes one way that shares no link with its first.
+ * it, one from each recipient, would flood a mesh that way, so each takes its first way and one around that.
  */
 export const AL_EDGE_EVERY_WAY_COPY_TYPE_ID = 'al.edge.copy.every-way';
 export const AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID = 'al.edge.confirmation.other-way';

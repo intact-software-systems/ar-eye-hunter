@@ -270,6 +270,36 @@ describe('an unreceipted multicast carried through a mesh of 30', () => {
             expect(confirmToEach(0).filter(({ isReached, frames, distance }) => !isReached || frames !== distance)).toEqual([]);
         });
 
+        it.each([[AL_EDGE_CONFIRMATION_TYPE_ID], [AL_EDGE_COPY_TYPE_ID]])('follows the accepted one alone also to several recipients (%s)', (typeId) => {
+            const input = { origin: 's0', recipients: ['s4', 's11', 's17', 's22', 's27'], layoutOf: () => mesh, closed: [], typeId };
+            const alone = carry(input);
+            const both = carry({ ...input, previousLayoutOf: () => older });
+
+            expect(both.links).toEqual(alone.links);
+        });
+
+        it('brings the answer on two ways to everybody while the links that the accepted one adds are not open yet', () => {
+            const swapped = [1, 4, 8, 12, 16, 19, 23, 26].reduce((layout, index) => swapRingLinks(layout, index, (index + 13) % 30), mesh);
+            const closed = sessionIds.flatMap((peerId) =>
+                swapped[peerId]!.filter((next) => !mesh[peerId]!.includes(next)).map((next) => [peerId, next] as const)
+            );
+            const recipients = ['s5', 's10', 's14', 's21'];
+            const missed = sessionIds.filter((origin) => !recipients.includes(origin)).flatMap((origin) => {
+                const { reached } = carry({
+                    origin,
+                    recipients,
+                    layoutOf: () => swapped,
+                    previousLayoutOf: () => mesh,
+                    closed,
+                    typeId: AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
+                });
+                return recipients.filter((peerId) => !reached.has(peerId)).map((peerId) => `${origin}>${peerId}`);
+            });
+
+            expect(closed.length).toBeGreaterThan(0);
+            expect(missed).toEqual([]);
+        });
+
         it.each([1, 2, 3])('still takes few links when %i of 4 pages know only the older one', (knowOlderAlone) => {
             const confirmed = confirmToEach(knowOlderAlone);
 
@@ -455,6 +485,13 @@ function createRingMesh(sessionIds: readonly string[]): NextHops {
     return Object.fromEntries(
         sessionIds.map((peerId, index) => [peerId, [at(index + 1), at(index - 1), at(index + 7), at(index - 7)]])
     );
+}
+
+/** Links `left` and `right` across instead of each to the next one, as a planner that moves two links. */
+function swapRingLinks(layout: NextHops, left: number, right: number): NextHops {
+    const [a, b, c, d] = [left, left + 1, right, right + 1].map((index) => `s${index % 30}`) as [string, string, string, string];
+    const replace = (peerId: string, gone: string, added: string) => [...layout[peerId]!.filter((next) => next !== gone), added];
+    return { ...layout, [a]: replace(a, b, c), [b]: replace(b, a, d), [c]: replace(c, d, a), [d]: replace(d, c, b) };
 }
 
 function computeDistance(layout: NextHops, from: string, to: string): number {

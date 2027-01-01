@@ -24,8 +24,9 @@ export interface ResolveALAudiencePathPeerIdsInput {
  * The next hops of an edge delivery frame: one shortest path to each recipient instead of every way there is, which in a
  * mesh is the whole room (D1370). A copy that names half or more of the sessions its layout places takes every way, as
  * today's sends to the room do; a confirmation takes its paths however many senders it names, and the other way too when it
- * answers such a copy. The accepted layout decides. A replaced one still in force only serves where the accepted one leads
- * nowhere: pages that followed both would pass one confirmation on over most of the mesh. Beside an open neighbour, one
+ * answers such a copy. The accepted layout decides. A replaced one still in force only serves where the accepted one has no
+ * open way: pages that followed both would pass one confirmation on over most of the mesh. The rare answer on two ways takes
+ * them in both, as it is the one that has to come through. Beside an open neighbour, one
  * whose link is closed stays in the answer when no other way leads to its recipient. Empty when no open neighbour leads to
  * a recipient this peer owes: the frame's two ends repair that sooner, and cheaper, than every neighbour carrying it.
  * Undefined for any other message, for a copy that is to take every way, and where no layout places a recipient, which
@@ -36,13 +37,20 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
     if (!isALEdgeDeliveryFrame(msg) || isALEdgeEveryWayCopy(msg)) {
         return undefined;
     }
-    const layoutHops = layouts.flatMap((layout) => toLayoutPaths(msg, recipientPeerIds, layout) ?? [])
-        .map((paths) =>
-            isALEdgeOtherWayConfirmation(msg) && paths.originPeerId === msg.id.senderId
-                ? resolveTwoWaysPeerIds(input, paths)
-                : resolveLayoutPathPeerIds(input, paths)
-        );
-    return layoutHops.find((peerIds) => peerIds.length > 0) ?? layoutHops[0];
+    const layoutPaths = layouts.flatMap((layout) => toLayoutPaths(msg, recipientPeerIds, layout) ?? []);
+    if (layoutPaths.length === 0) {
+        return undefined;
+    }
+    if (isALEdgeOtherWayConfirmation(msg)) {
+        return [...new Set(layoutPaths.flatMap((paths) => resolveTwoWaysPeerIds(input, paths)))];
+    }
+    for (const paths of layoutPaths) {
+        const hopPeerIds = resolveLayoutPathPeerIds(input, paths);
+        if (hopPeerIds !== undefined) {
+            return hopPeerIds;
+        }
+    }
+    return [];
 }
 
 interface LayoutPaths {
@@ -92,12 +100,13 @@ function toLayoutPaths(
  * Every page derives the same tree of shortest paths from the origin and serves the recipients below itself, and those
  * whose own branch the copy shows as never sent to. A copy that shows that it left the tree, around a closed link or
  * between two layouts, is carried on to every recipient it has not visited, as long as an open way avoids the sessions
- * it visited. With several recipients it can still end at a session that passed on an earlier copy.
+ * it visited. With several recipients it can still end at a session that passed on an earlier copy. Undefined when no open
+ * way leads to a recipient that this peer owes, and empty when it owes nobody.
  */
 function resolveLayoutPathPeerIds(
     { msg, fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
     { ownablePeerIds, adjacency, placedPeerIds, originTree }: LayoutPaths
-): readonly string[] {
+): readonly string[] | undefined {
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const onPathPeerIds = new Set(placedPeerIds.flatMap((peerId) => toPathToRoot(originTree, peerId)));
     const visitedPeerIds = new Set([...msg.diagnostics?.visitedPeerIds ?? [], msg.id.senderId, selfPeerId]);
@@ -120,9 +129,9 @@ function resolveLayoutPathPeerIds(
         }
         return isBelowSelf ? [branchPeerId] : [];
     }));
-    return openPeerIds.some((peerId) => hopPeerIds.has(peerId))
+    return branches.length === 0 || openPeerIds.some((peerId) => hopPeerIds.has(peerId))
         ? ownablePeerIds.filter((peerId) => hopPeerIds.has(peerId))
-        : [];
+        : undefined;
 }
 
 /**
@@ -132,9 +141,14 @@ function resolveLayoutPathPeerIds(
  * it is not left out here as it is elsewhere.
  */
 function resolveTwoWaysPeerIds(
-    { fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
-    { neighborPeerIds, adjacency, originPeerId, placedPeerIds, originTree }: LayoutPaths
+    input: ResolveALAudiencePathPeerIdsInput,
+    paths: LayoutPaths
 ): readonly string[] {
+    const { msg, fromPeerId, connectedPeerIds = [] } = input;
+    const { neighborPeerIds, adjacency, originPeerId, placedPeerIds, originTree } = paths;
+    if (originPeerId !== msg.id.senderId) {
+        return resolveLayoutPathPeerIds(input, paths) ?? [];
+    }
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const hopPeerIds = new Set(placedPeerIds.flatMap((recipientPeerId) => {
         const firstWay = toPathToRoot(originTree, recipientPeerId).toReversed();

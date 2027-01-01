@@ -27,7 +27,7 @@ comparison on `claude/alm-large-room-today`.
   receivers count each copy as an arrival, which they never refuse.
 - **Before it goes.** In this product a page that hides, freezes or closes disconnects in the same tick, as `disconnect()`
   does. Each of them ends in `closeBrowserTransportResources`, which first confirms what the page has and passes on what it
-  holds of others. The links close once these frames left, at most 100 ms later, and the server clock answers its last
+  holds of others. The links close once these frames left, at most 100 ms later (a page that is frozen then keeps them until it runs again), and the server clock answers its last
   reading until then. A page that owes no confirmation closes at once. No timer is in the path of a confirmation, as a
   closed page runs none. A page that leaves its room, and stays, confirms while it is still a member, and holds no
   confirmation for the next 250 ms.
@@ -59,9 +59,10 @@ comparison on `claude/alm-large-room-today`.
 - **Leaving.** A page that crashes does not confirm what it still holds. Nor does one whose channel is full when it goes, as
   there is no second try, or one that goes before the copy arrives.
 - **Two layouts in force.** For some seconds after each join and leave, pages hold a new layout and the one it replaced. A
-  frame follows the new one, and the old one only where the new one leads nowhere. Following both, as D1370 says, sent one
+  frame follows the new one, and the old one only where the new one has no open way. The rare answer on two ways takes them in both. Following both, as D1370 says, sent one
   confirmation over 142 links on average in a mesh of 100, where the shortest way is 5.3. While some pages do not know the
-  new layout yet, it is 16 to 26 links, and up to 4.5 % of the confirmations miss and need a resend. These figures are of the
+  new layout yet, it is 16 to 26 links, and up to 4.5 % of the confirmations miss and need a resend. Those are confirmations to one
+  sender; one that names five costs about 220 then. These figures are of the
   routing function alone. In a run of 100 pages the change took the confirmation frames of a message from 381 to 166.
 - **A hostile sender** can make up streams and push those of others out of the 4,096 that a page remembers. Those senders
   then hear of fewer positions and send again.
