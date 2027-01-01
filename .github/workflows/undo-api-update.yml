@@ -7,8 +7,8 @@ on:
       action:
         description: Take the last API update back and hold later ones, or let them in again
         type: choice
-        options: [undo, release the hold]
-        default: undo
+        options: [choose an action, undo, release the hold]
+        default: choose an action
         required: true
 
 permissions:
@@ -33,6 +33,17 @@ jobs:
     timeout-minutes: 75
     environment: production
     steps:
+      # GitHub always begins with one of the choices, and none that changes the server may be that one.
+      - name: Refuse a run without an action
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          [[ "${ACTION}" == 'choose an action' ]] || exit 0
+          text='No action was chosen. Nothing was changed. Start this workflow again with `undo` or `release the hold`.'
+          echo "::error title=Undo API Update::${text}"
+          echo "${text}" >> "${GITHUB_STEP_SUMMARY}"
+          exit 1
+
       - name: Checkout repo
         uses: actions/checkout@v7
 
@@ -71,7 +82,7 @@ jobs:
             exit 1
           }
           source ./rallar-public-rollout.sh
-          run_rallar_public_rollout ./25-undo-api-rollout.sh "$@"
+          run_rallar_public_rollout 0 ./25-undo-api-rollout.sh "$@"
           REMOTE
           exit_code="${PIPESTATUS[0]}"
           set -e

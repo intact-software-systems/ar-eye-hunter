@@ -54,11 +54,14 @@ roll_out_commit() {
 }
 
 # Whether the SQL on the input only adds tables, plain indexes, or columns of a built-in type that may be empty or have a
-# default. Any other statement, also a harmless one, counts as no.
+# default. Any other statement, also a harmless one, counts as no, and so does text whose end this cannot tell for sure. A
+# comment is taken away only outside of quotes.
 is_rallar_migration_additive() {
-	local column='ADD COLUMN (IF NOT EXISTS )?[^ ,]+ [A-Z]+(\([0-9]+\))?( NOT NULL DEFAULT [^ ,]+| DEFAULT [^ ,]+( NOT NULL)?)?' statements
-	statements="$(sed 's/--.*//' | tr '[:lower:]\n\t' '[:upper:]  ' | tr ';' '\n' | sed -E 's/ +/ /g; s/^ //; s/ $//; /^$/d')" || return 1
-	[[ -n "${statements}" && "${statements}" != *' REFERENCES '* ]] &&
+	local column='ADD COLUMN (IF NOT EXISTS )?[^ ,]+ [A-Z]+(\([0-9]+\))?( NOT NULL DEFAULT [^ ,]+| DEFAULT [^ ,]+( NOT NULL)?)?' sql statements
+	sql="$(sed -zE "s/('[^']*'|\"[^\"]*\")|--[^\n]*/\1/g")" || return 1
+	[[ "${sql}" != *'/*'* && "${sql}" != *'\'* && "${sql}" != *'$'* ]] || return 1
+	statements="$(tr '[:lower:]\n\t' '[:upper:]  ' <<<"${sql}" | tr ';' '\n' | sed -E 's/ +/ /g; s/^ //; s/ $//; /^$/d')" || return 1
+	[[ -n "${statements}" && "${statements}" != *REFERENCES* ]] &&
 		! grep -qvE "^CREATE (TABLE|INDEX) |^ALTER TABLE [^ ,]+ ${column}(, ${column})*\$" <<<"${statements}"
 }
 
@@ -80,26 +83,39 @@ compare_migrations() {
 }
 
 undo_rollout() {
-	local build_dir="$1" running_commit earlier_commit
+	local build_dir="$1" running_commit earlier_commit left_commit refusal
 	running_commit="$(git -C "${build_dir}" rev-parse HEAD)"
-	earlier_commit="$(read_rallar_api_rollout_before "${running_commit}")"
+	left_commit="$(read_rallar_api_undo_to_complete "${build_dir}" "${running_commit}")"
+	if [[ -n "${left_commit}" ]]; then
+		earlier_commit="${running_commit}"
+		running_commit="${left_commit}"
+	else
+		earlier_commit="$(read_rallar_api_rollout_before "${running_commit}")"
+	fi
+	refusal='Nothing was changed, and nothing is on hold. Repair `main` and merge that: it rolls out by itself.'
+	if is_rallar_api_on_hold "${build_dir}"; then
+		refusal='Nothing was changed, and the earlier hold stays. Repair `main`, then start this workflow with `release the hold`.'
+	fi
 	if [[ -z "${earlier_commit}" ]]; then
-		say_on_run_page "There is no earlier rollout to go back to. Nothing was changed. The server notes each rollout that completes; the API runs \`${running_commit}\`."
+		say_on_run_page "There is no earlier rollout to go back to. ${refusal} The server notes each rollout that completes; the API runs \`${running_commit}\`."
 		return 1
 	fi
 	compare_migrations "${earlier_commit}" "${running_commit}"
 	if [[ -n "${blocking_migrations}" ]]; then
-		say_on_run_page "The running release changed the database in a way that the build before it may not be able to use: ${blocking_migrations}. Nothing was changed, and no new hold was set. Repair \`main\` and let the repair roll out."
+		say_on_run_page "The running release changed the database in a way that the build before it may not be able to use: ${blocking_migrations}. ${refusal}"
 		return 1
 	fi
 
-	hold_rallar_api_rollouts "${build_dir}" "${earlier_commit}"
-	echo "API rollouts are on hold. Going back from ${running_commit} to ${earlier_commit}."
-	if ! roll_out_commit "${earlier_commit}" --kept-build; then
-		say_on_run_page "The undo failed on the way from \`${running_commit}\` to \`${earlier_commit}\`. API rollouts stay on hold. \`/api/time\` says what runs. Start \`undo\` again, or \`release the hold\` to go forward."
+	if ! hold_rallar_api_rollouts "${build_dir}" "${earlier_commit}" "${running_commit}"; then
+		say_on_run_page 'The hold could not be written, so nothing was changed. Look whether the disk of the server is full.'
 		return 1
 	fi
-	say_on_run_page "The API went back from \`${running_commit}\` to \`${earlier_commit}\`. Later merges do not reach it until you start this workflow with \`release the hold\`. The web pages were not changed."
+	echo "API rollouts are on hold. Going back from ${running_commit} to ${earlier_commit}."
+	if ! roll_out_commit "${earlier_commit}" --kept-build; then
+		say_on_run_page "The undo failed on the way from \`${running_commit}\` to \`${earlier_commit}\`. API rollouts stay on hold. \`/api/time\` says what runs. Start \`undo\` again, which completes the same undo."
+		return 1
+	fi
+	say_on_run_page "The API went back from \`${running_commit}\` to \`${earlier_commit}\`. Later merges do not reach it. First repair \`main\`, then start this workflow with \`release the hold\`: released before that, the bad release comes back. Each more \`undo\` goes one more release back. The web pages were not changed."
 	if [[ -n "${added_migrations}" ]]; then
 		say_on_run_page "The database keeps these migrations, which only add something: ${added_migrations}."
 	fi

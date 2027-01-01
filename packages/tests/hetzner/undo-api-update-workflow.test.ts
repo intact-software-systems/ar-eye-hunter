@@ -86,16 +86,47 @@ function runUndo(context: TestContext, host: UndoHost, action: string, environme
     });
 }
 
+/** Starts a rollout that holds the lock on the server until the returned function ends it. */
+async function startRollout(context: TestContext, host: UndoHost): Promise<() => void> {
+    const rollout = spawn('bash', [
+        '-c',
+        'source "$LOCK_SCRIPT" && rallar_lock_controller && echo held && cat && echo "rollout ended" >>"$HOST_HOME/effects"'
+    ], {
+        env: { ...host.environment, LOCK_SCRIPT: path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-lock.sh') },
+        stdio: ['pipe', 'pipe', 'inherit']
+    });
+    context.onTestFinished(() => {
+        rollout.kill('SIGKILL');
+    });
+    await once(rollout.stdout, 'data', { signal: context.signal });
+    return () => rollout.stdin.end();
+}
+
+async function waitUntilUndoWaits(host: UndoHost): Promise<void> {
+    await vi.waitFor(async () => expect(await readFile(host.at('runner/undo-api-update.log'), 'utf8')).toContain('Waiting until no rollout runs'), 5_000);
+}
+
 async function readWorkflow(name: string): Promise<UndoWorkflow> {
     return load(await readFile(path.join(repoRoot, '.github/workflows', name), 'utf8')) as UndoWorkflow;
 }
 
 describe('the workflow Undo API Update', () => {
-    it('offers the two actions and nothing else', async () => {
+    it('offers the two actions, and begins with none chosen', async () => {
         const { inputs } = (await readWorkflow(workflowFile)).on.workflow_dispatch;
 
         expect(Object.keys(inputs)).toEqual(['action']);
-        expect(inputs.action).toMatchObject({ type: 'choice', options: ['undo', 'release the hold'] });
+        expect(inputs.action).toMatchObject({ type: 'choice', options: ['choose an action', 'undo', 'release the hold'], default: 'choose an action' });
+    });
+
+    it('does not reach the server when no action is chosen, and says so', async (context) => {
+        const host = await createUndoHost(context);
+
+        await expect(runUndo(context, host, 'choose an action')).rejects.toMatchObject({
+            stdout: expect.stringContaining('::error title=Undo API Update::No action was chosen. Nothing was changed.')
+        });
+
+        expect(await readdir(host.at('host'))).toEqual([]);
+        expect(await readFile(host.at('summary'), 'utf8')).toContain('No action was chosen.');
     });
 
     it.for(['hetzner-supported-distributed-manifests.yml', 'deploy-hetzner-controller.yml', 'hetzner-headless-browsers.yml'])(
@@ -134,23 +165,30 @@ describe('the workflow Undo API Update', () => {
 
     it('waits for the rollout that runs on the server', async (context) => {
         const host = await createUndoHost(context);
-        const rollout = spawn('bash', [
-            '-c',
-            'source "$LOCK_SCRIPT" && rallar_lock_controller && echo held && cat && echo "rollout ended" >>"$HOST_HOME/effects"'
-        ], {
-            env: { ...host.environment, LOCK_SCRIPT: path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-lock.sh') },
-            stdio: ['pipe', 'pipe', 'inherit']
-        });
-        context.onTestFinished(() => {
-            rollout.kill('SIGKILL');
-        });
-        await once(rollout.stdout, 'data', { signal: context.signal });
+        const endRollout = await startRollout(context, host);
 
         const undone = runUndo(context, host, 'undo');
-        await vi.waitFor(async () => expect(await readFile(host.at('runner/undo-api-update.log'), 'utf8')).toContain('Waiting until no rollout runs'), 5_000);
-        rollout.stdin.end();
+        await waitUntilUndoWaits(host);
+        endRollout();
         await undone;
 
         expect(await readFile(host.at('host/effects'), 'utf8')).toBe('rollout ended\nundo|1\n');
+    });
+
+    it('undoes nothing when its run was cancelled while it waited', async (context) => {
+        const host = await createUndoHost(context);
+        // The first reader of what the server says is the run on GitHub.
+        await writeFile(host.at('bin/tee'), '#!/usr/bin/env bash\n[[ -e "$HOME/reader" ]] || echo "$$" >"$HOME/reader"\nexec /usr/bin/tee "$@"\n', {
+            mode: 0o755
+        });
+        const endRollout = await startRollout(context, host);
+        const undone = expect(runUndo(context, host, 'undo')).rejects.toThrow();
+        await waitUntilUndoWaits(host);
+
+        process.kill(Number(await readFile(host.at('runner/reader'), 'utf8')), 'SIGKILL');
+        endRollout();
+        await undone;
+
+        expect(await readFile(host.at('host/effects'), 'utf8')).toBe('rollout ended\n');
     });
 });

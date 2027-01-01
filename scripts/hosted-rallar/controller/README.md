@@ -1681,7 +1681,7 @@ to a new folder on the VM, waits there up to 30 minutes for the controller lock,
 ```
 
 - **Notes.** `08-rollout-controller.sh` adds the build folder of each API rollout that passed its health checks to
-  `/var/lib/rallar-controller/completed-api-rollouts`, the running one last, at most 20. A commit that is not on `main` is left out. One that completes
+  `/var/lib/rallar-controller/completed-api-rollouts`, the running one last, at most 20. A commit that is not on `main`, or from before the undo existed, is left out. One that completes
   again ends the list at its old place, so a second undo goes further back.
 - **Undo** takes the commit before the running one in that list, sets the hold, and runs the rollout script of that same commit, from the git clone on the
   VM, with `--kept-build`. That starts the folder in which the commit ran before, without a download or a build, and needs no network.
@@ -1689,12 +1689,13 @@ to a new folder on the VM, waits there up to 30 minutes for the controller lock,
   `/opt/rallar/releases`. After an undo the build further back stays too, when it is still there. An undo starts a kept build only when the list names its folder,
   git finds the commit's files unchanged, and the names, modes and sizes of all files of the packages and pages are as they were when the rollout completed.
   Otherwise it says so, and installs and builds again. The pages keep the settings they were built with.
-- **Hold.** It is the file `API-ROLLOUTS-ARE-ON-HOLD` in the folder of the running build, and names the one commit that may still roll out. The rollout
+- **Hold.** It is the file `API-ROLLOUTS-ARE-ON-HOLD` in the folder of the running build, and names the one commit that may still roll out. Until an
+  undo completes, a second line names the commit it leaves, and `undo` once more completes that same one. `02-deploy-controller.sh` does not read the hold. The rollout
   script reads it under the controller lock before it changes anything, and carries it into the folder of the build that it lets through. A rollout
   script from before the hold existed refuses it too: git shows the file as a local change of the running build.
 - **A held run** rolls nothing out and runs no test. Its page says so. A run of a push is green, because nothing is broken; a run that somebody started is red,
   because it did not do what was asked.
-- **Migrations** are never taken back. Undo goes over a migration only when each of its statements adds a table, a plain index, or a column that may be
+- **Migrations** are never taken back. Undo goes over a migration only when each of its statements adds a table without a reference, a plain index, or a column that may be
   empty or has a default. Any other one makes it refuse before the hold. It knows few forms of SQL, so it can refuse a harmless one.
 - **Release** removes the hold and rolls out the newest commit of `main`. It runs no distributed test; start **Run Hetzner Supported Distributed Manifests**
   by hand for that.

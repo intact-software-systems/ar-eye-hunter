@@ -87,22 +87,25 @@ AR Eye Hunter and Relic Hunters make no accounts; [the accounts page](./hosted-a
 
 ### The API: take the last update back
 
-1. **Undo API Update** with `undo`. It brings back the build that ran before, and holds later ones: merges do not reach the API until you
+1. **Undo API Update**, and choose `undo`. It brings back the build that ran before, and holds later ones: merges do not reach the API until you
    release the hold. Every player loses the connection for some seconds, as at each rollout. When another rollout runs, it waits for that one.
    The server keeps that build, so nothing is downloaded: 9 to 15 s on a test machine. The page says when the build had to be made again; that takes some minutes.
 2. Good is a green run. Its page says from which commit to which the API went. Join a room to check. Still bad: `undo` once more goes one update further back.
-3. Repair `main`: open the faulty pull request, **Revert**, and merge that.
-4. **Undo API Update** with `release the hold`. The newest commit of `main` goes to the API at once, without a distributed test.
+   Start it only once for each update: two runs of `undo` are two updates back.
+3. Repair `main`: open the faulty pull request, **Revert**, and merge that. Merge nothing else until step 4: each merge still publishes the web pages, and after
+   some days of merges the newer pages meet the older API.
+4. Only after the repair: **Undo API Update** with `release the hold`. The newest commit of `main` goes to the API at once, without a distributed test.
+   Without the repair that is the bad update again.
 
 What the page of the run can say instead:
 
-| It says                                  | Do                                                                                                                                                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "There is no earlier rollout to go back" | The server notes each rollout that completes, and knows only the one that runs. Nothing was changed. Revert on `main` and merge                                                                          |
-| "changed the database in a way"          | The build before may not be able to use the database any more. Nothing was changed, and no new hold was set. Revert or repair on `main` and merge                                                        |
-| "The undo failed"                        | The hold stays. Look at `/api/time`, then start `undo` again. A server that does not start: [A server stays stopped](#a-server-stays-stopped)                                                            |
-| "the rollout of … failed"                | After `release the hold`: the hold is gone. Look at `/api/time`, then start **Deploy Hetzner Controller** with `rollout`                                                                                 |
-| "API rollouts are on hold"               | On the page of another workflow: that run did not reach the API. A run of a push is green all the same; a run that somebody started is red. Nothing is broken. To let other commits in, release the hold |
+| It says                                  | Do                                                                                                                                                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "There is no earlier rollout to go back" | The server notes each rollout that completes, and knows none before the one that runs. Nothing was changed. Revert on `main` and merge; when the page says that an earlier hold stays, `release the hold` after that |
+| "changed the database in a way"          | The build before may not be able to use the database any more. Nothing was changed. Revert or repair on `main` and merge; when the page says that an earlier hold stays, `release the hold` after that               |
+| "The undo failed"                        | The hold stays. Look at `/api/time`, then start `undo` again: it completes the same undo and goes no further back. A server that does not start: [A server stays stopped](#a-server-stays-stopped)                   |
+| "the rollout of … failed"                | After `release the hold`: the hold is gone. Look at `/api/time`, then start **Deploy Hetzner Controller** with `rollout`                                                                                             |
+| "API rollouts are on hold"               | On the page of another workflow: that run did not reach the API. A run of a push is green all the same; a run that somebody started is red. Nothing is broken. To let other commits in, release the hold             |
 
 The button leaves two things as they are. **The database**: a build from before may not read what a newer one saved. **The web pages**: they stay on the
 newer release, and a newer page can refuse an older API. Then [take the page back too](#a-games-page).
@@ -137,7 +140,7 @@ More: [the API](../scripts/hosted-rallar/controller/README.md#going-back-on-the-
 
 ### A server stays stopped
 
-The rollout's database change did not finish. Roll the same commit out once more. If that fails too, an older commit alone does not help:
+The rollout's database change did not finish. Roll the same commit out once more; when it came from an undo, start `undo` again, which does that. If that fails too, an older commit alone does not help:
 
 1. Hold the automatic update. API: **Actions**, **Run Hetzner Supported Distributed Manifests**, the menu **…**, **Disable workflow**, and cancel
    its runs that wait. Games server: the variable [above](#the-games-server).
@@ -151,7 +154,8 @@ The rollout's database change did not finish. Roll the same commit out once more
 
    Good is `Restored in`. It then names `./08-rollout-controller.sh`: do not run that, because it takes `main` and the failing change again.
 4. Roll out the commit that ran last from GitHub: **Deploy Hetzner Controller** with `rollout` and that commit as `ref`, or **Deploy Hetzner Games**.
-   Then repair `main`, and let the automatic update in again.
+   Then repair `main`, and let the automatic update in again. While API rollouts are on hold, the server takes only the held commit: `release the hold` lets
+   the others in, and comes after the repair.
 
 ## The disk is full
 

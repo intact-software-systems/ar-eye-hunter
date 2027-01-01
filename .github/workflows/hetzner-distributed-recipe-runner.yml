@@ -666,8 +666,6 @@ jobs:
 
           rollout_controller() {
             echo "RALLAR_OPERATION_STAGE=rollout-controller"
-            # An undo takes minutes and is in no queue with this run, which then meets the hold that the undo set.
-            (source ./rallar-controller-lock.sh && rallar_lock_controller 1800)
             if bool_enabled "${RALLAR_PRESERVE_PUBLIC_SETTINGS:-0}"; then
               source ./rallar-api-effective-env.sh
               source ./rallar-public-spa-env.sh
@@ -675,7 +673,8 @@ jobs:
             fi
             echo "RALLAR_WORKER_LIFECYCLE_STARTED=true"
             ./10-stop-headless-workers.sh || true
-            run_rallar_public_rollout
+            # An undo is in no queue with this run, which waits for it and then meets the hold that the undo set.
+            run_rallar_public_rollout 1800
             echo "Rollout completed; skipping duplicate Playwright install during headless worker start."
             RALLAR_INSTALL_PLAYWRIGHT=0
             export RALLAR_INSTALL_PLAYWRIGHT

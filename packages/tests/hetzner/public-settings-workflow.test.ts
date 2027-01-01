@@ -434,6 +434,18 @@ describe('public settings preservation at workflow boundaries', () => {
         expect(outcome.effects).toBe('');
     });
 
+    it('waits with its rollout for an undo that takes the lock until the last moment', async (context) => {
+        const directory = await createRunnerFixture(context);
+        const stopWorkers = path.join(directory, 'rallar-controller/10-stop-headless-workers.sh');
+        const undo = 'flock "$RALLAR_CONTROLLER_LOCK_ROOT/controller.lock" bash -c \'echo taken; exec >&- 2>&-; sleep 1; echo "undo ended" >>"$EFFECTS"\'';
+        await writeFile(stopWorkers, `#!/usr/bin/env bash\nread -r < <(${undo})\n`);
+
+        const outcome = await runRunnerWorkflow(context, directory);
+
+        expect(outcome.outputs.exit_code).toBe('0');
+        expect(outcome.effects).toMatch(/^undo ended\nrollout\|/);
+    });
+
     it.for([
         { agentSource: 'hetzner', rollout: 'true', failureVariable: 'WORKER_START_EXIT', expectedExit: '37' },
         { agentSource: 'mixed', rollout: 'true', failureVariable: 'RECIPE_EXIT', expectedExit: '42' },

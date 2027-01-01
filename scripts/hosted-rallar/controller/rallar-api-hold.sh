@@ -22,11 +22,13 @@ compute_rallar_api_build_fingerprint() (
 )
 
 # A commit that completes again ends the list at its old place, so the next undo goes further back instead of to the
-# build it just left. A build that is not on main is a trial and no place to go back to.
+# build it just left. A build that is not on main is a trial and no place to go back to, and the rollout script of a commit
+# from before this file cannot carry out an undo.
 note_completed_rallar_api_rollout() {
 	local clone_dir="$1" build_dir="$2" commit fingerprint file
 	commit="$(git -C "${build_dir}" rev-parse HEAD)" || return 1
 	git -C "${clone_dir}" merge-base --is-ancestor "${commit}" origin/main || return 0
+	git -C "${clone_dir}" cat-file -e "${commit}:scripts/hosted-rallar/controller/rallar-api-hold.sh" || return 0
 	cp -- "${RALLAR_BLACK_BOX_SPA_ENV_FILE}" "${build_dir}/${RALLAR_API_PAGE_SETTINGS_FILE}" || return 1
 	fingerprint="$(compute_rallar_api_build_fingerprint "${build_dir}")" || return 1
 	file="$(rallar_completed_api_rollouts_file)"
@@ -75,9 +77,25 @@ read_rallar_api_builds_to_keep() {
 
 # The hold is a file in the folder of the running build that names the one commit that may still roll out. A rollout
 # script from before the hold existed refuses it too, as a change that somebody made to the running build.
+# Its second line names the commit that an undo leaves, until that undo has completed. The file comes in place whole.
 hold_rallar_api_rollouts() {
+	local build_dir="$1" commit="$2" left_commit="${3:-}"
+	local incomplete="${build_dir%/*}/.${RALLAR_API_HOLD_FILE}.new"
+	printf '%s\n' "${commit}" ${left_commit:+"${left_commit}"} >"${incomplete}" &&
+		mv -f -- "${incomplete}" "${build_dir}/${RALLAR_API_HOLD_FILE}"
+}
+
+# Prints the commit that an undo leaves which ended after the servers' units changed, so its target runs, or should.
+read_rallar_api_undo_to_complete() {
+	local build_dir="$1" running_commit="$2" held_commit='' left_commit=''
+	is_rallar_api_on_hold "${build_dir}" || return 0
+	{ read -r held_commit && read -r left_commit; } <"${build_dir}/${RALLAR_API_HOLD_FILE}" || return 0
+	[[ "${held_commit}" != "${running_commit}" ]] || printf '%s\n' "${left_commit}"
+}
+
+complete_rallar_api_undo() {
 	local build_dir="$1" commit="$2"
-	printf '%s\n' "${commit}" >"${build_dir}/${RALLAR_API_HOLD_FILE}"
+	! is_rallar_api_on_hold "${build_dir}" || hold_rallar_api_rollouts "${build_dir}" "${commit}"
 }
 
 release_rallar_api_rollouts() {
@@ -91,7 +109,7 @@ is_rallar_api_on_hold() {
 # The hold goes along with a rollout that it lets through.
 carry_rallar_api_hold() {
 	local running_build_dir="$1" new_build_dir="$2"
-	! is_rallar_api_on_hold "${running_build_dir}" ||
+	[[ "${running_build_dir}" == "${new_build_dir}" ]] || ! is_rallar_api_on_hold "${running_build_dir}" ||
 		cp -- "${running_build_dir}/${RALLAR_API_HOLD_FILE}" "${new_build_dir}/"
 }
 
@@ -99,7 +117,7 @@ carry_rallar_api_hold() {
 require_rallar_api_rollout_allowed() {
 	local build_dir="$1" commit="$2" held_commit text
 	is_rallar_api_on_hold "${build_dir}" || return 0
-	held_commit="$(<"${build_dir}/${RALLAR_API_HOLD_FILE}")"
+	read -r held_commit <"${build_dir}/${RALLAR_API_HOLD_FILE}"
 	[[ "${commit}" != "${held_commit}" ]] || return 0
 	text="API rollouts are on hold, so nothing was rolled out. Commit \`${commit}\` did not reach the API. To bring the newest commit of \`main\` to it: Actions, **Undo API Update**, \`release the hold\`."
 	echo "RALLAR_API_ROLLOUTS_HELD=${held_commit}"
