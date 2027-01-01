@@ -210,6 +210,60 @@ Told, and no mark:
 - **`acknowledged` though a player who left lacks it:** T 42, O 35, EB 2, F 37 messages. In each one the player had left before.
 - **Told undelivered though all had it, where one had left:** T 41, O 24, EB 59, F 30 messages.
 
+## The counted rounds: 15 pages on the good network
+
+20 rounds of the four ways, 80 runs, on 2027-01-01 (code c9bb3445f, `good-15.jsonl` in this page's folder). No run failed, none was void (the machine was 54 to 85 % busy), and nobody lost a server connection. All figures are measured. Brackets as above.
+
+**Collapses: none, in any way.** So F is **cleared up to 22 %** by the table below, and rounds 21 to 45 are not run. No collapse in 20 runs rules out a rate above 14 % (calculated), for O and EB too. Today's way did not collapse either, so this room says nothing about who does so less often.
+
+**Truth: no case of any kind, in any way,** in about 126,000 pairs each. F, O and EB pass here.
+
+| Against T, by round             |       T |                            O |                           EB |                             F |
+| ------------------------------- | ------: | ---------------------------: | ---------------------------: | ----------------------------: |
+| Mark 3, later than 3 s          |  0.47 % | +0.08 points (-0.09 to 0.25) | -0.24 points (-0.48 to 0.10) | -0.47 points (-0.58 to -0.37) |
+| **Mark 3, not later**           |       — |                    **holds** |                    **holds** |                     **holds** |
+| Mark 5, server copies a message |    0.17 |                         0.17 |                         0.16 |                          0.25 |
+| Mark 5, rows inserted a message |     8.0 |                         +1 % |                         -5 % |                          +3 % |
+| Mark 6, busiest page, bytes     | 23.2 KB |                        -26 % |                        -14 % |                          -2 % |
+| Mark 6, its processor share     |    56 % |                         42 % |                         46 % |                          53 % |
+| Told: later than 8 s            |  0.46 % |                       0.55 % |                       0.04 % |                           0 % |
+| Told: median                    |   77 ms |                        60 ms |                        47 ms |                         74 ms |
+| Told: median to `acknowledged`  |  236 ms |                       215 ms |                       289 ms |                        227 ms |
+
+**What came peer to peer, and what the server brought:**
+
+| Of all counted pairs            |                T |                O |                EB |               _F_ |
+| ------------------------------- | ---------------: | ---------------: | ----------------: | ----------------: |
+| **First copy over RTC**         |           98.8 % |           98.7 % |            99.2 % |          _98.3 %_ |
+| … of these within 1 s; 3 s; 8 s | 99.5; 100; 100 % | 99.5; 100; 100 % | 98.6; 99.8; 100 % | _100; 100; 100 %_ |
+| … within 3 s, of all pairs      |           98.8 % |           98.7 % |            99.0 % |          _98.3 %_ |
+| First copy from the server      |            1.2 % |            1.3 % |             0.8 % |           _1.7 %_ |
+| Messages handed over            |              8 % |              8 % |               6 % |             _9 %_ |
+| … when: 10th percentile, median |       8.0; 8.1 s |       8.0; 8.1 s |        1.5; 2.7 s |      _2.0; 2.0 s_ |
+
+- **Here EB gets the help that F gets.** It hands over after 2.7 s in the median, T and O after 8.1 s. Its few pairs later than 8 s are to be read with that.
+- **O costs the busiest page the least.** EB's busiest page sends and receives 17 % more bytes than O's (12 to 21 %).
+
+Told, and no mark:
+
+- **Lost to a leaver** (pairs): T 23, O 25, EB 2, F 0.
+- **`acknowledged` though a player who left lacks it:** T 62, O 52, EB 24, F 67 messages. In each one the player had left before.
+- **Told undelivered though all had it, where one had left:** EB 12, the others none.
+- **No channel was ever full** in this room.
+
+## What the rounds say, before the losses are traced
+
+| Way    | Truth                                                     | Collapses          | Not later                | By itself                                 |
+| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | ----------------------------------------- |
+| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided** until its losses are traced |
+| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                 |
+| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking  |
+
+- **F's collapses: cleared up to 22 %.** The old 2 in 7 is not seen again. In 20 rounds of a room this size and in 20 with a slowed page F lost nothing of the pages that were not slowed.
+- **The two ends on a bad network: better there,** by a small gain on the mobile-like network alone.
+- **O against EB on the bad networks: no gain in either direction.** The bench's figures and simplicity decide.
+- **How the three did peer to peer can be read from these rounds only in part,** since the server helps each of them at other times. The test without it is the next one.
+
 ## How many rounds
 
 ### What is known at 15 pages
