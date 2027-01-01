@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 interface WorkflowJob {
+    readonly name: string;
     readonly if?: string;
     readonly needs?: string | readonly string[];
     readonly environment?: string;
@@ -13,6 +14,7 @@ interface WorkflowJob {
 }
 
 interface WorkflowDocument {
+    readonly permissions: Readonly<Record<string, string>>;
     readonly on: Readonly<Record<string, object | null>>;
     readonly concurrency: Readonly<Record<string, string | boolean>>;
     readonly jobs: Readonly<Record<'plan' | 'rehearsal' | 'live' | 'verdict', WorkflowJob>>;
@@ -23,6 +25,8 @@ interface PlayActionDocument {
 }
 
 interface ActionStep {
+    readonly id?: string;
+    readonly env?: Readonly<Record<string, string | number>>;
     readonly name: string;
     readonly if?: string;
     readonly run?: string;
@@ -167,7 +171,7 @@ describe('fifty players workflow', () => {
         const uploads = playAction.runs.steps.filter((step) => step.with?.path !== undefined);
         expect(uploads.map((step) => [step.if, step.with?.path])).toEqual([
             ['${{ always() && inputs.target == \'local\' }}', 'tmp/perf/fifty-players'],
-            ['${{ always() && inputs.target == \'live\' }}', 'tmp/fifty-players-encrypted']
+            ['${{ always() && inputs.target == \'live\' && steps.wait.outcome == \'success\' }}', 'tmp/fifty-players-encrypted']
         ]);
         expect(workflow.jobs.verdict.if).toContain('inputs.target == \'local\'');
     });
@@ -209,11 +213,23 @@ describe('fifty players workflow', () => {
         expect(JSON.stringify(others)).not.toMatch(/secrets\.|"environment"/u);
     });
 
-    it('plans every machine and one start in the future', () => {
+    it('plans every machine', () => {
         const { output } = planMachines({});
         expect(output).toContain('machines=[1,2,3]\n');
-        const startAt = Date.parse(/^start_at=(.+)$/mu.exec(output)?.[1] ?? '');
-        expect(startAt).toBeGreaterThan(Date.now() + 10 * 60_000);
+    });
+
+    it('names every machine so that the others see when it has a runner', () => {
+        for (const job of [workflow.jobs.rehearsal, workflow.jobs.live]) {
+            expect(job.name).toMatch(/ on machine \$\{\{ matrix\.machine \}\}$/u);
+        }
+        expect(workflow.permissions).toEqual({ actions: 'read', contents: 'read' });
+        const { steps } = playAction.runs;
+        const waitIndex = steps.findIndex(({ id }) => id === 'wait');
+        const playIndex = steps.findIndex(({ name }) => name === 'Play the rooms of this machine');
+        expect(steps[waitIndex]?.run).toContain('wait-for-machines.ts');
+        expect(steps[waitIndex]?.env?.GITHUB_TOKEN).toBe('${{ github.token }}');
+        expect(waitIndex).toBeLessThan(playIndex);
+        expect(steps[playIndex]?.env?.PLAY_START_AT).toBe('${{ steps.wait.outputs.start_at }}');
     });
 
     it.each([['PLAY_MACHINES', '0'], ['PLAY_MACHINES', 'x'], ['PLAY_MACHINES', '17'], ['PLAY_PLAYERS', '49'], ['PLAY_SECONDS', '1801'], ['PLAY_SECONDS', '']])(

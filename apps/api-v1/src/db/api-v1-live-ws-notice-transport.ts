@@ -10,7 +10,7 @@ import {
 } from './create-postgres-live-ws-notice-transport.ts';
 import type { LocalQueuePubSubBus } from './local-queue-pubsub-bridge.ts';
 
-/** Its own channel, so the QueueBox key listener never parses a live signalling or room notice. */
+/** Its own channel, so the QueueBox key listener never parses a live notice. */
 export const API_V1_LIVE_WS_NOTICE_CHANNEL = 'ws-live-notice';
 
 export interface CreateApiV1LiveWsNoticeTransportInput {

@@ -30,11 +30,10 @@ export class RtcSignalTimingObserver implements DirectMessageDelivery.Observer {
         const { timing, nowEpochMs } = this.#dependencies;
         const operation = toRelayStage(outcome);
         const { id } = subject.message;
-        const durationMs = Math.max(0, nowEpochMs() - subject.atEpochMs);
         recordRallarTiming({
             sink: timing,
             status: 'ok',
-            durationMs,
+            durationMs: Math.max(0, nowEpochMs() - subject.atEpochMs),
             event: {
                 component: 'rtc-signaling-relay',
                 operation,
@@ -44,8 +43,7 @@ export class RtcSignalTimingObserver implements DirectMessageDelivery.Observer {
                     msgId: id.msgId,
                     senderId: id.senderId,
                     recipientCount: operation === 'local-send' ? 1 : 0,
-                    sentCount: operation === 'local-send' ? 1 : 0,
-                    ...(operation === 'local-send' ? { socketSendMs: durationMs } : {})
+                    sentCount: operation === 'local-send' ? 1 : 0
                 }
             }
         });

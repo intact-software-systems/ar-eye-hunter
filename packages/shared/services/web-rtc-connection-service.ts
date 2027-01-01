@@ -267,7 +267,6 @@ export namespace WebRtcConnectionService {
         | 'failed';
 
     export interface PeerLaneOpenOptions {
-        readonly isInitiator?: boolean;
         readonly timeoutMs?: number;
         readonly signal?: AbortSignal;
         readonly cleanupOnFailure?: boolean;
@@ -908,7 +907,7 @@ export class WebRtcConnectionService {
             | undefined;
         try {
             const result = await new PullPushCommand<WebRtcConnectionService.PeerConnectionResult, OpenPeerLane>(
-                () => this.ensurePeerConnectionStarted(peerId, options.isInitiator),
+                () => this.ensurePeerConnectionStarted(peerId),
                 (connected, signal) =>
                     waitForRtcPeerLane({
                         ...lane,
@@ -919,7 +918,7 @@ export class WebRtcConnectionService {
                             if (this.readPeer(peerId) === undefined && this.disconnectedPeers.has(ended)) {
                                 return undefined;
                             }
-                            const continued = this.ensurePeerConnectionStarted(peerId, options.isInitiator);
+                            const continued = this.ensurePeerConnectionStarted(peerId);
                             if (continued.right?.outcome === 'setup-started') {
                                 started = continued;
                             }
