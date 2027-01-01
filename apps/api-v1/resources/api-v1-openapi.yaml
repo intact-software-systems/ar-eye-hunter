@@ -3743,8 +3743,8 @@ paths:
 
         With `succession`, an owner or admin configures the windows and appoints
         a present session. The present director may also appoint: it hands its
-        own appointment to another present session, and loses that right once
-        its loss is recorded.
+        own appointment to the present session of another player, not of a
+        spectator, and loses that right once its loss is recorded.
       security:
         - bearerAuth: []
           clientIdHeader: []

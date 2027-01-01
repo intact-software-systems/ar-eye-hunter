@@ -1064,7 +1064,7 @@ if (status.isDirector && status.isFresh) {
 
 `rooms.changeDirector(room, command, requestId)` sends one director succession
 command: only an owner or admin configures, and an owner, an admin or the
-present director appoints. `rooms.readDirector` and `rooms.watchDirector` return
+present director appoints; the present director only a player. `rooms.readDirector` and `rooms.watchDirector` return
 the appointment and succession record it acts on. `watchDirector` reports an appointment, a
 policy change, a loss, a recovery and a takeover. It does not report the
 director's lease renewals: a presence renewal that only moves the lease end is

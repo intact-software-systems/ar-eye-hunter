@@ -3,6 +3,7 @@ import { requireEpoch } from '../exact-object-decoding.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata, readRallarGroupDirectorAppointment } from '../group-director.ts';
 import { readRoomDirectorSuccession, storeRoomDirectorSuccession, type RoomDirectorSuccession } from './room-director-succession-record.ts';
 import { observeRoomDirectorLoss, settleDirectorLeaseLoss } from './room-director-succession-presence.ts';
+import { isGroupSpectator } from '../group-spectating.ts';
 import type { GroupSnapshot } from '../group-types.ts';
 
 
@@ -39,6 +40,10 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
     const isDirector = state.loss === null && previous?.principalId === actor.principalId && previous.sessionId === actor.sessionId;
     if (command.operation === 'appoint' && !isOrganizer && !isDirector) {
         return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner, an admin or the present director can appoint.' };
+    }
+    if (command.operation === 'appoint' && !isOrganizer &&
+        isGroupSpectator(snapshot.members.find(member => member.principalId === command.targetPrincipalId))) {
+        return { rejectionCode: 'group-mutation-rejected', message: 'The present director can appoint only a player.' };
     }
     if (command.operation === 'configure') {
         if (command.expectedRevision !== (readRoomDirectorSuccession(snapshot.group.metadata)?.revision ?? 0)) return { rejectionCode: 'room-director-changed', message: 'The succession policy has changed.' };

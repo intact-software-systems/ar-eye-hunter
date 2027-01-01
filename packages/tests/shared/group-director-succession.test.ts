@@ -179,3 +179,12 @@ it('lets the present director hand its appointment to a present member, and no o
     const lost = { ...appointed, group: { ...appointed.group, metadata: observeRoomDirectorLoss(appointed.group.metadata, 3) } };
     expect(act(lost, 'first', handOver, 4)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
 });
+
+it('lets a director who is no organizer appoint only a player, and an organizer also a spectator', () => {
+    const appointed = accept(players(), 'owner', appoint, 1);
+    const toSpectator = { ...appoint, expectedDirectorEpoch: 1, targetPrincipalId: 'deputy', targetSessionId: 'deputy' };
+    expect(act(appointed, 'first', toSpectator, 2)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
+    expect(readRallarGroupDirectorFromSnapshot(accept(appointed, 'owner', toSpectator, 2))).toMatchObject({ principalId: 'deputy' });
+    const directingOwner = accept(players(), 'owner', { ...appoint, targetPrincipalId: 'owner', targetSessionId: 'owner' }, 1);
+    expect(readRallarGroupDirectorFromSnapshot(accept(directingOwner, 'owner', toSpectator, 2))).toMatchObject({ principalId: 'deputy' });
+});
