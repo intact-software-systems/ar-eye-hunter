@@ -315,8 +315,22 @@ it.each<readonly [string, RoomMoveListChange, RoomMoveListChange.Refusal, () => 
     ['another version of the game opened the list', { action: 'open', listId: 'list-2', rulesId: 'rules@2' }, 'rules-differ', () => stored.replace('list-2')],
     ['another page of the player reported', { action: 'report', listId: 'list-1', lastNumber: 0, value: 'lost' }, 'already-reported', () => {
         stored.result = { status: 'unconfirmed', trust: 'player-reported', lastNumber: 0, reports: [{ seat: 1, value: 'won' }] };
+    }],
+    ['the result is final', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' }, 'result-final', () => {
+        stored.result = { status: 'agreed', trust: 'player-agreed', lastNumber: 0, reports: [{ seat: 1, value: 'won' }] };
+    }],
+    [
+        'another list replaced it',
+        { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' },
+        'list-unavailable',
+        () => stored.replace('list-2')
+    ],
+    ['another list is in use', { action: 'open', listId: 'list-3', rulesId: 'rules@1' }, 'list-in-use', () => {
+        stored.exists = true;
     }]
 ])('reads the list once after a refusal that tells that %s, although no notice came', async (_name, change, code, happen) => {
+    // Another list is no news to a page that knows one.
+    stored.exists = code !== 'list-in-use';
     const stop = await changeUnnoticed(change, () => {
         happen();
         return { status: 'refused', code };

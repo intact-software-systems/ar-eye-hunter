@@ -194,6 +194,12 @@ function isRefusalShown(
             return known?.listId === change.listId;
         case 'already-reported':
             return isOwnReportShown(known, principalId, change);
+        case 'result-final':
+            return known?.listId === change.listId && known.result?.status === 'agreed';
+        case 'list-unavailable':
+            return known?.listId !== change.listId;
+        case 'list-in-use':
+            return known !== null && known.listId !== change.listId && known.result === null;
         default:
             return true;
     }
