@@ -60,12 +60,14 @@ it('Easy outperforms Beginner after paired placements', () => {
     compareSeats('Easy', 'Beginner', { pairs: 16, play: playGame });
 });
 
-it.each([
-    { seed: 1, ivory: 'Expert', onyx: 'Hard', winner: 0 },
-    { seed: 1, ivory: 'Hard', onyx: 'Expert', winner: 'draw' },
-    { seed: 2, ivory: 'Expert', onyx: 'Hard', winner: 0 },
-    { seed: 2, ivory: 'Hard', onyx: 'Expert', winner: 0 }
-] as const)('$ivory vs $onyx after placements from seed $seed yields $winner', ({ seed, ivory, onyx, winner }) => {
+it.each(
+    [
+        { seed: 1, ivory: 'Expert', onyx: 'Hard', winner: 0 },
+        { seed: 1, ivory: 'Hard', onyx: 'Expert', winner: 'draw' },
+        { seed: 2, ivory: 'Expert', onyx: 'Hard', winner: 0 },
+        { seed: 2, ivory: 'Hard', onyx: 'Expert', winner: 0 }
+    ] as const
+)('$ivory vs $onyx after placements from seed $seed yields $winner', ({ seed, ivory, onyx, winner }) => {
     expect(playGame(seed, [ivory, onyx])).toBe(winner);
 });
 
