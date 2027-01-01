@@ -117,6 +117,8 @@ export function createPageRallar() {
                 };
             }
         },
+        // No direct link is open, so everything goes through the server.
+        realtime: { room: () => ({ on: () => () => {}, send: async () => ({ results: [] }) }) },
         messages: {
             readUsage: () => hosting!.server.readUsage(HOST),
             room: ({ roomRef }: { roomRef: GroupRef; }) => {
@@ -126,7 +128,7 @@ export function createPageRallar() {
                         page.hear = hear;
                         return () => page.hear = () => {};
                     },
-                    send: (packet: Transmission, { recipientPeerIds }: { recipientPeerIds?: readonly string[]; }) => page.send(packet, recipientPeerIds)
+                    sendWs: (packet: Transmission, { recipientPeerIds }: { recipientPeerIds?: readonly string[]; }) => page.send(packet, recipientPeerIds)
                 };
             }
         },
@@ -150,6 +152,10 @@ export function createPageConnection() {
         disconnectRoom: async () => {},
         // Whoever left is no longer among the people in the room. `ann@2` is Ann once more, in another session.
         resolvePrincipal: (roomRef: GroupRef, session: string) => pageOf(roomRef).room.pages.get(session)?.relay && session.split('@')[0],
+        readOtherSessionIds: ({ roomRef, own }: { roomRef: GroupRef; own: string; }) => {
+            const { pages } = pageOf(roomRef).room;
+            return [...pages.values()].filter((page) => page.relay && page.session !== own).map((page) => page.session);
+        },
         isRoomReachable: (roomRef: GroupRef) => pageOf(roomRef).connected,
         watchRoomConnection: (roomRef: GroupRef, watch: RoomWatch) => {
             pageOf(roomRef).watch = watch;

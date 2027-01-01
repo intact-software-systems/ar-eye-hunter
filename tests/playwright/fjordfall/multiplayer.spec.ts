@@ -8,6 +8,8 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 import { createWorldOfParts } from '../../../packages/tests/fjordfall/multiplayer/shared-room/large-world.ts';
+import { observeRtcChannels } from '../observe-rtc-channels.ts';
+import { slowServerMessages } from '../slow-server-messages.ts';
 import { loseGraphicsContext } from './rendering-checks.ts';
 import {
     leave,
@@ -47,8 +49,12 @@ async function drawDot(page: Page, offset: number) {
     await canvas.click({ position: { x: bounds.width / 2 + offset, y: bounds.height / 2 - 100 } });
 }
 
+/** Nothing reaches the page, from the server or straight from another browser. */
 async function simulateOutage(visitor: Page) {
     let disconnected = false;
+    await visitor.addInitScript(
+        `(${observeRtcChannels})((channel, direction) => direction === 'received' && window.cutOff ? 'withhold' : undefined)`
+    );
     await visitor.routeWebSocket(/\/api\/ws\//, (socket) => {
         const server = socket.connectToServer();
         server.onMessage((message) => {
@@ -57,8 +63,9 @@ async function simulateOutage(visitor: Page) {
             }
         });
     });
-    return (value: boolean) => {
+    return async (value: boolean) => {
         disconnected = value;
+        await visitor.evaluate((cutOff) => Object.assign(window, { cutOff }), value);
     };
 }
 
@@ -156,7 +163,7 @@ test('independent edits converge, stay in one room and survive rejoining without
     await expect(button(other.page, 'Host · 1')).toBeVisible();
     expect((await exported(other.page)).sketch.grid.some(Boolean)).toBe(false);
     await leave(other.page);
-    dropMessages(true);
+    await dropMessages(true);
     await expect(guest.page.getByRole('alert')).toContainText('Connection lost');
     await expect(visitor.getByRole('alert')).toContainText(/Worlds.*Save local copy.*Export.*rejoin/i);
     await drawDot(page, 150);
@@ -165,7 +172,7 @@ test('independent edits converge, stay in one room and survive rejoining without
     await expect(visitor.getByRole('dialog')).toContainText(/accepted version 3/i);
     await expect(button(visitor, 'Save local copy')).toBeEnabled();
     await visitor.keyboard.press('Escape');
-    dropMessages(false);
+    await dropMessages(false);
     await leave(guest.page);
     expect(await exported(guest.page)).toEqual(privateWorld);
     await together(guest, code, { register: false });
@@ -203,6 +210,32 @@ test('a short connection drop of the guest, then of the host, leaves both buildi
         }
     }
     expect((await exported(visitor)).sketch).toEqual((await exported(page)).sketch);
+    await leave(visitor);
+    await leave(page);
+});
+
+test('two players meet, draw, play and talk although everything from the server is late', async ({ page, peer, baseURL }) => {
+    const visitor = await peer.newPage({ baseURL });
+    for (const player of [page, visitor]) {
+        await slowServerMessages(player, 2500);
+    }
+    const host = await startPlayer(page);
+    const guest = await startPlayer(visitor);
+    await together(guest, await share(host), { openedWithinMs: 30_000 });
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await drawDot(visitor, 60);
+    for (const [player, name] of [[page, 'Host · 2'], [visitor, 'Guest · 2']] as const) {
+        await expect(button(player, name)).toBeVisible();
+    }
+    await button(page, 'Enter world').click();
+    await expect(button(visitor, 'Leave room')).toBeVisible();
+    await button(visitor, 'Quick messages').click();
+    await button(visitor, 'Wave').click();
+    for (const player of [page, visitor]) {
+        await expect(player.getByRole('status', { name: 'Room message' })).toContainText('Wave');
+    }
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 2')).toBeVisible();
     await leave(visitor);
     await leave(page);
 });
@@ -1541,12 +1574,12 @@ test('a guest offers a saved copy while the host reviews the part', async ({ pag
     await button(visitor, 'Apply changes').click();
     await button(page, 'Review 1').click();
     await expect(page.getByText(/Parts 0 → 1/)).toBeVisible();
-    dropMessages(true);
+    await dropMessages(true);
     await button(page, 'Approve changes').click();
     await page.keyboard.press('Escape');
     await expect(button(page, 'Host · 2')).toBeVisible();
     await expect(visitor.getByRole('alert')).toContainText('Connection lost');
-    dropMessages(false);
+    await dropMessages(false);
     await leave(visitor);
     expect(await exported(visitor)).toEqual(original);
     await together(guest, code, { register: false });

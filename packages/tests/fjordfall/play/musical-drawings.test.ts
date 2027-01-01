@@ -26,7 +26,13 @@ it('an interaction sends one complete tune through the world and frame validator
     expect(frame.sounds).toEqual(['Song GEC']);
     expect(play.advance(1 / 60, idleInput).sounds).toEqual([]);
     const { tick, players, poses, sounds } = frame;
-    const packet = { epoch: 7, recipient: '', seq: 1, data: { kind: 'snapshot', round: 3, tick, players, poses, sounds, views: [] } };
+    const packet = {
+        roomRef: { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' },
+        epoch: 7,
+        recipient: '',
+        seq: 1,
+        data: { kind: 'snapshot', round: 3, tick, players, poses, sounds, views: [] }
+    };
     expect(isTransmission(JSON.parse(JSON.stringify(packet)))).toBe(true);
     expect(isTransmission({ ...packet, data: { ...packet.data, sounds: ['Song GECG'] } })).toBe(false);
 });
