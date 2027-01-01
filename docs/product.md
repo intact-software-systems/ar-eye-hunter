@@ -295,7 +295,9 @@ the same answer. Everything else a turn needs comes with the match:
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
   when it is open again.
-- With `place: 'server'` any page may close, lock or lose its connection at any time, also all at once. It shows every move when it is back.
+- With `place: 'server'` any page may close, lock or lose its connection at any time, also all at once. It shows every move when it
+  is back, as long as the room exists. An event closes, with its court rooms, once nobody was connected to any of its rooms for its
+  `emptyReturnWindowMs`, 15 minutes by default.
 
 `match.getView()` and `match.onChange(listener)` give the moves, this player's seat and one `status`:
 

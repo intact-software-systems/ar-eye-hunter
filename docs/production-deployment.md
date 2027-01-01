@@ -194,8 +194,12 @@ every replica. They use the existing
 PostgreSQL database, AppInbox, queue workers and replica links. The
 separate **Deploy Hetzner Games** workflow still owns the other game servers.
 
-Checkers in Game Night needs the API and the Workers of Table and Game Night from the same release. While they
-differ, and for evenings that run during the update, its games may not open and its results may be lost.
+Game Night needs the API and the Workers of Table and Game Night from the same release. Publish the release that
+moved Checkers to the room's move list (RM16) while no evening runs:
+
+- An evening that already collected a result, of any game, can no longer be opened after the API is updated.
+- While the pages and the API are of different releases, an evening with a collected result does not load, and
+  Checkers may not open.
 
 The hosted API registers the same games on every replica. Game Night offers
 Checkers through Table, Hearts through Cards and Trivia through Party. Cards
