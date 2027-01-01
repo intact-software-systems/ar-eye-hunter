@@ -194,22 +194,22 @@ export class EdgeSenderLedger<Message> {
 
     /**
      * A copy left the page, and the wait for its answer starts: until then it may have waited for an open channel. With the
-     * first one of a send its time for confirmations starts too, which the answer says.
+     * first one of a send its time for confirmations starts too. Answers whether this is news: a copy leaves for each of
+     * its neighbours.
      */
-    acceptDeparture({ msgId, number }: EdgeSenderLedger.DepartedCopy, nowMs: number): 'first' | 'later' {
+    acceptDeparture({ msgId, number }: EdgeSenderLedger.DepartedCopy, nowMs: number): boolean {
         const opened = this.open.get(msgId);
         if (opened === undefined || opened.copies[number - 1]!.hasLeft) {
-            return 'later';
+            return false;
         }
         acceptEdgeCopyDeparture(opened, number, {
             leftAtMs: nowMs,
             confirmationHoldMs: this.policy.confirmationHoldMs
         });
-        if (opened.endsAtMs !== undefined) {
-            return 'later';
+        if (opened.endsAtMs === undefined) {
+            this.startTime(opened, nowMs);
         }
-        this.startTime(opened, nowMs);
-        return 'first';
+        return true;
     }
 
     private startTime(opened: EdgeOpenSend<Message>, nowMs: number): void {

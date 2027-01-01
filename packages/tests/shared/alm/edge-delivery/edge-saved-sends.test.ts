@@ -167,6 +167,25 @@ describe('a saved room send over RTC whose page reloads', () => {
             }
         );
 
+        it('ends at that time too when the page reloads twice and its links take a while each time', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            const sentAtMs = Date.now();
+            await room.page('a').enqueue(message);
+            await room.run(1_000, 100);
+            for (let reload = 0; reload < 2; reload += 1) {
+                await room.reload('a', { openingPeerIds: ['b', 'c'] });
+                await room.run(1_800, 100);
+                await Promise.all(['b', 'c'].map((peerId) => room.page('a').openEdge(peerId)));
+                await room.run(1_900, 100);
+            }
+            await room.run(4_000, 100);
+
+            const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(500);
+        });
+
         it('has all its time still when the page reloads again and again before a copy could leave', async () => {
             const room = createSavingRoom(sendingSessionIds);
             await room.reload('a', { openingPeerIds: ['b', 'c'] });

@@ -320,7 +320,7 @@ changed. In the run with 30 pages the sender wrote 3 times with either. Until th
 application that reloaded a second copy. So the page saves it.
 
 **The time left.** Today a page that reloads at once ends 8 s after the send, and one that was away for 12 s still had 4 s. So
-time without a page does not count. Here a row is saved each time the send falls due for a missing player, also for one who has left the room and gets no copy.
+time without a page does not count. Here a row is saved each time the send falls due for a missing player, also for one who has left the room and gets no copy, and each time a copy leaves.
 That is at most 2 s apart, and only what passed beyond that
 counts as time away.
 

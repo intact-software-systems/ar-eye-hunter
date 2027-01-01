@@ -25,8 +25,8 @@ export function toEdgeLedgerSend(
 
 /**
  * A saved send of the page before this one. While somebody is missing, a page saves the send each time it falls due for
- * them, in the room or not, at most `longestWaitMs` apart. So what passed beyond that since it was saved is time without a page, and does not count, as
- * it does not for today's receipts.
+ * them, in the room or not, and each time a copy leaves, so at most `longestWaitMs` apart. So what passed beyond that since
+ * it was saved is time without a page, and does not count, as it does not for today's receipts.
  */
 export function toEdgeResumedLedgerSend(
     { message, confirmed, hasFallback, hasLeft, endsAtMs, savedAtMs }: EdgeSavedSend,

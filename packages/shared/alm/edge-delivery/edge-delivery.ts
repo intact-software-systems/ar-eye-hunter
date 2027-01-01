@@ -112,7 +112,7 @@ export class EdgeDelivery {
                 this.wakeAtEarliestDue();
             }),
             outcomes.departures.subscribe((copy) => {
-                if (this.sender.acceptDeparture(copy, dependencies.nowMs()) === 'first') {
+                if (this.sender.acceptDeparture(copy, dependencies.nowMs())) {
                     this.saveOpenSend(copy.msgId);
                     this.wakeAtEarliestDue();
                 }
