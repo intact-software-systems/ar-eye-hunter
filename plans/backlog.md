@@ -1294,7 +1294,7 @@ fault that was only read before building its repair.
   next copy, and the wait for that copy doubles while the socket is closed. Measured when the first copy of an offer came after 2 s; with the first
   wait of 3 s (D1504) it may take longer, which is not measured. [run: D1427]
 - The WebSocket top-up that Grumpy Town and Dropworks share still stores each of its values on the server. It sends them best-effort and not as
-  a `live` channel, so the server does not pass them on directly as it does `live` values (D1518). Done when the top-up sends through a `live`
+  a `live` channel, so the server does not pass them on directly as it does `live` values (D1521). Done when the top-up sends through a `live`
   channel and both games play as before. [read in code, not run]
 - Room rows that name the connection they were written for, so that a session's old socket is refused them, as client rows do (D1154, "Client rows now, room next").
   Two releases, readers first (D1140): room presence accepts an optional connection number, then presence writes it and room rows and room CRDT rows carry it
@@ -2060,9 +2060,9 @@ fault that was only read before building its repair.
   lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
   AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
 - Fjordfall rooms after the host sends one snapshot for the whole room: two things are left. The server no longer stores the snapshots
-  (D1518). With 4 players on PostgreSQL a guest now gets 13.6 a second, and 9.5 on a machine with no core free, where it was 3.0.
+  (D1521). With 4 players on PostgreSQL a guest now gets 13.6 a second, and 9.5 on a machine with no core free, where it was 3.0.
   - The game shows each snapshot as it comes, with nothing between two of them, so each gap is seen. With 4 players the longest gap of a
-    60 s run was 0.2 s, and 0.3 s with no core free. Rooms of 5 were not measured again. [run: D1518]
+    60 s run was 0.2 s, and 0.3 s with no core free. Rooms of 5 were not measured again. [run: D1521]
   - The snapshot grows with the players and the objects. At 20 a second it passes the sender's byte rate (256 KiB a
     second, and 16 for the stream) from about 6 players in a Rescue world of 64 objects (267 KiB) and in every room of
     16 players in a game (501 KiB with 4 objects, 649 with 64). One message stays small: 34 KB at most. The sizes are
