@@ -357,7 +357,8 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         publicationCrypto: ROOM_PUBLICATION_CRYPTO,
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-        selfPrincipalId: service.input.sessionId
+        selfPrincipalId: service.input.sessionId,
+        confirmationJoin: undefined
     });
     const streamer = initialiseRtcRxStreamer({
         onOrderingSkip: () => {},

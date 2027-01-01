@@ -17,6 +17,12 @@ import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-ro
 /** `a` reaches `d` and `e` over the relay `b` alone. */
 const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] };
 
+/** The sender's own timer comes too late to be what repairs a loss. */
+const LATE_RESEND_POLICY: EdgeDeliveryPolicy = {
+    ...EDGE_DELIVERY_DEFAULT_POLICY,
+    sender: { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, resendWait: { initialMs: 5_000, minMs: 5_000, maxMs: 5_000 } }
+};
+
 function isCopy({ message }: EdgeRoomFrame): boolean {
     return message.payload.typeId === AL_EDGE_COPY_TYPE_ID;
 }
@@ -120,9 +126,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
     });
 
     it('asks for a lost message as soon as the next one shows the gap, long before the sender\'s timer', async () => {
-        const { sender, receiver } = EDGE_DELIVERY_DEFAULT_POLICY;
-        const resendWait = { initialMs: 5_000, minMs: 5_000, maxMs: 5_000 };
-        const room = new EdgeRoom({ layout: TREE, policy: { receiver, sender: { ...sender, resendWait } } });
+        const room = new EdgeRoom({ layout: TREE, policy: LATE_RESEND_POLICY });
         const [first, second, third] = ['first', 'second', 'third'].map((text) => createRoomSend('a', text));
         await room.page('a').enqueue(first!);
         await room.run(25);
@@ -242,9 +246,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         }
 
         it('repairs a loss among its first messages when it asks, and nothing from before it came', async () => {
-            const { sender } = EDGE_DELIVERY_DEFAULT_POLICY;
-            const resendWait = { initialMs: 5_000, minMs: 5_000, maxMs: 5_000 };
-            const { room, send, readAsks } = await createRoomWithLateJoiner({ ...EDGE_DELIVERY_DEFAULT_POLICY, sender: { ...sender, resendWait } });
+            const { room, send, readAsks } = await createRoomWithLateJoiner(LATE_RESEND_POLICY);
 
             const third = await send('third', true);
             await room.run(300);
@@ -479,7 +481,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
     });
 
     it('sends a confirmation once its full channel has room, so the message does not go again', async () => {
-        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, policy: LATE_RESEND_POLICY });
         await room.page('b').readSent('a');
         const drain = fillLane(room, 'b', 'a');
         const message = createRoomSend('a', 'hello');
