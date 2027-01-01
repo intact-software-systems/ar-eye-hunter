@@ -1,12 +1,15 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALFrozenMulticastMessage, toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import { toALNarrowResendMessage } from '@shared/al-contracts/narrow-resend/al-narrow-resend.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { toRtcPublicationHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import {
     createInboundTestBackendStores,
@@ -14,6 +17,7 @@ import {
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
     runInboundWorkDueNow,
+    type CreateInboundTestRuntimeInput,
     type InboundTestRuntime,
     type InboundTestStorage
 } from '../inbound-runtime-test-fixture.ts';
@@ -21,7 +25,9 @@ import {
 const RTC: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
 const WS: ALInboundMessageRuntime.Source = { kind: 'trusted-server' };
 
-type Copy = 'original' | 'resend' | 'server';
+const STORAGES = [{ storage: 'memory' }, { storage: 'indexeddb' }] as const;
+
+type Copy = 'original' | 'resend' | 'secondResend' | 'server';
 type Backend = ReturnType<typeof createInboundTestBackendStores>['backend'];
 
 describe('a recipient that a message reaches as its first copy, its narrow resend and the server\'s copy', () => {
@@ -37,18 +43,19 @@ describe('a recipient that a message reaches as its first copy, its narrow resen
     )('hands it on once under its first id and confirms each copy: $order ($storage, reloads: $reloads)', async ({ storage, order, reloads }) => {
         const { backend, stores } = createStores(storage);
         const copies = createCopies();
-        const delivered: ALMessage[] = [];
-        const confirmed: string[] = [];
+        const before: Collected[] = [];
         let page = await openPage(stores);
         for (const copy of order) {
             await admit(page, copies, copy);
             await drain(page);
             if (reloads) {
-                collect(page, delivered, confirmed);
+                before.push(collect(page));
                 page = await openPage(stores);
             }
         }
-        collect(page, delivered, confirmed);
+        const all = [...before, collect(page)];
+        const delivered = all.flatMap((part) => part.delivered);
+        const confirmed = all.flatMap((part) => part.confirmed);
 
         expect(backend).toBeDefined();
         expect(delivered.map(({ id }) => id)).toEqual([copies.original.id]);
@@ -56,31 +63,103 @@ describe('a recipient that a message reaches as its first copy, its narrow resen
     });
 
     it.each(
-        ([['original', 'resend'], ['resend', 'original'], ['resend', 'server'], ['server', 'resend']] as const)
-            .flatMap(([slow, quick]) => [1, 2, 3, 4, 5].map((reads) => ({ slow, quick, reads })))
-    )('hands it on once when the $quick copy is stored after read $reads of the $slow one', async ({ slow, quick, reads }) => {
-        const { backend, stores } = createStores('memory');
+        [
+            { before: undefined, slow: 'original', quick: 'resend', readCount: 5 },
+            { before: undefined, slow: 'resend', quick: 'original', readCount: 5 },
+            { before: undefined, slow: 'resend', quick: 'server', readCount: 5 },
+            { before: undefined, slow: 'server', quick: 'resend', readCount: 5 },
+            { before: 'original', slow: 'resend', quick: 'secondResend', readCount: 8 },
+            { before: 'resend', slow: 'original', quick: 'server', readCount: 7 },
+            // The first copy is taken in and not handed on, so the record that the slow copy reads last moves.
+            { before: 'original', notSubscribedBefore: true, slow: 'resend', quick: 'secondResend', readCount: 8 }
+        ] as const
+    )('hands it on once whichever read of the $slow copy the $quick one is stored after: $before before', async ({ readCount, ...crossing }) => {
+        // All in one millisecond, so that a row that is written again is not told by its expiry.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        let crossedReads = 0;
+        while (await isHandedOnceWhenCrossed(crossing, crossedReads + 1)) {
+            crossedReads += 1;
+        }
+        expect(crossedReads).toBe(readCount);
+    });
+});
+
+interface Crossing {
+    readonly before: Copy | undefined;
+    readonly notSubscribedBefore?: true;
+    readonly slow: Copy;
+    readonly quick: Copy;
+}
+
+/** False when the slow copy makes fewer reads than `reads`, so that nothing crossed it. */
+async function isHandedOnceWhenCrossed({ before, notSubscribedBefore, slow, quick }: Crossing, reads: number): Promise<boolean> {
+    const { backend, stores } = createStores('memory');
+    const copies = createCopies();
+    const earlier = await openPage(stores, notSubscribedBefore && toNotSubscribedPlan);
+    if (before !== undefined) {
+        await admit(earlier, copies, before);
+        await drain(earlier);
+    }
+    const page = await openPage(stores);
+    const committed = vi.fn(async () => await admit(page, copies, quick));
+    commitAfterRead(backend, reads, committed);
+    await admit(page, copies, slow);
+    await drain(page);
+    await drain(page);
+
+    const [first, rest] = [collect(earlier), collect(page)];
+    if (committed.mock.calls.length === 0) {
+        return false;
+    }
+    expect([...first.delivered, ...rest.delivered].map(({ id }) => id.msgId), `after read ${reads}`).toEqual([copies.original.id.msgId]);
+    expect(rest.confirmed.toSorted(), `after read ${reads}`).toEqual([copies[slow].id.msgId, copies[quick].id.msgId].toSorted());
+    return true;
+}
+
+describe('a resend or a copy of a message whose id this peer has seen', () => {
+    it.each(STORAGES)('hands on a resend whose first copy it took in without handing it on ($storage)', async ({ storage }) => {
+        const { stores } = createStores(storage);
         const copies = createCopies();
+        const answered = await openPage(stores, toNotSubscribedPlan);
+        await admit(answered, copies, 'original');
+        await drain(answered);
         const page = await openPage(stores);
-        const committed = vi.fn(async () => await admit(page, copies, quick));
-        commitAfterRead(backend, reads, committed);
-
-        await admit(page, copies, slow);
-        await drain(page);
+        await admit(page, copies, 'resend');
         await drain(page);
 
-        const delivered: ALMessage[] = [];
-        const confirmed: string[] = [];
-        collect(page, delivered, confirmed);
-        expect(committed).toHaveBeenCalledOnce();
-        expect(delivered.map(({ id }) => id.msgId)).toEqual([copies.original.id.msgId]);
-        expect(confirmed.toSorted()).toEqual([copies[slow].id.msgId, copies[quick].id.msgId].toSorted());
+        expect(collect(answered).delivered).toEqual([]);
+        const { delivered, confirmed } = collect(page);
+        expect(delivered.map(({ id }) => id)).toEqual([copies.original.id]);
+        expect(confirmed).toEqual([copies.resend.id.msgId]);
+    });
+
+    it.each(STORAGES)('confirms no message of another sender under the same id, which it does not hand on ($storage)', async ({ storage }) => {
+        const { stores } = createStores(storage);
+        const original = { ...createCopies().original, id: { ...createCopies().original.id, msgId: 'order-1' } };
+        const ofAnother = { ...original, id: { ...original.id, senderId: 'another' } };
+        const page = await openPage(stores);
+        await page.overRtc.runtime.admitIncomingMessage(original, RTC);
+        await drain(page);
+        await page.overRtc.runtime.admitIncomingMessage(ofAnother, RTC);
+        await drain(page);
+
+        const { delivered, confirmed } = collect(page);
+        expect(delivered.map(({ id }) => id)).toEqual([original.id]);
+        expect(confirmed).toEqual(['order-1']);
     });
 });
 
 interface Page {
     readonly overRtc: InboundTestRuntime;
     readonly overWs: InboundTestRuntime;
+}
+
+interface Collected {
+    readonly delivered: readonly ALMessage[];
+    readonly confirmed: readonly string[];
 }
 
 function createStores(storage: InboundTestStorage) {
@@ -91,12 +170,17 @@ function createStores(storage: InboundTestStorage) {
     });
 }
 
-async function openPage(stores: ReturnType<typeof createStores>['stores']): Promise<Page> {
-    const overRtc = createInboundTestRuntime({ carrier: 'rtc', stores, effectWorkerId: 'al-inbound:resend-rtc' });
-    const overWs = createInboundTestRuntime({ carrier: 'ws', stores, effectWorkerId: 'al-inbound:resend-ws' });
+/** Absent, `plan` leaves the policy's own plan. */
+async function openPage(stores: ReturnType<typeof createStores>['stores'], plan?: CreateInboundTestRuntimeInput['plan']): Promise<Page> {
+    const overRtc = createInboundTestRuntime({ carrier: 'rtc', stores, effectWorkerId: 'al-inbound:resend-rtc', plan });
+    const overWs = createInboundTestRuntime({ carrier: 'ws', stores, effectWorkerId: 'al-inbound:resend-ws', plan });
     await overRtc.runtime.ready();
     await overWs.runtime.ready();
     return { overRtc, overWs };
+}
+
+function toNotSubscribedPlan(plan: ALMessageHandlingPlan): ALMessageHandlingPlan {
+    return toRtcPublicationHandlingPlan(plan, Either.ofRight({ delivery: 'forward-not-subscribed' }), INBOUND_TEST_SENDER_PEER_ID);
 }
 
 function createCopies(): Readonly<Record<Copy, ALMessage>> {
@@ -115,6 +199,7 @@ function createCopies(): Readonly<Record<Copy, ALMessage>> {
     return {
         original,
         resend: toALNarrowResendMessage(original, [INBOUND_TEST_SELF_PEER_ID]),
+        secondResend: toALNarrowResendMessage(original, [INBOUND_TEST_SELF_PEER_ID]),
         server: toALMissingRecipientsMessage(original, ['confirmed'])
     };
 }
@@ -131,14 +216,12 @@ async function drain({ overRtc, overWs }: Page): Promise<void> {
     await runInboundWorkDueNow(overWs);
 }
 
-function collect({ overRtc, overWs }: Page, delivered: ALMessage[], confirmed: string[]): void {
-    for (const fixture of [overRtc, overWs]) {
-        delivered.push(...fixture.deliveredMessages);
-        confirmed.push(
-            ...fixture.controlSends.flat().map(parseALControlMessage)
-                .flatMap((control) => control?.type === 'ack' ? [control.payload.ackedMsgId] : [])
-        );
-    }
+function collect({ overRtc, overWs }: Page): Collected {
+    return {
+        delivered: [overRtc, overWs].flatMap(({ deliveredMessages }) => deliveredMessages),
+        confirmed: [overRtc, overWs].flatMap(({ controlSends }) => controlSends.flat()).map(parseALControlMessage)
+            .flatMap((control) => control?.type === 'ack' && control.payload.status === 'delivered' ? [control.payload.ackedMsgId] : [])
+    };
 }
 
 /** Runs `commit` once, after row read `readCount` of the backend's next read session. */

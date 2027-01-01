@@ -43,7 +43,7 @@ import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts'
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
-import { isALInboundBroughtUnderOtherId } from './narrow-resend/is-al-inbound-brought-under-other-id.ts';
+import type { ALInboundFirstSentRead } from './narrow-resend/al-inbound-first-sent.ts';
 import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
 import {
     isALSessionBrokenConversation,
@@ -72,9 +72,10 @@ export interface ALInboundPlannerSnapshot {
     readonly dedupExpiresAt: number | undefined;
     /**
      * Holds the owner row of the copy's id and sender, and on the volatile lane its live-id marker, which outlives an
-     * unreceipted owner row; a read never returns either past its expiry.
+     * unreceipted owner row; a read never returns either past its expiry. `firstSent` holds what came of the message
+     * under another id.
      */
-    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner' | 'liveIdMarker'>;
+    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner' | 'liveIdMarker' | 'firstSent'>;
     /** The session holding a live claim on an exclusive message's resource key; never read for any other message. */
     readonly claimHolderPeerId: string | undefined;
     readonly supersedence: ALInboundSupersedenceReadState;
@@ -147,7 +148,8 @@ export function computeALInboundPlanningObservations(
 }
 
 function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInboundDuplicateCause | undefined {
-    if (isALInboundBroughtUnderOtherId({ ...read, ackAlgo: read.prePlan.effective.ack.algo })) {
+    // Confirmed and passed on like a new message, and handed to the application only when nothing was before.
+    if (read.observations.firstSent?.deliveredLocally !== undefined) {
         return undefined;
     }
     if (read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs) {
@@ -349,6 +351,7 @@ export interface ToALInboundAdmissionReadInput {
     readonly messageOwner: ALInboundMessageOwner | undefined;
     readonly storedMessage: ALInboundStoredMessageRetention;
     readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
+    readonly firstSent: ALInboundFirstSentRead;
     readonly dedupExpiresAt: number | undefined;
     readonly claim: ALInboundAdmissionObservations['claim'];
     readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
@@ -424,7 +427,8 @@ function toALInboundAdmissionObservations(observed: ToALInboundAdmissionReadInpu
         nacks,
         controlOwners,
         storedMessage: observed.storedMessage,
-        liveIdMarker: observed.liveIdMarker
+        liveIdMarker: observed.liveIdMarker,
+        firstSent: observed.firstSent
     };
 }
 
@@ -470,7 +474,8 @@ export function toALInboundBufferedReleaseReadDto(
             nacks,
             controlOwners,
             storedMessage: undefined,
-            liveIdMarker: undefined
+            liveIdMarker: undefined,
+            firstSent: undefined
         },
         snapshot,
         supersedence,

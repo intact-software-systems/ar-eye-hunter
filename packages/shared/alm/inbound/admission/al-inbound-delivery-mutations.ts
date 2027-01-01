@@ -65,19 +65,7 @@ export function toALInboundAdmittedMessageMutations(
             snapshot: toALInboundSnapshotPastReplaced(read, read.orderingAcceptance.nextSnapshot, replaced)
         });
     }
-    // A relay that only passes a resend on has not been given its message.
-    if (read.msg.id.resendsMsgId === undefined || isALInboundDeliveringPlan(read.plan)) {
-        mutations.push({
-            kind: 'set-dedup',
-            dedupKey: read.plan.dedupKey,
-            expireAtTimestamp: computeALInboundDedupExpiryMs({
-                nowMs: read.nowMs,
-                dedup: read.plan.effective.dedup,
-                messageDeadlineAtMs,
-                msgOwnerTtlMs: read.retention.msgOwnerTtlMs
-            })
-        });
-    }
+    mutations.push(...toALInboundDedupMutations(read, messageDeadlineAtMs));
     if (read.observations.claim !== undefined) {
         mutations.push({
             kind: 'set-claim',
@@ -87,6 +75,27 @@ export function toALInboundAdmittedMessageMutations(
         });
     }
     return mutations;
+}
+
+/** A narrow resend that this peer only passes on writes neither row: its message may still come to be delivered here. */
+function toALInboundDedupMutations(
+    { msg, plan, nowMs, retention }: ALInboundMessageReadDto,
+    messageDeadlineAtMs: number | undefined
+): readonly ALInboundAdmissionMutation[] {
+    const { senderId, resendsMsgId } = msg.id;
+    const expireAtTimestamp = computeALInboundDedupExpiryMs({
+        nowMs,
+        dedup: plan.effective.dedup,
+        messageDeadlineAtMs,
+        msgOwnerTtlMs: retention.msgOwnerTtlMs
+    });
+    const dedup: ALInboundAdmissionMutation = { kind: 'set-dedup', dedupKey: plan.dedupKey, expireAtTimestamp };
+    if (resendsMsgId === undefined) {
+        return [dedup];
+    }
+    return isALInboundDeliveringPlan(plan)
+        ? [dedup, { kind: 'set-resent', msgId: resendsMsgId, senderId, expireAtTimestamp }]
+        : [];
 }
 
 /** What an owner row's lifetime is computed from: the store's durability and retention, and when it is written. */

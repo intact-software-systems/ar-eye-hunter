@@ -278,6 +278,7 @@ function isKnownOtherInboundKey(key: string, namespace: string): boolean {
         'msg-owner:',
         'live-id:',
         'dedup:',
+        'resent:',
         'claim:',
         'ordering:',
         'supersedence:',

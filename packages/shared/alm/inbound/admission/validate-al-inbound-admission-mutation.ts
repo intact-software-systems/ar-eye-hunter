@@ -102,6 +102,8 @@ function matchesOriginalObservation(
             return mutation.senderId === observed.senderId && isObservedSlotDeleted(mutation.msgId, bundle);
         case 'set-dedup':
             return mutation.dedupKey === observed.dedup?.key;
+        case 'set-resent':
+            return mutation.msgId === observed.firstSent?.msgId && mutation.senderId === observed.senderId;
         case 'set-claim':
             return mutation.claimKey === observed.claim?.key;
         case 'set-ordering':

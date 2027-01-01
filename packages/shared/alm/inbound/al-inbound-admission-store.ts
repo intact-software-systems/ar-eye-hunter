@@ -7,6 +7,7 @@ import type {
 } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot, ALReadyable, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import { toALFirstSentMsgId } from '../../al-contracts/narrow-resend/al-narrow-resend.ts';
 import type { Unsubscribe } from '../../cache/RepositoryInterfaces.ts';
 import {
     PersistenceWriteExpiredError,
@@ -89,9 +90,15 @@ import {
 import {
     markALInboundVolatileOwnerTerminal,
     readALInboundLiveIdMarker,
+    toALInboundFirstAdmission,
     type ALInboundLiveIdMarker,
     type ALInboundLiveIdMarkerRead
 } from './lane/al-inbound-live-id-marker.ts';
+import {
+    readALInboundFirstSent,
+    toALInboundResentKey,
+    type ALInboundFirstSentRead
+} from './narrow-resend/al-inbound-first-sent.ts';
 import {
     ALSessionConversationChanges,
     decodeALInboundOrderingRecord,
@@ -203,6 +210,8 @@ export interface ALInboundAdmissionObservations {
     readonly storedMessage: ALInboundStoredMessageRetention | undefined;
     /** Read only for an arriving copy on the volatile lane: its id's marker, which outlives a reclaimed owner row. */
     readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
+    /** Read only for an arriving copy. */
+    readonly firstSent: ALInboundFirstSentRead | undefined;
 }
 
 export interface ALInboundMessageReadDto {
@@ -338,6 +347,13 @@ export type ALInboundAdmissionMutation =
     | Readonly<{
         kind: 'set-dedup';
         dedupKey: string;
+        expireAtTimestamp: number;
+    }>
+    | Readonly<{
+        /** A narrow resend delivered the message first sent as `msgId` here. */
+        kind: 'set-resent';
+        msgId: string;
+        senderId: string;
         expireAtTimestamp: number;
     }>
     | Readonly<{
@@ -593,6 +609,7 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly deliveryProgress?: Readonly<{ trackKey: string; }>;
         readonly storedMessage?: ALInboundStoredMessageRetention;
         readonly liveIdMarker?: ALInboundLiveIdMarkerRead;
+        readonly firstSent?: ALInboundFirstSentRead;
     }
 
     /** A message's supersedence rows: its sender's latest-wins row for `key`, and its own replacement row. */
@@ -700,12 +717,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const liveIdMarker = this.durability === 'volatile'
                 ? { held: await readALInboundLiveIdMarker(rows) }
                 : undefined;
+            const firstSent = await readALInboundFirstSent(rows, {
+                firstSentMsgId: toALFirstSentMsgId(msg.id),
+                dedupExpiresAt,
+                firstAdmission: toALInboundFirstAdmission({ messageOwner, liveIdMarker })
+            });
             return toALInboundAdmissionRead({
                 namespace: this.namespace,
                 request: input,
                 messageOwner,
                 storedMessage,
                 liveIdMarker,
+                firstSent,
                 dedupExpiresAt,
                 claim,
                 ordering,
@@ -1074,6 +1097,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const { msgId, senderId, dedup, ordering, buffered } = rows;
         const reference = { database, namespace: this.namespace, msgId, senderId };
         const messageOwner = await readALInboundMessageOwner(reference);
+        const dedupExpiresAt = dedup && await database.read(this.toDedupKey(dedup.key), decodeALAdmissionNumber);
+        const liveIdMarker = rows.liveIdMarker && { held: await readALInboundLiveIdMarker(reference) };
         return {
             msgId,
             senderId,
@@ -1081,10 +1106,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             ...await readStoredAcknowledgements(reference),
             controlOwners: await readStoredControlOwnerIndex(database, this.namespace, msgId),
             supersedence: await this.readSupersedenceState(database, { senderId, key: rows.supersedence?.key, msgId }),
-            dedup: dedup && {
-                key: dedup.key,
-                expiresAtTimestamp: await database.read(this.toDedupKey(dedup.key), decodeALAdmissionNumber)
-            },
+            dedup: dedup && { key: dedup.key, expiresAtTimestamp: dedupExpiresAt },
             claim: await this.readClaim(database, rows.claim?.key),
             ordering: ordering && {
                 ...await this.readOrderingState(database, {
@@ -1097,7 +1119,12 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             buffered: buffered && await this.readBufferedMessage(database, buffered.trackKey, buffered.seq),
             deliveryProgress: await this.readDeliveryProgress(database, rows.deliveryProgress?.trackKey),
             storedMessage: rows.storedMessage && await readALInboundStoredMessageRetention(reference, messageOwner),
-            liveIdMarker: rows.liveIdMarker && { held: await readALInboundLiveIdMarker(reference) }
+            liveIdMarker,
+            firstSent: rows.firstSent && await readALInboundFirstSent(reference, {
+                firstSentMsgId: rows.firstSent.msgId,
+                dedupExpiresAt,
+                firstAdmission: toALInboundFirstAdmission({ messageOwner, liveIdMarker })
+            })
         };
     }
 
@@ -1141,6 +1168,12 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 const dedupKey = this.toDedupKey(mutation.dedupKey);
                 return await tx.set(dedupKey, mutation.expireAtTimestamp, mutation.expireAtTimestamp);
             }
+            case 'set-resent':
+                return await tx.set(
+                    toALInboundResentKey(this.namespace, mutation.msgId, mutation.senderId),
+                    mutation.expireAtTimestamp,
+                    mutation.expireAtTimestamp
+                );
             case 'set-claim':
                 return await tx.set(
                     this.toClaimStoreKey(mutation.claimKey),
