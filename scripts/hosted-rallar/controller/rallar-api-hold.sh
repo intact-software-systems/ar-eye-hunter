@@ -4,32 +4,73 @@
 # 08-rollout-controller.sh reads and writes both under the controller lock; 25-undo-api-rollout.sh sets and ends the hold.
 # A caller loads rallar-build-folders.sh first, which names the file of the hold.
 
-# One commit for each completed rollout, the running one last.
+# The settings that a build's pages were built with, beside its packages.
+RALLAR_API_PAGE_SETTINGS_FILE=node_modules/.rallar-black-box-spa.env
+
+# One line for each completed rollout, the running one last: the name of the build's folder, which begins with the
+# commit, and the fingerprint of what the rollout installed and built in it.
 rallar_completed_api_rollouts_file() {
 	printf '%s/completed-api-rollouts' "${RALLAR_CONTROLLER_LOCK_ROOT:-/var/lib/rallar-controller}"
 }
 
+# One sum over the name, mode and size of each file of the packages and the pages, which git does not know. Caches that
+# a tool writes later do not count.
+compute_rallar_api_build_fingerprint() (
+	set -o pipefail
+	cd -- "$1" && find . \( -path '*/node_modules/*' -o -path './apps/*/dist/*' \) ! -type d \
+		! -path '*/node_modules/.cache/*' ! -path '*/node_modules/.vite*' -printf '%m %s %p %l\n' | LC_ALL=C sort | sha256sum | cut -d ' ' -f 1
+)
+
 # A commit that completes again ends the list at its old place, so the next undo goes further back instead of to the
 # build it just left. A build that is not on main is a trial and no place to go back to.
 note_completed_rallar_api_rollout() {
-	local clone_dir="$1" commit="$2" file
+	local clone_dir="$1" build_dir="$2" commit fingerprint file
+	commit="$(git -C "${build_dir}" rev-parse HEAD)" || return 1
 	git -C "${clone_dir}" merge-base --is-ancestor "${commit}" origin/main || return 0
+	cp -- "${RALLAR_BLACK_BOX_SPA_ENV_FILE}" "${build_dir}/${RALLAR_API_PAGE_SETTINGS_FILE}" || return 1
+	fingerprint="$(compute_rallar_api_build_fingerprint "${build_dir}")" || return 1
 	file="$(rallar_completed_api_rollouts_file)"
 	touch "${file}"
 	{
-		sed "/^${commit}\$/,\$d" "${file}"
-		printf '%s\n' "${commit}"
+		sed "/^${commit}-/,\$d" "${file}"
+		printf '%s %s\n' "${build_dir##*/}" "${fingerprint}"
 	} | tail -n 20 >"${file}.new" || return 1
 	mv -f -- "${file}.new" "${file}"
 }
 
-# Prints the commit that completed before the running one, or nothing. A running commit without a note never completed,
-# or is not on main: then the last one that did is the one before.
+# Prints the commit that completed before the given one, or nothing. A commit without a note never completed, or is not
+# on main: then the last one that did is the one before.
 read_rallar_api_rollout_before() {
-	local running_commit="$1" file
+	local commit="$1" file
 	file="$(rallar_completed_api_rollouts_file)"
 	[[ -e "${file}" ]] || return 0
-	sed "/^${running_commit}\$/,\$d" "${file}" | tail -n 1
+	sed "/^${commit}-/,\$d" "${file}" | tail -n 1 | cut -c 1-40
+}
+
+# Prints the folder in which the commit completed its rollout, when everything in it is still as it was then. Otherwise it
+# fails, and the commit must be built again.
+read_kept_rallar_api_build_dir() {
+	local commit="$1" file folder_name fingerprint build_dir
+	file="$(rallar_completed_api_rollouts_file)"
+	[[ -n "${commit}" && -e "${file}" ]] || return 1
+	read -r folder_name fingerprint < <(grep "^${commit}-" "${file}") || return 1
+	build_dir="${RALLAR_BUILDS_DIR}/${folder_name}"
+	# Without its .git file git would look at the folders above.
+	[[ -f "${build_dir}/.git" && "$(git -C "${build_dir}" rev-parse HEAD)" == "${commit}" ]] || return 1
+	[[ "$(read_rallar_build_changes "${build_dir}" || echo unreadable)" == '' ]] || return 1
+	[[ "$(compute_rallar_api_build_fingerprint "${build_dir}")" == "${fingerprint}" ]] || return 1
+	printf '%s\n' "${build_dir}"
+}
+
+# Prints the folders that a rollout must leave for an undo: the build before the running one. When the rollout starts a
+# build that is kept already, or has lost the one before, there is room for the build further back too.
+read_rallar_api_builds_to_keep() {
+	local running_commit="$1" new_commit="$2" starts_kept_build="$3" build_dir
+	if build_dir="$(read_kept_rallar_api_build_dir "$(read_rallar_api_rollout_before "${running_commit}")")"; then
+		printf '%s\n' "${build_dir}"
+		[[ "${starts_kept_build}" == 1 ]] || return 0
+	fi
+	read_kept_rallar_api_build_dir "$(read_rallar_api_rollout_before "${new_commit}")" || true
 }
 
 # The hold is a file in the folder of the running build that names the one commit that may still roll out. A rollout

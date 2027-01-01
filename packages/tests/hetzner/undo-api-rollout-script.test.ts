@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { TestContext } from 'vitest';
@@ -92,7 +92,7 @@ describe('the undo of an API rollout', () => {
     it('sets the hold before it changes anything, and keeps it when it fails', async (context) => {
         const { host, commits } = await createHistory(context, ['good', 'bad']);
 
-        const failed = host.undo('undo', { ...GOOD_RUN, install: 'fails' });
+        const failed = host.undo('undo', { ...GOOD_RUN, check: 'refuses' });
 
         await expect(failed).rejects.toMatchObject({ stdout: expect.stringContaining('RALLAR_RUN_SUMMARY=The undo failed') });
         expect(await host.readStartableBuilds()).toEqual(everyApiServer('bad'));
@@ -131,6 +131,84 @@ describe('the undo of an API rollout', () => {
     });
 });
 
+describe('the build that an undo returns to', () => {
+    /** The server can fetch nothing and install nothing. */
+    const undoWithoutNetwork = async (host: ControllerHost) => await host.undo('undo', { ...GOOD_RUN, install: 'fails' });
+    const cutNetwork = async (host: ControllerHost) => await rename(host.sourceDir, `${host.sourceDir}-away`);
+
+    it('is kept, and starts again without the network, and so does the one further back', async (context) => {
+        const { host, commits } = await createHistory(context, ['good', 'fine', 'bad']);
+        await cutNetwork(host);
+
+        const first = await undoWithoutNetwork(host);
+
+        expect(first.stdout).toContain('RALLAR_RUN_SUMMARY=The server still had that build, so nothing was downloaded or built.');
+        expect((await host.readCommands()).filter((command) => /^npm .* (?:ci|build)$/u.test(command))).toEqual([]);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('fine'));
+        expect(path.basename(await host.readRunningBuildDir())).toContain(commits[1]);
+        await undoWithoutNetwork(host);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+    });
+
+    it('is the only one kept beside the running and the new one', async (context) => {
+        const { host, commits } = await createHistory(context, ['older', 'good', 'fine', 'bad']);
+        const readKeptCommits = async () => (await readdir(host.buildsDir)).map((name) => name.slice(0, 40)).toSorted();
+
+        expect(await readKeptCommits()).toEqual(commits.slice(1).toSorted());
+        await host.undo('undo', GOOD_RUN);
+        expect(await readKeptCommits()).toEqual(commits.slice(1).toSorted());
+        const repaired = await host.merge('repaired', true);
+        await host.undo('release the hold', GOOD_RUN);
+        expect(await readKeptCommits()).toEqual([commits[1]!, commits[2]!, repaired].toSorted());
+    });
+
+    it.for([
+        { damage: 'a package has lost a file', file: 'node_modules/installed', text: undefined },
+        { damage: 'a file of a package was cut off', file: 'node_modules/installed', text: '' },
+        { damage: 'a file of the commit is missing', file: 'apps/api-v1/src/main.ts', text: undefined },
+        { damage: 'git does not know the folder any more', file: '.git', text: undefined },
+        { damage: 'the folder is gone', file: '.', text: undefined }
+    ])('is built again when $damage, and the page says so', async ({ file, text }, context) => {
+        const { host, commits } = await createHistory(context, ['good', 'bad']);
+        const kept = (await readdir(host.buildsDir)).find((name) => name.startsWith(commits[0]!))!;
+        const damaged = path.join(host.buildsDir, kept, file);
+        await (text === undefined ? rm(damaged, { recursive: true }) : writeFile(damaged, text));
+
+        const { stdout } = await host.undo('undo', GOOD_RUN);
+
+        expect(stdout).toContain('RALLAR_RUN_SUMMARY=The server did not have that build any more, or not whole, so it was downloaded and built again.');
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+        expect(path.basename(await host.readRunningBuildDir())).not.toBe(kept);
+    });
+
+    it('is never one of a rollout that did not complete', async (context) => {
+        const { host, commits } = await createHistory(context, ['good']);
+        const completed = await host.readRunningBuildDir();
+        await expect(host.rollOut({ ...GOOD_RUN, install: 'is-killed' })).rejects.toThrow();
+        expect((await readdir(host.buildsDir)).filter((name) => name.startsWith(commits[0]!))).toHaveLength(2);
+        await host.merge('bad', true);
+        await host.rollOut(GOOD_RUN);
+
+        await undoWithoutNetwork(host);
+
+        expect(await host.readRunningBuildDir()).toBe(completed);
+    });
+
+    it('keeps the settings that its pages were built with', async (context) => {
+        const host = await createControllerHost(context, 'api');
+        const readPageSettings = async () => await readFile(path.join(path.dirname(host.apiEnvironmentFile), 'spa.env'), 'utf8');
+        await host.merge('good', true);
+        await host.rollOut({ ...GOOD_RUN, environment: { RALLAR_BLACK_BOX_ROOM_ID: 'another-room' } });
+        await host.merge('bad', true);
+        await host.rollOut(GOOD_RUN);
+        expect(await readPageSettings()).not.toContain('another-room');
+
+        await host.undo('undo', GOOD_RUN);
+
+        expect(await readPageSettings()).toContain('VITE_RALLAR_ROOM_ID=another-room\n');
+    });
+});
+
 describe('the hold of the API rollouts', () => {
     it('refuses every other commit before anything changes, and says so', async (context) => {
         const { host, commits } = await createHistory(context, ['good', 'bad']);
@@ -163,7 +241,7 @@ describe('the hold of the API rollouts', () => {
         const readChanges = async () => await host.git(['-C', await host.readRunningBuildDir(), 'status', '--porcelain']);
 
         expect(await readChanges()).toBe('');
-        await expect(host.undo('undo', { ...GOOD_RUN, install: 'fails' })).rejects.toThrow();
+        await expect(host.undo('undo', { ...GOOD_RUN, check: 'refuses' })).rejects.toThrow();
         expect(await readChanges()).toBe('?? API-ROLLOUTS-ARE-ON-HOLD');
         await host.undo('undo', GOOD_RUN);
         expect(await readChanges()).toBe('?? API-ROLLOUTS-ARE-ON-HOLD');
@@ -222,6 +300,6 @@ describe('the hold of the API rollouts', () => {
 
         const noted = (await readFile(notes, 'utf8')).trim().split('\n');
         expect(noted).toHaveLength(20);
-        expect(noted.at(-1)).toBe(commits[0]);
+        expect(noted.at(-1)).toContain(commits[0]);
     });
 });

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# 25-undo-api-rollout.sh asks with --kept-build for the folder in which this commit ran before, when it is still whole.
+wants_kept_build=0
+[[ "${1:-}" != --kept-build ]] || wants_kept_build=1
+
 RALLAR_REPO_REF="${RALLAR_REPO_REF:-main}"
 RALLAR_CHECKOUT_DIR="${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"
 RALLAR_API_HOST="${RALLAR_API_HOST:-api.rallar.intactss.com}"
@@ -135,7 +139,7 @@ cleanup_rollout_npm_transients() {
 cleanup_rollout_disk_pressure() {
 	print_rollout_disk_summary "before rollout cleanup"
 	echo "==> Cleaning rollout transient disk pressure"
-	remove_unused_rallar_builds "${RALLAR_CHECKOUT_DIR}"
+	remove_unused_rallar_builds "${RALLAR_CHECKOUT_DIR}" "$@"
 	remove_directory_contents "${RALLAR_DISTRIBUTED_ARTIFACT_DIR}"
 	cleanup_rollout_npm_transients
 	remove_matching_rollout_paths "${RALLAR_ROLLOUT_CONTROL_STATE_DIR}" "control-snapshot.json.tmp-*"
@@ -439,6 +443,15 @@ if [[ "${RALLAR_PRESERVE_PUBLIC_SETTINGS:-0}" == 1 ]]; then
 	done <<<"${public_settings}"
 	unset public_settings key value
 fi
+kept_build_dir=''
+if [[ "${wants_kept_build}" == 1 ]]; then
+	if kept_build_dir="$(read_kept_rallar_api_build_dir "${RALLAR_REPO_REF}")"; then
+		use_rallar_black_box_page_settings "${kept_build_dir}/${RALLAR_API_PAGE_SETTINGS_FILE}"
+		echo 'RALLAR_RUN_SUMMARY=The server still had that build, so nothing was downloaded or built.'
+	else
+		echo 'RALLAR_RUN_SUMMARY=The server did not have that build any more, or not whole, so it was downloaded and built again.'
+	fi
+fi
 apply_rallar_public_spa_defaults
 apply_rallar_public_cors_defaults
 
@@ -615,7 +628,11 @@ esac
 
 running_build_dir="$(read_rallar_running_build_dir)"
 rallar_playwright_operation_stage "rollout-checkout"
-new_commit="$(resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}")"
+if [[ -n "${kept_build_dir}" ]]; then
+	new_commit="${RALLAR_REPO_REF}"
+else
+	new_commit="$(resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}")"
+fi
 if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
 	require_rallar_api_rollout_allowed "${running_build_dir}" "${new_commit}"
 fi
@@ -646,25 +663,36 @@ trap restart_stopped_services_on_error ERR
 
 current_revision="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --short "${new_commit}")"
 
-cleanup_rollout_disk_pressure
+builds_to_keep=()
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+	mapfile -t builds_to_keep < <(
+		read_rallar_api_builds_to_keep "$(git -C "${running_build_dir}" rev-parse HEAD)" "${new_commit}" "${kept_build_dir:+1}"
+	)
+fi
+cleanup_rollout_disk_pressure "${builds_to_keep[@]}"
 
-echo "==> Adding the new build's folder"
-create_rallar_build_dir "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
+if [[ -n "${kept_build_dir}" ]]; then
+	RALLAR_BUILD_DIR="${kept_build_dir}"
+	echo "Kept build: ${RALLAR_BUILD_DIR}"
+else
+	echo "==> Adding the new build's folder"
+	create_rallar_build_dir "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
+	echo "New build: ${RALLAR_BUILD_DIR}"
+
+	echo "==> Installing npm dependencies"
+	rallar_playwright_operation_stage "rollout-npm-dependencies"
+	runuser -u rallar -- npm --prefix "${RALLAR_BUILD_DIR}" ci
+	cleanup_rollout_npm_transients
+	print_rollout_disk_summary "after npm dependency cleanup"
+fi
 carry_rallar_api_hold "${running_build_dir}" "${RALLAR_BUILD_DIR}"
-echo "New build: ${RALLAR_BUILD_DIR}"
-
-echo "==> Installing npm dependencies"
-rallar_playwright_operation_stage "rollout-npm-dependencies"
-runuser -u rallar -- npm --prefix "${RALLAR_BUILD_DIR}" ci
-cleanup_rollout_npm_transients
-print_rollout_disk_summary "after npm dependency cleanup"
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" || "${RALLAR_CONTROLLER_ROLE}" == "control" ]] &&
 	{ [[ "${RALLAR_INSTALL_PLAYWRIGHT}" == "1" || "${RALLAR_INSTALL_PLAYWRIGHT}" == "true" ]]; }; then
 	install_rallar_playwright_browser "${RALLAR_BUILD_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
 fi
 
-if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
+if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" && -z "${kept_build_dir}" ]]; then
 	echo "==> Building rallar-black-box SPA"
 	rallar_playwright_operation_stage "rollout-spa-build"
 	build_rallar_black_box_spa "${RALLAR_BUILD_DIR}"
@@ -813,7 +841,7 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_CONTROL_HEALTH_STATUS=passed \
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
-	note_completed_rallar_api_rollout "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
+	note_completed_rallar_api_rollout "${RALLAR_CHECKOUT_DIR}" "${RALLAR_BUILD_DIR}"
 fi
 
 refresh_rallar_alerts "${SCRIPT_DIR}"

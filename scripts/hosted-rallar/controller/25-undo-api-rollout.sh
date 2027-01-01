@@ -42,12 +42,14 @@ say_on_run_page() {
 	echo "RALLAR_RUN_SUMMARY=$1"
 }
 
+# With --kept-build 08 starts the build that is still on the server, when it is whole, and builds only without it.
 # A commit rolls out with the scripts of that commit, which write the units and settings its build starts with. They
 # know the hold, because only a rollout that knows it notes its commit, and main has known it since.
 roll_out_commit() {
 	local commit="$1"
+	shift
 	git -C "${RALLAR_CHECKOUT_DIR}" archive "${commit}" "${CONTROLLER_SOURCE}" | tar -x -C "${source_dir}" || return 1
-	RALLAR_REPO_REF="${commit}" "${source_dir}/${CONTROLLER_SOURCE}/08-rollout-controller.sh" || return 1
+	RALLAR_REPO_REF="${commit}" "${source_dir}/${CONTROLLER_SOURCE}/08-rollout-controller.sh" "$@" || return 1
 	echo "RALLAR_API_COMMIT=${commit}"
 }
 
@@ -93,7 +95,7 @@ undo_rollout() {
 
 	hold_rallar_api_rollouts "${build_dir}" "${earlier_commit}"
 	echo "API rollouts are on hold. Going back from ${running_commit} to ${earlier_commit}."
-	if ! roll_out_commit "${earlier_commit}"; then
+	if ! roll_out_commit "${earlier_commit}" --kept-build; then
 		say_on_run_page "The undo failed on the way from \`${running_commit}\` to \`${earlier_commit}\`. API rollouts stay on hold. \`/api/time\` says what runs. Start \`undo\` again, or \`release the hold\` to go forward."
 		return 1
 	fi
