@@ -69,6 +69,14 @@ const ACCESS_KEY = 'test-access-key-id';
 const SECRET_KEY = 'synthetic-secret-key';
 const BUCKET = 'backups';
 const MACHINE_IMAGE = 'rallar-database-backup-machine';
+// Much longer than any command of a machine takes, and short enough to tell where it stands before the test itself ends.
+const COMMAND_LIMIT_MS = 300_000;
+const DESCRIBE_LIMIT_MS = 30_000;
+// The exit code that timeout(1) gives a command it ends.
+const CUT_OFF_EXIT_CODE = 124;
+// What systemd waits for, the processes that wait, and what PostgreSQL and the units wrote last.
+const DESCRIBE_MACHINE = `date -u; systemctl list-jobs --no-pager; systemctl show -p ActiveState,SubState,ControlPID,MainPID,Job postgresql@16-main
+    ps axf -o pid,stat,etimes,wchan:20,args; tail -n 5 /restore.log; tail -n 30 /var/log/postgresql/*.log; journalctl -n 60 --no-pager`;
 
 export async function buildBackupMachineImage(): Promise<void> {
     await docker(['build', '--quiet', '--tag', MACHINE_IMAGE, '--network', 'host', path.join(__dirname, 'backup-machine')]);
@@ -114,10 +122,7 @@ async function startMachine({ name, role, network, directory }: MachineInput): P
         ...['run', '--detach', '--name', name, '--network', network, '--privileged', '--cgroupns', 'private'],
         ...['--tmpfs', '/run', '--tmpfs', '/tmp', '--volume', `${repoRoot}/scripts/hosted-rallar/controller:/controller:ro`, MACHINE_IMAGE]
     ]);
-    const run = (script: string) =>
-        runCommand('docker', [
-            ...['exec', '--env', `RALLAR_CONTROLLER_ROLE=${role}`, name, 'bash', '-Eeuo', 'pipefail', '-c', script]
-        ]);
+    const run = (script: string) => runInMachine(name, role, script);
     const expectRun = async (script: string) => {
         const outcome = await run(script);
         if (outcome.exitCode !== 0) {
@@ -158,6 +163,17 @@ async function startMachine({ name, role, network, directory }: MachineInput): P
     };
 }
 
+/** A command that does not end fails with the state of the machine, so that the log of the test names what it waited for. */
+async function runInMachine(name: string, role: string, script: string): Promise<CommandOutcome> {
+    const command = ['exec', '--env', `RALLAR_CONTROLLER_ROLE=${role}`, name, 'bash', '-Eeuo', 'pipefail', '-c', script];
+    const outcome = await runCommand('docker', command, COMMAND_LIMIT_MS);
+    if (outcome.exitCode === CUT_OFF_EXIT_CODE) {
+        const state = await runCommand('docker', ['exec', name, 'bash', '-c', `{ ${DESCRIBE_MACHINE}; } 2>&1`], DESCRIBE_LIMIT_MS);
+        throw new Error(`${script}\ndid not end within ${COMMAND_LIMIT_MS / 1000} s:\n${outcome.output}\nThe machine then:\n${state.output}`);
+    }
+    return outcome;
+}
+
 const BACKUP_SETTINGS = {
     RALLAR_BACKUP_S3_ENDPOINT: STORAGE_HOST,
     RALLAR_BACKUP_S3_REGION: STORAGE_REGION,
@@ -188,11 +204,13 @@ async function docker(args: readonly string[]): Promise<string> {
     return stdout.trim();
 }
 
-/** Runs a command in the repository's own folder, whatever its exit code. */
-export async function runCommand(command: string, args: readonly string[]): Promise<CommandOutcome> {
+/** Runs a command in the repository's own folder, whatever its exit code. Without a limit it may take as long as it likes. */
+export async function runCommand(command: string, args: readonly string[], limitMs = 0): Promise<CommandOutcome> {
+    const options = { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL' } as const;
     return await new Promise((resolve) => {
-        execFile(command, [...args], { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-            const exitCode = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
+        execFile(command, [...args], options, (error, stdout, stderr) => {
+            const failedExitCode = typeof error?.code === 'number' ? error.code : 1;
+            const exitCode = error === null ? 0 : error.signal === options.killSignal ? CUT_OFF_EXIT_CODE : failedExitCode;
             resolve({ exitCode, output: `${stdout}${stderr}` });
         });
     });
