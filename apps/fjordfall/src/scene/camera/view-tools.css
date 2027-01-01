@@ -69,7 +69,7 @@
 .painted-side {
     flex: none;
     pointer-events: auto;
-    width: max(62px, 4.2em);
+    width: max(62px, 4.6em);
     padding: 2px;
     font-size: 13px;
     line-height: 1.1;

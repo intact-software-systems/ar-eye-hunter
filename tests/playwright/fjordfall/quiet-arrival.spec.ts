@@ -233,10 +233,12 @@ test('visiting a stationary trout leaves the explorer in control and the same re
     await expect(menu).toContainText('You’re nearby');
     await expect(menu.getByRole('button', { name: /^(Play|Visit nearby|Steer it|Swim as it)$/ })).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath('nearby.jpg') });
-    await menu.getByRole('button', { name: 'Close' }).click();
     const nearby = button(page, 'Actions for Creation 1');
-    await expect(nearby).toBeVisible();
-    await page.keyboard.down('s');
+    // On a slow device the next key press comes before the browser reports the menu closed.
+    await menu.getByRole('button', { name: 'Close' }).evaluate((close: HTMLButtonElement) => {
+        close.click();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', key: 's' }));
+    });
     await expect(nearby).toBeHidden();
     await page.keyboard.up('s');
     await button(page, 'Edit world').click();

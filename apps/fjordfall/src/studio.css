@@ -886,6 +886,16 @@ dialog input {
     .studio > header > nav { gap: 0; }
 }
 
+@media (701px <= width <= 1300px) and (min-height: 561px) {
+    /* Safari measures this row by widths and words, not by flex-basis, and would lay the next item over its end. */
+    .studio > header > nav > button[aria-pressed],
+    .studio.draw > header > nav:has(.paper-action) > button[aria-pressed] {
+        flex-basis: auto;
+        width: min-content;
+        min-width: 68px;
+    }
+}
+
 @media (max-width: 900px) and (min-height: 561px) {
     .studio > header { padding-right: 4px; }
 }

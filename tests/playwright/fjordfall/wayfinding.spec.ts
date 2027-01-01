@@ -37,7 +37,7 @@ test('phone editor names its destinations and opens the autosaved draft', async 
     for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
-    for (const [name, label] of [['Worlds', 'Worlds'], ['Enter world', 'Play'], ['Help', 'Guide']]) {
+    for (const [name, label] of [['Worlds', 'Worlds'], ['Explore world', 'Explore'], ['Help', 'Guide']]) {
         await expect(button(page, name).getByText(label, { exact: true })).toBeInViewport({ ratio: 1, timeout: 2000 });
     }
     await button(page, 'Saved').click();
