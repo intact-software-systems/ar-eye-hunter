@@ -51,7 +51,9 @@ A room is lost when a page crashes, a page hangs, or an action is not shown with
 run fails when a room was lost, when not all planned players were in play together for the whole time, when a room stood
 still for more than 60 s, or when a machine left no file. From 120 s of play on, which gives everyone a turn, it also fails
 for a player who never acted. WebSocket closes, page errors (name and count) and API answers 429 and 5xx are listed and do
-not decide: a page that connects again in time has done its job. Times are reported and not judged.
+not decide: a page that connects again in time has done its job. Times are reported and not judged:
+of the actions, of the API's answers, and until a room is full. A step into a room may take 90 s, so that slow servers show
+in those times.
 
 Pictures of the pages of a lost room are in `tmp/fifty-players-lost`. They can show a room code, so they leave the machine
 that took them only in the encrypted file of a live run.
