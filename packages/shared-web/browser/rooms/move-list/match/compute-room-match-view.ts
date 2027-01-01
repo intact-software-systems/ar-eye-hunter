@@ -22,7 +22,10 @@ export interface RoomMatchView {
     readonly moves: readonly RoomMoveList.Move[];
     /** This player's move until the list shows it. `unanswered` is sent again by itself. */
     readonly ownMove: 'sending' | 'unanswered' | null;
-    /** Why this player's last move does not count, until the next one. `number-conflict`: another move came first. */
+    /**
+     * Why this player's last move does not count, until the next one. `number-conflict`: another move came first,
+     * by any player, this one's other page included.
+     */
     readonly refusal: RoomMoveListChange.Refusal | null;
 }
 

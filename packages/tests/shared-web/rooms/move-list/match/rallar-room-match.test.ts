@@ -118,6 +118,106 @@ it('says that another move came first', async () => {
     expect(court.view('ben').refusal).toBeNull();
 });
 
+it('sends the next move although the answer to an overtaken one comes late', async () => {
+    const [ada, ben] = await court.openBoth();
+    const answer = Promise.withResolvers<void>();
+    ada.heldAnswer = answer.promise;
+    ben.match.play('from ben');
+    ada.match.play('overtaken');
+    await court.advance(100);
+    expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: 'number-conflict' });
+    await court.play('ada', 'next');
+    ada.heldAnswer = null;
+    answer.resolve();
+    await court.advance(1_000);
+    expect(valuesOf('ben')).toEqual(['from ben', 'next']);
+    expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
+});
+
+it('says that a move from the player’s other tab came first', async () => {
+    await court.openBoth();
+    court.decide({ by: 'ada', change: { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 1, value: 'other tab' } });
+    await court.play('ada', 'this tab');
+    expect(valuesOf('ada')).toEqual(['other tab']);
+    expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: 'number-conflict' });
+});
+
+it('sends a change under a new request id once the server gave up on the earlier one', async () => {
+    const pages = [court.open('ada'), court.open('ben')];
+    const [ada, ben] = pages;
+    pages.forEach((page) => page.connection = 'exhausts-retries');
+    await court.advance(1_000);
+    expect(court.view('ada').status).toBe('opening');
+    pages.forEach((page) => page.connection = 'answers');
+    await court.advance(31_000);
+    expect(court.view('ada').status).toBe('playing');
+
+    ada.connection = 'exhausts-retries';
+    await court.play('ada', 'won');
+    expect(court.view('ada').ownMove).toBe('unanswered');
+    ada.connection = 'answers';
+    ben.connection = 'exhausts-retries';
+    await court.advance(2_000);
+    expect(valuesOf('ada')).toEqual(['won']);
+    expect(court.view('ben').status).toBe('reporting');
+    ben.connection = 'answers';
+    await court.advance(31_000);
+    expect(court.view('ben').status).toBe('agreed');
+});
+
+it('does not call a move refused that the list has', async () => {
+    const [ada] = await court.openBoth();
+    ada.hearsNotices = false;
+    ada.connection = 'loses-answers';
+    await court.play('ada', 'first');
+    ada.connection = 'exhausts-retries';
+    await court.advance(1_000);
+    ada.connection = 'answers';
+    await court.advance(10_000);
+    ada.read();
+    expect(valuesOf('ada')).toEqual(['first']);
+    expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
+});
+
+it('starts the waits over for another change, and drops the wait of the earlier one', async () => {
+    const [ada] = await court.openBoth();
+    ada.connection = 'unreachable';
+    await court.play('ada', 'overtaken');
+    await court.advance(4_500);
+    // Sent at 0, 1 and 3 seconds; the next wait ends at 7.
+    expect(court.sentBy('ada', 'append')).toHaveLength(3);
+    await court.play('ben', 'from ben');
+    await court.advance(1_900);
+    await court.play('ada', 'next');
+    await court.advance(800);
+    const sentNext = () => court.sentBy('ada', 'append').slice(3).map(({ change }) => change);
+    const next = { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 2, value: 'next' };
+    expect(sentNext()).toEqual([next]);
+    ada.connection = 'answers';
+    await court.advance(300);
+    expect(sentNext()).toEqual([next, next]);
+    expect(valuesOf('ben')).toEqual(['from ben', 'next']);
+});
+
+it('takes no move after the match is over', async () => {
+    await court.openBoth();
+    await court.play('ada', 'won');
+    await court.advance(1_000);
+    await court.play('ada', 'late');
+    expect(court.view('ada')).toMatchObject({ status: 'agreed', ownMove: null });
+    expect(valuesOf('ada')).toEqual(['won']);
+});
+
+it('says why the list cannot be read until it can again', async () => {
+    const [ada] = await court.openBoth();
+    await court.play('ben', 'first');
+    ada.failRead('The room is gone.');
+    expect(court.view('ada')).toMatchObject({ isConnected: false, error: 'The room is gone.' });
+    expect(valuesOf('ada')).toEqual(['first']);
+    ada.read();
+    expect(court.view('ada')).toMatchObject({ isConnected: true, error: null });
+});
+
 it('reports once by itself from each page, with the standings in seat order', async () => {
     await court.openBoth();
     await court.play('ben', 'won');

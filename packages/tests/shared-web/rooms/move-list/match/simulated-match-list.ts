@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 import { RallarRoomMatch } from '@shared-web/browser/rooms/move-list/rallar-room-match.ts';
@@ -18,6 +19,17 @@ import { createGroupSnapshotFixture } from '../../../authoritative-group-fixture
 const ROOM = { applicationId: 'games', workspaceId: 'default', groupId: 'court' };
 const LEASE_MS = 120_000;
 const PLAYERS = ['ada', 'ben'];
+/** The stored end of a change whose attempts the server used up; its request id gets it for ever. */
+const EXHAUSTED = {
+    type: 'api-mutation-failure',
+    version: 'canonical.v2',
+    code: 'app-inbox-retry-exhausted',
+    status: 503,
+    message: 'AppInbox processing exhausted its retry budget',
+    issues: null,
+    denial: null,
+    retry: { kind: 'exhausted', retryAfterMs: null, attempts: 20, lane: null, queueAgeMs: null, dueAgeMs: null }
+};
 const COURT = toCourtRoomSnapshot(createGroupSnapshotFixture({ ...ROOM, sessionIds: PLAYERS }));
 
 /** The seat of the first `won` move ranks first. */
@@ -34,7 +46,10 @@ class MatchPage {
     /** Whether the server sees this page's session in the room. */
     isPresent = true;
     /** What the server does with this page's next changes. */
-    connection: 'answers' | 'loses-answers' | 'unreachable' = 'answers';
+    connection: 'answers' | 'loses-answers' | 'unreachable' | 'exhausts-retries' = 'answers';
+    /** While set, the server's answers wait for it. */
+    heldAnswer: Promise<void> | null = null;
+    hearsNotices = true;
     private readonly name: string;
     private readonly court: SimulatedCourt;
     private listener: ((update: RoomMoveListPlace.Update) => void) | null = null;
@@ -69,6 +84,11 @@ class MatchPage {
             });
             this.seen = moves.length;
         }
+    }
+
+    /** The last read failed. */
+    failRead(error: string): void {
+        this.listener?.({ status: 'stale', place: 'server', error, hostReturnsByEpochMs: null });
     }
 
     setSocketOpen(isOpen: boolean): void {
@@ -108,6 +128,7 @@ export class SimulatedCourt {
     moves: RoomMoveList.Move[] = [];
     private readonly pages = new Map<string, MatchPage>();
     private readonly answers = new Map<string, RoomMoveListChange.Outcome>();
+    private readonly exhaustedRequestIds = new Set<string>();
 
     /** The room with the sessions of the open pages, which renew their leases. */
     get snapshot(): GroupSnapshot {
@@ -162,8 +183,15 @@ export class SimulatedCourt {
         if (page.connection === 'unreachable') {
             throw new TypeError('fetch failed');
         }
+        if (page.connection === 'exhausts-retries') {
+            this.exhaustedRequestIds.add(sent.requestId);
+        }
+        if (this.exhaustedRequestIds.has(sent.requestId)) {
+            throw new ApiHttpError('POST', '/move-list', 503, JSON.stringify(EXHAUSTED));
+        }
         const outcome = this.answers.get(sent.requestId) ?? this.decide(sent);
         this.answers.set(sent.requestId, outcome);
+        await page.heldAnswer;
         if (page.connection === 'loses-answers') {
             throw new TypeError('fetch failed');
         }
@@ -180,7 +208,7 @@ export class SimulatedCourt {
         if (write) {
             this.record = write.list;
             this.moves = write.move ? [...this.moves, write.move] : this.moves;
-            this.timers.schedule(() => this.pages.forEach((page) => page.read()), 10);
+            this.timers.schedule(() => [...this.pages.values()].filter((page) => page.hearsNotices).forEach((page) => page.read()), 10);
         }
         return outcome;
     }

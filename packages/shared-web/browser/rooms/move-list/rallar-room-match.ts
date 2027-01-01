@@ -123,12 +123,15 @@ export class RallarRoomMatch {
                 snapshot.group.maxMembers;
     }
 
-    /** A page that is not back in the room yet sends its move again; another refusal is final. */
+    /**
+     * A page that is not back in the room yet sends its move again. After a `number-conflict` the list shows which move
+     * has the number, and that can be this one after a lost answer. Another refusal is final.
+     */
     private updateRefusedMove(code: RoomMoveListChange.Refusal): void {
         if (code === 'not-present-player') {
             this.updateUnansweredMove();
         }
-        else if (this.state.ownMove) {
+        else if (code !== 'number-conflict' && this.state.ownMove) {
             this.update({ ...this.state, ownMove: null, refusal: code });
         }
     }

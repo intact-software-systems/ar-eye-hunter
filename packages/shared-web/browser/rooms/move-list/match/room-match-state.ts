@@ -2,6 +2,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
 
@@ -78,10 +79,13 @@ export function resolveRoomMatchSeat({ list, principalId }: RoomMatchState): num
     return list?.seats.find((seat) => seat.principalId === principalId)?.seat ?? null;
 }
 
-/** Once the list has the number that this page asked for, its seat tells whose move took it. */
+/** Once the list has the number that this page asked for, it tells whether this page's move took it. */
 function resolveOwnMove(state: RoomMatchState): RoomMatchState {
-    const taken = state.ownMove && state.moves[state.ownMove.expectedNumber - 1];
-    return taken
-        ? { ...state, ownMove: null, refusal: taken.seat === resolveRoomMatchSeat(state) ? null : 'number-conflict' }
-        : state;
+    const { ownMove, moves } = state;
+    const taken = ownMove && moves[ownMove.expectedNumber - 1];
+    if (!taken) {
+        return state;
+    }
+    const isOwn = taken.seat === resolveRoomMatchSeat(state) && jsonEquals(taken.value, ownMove.value);
+    return { ...state, ownMove: null, refusal: isOwn ? null : 'number-conflict' };
 }

@@ -1,4 +1,5 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
@@ -11,15 +12,29 @@ import { readRoomMoveListPage } from './room-move-list-http-api.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
 import type { ServerRoomMoveList } from './server-room-move-list.ts';
 
+/** The notice of a change comes after its answer, so a page waits for it before it reads the list without one. */
+const NOTICE_WAIT_MS = 1_000;
+
+/** What the server decided about one change of this page. */
+export interface RoomMoveListAnswer {
+    readonly change: RoomMoveListChange;
+    readonly outcome: RoomMoveListChange.Outcome;
+}
+
 export interface WatchRoomMoveListInput {
     readonly browser: ServerRoomMoveList.Browser;
     readonly room: GroupRef;
     readonly listener: (update: RoomMoveListPlace.Update) => void;
     readonly signal: AbortSignal | undefined;
+    /** Calls the listener with each answer to this page until the returned function is called. */
+    readonly onAnswer: (listener: (answer: RoomMoveListAnswer) => void) => () => void;
 }
 
-/** Reads what is missing at the start, on each notice and after a recovery. A quiet list costs no request. */
-export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoomMoveListInput): () => void {
+/**
+ * Reads what is missing at the start, on each notice, after a recovery and after an answer that the list read so far does
+ * not show, because its notice can be lost. A quiet list costs no request.
+ */
+export function watchRoomMoveList({ browser, room, listener, signal, onAnswer }: WatchRoomMoveListInput): () => void {
     signal?.throwIfAborted();
     let last: RoomMoveListPlace.Update = toUpdate(null, null);
     let view: RoomMoveList.Read | null = null;
@@ -37,8 +52,17 @@ export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoom
             notifyListener(listener, update);
         }
     });
+    // A wait that ends after the watch stopped asks for nothing: a stopped resource reads no more.
+    const stopAnswers = onAnswer((answer) => {
+        createDefaultTimers().schedule(() => {
+            if (!isAnswerShown(known, answer)) {
+                void resource.refresh();
+            }
+        }, NOTICE_WAIT_MS);
+    });
     function dispose(): void {
         signal?.removeEventListener('abort', dispose);
+        stopAnswers();
         unsubscribe();
         resource.stop();
     }
@@ -131,6 +155,33 @@ function subscribeRoomMoveListNotices(
 
 function isSameList(left: RoomMoveList, right: RoomMoveList): boolean {
     return left.listId === right.listId && left.openedAtEpochMs === right.openedAtEpochMs;
+}
+
+/** Whether the list read so far has what the server accepted, or the move that came before a refused one. */
+function isAnswerShown(known: RoomMoveList | null, { change, outcome }: RoomMoveListAnswer): boolean {
+    switch (outcome.status) {
+        case 'opened':
+            return known !== null && isSameList(known, outcome.list);
+        case 'appended':
+            return known?.listId === change.listId && known.lastNumber >= outcome.move.number;
+        case 'reported':
+            return known?.listId === change.listId && jsonEquals(known.result, outcome.result);
+        case 'refused':
+            return outcome.code !== 'number-conflict' ||
+                known?.listId === change.listId && known.lastNumber > toPreviousNumber(change);
+    }
+}
+
+/** The number of the last move that the page knew when it asked for the change. */
+function toPreviousNumber(change: RoomMoveListChange): number {
+    switch (change.action) {
+        case 'open':
+            return 0;
+        case 'append':
+            return change.expectedNumber - 1;
+        case 'report':
+            return change.lastNumber;
+    }
 }
 
 /** A recovery that found nothing new, or a second failure in a row, tells the listener nothing. */

@@ -2,7 +2,9 @@ import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-l
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
+import { isDefinitiveApiMutationFailure } from '../../../api/is-definitive-api-mutation-failure.ts';
 import type { RallarRoomMoveList } from '../rallar-room-move-list.ts';
 
 const ANSWER_WAIT_MS = 10_000;
@@ -11,6 +13,7 @@ export namespace RoomMatchRequest {
     export interface Dependencies {
         readonly list: Pick<RallarRoomMoveList, 'open' | 'append' | 'report'>;
         readonly timers: Timers;
+        /** The list refused the change that it still needs; a late answer about an earlier change is not told. */
         readonly onRefused: (code: RoomMoveListChange.Refusal) => void;
         /** No answer came, so the change goes out again. */
         readonly onUnanswered: () => void;
@@ -23,7 +26,7 @@ export class RoomMatchRequest {
     private readonly retries = new FailureBackoff({ baseMs: 1_000, maxMs: 30_000 });
     private readonly stopped = new AbortController();
     private due: RoomMoveListChange | null = null;
-    /** A change keeps its request ID until an answer comes, so it counts once. */
+    /** A change keeps its request ID until it is answered or has failed for good, so it counts once. */
     private unanswered: { readonly change: RoomMoveListChange; readonly requestId: string; } | null = null;
     private isInFlight = false;
     private cancelRetry = (): void => {};
@@ -73,16 +76,19 @@ export class RoomMatchRequest {
             this.unanswered = { change, requestId: crypto.randomUUID() };
         }
         const answer = await this.readAnswer(change, this.unanswered.requestId);
+        if (answer !== null) {
+            this.unanswered = null;
+        }
+        if (!jsonEquals(change, this.due)) {
+            return false;
+        }
         if (answer === null) {
             this.dependencies.onUnanswered();
-            return false;
         }
-        this.unanswered = null;
-        if (answer.status === 'refused') {
+        else if (answer.status === 'refused') {
             this.dependencies.onRefused(answer.code);
-            return false;
         }
-        return true;
+        return answer !== null && answer.status !== 'refused';
     }
 
     /** Null when no answer came in time. */
@@ -101,6 +107,9 @@ export class RoomMatchRequest {
             return answer.status === 'unanswered' ? null : answer;
         }
         catch (error) {
+            if (isDefinitiveApiMutationFailure(toError(error))) {
+                this.unanswered = null;
+            }
             if (!this.stopped.signal.aborted) {
                 console.warn('A room match could not change its list yet', error);
             }
