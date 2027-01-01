@@ -47,6 +47,15 @@ export function toLiveGroupStateEntryValue(
     entry: RuntimeStateEntry,
     observedAtEpochMs: number
 ): RuntimeStateEntryValue<JsonWireValue> | undefined {
+    const stored = toGroupStateEntryValue(namespace, entry);
+    return entry.expireAtTimestamp <= observedAtEpochMs ? undefined : stored;
+}
+
+/** The row's value whether or not the row has expired: only retirement reads a room past its purge time. */
+export function toGroupStateEntryValue(
+    namespace: string,
+    entry: RuntimeStateEntry
+): RuntimeStateEntryValue<JsonWireValue> {
     try {
         const value: JsonWireValue = JSON.parse(entry.value);
         if (
@@ -55,7 +64,7 @@ export function toLiveGroupStateEntryValue(
         ) {
             decodeRetiredGroupIdentity({ entry, value }, decodeGroupStateGroupStorageKey(entry.key));
         }
-        return entry.expireAtTimestamp <= observedAtEpochMs ? undefined : { entry, value };
+        return { entry, value };
     }
     catch (error) {
         throw new GroupStateRepositoryInvariantCorruptionError(
