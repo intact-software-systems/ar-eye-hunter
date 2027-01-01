@@ -56,6 +56,33 @@ test('the kept-copy filter keeps the sockets whose signed-in principal is a memb
     }
 });
 
+test('the durable, local and kept-copy filters judge a room.granted. topic by its grants, with no definition of it in the set', async () => {
+    const socketServer = new JsonWebSocketServer();
+    connect(socketServer, 'session-1', 'dora');
+    try {
+        // Dora is a member with a live session, and holds no grant.
+        const authority = createAuthority(['session-1'], [createMember('alice'), createMember('dora')]);
+        const filters = createApiV1CapturedRecipientEligibilityFilters({
+            socketServer,
+            grantedTopics: new WsGrantedTopicSet(),
+            serverPeerId: 'ws-server',
+            readPublicationAuthority: () => Promise.resolve(authority),
+            readPrincipalSessions: () => Promise.reject(new Error('a room row reads no principal sessions')),
+            nowEpochMs: Date.now
+        });
+        const judge = async (topicId: string) => {
+            const captured = createCapturedChat(['session-1'], topicId);
+            return [await filters.durable(captured), await filters.local(captured), await filters.keptCopy(captured)];
+        };
+
+        assert.deepEqual(await judge('room.granted.stage.show'), [[], [], []]);
+        assert.deepEqual(await judge('room.stage.show'), [['session-1'], ['session-1'], ['session-1']]);
+    }
+    finally {
+        forgetAuthorisedWsConnection('session-1', CONNECTION.generationId);
+    }
+});
+
 /** Opens a socket the server registered for the session, signed in as the principal. */
 function connect(server: JsonWebSocketServer, sessionId: string, principalId: string): void {
     const socket = new TestWebSocket(`ws://${sessionId}`);
@@ -79,12 +106,12 @@ function connect(server: JsonWebSocketServer, sessionId: string, principalId: st
     });
 }
 
-function createCapturedChat(candidateSessionIds: readonly string[]) {
+function createCapturedChat(candidateSessionIds: readonly string[], topicId = 'room.chat') {
     return {
         message: newALBroadcastMessage({
             createdAtEpochMs: Date.now(),
             senderId: 'alice',
-            route: newALEventRoute('room.chat', ROOM.groupId, 'chat'),
+            route: newALEventRoute(topicId, ROOM.groupId, 'chat'),
             scope: 'room',
             typeId: 'chat.v1',
             resource: {},

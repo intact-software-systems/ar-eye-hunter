@@ -59,7 +59,8 @@ export function createRoomCheckOfMembers(...sessionIds: readonly [string, ...str
     return new DirectMessageRoomCheck({
         readRoom: async (room) => ({
             snapshot: createRtcSignalingRoom(sessionIds, room),
-            currentAtMs: timers.nowMs()
+            currentAtMs: timers.nowMs(),
+            preActivationAppData: undefined
         }),
         nowEpochMs: () => Date.now(),
         timers,

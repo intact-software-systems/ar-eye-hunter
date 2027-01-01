@@ -1,6 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
-import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
 import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
@@ -10,6 +9,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
@@ -41,12 +41,16 @@ import {
     toRallarServerWsTopicMetadata
 } from './decode-rallar-server-ws-ingress.ts';
 import { deliverRallarServerWsFastMessage } from './deliver-rallar-server-ws-fast-message.ts';
+import { isRallarServerWsDirectLiveValue } from './is-rallar-server-ws-direct-live-value.ts';
 import {
     assertRallarServerWsPublishInput,
     publishRallarServerWsMessage,
     type RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
-import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
+import {
+    toRallarServerWsAdmission,
+    toRallarServerWsClientDeliveryPeerIds
+} from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
     RallarServerWsListener,
@@ -368,7 +372,20 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected a fast message on a topic or type of the platform: ${message.route.topicId}`
             }
             : this.decodeIngress(message).left;
-        return rejection === undefined ? { authorized: true } : this.toRefusedAuthorization(rejection);
+        return this.toDirectAuthorization(rejection);
+    }
+
+    private toDirectAuthorization(rejection: RallarServerWsRouter.Rejection | undefined): WsServerInboundAuthorization {
+        return rejection === undefined
+            ? { authorized: true, isPassedOnDirectly: true }
+            : this.toRefusedAuthorization(rejection);
+    }
+
+    private isDirectLiveValue(message: ALMessage): boolean {
+        return isRallarServerWsDirectLiveValue(message, this.registry, {
+            declarations: this.topicDeclarations,
+            serverPeerId: this.serverPeerId
+        });
     }
 
     private toRefusedAuthorization(rejection: RallarServerWsRouter.Rejection): WsServerInboundAuthorization {
@@ -403,6 +420,9 @@ export class RallarServerWsRouter {
                 sendNack: this.sendNacks
             };
         }
+        if (this.isDirectLiveValue(message)) {
+            return this.toDirectAuthorization(this.decodeIngress(message).left);
+        }
         const admitted = await this.readAuthorizedIngress({
             message,
             groupRecipientPeerIds: undefined,
@@ -412,17 +432,7 @@ export class RallarServerWsRouter {
         if (admitted.left) {
             return this.toRefusedAuthorization(admitted.left);
         }
-        const audience = admitted.right!.audience;
-        return audience === undefined ? { authorized: true } : {
-            authorized: true,
-            roomAudience: {
-                recipientPeerIds: resolveALAdmittedRoomAudience(
-                    message,
-                    audience.sessions.map((session) => session.sessionId)
-                ),
-                snapshotVersion: audience.snapshotVersion
-            }
-        };
+        return toRallarServerWsAdmission(message, admitted.right!.audience);
     }
 
     private async readAuthorizedIngress(
@@ -467,7 +477,7 @@ export class RallarServerWsRouter {
 
     private decodeIngress(message: ALMessage): Either<RallarServerWsRouter.Rejection, RallarServerWsRouter.Ingress> {
         const definition = this.registry.find(message);
-        const rejection = this.resolveIngressRejection(message, definition);
+        const rejection = this.resolveIngressRejection(message);
         if (rejection) {
             return Either.ofLeft(rejection);
         }
@@ -482,11 +492,8 @@ export class RallarServerWsRouter {
         return Either.ofRight({ definition, payload: decoded.value });
     }
 
-    private resolveIngressRejection(
-        message: ALMessage,
-        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
-    ): RallarServerWsRouter.Rejection | undefined {
-        const topicRejection = this.resolveTopicRejection(message, definition);
+    private resolveIngressRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
+        const topicRejection = this.resolveTopicRejection(message);
         if (topicRejection) {
             return topicRejection;
         }
@@ -513,10 +520,7 @@ export class RallarServerWsRouter {
      * the scope rule, but after the payload limit, so an oversized roomless send on a granted topic reads `oversized` at
      * the page and `unsupported` here.
      */
-    private resolveTopicRejection(
-        message: ALMessage,
-        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
-    ): RallarServerWsRouter.Rejection | undefined {
+    private resolveTopicRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
         if (isReservedRallarWsTopicId(message.route.topicId)) {
             return {
                 code: 'unauthorized',
@@ -531,7 +535,10 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected unknown WS topic: ${message.route.topicId}`
             };
         }
-        if (definition?.participation === 'granted' && readALTargetGroupRef(message) === undefined) {
+        if (
+            isRallarServerWsGrantedTopic(this.topicDeclarations.topics, message.route.topicId) &&
+            readALTargetGroupRef(message) === undefined
+        ) {
             return {
                 code: 'unsupported',
                 reason: 'unsupported',

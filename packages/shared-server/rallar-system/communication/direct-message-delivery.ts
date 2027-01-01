@@ -6,7 +6,7 @@ import type {
     AdminOperationsDirectMessageCounts,
     AdminOperationsDirectMessageDropReason
 } from '@shared/api/admin-operations-types.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
@@ -49,7 +49,7 @@ export namespace DirectMessageDelivery {
          */
         readonly resolveRecipients: (
             message: ALMessage,
-            snapshot: GroupSnapshot | undefined,
+            room: DirectMessageRoomCheck.Room,
             nowEpochMs: number
         ) => ResolvedRecipients | Promise<ResolvedRecipients>;
     }
@@ -225,7 +225,7 @@ export class DirectMessageDelivery {
         const { kind, roomCheck } = this.#dependencies;
         return roomCheck.check({
             room,
-            judge: (snapshot, nowEpochMs) => kind.resolveRecipients(message, snapshot, nowEpochMs),
+            judge: (read, nowEpochMs) => kind.resolveRecipients(message, read, nowEpochMs),
             readsStartedBefore,
             expiresAtEpochMs: Math.min(
                 resolveALMessageEffectiveExpireAtMs(message) ?? Infinity,
