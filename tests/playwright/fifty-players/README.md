@@ -53,8 +53,8 @@ still for more than 60 s, or when a machine left no file. From 120 s of play on,
 for a player who never acted. WebSocket closes, page errors (name and count) and API answers 429 and 5xx are listed and do
 not decide: a page that connects again in time has done its job. Times are reported and not judged.
 
-Pictures of the pages of a lost room are in `tmp/fifty-players-lost`. They can show a room code, so they stay on the machine
-that took them, and no workflow keeps them.
+Pictures of the pages of a lost room are in `tmp/fifty-players-lost`. They can show a room code, so they leave the machine
+that took them only in the encrypted file of a live run.
 
 ## Several machines
 
@@ -74,8 +74,8 @@ start it when GitHub's queue is short.
 
 **Only with the maintainer's approval of that one run**; a second attempt of the same run is refused, also when nobody
 played since a runner was missing. While the machines wait and play, hosted test runs and rollouts of the servers wait.
-Everyone can read this repository's runs, so no live figure appears there: each runner uploads its file and log encrypted, and whoever
-started the run joins them. A machine's step lasts until a minute after the window, also when its room was lost at once.
+Everyone can read this repository's runs, so no live figure appears there: each runner uploads its file, its log and the
+pictures of a lost room encrypted, filled up to 8 MiB, and whoever started the run joins them. A machine's step lasts until a minute after the window, also when its room was lost at once.
 What everyone can still see is that nobody played since a runner was missing, the size of an encrypted file, a machine that ended early since it began after the whole
 window, and a red step where the test itself broke down before it wrote its file. Make a key for this run, and give only the certificate to the workflow, as `result_certificate`:
 
@@ -90,7 +90,7 @@ Once all machines are done, from the root of the repository:
 rm -rf tmp/perf/fifty-players
 gh run download <run> --dir tmp/live-result/files
 for file in tmp/live-result/files/*/*.cms; do
-  openssl cms -decrypt -binary -inform DER -in "$file" -inkey tmp/live-result/key.pem | tar -x --exclude='*.log'
+  openssl cms -decrypt -binary -inform DER -in "$file" -inkey tmp/live-result/key.pem | tar -x --ignore-zeros --exclude='*.log'
 done
 node tests/playwright/fifty-players/run-fifty-players.ts --merge
 ```

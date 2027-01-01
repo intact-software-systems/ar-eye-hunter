@@ -12,12 +12,13 @@ import type { Invitation } from '../src/table-room.ts';
 export const checkersTitle = /(?<!Chinese )Checkers\b/;
 
 export async function register(page: Page) {
-    const account = page.getByText('Use a Rallar account', { exact: true });
-    await page.getByLabel('Username').waitFor({ state: 'attached', timeout: 30000 });
-    if (await account.isVisible()) {
-        await account.click();
+    const username = page.getByLabel('Username');
+    await username.waitFor({ state: 'attached', timeout: 30000 });
+    // An address with an invitation code opens the account form by itself.
+    if (!await username.isVisible()) {
+        await page.getByText('Use a Rallar account', { exact: true }).click();
     }
-    await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
+    await username.fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
     await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: 15000 });
