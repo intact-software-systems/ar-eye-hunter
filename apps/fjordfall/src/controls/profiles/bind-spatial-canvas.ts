@@ -30,9 +30,16 @@ export function bindCanvasInput<Session>(
     const interrupt = () => input.interrupt(session);
     const resize = new ResizeObserver(interrupt);
     resize.observe(canvas);
-    function point({ clientX, clientY }: PointerEvent) {
+    function point({ clientX, clientY, pointerType }: PointerEvent): CanvasPointer {
         const rect = canvas.getBoundingClientRect();
-        return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height, clientX, clientY };
+        return {
+            x: (clientX - rect.left) / rect.width,
+            y: (clientY - rect.top) / rect.height,
+            clientX,
+            clientY,
+            pointerType,
+            rect
+        };
     }
     window.addEventListener('blur', interrupt, { signal });
     canvas.addEventListener('blur', interrupt, { signal });

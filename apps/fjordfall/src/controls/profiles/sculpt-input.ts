@@ -11,6 +11,7 @@ import { shapeHint } from './patch-options.tsx';
 import { canEditDrawing } from './spatial-drawing.tsx';
 import {
     computeCanvasMotion,
+    resolveGrab,
     toDrawingColumns,
     type CanvasPointer
 } from './spatial-view.ts';
@@ -33,11 +34,20 @@ export interface SculptFeedback {
     readonly issue?: string;
 }
 
+function computeSculptStep(pixels: number, previous: number, touch: boolean) {
+    // Keep a two-pixel margin either side of a rounding boundary while a finger settles.
+    if (touch && Math.abs(pixels - previous * 16) < 10) {
+        return previous;
+    }
+    return Math.round(pixels / 16);
+}
+
 export class SculptInput {
     private readonly scene: FjordScene;
     private readonly canvas: HTMLCanvasElement;
     private readonly pointers = new Map<number, CanvasPointer>();
     private patch?: Patch;
+    private contact?: CanvasPointer;
     private cursor?: { readonly x: number; readonly y: number; };
     private preview?: WorldObject;
 
@@ -61,9 +71,10 @@ export class SculptInput {
             return;
         }
         this.scene.finishMotion();
-        const rect = this.canvas.getBoundingClientRect();
-        const patch = this.pick(point.clientX - rect.left, point.clientY - rect.top, rect);
+        const { rect } = point;
+        const patch = resolveGrab(point, ({ x, y }) => this.pick(x * rect.width, y * rect.height, rect));
         if (patch?.hit.id === session.item.id) {
+            this.contact = point;
             this.update(patch, session);
         }
     }
@@ -74,8 +85,8 @@ export class SculptInput {
             return;
         }
         this.pointers.set(id, point);
-        const patch = this.patch;
-        if (!patch) {
+        const { patch, contact } = this;
+        if (!patch || !contact) {
             const other = [...this.pointers.values()].find((p) => p !== point);
             const motion = computeCanvasMotion(previous, point, other);
             if (motion) {
@@ -83,9 +94,9 @@ export class SculptInput {
             }
             return;
         }
-        const rect = this.canvas.getBoundingClientRect();
-        const sideways = Math.round((point.clientX - rect.left - patch.x) / 16);
-        const amount = Math.round((patch.y + rect.top - point.clientY) / 16);
+        const touch = contact.pointerType === 'touch';
+        const sideways = computeSculptStep(point.clientX - contact.clientX, patch.sideways, touch);
+        const amount = computeSculptStep(contact.clientY - point.clientY, patch.amount, touch);
         this.update({ ...patch, sideways, amount }, session);
     }
 
@@ -94,6 +105,7 @@ export class SculptInput {
             return;
         }
         this.move(id, point, session);
+        this.contact = undefined;
         this.pointers.delete(id);
         if (!this.pointers.size) {
             this.finish(session);
@@ -112,6 +124,7 @@ export class SculptInput {
     }
 
     private interruptPatch(session: SculptSession) {
+        this.contact = undefined;
         if (this.preview) {
             this.scene.previewPatch(this.preview, session.item);
         }
@@ -124,7 +137,7 @@ export class SculptInput {
     private update(change: Patch, session: SculptSession) {
         const { settings, item, source } = session;
         const { gesture } = settings;
-        const minimum = gesture === 'Square off' || gesture === 'Scarf' || gesture === 'Recess' ? 0 : -4;
+        const minimum = ['Square off', 'Scarf', 'Recess'].includes(gesture) ? 0 : -4;
         const sideways = directionalGesture(gesture) ? Math.min(6, Math.max(-6, change.sideways)) : 0;
         const amount = Math.min(4, Math.max(minimum, change.amount));
         if (this.patch?.sideways === sideways && this.patch.amount === amount && this.patch.hit === change.hit) {

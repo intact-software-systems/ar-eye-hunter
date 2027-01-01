@@ -20,12 +20,39 @@ export interface CanvasPoint {
 export interface CanvasPointer extends CanvasPoint {
     readonly clientX: number;
     readonly clientY: number;
+    readonly pointerType: string;
+    readonly rect: DOMRect;
 }
 
 interface CanvasMotion {
     readonly dx: number;
     readonly dy: number;
     readonly scale: number;
+}
+
+// Sample only at contact. Equal-distance hits prefer screen right, then clockwise.
+export function resolveGrab<T>(
+    point: CanvasPoint | CanvasPointer,
+    pick: (candidate: CanvasPoint) => T | undefined
+): T | undefined {
+    const exact = pick(point);
+    if (exact !== undefined || !('pointerType' in point) || point.pointerType !== 'touch') {
+        return exact;
+    }
+    for (const radius of [3, 5, 7]) {
+        const count = radius === 7 ? 16 : 8;
+        for (let i = 0; i < count; i++) {
+            const angle = i * 2 * Math.PI / count;
+            const x = point.x + Math.cos(angle) * radius / point.rect.width;
+            const y = point.y + Math.sin(angle) * radius / point.rect.height;
+            if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+                const hit = pick({ x, y });
+                if (hit !== undefined) {
+                    return hit;
+                }
+            }
+        }
+    }
 }
 
 export function computeCanvasMotion(
@@ -111,10 +138,15 @@ export class SpatialView {
         };
     }
 
-    start(point: CanvasPoint, depth: number, mode: SpatialStroke['tool']): DrawingPlane | PullPlane | undefined {
-        const aim = this.aim(point);
-        const hit = pickSurface(aim, this.stage.objects);
-        const ray = this.gridRay(aim.ray);
+    start(
+        point: CanvasPoint | CanvasPointer,
+        depth: number,
+        mode: SpatialStroke['tool']
+    ): DrawingPlane | PullPlane | undefined {
+        const pick = (candidate: CanvasPoint) => pickSurface(this.aim(candidate), this.stage.objects);
+        const hit = mode === 'Pull' ? resolveGrab(point, pick) : pick(point);
+        // The unadjusted finger ray anchors pullOffset, even when a neighbouring ray found the block.
+        const ray = this.gridRay(this.aim(point).ray);
         const normal = ray.direction.clone();
         // When looking at the back, reserve the unused depth behind the model for this stroke.
         const backRoom = normal.z > 0 ? MAX_DEPTH - depth : 0;

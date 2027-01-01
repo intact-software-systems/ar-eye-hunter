@@ -23,7 +23,6 @@ type ActiveStroke = SpatialStroke & {
 };
 
 const edge = 'Edge reached. Turn the model or start closer to the middle.';
-const pullThresholdPixels = 4;
 
 export class SpatialInput {
     private readonly stage: SpatialStage;
@@ -37,7 +36,7 @@ export class SpatialInput {
         this.stage = stage;
     }
 
-    private begin(point: CanvasPoint, session: DrawingSession) {
+    private begin(point: CanvasPoint | CanvasPointer, session: DrawingSession) {
         session.report('');
         const { mode, item, ink } = session;
         if (mode === 'Turn') {
@@ -142,6 +141,7 @@ export class SpatialInput {
         }
         // Keep the original contact until the drag clears tap jitter, even when one pixel spans several cells.
         if (this.gesture === 'pending-pull') {
+            const pullThresholdPixels = previous.pointerType === 'touch' ? 8 : 4;
             if (Math.hypot(point.clientX - previous.clientX, point.clientY - previous.clientY) < pullThresholdPixels) {
                 return;
             }
