@@ -4,7 +4,11 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { catalogue } from '../catalogue.ts';
-import { RefereeChoice, RefereeNotice } from '../party/referee-choice.tsx';
+import {
+    newTableReferee,
+    RefereeChoice,
+    RefereeNotice
+} from '../party/referee-choice.tsx';
 import {
     isClassic,
     resolveAuthority,
@@ -119,7 +123,7 @@ interface ChallengeProps {
 
 function Challenge({ name, send, forget, share }: ChallengeProps) {
     const [game, setGame] = useState<TableRoom['game']>(catalogue[0]);
-    const [classic, setClassic] = useState<FriendAuthority>('host');
+    const [classic, setClassic] = useState<FriendAuthority>(newTableReferee);
     const choice = { game, authority: resolveAuthority(game.id, classic), playerCount: 2 };
     return (
         <div className="challenge">

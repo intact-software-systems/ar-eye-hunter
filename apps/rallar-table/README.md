@@ -199,11 +199,11 @@ Route /api (including WebSockets) to Rallar and both /table-play and /table-offe
 The Vite dev and preview configurations attach that server automatically. A static build by
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
-Every Friend game can use the Table server as referee. Checkers, Nine Men’s Morris,
-Reversi, Four in a Row, Chess, Hnefatafl, Backgammon, Mancala, Hex, Shogi and Xiangqi
-also support **Host**. These games start with **Host** selected. Choose **Server**
-before creating a table or sending a challenge if you want either player to recover
-without the creator’s browser checkpoint. Check the referee before choosing **Ready**.
+New Friend tables start with **Server** selected. Either player can recover
+without the creator’s browser checkpoint. For Checkers, Nine Men’s Morris,
+Reversi, Four in a Row, Chess, Hnefatafl, Backgammon, Mancala, Hex, Shogi
+and Xiangqi, you can choose **Host** before creating a table or sending
+a challenge. Check the referee before choosing **Ready**.
 
 A rematch keeps the referee and rotates the seats when everyone agrees. To choose
 a different referee, create a new table or agree on a different game after a result.

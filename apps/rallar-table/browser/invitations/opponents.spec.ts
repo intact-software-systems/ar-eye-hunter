@@ -39,6 +39,8 @@ for (const referee of ['host', 'server']) {
             await page.getByRole('button', { name: 'Play with friends' }).click();
         }
         await expect(guest.getByText('Robin')).toHaveCount(0);
+        const notice = referee === 'server' ? /^Server referee/ : /^Hosted by a player/;
+        const invitation = guest.locator('.challenge').filter({ hasText: /invited you to Reversi/ });
         for (const choice of ['Decline', 'Accept']) {
             await host.getByLabel('Game to invite Robin to').selectOption({ label: 'Reversi' });
             await host.getByLabel('Referee for Robin').selectOption(referee);
@@ -46,19 +48,17 @@ for (const referee of ['host', 'server']) {
             await expect(host.getByText('Waiting for Robin')).toBeVisible();
             await guest.reload();
             await guest.getByRole('button', { name: 'Play with friends' }).click();
-            await expect(guest.getByText(/invited you to Reversi/)).toBeVisible();
-            if (referee === 'server') {
-                await expect(guest.getByText(/^Server referee/)).toBeVisible();
-            }
-            await guest.getByRole('button', { name: choice, exact: true }).click();
+            await expect(invitation.getByText(notice)).toBeVisible();
+            await invitation.getByRole('button', { name: choice, exact: true }).click();
             if (choice === 'Decline') {
                 await expect(host.getByText('Invitation declined.')).toBeVisible();
             }
         }
         for (const page of [host, guest]) {
-            await expect(page.getByText(referee === 'server' ? /^Server referee/ : /^Hosted by a player/))
-                .toBeVisible();
-            await page.getByRole('button', { name: 'Ready' }).click();
+            const ready = page.getByRole('button', { name: 'Ready' });
+            await expect(ready).toBeVisible();
+            await expect(page.getByText(notice)).toBeVisible();
+            await ready.click();
         }
         await expect(host.getByText('Your turn', { exact: true })).toBeVisible();
         for (const { square, seat } of wonReversiGame) {
@@ -117,7 +117,7 @@ test('An unavailable invitation keeps the selected game for the QR table', async
     });
     await host.getByRole('button', { name: 'Play with friends' }).click();
     await host.getByLabel('Game to invite Robin to').selectOption({ label: 'Reversi' });
-    await host.getByLabel('Referee for Robin').selectOption('server');
+    await expect(host.getByLabel('Referee for Robin')).toHaveValue('server');
     await host.getByRole('button', { name: 'Invite Robin' }).click();
     await expect(host.getByText('Invitation unavailable. Share a QR table instead.')).toBeVisible();
     await host.getByRole('button', { name: 'Create QR table' }).click();

@@ -43,7 +43,7 @@ export async function readBoard(page: Page, name = 'Checkers board', cellCount =
 }
 
 interface InvitationOptions {
-    readonly referee?: 'server';
+    readonly referee?: 'host';
     readonly path?: string;
     readonly count?: number;
     /** Absent, the limit of the suite's configuration. */
@@ -106,7 +106,7 @@ export async function readInvitationQr(host: Page): Promise<string> {
 }
 
 export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<Invitation> {
-    const { link, code } = await createInvitation(host, title);
+    const { link, code } = await createInvitation(host, title, { referee: 'host' });
     await host.getByRole('button', { name: 'Ready' }).click();
     await guest.goto(link);
     await register(guest);

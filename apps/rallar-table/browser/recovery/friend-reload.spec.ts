@@ -105,7 +105,7 @@ for (const round of classics) {
                 try {
                     const title = round.game === 'checkers' ? checkersTitle : new RegExp(round.title);
                     if (route === 'account code') {
-                        const { link, code } = await createInvitation(host, title, { referee: 'server' });
+                        const { link, code } = await createInvitation(host, title);
                         await guest.goto(link);
                         await register(guest);
                         await expect(guest.getByText(/Hosted by a player|Server referee/)).toHaveCount(0);
@@ -155,7 +155,7 @@ async function joinPrivateClassic(host: Page, guest: Page, title: RegExp) {
     await host.goto('/');
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
-    await host.getByRole('combobox', { name: 'Referee', exact: true }).selectOption('server');
+    await expect(host.getByRole('combobox', { name: 'Referee', exact: true })).toHaveValue('server');
     await host.getByRole('button', { name: 'Host private table' }).click();
     await host.getByText('Invite players').click({ timeout: 30000 });
     await guest.goto(await host.getByLabel('Private link').inputValue());
