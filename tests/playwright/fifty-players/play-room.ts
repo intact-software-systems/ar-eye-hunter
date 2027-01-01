@@ -90,7 +90,7 @@ export async function gatherRoom(
                 viewport: room.game === 'fjordfall' ? FJORDFALL_WINDOW : WINDOW
             });
             page.setDefaultTimeout(SEATED_WITHIN_MS);
-            seats.push({ browser, page, watch: watchPage(page) });
+            seats.push({ browser, page, watch: await watchPage(page) });
         }
         const [first, ...others] = seats.map(({ page }) => page);
         const gathering = GATHER_BY_GAME[room.game]({ pages: [first, ...others], accountInvitationCode });
@@ -173,7 +173,7 @@ export async function closeUnplayedRoom(
 }
 
 async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages']> {
-    const pages = seats.map(({ watch }) => watch.toRecord());
+    const pages = await Promise.all(seats.map(({ watch }) => watch.readRecord()));
     await Promise.all(seats.map(({ browser }) => browser.close()));
     return pages;
 }

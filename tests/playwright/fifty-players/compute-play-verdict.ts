@@ -52,8 +52,8 @@ export function computePlayVerdict(runs: readonly [MachineRun, ...MachineRun[]])
     const together = computePlayersTogether(rooms);
     const failures = [
         ...computeMachineFailures(runs),
-        ...rooms.filter((room) => room.failure !== null).map((room) => `${room.roomId} was lost: ${room.failure}`),
-        ...rooms.filter((room) => room.failure === null).flatMap((room) => computePlayFailures(room, plan)),
+        ...rooms.filter(isLost).map((room) => `${room.roomId} was lost: ${room.failure}`),
+        ...rooms.filter((room) => !isLost(room)).flatMap((room) => computePlayFailures(room, plan)),
         ...computeTogetherFailures(plan, together)
     ];
     return {
@@ -64,7 +64,7 @@ export function computePlayVerdict(runs: readonly [MachineRun, ...MachineRun[]])
         games: computeGameFigures(rooms),
         answers: computeAnswerFigures(rooms.flatMap(({ pages }) => pages)),
         failures,
-        observations: rooms.flatMap(toRoomObservations)
+        observations: [...rooms.flatMap(toRoomObservations), ...rooms.filter(isLost).flatMap(toLinkObservations)]
     };
 }
 
@@ -195,6 +195,30 @@ function toAnswerFigures(what: string, pages: readonly AnswerTimes[], kind: keyo
         p95Ms: computeNearestRank(times, 0.95),
         worstMs: computeNearestRank(times, 1)
     };
+}
+
+function isLost({ failure }: RoomRun): boolean {
+    return failure !== null;
+}
+
+/** The links between the pages of a lost room, since a player without one is seated and still sees no host. */
+function toLinkObservations({ roomId, pages }: RoomRun): readonly string[] {
+    return pages.flatMap(({ peerLinks }, index) => {
+        const player = `${roomId}, player ${index + 1}`;
+        if (peerLinks === null || peerLinks.length === 0) {
+            return [`${player}, links to other players: ${peerLinks === null ? 'unknown' : 'none'}`];
+        }
+        return peerLinks.map((link) => {
+            const opened = link.openedAfterMs === null ? 'never opened' : `opened after ${link.openedAfterMs} ms`;
+            return `${player}, link to another player: ${link.state}, ${opened}, ${link.signalingState}, ` +
+                `offered ${toKinds(link.offeredCandidates)}, received ${toKinds(link.receivedCandidates)}`;
+        });
+    });
+}
+
+function toKinds(candidates: readonly string[]): string {
+    const kinds = [...Map.groupBy(candidates, (kind) => kind)].map(([kind, found]) => `${found.length} ${kind}`);
+    return kinds.join(' and ') || 'nothing';
 }
 
 function toRoomObservations({ roomId, pages }: RoomRun): readonly string[] {

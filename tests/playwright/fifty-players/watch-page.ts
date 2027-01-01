@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import type { AnswerTimes, PageRecord } from './machine-run.ts';
+import { readPeerLinks, watchPeerLinks } from './watch-peer-links.ts';
 
 export interface PageWatch {
     /** The answers from here until play belong to neither, since the page mostly waits. */
@@ -8,11 +9,12 @@ export interface PageWatch {
     /** Counts the socket closes from here on; before this a page leaves sockets behind as it moves between pages. */
     readonly startPlay: () => void;
     readonly stopPlay: () => void;
-    readonly toRecord: () => PageRecord;
+    readonly readRecord: () => Promise<PageRecord>;
 }
 
 /** Counts what a player's page meets from now on. */
-export function watchPage(page: Page): PageWatch {
+export async function watchPage(page: Page): Promise<PageWatch> {
+    await watchPeerLinks(page);
     const pageErrors = new Map<string, number>();
     let isPlaying = false;
     let socketCloses = 0;
@@ -54,14 +56,15 @@ export function watchPage(page: Page): PageWatch {
             isPlaying = false;
             answers = undefined;
         },
-        toRecord: () => ({
+        readRecord: async () => ({
             socketCloses,
             pageErrors: Object.fromEntries(pageErrors),
             tooManyRequests,
             serverErrors,
             unansweredClockRequests,
             answersWhileGathering,
-            answersWhilePlaying
+            answersWhilePlaying,
+            peerLinks: await readPeerLinks(page)
         })
     };
 }
