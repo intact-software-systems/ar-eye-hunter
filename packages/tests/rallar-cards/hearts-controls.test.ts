@@ -90,6 +90,7 @@ async function showRoom(list: HeartsList, seat: Seat, actions: Partial<HeartsRoo
             view: {
                 status: 'playing',
                 isConnected: true,
+                hasRead: true,
                 error: null,
                 isFull: true,
                 seat: seat + 1,

@@ -208,6 +208,15 @@ it('takes no move after the match is over', async () => {
     expect(valuesOf('ada')).toEqual(['won']);
 });
 
+it('tells a page that has not read the list yet from one that lost its connection', async () => {
+    const ada = court.open('ada');
+    expect(court.view('ada')).toMatchObject({ hasRead: false, isConnected: false });
+    await court.advance(1_000);
+    expect(court.view('ada')).toMatchObject({ hasRead: true, isConnected: true });
+    ada.setSocketOpen(false);
+    expect(court.view('ada')).toMatchObject({ hasRead: true, isConnected: false });
+});
+
 it('says why the list cannot be read until it can again', async () => {
     const [ada] = await court.openBoth();
     await court.play('ben', 'first');

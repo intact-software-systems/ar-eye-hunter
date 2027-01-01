@@ -18,6 +18,8 @@ export interface RoomMatchView {
     readonly status: RoomMatchView.Status;
     /** False while this page cannot hear of new moves. What it showed stays, and it comes back by itself. */
     readonly isConnected: boolean;
+    /** False until this page has read the list once, so it has no match to show yet. */
+    readonly hasRead: boolean;
     /** Why the list cannot be read, in words for the player; null while it can, or while no reason is known. */
     readonly error: string | null;
     /** False while another player is away. This player's own moves still count. */
@@ -56,11 +58,12 @@ export namespace RoomMatchView {
 }
 
 export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView {
-    const { isFull, error, moves, ownChange, refusal, held } = state;
+    const { isFull, hasRead, error, moves, ownChange, refusal, held } = state;
     const shareVersion = resolveRoomShareVersion(state, rules);
     return {
         status: computeStatus(state, rules),
         isConnected: isRoomMatchConnected(state),
+        hasRead,
         error,
         isFull,
         seat: resolveRoomMatchSeat(state),

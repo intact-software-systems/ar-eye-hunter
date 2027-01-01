@@ -137,9 +137,12 @@ function NextAction(room: HeartsRoomProps & Pick<SeatedMatch, 'match'>) {
     }
     return match.phase === 'over' && !isCourt
         ? (
-            <button disabled={!view.isConnected || !view.isFull || view.status === 'reporting'} onClick={playAgain}>
-                Play again
-            </button>
+            <>
+                <button disabled={!view.isConnected || !view.isFull || view.status === 'reporting'} onClick={playAgain}>
+                    Play again
+                </button>
+                {!view.isFull && <p role="status">You can play again once all four players are here.</p>}
+            </>
         )
         : null;
 }

@@ -58,6 +58,8 @@ export interface RoomMatchState {
     readonly isSocketOpen: boolean;
     /** Whether the last read of the list succeeded; what was read before stays. */
     readonly isCurrent: boolean;
+    /** Whether a read of the list ever succeeded. */
+    readonly hasRead: boolean;
     /** Why the last read failed, in words for the player. */
     readonly error: string | null;
     readonly list: RoomMoveList | null;
@@ -78,6 +80,7 @@ export const NO_ROOM_MATCH_STATE: RoomMatchState = {
     isFull: false,
     isSocketOpen: false,
     isCurrent: false,
+    hasRead: false,
     error: null,
     list: null,
     moves: [],
@@ -94,7 +97,7 @@ export function toRoomMatchState(state: RoomMatchState, update: RoomMoveListPlac
     }
     const { list } = update;
     const seen = (list?.lastNumber ?? 0) - update.moves.length;
-    const current = { ...state, isCurrent: true, error: null, list };
+    const current = { ...state, isCurrent: true, hasRead: true, error: null, list };
     return state.list !== null && list !== null && !isSameRoomMoveList(state.list, list)
         ? { ...current, moves: update.moves, ownChange: null, refusal: null, nextListId: null }
         : resolveOwnChange({ ...current, moves: [...state.moves.slice(0, seen), ...update.moves] });

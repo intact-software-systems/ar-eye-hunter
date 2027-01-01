@@ -9,6 +9,7 @@ import { seatNames, seats, type Seat } from '../../../apps/rallar-cards/src/card
 import { HeartsRoom } from '../../../apps/rallar-cards/src/hearts-room.tsx';
 import { HeartsList } from './hearts-list.ts';
 
+const everyone = 'You can play again once all four players are here.';
 const opener = 'Whoever has the 2 of clubs starts';
 
 let list: HeartsList;
@@ -24,6 +25,7 @@ function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, isCourt = 
         view: {
             status: 'playing',
             isConnected: true,
+            hasRead: true,
             error: null,
             isFull: true,
             seat: seat === null ? null : seat + 1,
@@ -140,7 +142,11 @@ describe('the Hearts page', () => {
         expect(page).toContain('All four pages confirmed the result.');
         expect(button(page, 'Next hand')).toBeNull();
         expect(canPress(page, 'Play again')).toBe(true);
-        expect(canPress(toPage(1, { ...over, isFull: false }), 'Play again')).toBe(false);
+        const away = toPage(1, { ...over, isFull: false });
+        expect(canPress(away, 'Play again')).toBe(false);
+        expect(away).toContain(everyone);
+        expect(page).not.toContain(everyone);
+        expect(toPage(1, { ...over, isFull: false }, true)).not.toContain(everyone);
         expect(canPress(toPage(1, { status: 'reporting' }), 'Play again')).toBe(false);
         expect(button(toPage(null, over), 'Play again')).toBeNull();
         expect(button(toPage(1, over, true), 'Play again')).toBeNull();

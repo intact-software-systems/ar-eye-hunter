@@ -8,6 +8,7 @@ import { CourtBoard } from '../../src/checkers/checkers-court.tsx';
 const playing: RoomMatchView = {
     status: 'playing',
     isConnected: true,
+    hasRead: true,
     error: null,
     isFull: true,
     seat: 1,
@@ -32,6 +33,7 @@ describe('the Checkers court', () => {
         ['Sending your move…', { ownMove: 'sending' }],
         ['Your move has not arrived yet. Trying again…', { ownMove: 'unanswered' }],
         ['Connection lost. Trying again…', { isConnected: false }],
+        ['Connecting…', { isConnected: false, hasRead: false }],
         ['The room is full.', { isConnected: false, error: 'The room is full.' }],
         ['You won', { status: 'reporting', moves: resigned }],
         ['Saving the result…', { status: 'reporting', moves: resigned }],

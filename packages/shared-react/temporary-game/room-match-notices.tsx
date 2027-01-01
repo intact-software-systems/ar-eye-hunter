@@ -22,13 +22,15 @@ const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, string>> =
 export function RoomMatchNotices(
     { view, reconnect, words }: Pick<RoomMatch, 'view' | 'reconnect'> & { readonly words: RoomMatchWords; }
 ) {
-    const { status, isConnected, error, isFull, ownMove, refusal } = view;
+    const { status, isConnected, hasRead, error, isFull, ownMove, refusal } = view;
     const isPlaying = status === 'playing';
     const ending = words.endings[status];
     return (
         <>
             {ending && <p role="status">{ending}</p>}
-            {!isConnected && (error || !reconnect) && <p role="status">{error ?? 'Connection lost. Trying again…'}</p>}
+            {!isConnected && (error || !reconnect) && (
+                <p role="status">{error ?? (hasRead ? 'Connection lost. Trying again…' : 'Connecting…')}</p>
+            )}
             {reconnect && (
                 <p role="alert">
                     This page is not connected. <button onClick={reconnect}>Play here</button>
