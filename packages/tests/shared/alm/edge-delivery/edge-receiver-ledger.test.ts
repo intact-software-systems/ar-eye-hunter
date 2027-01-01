@@ -112,13 +112,17 @@ describe('the receiver ledger of edge delivery', () => {
         ]);
     });
 
-    it('gives up every held confirmation to a page that is about to go', () => {
+    it('gives up at once what it holds of the second message of a burst, to a page that is about to go', () => {
         const ledger = createLedger({ confirmationHoldMs: 2_000 });
         ledger.acceptCopy(toCopy(1), START_MS);
-        ledger.takeDueConfirmations(START_MS);
+        expect(ledger.takeDueConfirmations(START_MS)).toMatchObject([{ statements: [{ ranges: [[1, 1]] }] }]);
         ledger.acceptCopy(toCopy(2), START_MS + 50);
+        expect(ledger.takeDueConfirmations(START_MS + 60)).toEqual([]);
 
-        expect(ledger.takeHeldConfirmations(START_MS + 60)).toMatchObject([{ statements: [{ ranges: [[1, 2]] }] }]);
+        expect(ledger.takeHeldConfirmations(START_MS + 60)).toMatchObject([
+            { statements: [{ senderId: 'ann', ranges: [[1, 2]], latest: { position: 2, heldMs: 10 } }] }
+        ]);
+        expect(ledger.takeHeldConfirmations(START_MS + 70)).toEqual([]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
 

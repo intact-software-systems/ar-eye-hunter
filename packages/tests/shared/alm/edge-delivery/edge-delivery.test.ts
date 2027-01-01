@@ -8,7 +8,7 @@ import {
 
 import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
-import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
 import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
@@ -210,6 +210,63 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
 
         await room.page('a').receive(genuine, 'b');
         expect(room.readReceipts('a', message)).toMatchObject([{ confirmedRecipientPeerIds: ['b'] }]);
+    });
+
+    describe('to a page that joined while earlier messages are still open', () => {
+        /** `e` joins after two messages, which stay open as the page `c` never confirms. */
+        async function createRoomWithLateJoiner(policy: EdgeDeliveryPolicy) {
+            const sessionIds = Object.keys(TREE);
+            const room = new EdgeRoom({ layout: TREE, policy });
+            const before = toOriginSnapshotAfterLeave(createOriginSnapshot(sessionIds, 4), 'e');
+            room.pages.forEach((page) => page.acceptSnapshot(before));
+            room.loses = ({ fromPeerId }) => fromPeerId === 'c';
+            await room.page('a').enqueue(createRoomSend('a', 'first'));
+            await room.page('a').enqueue(createRoomSend('a', 'second'));
+            await room.run(50);
+            room.pages.forEach((page) => page.acceptSnapshot(createOriginSnapshot(sessionIds, 6)));
+            const isCopyToJoiner = (frame: EdgeRoomFrame) => isCopy(frame) && frame.toPeerId === 'e';
+            return {
+                room,
+                send: async (text: string, arrivesAtJoiner: boolean) => {
+                    room.loses = (frame) => frame.fromPeerId === 'c' || (!arrivesAtJoiner && isCopyToJoiner(frame));
+                    const message = createRoomSend('a', text);
+                    await room.page('a').enqueue(message);
+                    await room.run(25);
+                    room.loses = ({ fromPeerId }) => fromPeerId === 'c';
+                    return message.id.msgId;
+                },
+                readAsks: () =>
+                    room.carried.filter(({ fromPeerId, message }) => fromPeerId === 'e' && message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID)
+                        .flatMap(({ message }) => decodeEdgeStatements(message, 'a')).filter(({ asks }) => asks)
+            };
+        }
+
+        it('repairs a loss among its first messages when it asks, and nothing from before it came', async () => {
+            const { sender } = EDGE_DELIVERY_DEFAULT_POLICY;
+            const resendWait = { initialMs: 5_000, minMs: 5_000, maxMs: 5_000 };
+            const { room, send, readAsks } = await createRoomWithLateJoiner({ ...EDGE_DELIVERY_DEFAULT_POLICY, sender: { ...sender, resendWait } });
+
+            const third = await send('third', true);
+            await room.run(300);
+            expect(readAsks()).toEqual([]);
+            const fourth = await send('fourth', false);
+            const fifth = await send('fifth', true);
+            await room.run(1_000);
+
+            expect(readAsks().length).toBeGreaterThan(0);
+            expect(room.deliveredIds('e')).toEqual([third, fifth, fourth]);
+        });
+
+        it('gets the message before its first one by the sender\'s timer, as it cannot know that it was meant for it', async () => {
+            const { room, send, readAsks } = await createRoomWithLateJoiner(EDGE_DELIVERY_DEFAULT_POLICY);
+
+            const third = await send('third', false);
+            const fourth = await send('fourth', true);
+            await room.run(1_000);
+
+            expect(readAsks()).toEqual([]);
+            expect(room.deliveredIds('e')).toEqual([fourth, third]);
+        });
     });
 
     it('ends after 8 s and names the player it did not reach, which hands it to the fallback carrier', async () => {
