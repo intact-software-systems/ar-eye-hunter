@@ -68,7 +68,7 @@ const GROUP_MUTATION_READ_KEYS = [
     'presenceSummary',
     'lapsedPresenceSessionIds',
     'targetPublicationGrant',
-    'targetTurnAlerts',
+    'endedTurnAlerts',
     'targetTopicSubscription',
     'targetClientSessions',
     'targetPrincipalSubscriptions',

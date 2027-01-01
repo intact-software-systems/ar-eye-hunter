@@ -572,8 +572,8 @@ export interface GroupMutationRead {
     readonly lapsedPresenceSessionIds: readonly string[];
     /** The target's publication-grant row, loaded only for the grant commands and departures the read scope names. */
     readonly targetPublicationGrant: RuntimeStateEntryValue<GroupPublicationGrant> | null;
-    /** The devices on which the target wanted to be told about its turn, loaded only for a departure. */
-    readonly targetTurnAlerts: RuntimeStateEntryValue<StoredRoomTurnAlerts> | null;
+    /** The turn alert rows the command deletes: the target's for a departure, every player's when the room ends. */
+    readonly endedTurnAlerts: readonly RuntimeStateEntryValue<StoredRoomTurnAlerts>[];
     /** The live row for the command's (session, topic), loaded only for subscribe and unsubscribe. */
     readonly targetTopicSubscription: RuntimeStateEntryValue<GroupTopicSubscription> | null;
     /**

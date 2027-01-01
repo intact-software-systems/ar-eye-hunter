@@ -4,8 +4,7 @@ import {
     groupSessionIntentPrincipal,
     readsGroupCheckpoint,
     readsGroupSessionReservations,
-    readsTargetPublicationGrant,
-    readsTargetTurnAlerts
+    readsTargetPublicationGrant
 } from './group-mutation-read-scope.ts';
 import { groupAuthorityAdmissionPrincipal } from './resolve-group-mutation-read-identities.ts';
 
@@ -21,7 +20,6 @@ export interface SequentialRelatedEntries {
     readonly directorMemberEntry: GroupMutationRead['directorMemberEntry'] | undefined;
     readonly directorAdmission: GroupMutationRead['directorAdmission'] | undefined;
     readonly targetPublicationGrant: GroupMutationRead['targetPublicationGrant'] | undefined;
-    readonly targetTurnAlerts: GroupMutationRead['targetTurnAlerts'] | undefined;
 }
 
 interface ReadGroupMutationRelatedEntriesInput {
@@ -62,8 +60,7 @@ async function readRelatedParticipantEntries(
         authorityAdmission,
         directorMemberEntry,
         directorAdmission,
-        targetPublicationGrant,
-        targetTurnAlerts
+        targetPublicationGrant
     ] = await Promise.all([
         readOptionalMemberEntry(repository, command, actorPrincipalId),
         readOptionalMemberEntry(repository, command, targetPrincipalId !== actorPrincipalId ? targetPrincipalId : null),
@@ -76,10 +73,7 @@ async function readRelatedParticipantEntries(
             repository,
             command,
             readsTargetPublicationGrant(command) ? targetPrincipalId : null
-        ),
-        readsTargetTurnAlerts(command) && targetPrincipalId
-            ? repository.findTurnAlertsEntry(command.aggregateRef, targetPrincipalId)
-            : undefined
+        )
     ]);
     return {
         actorMemberEntry,
@@ -89,8 +83,7 @@ async function readRelatedParticipantEntries(
         authorityAdmission,
         directorMemberEntry,
         directorAdmission,
-        targetPublicationGrant,
-        targetTurnAlerts
+        targetPublicationGrant
     };
 }
 

@@ -1,12 +1,11 @@
 import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
 
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
-import { groupStateGroupStorageKey } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { readLiveRoomRows, type RoomRowReader } from '../read-live-room-rows.ts';
 import {
     canonicalStoredRoomTurnAlerts,
-    ROOM_TURN_ALERTS_NAMESPACE,
-    roomTurnAlertsStorageKey,
+    toPlayerTurnAlertsSelector,
+    toRoomTurnAlertsSelector,
     type StoredRoomTurnAlerts
 } from './room-turn-alert-storage.ts';
 
@@ -18,12 +17,7 @@ export class RoomTurnAlertRepository {
     }
 
     async readRoom(roomRef: GroupRef): Promise<readonly RuntimeStateEntryValue<StoredRoomTurnAlerts>[]> {
-        const stored = await readLiveRoomRows(this.runtime, [{
-            selectorId: 'turn-alerts',
-            kind: 'prefix',
-            namespace: ROOM_TURN_ALERTS_NAMESPACE,
-            keyPrefix: `${groupStateGroupStorageKey(roomRef)}:`
-        }]);
+        const stored = await readLiveRoomRows(this.runtime, [toRoomTurnAlertsSelector(roomRef)]);
         return stored.map((row) => canonicalStoredRoomTurnAlerts(row, roomRef));
     }
 
@@ -36,12 +30,7 @@ export class RoomTurnAlertRepository {
         }
         const stored = await readLiveRoomRows(
             this.runtime,
-            principalIds.map((principalId, index) => ({
-                selectorId: `turn-alerts:${index}`,
-                kind: 'key',
-                namespace: ROOM_TURN_ALERTS_NAMESPACE,
-                key: roomTurnAlertsStorageKey(roomRef, principalId)
-            }))
+            principalIds.map((principalId) => toPlayerTurnAlertsSelector(roomRef, principalId))
         );
         return stored.map((row) => canonicalStoredRoomTurnAlerts(row, roomRef));
     }

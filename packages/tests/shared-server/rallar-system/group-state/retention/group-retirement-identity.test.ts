@@ -118,7 +118,7 @@ describe('permanently retired scoped identities', () => {
             presenceSessionIds: [],
             admissionPrincipalIds: [],
             publicationGrantPrincipalIds: [],
-            turnAlertPrincipalIds: [],
+            turnAlerts: null,
             topicSubscriptions: [],
             clientSessions: [],
             subscriptionPrincipalIds: []

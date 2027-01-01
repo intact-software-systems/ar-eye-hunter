@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
+import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createAppInboxTestResilience } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { storeTurnAlertConsent } from '../../room-move-lists/turn-alerts/room-turn-alert-fixture.ts';
 import { createTestAuthSession } from '../group-state-test-runtime.ts';
 import {
     commitMutation,
@@ -27,6 +29,17 @@ afterEach(async () => {
 });
 
 describe('closing a room for an administrator', () => {
+    it('deletes the turn alerts of every player of a room without retention', async () => {
+        const { close, current } = await createClosureWorld();
+        await seedLastingRoom(current);
+        await storeTurnAlertConsent(current.runtime, LASTING_REF, 'owner');
+        await storeTurnAlertConsent(current.runtime, LASTING_REF, 'ben');
+
+        expect((await close({ groupRef: LASTING_REF, requestId: 'close-1' })).left).toBeUndefined();
+
+        expect(await new RoomTurnAlertRepository(current.runtime).readRoom(LASTING_REF)).toEqual([]);
+    }, 30_000);
+
     it.each([['temporary', RETENTION_REF], ['lasting', LASTING_REF]] as const)(
         'ends every presence in a %s room and takes nobody in again',
         async (kind, ref) => {

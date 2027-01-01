@@ -23,6 +23,7 @@ import type {
 } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { validateRuntimeStateGuardedBatch } from '../../../runtime-state/guarded-batch/validate-runtime-state-guarded-batch.ts';
 import { computeAppOutboxInsert, type AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
+import { ROOM_TURN_ALERTS_NAMESPACE } from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import { groupStateEventWorkspaceKey } from '../../state-events/postgres/group-state-event-workspace-key.ts';
 import type { GroupMutationReceipt } from '../mutation/group-mutation-contracts.ts';
 import { groupStateUpdateGroupDescriptor } from '../persistence/aggregate/group-aggregate-write-descriptors.ts';
@@ -35,6 +36,7 @@ import {
     groupStateInsertPresenceAdmissionDescriptor,
     groupStateUpdatePresenceAdmissionDescriptor
 } from '../persistence/presence/group-presence-write-descriptors.ts';
+import type { GroupRetirementEntry } from '../persistence/read-group-retirement-entries.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
 
 /** Why the service ends a room: nobody came back to it, or an administrator closed it. */
@@ -121,9 +123,15 @@ function computeRetentionRowEffects(
 ): RuntimeStateGuardedBatchEffect[] {
     const roomRef = read.ingress.command.groupRef;
     const effects = group.status === 'deleted'
-        ? computeRetirementDeletes(read)
+        ? computeRetirementDeletes([...read.retirementEntries, ...read.guestEntries])
         : group.status === 'archived'
-        ? computeArchivePresenceFences(read.authority, roomRef, read.attemptAtEpochMs)
+        ? [
+            ...computeArchivePresenceFences(read.authority, roomRef, read.attemptAtEpochMs),
+            // An administrator also closes rooms that never retire, so push endpoints do not wait for it.
+            ...computeRetirementDeletes(
+                read.retirementEntries.filter(({ namespace }) => namespace === ROOM_TURN_ALERTS_NAMESPACE)
+            )
+        ]
         : [];
     const closedLobby = getClosedLobby(read, group);
     return closedLobby
@@ -241,8 +249,8 @@ export function computeArchivePresenceFences(
     return effects;
 }
 
-function computeRetirementDeletes(read: GroupRetentionService.Read): RuntimeStateGuardedBatchEffect[] {
-    return [...read.retirementEntries, ...read.guestEntries].map(({ namespace, entry }) => ({
+function computeRetirementDeletes(entries: readonly GroupRetirementEntry[]): RuntimeStateGuardedBatchEffect[] {
+    return entries.map(({ namespace, entry }) => ({
         effectId: `retirement:${namespace}:${entry.key}`,
         operation: 'delete',
         namespace,

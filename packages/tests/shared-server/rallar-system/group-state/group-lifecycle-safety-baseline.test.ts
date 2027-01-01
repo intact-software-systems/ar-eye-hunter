@@ -168,7 +168,7 @@ function baseRead(lifecycleState: GroupLifecycleState): GroupMutationRead {
         presenceSummary: null,
         lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
-        targetTurnAlerts: null,
+        endedTurnAlerts: [],
         sessionReservations: null,
         checkpoint: null,
         sessionIntent: null,

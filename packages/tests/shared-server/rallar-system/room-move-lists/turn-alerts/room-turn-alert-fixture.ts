@@ -1,10 +1,17 @@
 import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { installRoomTurnAlerts } from '@shared-server/rallar-system/room-move-lists/turn-alerts/deliver-room-turn-alert.ts';
 import { RoomTurnAlertService } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-service.ts';
+import {
+    ROOM_TURN_ALERTS_NAMESPACE,
+    roomTurnAlertsStorageKey
+} from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-storage.ts';
+import type { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomTurnAlertChange } from '@shared/api/room-move-lists/turn-alerts/room-turn-alert-change.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { generateVAPIDKeys } from 'web-push';
@@ -17,6 +24,16 @@ const deviceKey = generateVAPIDKeys().publicKey;
 
 export function toDevice(name: string, auth = 'A'.repeat(22)): EventPushSubscription {
     return { endpoint: `https://web.push.apple.com/${name}`, p256dh: deviceKey, auth };
+}
+
+/** The row an enabling leaves behind, for a room whose players are not connected. */
+export async function storeTurnAlertConsent(runtime: PSqlRuntimeStateRepository, roomRef: GroupRef, principalId: string): Promise<void> {
+    await runtime.upsert({
+        namespace: ROOM_TURN_ALERTS_NAMESPACE,
+        key: roomTurnAlertsStorageKey(roomRef, principalId),
+        value: JSON.stringify({ roomRef, principalId, devices: [{ principalId, revision: 1, subscription: toDevice(principalId) }] }),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    });
 }
 
 export interface SentPush {

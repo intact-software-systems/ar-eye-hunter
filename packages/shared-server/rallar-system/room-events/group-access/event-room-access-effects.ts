@@ -58,6 +58,7 @@ export class EventRoomAccessEffects {
             const reads = await Promise.all(roomChanges.map((change) => this.readChange(input, ref, change)));
             const initial = reads[0]?.read.group;
             const writes: GroupMutationComputedWrite[] = [];
+            const endedTurnAlertKeys = new Set<string>();
             let group = initial;
             let activeMembers = reads[0]?.read.activeMembers ?? null;
             for (const [index, change] of roomChanges.entries()) {
@@ -65,7 +66,13 @@ export class EventRoomAccessEffects {
                 if (data.read.group?.entry.revision !== initial?.entry.revision) {
                     throw new RuntimeStateWriteConflictError();
                 }
-                const current = { ...data, read: { ...data.read, group: group ?? null, activeMembers } };
+                const endedTurnAlerts = data.read.endedTurnAlerts.filter(({ entry }) =>
+                    !endedTurnAlertKeys.has(entry.key)
+                );
+                const current = {
+                    ...data,
+                    read: { ...data.read, group: group ?? null, activeMembers, endedTurnAlerts }
+                };
                 const computed = computeEventRoomChange(input, change, current);
                 if (!computed) {
                     continue;
@@ -74,6 +81,7 @@ export class EventRoomAccessEffects {
                     throw new TypeError('Event room access change refused.');
                 }
                 writes.push(computed);
+                endedTurnAlerts.forEach(({ entry }) => endedTurnAlertKeys.add(entry.key));
                 if (!group) {
                     continue;
                 }
@@ -189,7 +197,11 @@ function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, cha
         );
     }
     return toAggregateMutationCommand(
-        mutationDescriptor({ ...scope, operation: 'updateGroup', request: actor }),
+        mutationDescriptor({
+            ...scope,
+            operation: 'updateGroup',
+            request: change.kind === 'close' ? { ...actor, status: 'archived' } : actor
+        }),
         () => requestId
     );
 }

@@ -2,13 +2,8 @@ import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persist
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { toGroupGuestSeatExpiryCommand } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
 import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
-import {
-    ROOM_TURN_ALERTS_NAMESPACE,
-    roomTurnAlertsStorageKey
-} from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
-import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createAuditStampFixture } from '../../../../shared-web/authoritative-group-fixtures.ts';
@@ -25,7 +20,7 @@ import {
     seedRetentionRoom,
     type RetentionDatabaseFixture
 } from '../../group-state/retention/group-retention-database-fixture.ts';
-import { toDevice } from './room-turn-alert-fixture.ts';
+import { storeTurnAlertConsent } from './room-turn-alert-fixture.ts';
 
 const scope = { scope: RETENTION_REF, groupId: RETENTION_REF.groupId };
 let room: RetentionDatabaseFixture;
@@ -34,8 +29,8 @@ beforeEach(async () => {
     room = await createRetentionDatabaseFixture();
     await seedRetentionRoom(room);
     await joinRoom('ben');
-    await storeConsent('owner');
-    await storeConsent('ben');
+    await storeTurnAlertConsent(room.runtime, RETENTION_REF, 'owner');
+    await storeTurnAlertConsent(room.runtime, RETENTION_REF, 'ben');
 });
 afterEach(async () => await room.storage.close());
 
@@ -44,19 +39,6 @@ async function joinRoom(principalId: string, guestLease?: GroupMember['guestLeas
     const group = (await room.repository.findGroup(RETENTION_REF))!;
     await room.repository.putMember({ ...owner, principalId, role: 'member', ...(guestLease && { guestLease }) } as GroupMember);
     await room.repository.putGroup({ ...group, activeMemberCount: group.activeMemberCount + 1, rosterVersion: group.rosterVersion + 1 });
-}
-
-async function storeConsent(principalId: string): Promise<void> {
-    await room.runtime.upsert({
-        namespace: ROOM_TURN_ALERTS_NAMESPACE,
-        key: roomTurnAlertsStorageKey(RETENTION_REF, principalId),
-        value: JSON.stringify({
-            roomRef: RETENTION_REF,
-            principalId,
-            devices: [{ principalId, revision: 1, subscription: toDevice(principalId) }]
-        }),
-        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
-    });
 }
 
 async function readPlayers(): Promise<readonly string[]> {
@@ -99,7 +81,7 @@ describe('the devices of a player', () => {
         const guest = `guest-${'a'.repeat(64)}`;
         const dueAtEpochMs = room.nowEpochMs + ROOM_GUEST_LIFETIME_MS;
         await joinRoom(guest, { admittedAtEpochMs: room.nowEpochMs, expiresAtEpochMs: dueAtEpochMs });
-        await storeConsent(guest);
+        await storeTurnAlertConsent(room.runtime, RETENTION_REF, guest);
         room.nowEpochMs = dueAtEpochMs;
         const expiry = toGroupGuestSeatExpiryCommand({ roomRef: RETENTION_REF, principalId: guest, dueAtEpochMs, groupRevision: 1 });
         const ingress = await room.mutations.captureGuestMembershipMutationIngress(expiry, room.nowEpochMs);

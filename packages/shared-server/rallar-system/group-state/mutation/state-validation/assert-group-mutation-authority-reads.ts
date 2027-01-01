@@ -1,4 +1,3 @@
-import { groupAuthorityAdmissionPrincipal } from '../read/resolve-group-mutation-read-identities.ts';
 import { validateGroupPublicationGrant } from '@shared/api/group-publication/group-publication-grants.ts';
 import {
     validateGroupTopicSubscription,
@@ -7,6 +6,7 @@ import {
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { formatRallarValidation } from '@shared/api/rallar-validation.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { groupAuthorityAdmissionPrincipal } from '../read/resolve-group-mutation-read-identities.ts';
 
 import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
 import { assertGroupRefIdentity } from '../../persistence/group-state-persistence-contracts.ts';
@@ -29,7 +29,7 @@ import {
     readsTopicSubscriptionTarget
 } from '../read/read-group-mutation-subscription-entries.ts';
 import type { GroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
-import { assertTargetTurnAlertsRead } from './assert-target-turn-alerts-read.ts';
+import { assertEndedTurnAlertsRead } from './assert-ended-turn-alerts-read.ts';
 
 interface AssertGroupMutationAuthorityReadsInput {
     readonly read: GroupMutationRead;
@@ -47,7 +47,7 @@ export function assertGroupMutationAuthorityReads({
     assertAdmissionReads({ read, command, ref, identities });
     assertAuthorityPresenceReads(read, ref);
     assertTargetPublicationGrantRead({ read, command, ref, identities });
-    assertTargetTurnAlertsRead(read.targetTurnAlerts, command, identities);
+    assertEndedTurnAlertsRead(read.endedTurnAlerts, command);
     assertTopicSubscriptionTargetReads({ read, command, ref, identities });
     assertTargetClientSessionReads({ read, command, ref, identities });
     assertTargetPrincipalSubscriptionReads({ read, command, ref, identities });

@@ -29,8 +29,7 @@ import { CLIENT_STATE_SESSIONS_NAMESPACE } from '../../client-state/persistence/
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
     canonicalStoredRoomTurnAlerts,
-    ROOM_TURN_ALERTS_NAMESPACE,
-    roomTurnAlertsStorageKey,
+    type RoomTurnAlertsSelector,
     type StoredRoomTurnAlerts
 } from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { GroupMutationIdempotencyRecord } from '../mutation/group-mutation-contracts.ts';
@@ -101,7 +100,8 @@ export interface GroupStateMutationExactReadInput {
     readonly presenceSessionIds: readonly string[];
     readonly admissionPrincipalIds: readonly string[];
     readonly publicationGrantPrincipalIds: readonly string[];
-    readonly turnAlertPrincipalIds: readonly string[];
+    /** One player's turn alert row or every player's; null when the command ends nobody's. */
+    readonly turnAlerts: RoomTurnAlertsSelector | null;
     /** The (session, topic) subscription rows a subscribe or unsubscribe guards. */
     readonly topicSubscriptions: readonly GroupTopicSubscriptionIdentity[];
     /** The client-state sessions whose live generation a subscribe or unsubscribe compares, one selector each. */
@@ -152,7 +152,7 @@ export interface GroupStateMutationExactEntries {
     readonly presenceSessions: readonly ExactEntry<string, GroupPresenceSession>[];
     readonly admissions: readonly ExactEntry<string, GroupPresenceAdmission>[];
     readonly publicationGrants: readonly ExactEntry<string, GroupPublicationGrant>[];
-    readonly turnAlerts: readonly ExactEntry<string, StoredRoomTurnAlerts>[];
+    readonly turnAlerts: readonly RuntimeStateEntryValue<StoredRoomTurnAlerts>[];
     /** Keyed by the row's storage key. */
     readonly topicSubscriptions: readonly ExactEntry<string, GroupTopicSubscription>[];
     readonly clientSessions: readonly Readonly<{
@@ -197,7 +197,7 @@ export interface GroupStateMutationExactReadDecoders {
     groupSnapshot(rows: GroupStateAuthorityBatchRead): GroupSnapshot | undefined;
 }
 
-type IdentitySlotKind = 'idempotency' | 'member' | 'presence' | 'admission' | 'grant' | 'turn-alerts' | 'subscription';
+type IdentitySlotKind = 'idempotency' | 'member' | 'presence' | 'admission' | 'grant' | 'subscription';
 
 type AggregateSlotKind =
     | 'group'
@@ -211,6 +211,7 @@ type AggregateSlotKind =
     | 'sessions'
     | 'ended-sessions'
     | 'publication-grants'
+    | 'turn-alerts'
     | 'auth-session';
 
 type ReadSlot =
@@ -230,7 +231,6 @@ interface ExactReadIdentities {
     readonly sessionIds: readonly string[];
     readonly admissionIds: readonly string[];
     readonly grantIds: readonly string[];
-    readonly turnAlertIds: readonly string[];
     readonly subscriptionKeys: readonly string[];
     readonly clientSessions: readonly GroupClientSessionIdentity[];
     readonly subscriptionPrincipalIds: readonly string[];
@@ -262,7 +262,6 @@ export async function readGroupStateMutationExactEntries({
         sessionIds: requireUniqueDenseStrings(input.presenceSessionIds, 'presence session IDs'),
         admissionIds: requireUniqueDenseStrings(input.admissionPrincipalIds, 'admission principal IDs'),
         grantIds: requireUniqueDenseStrings(input.publicationGrantPrincipalIds, 'publication grant principal IDs'),
-        turnAlertIds: requireUniqueDenseStrings(input.turnAlertPrincipalIds, 'turn alert principal IDs'),
         subscriptionKeys: requireUniqueDenseStrings(
             input.topicSubscriptions.map(({ sessionId, topicId }) =>
                 groupStateTopicSubscriptionStorageKey(input.aggregateRef, sessionId, topicId)
@@ -321,11 +320,8 @@ function toExactReadResult(
             'grant',
             (principalId, entry) => canonicalStoredPublicationGrant(entry, { ...input.aggregateRef, principalId })
         ),
-        turnAlerts: toExactEntries(
-            selections,
-            'turn-alerts',
-            (_principalId, entry) => canonicalStoredRoomTurnAlerts(entry, input.aggregateRef)
-        ),
+        turnAlerts: liveSlotEntries(selections, 'turn-alerts')
+            .map((entry) => canonicalStoredRoomTurnAlerts(entry, input.aggregateRef)),
         ...toExactSubscriptionEntries(input.aggregateRef, selections),
         lifecyclePolicy: input.includeLifecyclePolicy
             ? decoders.lifecyclePolicy(liveSlotEntries(selections, 'lifecycle-policy')[0]?.value)
@@ -482,6 +478,9 @@ function createSelectors(
     }
     addIdentitySelectors(input, identities, add);
     addContainingSelectors(input.aggregateRef, identities, add);
+    if (input.turnAlerts !== null) {
+        add(input.turnAlerts, { kind: 'turn-alerts' });
+    }
     if (input.authSessionId !== null) {
         add(
             {
@@ -577,7 +576,7 @@ function addIdentitySelectors(
 }
 
 function toExactKeySelectorGroups(ref: GroupRef, identities: ExactReadIdentities): readonly ExactKeySelectorGroup[] {
-    const { requestIds, memberIds, sessionIds, admissionIds, grantIds, turnAlertIds, subscriptionKeys } = identities;
+    const { requestIds, memberIds, sessionIds, admissionIds, grantIds, subscriptionKeys } = identities;
     return [
         {
             kind: 'idempotency',
@@ -608,12 +607,6 @@ function toExactKeySelectorGroups(ref: GroupRef, identities: ExactReadIdentities
             namespace: PUBLICATION_GRANTS_NAMESPACE,
             identities: grantIds,
             keys: grantIds.map((principalId) => groupStatePublicationGrantStorageKey(ref, principalId))
-        },
-        {
-            kind: 'turn-alerts',
-            namespace: ROOM_TURN_ALERTS_NAMESPACE,
-            identities: turnAlertIds,
-            keys: turnAlertIds.map((principalId) => roomTurnAlertsStorageKey(ref, principalId))
         },
         {
             kind: 'subscription',

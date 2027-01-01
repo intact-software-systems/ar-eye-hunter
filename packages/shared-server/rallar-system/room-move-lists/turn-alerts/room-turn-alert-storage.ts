@@ -6,16 +6,23 @@ import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts'
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import type { RuntimeStateGuardedBatchGuard } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type {
+    RuntimeStateReadBatchKeySelector,
+    RuntimeStateReadBatchPrefixSelector
+} from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
-import { groupStateChildStorageKey } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import {
+    groupStateChildStorageKey,
+    groupStateGroupStorageKey
+} from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import {
     decodeStoredGroupStateValue,
     throwGroupStateIdentityCorruption
 } from '../../group-state/persistence/group-state-persistence-contracts.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 
-/** One row per room and player that wants alerts. It holds push endpoints, so it goes when the player leaves. */
+/** One row per room and player that wants alerts. It holds push endpoints, so it goes when the player leaves or the room ends. */
 export const ROOM_TURN_ALERTS_NAMESPACE = 'group-state:room-turn-alerts';
 
 export interface StoredRoomTurnAlerts {
@@ -27,6 +34,26 @@ export interface StoredRoomTurnAlerts {
 
 export function roomTurnAlertsStorageKey(roomRef: GroupRef, principalId: PrincipalId): string {
     return groupStateChildStorageKey(roomRef, 'principal', principalId);
+}
+
+export type RoomTurnAlertsSelector = RuntimeStateReadBatchKeySelector | RuntimeStateReadBatchPrefixSelector;
+
+export function toRoomTurnAlertsSelector(roomRef: GroupRef): RoomTurnAlertsSelector {
+    return {
+        selectorId: 'turn-alerts',
+        kind: 'prefix',
+        namespace: ROOM_TURN_ALERTS_NAMESPACE,
+        keyPrefix: `${groupStateGroupStorageKey(roomRef)}:`
+    };
+}
+
+export function toPlayerTurnAlertsSelector(roomRef: GroupRef, principalId: PrincipalId): RoomTurnAlertsSelector {
+    return {
+        selectorId: `turn-alerts:${principalId}`,
+        kind: 'key',
+        namespace: ROOM_TURN_ALERTS_NAMESPACE,
+        key: roomTurnAlertsStorageKey(roomRef, principalId)
+    };
 }
 
 export function canonicalStoredRoomTurnAlerts(

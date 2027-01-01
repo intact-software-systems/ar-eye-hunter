@@ -255,7 +255,7 @@ describe('Postgres reads of live history rows', () => {
                 presenceSessionIds: [],
                 admissionPrincipalIds: [],
                 publicationGrantPrincipalIds: [],
-                turnAlertPrincipalIds: [],
+                turnAlerts: null,
                 topicSubscriptions: [],
                 clientSessions: [],
                 subscriptionPrincipalIds: []

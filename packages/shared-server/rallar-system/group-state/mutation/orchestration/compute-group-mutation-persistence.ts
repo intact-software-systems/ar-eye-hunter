@@ -122,13 +122,10 @@ function computeGroupMutationGuardedBatch(
         effects.push(computed.connectTriggerLatchEffect);
     }
     effects.push(...computed.publicationGrantEffects.map(toPublicationGrantBatchEffect));
-    if (read.targetTurnAlerts !== null) {
-        // Only a departure reads the row, and whoever leaves is told about no move any more.
-        effects.push({
-            effectId: 'turn-alerts',
-            ...toRoomTurnAlertsGuard({ ...read.targetTurnAlerts.value, devices: [] }, read.targetTurnAlerts.entry)
-        });
-    }
+    effects.push(...read.endedTurnAlerts.map(({ entry, value }) => ({
+        effectId: `turn-alerts:${value.principalId}`,
+        ...toRoomTurnAlertsGuard({ ...value, devices: [] }, entry)
+    })));
     effects.push(...computed.subscriptionEffects.map(toTopicSubscriptionDeleteBatchEffect));
     if (computed.idempotency) {
         effects.push({
