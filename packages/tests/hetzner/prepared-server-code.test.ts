@@ -26,7 +26,7 @@ describe('the translated code of the API servers', () => {
         expect(checks).toHaveLength(3);
         for (const check of checks) {
             expect(check).toContain(`--property=Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=${cacheDir} `);
-            expect(check).toContain(`--property=ReadWritePaths=-${cacheDir} `);
+            expect(check).toContain(`--property=ReadWritePaths=${cacheDir} `);
         }
         const commands = await host.readCommands();
         const preparation = commands.indexOf(`runuser -u rallar -- mkdir -p -- ${cacheDir}`);
@@ -48,16 +48,39 @@ describe('the translated code of the API servers', () => {
         expect((mode & 0o777).toString(8)).toBe('755');
     });
 
-    it('costs no rollout when it cannot be written, and the log says so', async (context) => {
+    it.for([
+        { state: 'the disk is full', lines: `echo 'No space left on device' >&2; exit 1` },
+        { state: 'a file is in its place', lines: 'echo >"$(dirname -- "${@: -1}")"' },
+        { state: 'a link to itself is in its place', lines: 'ln -s .cache "$(dirname -- "${@: -1}")"' }
+    ])('costs no rollout when $state, and the log says so', async ({ lines }, context) => {
         const host = await createControllerHost(context, 'api');
         await host.merge('second', true);
-        await host.interceptCommand('runuser', `[[ "$*" != *bun-transpiler ]] || { echo 'No space left on device' >&2; exit 1; }`);
+        await host.interceptCommand('runuser', `[[ "$*" != *bun-transpiler ]] || { ${lines}; }`);
+
+        const { stdout, stderr } = await host.rollOut(GOOD_RUN);
+
+        expect(stderr.split('::warning::The translated code of the new build could not be kept in')).toHaveLength(2);
+        const checks = await readChecks(host);
+        expect(checks).toHaveLength(3);
+        for (const check of checks) {
+            expect(check).toContain('--property=Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 ');
+            expect(check).not.toContain('bun-transpiler');
+        }
+        expect(stdout).toContain('Rollout complete');
+        expect((await host.readStartableBuilds())[apiService]).toBe('second');
+    });
+
+    it('costs no rollout when Bun can write nothing into it, and the log says so', async (context) => {
+        const host = await createControllerHost(context, 'api');
+        await host.interceptCommand(
+            'systemd-run',
+            'for argument; do shift; [[ "${argument}" == --property=ReadWritePaths=* ]] || set -- "$@" "${argument}"; done'
+        );
 
         const { stdout, stderr } = await host.rollOut(GOOD_RUN);
 
         expect(stderr).toContain('::warning::The translated code of the new build could not be kept in');
         expect(stdout).toContain('Rollout complete');
-        expect((await host.readStartableBuilds())[apiService]).toBe('second');
     });
 
     it('does not count as a change of the build, and stays with it for an undo', async (context) => {

@@ -20,8 +20,11 @@ check_rallar_new_build() (
 check_rallar_role_configuration() {
 	local unit_dir="$1" service refused=0 translated_code_dir
 	translated_code_dir="$(sed -n 's|^Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=/|/|p' "${unit_dir}/${RALLAR_ROLE_APP_SERVICES[0]}")"
-	# As the user who owns the build, so that no link in it can lead root elsewhere, and for that user alone to write.
-	[[ -z "${translated_code_dir}" ]] || (umask 022 && runuser -u rallar -- mkdir -p -- "${translated_code_dir}") || true
+	# The folder belongs to the user who owns the build, for that user alone to write.
+	if [[ -n "${translated_code_dir}" ]] && ! (umask 022 && runuser -u rallar -- mkdir -p -- "${translated_code_dir}"); then
+		warn_rallar_translated_code_not_kept "${translated_code_dir}"
+		translated_code_dir=''
+	fi
 	for service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		check_rallar_unit_configuration "${unit_dir}/${service}" "${translated_code_dir}" || refused=1
 	done
@@ -34,23 +37,31 @@ report_rallar_translated_code() {
 	local file_count=0
 	[[ ! -d "$1" ]] || file_count="$(find "$1" -type f | wc -l)"
 	if [[ "${file_count}" == 0 ]]; then
-		echo "::warning::The translated code of the new build could not be kept in $1, so its servers start slower. Nothing else differs." >&2
+		warn_rallar_translated_code_not_kept "$1"
 	else
 		echo "The servers will start from ${file_count} translated files in $1."
 	fi
 }
 
+warn_rallar_translated_code_not_kept() {
+	echo "::warning::The translated code of the new build could not be kept in $1, so its servers start slower. Nothing else differs." >&2
+}
+
+# Without a folder for the translated code the check runs with Bun's cache off.
 check_rallar_unit_configuration() {
 	local unit_path="$1" translated_code_dir="$2" line section="" service="${1##*/}"
 	local properties=() command=()
-	# The "-" lets the check run when the folder could not be made.
-	[[ -z "${translated_code_dir}" ]] || properties+=("--property=ReadWritePaths=-${translated_code_dir}")
+	# Only a folder that is there: systemd starts nothing when it cannot open a path that the unit may write.
+	[[ -z "${translated_code_dir}" ]] || properties+=("--property=ReadWritePaths=${translated_code_dir}")
 	while IFS= read -r line; do
 		case "${line}" in
 		'['*) section="${line}" ;;
 		# A transient unit runs once; these say how a server is kept, not what it is given.
 		'' | Type=* | Restart=* | RestartSec=* | TimeoutStopSec=* | SyslogIdentifier=*) ;;
 		ExecStart=*) [[ "${section}" == '[Service]' ]] && read -r -a command <<<"${line#ExecStart=}" ;;
+		Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=*)
+			properties+=("--property=Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=${translated_code_dir:-0}")
+			;;
 		*)
 			[[ "${section}" == '[Service]' ]] || continue
 			properties+=("--property=${line}")

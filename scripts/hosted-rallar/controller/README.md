@@ -686,10 +686,9 @@ environment files and certificates first.
 Bun translates each TypeScript and JavaScript file when a process loads it. The configuration check loads every module of the
 API server, so on api its translations are kept, and the three servers start from them ([D1524](../../../docs/decisions/alm/d1524.md)).
 
-- **Place.** `node_modules/.cache/bun-transpiler` in the build's folder, about 12 MB. The files belong to the `rallar` user, like the
-  rest of the build. They go when the folder goes, and a kept build has its own for an undo.
+- **Place.** `node_modules/.cache/bun-transpiler` in the build's folder, about 12 MB. They go when the folder goes, and a kept build has its own for an undo.
 - **Who writes it.** Only the check: its transient unit has that folder in `ReadWritePaths`. The servers' units name it in
-  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` and cannot write it, because their whole file system is read-only. `06-restart-controller.sh`
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` and cannot write it. `06-restart-controller.sh`
   runs the same check, so it fills the folder again when something is missing.
 - **When a file is missing, damaged or of another Bun.** Bun translates that source again. The start is slower and the code is the same.
   Bun does not check one part, the table of lines: when only that is damaged, the line numbers in an error can be wrong until the folder is deleted.

@@ -377,14 +377,17 @@ systemd-run:*)
 		case "\${argument}" in
 		--property=EnvironmentFile=/etc/rallar/*) ;; # The control unit names the live file.
 		--property=EnvironmentFile=/*) cp "\${argument#--property=EnvironmentFile=}" "${at('checked.env')}" ;;
-		--property=ReadWritePaths=-*/bun-transpiler) cache_dir="\${argument#*=-}" ;;
+		--property=ReadWritePaths=*/bun-transpiler)
+			cache_dir="\${argument#*ReadWritePaths=}"
+			# systemd starts nothing when it cannot open a path that the unit may write.
+			[[ -d "\${cache_dir}" ]] || { echo 'Failed to set up mount namespacing' >&2; exit 226; }
+			;;
 		--property=Environment=RALLAR_REPLICA_LINK_*_PATH=*) [[ -s "\${argument##*_PATH=}" ]] || { echo "\${argument##*=} is missing" >&2; exit 1; } ;;
 		esac
 	done
 	[[ "\${CHECK}" != refuses-the-first || "$*" == *:8190* ]] || exit 0
 	[[ "\${CHECK}" == accepts ]] || { echo 'RALLAR_REPLICA_LINK_CA_PATH is missing.' >&2; exit 1; }
-	# As Bun does, which says nothing when it cannot write.
-	[[ ! -d "\${cache_dir}" ]] || echo translated >"\${cache_dir}/0123456789abcdef.pile"
+	[[ -z "\${cache_dir}" ]] || echo translated >"\${cache_dir}/0123456789abcdef.pile"
 	;;
 runuser:*' prisma migrate deploy')
 	{ echo "migrated in \${PWD}"; bash "${at('read-startable-builds')}"; } >>"${at('migrations')}"

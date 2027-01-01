@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { chmod, mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// The API servers start from code that Bun translated before (D1524). These hold for the Bun that runs them: a file that
-// does not fit must cost time and nothing else. Look here when a newer Bun turns one of them red.
+// This runs Bun alone and none of our code: it is the guard for a Bun upgrade. The API servers start from code that Bun
+// translated before (D1524), so a file that does not fit must cost time and nothing else.
 const padding = Array.from({ length: 120 }, (_, index) => `export const value${index}: number = ${index};`).join('\n');
 let directory: string;
 let whole: Uint8Array;
@@ -42,7 +43,7 @@ function withChange(change: (content: Buffer) => void): Uint8Array {
     return content;
 }
 
-describe('the code that Bun translated before', () => {
+describe('a Bun upgrade keeps what the servers need of the code that Bun translated before', () => {
     const fits = { exitCode: 0, stdout: 'from the source\n' };
 
     it('is not translated again when it fits', async () => {
@@ -69,11 +70,10 @@ describe('the code that Bun translated before', () => {
         expect(Buffer.from(replaced).equals(whole)).toBe(true);
     });
 
-    it('is missed by nobody where nothing can be written', async () => {
-        expect(runProgram('/proc/no-folder')).toEqual(fits);
-        const cacheDir = path.join(directory, 'closed');
-        await mkdir(cacheDir);
-        await chmod(cacheDir, 0o555);
+    it('is missed by nobody where nothing can be written', () => {
+        // Nobody can write there, root neither.
+        const cacheDir = '/proc/no-folder';
         expect(runProgram(cacheDir)).toEqual(fits);
+        expect(existsSync(cacheDir)).toBe(false);
     });
 });

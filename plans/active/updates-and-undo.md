@@ -10,7 +10,7 @@ Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)), 2 ([D1519](../../
    So a bad release can be live before a test is red, and going back must not wait for tests.
 
 Vision: a merge interrupts nobody for longer than a second, and one tap on a phone takes a bad release back and keeps it there.
-"Nobody for longer than a second" is not met yet: slice 3 leaves some seconds.
+"Nobody for longer than a second" is not met yet: with slice 3 at most 7.8 s without an answer were measured live, and slice 7 shortens the start by an estimated 1.5 s there, which is not measured yet.
 
 ## What was checked
 
@@ -150,12 +150,12 @@ may be empty and `20261222120000` changes a counter's step (both read). Older on
 
 ## Options
 
-| Option                                                                                                  | Players                                              | Price                                                                                             |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1. Leave it                                                                                             | over 13 s at each rollout                            | none                                                                                              |
-| 2. Shorter stop: other work before it, no migration step when none waits, Caddy reloads when all answer | 2 to 4 s here; 3 to 5 s on the server is an estimate | small, in one script                                                                              |
-| 3. Always one after another                                                                             | at most about 1.5 s, up to three times               | releases like those of 28 and 30 December lose messages while both run                            |
-| 4. One after another when the release is proven to fit its neighbour, else option 2                     | the same at most releases                            | a gate lane, a few minutes for each API change; a changed stored form takes two or three releases |
+| Option                                                                                                  | Players                                             | Price                                                                                             |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1. Leave it                                                                                             | over 13 s at each rollout                           | none                                                                                              |
+| 2. Shorter stop: other work before it, no migration step when none waits, Caddy reloads when all answer | 2 to 4 s here; live at most 7.8 s without an answer | small, in one script                                                                              |
+| 3. Always one after another                                                                             | at most about 1.5 s, up to three times              | releases like those of 28 and 30 December lose messages while both run                            |
+| 4. One after another when the release is proven to fit its neighbour, else option 2                     | the same at most releases                           | a gate lane, a few minutes for each API change; a changed stored form takes two or three releases |
 
 For going back: (a) as today; (b) one button that returns to the build before and holds all rollouts. Undoing
 migrations too would lose what was saved since, so it is set aside.
@@ -192,13 +192,13 @@ the form of stored messages stays as the upgrade rule says.
 3. Shall every database change keep the version before it working, so undo always works? **Answered on 2027-01-01: "Yes, for the database"**
    ([D1519](../../docs/decisions/alm/d1519.md)). Stored messages stay outside: undo can lose messages and commands under way.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
-5. **Shall servers be replaced one after another when the check allows it?** Measured live, slice 3 leaves at most 7.8 s without an answer, over the 5 s named here. A faster start is the cheaper next step (question 7, slice 7); measure it live first. Here one after another cost a
-   player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Open it again when players are away for over about 5 s live, or
-   when games lose rounds. Yes, now. No: the short stop is enough.
+5. **Shall servers be replaced one after another when the check allows it?** Not put yet: it is put after slice 7 is measured live. It opens again when players are away for over about 5 s live, or
+   when games lose rounds. With slice 3 a rollout left at most 7.8 s without an answer live, and slice 7 alone probably does not bring that below 5 s (about 1.5 s less is the estimate). Here one after another cost a
+   player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Yes, now. No: the short stop is enough.
 6. **May slice 1 be tried once on the live server at a quiet time?** Yes (recommended): two restarts. No: the first try is the first emergency.
 7. Shorten the stop at updates further, by preparing the new servers before it? **Answered on 2027-01-01: "Yes, prepare them first"**
    ([D1524](../../docs/decisions/alm/d1524.md)). The other options were one prepared file, which our tests would not run, and leaving it.
 
 ## Not checked
 
-Live servers, a real page or game while one server is replaced, builds with different stored forms, load, and how long an undo takes there (9 to 15 s in the local run with a kept build).
+Slice 7 on the live servers, how long players are away there (only answers to a read were measured), a real page or game while one server is replaced, builds with different stored forms, load, and how long an undo takes there (9 to 15 s in the local run with a kept build).
