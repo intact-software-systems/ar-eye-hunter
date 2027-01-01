@@ -134,6 +134,33 @@ describe('a room send this way whose sender freezes', () => {
         expect(await room.readApplicationsWith(message)).toEqual(EVERYBODY);
     });
 
+    it.each(
+        [
+            { atEnd: 'hold', startsAfterMs: 5_000 },
+            { atEnd: 'hold', startsAfterMs: 6_000 },
+            { atEnd: 'hand-over', startsAfterMs: 5_000 },
+            { atEnd: 'hand-over', startsAfterMs: 6_000 }
+        ] as const
+    )(
+        'has time for one more copy and its answer ($atEnd) when the confirmations of a player were lost before it froze after $startsAfterMs ms',
+        async ({ atEnd, startsAfterMs }) => {
+            const room = new EdgeRoom({ layout: TREE });
+            room.linkDelayMs = 35;
+            const message = createRoomSend('a', 'hello');
+            room.loses = ({ fromPeerId }) => fromPeerId === 'c';
+            await room.page('a').enqueue(message, atEnd);
+            await room.run(startsAfterMs, 50);
+            await room.freeze('a');
+            room.loses = () => false;
+            await room.run(10_000, 100);
+            await room.wake('a', 'timers');
+            await room.run(9_000, 50);
+
+            expect(room.readEnds('a', message)).toEqual(['acknowledged']);
+            expect(await room.readApplicationsWith(message)).toEqual(EVERYBODY);
+        }
+    );
+
     it.each([
         { frozenMs: 4_500, runsMs: 500 },
         { frozenMs: 5_000, runsMs: 1_000 },

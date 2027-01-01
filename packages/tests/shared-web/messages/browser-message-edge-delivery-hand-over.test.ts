@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
-import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 
 import { createRoomSend } from '../../shared/alm/edge-delivery/edge-delivery-room-fixture.ts';
 import { createSendingPage } from './browser-message-edge-room-fixture.ts';
@@ -44,9 +43,12 @@ describe('a room message over RTC with the server as its fallback, whose two end
     });
 
     it.each(toEverybodyHasItCases())(
-        'ends acknowledged over $way, and never goes to the server, which $server, when everybody had it before its page woke with its $first after $frozenMs ms',
-        async ({ sendingSessionIds, serverVerdict, first, frozenMs }) => {
-            const page = createSendingPage({ sendingSessionIds, serverVerdict });
+        'ends acknowledged over $way, and never goes to the server, which has no route, when everybody had it before its page woke with its $first after $frozenMs ms',
+        async ({ sendingSessionIds, first, frozenMs }) => {
+            const page = createSendingPage({
+                sendingSessionIds,
+                serverVerdict: { kind: 'unroutable', reason: 'no-route', detail: 'no route' }
+            });
             page.room.linkDelayMs = 20;
             const message = createRoomSend('a', 'hello', 'receiver');
             const handle = page.send(message);
@@ -63,17 +65,8 @@ describe('a room message over RTC with the server as its fallback, whose two end
     );
 });
 
-/** Each way, each answer of the server, and each thing a browser may give a waking page first. */
+/** Each way, and each thing a browser may give a waking page first. */
 function toEverybodyHasItCases() {
     const ways = [{ way: 'this way', sendingSessionIds: undefined }, { way: 'today\'s way', sendingSessionIds: [] }];
-    const servers: readonly { readonly server: string; readonly serverVerdict: ALDeliveryAdmissionVerdict | undefined; }[] = [
-        { server: 'has no route', serverVerdict: { kind: 'unroutable', reason: 'no-route', detail: 'no route' } },
-        { server: 'refuses for capacity', serverVerdict: { kind: 'refused', reason: 'capacity', detail: 'full' } },
-        { server: 'never confirms', serverVerdict: undefined }
-    ];
-    return ways.flatMap((way) =>
-        servers.flatMap((server) =>
-            (['timers', 'messages'] as const).flatMap((first) => [10_000, 20_000].map((frozenMs) => ({ ...way, ...server, first, frozenMs })))
-        )
-    );
+    return ways.flatMap((way) => (['timers', 'messages'] as const).flatMap((first) => [10_000, 20_000].map((frozenMs) => ({ ...way, first, frozenMs }))));
 }

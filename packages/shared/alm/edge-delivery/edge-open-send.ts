@@ -90,9 +90,9 @@ export function waitAsEdgeMeasured<Message>(
 
 /**
  * A page that was frozen, or whose device slept, has yet to read what came meanwhile. So that time does not count: the
- * send ends as much later, and whoever is still missing gets a copy after one more wait. Never two such waits in a row, so
- * that a page whose timers are always that late sends too. With a fallback carrier this holds once for each send, so that
- * a page that keeps stopping hands it over. Answers whether the send's times moved.
+ * send ends as much later, and whoever is still missing gets a copy after one more wait, with time to answer it. Never two
+ * such waits in a row, so that a page whose timers are always that late sends too. With a fallback carrier this holds once
+ * for each send, so that a page that keeps stopping hands it over. Answers whether the send's times moved.
  */
 export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, maxMs: number, nowMs: number): boolean {
     if (opened.endsAtMs === undefined || opened.standstillCounts) {
@@ -103,7 +103,7 @@ export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, m
         return false;
     }
     opened.standstillCounts = opened.send.hasFallback;
-    const endsAtMs = Math.max(opened.endsAtMs + standstillMs, nowMs + maxMs);
+    const endsAtMs = Math.max(opened.endsAtMs + standstillMs, nowMs + 2 * maxMs);
     opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
     for (const [recipient, owed] of opened.owed) {
         if (owed.dueAtMs <= nowMs && owed.dueFor !== 'standstill') {

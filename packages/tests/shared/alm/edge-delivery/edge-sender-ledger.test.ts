@@ -523,7 +523,7 @@ describe('the sender ledger of edge delivery', () => {
     describe('on a page that stood still', () => {
         it('sends nothing at waking, then only to who is still missing, and ends as much later', () => {
             const ledger = createLedger();
-            open(ledger, toSend('m1'), START_MS);
+            open(ledger, toSend('m1', { endAfterMs: 11_000 }), START_MS);
 
             const atWaking = ledger.takeDueWork(everybodyIsPresent, START_MS + 20_000);
             ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 20_010);
@@ -532,9 +532,9 @@ describe('the sender ledger of edge delivery', () => {
 
             expect(atWaking).toMatchObject({ copies: [], unconfirmed: [] });
             expect(afterAnotherWait.copies.map(({ recipients }) => recipients)).toEqual([['cat']]);
-            // It had gone 2 s without an answer before the standstill counts, so 6 of its 8 s are left.
-            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 25_999).unconfirmed).toEqual([]);
-            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 26_000).unconfirmed).toMatchObject([{ missing: ['cat'] }]);
+            // It had gone 2 s without an answer before the standstill counts, so 9 of its 11 s are left.
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 28_999).unconfirmed).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 29_000).unconfirmed).toMatchObject([{ missing: ['cat'] }]);
         });
 
         it('hears first what came meanwhile of a message whose time was almost over', () => {
@@ -552,6 +552,7 @@ describe('the sender ledger of edge delivery', () => {
             const ledger = createLedger();
             open(ledger, toSend('m1', { hasFallback: true, expiresAtMs: START_MS + 300_000 }), START_MS);
             ledger.resumeSend({ ...toSend('before', { hasFallback: true }), confirmed: [], isTimeRunning: true }, START_MS);
+            ledger.resumeSend({ ...toSend('alone'), confirmed: [], isTimeRunning: true }, START_MS);
 
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 20_000).unconfirmed.map(({ msgId }) => msgId)).toEqual(['before']);
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 40_000).unconfirmed.map(({ msgId }) => msgId)).toEqual(['m1']);
@@ -599,13 +600,9 @@ describe('the sender ledger of edge delivery', () => {
             expect(unconfirmed).toMatchObject([{ msgId: 'm1', missing: ROOM }]);
         });
 
-        it.each([
-            { lateMs: 3_000, copiesBefore: 1 },
-            // The second time is past its end already, so the fallback carrier is the next to send it.
-            { lateMs: 5_000, copiesBefore: 0 }
-        ])(
-            'names who is missing long before the message\'s deadline, after $copiesBefore copies, when every timer is $lateMs ms late',
-            ({ lateMs, copiesBefore }) => {
+        it.each([{ lateMs: 3_000 }, { lateMs: 5_000 }])(
+            'names who is missing long before the message\'s deadline, after one more copy, when every timer is $lateMs ms late',
+            ({ lateMs }) => {
                 const ledger = createLedger();
                 open(ledger, toSend('m1', { expiresAtMs: START_MS + 300_000, hasFallback: true }), START_MS);
 
@@ -619,9 +616,9 @@ describe('the sender ledger of edge delivery', () => {
                     missing = work.unconfirmed.flatMap((receipt) => receipt.missing);
                 }
 
-                expect(copies).toBe(copiesBefore);
+                expect(copies).toBe(1);
                 expect(missing).toEqual(ROOM);
-                expect(nowMs).toBeLessThan(START_MS + 20_000);
+                expect(nowMs).toBeLessThan(START_MS + 25_000);
             }
         );
     });
