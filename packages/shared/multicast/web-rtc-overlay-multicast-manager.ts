@@ -611,7 +611,7 @@ export class WebRtcOverlayMulticastManager {
         return this.refuseIfCarrierClosed(msgs) ??
             await this.enqueueThroughCircuitBreaker(
                 msgs,
-                () => this.outboundRuntime.enqueueAllUncharged(msgs)
+                () => this.outboundRuntime.enqueueAllIfAbsent(msgs, null, 'uncharged')
             );
     }
 

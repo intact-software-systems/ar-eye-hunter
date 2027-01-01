@@ -89,15 +89,16 @@ it.each(
 )('maps RTC control result %s to inbound owner %s', async (verdict, ownerStatus) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { receiver, sender } = createConnectedEndpoints();
-    const enqueueAllUncharged = ALOutboundMessageRuntime.prototype.enqueueAllUncharged;
+    const enqueueAllIfAbsent = ALOutboundMessageRuntime.prototype.enqueueAllIfAbsent;
     // Only the receiver's control admission answers the observed verdict; every other admission runs for real.
-    vi.spyOn(ALOutboundMessageRuntime.prototype, 'enqueueAllUncharged').mockImplementation(async function (
+    vi.spyOn(ALOutboundMessageRuntime.prototype, 'enqueueAllIfAbsent').mockImplementation(async function (
         this: ALOutboundMessageRuntime<ALOutboundTransportMessage>,
-        messages
+        messages,
+        fallbackCarrier
     ) {
         return messages.every((message) => message.id.senderId === 'receiver')
             ? messages.map((message) => ({ verdict, message, entries: [], trackedReceiptAlgo: 'none' }))
-            : await enqueueAllUncharged.call(this, messages);
+            : await enqueueAllIfAbsent.call(this, messages, fallbackCarrier);
     });
     const message = newALUnicastMessage(
         {

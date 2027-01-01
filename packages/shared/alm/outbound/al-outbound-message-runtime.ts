@@ -612,7 +612,10 @@ interface ALOutboundPlannedAdmission<TPrepared> {
     readonly planner: ALOutboundPlanner<TPrepared>;
 }
 
-/** Whether an admission counts in the limits of the session's own sends: its ordered tracks' rate and its memory. */
+/**
+ * Whether an admission counts in the limits of the session's own sends: its ordered tracks' rate and its memory. What an
+ * earlier send or an arrival caused does not.
+ */
 type ALOutboundAdmissionCharge = 'charged' | 'uncharged';
 
 export namespace ALOutboundMessageRuntime {
@@ -990,22 +993,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
     }
 
     /** One sender's logical group; each message is planned once, commits may split by lane or member, and results keep input order. */
-    enqueueAllIfAbsent(
-        msgs: readonly ALMessage[],
-        fallbackCarrier: 'ws' | null
-    ): Promise<readonly ALOutboundEnqueueResult[]> {
-        return this.enqueueAll(msgs, fallbackCarrier, 'charged');
-    }
-
-    /** As `enqueueAllIfAbsent`, for what an earlier send or an arrival caused: it takes no place in the session's limits. */
-    enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
-        return this.enqueueAll(msgs, null, 'uncharged');
-    }
-
-    private async enqueueAll(
+    async enqueueAllIfAbsent(
         msgs: readonly ALMessage[],
         fallbackCarrier: 'ws' | null,
-        charge: ALOutboundAdmissionCharge
+        charge: ALOutboundAdmissionCharge = 'charged'
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (this.disposed) {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
