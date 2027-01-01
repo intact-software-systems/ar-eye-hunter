@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { NarrowResendSetting } from '@shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
+import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
 
 import {
     acceptMeshLayout,
@@ -95,13 +96,60 @@ describe('the narrow resend of a room message that a newcomer misses', () => {
 
     it.each(['cancel', 'hand-over'] as const)('goes out no more after the %s of its message', async (end) => {
         trial.narrowResend = M;
-        const endMessage = async (mesh: LayoutMesh, { id }: ALMessage) => {
-            await (end === 'cancel' ? mesh.origin.manager.cancel(id.msgId, id.traceId) : mesh.origin.manager.handOver(id.msgId));
-        };
-        const { sent, message, mesh } = await sendBeforeUIsPlaced({ fillsChannels: true, endMessage });
+        const { sent, message, mesh } = await sendBeforeUIsPlaced({
+            fillsChannels: true,
+            endMessage: async (ending, message) => await endAtOrigin(ending, message, end)
+        });
 
         expect(readResends(sent, message)).toEqual([]);
         expect(readDelivered(mesh, 'u')).toEqual([]);
+    }, 60_000);
+
+    it.each([
+        { end: 'completes', setting: M, hearsAgainMs: 2_400, fullForMs: 2_400 },
+        { end: 'completes', setting: M2, hearsAgainMs: 2_400, fullForMs: 2_400 },
+        { end: 'runs out', setting: M, hearsAgainMs: undefined, fullForMs: 9_500 },
+        { end: 'runs out', setting: M2, hearsAgainMs: undefined, fullForMs: 9_500 }
+    ])('goes out no more once the receipt $end while it waits for a full channel ($setting)', async ({ setting, hearsAgainMs, fullForMs }) => {
+        trial.narrowResend = setting;
+        const ends: string[] = [];
+        const { sent, message, freedAtMs } = await sendBeforeUIsPlaced({
+            before: U_IN_MESH,
+            after: U_IN_MESH,
+            deafPeerId: 'u',
+            hearsAgainMs,
+            fillsChannels: true,
+            fullForMs,
+            endMessage: async ({ origin }) => {
+                ends.push(
+                    ...origin.settlements.filter((settlement) =>
+                        settlement.kind === 'receipt-exhausted' ||
+                        (settlement.kind === 'acknowledgement' && settlement.complete)
+                    ).map(({ kind }) => kind)
+                );
+            }
+        });
+
+        expect(ends).toContain(hearsAgainMs === undefined ? 'receipt-exhausted' : 'acknowledgement');
+        expect(readResends(sent, message).filter(({ carriedAtMs }) => carriedAtMs >= freedAtMs)).toEqual([]);
+    }, 60_000);
+
+    it.each(['cancel', 'hand-over'] as const)('is not made when the %s comes between the read of its message and its plan', async (end) => {
+        trial.narrowResend = M;
+        const planResend = RtcNarrowResends.prototype.toResend;
+        const spy = vi.spyOn(RtcNarrowResends.prototype, 'toResend');
+        onTestFinished(() => spy.mockRestore());
+        const { sent, message } = await sendBeforeUIsPlaced({
+            prepare: (mesh) => {
+                spy.mockImplementationOnce(function (this: RtcNarrowResends, input) {
+                    void endAtOrigin(mesh, input.msg, end);
+                    return planResend.call(this, input);
+                });
+            }
+        });
+
+        expect(spy).toHaveBeenCalled();
+        expect(readResends(sent, message)).toEqual([]);
     }, 60_000);
 
     it.each(
@@ -118,20 +166,29 @@ describe('the narrow resend of a room message that a newcomer misses', () => {
     }, 60_000);
 });
 
+async function endAtOrigin({ origin: { manager } }: LayoutMesh, { id }: ALMessage, end: 'cancel' | 'hand-over'): Promise<void> {
+    await (end === 'cancel' ? manager.cancel(id.msgId, id.traceId) : manager.handOver(id.msgId));
+}
+
 interface SendBeforeUIsPlacedInput {
     readonly before?: SessionNextHops;
     readonly after?: SessionNextHops;
     /** Whose confirmations are lost. */
     readonly deafPeerId?: string;
     readonly options?: Partial<Parameters<typeof newALBroadcastMessage>[0]['options']>;
+    /** How long after the newer layout the deaf peer is heard again; absent, never. */
+    readonly hearsAgainMs?: number;
+    readonly prepare?: (mesh: LayoutMesh) => void;
     /** Every channel of the origin is full from after the first copy until `endMessage` ran. */
     readonly fillsChannels?: boolean;
+    /** How long after the newer layout `endMessage` runs. */
+    readonly fullForMs?: number;
     /** Runs while the first resend waits. */
     readonly endMessage?: (mesh: LayoutMesh, message: ALMessage) => Promise<void>;
 }
 
 async function sendBeforeUIsPlaced(input: SendBeforeUIsPlacedInput = {}) {
-    const { before = C_BELOW_B, after = U_BELOW_C, deafPeerId, fillsChannels, endMessage } = input;
+    const { before = C_BELOW_B, after = U_BELOW_C, deafPeerId, fillsChannels, fullForMs = 2_400, hearsAgainMs = fullForMs, endMessage } = input;
     const created = createLayoutMesh({
         snapshot: createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4),
         initialTree: before,
@@ -139,7 +196,12 @@ async function sendBeforeUIsPlaced(input: SendBeforeUIsPlacedInput = {}) {
         openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [before, after]),
         copyBudget: 400
     });
-    const mesh = deafPeerId === undefined ? created : { ...created, edges: new Map([...created.edges, [deafPeerId, []]]) };
+    const edges = new Map(created.edges);
+    const mesh = { ...created, edges };
+    if (deafPeerId !== undefined) {
+        edges.set(deafPeerId, []);
+    }
+    input.prepare?.(mesh);
     const sent: TransportCopy[] = [];
     const sentAtMs = Date.now();
     const { message, verdict } = await mesh.origin.manager.enqueueLegIfAbsent(createReceiverSend(input.options), 'hold');
@@ -149,11 +211,16 @@ async function sendBeforeUIsPlaced(input: SendBeforeUIsPlacedInput = {}) {
         acceptMeshLayout(mesh, sessionId, toPromotedLayout(after));
     }
     const freeChannels = fillsChannels ? fillOriginChannels(mesh) : undefined;
-    await exchangeInto(mesh, { totalMs: 2_400, stepMs: 50, carried: sent });
+    await exchangeInto(mesh, { totalMs: hearsAgainMs, stepMs: 50, carried: sent });
+    if (deafPeerId !== undefined && input.hearsAgainMs !== undefined) {
+        edges.set(deafPeerId, created.edges.get(deafPeerId)!);
+    }
+    await exchangeInto(mesh, { totalMs: fullForMs - hearsAgainMs, stepMs: 50, carried: sent });
     await endMessage?.(mesh, message);
+    const freedAtMs = Date.now();
     freeChannels?.();
     await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
-    return { mesh, sent, message, sentAtMs };
+    return { mesh, sent, message, sentAtMs, freedAtMs };
 }
 
 function fillOriginChannels(mesh: LayoutMesh): () => void {

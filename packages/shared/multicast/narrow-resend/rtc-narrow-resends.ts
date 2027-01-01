@@ -44,11 +44,16 @@ export namespace RtcNarrowResends {
     }
 }
 
-/** An own send whose recipients' round trips its first confirmations measure; no longer once it was resent (Karn). */
-interface MeasuredSend {
-    readonly sentAtMs: number;
-    readonly waitMs: number;
-    readonly measuredPeerIds: readonly string[] | undefined;
+/** An own message that is resent narrowly, until its deadline. */
+interface OwnSend {
+    readonly expiresAtMs: number;
+    readonly resendIds: readonly string[];
+    /** Its receipt completed or ran out, or it was cancelled or handed over: no resend follows. */
+    readonly ended: boolean;
+    /** How long its next receipt window waits; undefined where the receipt's own timeout stays. */
+    readonly waitMs: number | undefined;
+    /** Undefined once it was resent, since a confirmation then no longer says which copy it answers (Karn). */
+    readonly measured: { readonly sentAtMs: number; readonly peerIds: readonly string[]; } | undefined;
 }
 
 /**
@@ -62,8 +67,7 @@ export class RtcNarrowResends {
     /** By the id of the resend. */
     readonly #firstSentIds = new LatestRepository<string, string>();
     /** By the id of the message. */
-    readonly #resendIds = new LatestRepository<string, readonly string[]>();
-    readonly #measuredSends = new LatestRepository<string, MeasuredSend>();
+    readonly #sends = new LatestRepository<string, OwnSend>();
 
     constructor(dependencies: RtcNarrowResends.Dependencies) {
         this.#dependencies = dependencies;
@@ -73,28 +77,45 @@ export class RtcNarrowResends {
     /**
      * The resend of a message whose receipt timed out, or undefined where the same message goes out again: for a receipt
      * of hops, an ordered message, whose position belongs to its whole audience, a granted one, and a live value that a
-     * newer one replaces. `none` once nobody missing may still get it.
+     * newer one replaces. `none` once the message ended or nobody missing may still get it.
      */
     toResend(input: RtcNarrowResends.ResendInput): ALMessage | 'none' | undefined {
         const { msg, effective, request, isRecipientAdmitted } = input;
         if (request.trigger !== 'ack-timeout' || !this.#isResentNarrowly(msg, effective)) {
             return undefined;
         }
+        const send = this.#readSend(msg.id.msgId) ?? toUnmeasuredSend(msg);
         const recipientPeerIds = request.failedPeerIds.filter(isRecipientAdmitted);
-        this.#acceptMiss(msg, recipientPeerIds);
+        if (send.ended) {
+            return 'none';
+        }
+        if (send.waitMs !== undefined) {
+            this.#waits?.acceptMiss(recipientPeerIds, send.waitMs);
+        }
+        const missed = { ...send, waitMs: send.waitMs && 2 * send.waitMs, measured: undefined };
         if (recipientPeerIds.length === 0) {
+            this.#setSend(msg.id.msgId, missed);
             return 'none';
         }
         const resend = toALNarrowResendMessage(msg, recipientPeerIds);
-        const resendIds = [...this.takeResendIds(msg.id.msgId), resend.id.msgId];
-        this.#firstSentIds.acceptAt({ key: resend.id.msgId, value: msg.id.msgId, ...this.#toLifetime(msg) });
-        this.#resendIds.acceptAt({ key: msg.id.msgId, value: resendIds, ...this.#toLifetime(msg) });
+        this.#setSend(msg.id.msgId, { ...missed, resendIds: [...send.resendIds, resend.id.msgId] });
+        this.#firstSentIds.acceptAt({
+            key: resend.id.msgId,
+            value: msg.id.msgId,
+            nowEpochMs: this.#dependencies.clock.nowMs(),
+            expireAtEpochMs: send.expiresAtMs
+        });
         return resend;
     }
 
-    /** The resends that end with a message that is cancelled or handed over. */
-    takeResendIds(msgId: string): readonly string[] {
-        return this.#resendIds.take(msgId) ?? [];
+    /** Lets no resend follow a message that ended, and names those already made, which end with it. */
+    endMessage(msgId: string): readonly string[] {
+        const send = this.#readSend(msgId);
+        if (send === undefined || send.ended) {
+            return [];
+        }
+        this.#setSend(msgId, { ...send, ended: true });
+        return send.resendIds;
     }
 
     /** A resend keeps no receipt of its own; a first send waits as long as its recipients' round trips ask. */
@@ -104,16 +125,22 @@ export class RtcNarrowResends {
         if (msg.id.resendsMsgId !== undefined) {
             return { ...plan, ackTracking: undefined };
         }
-        if (this.#waits === undefined || ackTracking === undefined || !this.#isResentNarrowly(msg, effective)) {
+        if (ackTracking === undefined || !this.#isResentNarrowly(msg, effective)) {
             return plan;
         }
-        this.#waits.keepOnly(new Set(presentPeerIds));
-        const sent = this.#measuredSends.readAt(msg.id.msgId, this.#dependencies.clock.nowMs());
-        const waitMs = sent?.waitMs ?? this.#waits.readWaitMs(ackTracking.expectedPeerIds);
-        if (sent === undefined && isAdmission) {
-            this.#setMeasured(msg, { sentAtMs: this.#dependencies.clock.nowMs(), waitMs, measuredPeerIds: [] });
+        this.#waits?.keepOnly(new Set(presentPeerIds));
+        const known = this.#readSend(msg.id.msgId);
+        const send = known ?? {
+            ...toUnmeasuredSend(msg),
+            waitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds),
+            measured: isAdmission ? { sentAtMs: this.#dependencies.clock.nowMs(), peerIds: [] } : undefined
+        };
+        if (known === undefined) {
+            this.#setSend(msg.id.msgId, send);
         }
-        return { ...plan, ackTracking: { ...ackTracking, timeoutMs: waitMs } };
+        return send.waitMs === undefined
+            ? plan
+            : { ...plan, ackTracking: { ...ackTracking, timeoutMs: send.waitMs } };
     }
 
     /** The message whose receipt the recipient's answer to a resend moves; undefined for any other control. */
@@ -133,19 +160,19 @@ export class RtcNarrowResends {
         if (this.#waits === undefined || settlement.kind !== 'acknowledgement') {
             return;
         }
-        const sent = this.#measuredSends.readAt(settlement.msgId, this.#dependencies.clock.nowMs());
-        if (sent?.measuredPeerIds === undefined) {
+        const send = this.#readSend(settlement.msgId);
+        if (send?.measured === undefined) {
             return;
         }
-        const { sentAtMs, measuredPeerIds } = sent;
-        const confirmedPeerIds = settlement.confirmedRecipientPeerIds.filter((id) => !measuredPeerIds.includes(id));
+        const { sentAtMs, peerIds } = send.measured;
+        const confirmedPeerIds = settlement.confirmedRecipientPeerIds.filter((id) => !peerIds.includes(id));
         for (const peerId of confirmedPeerIds) {
             this.#waits.acceptRoundTrip(peerId, settlement.atMs - sentAtMs);
         }
-        this.#measuredSends.updateIfPresent(settlement.msgId, (measured) => ({
-            ...measured,
-            measuredPeerIds: [...measuredPeerIds, ...confirmedPeerIds]
-        }));
+        this.#setSend(settlement.msgId, {
+            ...send,
+            measured: { sentAtMs, peerIds: [...peerIds, ...confirmedPeerIds] }
+        });
     }
 
     #isResentNarrowly(msg: ALMessage, effective: ALQosEffectivePolicy): boolean {
@@ -155,22 +182,26 @@ export class RtcNarrowResends {
             msg.ordering === undefined && !isALMarkedGranted(msg.targets);
     }
 
-    #acceptMiss(msg: ALMessage, missingPeerIds: readonly string[]): void {
-        const sent = this.#measuredSends.readAt(msg.id.msgId, this.#dependencies.clock.nowMs());
-        if (sent !== undefined) {
-            this.#waits?.acceptMiss(missingPeerIds, sent.waitMs);
-            this.#setMeasured(msg, { ...sent, waitMs: 2 * sent.waitMs, measuredPeerIds: undefined });
-        }
+    #readSend(msgId: string): OwnSend | undefined {
+        return this.#sends.readAt(msgId, this.#dependencies.clock.nowMs());
     }
 
-    #setMeasured(msg: ALMessage, value: MeasuredSend): void {
-        this.#measuredSends.acceptAt({ key: msg.id.msgId, value, ...this.#toLifetime(msg) });
-    }
-
-    #toLifetime(msg: ALMessage): { readonly nowEpochMs: number; readonly expireAtEpochMs: number; } {
-        return {
+    #setSend(msgId: string, value: OwnSend): void {
+        this.#sends.acceptAt({
+            key: msgId,
+            value,
             nowEpochMs: this.#dependencies.clock.nowMs(),
-            expireAtEpochMs: msg.constraints?.expiresAtMs ?? computeALOutboundDefaultExpiresAtMs(msg)
-        };
+            expireAtEpochMs: value.expiresAtMs
+        });
     }
+}
+
+function toUnmeasuredSend(msg: ALMessage): OwnSend {
+    return {
+        expiresAtMs: msg.constraints?.expiresAtMs ?? computeALOutboundDefaultExpiresAtMs(msg),
+        resendIds: [],
+        ended: false,
+        waitMs: undefined,
+        measured: undefined
+    };
 }

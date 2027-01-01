@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { normalizeALQosPolicy, type ALQosNormalizationInput } from '../../al-contracts/al-policy.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
+import type { ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
 import type {
     ALOutboundDispatchPlan,
     ALOutboundEnqueueResult,
@@ -12,6 +12,7 @@ import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-
 import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
+import { isRtcMessageEndSettlement } from './is-rtc-message-end-settlement.ts';
 import {
     RtcChildCopyOrder,
     toRtcChildCopy,
@@ -186,7 +187,7 @@ export class RtcLateChildCopies {
 
     /** Takes the places of a message its runtime ended: no later run of its copies says so. */
     acceptSettlement(settlement: ALDeliverySettlement): void {
-        if (isMessageEnd(settlement)) {
+        if (isRtcMessageEndSettlement(settlement)) {
             this.endMessage(settlement.msgId);
         }
     }
@@ -243,37 +244,5 @@ export class RtcLateChildCopies {
             this.fullPeerIdsByMessageKey.acceptAt({ key: messageKey, value: fullPeerIds, nowEpochMs: nowMs });
         }
         return fullPeerIds;
-    }
-}
-
-/** Whether the settlement ends its message here; an attempt whose claim was lost does not, as its row runs again. */
-function isMessageEnd(settlement: ALDeliverySettlement): boolean {
-    switch (settlement.kind) {
-        case 'acknowledgement':
-            return settlement.complete;
-        case 'admission':
-            return isRefusedAdmission(settlement.verdict);
-        case 'receipt-exhausted':
-        case 'relay-rejected':
-        case 'expired':
-        case 'superseded':
-        case 'cancelled':
-            return true;
-        default:
-            return false;
-    }
-}
-
-/** A retained forward replayed after its room changed may be refused; it then has no row that runs. */
-function isRefusedAdmission(verdict: ALDeliveryAdmissionVerdict): boolean {
-    switch (verdict.kind) {
-        case 'admitted':
-        case 'duplicate':
-        case 'pending':
-        case 'deferred':
-        case 'storage-unavailable':
-            return false;
-        default:
-            return true;
     }
 }

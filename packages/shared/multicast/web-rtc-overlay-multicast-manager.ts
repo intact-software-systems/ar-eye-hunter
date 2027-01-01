@@ -84,6 +84,7 @@ import {
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
 import { computeRtcUnreachableListRefusal } from './compute-rtc-unreachable-list-refusal.ts';
+import { isRtcMessageEndSettlement } from './dispatch-plan/is-rtc-message-end-settlement.ts';
 import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
 import { RtcHeldRouteForwards } from './dispatch-plan/rtc-held-route-forwards.ts';
 import {
@@ -397,6 +398,9 @@ export class WebRtcOverlayMulticastManager {
             settlements: (settlement) => {
                 this.lateChildCopies.acceptSettlement(settlement);
                 this.#narrowResends.acceptSettlement(settlement);
+                if (isRtcMessageEndSettlement(settlement)) {
+                    void this.endNarrowResends(settlement.msgId);
+                }
                 dependencies.outboundSettlements?.(settlement);
             }
         });
@@ -475,15 +479,11 @@ export class WebRtcOverlayMulticastManager {
         };
     }
 
-    /** Nothing more goes out for a message that is cancelled or handed over, a resend that still waits among it. */
+    /** Nothing more goes out for a message that ended, also not a resend that waits. A failed end is the disposal's to tell. */
     private async endNarrowResends(msgId: string): Promise<void> {
-        await Promise.all(
-            this.#narrowResends.takeResendIds(msgId).map(async (resendId) => {
-                const ending = this.outboundRuntime.handOver(resendId);
-                this.lateChildCopies.endMessage(resendId);
-                await ending;
-            })
-        );
+        const resendIds = this.#narrowResends.endMessage(msgId);
+        resendIds.forEach((resendId) => this.lateChildCopies.endMessage(resendId));
+        await Promise.allSettled(resendIds.map((resendId) => this.outboundRuntime.handOver(resendId)));
     }
 
     private toNarrowResend(msg: ALMessage, request: ALOutboundRepairRequest): ALMessage | 'none' | undefined {
@@ -572,7 +572,6 @@ export class WebRtcOverlayMulticastManager {
     }
 
     cancel(msgId: string, traceId: string): ALOutboundCancelOutcome {
-        void this.endNarrowResends(msgId);
         return this.outboundRuntime.cancel(msgId, traceId);
     }
 
