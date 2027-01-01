@@ -35,6 +35,7 @@ import type { ALInboundControlSubject } from '@shared/alm/inbound/control/al-inb
 import type { ALOutboundPendingAckRef } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import type {
+    ALCheckpointOutboundRuntimeStores,
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsEvent,
@@ -48,6 +49,7 @@ import {
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { toALVolatileSessionQosProvider } from '@shared/alm/volatile-budget/to-al-volatile-session-qos-provider.ts';
+import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -116,6 +118,10 @@ export interface RtcRelayOverlayFixtureInput {
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
     /** The session's outbound pair, which a page that takes over from another one shares; absent, an in-memory pair. */
     readonly outboundStores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** The session's pair for `local-checkpoint` sends, which the page after a reload restores; absent, they go to `outboundStores`. */
+    readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** Whether the page owns the session's durable work; absent, it does. */
+    readonly durableWorkOwnership?: ALDurableWorkOwnership;
     /** How far the relay's device clock runs ahead of the server's; absent, they agree. */
     readonly deviceAheadMs?: number;
     /** The provider the composition hands the manager; absent, the capabilities of the carrier alone. */
@@ -196,8 +202,11 @@ export interface RtcRelayOverlayFixture {
     cancel(message: ALMessage): void;
     /** Hands a send of this session to another carrier, as its fallback does. */
     handOver(msgId: string): Promise<void>;
-    /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
-    resumeStoredWork(): Promise<void>;
+    /**
+     * Starts the work a page before this one left stored, as the page's connect does before it takes any frame, and hands
+     * `watch` the sends among it that have a fallback carrier.
+     */
+    resumeStoredWork(watch?: (resumed: readonly ALMessage[]) => void): Promise<void>;
     /** Disposes the session's inbound and outbound runtimes, as a page that closes does: a held message is let go. */
     dispose(): Promise<void>;
     /** Closes this session's channel to `peerId`, as a neighbour that left or restarted does. */
@@ -249,13 +258,21 @@ export interface ObservedVolatileInboundPair {
     readonly stores: ALVolatileInboundRuntimeStores;
 }
 
+/** What a page without a pair for saved sends gives edge delivery. */
+export const NO_SAVED_SENDS: EdgeDelivery.Dependencies['savedSends'] = {
+    isOwned: () => false,
+    save: () => {},
+    remove: () => {},
+    onRestoredDo: async () => {}
+};
+
 interface RtcRelayOverlayResources {
     readonly groups: LatestRepository<string, GroupSnapshot>;
     readonly overlays: LatestRepository<string, OverlayInfo>;
     readonly overlayRepositories: RepositoryManager;
     readonly overlayIds: readonly string[];
     readonly outboundResources: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>;
-    readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[];
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly multicast: shared.WebRtcOverlayMulticastManager;
     readonly edgeOutcomes: EdgeCopyOutcomes;
@@ -333,9 +350,11 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     private async waitForOutboundWork(): Promise<void> {
-        const { workQueue, volatileStores } = this.dependencies.outboundResources;
-        for (const queue of volatileStores === undefined ? [workQueue] : [workQueue, volatileStores.workQueue]) {
-            await waitForOwnedQueueWork(queue, (entry) => this.isHeldForClosedChannel(entry));
+        const { workQueue, volatileStores, checkpointStores } = this.dependencies.outboundResources;
+        for (const queue of [workQueue, volatileStores?.workQueue, checkpointStores?.workQueue]) {
+            if (queue !== undefined) {
+                await waitForOwnedQueueWork(queue, (entry) => this.isHeldForClosedChannel(entry));
+            }
         }
     }
 
@@ -452,8 +471,8 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         await this.dependencies.service.handOverOutbox(msgId);
     }
 
-    async resumeStoredWork(): Promise<void> {
-        await this.dependencies.multicast.watchResumedFallbacks(() => {});
+    async resumeStoredWork(watch: (resumed: readonly ALMessage[]) => void = () => {}): Promise<void> {
+        await this.dependencies.service.watchResumedFallbacks(watch);
     }
 
     async dispose(): Promise<void> {
@@ -637,7 +656,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
 function createRelayEdgeDelivery(
     selfSessionId: string,
     { sends, policy, otherTaskAnswerMs }: RelayEdgeDeliveryInput,
-    { multicast, edgeOutcomes, confirmationJoin }: RtcRelayOverlayResources
+    { multicast, edgeOutcomes, confirmationJoin, outboundResources, outboundDiagnostics }: RtcRelayOverlayResources
 ): EdgeDelivery {
     const queueEngine = new InboxOutboxEngine();
     const finished = Promise.withResolvers<void>();
@@ -666,6 +685,8 @@ function createRelayEdgeDelivery(
         confirmationJoin,
         outcomes: edgeOutcomes,
         settlements: (settlement) => edgeOutcomes.accept(settlement),
+        savedSends: outboundResources.checkpointStores?.edgeSavedSends ?? NO_SAVED_SENDS,
+        diagnostics: (event) => outboundDiagnostics.push(event),
         queueEngine,
         nowMs: Date.now,
         random: () => 0,
@@ -731,7 +752,10 @@ function createDefaultRelayOverlayResources(
     const outboundResources = createDefaultALOutboundRuntimeResources({
         decodePrepared: decodeALOutboundTransportMessage,
         stores: input.outboundStores,
-        volatileStores: input.volatileBudget && createBudgetedOutboundPair(input.selfPeerId, input.volatileBudget)
+        volatileStores: input.volatileBudget && createBudgetedOutboundPair(input.selfPeerId, input.volatileBudget),
+        checkpointStores: input.checkpointStores,
+        durableWorkOwnership: input.durableWorkOwnership,
+        holdsResumedFallbacks: input.checkpointStores !== undefined
     });
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];

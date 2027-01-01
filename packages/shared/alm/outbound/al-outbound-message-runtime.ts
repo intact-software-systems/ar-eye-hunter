@@ -26,6 +26,7 @@ import type {
     ALDeliverySettlement,
     ALDeliverySettlementSink
 } from '../delivery/al-delivery-lifecycle.ts';
+import type { EdgeSavedSends } from '../edge-delivery/edge-saved-sends.ts';
 import type { ALStorageResetListeners } from '../open-indexed-db-admission-database.ts';
 import type { ALStorageHealth } from '../storage/al-storage-health.ts';
 import type { ALStorageReadiness } from '../storage/al-storage-readiness.ts';
@@ -315,6 +316,8 @@ export interface ALVolatileOutboundRuntimeStores<TPrepared> extends ALOutboundRu
 export interface ALCheckpointOutboundRuntimeStores<TPrepared> extends ALOutboundRuntimeStores<TPrepared> {
     evictExpired(): void;
     readonly checkpoint: ALCheckpointPort;
+    /** The pair's open sends whose delivery its two ends own, which no lane runs. */
+    readonly edgeSavedSends: EdgeSavedSends;
 }
 
 /**

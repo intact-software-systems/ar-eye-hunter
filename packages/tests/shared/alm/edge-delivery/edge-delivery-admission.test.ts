@@ -9,6 +9,7 @@ import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { NO_SAVED_SENDS } from '../../multicast/rtc-relay-overlay-fixture.ts';
 import { createRoomSend } from './edge-delivery-room-fixture.ts';
 
 it('sends no second copy while the carrier still decides on the first, whose position the next message may get', async () => {
@@ -22,7 +23,7 @@ it('sends no second copy while the carrier still decides on the first, whose pos
         policy: EDGE_DELIVERY_DEFAULT_POLICY,
         confirmationJoin: undefined,
         carrier: {
-            readEdgeSend: (message) => ({ message, receiptWaitMs: 8_000 }),
+            readEdgeSend: (message) => ({ message, receiptWaitMs: 8_000, isSaved: false }),
             enqueueLegIfAbsent: (frame) => {
                 frames.push(frame);
                 return new Promise((resolve) => answers.push(resolve));
@@ -36,6 +37,8 @@ it('sends no second copy while the carrier still decides on the first, whose pos
         },
         outcomes: new EdgeCopyOutcomes(() => {}),
         settlements: () => {},
+        savedSends: NO_SAVED_SENDS,
+        diagnostics: undefined,
         queueEngine,
         nowMs: () => nowMs,
         random: () => 0,

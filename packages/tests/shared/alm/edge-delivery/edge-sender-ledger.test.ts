@@ -29,6 +29,7 @@ function toSend(msgId: string, send: Partial<EdgeSenderLedger.Send<string>> = {}
         audience: ROOM,
         byteLength: 100,
         endAfterMs: 8_000,
+        isSaved: false,
         expiresAtMs: START_MS + 30_000,
         hasFallback: false,
         ...send
@@ -86,8 +87,26 @@ describe('the sender ledger of edge delivery', () => {
         ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 30);
         const last = ledger.acceptStatement('cat', toStatement([[1, 1]]), START_MS + 40);
 
-        expect(first).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], openFrameIds: ['frame-1'], hasFallback: false }]);
-        expect(last).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ROOM, missing: [], openFrameIds: ['frame-1'], hasFallback: false }]);
+        expect(first).toEqual([{
+            msgId: 'm1',
+            message: 'm1',
+            confirmed: ['bob'],
+            missing: ['ann', 'cat'],
+            openFrameIds: ['frame-1'],
+            hasFallback: false,
+            isSaved: false,
+            endsAtMs: START_MS + 8_000
+        }]);
+        expect(last).toEqual([{
+            msgId: 'm1',
+            message: 'm1',
+            confirmed: ROOM,
+            missing: [],
+            openFrameIds: ['frame-1'],
+            hasFallback: false,
+            isSaved: false,
+            endsAtMs: START_MS + 8_000
+        }]);
         expect(ledger.readReceipt('m1')).toBeUndefined();
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
@@ -123,7 +142,16 @@ describe('the sender ledger of edge delivery', () => {
 
         expect(ends).toEqual([]);
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 8_000).unconfirmed).toEqual([
-            { msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], openFrameIds: ['frame-5'], hasFallback: false }
+            {
+                msgId: 'm1',
+                message: 'm1',
+                confirmed: ['bob'],
+                missing: ['ann', 'cat'],
+                openFrameIds: ['frame-5'],
+                hasFallback: false,
+                isSaved: false,
+                endsAtMs: START_MS + 8_000
+            }
         ]);
         expect(ledger.readReceipt('m1')).toBeUndefined();
     });
@@ -292,6 +320,22 @@ describe('the sender ledger of edge delivery', () => {
         const copies = [500, 1_500, 3_500, 5_500, 7_500].flatMap((afterMs) => ledger.takeDueWork(everybodyIsPresent, START_MS + afterMs).copies);
 
         expect(copies.map(({ number }) => number)).toEqual([2, 3, 4, 5, 6]);
+    });
+
+    it('opens a send of the page before this one for those alone who had not confirmed, past its own bounds', () => {
+        const ledger = createLedger({ maxOpenMessages: 1 });
+        open(ledger, toSend('m1'), START_MS);
+
+        const copy = ledger.resumeSend(toSend('before', { endAfterMs: 3_000 }), ['ann', 'cat'], START_MS);
+
+        expect(copy).toMatchObject({ msgId: 'before', position: 2, recipients: ['bob'] });
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 500).copies).toMatchObject([
+            { msgId: 'm1', recipients: ROOM },
+            { msgId: 'before', recipients: ['bob'] }
+        ]);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 3_000).unconfirmed).toMatchObject([
+            { msgId: 'before', confirmed: ['ann', 'cat'], missing: ['bob'] }
+        ]);
     });
 
     it('refuses a send past its bound in number or in bytes, and drops nothing that is open', () => {

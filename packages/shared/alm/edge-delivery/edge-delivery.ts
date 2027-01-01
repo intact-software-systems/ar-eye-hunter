@@ -17,7 +17,11 @@ import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.t
 import { toError } from '../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import type { ALDeliveryAdmissionVerdict, ALDeliverySettlementSink } from '../delivery/al-delivery-lifecycle.ts';
-import type { ALOutboundEnqueueResult } from '../outbound/al-outbound-message-runtime.ts';
+import {
+    writeALOutboundRuntimeDiagnostic,
+    type ALOutboundEnqueueResult,
+    type ALOutboundRuntimeDiagnosticsSink
+} from '../outbound/al-outbound-message-runtime.ts';
 import type { EdgeConfirmationJoin } from './edge-confirmation-join.ts';
 import type { EdgeCopyOutcomes } from './edge-copy-outcomes.ts';
 import {
@@ -29,6 +33,7 @@ import {
 } from './edge-delivery-frames.ts';
 import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
 import { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
+import type { EdgeSavedSend, EdgeSavedSends } from './edge-saved-sends.ts';
 import { EdgeSenderLedger } from './edge-sender-ledger.ts';
 import type { EdgeOwnSend } from './to-edge-own-send.ts';
 
@@ -65,6 +70,8 @@ export namespace EdgeDelivery {
         /** What the carrier says of each frame; built before the carrier, which reports to it. */
         readonly outcomes: EdgeCopyOutcomes;
         readonly settlements: ALDeliverySettlementSink;
+        readonly savedSends: Pick<EdgeSavedSends, 'isOwned' | 'save' | 'remove' | 'onRestoredDo'>;
+        readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly queueEngine: InboxOutboxEngine;
         /** The epoch-millisecond integer clock that `queueEngine` schedules by. */
         readonly nowMs: () => number;
@@ -85,6 +92,7 @@ export class EdgeDelivery {
     /** The rooms this page confirms in, by the key its ledger knows them by. */
     private readonly roomRefs = new Map<string, GroupRef>();
     private readonly refusals: { unsubscribe(): void; };
+    private disposed = false;
 
     constructor(dependencies: EdgeDelivery.Dependencies) {
         const { policy, newStreamId, random, queueEngine, outcomes } = dependencies;
@@ -103,6 +111,7 @@ export class EdgeDelivery {
     }
 
     dispose(): void {
+        this.disposed = true;
         this.refusals.unsubscribe();
         this.dependencies.queueEngine.excludeTask(ENGINE_TASK_ID);
     }
@@ -119,19 +128,16 @@ export class EdgeDelivery {
         if (send === undefined || !isPayloadWithRoomForStamp(send.message)) {
             return undefined;
         }
-        const { message, receiptWaitMs } = send;
+        const { message, receiptWaitMs, isSaved } = send;
         if (this.sender.isKnown(message.id.msgId)) {
             return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: 'receiver' };
         }
         const opened = this.sender.openSend({
-            msgId: message.id.msgId,
-            message,
+            ...toLedgerSend(message),
             streamKey: toStreamKey(original.targets),
-            audience: resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds ?? [],
-            byteLength: computeUtf8ByteLength(message.payload.resource),
             endAfterMs: receiptWaitMs,
-            expiresAtMs: message.constraints?.expiresAtMs ?? Infinity,
-            hasFallback: carrierGap === 'hand-over'
+            hasFallback: carrierGap === 'hand-over',
+            isSaved
         }, this.dependencies.nowMs());
         if (opened.left) {
             return toCapacityRefusal(original, opened.left);
@@ -139,17 +145,17 @@ export class EdgeDelivery {
         const copy = opened.right!;
         this.wakeAtEarliestDue();
         const result = await this.dependencies.carrier.enqueueLegIfAbsent(this.toFrame(copy), carrierGap);
+        const durable = isSaved && this.dependencies.savedSends.isOwned();
         if (isCarrierOwned(result.verdict)) {
-            this.sender.acceptAdmission(copy.msgId);
-            this.wakeAtEarliestDue();
-            return { ...result, message, trackedReceiptAlgo: 'receiver' };
+            this.acceptAdmission(copy.msgId);
+            const verdict = result.verdict.kind === 'admitted' ? { ...result.verdict, durable } : result.verdict;
+            return { ...result, verdict, message, trackedReceiptAlgo: 'receiver' };
         }
         if (carrierGap === 'hold' && isWorthAnotherTry(result.verdict)) {
             this.sender.acceptRefusal(copy.msgId, copy.number, this.dependencies.nowMs());
-            this.sender.acceptAdmission(copy.msgId);
-            this.wakeAtEarliestDue();
+            this.acceptAdmission(copy.msgId);
             return {
-                verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 },
+                verdict: { kind: 'admitted', durable, queuedAttempts: 1 },
                 message,
                 entries: [],
                 trackedReceiptAlgo: 'receiver',
@@ -158,6 +164,82 @@ export class EdgeDelivery {
         }
         this.sender.withdrawSend(copy.msgId);
         return { ...result, message: original, trackedReceiptAlgo: 'none' };
+    }
+
+    private acceptAdmission(msgId: string): void {
+        this.sender.acceptAdmission(msgId);
+        this.saveOpenSend(msgId);
+        this.wakeAtEarliestDue();
+    }
+
+    /**
+     * Goes on with the saved sends of the page before this one, whether or not this page's own go this way, once it owns
+     * the session's work. `watch` first hears of those with a fallback carrier, so that none ends before it is watched.
+     */
+    async resumeSavedSends(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        await this.dependencies.savedSends.onRestoredDo(({ sends, refused }) => {
+            if (this.disposed) {
+                return;
+            }
+            const atMs = this.dependencies.nowMs();
+            for (const { key, message } of refused) {
+                writeALOutboundRuntimeDiagnostic(this.dependencies.diagnostics, {
+                    kind: 'resumed-send-refused',
+                    key,
+                    reason: message,
+                    atMs
+                });
+            }
+            watch(sends.filter((send) => send.hasFallback && !this.isKnown(send)).map(({ message }) => message));
+            // The page may have handed one over just now, which the connection before this one had begun.
+            sends.filter((send) => !this.isKnown(send)).forEach((send) => this.resumeSend(send, atMs));
+            this.wakeAtEarliestDue();
+        });
+    }
+
+    private isKnown({ message }: EdgeSavedSend): boolean {
+        return this.sender.isKnown(message.id.msgId);
+    }
+
+    /**
+     * While somebody is missing, a page saves the send with every copy, which go at most the longest wait apart. So what
+     * passed beyond that since it was saved is time without a page, and does not count, as it does not for today's receipts.
+     */
+    private resumeSend({ message, confirmed, hasFallback, endsAtMs, savedAtMs }: EdgeSavedSend, nowMs: number): void {
+        const { maxMs } = this.dependencies.policy.sender.resendWait;
+        this.sendCopy(this.sender.resumeSend(
+            {
+                ...toLedgerSend(message),
+                streamKey: toStreamKey(message.targets),
+                endAfterMs: endsAtMs - Math.min(nowMs, savedAtMs + maxMs),
+                hasFallback,
+                isSaved: true
+            },
+            confirmed,
+            nowMs
+        ));
+        this.saveOpenSend(message.id.msgId);
+    }
+
+    private removeSavedSend({ msgId, isSaved }: EdgeSenderLedger.Receipt<ALMessage>): void {
+        if (isSaved) {
+            this.dependencies.savedSends.remove(msgId);
+        }
+    }
+
+    /** Replaces the row of a send that is saved and open; the row of any other stays as it is. */
+    private saveOpenSend(msgId: string): void {
+        const receipt = this.sender.readReceipt(msgId);
+        if (receipt?.isSaved) {
+            const { message, confirmed, hasFallback, endsAtMs } = receipt;
+            this.dependencies.savedSends.save({
+                message,
+                confirmed,
+                hasFallback,
+                endsAtMs,
+                savedAtMs: this.dependencies.nowMs()
+            });
+        }
     }
 
     /**
@@ -182,6 +264,7 @@ export class EdgeDelivery {
             this.cancelFrames(receipt.message, receipt.openFrameIds);
         }
         this.sender.closeSend(msgId);
+        this.dependencies.savedSends.remove(msgId);
     }
 
     /** Takes a frame that the page's ingress admitted for itself. Any other message is not this ledger's. */
@@ -229,19 +312,32 @@ export class EdgeDelivery {
         const { selfSessionId, nowMs } = this.dependencies;
         for (const statement of decodeEdgeStatements(frame, selfSessionId)) {
             const receipts = this.sender.acceptStatement(frame.id.senderId, statement, nowMs());
-            receipts.forEach((receipt) => this.settleReceipt(receipt));
+            receipts.forEach((receipt) => {
+                this.settleReceipt(receipt);
+                if (receipt.missing.length > 0) {
+                    this.saveOpenSend(receipt.msgId);
+                }
+                else {
+                    this.removeSavedSend(receipt);
+                }
+            });
         }
     }
 
     private runDueWork(): void {
         const { carrier, nowMs } = this.dependencies;
         const atMs = nowMs();
-        const { copies, unconfirmed } = this.sender.takeDueWork((message) => carrier.readRoomSessionIds(message), atMs);
+        const { copies, unconfirmed, expired } = this.sender.takeDueWork(
+            (message) => carrier.readRoomSessionIds(message),
+            atMs
+        );
         for (const copy of copies) {
             this.cancelFrames(copy.message, copy.replacedFrameIds);
             this.sendCopy(copy);
+            this.saveOpenSend(copy.msgId);
         }
         unconfirmed.forEach((receipt) => this.settleUnconfirmed(receipt));
+        expired.forEach((receipt) => this.removeSavedSend(receipt));
         this.receiver.takeDueConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
         this.wakeAtEarliestDue();
     }
@@ -298,6 +394,9 @@ export class EdgeDelivery {
         if (receipt.hasFallback) {
             this.cancelFrames(message, receipt.openFrameIds);
         }
+        else {
+            this.removeSavedSend(receipt);
+        }
         settlements({
             kind: 'receipt-exhausted',
             msgId: message.id.msgId,
@@ -345,6 +444,18 @@ export class EdgeDelivery {
     private wakeAtEarliestDue(): void {
         this.dependencies.queueEngine.wakeAt(ENGINE_TASK_ID, this.getEarliestDueAtMs());
     }
+}
+
+function toLedgerSend(
+    message: ALMessage
+): Pick<EdgeSenderLedger.Send<ALMessage>, 'msgId' | 'message' | 'audience' | 'byteLength' | 'expiresAtMs'> {
+    return {
+        msgId: message.id.msgId,
+        message,
+        audience: resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds ?? [],
+        byteLength: computeUtf8ByteLength(message.payload.resource),
+        expiresAtMs: message.constraints?.expiresAtMs ?? Infinity
+    };
 }
 
 /** Sends that name their audience in the same words share a stream; what the page knew of the room when it sent does not matter. */

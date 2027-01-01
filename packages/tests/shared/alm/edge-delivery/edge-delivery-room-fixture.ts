@@ -1,9 +1,14 @@
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { createCheckpointALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { AL_CHECKPOINT_DEFAULT_SETTINGS } from '@shared/alm/checkpoint/al-checkpoint-default-settings.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { decodeEdgeConfirmationBundle, isEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import {
@@ -26,8 +31,24 @@ export interface EdgeRoomInput {
     readonly otherTaskAnswerMs?: number;
     /** Told what each page's own sends were told; absent, nobody is. */
     readonly onSettlement?: (sessionId: string, settlement: ALDeliverySettlement) => void;
+    /** The database in which the pages save their `local-checkpoint` sends; absent, they save none. */
+    readonly savedSendsDbName?: string;
     /** What each page counts its messages in memory in; a page without one counts nothing. */
     readonly volatileBudgets?: ReadonlyMap<string, ALVolatileSessionBudget>;
+}
+
+export interface EdgeRoomReload {
+    /** Whether the new page sends the edge way; absent, as the room's other pages do. */
+    readonly sends?: boolean;
+    /** Whether the page that goes still saves what it changed last, as one that closes in order does; absent, it does. */
+    readonly savesLast?: boolean;
+    /** How long the page is away. */
+    readonly awayMs?: number;
+    /** The neighbours whose channel is still opening when the page is back; absent, none. */
+    readonly openingPeerIds?: readonly string[];
+    readonly ownership?: ALDurableWorkOwnership;
+    /** Told the saved sends that have a fallback carrier. */
+    readonly watch?: (resumed: readonly ALMessage[]) => void;
 }
 
 /** One frame on one link. */
@@ -42,37 +63,87 @@ export interface EdgeRoomFrame {
  * says which frames a link loses; whatever is left arrives at once.
  */
 export class EdgeRoom {
-    readonly pages: ReadonlyMap<string, RtcRelayOverlayFixture>;
+    readonly pages = new Map<string, RtcRelayOverlayFixture>();
     /** Every message that crossed a link, one for each message in a joined frame. */
     readonly carried: EdgeRoomFrame[] = [];
     /** How many frames that were. */
     linkFrameCount = 0;
     loses: (frame: EdgeRoomFrame) => boolean = () => false;
+    private readonly input: EdgeRoomInput;
     private readonly layout: NextHops;
+    /** Each goes with the page that it stands for, and takes nothing any more once that page is gone. */
+    private readonly lives = new Map<string, { isOver: boolean; }>();
     private readonly readCounts = new Map<string, number>();
     private readonly endedSessionIds = new Set<string>();
 
-    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets }: EdgeRoomInput) {
-        this.layout = layout;
-        const snapshot = createOriginSnapshot(Object.keys(layout), 4);
-        this.pages = new Map(
-            Object.entries(layout).map(([sessionId, neighbourPeerIds]) => [
-                sessionId,
-                createRtcRelayOverlayFixture({
-                    selfPeerId: sessionId,
-                    snapshot,
-                    neighbourPeerIds,
-                    onSettlement: (settlement) => onSettlement?.(sessionId, settlement),
-                    initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
-                    volatileBudget: volatileBudgets?.get(sessionId),
-                    edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
-                        sends: sendingSessionIds?.includes(sessionId) ?? true,
-                        policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY,
-                        otherTaskAnswerMs
-                    }
-                })
-            ])
-        );
+    constructor(input: EdgeRoomInput) {
+        this.input = input;
+        this.layout = input.layout;
+        for (const sessionId of Object.keys(input.layout)) {
+            const page = this.createPage(sessionId, {});
+            this.pages.set(sessionId, page);
+            void page.resumeStoredWork();
+        }
+    }
+
+    private createPage(sessionId: string, { sends, openingPeerIds, ownership }: EdgeRoomReload): RtcRelayOverlayFixture {
+        const { layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets } = this.input;
+        const neighbourPeerIds = layout[sessionId]!;
+        const life = { isOver: false };
+        this.lives.set(sessionId, life);
+        return createRtcRelayOverlayFixture({
+            selfPeerId: sessionId,
+            snapshot: createOriginSnapshot(Object.keys(layout), 4),
+            neighbourPeerIds,
+            openingPeerIds,
+            onSettlement: (settlement) => life.isOver || onSettlement?.(sessionId, settlement),
+            initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
+            volatileBudget: volatileBudgets?.get(sessionId),
+            checkpointStores: this.createCheckpointStores(sessionId, life, ownership),
+            durableWorkOwnership: ownership,
+            edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
+                sends: sends ?? sendingSessionIds?.includes(sessionId) ?? true,
+                policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY,
+                otherTaskAnswerMs
+            }
+        });
+    }
+
+    private createCheckpointStores(sessionId: string, life: { readonly isOver: boolean; }, ownership = ALWAYS_OWNED_AL_DURABLE_WORK) {
+        if (this.input.savedSendsDbName === undefined) {
+            return undefined;
+        }
+        const timers = createDefaultTimers();
+        return createCheckpointALOutboundRuntimeStores({
+            dbName: this.input.savedSendsDbName,
+            namespace: `session:${sessionId}`,
+            decodePrepared: decodeALOutboundTransportMessage,
+            ownership,
+            ...AL_CHECKPOINT_DEFAULT_SETTINGS,
+            timers: { schedule: (run, delayMs) => timers.schedule(() => life.isOver || run(), delayMs) }
+        });
+    }
+
+    /** The page goes and another of the same session comes, with what was saved and nothing of what was in memory. */
+    async reload(sessionId: string, reload: EdgeRoomReload = {}): Promise<void> {
+        this.endedSessionIds.add(sessionId);
+        if (reload.savesLast ?? true) {
+            const ended = this.page(sessionId).endConnection();
+            await this.exchange();
+            await ended;
+        }
+        this.lives.get(sessionId)!.isOver = true;
+        await this.run(reload.awayMs ?? 0, 100);
+        for (const peerId of this.layout[sessionId]!) {
+            this.readCounts.delete(`${sessionId}>${peerId}`);
+        }
+        this.pages.set(sessionId, this.createPage(sessionId, reload));
+        this.endedSessionIds.delete(sessionId);
+        const resumed = this.page(sessionId).resumeStoredWork(reload.watch);
+        // A page that does not own the work resumes nothing until it does.
+        if (reload.ownership?.isOwned() ?? true) {
+            await resumed;
+        }
     }
 
     page(sessionId: string): RtcRelayOverlayFixture {
@@ -104,6 +175,9 @@ export class EdgeRoom {
         for (let moved = true; moved;) {
             moved = false;
             for (const [fromPeerId, neighbourPeerIds] of Object.entries(this.layout)) {
+                if (this.lives.get(fromPeerId)!.isOver) {
+                    continue;
+                }
                 for (const toPeerId of neighbourPeerIds) {
                     moved = await this.carryFresh(fromPeerId, toPeerId) || moved;
                 }

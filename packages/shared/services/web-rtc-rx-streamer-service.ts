@@ -760,7 +760,10 @@ export class WebRtcRxStreamerService {
      * durable work and before the carrier's durable lane claims any of its work or its checkpoint lane starts a batch.
      */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
-        await this.multicast.watchResumedFallbacks(watch);
+        await Promise.all([
+            this.multicast.watchResumedFallbacks(watch),
+            this.dependencies.edgeDelivery?.resumeSavedSends(watch)
+        ]);
     }
 
     async enqueueOutboxIfAbsent(

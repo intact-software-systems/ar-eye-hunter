@@ -56,6 +56,7 @@ export namespace EdgeSenderLedger {
         readonly expiresAtMs: number;
         /** Another carrier takes the message over when its time over this one ends. */
         readonly hasFallback: boolean;
+        readonly isSaved: boolean;
     }
 
     /** One frame to offer to the carrier. */
@@ -85,6 +86,8 @@ export namespace EdgeSenderLedger {
         /** The frames that the carrier may still hold for somebody who is missing. */
         readonly openFrameIds: readonly string[];
         readonly hasFallback: boolean;
+        readonly isSaved: boolean;
+        readonly endsAtMs: number;
     }
 
     export interface Statement {
@@ -100,6 +103,8 @@ export namespace EdgeSenderLedger {
         readonly copies: readonly Copy<Message>[];
         /** The sends whose time over this carrier is over, with who still owes a confirmation. */
         readonly unconfirmed: readonly Receipt<Message>[];
+        /** The sends past their own deadline, which every observer reads by itself. */
+        readonly expired: readonly Receipt<Message>[];
     }
 
     export type Limit = 'admissions' | 'bytes';
@@ -144,18 +149,39 @@ export class EdgeSenderLedger<Message> {
         if (this.openBytes + send.byteLength > this.policy.maxOpenBytes) {
             return Either.ofLeft('bytes');
         }
+        return Either.ofRight(this.sendCopy(this.takeSend(send, 'admitting', nowMs), send.audience, nowMs));
+    }
+
+    /**
+     * Opens a send of the page before this one, as a new one that this page owes to those alone who had not confirmed. It
+     * passes no bound: it was within that page's.
+     */
+    resumeSend(
+        send: EdgeSenderLedger.Send<Message>,
+        confirmed: readonly string[],
+        nowMs: number
+    ): EdgeSenderLedger.Copy<Message> {
+        const missing = send.audience.filter((recipient) => !confirmed.includes(recipient));
+        return this.sendCopy(this.takeSend(send, 'admitted', nowMs), missing, nowMs);
+    }
+
+    private takeSend(
+        send: EdgeSenderLedger.Send<Message>,
+        state: 'admitting' | 'admitted',
+        nowMs: number
+    ): OpenSend<Message> {
         const opened: OpenSend<Message> = {
             send,
             ...this.streams.takePosition(send.streamKey, send.msgId),
             endsAtMs: Math.min(nowMs + send.endAfterMs, send.expiresAtMs),
-            isAdmitting: true,
+            isAdmitting: state === 'admitting',
             copies: 0,
             openFrameIds: new Map(),
             owed: new Map()
         };
         this.open.set(send.msgId, opened);
         this.openBytes += send.byteLength;
-        return Either.ofRight(this.sendCopy(opened, send.audience, nowMs));
+        return opened;
     }
 
     /** The carrier took the first copy, or will be offered another: from now on copies go again. */
@@ -265,15 +291,14 @@ export class EdgeSenderLedger<Message> {
     ): EdgeSenderLedger.DueWork<Message> {
         const copies: EdgeSenderLedger.Copy<Message>[] = [];
         const unconfirmed: EdgeSenderLedger.Receipt<Message>[] = [];
+        const expired: EdgeSenderLedger.Receipt<Message>[] = [];
         if (nowMs < this.earliestDueAtMs) {
-            return { copies, unconfirmed };
+            return { copies, unconfirmed, expired };
         }
         for (const opened of [...this.open.values()]) {
             if (opened.endsAtMs <= nowMs) {
                 this.closeSend(opened.send.msgId);
-                if (opened.send.expiresAtMs > nowMs) {
-                    unconfirmed.push(toReceipt(opened));
-                }
+                (opened.send.expiresAtMs > nowMs ? unconfirmed : expired).push(toReceipt(opened));
                 continue;
             }
             const due = this.takeDueRecipients(opened, nowMs);
@@ -284,7 +309,7 @@ export class EdgeSenderLedger<Message> {
             }
         }
         this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
-        return { copies, unconfirmed };
+        return { copies, unconfirmed, expired };
     }
 
     /** Moves each due recipient to its next wait, also one that is not in the room now and gets no copy. */
@@ -377,13 +402,17 @@ function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): nu
     return earliestMs;
 }
 
-function toReceipt<Message>({ send, owed, openFrameIds }: OpenSend<Message>): EdgeSenderLedger.Receipt<Message> {
+function toReceipt<Message>(
+    { send, endsAtMs, owed, openFrameIds }: OpenSend<Message>
+): EdgeSenderLedger.Receipt<Message> {
     return {
         msgId: send.msgId,
         message: send.message,
         confirmed: send.audience.filter((recipient) => !owed.has(recipient)),
         missing: send.audience.filter((recipient) => owed.has(recipient)),
         openFrameIds: [...openFrameIds.values()],
-        hasFallback: send.hasFallback
+        hasFallback: send.hasFallback,
+        isSaved: send.isSaved,
+        endsAtMs
     };
 }

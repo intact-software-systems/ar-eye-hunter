@@ -856,6 +856,8 @@ function createBrowserEdgeDelivery(
         policy: input.options.edgeDelivery ?? EDGE_DELIVERY_DEFAULT_POLICY,
         ...way,
         settlements: (settlement) => way.outcomes.accept(settlement),
+        savedSends: input.checkpointStores.rtcOverlay.edgeSavedSends,
+        diagnostics: input.linkEstimates.diagnostics,
         queueEngine: input.webSocketTransport.qboxEngine,
         nowMs: input.workNowEpochMs,
         random: Math.random,

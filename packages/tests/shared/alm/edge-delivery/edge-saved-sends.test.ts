@@ -1,0 +1,269 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../../setup-browser-indexeddb.ts';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+
+import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
+
+import { createTakeableDurableWorkOwnership } from '../checkpoint/al-checkpoint-test-support.ts';
+import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
+
+/** `a` reaches `d` and `e` over the relay `b` alone. */
+const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] };
+
+const BOTH_WAYS = [
+    ['this way', undefined],
+    ['today\'s way', []]
+] as const;
+
+function createSavedSend(text: string, change: Partial<ALMessage> = {}): ALMessage {
+    return { ...createRoomSend('a', text), qos: { durability: { algo: 'local-checkpoint' } }, ...change };
+}
+
+function createSavingRoom(sendingSessionIds: readonly string[] | undefined): EdgeRoom {
+    return new EdgeRoom({ layout: TREE, sendingSessionIds, savedSendsDbName: crypto.randomUUID() });
+}
+
+/** What the storage holds of `message` lost a field. */
+function corruptSavedRow({ id }: ALMessage): void {
+    const read = IndexedDbAdmissionBackend.prototype.readNamespaceRows;
+    vi.spyOn(IndexedDbAdmissionBackend.prototype, 'readNamespaceRows').mockImplementation(async function (this: IndexedDbAdmissionBackend, selection) {
+        const { rows, workRows } = await read.call(this, selection);
+        return { rows: rows.map((row) => row.key.includes(id.msgId) ? { ...row, value: { message: null } } : row), workRows };
+    });
+}
+
+/** What a page sends of its own messages, past the relays too. */
+function isSentByA({ message }: EdgeRoomFrame): boolean {
+    return message.id.senderId === 'a';
+}
+
+describe('a saved room send over RTC whose page reloads', () => {
+    beforeEach(() => {
+        // The storage answers in turns of the event loop, which no fake timer drives.
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        vi.setSystemTime(Date.parse('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('goes this way under its own id, and is saved', async () => {
+        const room = createSavingRoom(undefined);
+        const message = createSavedSend('hello');
+        const admitted = await room.page('a').enqueue(message);
+        await room.run(200);
+
+        expect(admitted.verdict).toMatchObject({ kind: 'admitted', durable: true });
+        expect(room.carried.filter(isSentByA).every(({ message: frame }) => isALEdgeCopy(frame))).toBe(true);
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+    });
+
+    it('is still handed to the next page when the page goes after its time was over and before another carrier had it', async () => {
+        const room = createSavingRoom(undefined);
+        room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+        const message = createSavedSend('hello');
+        await room.page('a').enqueue(message, 'hand-over');
+        await room.run(8_300, 100);
+        expect(room.readReceipts('a', message).at(-1)?.kind).toBe('receipt-exhausted');
+
+        const watched: string[] = [];
+        await room.reload('a', { watch: (resumed) => watched.push(...resumed.map(({ id }) => id.msgId)) });
+
+        expect(watched).toEqual([message.id.msgId]);
+    });
+
+    describe.each(BOTH_WAYS)('over %s', (_name, sendingSessionIds) => {
+        it('goes on to the one player who misses it, and reaches nobody else again', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            await room.page('a').enqueue(message);
+            await room.run(1_200, 100);
+            room.loses = () => false;
+
+            await room.reload('a');
+            await room.run(3_000, 100);
+
+            expect(Object.keys(TREE).map((id) => room.deliveredIds(id).length)).toEqual([0, 1, 1, 1, 1]);
+            expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
+        });
+
+        it.each([1_000, 5_000])('ends 8 s after it was sent, when the page reloads at once after %i ms', async (reloadsAfterMs) => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            const sentAtMs = Date.now();
+            await room.page('a').enqueue(message, 'hand-over');
+            await room.run(reloadsAfterMs, 100);
+
+            await room.reload('a');
+            await room.run(9_000, 100);
+
+            const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(end).toMatchObject({ unconfirmedPeerIds: ['d'] });
+            expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(300);
+        });
+
+        it('does not count the time without a page, so it still has some when the page comes back late', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            await room.page('a').enqueue(message);
+            await room.run(3_000, 100);
+
+            await room.reload('a', { awayMs: 12_000 });
+            const backAtMs = Date.now();
+            await room.run(9_000, 100);
+
+            const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(end!.atMs - backAtMs).toBeGreaterThan(3_900);
+            expect(end!.atMs - backAtMs).toBeLessThan(5_100);
+        });
+
+        it('hands the next page the sends with a fallback carrier before any of them goes again', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const withFallback = createSavedSend('with');
+            await room.page('a').enqueue(withFallback, 'hand-over');
+            await room.page('a').enqueue(createSavedSend('without'), 'hold');
+            await room.run(1_000, 100);
+
+            const watched: ALMessage[] = [];
+            let sentBefore = -1;
+            await room.reload('a', {
+                watch: (resumed) => {
+                    watched.push(...resumed);
+                    sentBefore = room.page('a').getSent('b').length;
+                }
+            });
+            await room.run(200);
+
+            expect(watched.map(({ id, targets }) => ({ id, targets }))).toMatchObject([{
+                id: withFallback.id,
+                targets: { recipientPeerIds: ['b', 'c', 'd', 'e'] }
+            }]);
+            expect(sentBefore).toBe(0);
+        });
+
+        it.each<[string, (room: EdgeRoom, message: ALMessage) => Promise<void> | void, Partial<ALMessage>]>([
+            ['everybody confirmed', (room) => {
+                room.loses = () => false;
+            }, {}],
+            ['was cancelled', (room, message) => room.page('a').cancel(message), {}],
+            ['was handed over', async (room, message) => await room.page('a').handOver(message.id.msgId), {}],
+            ['expired', () => {}, { constraints: { expiresAtMs: Date.parse('2026-01-01T00:00:02Z') } }]
+        ])('sends nothing of a message that %s before the reload', async (_end, endSend, change) => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello', change);
+            await room.page('a').enqueue(message);
+            await room.run(1_200, 100);
+            await endSend(room, message);
+            await room.run(2_400, 100);
+
+            const carriedCount = room.carried.length;
+            await room.reload('a');
+            await room.run(3_000, 100);
+
+            expect(room.carried.slice(carriedCount)).toEqual([]);
+        });
+
+        it('stays behind when the storage cannot be read, and the page sends on from memory', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            await room.page('a').enqueue(createSavedSend('lost'));
+            await room.run(1_200, 100);
+            room.loses = () => false;
+            vi.spyOn(IndexedDbAdmissionBackend.prototype, 'readNamespaceRows').mockRejectedValue(new Error('unreadable'));
+
+            await room.reload('a');
+            await room.run(2_000, 100);
+            const next = createSavedSend('next');
+            const admitted = await room.page('a').enqueue(next);
+            await room.run(300, 100);
+
+            expect(admitted.verdict.kind).toBe('admitted');
+            expect(room.deliveredIds('d')).toEqual([next.id.msgId]);
+        });
+
+        it('goes on as it was last saved after a page that could save nothing more', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            await room.page('a').enqueue(message);
+            await room.run(1_500, 100);
+            room.loses = () => false;
+
+            await room.reload('a', { savesLast: false });
+            await room.run(3_000, 100);
+
+            expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        });
+
+        it('goes again only from the page that owns the work, as soon as it does', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            await room.page('a').enqueue(message);
+            await room.run(1_200, 100);
+            room.loses = () => false;
+            const ownership = createTakeableDurableWorkOwnership(false);
+
+            await room.reload('a', { ownership });
+            await room.run(1_000, 100);
+            expect(room.deliveredIds('d')).toEqual([]);
+
+            ownership.take();
+            await room.run(3_000, 100);
+            expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        });
+    });
+
+    it('states a row that it cannot read, leaves it, and goes on with every other', async () => {
+        const room = createSavingRoom(undefined);
+        room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+        const [unreadable, readable] = [createSavedSend('unreadable'), createSavedSend('readable')];
+        await room.page('a').enqueue(unreadable);
+        await room.page('a').enqueue(readable);
+        await room.run(1_200, 100);
+        room.loses = () => false;
+        corruptSavedRow(unreadable);
+
+        await room.reload('a');
+        await room.run(2_000, 100);
+
+        expect(room.deliveredIds('d')).toEqual([readable.id.msgId]);
+        expect(room.page('a').outboundDiagnostics.filter(({ kind }) => kind === 'resumed-send-refused')).toMatchObject([
+            { key: expect.stringContaining(unreadable.id.msgId), reason: expect.stringContaining('invalid') }
+        ]);
+    });
+
+    it.each([
+        ['on', true, false],
+        ['off', false, true]
+    ])('goes on after the reload of a page that had the setting %s, when the next page has it the other way', async (_name, before, after) => {
+        const room = createSavingRoom(before ? undefined : []);
+        room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+        const message = createSavedSend('hello');
+        await room.page('a').enqueue(message);
+        await room.run(1_200, 100);
+        room.loses = () => false;
+
+        await room.reload('a', { sends: after });
+        await room.run(3_000, 100);
+        const next = createSavedSend('next');
+        await room.page('a').enqueue(next);
+        await room.run(200);
+
+        expect(Object.keys(TREE).map((id) => room.deliveredIds(id))).toEqual([
+            [],
+            ...['b', 'c', 'd', 'e'].map(() => [message.id.msgId, next.id.msgId])
+        ]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
+    });
+});
