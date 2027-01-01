@@ -95,6 +95,17 @@ export class RoomMoveListDirector {
             isRallarGroupDirectorSessionActive(snapshot, appointment, now);
     }
 
+    /** This browser's part in the list; none while the server cannot reach it, or while nobody hosts. */
+    resolvePart(): 'host' | 'peer' | null {
+        if (this.isHostedHere()) {
+            return 'host';
+        }
+        const host = this.read();
+        return host && host.sessionId !== this.dependencies.self()?.sessionId && this.dependencies.isConnected()
+            ? 'peer'
+            : null;
+    }
+
     /** What this browser knows of its appointment may be out of date, and so may a check that runs now. */
     distrust(): void {
         this.isConfirmed = false;

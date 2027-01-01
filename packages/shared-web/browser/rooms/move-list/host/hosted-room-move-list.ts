@@ -219,10 +219,9 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         if (participation === null) {
             return;
         }
-        const { director, self } = participation;
+        const { director } = participation;
         const appointed = director.read();
-        const isPeer = appointed !== null && appointed.sessionId !== self.sessionId && this.dependencies.isConnected();
-        const kind = director.isHostedHere() ? 'host' : isPeer ? 'peer' : null;
+        const kind = director.resolvePart();
         director.observe();
         if (role?.kind !== kind || role?.epoch !== appointed?.epoch || role?.sessionId !== appointed?.sessionId) {
             this.stopRole();

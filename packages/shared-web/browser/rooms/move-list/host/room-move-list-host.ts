@@ -1,5 +1,4 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { isPresentRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -7,18 +6,14 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import { computeHostedRoomMoveListChange } from './compute-hosted-room-move-list-change.ts';
 import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
-import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './join-room-move-list-parts.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import { RoomMoveListFollowers } from './room-move-list-followers.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
-import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';
+import { RoomMoveListGathering } from './room-move-list-gathering.ts';
+import type { RoomMoveListLink } from './room-move-list-link.ts';
 import { endsWithoutItsHost, isLaterRoomMoveListPosition, type RoomMoveListLog } from './room-move-list-log.ts';
-import { toObservedRoomPresence } from './to-observed-room-presence.ts';
 
-const GATHER_AGAIN_MS = 1_000;
-/** How long a new host waits for a browser that says nothing, counted from the last answer of any. */
-const GATHER_SILENCE_MS = 5_000;
 const KEPT_ANSWERS = 256;
 
 export namespace RoomMoveListHost {
@@ -66,25 +61,21 @@ export class RoomMoveListHost {
     readonly followers: RoomMoveListFollowers;
     private readonly dependencies: RoomMoveListHost.Dependencies;
     private readonly answers = new Map<string, KeptAnswer>();
-    private readonly asked = new Set<string>();
-    private readonly gathered = new Set<string>();
-    /** What came of each list that needs several frames. */
-    private readonly collected = new Map<string, CollectedRoomMoveListPart>();
+    private readonly gathering: RoomMoveListGathering;
     private phase: 'gathering' | 'serving' | 'handing-over' | 'stopped' = 'gathering';
-    private lastAnswerAtMs: number;
-    private cancelGather: (() => void) | null = null;
 
     constructor(dependencies: RoomMoveListHost.Dependencies) {
         this.dependencies = dependencies;
-        this.lastAnswerAtMs = dependencies.timers.nowMs();
+        const readSessionIds = () => this.readOtherSessionIds();
         this.followers = new RoomMoveListFollowers({
             epoch: dependencies.epoch,
             copy: dependencies.copy,
             link: dependencies.link,
             timers: dependencies.timers,
-            readSessionIds: () => this.readOtherSessionIds(),
+            readSessionIds,
             confirmed: dependencies.changed
         });
+        this.gathering = new RoomMoveListGathering({ ...dependencies, readSessionIds, finished: () => this.serve() });
     }
 
     get isServing(): boolean {
@@ -92,13 +83,12 @@ export class RoomMoveListHost {
     }
 
     start(): void {
-        this.readOtherSessionIds().forEach((sessionId) => this.ask({ sessionId, route: toRoomMoveListRoute(1) }));
-        this.gather(2);
+        this.gathering.start();
     }
 
     stop(): void {
         this.phase = 'stopped';
-        this.cancelGather?.();
+        this.gathering.stop();
         this.followers.stop();
     }
 
@@ -128,7 +118,8 @@ export class RoomMoveListHost {
             case 'have':
                 return this.receiveHave(frame, from);
             case 'part':
-                return this.receivePart(frame, from);
+                // Once the host runs the list, no other browser changes it.
+                return this.phase === 'gathering' ? this.gathering.receivePart(frame, from) : undefined;
             case 'change':
                 return this.receiveChange(frame, from);
             case 'answer':
@@ -137,60 +128,21 @@ export class RoomMoveListHost {
     }
 
     private receiveHave({ have, asks }: RoomMoveListFrame.Have, from: RoomMoveListLink.Address): void {
-        this.lastAnswerAtMs = this.dependencies.timers.nowMs();
+        const { copy } = this.dependencies;
         this.followers.confirm(from.sessionId, have);
-        if (isLaterRoomMoveListPosition(have, this.dependencies.copy.position) && this.takesListFrom(from.sessionId)) {
-            this.ask(from);
-            this.gatherAgain();
+        const isLater = isLaterRoomMoveListPosition(have, copy.position) &&
+            this.gathering.takesListFrom(from.sessionId);
+        if (this.phase === 'gathering') {
+            return isLater ? this.gathering.askForMore(from) : this.gathering.settle(from.sessionId);
         }
-        else if (this.phase === 'gathering') {
-            this.gathered.add(from.sessionId);
-            this.serveOnceGathered();
+        if (isLater && copy.log === null && this.phase === 'serving') {
+            // A host that began without a list hears of one. It has added nothing since, so it starts over.
+            this.phase = 'gathering';
+            this.gathering.start();
         }
         else if (asks) {
             this.followers.sendNext(from);
         }
-    }
-
-    /** A browser this host asked gives what this one lacks. Once the host runs the list, no other browser changes it. */
-    private receivePart(part: RoomMoveListFrame.Part, from: RoomMoveListLink.Address): void {
-        const { timers, copy, epoch } = this.dependencies;
-        const { sessionId } = from;
-        const collected = joinRoomMoveListParts(this.collected.get(sessionId) ?? null, part);
-        if (this.phase !== 'gathering' || !this.asked.has(sessionId) || collected === null) {
-            return;
-        }
-        this.lastAnswerAtMs = timers.nowMs();
-        this.collected.delete(sessionId);
-        if (this.takesListFrom(sessionId) && part.entries.every((entry) => entry.epoch <= epoch)) {
-            if (collected.hasMore) {
-                this.collected.set(sessionId, collected);
-                return this.ask(from);
-            }
-            if (copy.merge(collected, 'later') === 'gap') {
-                return this.ask(from);
-            }
-        }
-        this.gathered.add(sessionId);
-        this.serveOnceGathered();
-    }
-
-    /** Only a starting host, or one without any list, takes a list: from a present player, seated in the list it knows. */
-    private takesListFrom(sessionId: string): boolean {
-        const { copy, room, readSnapshot, nowEpochMs } = this.dependencies;
-        const snapshot = readSnapshot();
-        const now = nowEpochMs();
-        const principalId = snapshot?.activeSessions.find((session) => session.sessionId === sessionId)?.principalId;
-        if (snapshot === undefined || now === undefined || principalId === undefined) {
-            return false;
-        }
-        return (this.phase === 'gathering' || (this.phase === 'serving' && copy.log === null)) &&
-            isPresentRoomPlayer(
-                toObservedRoomPresence(snapshot, now),
-                { roomRef: room, principalId, sessionId },
-                now
-            ) &&
-            (copy.log === null || copy.log.list.seats.some((seat) => seat.principalId === principalId));
     }
 
     private receiveChange({ requestId, change }: RoomMoveListFrame.Change, from: RoomMoveListLink.Address): void {
@@ -263,39 +215,11 @@ export class RoomMoveListHost {
         this.followers.publish({ after: change.kind === 'opening' ? null : after, entries: [entry], hasMore: false });
     }
 
-    private gather(attempt: number): void {
-        if (this.phase !== 'gathering' || this.serveOnceGathered()) {
-            return;
-        }
-        this.cancelGather = this.dependencies.timers.schedule(() => {
-            this.readOtherSessionIds()
-                .filter((sessionId) => !this.gathered.has(sessionId))
-                .forEach((sessionId) => this.ask({ sessionId, route: toRoomMoveListRoute(attempt) }));
-            this.gather(attempt + 1);
-        }, GATHER_AGAIN_MS);
-    }
-
-    /** A host that began without a list hears of one: nothing was added since, so it starts over with that one. */
-    private gatherAgain(): void {
-        if (this.phase === 'serving') {
-            this.phase = 'gathering';
-            this.gathered.clear();
-            this.gather(1);
-        }
-    }
-
-    private serveOnceGathered(): boolean {
-        const silentMs = this.dependencies.timers.nowMs() - this.lastAnswerAtMs;
-        const isGathered = this.readOtherSessionIds().every((sessionId) => this.gathered.has(sessionId));
-        if (!isGathered && silentMs < GATHER_SILENCE_MS) {
-            return false;
-        }
-        this.cancelGather?.();
+    private serve(): void {
         this.phase = 'serving';
         this.takeOver();
         this.dependencies.served();
         this.dependencies.changed();
-        return true;
     }
 
     /** Records who runs the list from here on, and tells the room what the list is now. */
@@ -315,13 +239,6 @@ export class RoomMoveListHost {
         else {
             this.followers.publish({ after: copy.position, entries: [], hasMore: false });
         }
-    }
-
-    private ask(address: RoomMoveListLink.Address): void {
-        const { link, epoch, copy } = this.dependencies;
-        this.asked.add(address.sessionId);
-        const have = this.collected.get(address.sessionId)?.end ?? copy.position;
-        link.send({ kind: 'have', epoch, have, asks: true }, address);
     }
 
     private keepAnswer(key: string, answer: KeptAnswer): void {
