@@ -1,0 +1,44 @@
+diff --git a/packages/shared/queuebox/in-memory/in-memory-queue-work-index.ts b/packages/shared/queuebox/in-memory/in-memory-queue-work-index.ts
+index 3303d9bd1..70016c49f 100644
+--- a/packages/shared/queuebox/in-memory/in-memory-queue-work-index.ts
++++ b/packages/shared/queuebox/in-memory/in-memory-queue-work-index.ts
+@@ -77,6 +77,10 @@ export class InMemoryQueueWorkIndex {
+     /** Reads in key order; the caller validates the request. */
+     read(request: ResourceInboxWorkPage.Request): InMemoryQueueWorkIndex.Page {
+         const scope = this.scopes.get(toInMemoryQueueWorkScopeId(request.typeId, request.status)) ?? EMPTY_SCOPE;
++        // Measurement only: a server reads a page oldest first. A browser page keeps key order.
++        if (!('document' in globalThis)) {
++            return readOldestFirst(scope, request);
++        }
+         const after = request.cursor?.position;
+         const keys: string[] = [];
+         for (const placement of getImmutableOrderedTreeItemsAfter(scope.byKey, locateKeyAfter(after))) {
+@@ -156,6 +160,28 @@ export class InMemoryQueueWorkIndex {
+     }
+ }
+ 
++/** By due time, then by arrival. It sorts the whole scope on every read, which no shipped form should do. */
++function readOldestFirst(
++    scope: QueueWorkScope,
++    request: ResourceInboxWorkPage.Request
++): InMemoryQueueWorkIndex.Page {
++    const after = request.cursor?.position;
++    const rows = [...getImmutableOrderedTreeItemsAfter(scope.byKey, locateFirst)]
++        .map(({ key, dueAtEpochNs, arrival }) => ({
++            key,
++            place: `${String(dueAtEpochNs).padStart(24, '0')}/${String(arrival).padStart(12, '0')}`
++        }))
++        .filter(({ place }) => after === undefined || place > after)
++        .sort((left, right) => left.place < right.place ? -1 : 1)
++        .slice(0, request.maxToRead);
++    return {
++        keys: rows.map(({ key }) => key),
++        nextCursor: rows.length === request.maxToRead
++            ? { typeId: request.typeId, status: request.status, position: rows[rows.length - 1]!.place }
++            : null
++    };
++}
++
+ /** The id of one type and status's rows: the scope an order and a bound of expired rows are kept for. */
+ export function toInMemoryQueueWorkScopeId(typeId: string, status: EntityStatus): string {
+     return JSON.stringify([typeId, status]);
