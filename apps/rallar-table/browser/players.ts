@@ -110,13 +110,17 @@ export async function readInvitationQr(host: Page): Promise<string> {
 
 export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<Invitation> {
     const { link, code } = await createInvitation(host, title);
-    await host.getByRole('button', { name: 'Ready' }).click();
+    // The room keeps a game of Checkers, which starts by itself once both players are there.
+    const isKept = title === checkersTitle;
+    if (!isKept) {
+        await host.getByRole('button', { name: 'Ready' }).click();
+    }
     await guest.goto(link);
     await register(guest);
     const address = new URL(guest.url());
     expect(address.hash === '' && address.search === '', 'The address bar is clear of invitation details').toBe(true);
     expect(await guest.getByLabel('Table link').inputValue() === link).toBe(true);
-    const trust = title === checkersTitle ? /Your game is kept for both of you/ : /host.*cheat/i;
+    const trust = isKept ? /Your game is kept for both of you/ : /host.*cheat/i;
     await expect.soft(guest.getByText(trust)).toBeVisible({ timeout: 1000 });
     const join = guest.getByRole('button', { name: 'Join table' });
     await guest.getByLabel('Join code').fill('wrongcode');
@@ -124,10 +128,12 @@ export async function startTable(host: Page, guest: Page, title = checkersTitle)
     await expect(guest.getByRole('alert')).toBeVisible();
     await guest.getByLabel('Join code').fill(code);
     await join.click();
-    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
-    await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
-    await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
-    await guest.getByRole('button', { name: 'Ready' }).click();
+    if (!isKept) {
+        await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
+        await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
+        await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
+        await guest.getByRole('button', { name: 'Ready' }).click();
+    }
     await expect(host.getByText(/^(Your turn|Friend’s turn)$/)).toBeVisible({ timeout: 20000 });
     return { link, code };
 }
@@ -156,4 +162,11 @@ export async function takePrivateSeat(guest: Page, invitation: string, open = 1)
     await expect(guest.getByText('Open seats: ' + open)).toBeVisible({ timeout: 15000 });
     await guest.getByRole('button', { name: 'Join private table' }).click();
     await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled({ timeout: 30000 });
+}
+
+/** Ends a game that the room keeps, for both players. */
+export async function endGame(page: Page) {
+    await page.getByRole('button', { name: 'End game' }).click();
+    await page.getByRole('button', { name: 'End for both' }).click();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible({ timeout: 30000 });
 }

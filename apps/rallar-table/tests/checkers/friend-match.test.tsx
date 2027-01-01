@@ -116,6 +116,14 @@ it('offers a rematch in the same list and swaps the colours once the friend agre
     expect(container.textContent).toContain('Friend’s turn');
 });
 
+it('takes the offer that came first when both players ask for a rematch at the same moment', async () => {
+    const resigned = [2, { resign: true }] as const;
+    await show({}, [resigned]);
+    await press('Rematch');
+    await show({ refusal: 'number-conflict' }, [resigned, [2, { rematch: true }]]);
+    expect(page.played).toEqual([[{ rematch: true }, [2]], [{ rematch: true }, [2]]]);
+});
+
 it('says what to do when the table reached its longest length', async () => {
     await show({ refusal: 'move-limit' });
     expect(container.textContent).toContain('this table has reached its longest length. End the game and open a new table.');

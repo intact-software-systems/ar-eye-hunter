@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
-    checkersTitle,
     createInvitation,
     openPrivateLobby,
     play,
@@ -47,7 +46,7 @@ async function leaveForLibrary(page: Page) {
 
 test('a host who leaves before the game starts closes the private table for the friend', async ({ browser }) => {
     test.setTimeout(240000);
-    for (const [title, ready] of [[checkersTitle, false], [checkersTitle, true], [/Mist Patrol/, true]] as const) {
+    for (const [title, ready] of [[/Reversi/, false], [/Reversi/, true], [/Mist Patrol/, true]] as const) {
         const host = await browser.newPage();
         const guest = await browser.newPage();
         const invitation = await openPrivateLobby(host, title);
@@ -89,7 +88,7 @@ test('a friend who leaves before the game starts frees the seat, also for a late
     test.setTimeout(150000);
     const host = await browser.newPage();
     const guest = await browser.newPage();
-    const invitation = await openPrivateLobby(host, checkersTitle);
+    const invitation = await openPrivateLobby(host, /Reversi/);
     await host.getByRole('button', { name: 'Ready' }).click();
     await takePrivateSeat(guest, invitation);
     await leaveForLibrary(guest);

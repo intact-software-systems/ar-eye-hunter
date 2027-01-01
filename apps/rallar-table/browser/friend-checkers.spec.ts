@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-import { checkersTitle, createInvitation, openPrivateLobby, play, startTable, takePrivateSeat } from './players.ts';
+import { checkersTitle, endGame, openPrivateLobby, play, startTable } from './players.ts';
 
 const friendAway = 'Your friend is away. The game waits for them, and your own move still counts.';
 const friendEnded = 'Your friend ended the game. The table has closed.';
@@ -60,12 +60,6 @@ async function takeRematch(player: BrowserContext) {
     await page.close();
 }
 
-async function endGame(page: Page) {
-    await page.getByRole('button', { name: 'End game' }).click();
-    await page.getByRole('button', { name: 'End for both' }).click();
-    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible({ timeout: 30000 });
-}
-
 test('two accounts play, rematch and end without both pages open, and return through the library', async ({ browser }) => {
     test.setTimeout(240000);
     const host = await browser.newContext();
@@ -114,11 +108,8 @@ test('two guests play, rematch and end without both pages open, and return throu
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const hosting = await host.newPage();
     const visiting = await guest.newPage();
-    const invitation = await openPrivateLobby(hosting, checkersTitle);
-    await takePrivateSeat(visiting, invitation);
-    for (const page of [visiting, hosting]) {
-        await page.getByRole('button', { name: 'Ready' }).click();
-    }
+    await visiting.goto(await openPrivateLobby(hosting, checkersTitle));
+    await visiting.getByRole('button', { name: 'Join private table' }).click();
     await playApart(host, guest);
     await resignAndOfferRematch(host);
     await takeRematch(guest);

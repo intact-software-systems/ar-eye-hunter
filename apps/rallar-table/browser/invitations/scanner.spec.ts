@@ -91,10 +91,8 @@ test('camera rejects unrelated codes, then fills the table link without joining'
     expect(await page.getByLabel('Table link').inputValue() === link).toBe(true);
     await expect(page.getByLabel('Join code')).toHaveValue('');
     await expect(page.getByRole('button', { name: 'Join table' })).toBeVisible();
-    await host.getByRole('button', { name: 'Ready' }).click();
     await page.getByLabel('Join code').fill(code);
     await page.getByRole('button', { name: 'Join table' }).click();
-    await page.getByRole('button', { name: 'Ready' }).click();
     await play(host, ['a3', 'b4']);
     await expect(page.getByRole('listitem')).toHaveText(['a3–b4']);
     await host.close();

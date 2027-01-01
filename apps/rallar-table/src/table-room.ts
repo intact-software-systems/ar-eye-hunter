@@ -195,7 +195,9 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
     }
     catch (cause) {
         const error = toError(cause);
-        if (!signal.aborted && goneStatuses.some((status) => hasApiErrorStatus(error, status))) {
+        // A guest whose room is closed is no longer signed in.
+        const statuses = visit.privateSeat ? [401, ...goneStatuses] : goneStatuses;
+        if (!signal.aborted && statuses.some((status) => hasApiErrorStatus(error, status))) {
             return Either.ofLeft(tableIsGone);
         }
         throw error;
@@ -203,8 +205,7 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
 }
 
 const tableIsGone = 'Cannot resume this table. It was ended, or its time is over.';
-/** A guest whose room is closed is no longer signed in. */
-const goneStatuses = [401, 403, 404, 410];
+const goneStatuses = [403, 404, 410];
 
 async function resumePrivateTable({ groupId, privateSeat, series }: FriendVisit, signal: AbortSignal) {
     const roomRef = { ...scope, groupId };
@@ -218,7 +219,11 @@ async function resumePrivateTable({ groupId, privateSeat, series }: FriendVisit,
 }
 
 async function resumeAccountTable({ groupId, principalId, series }: FriendVisit, signal: AbortSignal) {
-    if (!principalId || rallar.session()?.clientId !== principalId) {
+    const session = rallar.session();
+    if (!session) {
+        return Either.ofLeft<string, TableRoom>('Sign in to continue at this table.');
+    }
+    if (!principalId || session.clientId !== principalId) {
         return;
     }
     const roomRef = { ...scope, groupId };

@@ -50,11 +50,8 @@ test('A late cancellation honours a table accepted before the next status poll',
     await expect(host.locator('body')).toHaveAttribute('data-delayed', 'true');
     await expect(accept).toBeVisible({ timeout: 15000 });
     await accept.click();
-    await expect(guest.getByRole('button', { name: 'Ready' })).toBeVisible();
+    await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible();
     await host.getByRole('button', { name: 'Cancel invitation' }).click();
-    for (const page of [host, guest]) {
-        await page.getByRole('button', { name: 'Ready' }).click();
-    }
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible();
     await Promise.all([guest.close(), host.close()]);
 });

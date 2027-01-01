@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 
 import { useRoomMatch, type PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
@@ -14,6 +14,7 @@ import { TableInvitations } from '../table-invitation.tsx';
 import { toResultLabel } from '../table-match.ts';
 import { reconnectTable, type TableRoom } from '../table-room.ts';
 import { CheckersBoard } from './checkers-board.tsx';
+import { CheckersHelp } from './checkers-game.tsx';
 import { colours } from './checkers.ts';
 import { MatchNotices } from './match-notices.tsx';
 import {
@@ -76,6 +77,7 @@ function BeforeGame({ table, leave, endGame, played }: BeforeGameProps) {
             <button className="link back" onClick={leave}>← Game library</button>
             <h1>{table.game.name}</h1>
             <p role="status">{toOpeningStatus(played?.view)}</p>
+            <CheckersHelp />
             {played?.reconnect && <button onClick={played.reconnect}>Play here</button>}
             <TableInvitations table={table} />
             {table.resuming && <EndGame end={endGame} />}
@@ -112,6 +114,7 @@ function FriendBoard({ table, leave, endGame, played, game, seat }: FriendBoardP
     function submit(move: FriendCheckersMove) {
         play(move, resolveAlertSeats(game, seat, move));
     }
+    const askForRematch = useRematch(played, game, () => submit({ rematch: true }));
     return (
         <GameTable
             key={match.id}
@@ -147,9 +150,26 @@ function FriendBoard({ table, leave, endGame, played, game, seat }: FriendBoardP
             pending={!canPlay || rematchFrom === seat}
             onLeave={leave}
             onResign={() => submit({ resign: true })}
-            onRematch={() => submit({ rematch: true })}
+            onRematch={askForRematch}
         />
     );
+}
+
+/** When both players ask at the same moment, the later one meets the friend's offer and takes it without a second press. */
+function useRematch({ view }: PlayedRoomMatch, { game, rematchFrom }: FriendCheckers, send: () => void) {
+    const [askedIn, setAskedIn] = useState(0);
+    const meetsOffer = askedIn === game && view.refusal === 'number-conflict' && rematchFrom !== null &&
+        rematchFrom !== view.seat;
+    const take = useEffectEvent(send);
+    useEffect(() => {
+        if (meetsOffer) {
+            take();
+        }
+    }, [meetsOffer]);
+    return () => {
+        setAskedIn(game);
+        send();
+    };
 }
 
 function toOfferStatus(isOwn: boolean): string {

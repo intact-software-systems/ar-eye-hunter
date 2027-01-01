@@ -102,7 +102,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const selected = table?.game ?? invitation?.game ?? game;
     const Kept = selected && resolveKeptBoard(selected);
     const running = useRunningTables(user);
-    if (table && Kept && (ready || table.resuming)) {
+    if (table && Kept) {
         return (
             <Kept
                 table={table}
