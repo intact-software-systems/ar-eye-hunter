@@ -45,7 +45,7 @@ it('plays over the room’s list on the server', async () => {
     });
     await vi.waitFor(() => expect(match.getView()).toMatchObject({ status: 'playing', isConnected: true, isFull: true, seat: 1 }));
     match.close();
-    expect(bodies).toEqual([{ action: 'open', listId: COURT_MATCH_ID, rulesId: 'rules@1' }]);
+    expect(bodies).toEqual([{ action: 'open', listId: COURT_MATCH_ID, rulesId: 'rules@1', playerCount: 2 }]);
 });
 
 function toRallar({ messages, rooms, ws }: ViewPushBrowser): RallarRoomMoveList.Browser {

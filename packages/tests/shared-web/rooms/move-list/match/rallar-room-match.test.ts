@@ -15,12 +15,12 @@ const valuesOf = (name: string) => court.view(name).moves.map(({ value }) => val
 it('opens the list once every player is present, then plays', async () => {
     court.open('ada');
     await court.advance(60_000);
-    expect(court.view('ada')).toMatchObject({ status: 'waiting-for-players', seat: null, moves: [] });
+    expect(court.view('ada')).toMatchObject({ status: 'waiting-for-players', seat: null, players: [], moves: [] });
     expect(court.sent).toEqual([]);
     court.open('ben');
     await court.advance(1_000);
     expect(court.view('ada')).toMatchObject({ status: 'playing', isConnected: true, isFull: true, seat: 1 });
-    expect(court.view('ben')).toMatchObject({ status: 'playing', isConnected: true, isFull: true, seat: 2 });
+    expect(court.view('ben')).toMatchObject({ status: 'playing', isConnected: true, isFull: true, seat: 2, players: ['ada', 'ben'] });
     await court.play('ben', 'first');
     await court.play('ada', 'second');
     for (const name of ['ada', 'ben']) {

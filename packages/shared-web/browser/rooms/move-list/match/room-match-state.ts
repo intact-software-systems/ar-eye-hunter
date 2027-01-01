@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
-import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import { resolveRoomMoveListSeat, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
@@ -31,8 +31,8 @@ export interface OwnRoomMove {
 /** What a page knows of its match. */
 export interface RoomMatchState {
     readonly principalId: PrincipalId | undefined;
-    /** Whether every seat of the room has a present player. */
-    readonly isFull: boolean;
+    /** How many players the room holds while all of them are present, else null. */
+    readonly fullRoomPlayerCount: number | null;
     readonly isSocketOpen: boolean;
     /** Whether the last read of the list succeeded; what was read before stays. */
     readonly isCurrent: boolean;
@@ -47,7 +47,7 @@ export interface RoomMatchState {
 
 export const NO_ROOM_MATCH_STATE: RoomMatchState = {
     principalId: undefined,
-    isFull: false,
+    fullRoomPlayerCount: null,
     isSocketOpen: false,
     isCurrent: false,
     error: null,
@@ -78,7 +78,7 @@ export function isRoomMatchConnected({ isCurrent, isSocketOpen }: RoomMatchState
 }
 
 export function resolveRoomMatchSeat({ list, principalId }: RoomMatchState): number | null {
-    return list?.seats.find((seat) => seat.principalId === principalId)?.seat ?? null;
+    return (list && resolveRoomMoveListSeat(list, principalId)) ?? null;
 }
 
 /** Once the list has the number that this page asked for, it tells whether this page's move took it. */

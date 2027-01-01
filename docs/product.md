@@ -221,7 +221,9 @@ in the order they joined; spectators get no seat and nobody can name one. `rules
 Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
 its moves, once it has a result or none of its seats is present. An event's court room has the list of its own match only:
 its `listId` is `eventRoom.destination.matchId`, and it opens while every player of the court is present. Another id is refused as
-`another-match`, a missing player as `players-missing`.
+`another-match`, a missing player as `players-missing`. In any other room an app that needs a number of players passes `playerCount`:
+the list then opens only while exactly that many are present, by the same rule and with the same refusal. The page's own view of the room
+can be late, so do not rely on it for that.
 
 A seated player calls `moveList.append({ listId, expectedNumber, value, requestId })`. The value is JSON of at
 most 4 KiB, and a list holds up to 2,000 moves and 1 MiB. The server gives the move its number, seat and time. It judges
@@ -316,7 +318,7 @@ Create it after entering the room, on every player's page. The app gives it `com
 seat's rank in seat order, or `null` while the match goes on. It skips a move that the rules do not allow, so that every page gets
 the same answer. Everything else a turn needs comes with the match:
 
-- It opens the list once `maxMembers` players are present.
+- It opens the list once `maxMembers` players are present, and the list itself refuses to open with fewer.
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
@@ -325,7 +327,7 @@ the same answer. Everything else a turn needs comes with the match:
   is back, as long as the room exists. An event closes, with its court rooms, once nobody was connected to any of its rooms for its
   `emptyReturnWindowMs`, 15 minutes by default.
 
-`match.getView()` and `match.onChange(listener)` give the moves, this player's seat and one `status`:
+`match.getView()` and `match.onChange(listener)` give the moves, the seated `players`, this player's seat and one `status`:
 
 | Status                           | What it means                                                                        |
 | -------------------------------- | ------------------------------------------------------------------------------------ |

@@ -36,6 +36,8 @@ export namespace RallarRoomMoveList {
     export interface OpenInput extends ChangeInput {
         /** Names the rules and their version. The server only compares it. */
         readonly rulesId: string;
+        /** The list opens only with exactly this many players present, else `players-missing`; absent when any number will do. */
+        readonly playerCount?: number;
     }
 
     export interface AppendInput extends ChangeInput {
@@ -72,8 +74,10 @@ export class RallarRoomMoveList {
     }
 
     /** Opens a list for the room's present players, or returns the list that already has this id. */
-    open({ listId, rulesId, ...options }: RallarRoomMoveList.OpenInput): RallarRoomMoveList.Answer<'opened'> {
-        return this.change({ action: 'open', listId, rulesId }, 'opened', options);
+    open(
+        { requestId, signal, ...opening }: RallarRoomMoveList.OpenInput
+    ): RallarRoomMoveList.Answer<'opened'> {
+        return this.change({ action: 'open', ...opening }, 'opened', { requestId, signal });
     }
 
     append(
@@ -100,7 +104,13 @@ export class RallarRoomMoveList {
         listener: (update: RoomMoveListPlace.Update) => void,
         { signal }: { readonly signal?: AbortSignal; } = {}
     ): () => void {
-        return this.place.watch(listener, signal);
+        signal?.throwIfAborted();
+        const stop = this.place.watch(listener);
+        signal?.addEventListener('abort', stop, { once: true });
+        return () => {
+            signal?.removeEventListener('abort', stop);
+            stop();
+        };
     }
 
     /** The host resigns: another player's browser gets the whole list and then becomes the host. */

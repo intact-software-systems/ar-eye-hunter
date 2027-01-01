@@ -108,7 +108,7 @@ export class RallarRoomMatch {
         this.state = {
             ...state,
             principalId: session()?.clientId,
-            isFull: this.isFull(),
+            fullRoomPlayerCount: this.readFullRoomPlayerCount(),
             isSocketOpen: isSocketOpen()
         };
         this.request.setDue(resolveRoomMatchChange(this.state, this.rules));
@@ -119,12 +119,14 @@ export class RallarRoomMatch {
         }
     }
 
-    private isFull(): boolean {
+    private readFullRoomPlayerCount(): number | null {
         const snapshot = this.dependencies.readSnapshot();
         const nowEpochMs = this.dependencies.nowEpochMs();
-        return snapshot !== undefined && nowEpochMs !== undefined &&
-            computePresentRoomPlayers(toObservedRoomPresence(snapshot, nowEpochMs), nowEpochMs).length ===
-                snapshot.group.maxMembers;
+        if (snapshot === undefined || nowEpochMs === undefined) {
+            return null;
+        }
+        const players = computePresentRoomPlayers(toObservedRoomPresence(snapshot, nowEpochMs), nowEpochMs);
+        return players.length === snapshot.group.maxMembers ? players.length : null;
     }
 
     /**

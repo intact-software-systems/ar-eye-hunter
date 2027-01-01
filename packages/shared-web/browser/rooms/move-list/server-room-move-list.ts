@@ -48,12 +48,11 @@ export class ServerRoomMoveList implements RoomMoveListPlace {
         return page;
     }
 
-    watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void {
+    watch(listener: (update: RoomMoveListPlace.Update) => void): () => void {
         return watchRoomMoveList({
             browser: this.browser,
             room: this.room,
             listener,
-            signal,
             onAnswer: (answerListener) => {
                 this.answerListeners.add(answerListener);
                 return () => this.answerListeners.delete(answerListener);

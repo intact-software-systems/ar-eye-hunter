@@ -1,5 +1,6 @@
 import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import { resolveRoomMoveListSeat } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { RoomMoveListLog } from './room-move-list-log.ts';
@@ -14,7 +15,7 @@ export function findAcceptedRoomReport(
         return undefined;
     }
     const { seats } = log.list;
-    const seat = seats.find((candidate) => candidate.principalId === principalId)?.seat;
+    const seat = resolveRoomMoveListSeat(log.list, principalId);
     const findMove = (number: number): number =>
         log.entries.findIndex(({ change }) => change.kind === 'move' && change.move.number === number);
     const start = lastNumber === 0 ? 0 : findMove(lastNumber);

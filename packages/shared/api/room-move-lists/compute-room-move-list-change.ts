@@ -11,7 +11,7 @@ import {
     toRoomMoveList,
     type RoomMoveListRecord
 } from './room-move-list-record.ts';
-import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
+import { resolveRoomMoveListSeat, ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
 
 export interface RoomMoveListState {
     /** Null when the room is gone or has ended. */
@@ -73,7 +73,8 @@ function computeRoomMoveListOpening(
     if (match && change.listId !== match.matchId) {
         return toRefusal('another-match');
     }
-    if (match && players.length !== snapshot.group.maxMembers) {
+    const playerCount = match ? snapshot.group.maxMembers : change.playerCount;
+    if (playerCount !== undefined && players.length !== playerCount) {
         return toRefusal('players-missing');
     }
     if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
@@ -175,8 +176,8 @@ function resolveSeatedList(
     if (list?.listId !== listId) {
         return Either.ofLeft('list-unavailable');
     }
-    const seated = list.seats.find((candidate) => candidate.principalId === principalId);
-    return seated ? Either.ofRight({ list, seat: seated.seat }) : Either.ofLeft('not-seated');
+    const seat = resolveRoomMoveListSeat(list, principalId);
+    return seat === undefined ? Either.ofLeft('not-seated') : Either.ofRight({ list, seat });
 }
 
 function toRoomRef({ group: { applicationId, workspaceId, groupId } }: GroupSnapshot): GroupRef {

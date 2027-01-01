@@ -34,6 +34,7 @@ const playing: RoomMatchView = {
     error: null,
     isFull: true,
     seat: 1,
+    players: ['ada', 'ben'],
     moves: [],
     ownMove: null,
     refusal: null

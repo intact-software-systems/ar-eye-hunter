@@ -1,3 +1,4 @@
+import type { PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
@@ -20,6 +21,8 @@ export interface RoomMatchView {
     readonly isFull: boolean;
     /** This player's seat, counted from one; null before the match starts and for everyone without a seat. */
     readonly seat: number | null;
+    /** Who holds the seats of the match, in seat order; empty before it starts. The room can have other players by now. */
+    readonly players: readonly PrincipalId[];
     readonly moves: readonly RoomMoveList.Move[];
     /** This player's move until the list shows it. `unanswered` is sent again by itself. */
     readonly ownMove: 'sending' | 'unanswered' | null;
@@ -47,13 +50,14 @@ export namespace RoomMatchView {
 }
 
 export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView {
-    const { isFull, error, moves, ownMove, refusal } = state;
+    const { fullRoomPlayerCount, error, list, moves, ownMove, refusal } = state;
     return {
         status: computeStatus(state, rules),
         isConnected: isRoomMatchConnected(state),
         error,
-        isFull,
+        isFull: fullRoomPlayerCount !== null,
         seat: resolveRoomMatchSeat(state),
+        players: list?.seats.map(({ principalId }) => principalId) ?? [],
         moves,
         ownMove: ownMove && (ownMove.isUnanswered ? 'unanswered' : 'sending'),
         refusal
@@ -61,9 +65,9 @@ export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRule
 }
 
 function computeStatus(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView.Status {
-    const { list, isFull } = state;
+    const { list, fullRoomPlayerCount } = state;
     if (list?.listId !== rules.matchId) {
-        return isFull ? 'opening' : 'waiting-for-players';
+        return fullRoomPlayerCount === null ? 'waiting-for-players' : 'opening';
     }
     if (list.rulesId !== rules.rulesId) {
         return 'rules-differ';

@@ -64,6 +64,16 @@ it('sends each change under its request id with the captured credential and retu
     ]);
 });
 
+it('says how many players an opening needs only when it was told', async () => {
+    const bodies: object[] = [];
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return Response.json({ status: 'refused', code: 'players-missing' });
+    });
+    await createMoveList().open({ listId: 'list-1', rulesId: 'rules@1', playerCount: 2, requestId });
+    expect(bodies).toEqual([{ action: 'open', listId: 'list-1', rulesId: 'rules@1', playerCount: 2 }]);
+});
+
 it('names the seats to tell only when there are any', async () => {
     const bodies: object[] = [];
     vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {

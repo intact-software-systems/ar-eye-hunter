@@ -72,10 +72,7 @@ export class RoomMoveListHost {
         this.dependencies = dependencies;
         const readSessionIds = () => this.readOtherSessions().map((session) => session.sessionId);
         this.followers = new RoomMoveListFollowers({
-            epoch: dependencies.epoch,
-            copy: dependencies.copy,
-            link: dependencies.link,
-            timers: dependencies.timers,
+            ...dependencies,
             readSessionIds,
             mayTake: (sessionId, have) => this.mayTake(sessionId, have),
             confirmed: dependencies.changed
@@ -220,7 +217,7 @@ export class RoomMoveListHost {
             log: this.dependencies.copy.log,
             snapshot: this.dependencies.readSnapshot() ?? null,
             nowEpochMs: now,
-            player: { roomRef: this.dependencies.room, principalId: player.principalId, sessionId: player.sessionId },
+            player: { roomRef: this.dependencies.room, ...player },
             requestId,
             change
         });

@@ -69,7 +69,7 @@ export namespace RoomMoveListPlace {
 export interface RoomMoveListPlace {
     change(input: RoomMoveListPlace.ChangeInput): Promise<RoomMoveListChange.Outcome | RoomMoveListPlace.Unanswered>;
     read(fromNumber: number, signal: AbortSignal | undefined): Promise<RoomMoveList.Read>;
-    watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void;
+    watch(listener: (update: RoomMoveListPlace.Update) => void): () => void;
     handOver(input: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver>;
     close(): void;
 }

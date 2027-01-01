@@ -22,6 +22,8 @@ export namespace RoomMoveListChange {
         readonly action: 'open';
         readonly listId: string;
         readonly rulesId: string;
+        /** The list opens only with exactly this many players present; absent when any number will do. */
+        readonly playerCount?: number;
     }
 
     export interface Append {
@@ -97,8 +99,18 @@ export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
     const listId = decodeRoomMoveListId(change.listId, 'Room move list id');
     switch (action) {
         case 'open':
-            requireExactKeys(change, ['action', 'listId', 'rulesId'], 'Room move list opening');
-            return { action, listId, rulesId: decodeRoomMoveListId(change.rulesId, 'Room move list rules id') };
+            requireExactOptionalKeys({
+                value: change,
+                required: ['action', 'listId', 'rulesId'],
+                optional: ['playerCount'],
+                label: 'Room move list opening'
+            });
+            return {
+                action,
+                listId,
+                rulesId: decodeRoomMoveListId(change.rulesId, 'Room move list rules id'),
+                ...('playerCount' in change ? { playerCount: decodePlayerCount(change.playerCount) } : {})
+            };
         case 'append':
             requireExactOptionalKeys({
                 value: change,
@@ -142,6 +154,11 @@ export function decodeRoomMoveListOutcome(value: unknown): RoomMoveListChange.Ou
             requireExactKeys(outcome, ['status', 'code'], 'Refused room move list change');
             return { status, code: requireOneOf(outcome.code, ROOM_MOVE_LIST_REFUSALS, 'Room move list refusal') };
     }
+}
+
+function decodePlayerCount(value: unknown): number {
+    requirePositiveInteger(value, 'Room move list player count');
+    return value;
 }
 
 function decodeAlertSeats(value: unknown): readonly number[] {

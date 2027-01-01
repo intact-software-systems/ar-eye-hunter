@@ -13,13 +13,15 @@ import {
 
 /** The one change that the list still needs from this page, or null. */
 export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMoveListChange | null {
-    const { principalId, isFull, list, moves, ownMove } = state;
+    const { principalId, fullRoomPlayerCount, list, moves, ownMove } = state;
     const { matchId: listId, rulesId } = rules;
     if (!isRoomMatchConnected(state) || principalId === undefined) {
         return null;
     }
     if (list?.listId !== listId) {
-        return isFull ? { action: 'open', listId, rulesId } : null;
+        return fullRoomPlayerCount === null
+            ? null
+            : { action: 'open', listId, rulesId, playerCount: fullRoomPlayerCount };
     }
     if (list.rulesId !== rulesId || resolveRoomMatchSeat(state) === null) {
         return null;
