@@ -16705,7 +16705,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1340
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1518
 - Other entries: D1406 (a `local-checkpoint` message is itself saved, and sent again after a reload)
 - Question: "Should the ledger live only in the page's memory, or survive a reload?" The ledger is the sender's and the
   receiver's record of what was sent, received and confirmed, for reliable RTC delivery that the two ends own instead of
@@ -16763,7 +16763,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1406
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1518
 - Other entries: D1340 (the ledger is in memory only, unchanged), D1370 (mark 2, whose reading this settles)
 - Question: "Shall I plan on both: keep `local-checkpoint` over RTC, and report leavers separately?"
 - Options: "Plan on both"; "Discuss first". Claude had first advised refusing stored messages over RTC. The maintainer asked
@@ -16779,6 +16779,25 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 - Number: this entry was D1371 on its branch until 2026-12-27. `main` had given that id to another decision first.
+
+### D1518
+
+- Date: 2027-01-01
+- Status: In force
+- Other entries: amends D1340 (the ledger is in memory only) and D1406, point 1 (a saved message goes to its whole audience again)
+- Question: "After a page reloads, may edge remember in the browser who already confirmed a saved message, so that it goes only to
+  those still missing it?" It was put with both rulings, and with the statement that the draft had been built this way without asking.
+- Options: "Save who confirmed too"; "Keep the rulings".
+- Decision: "Save who confirmed too". For a `local-checkpoint` message the sender's page also saves, in its own browser storage,
+  who has confirmed, whether a copy has left and when the time over RTC ends. After a reload the message goes to those missing
+  alone, with the time that was left. The ledger of every other message stays in memory only, as D1340 rules. Anything saved
+  beyond these values is a new question.
+- Reason not recorded. The question was put with these figures from simulated rooms with one player missing, frames after one reload
+  at 5, 15 and 30 pages: 2, 6 and 24 to those missing, 8, 97 and 369 to everybody, 2, 28 and 71 under today's way.
+- Not a decision to ship edge-owned delivery. It holds for the draft #1626, off by default.
+- Code and tests: `packages/shared/alm/edge-delivery/` on `claude/alm-edge-delivery`.
+- Database writes outside AppInbox: none; nothing of it is written at the server.
+- Source: the maintainer in person, 2027-01-01, in the session that runs the plan.
 
 ### D1407
 
