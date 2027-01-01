@@ -83,6 +83,32 @@ export async function seedDeadLinkRoom(input: SeedDeadLinkRoomInput): Promise<vo
     });
 }
 
+/** Writes the room's presence summary, and the row of every session in it, as presence work does. */
+export async function writeRoomPresence(
+    repository: GroupStateRepository,
+    groupRef: GroupRef,
+    change: (sessions: readonly GroupPresenceSession[]) => readonly GroupPresenceSession[]
+): Promise<void> {
+    const summary = (await repository.readPresenceSummaryEntries(groupRef)).current;
+    if (summary === undefined) {
+        throw new Error('Expected the room to have a presence summary');
+    }
+    const activeSessions = change(summary.value.activeSessions);
+    for (const session of activeSessions) {
+        await repository.putPresenceSession(session);
+    }
+    const activePrincipalIds = [...new Set(activeSessions.map((session) => session.principalId))].sort();
+    await repository.updatePresenceSummary({
+        ...summary.value,
+        causalRevision: { ...summary.value.causalRevision, presenceRevision: summary.value.causalRevision.presenceRevision + 1 },
+        activeSessions,
+        activeSessionIds: activeSessions.map((session) => session.sessionId),
+        activeSessionCount: activeSessions.length,
+        activePrincipalIds,
+        activePrincipalCount: activePrincipalIds.length
+    }, summary.entry.revision);
+}
+
 /** The session leads the room from now on, so its tree is built around it once no report counts. */
 export async function appointDeadLinkRoomLeader(
     groups: GroupStateRepository,

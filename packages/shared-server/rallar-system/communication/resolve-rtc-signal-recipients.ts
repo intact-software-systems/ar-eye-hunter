@@ -1,9 +1,9 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { requireActiveGroup } from '../group-state/policy/group-policy-primitives.ts';
 import { toAuthorizedRoomAudience } from '../websocket/room-publication/to-authorized-room-audience.ts';
+import type { DirectMessageRoomCheck } from './direct-message-room-check.ts';
 
 /**
  * The recipient of a signal that travels between two current members of the room it names (D1256), else `undefined`. A
@@ -15,7 +15,7 @@ import { toAuthorizedRoomAudience } from '../websocket/room-publication/to-autho
  */
 export function resolveRtcSignalRecipients(
     message: ALMessage,
-    snapshot: GroupSnapshot | undefined,
+    { snapshot }: Pick<DirectMessageRoomCheck.Room, 'snapshot'>,
     nowEpochMs: number
 ): readonly string[] | undefined {
     const { targets } = message;

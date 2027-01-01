@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { createBrowserWebSocketInbox } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
+
+import {
+    addFastMessageProcess,
+    createLiveValue,
+    LIVE_TOPIC
+} from '../../shared-server/rallar-system/communication/fast-message-fixture.ts';
+import { createRtcSignalingRoom } from '../../shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
+import { A, createCluster } from '../../shared-server/rallar-system/replica-link/replica-link-test-cluster.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { createSubscriptionsFixture } from './browser-rallar-message-subscriptions-fixture.ts';
+
+beforeEach(() => {
+    vi.stubGlobal('WebSocket', TestWebSocket);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    TestWebSocket.instances.length = 0;
+});
+
+interface ReceivingPage {
+    readonly socket: TestWebSocket;
+    /** Attaches the application's listeners, as the end of a connect does. */
+    attachListeners(): void;
+    /** The frames a real server writes for the values, which it stores nowhere. */
+    passOn(...values: readonly ALMessage[]): Promise<readonly string[]>;
+}
+
+async function openReceivingPage(listen: (name: string) => void | Promise<void>): Promise<ReceivingPage> {
+    const page = await openConnectingPage(listen);
+    page.attachListeners();
+    return page;
+}
+
+/** A page whose socket is open and whose application listens to nothing yet. */
+async function openConnectingPage(listen: (name: string) => void | Promise<void>): Promise<ReceivingPage> {
+    const page = createSubscriptionsFixture();
+    const sessionId = page.readSessionId();
+    const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
+        qosProvider: {},
+        socket: new JsonWebSocketClient('ws://live-receive', createPassThroughTransportFaultPort()),
+        outbox: new InMemoryQueueBox(),
+        sessionId,
+        serverPeerId: 'server',
+        appHandOvers: page.handOvers.toSessionHandOvers(sessionId)
+    }).enableDefaultCallbacks();
+    onTestFinished(() => service.close());
+    const inbox = createBrowserWebSocketInbox({
+        readMiddleware: () => {
+            const context = createDefaultApiMiddlewareTestDouble();
+            return { ...context, middleware: { ...context.middleware, webSocketQueueBox: service } };
+        }
+    });
+    page.subscriptions.subscribe<{ name: string; }>('ws', { topicId: LIVE_TOPIC, typeId: 'input.v1' }, (message) => listen(message.payload.name));
+    const connecting = service.socket.connect();
+    await Promise.resolve();
+    const socket = TestWebSocket.instances.at(-1)!;
+    socket.open();
+    await connecting;
+
+    const server = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', sessionId]));
+    const serverSide = await server.connect(sessionId);
+    return {
+        socket,
+        attachListeners: () => void inbox.subscribe({ id: 'messages', order: 20, onMessage: page.deliver }),
+        passOn: async (...values) => {
+            const before = serverSide.sent.length;
+            for (const value of values) {
+                await server.hand(value);
+            }
+            const frames = serverSide.sent.slice(before);
+            expect(frames).toHaveLength(values.length);
+            expect(server.ingress.admission.data.size).toBe(0);
+            return frames;
+        }
+    };
+}
+
+/** Long enough for a value that is shown too late, or at all, to show itself. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+/** Value `n` of one stream, `n` milliseconds newer than value 0. */
+function createValue(n: number): ALMessage {
+    const value = createLiveValue(`${n}`);
+    const createdAtMs = value.id.ts + n;
+    return { ...value, id: { ...value.id, ts: createdAtMs }, audit: { ...value.audit!, createdTs: createdAtMs } };
+}
+
+describe('a live value the server passed on directly, at the page that receives it', () => {
+    it('is shown once, and not at all when a newer one of its stream was shown before it', async () => {
+        const shown: string[] = [];
+        const page = await openReceivingPage((name) => void shown.push(name));
+        const values = [1, 2, 3, 4].map((n) => createValue(n));
+
+        for (const value of [1, 1, 3, 2, 4].map((n) => values[n - 1]!)) {
+            (await page.passOn(value)).forEach((frame) => page.socket.receive(frame));
+        }
+
+        await vi.waitFor(() => expect(shown).toContain('4'));
+        await settle();
+        expect(shown).toEqual(['1', '3', '4']);
+    });
+
+    it('waits until the listener is done with the one before it', async () => {
+        let running = 0;
+        let mostAtOnce = 0;
+        const done: string[] = [];
+        const page = await openReceivingPage(async (name) => {
+            running += 1;
+            mostAtOnce = Math.max(mostAtOnce, running);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            running -= 1;
+            done.push(name);
+        });
+
+        (await page.passOn(...[1, 2, 3, 4].map((n) => createValue(n)))).forEach((frame) => page.socket.receive(frame));
+
+        await vi.waitFor(() => expect(done).toContain('4'));
+        expect(mostAtOnce).toBe(1);
+    });
+
+    it('is refused when it comes late, and 3 s of such values are told to the sender', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const page = await openReceivingPage(() => {});
+
+        for (let sent = 0; sent <= 6; sent += 1) {
+            const [frame] = await page.passOn(createLiveValue(`${sent}`, { ttlMs: 250 }));
+            vi.setSystemTime(Date.now() + 500);
+            page.socket.receive(frame!);
+            await new Promise((resolve) => setImmediate(resolve));
+        }
+
+        await vi.waitFor(() => expect(page.socket.sent).toHaveLength(1));
+        expect(readALNoneKeptReport(decodePersistedALMessage(page.socket.sent[0]!))).toMatchObject({ toPeerId: 'sender' });
+    });
+
+    it('is kept while the page connects, and then none is shown late or after a newer one', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const shown: string[] = [];
+        const page = await openConnectingPage((name) => void shown.push(name));
+        const expired = createLiveValue('expired', { ttlMs: 250 });
+        const receive = async (value: ALMessage) => (await page.passOn(value)).forEach((frame) => page.socket.receive(frame));
+
+        await receive(expired);
+        vi.setSystemTime(Date.now() + 500);
+        const values = [1, 2, 3, 4].map((n) => createValue(n));
+        for (const value of [1, 3, 2, 4].map((n) => values[n - 1]!)) {
+            await receive(value);
+        }
+        await settle();
+        expect(shown).toEqual([]);
+        page.attachListeners();
+
+        await vi.waitFor(() => expect(shown).toContain('4'));
+        await settle();
+        expect(shown).toEqual(['1', '3', '4']);
+    });
+});

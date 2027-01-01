@@ -171,7 +171,7 @@ function createDisabledReplicaLinks(log: StartApiReplicaLinksInput['log']): ApiR
         event: 'api-v1.replica-links',
         mode: 'disabled',
         message:
-            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process sends no RTC signal and no fast message to another process.'
+            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process sends no RTC signal, no fast message and no live value to another process.'
     }));
     return {
         advertisedAddress: Promise.resolve(undefined),
