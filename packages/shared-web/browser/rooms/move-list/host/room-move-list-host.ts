@@ -63,6 +63,8 @@ export class RoomMoveListHost {
     private readonly answers = new Map<string, KeptAnswer>();
     private readonly gathering: RoomMoveListGathering;
     private phase: 'gathering' | 'serving' | 'handing-over' | 'stopped' = 'gathering';
+    /** Whether it accepted a player's change since it began. */
+    private hasTakenChange = false;
 
     constructor(dependencies: RoomMoveListHost.Dependencies) {
         this.dependencies = dependencies;
@@ -118,7 +120,7 @@ export class RoomMoveListHost {
             case 'have':
                 return this.receiveHave(frame, from);
             case 'part':
-                // Once the host runs the list, no other browser changes it.
+                // Only an answer to what a starting host asks adds to its list.
                 return this.phase === 'gathering' ? this.gathering.receivePart(frame, from) : undefined;
             case 'change':
                 return this.receiveChange(frame, from);
@@ -128,15 +130,15 @@ export class RoomMoveListHost {
     }
 
     private receiveHave({ have, asks }: RoomMoveListFrame.Have, from: RoomMoveListLink.Address): void {
-        const { copy } = this.dependencies;
+        const { copy, epoch } = this.dependencies;
         this.followers.confirm(from.sessionId, have);
-        const isLater = isLaterRoomMoveListPosition(have, copy.position) &&
-            this.gathering.takesListFrom(from.sessionId);
+        const isLater = have !== null && have.epoch <= epoch &&
+            isLaterRoomMoveListPosition(have, copy.position) && this.gathering.takesListFrom(from.sessionId);
         if (this.phase === 'gathering') {
             return isLater ? this.gathering.ask(from) : this.gathering.settle(from.sessionId);
         }
-        if (isLater && copy.log === null && this.phase === 'serving') {
-            // A host that began without a list hears of one. It has added nothing since, so it starts over.
+        if (isLater && !this.hasTakenChange && this.phase === 'serving') {
+            // The host began with an older copy, or without any. No player's change builds on that yet, so it starts over.
             this.phase = 'gathering';
             this.gathering.start();
         }
@@ -189,6 +191,7 @@ export class RoomMoveListHost {
             this.keepAnswer(key, { change, outcome });
         }
         if (entry !== null) {
+            this.hasTakenChange = true;
             this.write(entry);
         }
         return toAnswer(outcome, entry !== null);

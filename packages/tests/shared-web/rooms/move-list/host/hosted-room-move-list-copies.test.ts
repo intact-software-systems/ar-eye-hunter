@@ -3,7 +3,7 @@ import { addRoomMoveListEntries, toRoomMoveListLog, type RoomMoveListLog } from 
 import { describe, expect, it } from 'vitest';
 
 import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
-import { MemoryStorage, ROOM, type SimulatedMoveListRoom } from './simulated-move-list-room.ts';
+import { MemoryStorage, ROOM, SimulatedMoveListRoom } from './simulated-move-list-room.ts';
 
 const OTHER_LIST = ['a move nobody made'];
 
@@ -107,6 +107,36 @@ describe('a list copy from another browser', () => {
         expect(valuesOf(room, 'ada')).toEqual(upTo(3));
         await play(room, ['ada', 'ben'], [4, 5]);
         expect(valuesOf(room, 'ben')).toEqual(upTo(5));
+    });
+});
+
+describe('a browser that names a list which its host does not take', () => {
+    /** Ada hosts without a list, and Ben's page does nothing but claim this one. */
+    async function countFrames(entryEpoch: number, claimed: Partial<RoomMoveListLog.Position>): Promise<number> {
+        const room = new SimulatedMoveListRoom(['ada', 'ben']);
+        await room.advance(7_000);
+        const part = createOtherList(room, entryEpoch);
+        const claim = { kind: 'have', epoch: 1, have: { ...toPosition(part), ...claimed }, asks: false } as const;
+        const from = { sessionId: 'ben', route: 'direct' } as const;
+        room.carry = ({ frame, to }) => {
+            if (to === 'ben') {
+                room.timers.schedule(() => room.browser('ada').hear!(frame.kind === 'have' ? part : claim, from), 10);
+            }
+            return [];
+        };
+        room.browser('ada').hear!(claim, from);
+        const before = room.carried.length;
+        await room.advance(20_000);
+        expect(room.browser('ada').last).toMatchObject({ status: 'current' });
+        return room.carried.length - before;
+    }
+
+    it.each([
+        { name: 'is of a later appointment', entryEpoch: 2, claimed: {} },
+        { name: 'holds entries of a later appointment than the page says', entryEpoch: 2, claimed: { epoch: 1 } },
+        { name: 'is shorter than the page says', entryEpoch: 1, claimed: { revision: 9_999 } }
+    ])('ends the exchange when the list $name', async ({ entryEpoch, claimed }) => {
+        expect(await countFrames(entryEpoch, claimed)).toBeLessThan(20);
     });
 });
 

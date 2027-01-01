@@ -36,6 +36,8 @@ export class RoomMoveListGathering {
     private readonly answered = new Set<string>();
     /** What came of each list that needs several frames. */
     private readonly collected = new Map<string, CollectedRoomMoveListPart>();
+    /** The browsers whose whole list came. What one of them still claims to have beyond it does not exist. */
+    private readonly given = new Set<string>();
     private lastPartAtMs = 0;
     private cancelAsk: (() => void) | null = null;
 
@@ -53,13 +55,13 @@ export class RoomMoveListGathering {
         this.cancelAsk?.();
     }
 
-    /** A list is taken from a present player only, with a seat in the list this browser knows. */
+    /** A list is taken once, from a present player only, with a seat in the list this browser knows. */
     takesListFrom(sessionId: string): boolean {
         const { copy, room, readSnapshot, nowEpochMs } = this.dependencies;
         const snapshot = readSnapshot();
         const now = nowEpochMs();
         const principalId = snapshot?.activeSessions.find((session) => session.sessionId === sessionId)?.principalId;
-        return snapshot !== undefined && now !== undefined && principalId !== undefined &&
+        return !this.given.has(sessionId) && snapshot !== undefined && now !== undefined && principalId !== undefined &&
             isPresentRoomPlayer(
                 toObservedRoomPresence(snapshot, now),
                 { roomRef: room, principalId, sessionId },
@@ -99,6 +101,7 @@ export class RoomMoveListGathering {
                 return this.ask(from);
             }
         }
+        this.given.add(sessionId);
         this.settle(sessionId);
     }
 
