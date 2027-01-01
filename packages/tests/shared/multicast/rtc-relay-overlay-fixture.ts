@@ -261,7 +261,8 @@ export interface ObservedVolatileInboundPair {
 /** What a page without a pair for saved sends gives edge delivery. */
 export const NO_SAVED_SENDS: EdgeDelivery.Dependencies['savedSends'] = {
     isOwned: () => false,
-    save: () => {},
+    acceptReceipt: () => {},
+    acceptEnd: () => {},
     remove: () => {},
     onRestoredDo: async () => {}
 };

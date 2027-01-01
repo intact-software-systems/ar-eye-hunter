@@ -12,6 +12,7 @@ import {
 } from '../al-admission-value-validation.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '../ALStoreRetention.ts';
 import type { ALCheckpointPort } from '../checkpoint/al-checkpoint.ts';
+import type { EdgeSenderLedger } from './edge-sender-ledger.ts';
 
 /** An open send as the page that sent it last saved it. */
 export interface EdgeSavedSend {
@@ -56,12 +57,27 @@ export class EdgeSavedSends {
         return this.dependencies.checkpoint.isOwned();
     }
 
-    save(send: EdgeSavedSend): void {
-        const expireAtMs = resolveALMessageEffectiveExpireAtMs(send.message) ??
-            send.savedAtMs + DEFAULT_AL_REPOSITORY_TTL_MS;
-        this.write(async (rows) => await rows.set(this.toKey(send.message.id.msgId), send, expireAtMs));
+    /** Replaces the row of a saved send that somebody has not confirmed, and removes that of one that everybody has. */
+    acceptReceipt(receipt: EdgeSenderLedger.Receipt<ALMessage>, nowMs: number): void {
+        const { message, confirmed, missing, hasFallback, isSaved, endsAtMs } = receipt;
+        if (missing.length === 0) {
+            this.acceptEnd(receipt);
+        }
+        else if (isSaved) {
+            const row: EdgeSavedSend = { message, confirmed, hasFallback, endsAtMs, savedAtMs: nowMs };
+            const expireAtMs = resolveALMessageEffectiveExpireAtMs(message) ?? nowMs + DEFAULT_AL_REPOSITORY_TTL_MS;
+            this.write(async (rows) => await rows.set(this.toKey(message.id.msgId), row, expireAtMs));
+        }
     }
 
+    /** The send ended and nobody takes it over. */
+    acceptEnd({ msgId, isSaved }: EdgeSenderLedger.Receipt<ALMessage>): void {
+        if (isSaved) {
+            this.remove(msgId);
+        }
+    }
+
+    /** Also for a send that the page does not know as saved, of which there is no row. */
     remove(msgId: string): void {
         this.write(async (rows) => await rows.remove(this.toKey(msgId)));
     }

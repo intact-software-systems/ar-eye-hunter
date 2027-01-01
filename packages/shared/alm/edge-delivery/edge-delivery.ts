@@ -1,8 +1,7 @@
 import {
     readALTargetGroupRef,
     toALGroupTargetKey,
-    type ALMessage,
-    type ALTargets
+    type ALMessage
 } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
@@ -35,6 +34,7 @@ import type { EdgeDeliveryPolicy } from './edge-delivery-policy.ts';
 import { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
 import type { EdgeSavedSend, EdgeSavedSends } from './edge-saved-sends.ts';
 import { EdgeSenderLedger } from './edge-sender-ledger.ts';
+import { toEdgeLedgerSend, toEdgeResumedLedgerSend } from './to-edge-ledger-send.ts';
 import type { EdgeOwnSend } from './to-edge-own-send.ts';
 
 const ENGINE_TASK_ID = 'edge-delivery';
@@ -70,7 +70,10 @@ export namespace EdgeDelivery {
         /** What the carrier says of each frame; built before the carrier, which reports to it. */
         readonly outcomes: EdgeCopyOutcomes;
         readonly settlements: ALDeliverySettlementSink;
-        readonly savedSends: Pick<EdgeSavedSends, 'isOwned' | 'save' | 'remove' | 'onRestoredDo'>;
+        readonly savedSends: Pick<
+            EdgeSavedSends,
+            'isOwned' | 'acceptReceipt' | 'acceptEnd' | 'remove' | 'onRestoredDo'
+        >;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly queueEngine: InboxOutboxEngine;
         /** The epoch-millisecond integer clock that `queueEngine` schedules by. */
@@ -128,17 +131,14 @@ export class EdgeDelivery {
         if (send === undefined || !isPayloadWithRoomForStamp(send.message)) {
             return undefined;
         }
-        const { message, receiptWaitMs, isSaved } = send;
+        const { message, isSaved } = send;
         if (this.sender.isKnown(message.id.msgId)) {
             return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: 'receiver' };
         }
-        const opened = this.sender.openSend({
-            ...toLedgerSend(message),
-            streamKey: toStreamKey(original.targets),
-            endAfterMs: receiptWaitMs,
-            hasFallback: carrierGap === 'hand-over',
-            isSaved
-        }, this.dependencies.nowMs());
+        const opened = this.sender.openSend(
+            toEdgeLedgerSend(send, original, carrierGap === 'hand-over'),
+            this.dependencies.nowMs()
+        );
         if (opened.left) {
             return toCapacityRefusal(original, opened.left);
         }
@@ -201,44 +201,17 @@ export class EdgeDelivery {
         return this.sender.isKnown(message.id.msgId);
     }
 
-    /**
-     * While somebody is missing, a page saves the send with every copy, which go at most the longest wait apart. So what
-     * passed beyond that since it was saved is time without a page, and does not count, as it does not for today's receipts.
-     */
-    private resumeSend({ message, confirmed, hasFallback, endsAtMs, savedAtMs }: EdgeSavedSend, nowMs: number): void {
+    private resumeSend(send: EdgeSavedSend, nowMs: number): void {
         const { maxMs } = this.dependencies.policy.sender.resendWait;
-        this.sendCopy(this.sender.resumeSend(
-            {
-                ...toLedgerSend(message),
-                streamKey: toStreamKey(message.targets),
-                endAfterMs: endsAtMs - Math.min(nowMs, savedAtMs + maxMs),
-                hasFallback,
-                isSaved: true
-            },
-            confirmed,
-            nowMs
-        ));
-        this.saveOpenSend(message.id.msgId);
+        const resumed = toEdgeResumedLedgerSend(send, maxMs, nowMs);
+        this.sendCopy(this.sender.resumeSend(resumed, send.confirmed, nowMs));
+        this.saveOpenSend(resumed.msgId);
     }
 
-    private removeSavedSend({ msgId, isSaved }: EdgeSenderLedger.Receipt<ALMessage>): void {
-        if (isSaved) {
-            this.dependencies.savedSends.remove(msgId);
-        }
-    }
-
-    /** Replaces the row of a send that is saved and open; the row of any other stays as it is. */
     private saveOpenSend(msgId: string): void {
         const receipt = this.sender.readReceipt(msgId);
-        if (receipt?.isSaved) {
-            const { message, confirmed, hasFallback, endsAtMs } = receipt;
-            this.dependencies.savedSends.save({
-                message,
-                confirmed,
-                hasFallback,
-                endsAtMs,
-                savedAtMs: this.dependencies.nowMs()
-            });
+        if (receipt !== undefined) {
+            this.dependencies.savedSends.acceptReceipt(receipt, this.dependencies.nowMs());
         }
     }
 
@@ -309,23 +282,18 @@ export class EdgeDelivery {
     }
 
     private acceptConfirmation(frame: ALMessage): void {
-        const { selfSessionId, nowMs } = this.dependencies;
+        const { selfSessionId, savedSends, nowMs } = this.dependencies;
         for (const statement of decodeEdgeStatements(frame, selfSessionId)) {
             const receipts = this.sender.acceptStatement(frame.id.senderId, statement, nowMs());
             receipts.forEach((receipt) => {
                 this.settleReceipt(receipt);
-                if (receipt.missing.length > 0) {
-                    this.saveOpenSend(receipt.msgId);
-                }
-                else {
-                    this.removeSavedSend(receipt);
-                }
+                savedSends.acceptReceipt(receipt, nowMs());
             });
         }
     }
 
     private runDueWork(): void {
-        const { carrier, nowMs } = this.dependencies;
+        const { carrier, savedSends, nowMs } = this.dependencies;
         const atMs = nowMs();
         const { copies, unconfirmed, expired } = this.sender.takeDueWork(
             (message) => carrier.readRoomSessionIds(message),
@@ -337,7 +305,7 @@ export class EdgeDelivery {
             this.saveOpenSend(copy.msgId);
         }
         unconfirmed.forEach((receipt) => this.settleUnconfirmed(receipt));
-        expired.forEach((receipt) => this.removeSavedSend(receipt));
+        expired.forEach((receipt) => savedSends.acceptEnd(receipt));
         this.receiver.takeDueConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
         this.wakeAtEarliestDue();
     }
@@ -389,13 +357,13 @@ export class EdgeDelivery {
 
     /** The time over RTC is over: a fallback carrier takes the message over, or the send has failed. */
     private settleUnconfirmed(receipt: EdgeSenderLedger.Receipt<ALMessage>): void {
-        const { settlements, nowMs } = this.dependencies;
+        const { settlements, savedSends, nowMs } = this.dependencies;
         const { message, confirmed, missing } = receipt;
         if (receipt.hasFallback) {
             this.cancelFrames(message, receipt.openFrameIds);
         }
         else {
-            this.removeSavedSend(receipt);
+            savedSends.acceptEnd(receipt);
         }
         settlements({
             kind: 'receipt-exhausted',
@@ -444,27 +412,6 @@ export class EdgeDelivery {
     private wakeAtEarliestDue(): void {
         this.dependencies.queueEngine.wakeAt(ENGINE_TASK_ID, this.getEarliestDueAtMs());
     }
-}
-
-function toLedgerSend(
-    message: ALMessage
-): Pick<EdgeSenderLedger.Send<ALMessage>, 'msgId' | 'message' | 'audience' | 'byteLength' | 'expiresAtMs'> {
-    return {
-        msgId: message.id.msgId,
-        message,
-        audience: resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds ?? [],
-        byteLength: computeUtf8ByteLength(message.payload.resource),
-        expiresAtMs: message.constraints?.expiresAtMs ?? Infinity
-    };
-}
-
-/** Sends that name their audience in the same words share a stream; what the page knew of the room when it sent does not matter. */
-function toStreamKey(targets: ALTargets | undefined): string {
-    if (targets?.mode !== 'multicast' && targets?.mode !== 'broadcast') {
-        return '';
-    }
-    const { minSnapshotVersion: _minimum, rosterVersion: _roster, ...audience } = targets;
-    return JSON.stringify(audience);
 }
 
 /** A copy carries the message's payload beside its stamp, and both count towards one limit. */
