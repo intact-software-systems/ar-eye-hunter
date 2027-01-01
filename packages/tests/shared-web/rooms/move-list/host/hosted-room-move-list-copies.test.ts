@@ -159,6 +159,19 @@ describe('two lists that differ behind a common part of several frames', () => {
         expect(ada.last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 25, value: 'only the first host has it' }] });
     });
 
+    it('ends the exchange when a host without a list asks a browser that got only the first part of one', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await playLong(room, ['ada', 'ben'], [1, 48]);
+        room.carry = ({ frame, to }) => to === 'ben' && frame.kind === 'part' && frame.after !== null ? [] : [10];
+        room.reload('ben', new MemoryStorage());
+        await room.advance(500);
+        room.reload('ada', new MemoryStorage());
+        const frames = room.carried.length;
+        await room.advance(20_000);
+        expect(room.carried.length - frames).toBeLessThan(60);
+        expect(room.browser('ada').last).toMatchObject({ status: 'current', list: null });
+    });
+
     it('gives a starting host the later list, after a bounded exchange', async () => {
         const room = await openRoom(['ada', 'ben']);
         await playLong(room, ['ada', 'ben'], [1, 24]);

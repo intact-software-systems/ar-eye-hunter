@@ -98,7 +98,8 @@ export class RoomMoveListPeer {
     }
 
     private confirm(asks: boolean, route: RoomMoveListLink.Route): void {
-        const have = this.collected?.end ?? this.dependencies.copy.position;
+        // Parts of an unfinished list say only where the next one starts: this browser cannot give what it does not hold.
+        const have = (asks ? this.collected?.end : null) ?? this.dependencies.copy.position;
         this.send({ kind: 'have', epoch: this.epoch, have, asks }, route);
     }
 
