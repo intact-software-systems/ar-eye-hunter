@@ -6,7 +6,7 @@ import {
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MOVE_LIST_ROOM } from '../room-move-list-fixture.ts';
+import { MOVE_LIST_ROOM, SESSION_LEASE_MS } from '../room-move-list-fixture.ts';
 import { createRoomTurnAlertFixture, toDevice, type RoomTurnAlertFixture } from './room-turn-alert-fixture.ts';
 
 let alerts: RoomTurnAlertFixture;
@@ -145,6 +145,58 @@ describe('a due alert is dropped', () => {
         await change();
         await alerts.deliverAlerts();
         expect(alerts.sent).toEqual([]);
+    });
+});
+
+/** Ben's phone drops out without closing its connection, so his session still counts as live when the alert comes due. */
+describe('an alert for a player whose session still counts as live', () => {
+    beforeEach(async () => {
+        await alerts.appendFor('ada', 1, [2]);
+        passDelay();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toEqual([]);
+    });
+
+    function passLease(): void {
+        passedMs += SESSION_LEASE_MS;
+    }
+
+    async function readSignalStatuses(): Promise<readonly string[]> {
+        const rows = await alerts.room.storage.sql<{ status: string; }[]>`
+            select ri_status as status from resource_inbox where ri_topic_id = ${ROOM_TURN_ALERT_TOPIC}`;
+        return rows.map(({ status }) => status);
+    }
+
+    it('waits for the end of the lease and is then sent once', async () => {
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toEqual([]);
+        passLease();
+        await alerts.deliverAlerts();
+        await alerts.deliverAlerts();
+        expect(alerts.sent.map(({ endpoint }) => endpoint)).toEqual([toDevice('ben').endpoint]);
+        expect(await readSignalStatuses()).toEqual(['COMPLETED']);
+    });
+
+    it.each<readonly [string, () => Promise<void>]>([
+        ['renewed it', () => alerts.room.setPresent('ben', true)],
+        ['came back with another session', () => alerts.room.reconnect('ben', 'ben-again')]
+    ])('ends for good when the player %s', async (_name, stay) => {
+        passedMs += SESSION_LEASE_MS / 2;
+        await stay();
+        passedMs += SESSION_LEASE_MS / 2;
+        await alerts.deliverAlerts();
+        expect(await readSignalStatuses()).toEqual(['COMPLETED']);
+        passLease();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toEqual([]);
+    });
+
+    it('checks everything else again after the wait', async () => {
+        await alerts.change('ben', { action: 'disable', endpoint: toDevice('ben').endpoint });
+        passLease();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toEqual([]);
+        expect(await readSignalStatuses()).toEqual(['COMPLETED']);
     });
 });
 

@@ -22,7 +22,7 @@ import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canoni
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { StoredRoomTurnAlerts } from './room-turn-alert-storage.ts';
 
-/** How long after a move the server looks whether its player has come back or has moved already. */
+/** How long after a move the server first looks whether its player is there or has moved already. */
 export const ROOM_TURN_ALERT_DELAY_MS = 10_000;
 /** How long after a move its notification may still reach a device that was switched off. */
 export const ROOM_TURN_ALERT_LIFETIME_MS = 24 * 60 * 60 * 1_000;

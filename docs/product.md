@@ -256,7 +256,8 @@ this room's consent on this device. Guests and accounts do the same.
 
 Ten seconds after the move the server looks again. It sends a Web Push only when the player is still a member of the open room, has
 no live session in it, that move is still the last one, and the result is not agreed. The push service may deliver it until 24
-hours after the move. The app's service worker decodes it with `decodeRoomTurnAlertMessage` from
+hours after the move. A phone that dropped out without closing its connection still counts as present until its session's lease
+ends, two minutes by default. The server then waits for that end and looks once more. The app's service worker decodes it with `decodeRoomTurnAlertMessage` from
 `@shared/api/room-move-lists/turn-alerts/room-turn-alert-message.ts`: the room, the list id, the move number and a `tag` that is the
 same for every alert of this player in this room, so that a newer alert replaces an older one. It holds no name and no move.
 

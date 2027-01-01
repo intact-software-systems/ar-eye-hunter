@@ -1,7 +1,9 @@
+import { isLiveRoomSession } from '@shared/api/group-presence/is-live-room-session.ts';
 import type { EventAlertConsent, EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
-import { isAwayRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
+import { isOpenRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
+import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 
 import type { RallarServerAppInbox } from '../../../rallar-server/rallar-server-app-inbox.ts';
 import { AppOutboxType } from '../../app-outbox/app-outbox-type.ts';
@@ -76,14 +78,22 @@ async function deliverRoomTurnAlert(
         moveLists.findList(roomRef),
         turnAlerts.readPlayers(roomRef, [principalId])
     ]);
-    const device = resolveAlertedDevice(alert, {
+    const facts = {
         nowEpochMs: nowEpochMs(),
         room,
         list: list?.value ?? null,
         consents: consents.map(({ value }) => value)
-    });
-    if (device === null) {
+    };
+    const device = resolveAlertedDevice(alert, facts);
+    const presence = computeAlertedPresence(alert, facts);
+    if (device === null || presence.status === 'present') {
         return 'not-sent';
+    }
+    if (presence.status === 'unconfirmed') {
+        throw new NotReadyException(
+            presence.leaseEndsAtEpochMs - facts.nowEpochMs,
+            'The player may have dropped out of a session whose lease still runs'
+        );
     }
     return await provider.sendTurn(device, {
         type: 'rallar-your-turn',
@@ -94,18 +104,43 @@ async function deliverRoomTurnAlert(
     }, alert.expiresAtEpochMs);
 }
 
-/** Null when the player must not be told: it is there, the game went on or ended, or the consent is another one now. */
+/** Null when the move waits for nobody any more: the game went on or ended, or the consent is another one now. */
 function resolveAlertedDevice(
     alert: RoomTurnAlert,
     { nowEpochMs, room, list, consents }: RoomTurnAlertFacts
 ): EventPushSubscription | null {
     const waits = nowEpochMs < alert.expiresAtEpochMs &&
-        room !== null && isAwayRoomPlayer(room.group.snapshot, alert.principalId, nowEpochMs) &&
+        room !== null && isOpenRoomPlayer(room.group.snapshot, alert.principalId, nowEpochMs) &&
         list !== null && isLastMove(alert, list) && computeRoomMoveListResult(list)?.status !== 'agreed';
     return waits
         ? consents.flatMap(({ devices }) => devices).find((device) => isAlertedConsent(alert, device))?.subscription ??
             null
         : null;
+}
+
+type AlertedPresence =
+    | { readonly status: 'away' | 'present'; }
+    | { readonly status: 'unconfirmed'; readonly leaseEndsAtEpochMs: number; };
+
+/**
+ * A phone that drops out leaves a live session behind until its lease ends. Only a connection or a renewal since the
+ * alert was due shows that the player is there. So one lease is waited for at most: whatever renews it is such a sign.
+ */
+function computeAlertedPresence(
+    { principalId, dueAtEpochMs }: RoomTurnAlert,
+    { nowEpochMs, room }: RoomTurnAlertFacts
+): AlertedPresence {
+    const live = (room?.sessions ?? []).map(({ value }) => value)
+        .filter((session) => session.principalId === principalId && isLiveRoomSession(session, nowEpochMs));
+    if (live.length === 0) {
+        return { status: 'away' };
+    }
+    return live.some(({ lastHeartbeatAtEpochMs }) => lastHeartbeatAtEpochMs >= dueAtEpochMs)
+        ? { status: 'present' }
+        : {
+            status: 'unconfirmed',
+            leaseEndsAtEpochMs: Math.max(...live.map(({ expiresAtEpochMs }) => expiresAtEpochMs))
+        };
 }
 
 function isLastMove(alert: RoomTurnAlert, list: RoomMoveListRecord): boolean {
