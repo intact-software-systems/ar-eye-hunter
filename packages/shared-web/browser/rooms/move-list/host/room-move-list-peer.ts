@@ -1,7 +1,10 @@
 import type { Timers } from '@shared/resilience/timers.ts';
 
-import { computeRoomMoveListPart } from './compute-room-move-list-merge.ts';
-import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './join-room-move-list-parts.ts';
+import {
+    computeRoomMoveListPart,
+    joinRoomMoveListParts,
+    type CollectedRoomMoveListPart
+} from './compute-room-move-list-merge.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';

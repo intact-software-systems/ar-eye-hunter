@@ -3,7 +3,7 @@ import { isPresentRoomPlayer } from '@shared/api/room-move-lists/present-room-pl
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
-import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './join-room-move-list-parts.ts';
+import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './compute-room-move-list-merge.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
 import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';

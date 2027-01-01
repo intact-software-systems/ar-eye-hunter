@@ -14,6 +14,12 @@ const PART_BYTES = 40_000;
 
 export type RoomMoveListPart = Pick<RoomMoveListFrame.Part, 'after' | 'entries' | 'hasMore'>;
 
+/** The parts of one log that arrived so far, as one part. */
+export interface CollectedRoomMoveListPart extends RoomMoveListPart {
+    /** Where the next part starts. */
+    readonly end: RoomMoveListLog.Position | null;
+}
+
 export interface RoomMoveListMerge {
     /** `gap` when the part does not connect to what this browser holds. */
     readonly status: 'merged' | 'gap';
@@ -58,6 +64,27 @@ export function computeRoomMoveListMerge({ own, part, prevails }: RoomMoveListMe
     };
 }
 
+/**
+ * Joins a part to the ones before it, so that a log is compared whole, however many frames it needs. A part from an opening
+ * starts over. Null for a part that neither continues nor starts, such as a doubled one.
+ */
+export function joinRoomMoveListParts(
+    collected: CollectedRoomMoveListPart | null,
+    part: RoomMoveListPart
+): CollectedRoomMoveListPart | null {
+    if (collected === null || part.after === null) {
+        return { ...part, end: computePartEnd(part) };
+    }
+    return part.after.digest === collected.end?.digest
+        ? {
+            ...part,
+            after: collected.after,
+            entries: [...collected.entries, ...part.entries],
+            end: computePartEnd(part)
+        }
+        : null;
+}
+
 /** The next entries for a browser that holds `have`; from the opening when its log is not the start of this one. */
 export function computeRoomMoveListPart(
     log: RoomMoveListLog | null,
@@ -77,6 +104,17 @@ export function computeRoomMoveListPart(
         entries.push(entry);
     }
     return { after: held < 0 ? null : have, entries, hasMore: held + 1 + entries.length < log.entries.length };
+}
+
+function computePartEnd({ after, entries }: RoomMoveListPart): RoomMoveListLog.Position | null {
+    const last = entries.at(-1);
+    return last === undefined
+        ? after
+        : {
+            revision: last.revision,
+            epoch: last.epoch,
+            digest: entries.reduce(computeRoomMoveListEntryDigest, after?.digest ?? '')
+        };
 }
 
 /** The own index the part starts at; undefined when an entry before the part is missing or differs. */

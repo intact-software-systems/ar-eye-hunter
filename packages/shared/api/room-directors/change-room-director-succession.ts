@@ -39,7 +39,7 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
     }
     if (command.operation === 'configure') {
         if (command.expectedRevision !== (readRoomDirectorSuccession(snapshot.group.metadata)?.revision ?? 0)) return { rejectionCode: 'room-director-changed', message: 'The succession policy has changed.' };
-        if (command.deputyPrincipalId !== null && command.deputyPrincipalId === previous?.principalId) return { rejectionCode: 'group-mutation-rejected', message: 'Designate someone other than the director as deputy.' };
+        if (command.deputyPrincipalId === previous?.principalId) return { rejectionCode: 'group-mutation-rejected', message: 'Designate someone other than the director as deputy.' };
         if (command.deputyPrincipalId !== null && !snapshot.members.some(member =>
             member.principalId === command.deputyPrincipalId && member.status === 'active')) {
             return { rejectionCode: 'group-mutation-rejected', message: 'The deputy must be an active room member.' };
