@@ -65,6 +65,20 @@ All on 2027-01-01. O and M at commit `ebe5e6c2b`, M2 at the one after it, which 
 
 **Not shown:** the bench cannot reload or slow a page. A reload of the recipient between the copies is covered by tests over IndexedDB, of the sender by a reviewer's run.
 
+**One slowed page, real Chromium,** 10 pages, the joint trial's setting for that room, round 65390, one run each. It decides nothing; the joint trial needed 20 rounds.
+
+| Told                                          | O             | M            | M2            |
+| --------------------------------------------- | ------------- | ------------ | ------------- |
+| The slowed page lost its server connection    | no            | after 78 s   | yes           |
+| Pairs missed, and of those to the slowed page | 0             | 172, 91      | 25, 25        |
+| Wrong `acknowledged`, all for the slowed page | 0             | 5            | 2             |
+| Served within 1, 8 and 18 s                   | 44, 67, 100 % | 36, 53, 89 % | 58, 76, 100 % |
+| Data frames a message                         | 21.4          | 18.5         | 8.8           |
+
+- **The losses follow the lost connection,** which the page closes itself (`server-clock-unavailable`). `main` does that in 12 of 20 rounds of the joint trial, with wrong `acknowledged` for the slowed page in 11 of them. In six of the seven cases here the message went by the server alone, which no longer counted that page as in the room.
+- **The seventh (p8-47, M) is open.** The slowed page had four copies over RTC, lost its connection before its app got the message, and confirmed the server's copy after it was back. The code answers a second copy so in every way; that this case would have gone the same way in T or O is not shown.
+- **M lost 81 pairs among the other pages too.** T did so in 2 of 20 rounds, O in 3.
+
 ## If it ever shipped
 
 - **Size:** 698 lines added and 102 removed in `packages/shared`, 596 net, tests and harness aside. M without the setting for EB's times would need about 130 fewer.
