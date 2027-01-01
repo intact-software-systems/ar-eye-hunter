@@ -2,6 +2,18 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
 import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
+import type { BeaconCourse } from '../../rallar-party/beacon-course.ts';
+
+export type ArenaMatch = { readonly game: 'Hearts' | 'Trivia'; } | {
+    readonly game: 'Beacon Dash';
+    readonly course: BeaconCourse;
+};
+
+export const origins = {
+    'Beacon Dash': 'http://127.0.0.1:5282',
+    Hearts: 'http://127.0.0.1:5381',
+    Trivia: 'http://127.0.0.1:5282'
+};
 
 interface PrivateGame {
     readonly players: readonly Page[];
@@ -14,11 +26,11 @@ interface PrivateGames {
 }
 
 export async function startPrivateGames(contexts: readonly BrowserContext[]): Promise<PrivateGames> {
-    const hearts = await invitePlayers(contexts, 'Hearts', 'http://127.0.0.1:5381');
+    const hearts = await invitePlayers(contexts, { game: 'Hearts' });
     await dealAndCheck(hearts.players);
     await expect(hearts.screen.getByText(/Watching/)).toBeVisible();
     await expect(hearts.screen.getByRole('group', { name: 'Your hand' })).toHaveCount(0);
-    const trivia = await invitePlayers(contexts, 'Trivia', 'http://127.0.0.1:5282');
+    const trivia = await invitePlayers(contexts, { game: 'Trivia' });
     await expect(trivia.screen.getByText('Players (2)')).toBeVisible();
     await expect(trivia.screen.getByText('Atlas', { exact: true })).toBeVisible();
     await trivia.players[0].getByText('Start game').click();
@@ -26,15 +38,16 @@ export async function startPrivateGames(contexts: readonly BrowserContext[]): Pr
     return { hearts, trivia };
 }
 
-export async function invitePlayers(
-    contexts: readonly BrowserContext[],
-    game: 'Hearts' | 'Trivia' | 'Beacon Dash',
-    origin: string
-): Promise<PrivateGame> {
+export async function invitePlayers(contexts: readonly BrowserContext[], match: ArenaMatch): Promise<PrivateGame> {
+    const { game } = match;
+    const origin = origins[game];
     const guests = contexts.slice(0, game === 'Hearts' ? 4 : 2);
     const players = await Promise.all(guests.map((context) => context.newPage()));
     const host = players[0];
     await host.goto(game === 'Beacon Dash' ? origin + '/beacon-dash' : origin);
+    if (match.game === 'Beacon Dash') {
+        await host.getByLabel('Course').selectOption(match.course);
+    }
     await host.getByRole('button', { name: 'Host ' + game }).click();
     await host.getByText('Invite players').click();
     const invitation = await host.getByLabel('Private link').inputValue();

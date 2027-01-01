@@ -9,21 +9,16 @@ import {
 import { playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
 
 import { holdNextRead } from './hold-next-read.ts';
-import { invitePlayers } from './private-games.ts';
+import { invitePlayers, origins, type ArenaMatch } from './private-games.ts';
 import { register, signIn } from './register.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off', actionTimeout: 45000 });
 
-const origins = {
-    'Beacon Dash': 'http://127.0.0.1:5282',
-    Hearts: 'http://127.0.0.1:5381',
-    Trivia: 'http://127.0.0.1:5282'
-};
-
-async function publish(page: Page, contexts: readonly BrowserContext[], game: keyof typeof origins) {
+async function publish(page: Page, contexts: readonly BrowserContext[], match: ArenaMatch) {
+    const { game } = match;
     const origin = origins[game];
     const hearts = game === 'Hearts';
-    const { players, screen } = await invitePlayers(contexts, game, origin);
+    const { players, screen } = await invitePlayers(contexts, match);
     const [host, guest] = players;
     if (game === 'Beacon Dash') {
         for (const player of players) {
@@ -60,8 +55,19 @@ async function publish(page: Page, contexts: readonly BrowserContext[], game: ke
     return players;
 }
 
-for (const game of ['Hearts', 'Trivia', 'Beacon Dash'] as const) {
-    test(game + ' needs unanimous consent and separate live audience grants', async ({ browser, page }) => {
+for (
+    const match of [
+        { game: 'Hearts' },
+        { game: 'Trivia' },
+        { game: 'Beacon Dash', course: 'en', label: 'English' },
+        { game: 'Beacon Dash', course: 'nb', label: 'Norsk bokmål' },
+        { game: 'Beacon Dash', course: 'ja-romaji', label: '日本語 · Rōmaji' },
+        { game: 'Beacon Dash', course: 'ja-kana', label: '日本語 · かな' }
+    ] as const
+) {
+    const { game } = match;
+    const name = match.game === 'Beacon Dash' ? game + ' · ' + match.label : game;
+    test(name + ' needs unanimous consent and separate live audience grants', async ({ browser, page }) => {
         test.setTimeout(420000);
         const hearts = game === 'Hearts';
         const origin = origins[game];
@@ -79,7 +85,7 @@ for (const game of ['Hearts', 'Trivia', 'Beacon Dash'] as const) {
             await expect(list).toHaveCount(0);
             await filter.clear();
             await expect(empty).toBeVisible();
-            const [host, guest] = await publish(page, contexts, game);
+            const [host, guest] = await publish(page, contexts, match);
             await expect(list.getByText('Watch unavailable')).toBeVisible();
             await expect(watch).toHaveCount(0);
             const search = list.getByLabel('Find a public alias');
@@ -107,6 +113,10 @@ for (const game of ['Hearts', 'Trivia', 'Beacon Dash'] as const) {
                 await signIn(viewer, account);
                 await viewer.getByRole('button', { name: action, exact: true }).click();
                 await expect(display).toBeVisible();
+                if (game === 'Beacon Dash') {
+                    await expect(viewer.getByRole('heading', { name, exact: true })).toBeVisible();
+                    await expect(viewer.getByTestId('beacon-target')).toHaveCount(0);
+                }
                 await expect(viewer.getByText(account.username, { exact: false })).toHaveCount(0);
                 await expect(viewer.getByRole('group', { name: 'Your hand' })).toHaveCount(0);
                 await expect(viewer.getByRole('radio')).toHaveCount(0);
@@ -126,6 +136,13 @@ for (const game of ['Hearts', 'Trivia', 'Beacon Dash'] as const) {
                 await route.continue();
             }, { times: 1 });
             expect(await playback.promise).toBe(404);
+            await page.bringToFront();
+            if (match.game === 'Beacon Dash' && match.course === 'en') {
+                await page.context().setOffline(true);
+                await expect(dialog.getByRole('link')).toHaveCount(0);
+                await page.context().setOffline(false);
+                await expect(dialog.getByRole('link')).toBeVisible();
+            }
             await page.keyboard.press('Escape');
             await expect(exhibition).toBeFocused();
             const update = host.getByText('Update publication', { exact: true });
@@ -269,8 +286,8 @@ test('Arena TV rotates approved links without fetching gameplay and survives ind
         const trivia = page.getByRole('region', { name: 'Trivia matches' });
         await signIn(hearts, await register(page.request, origins.Hearts));
         await signIn(trivia, await register(page.request, origins.Trivia));
-        const cards = await publish(page, contexts, 'Hearts');
-        const quiz = await publish(page, contexts, 'Trivia');
+        const cards = await publish(page, contexts, { game: 'Hearts' });
+        const quiz = await publish(page, contexts, { game: 'Trivia' });
         await expect(trivia.getByRole('button', { name: 'Arena TV' })).toBeVisible();
         await hearts.getByRole('button', { name: 'Arena TV' }).press('Enter');
         const dialog = page.getByRole('dialog', { name: 'Arena TV' });
