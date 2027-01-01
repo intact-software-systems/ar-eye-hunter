@@ -495,19 +495,23 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.hasEnded('m1')).toBe(true);
         });
 
-        it('goes on sending, and ends at the message\'s own deadline, when every timer is that late', () => {
+        it('goes on sending, and names who is missing long before the message\'s deadline, when every timer is that late', () => {
             const ledger = createLedger();
-            open(ledger, toSend('m1'), START_MS);
+            open(ledger, toSend('m1', { expiresAtMs: START_MS + 300_000, hasFallback: true }), START_MS);
 
             let copies = 0;
             let nowMs = START_MS;
-            while (ledger.getEarliestDueAtMs() !== undefined) {
+            let missing: readonly string[] = [];
+            while (missing.length === 0 && nowMs < START_MS + 300_000) {
                 nowMs = ledger.getEarliestDueAtMs()! + 5_000;
-                copies += ledger.takeDueWork(everybodyIsPresent, nowMs).copies.length;
+                const work = ledger.takeDueWork(everybodyIsPresent, nowMs);
+                copies += work.copies.length;
+                missing = work.unconfirmed.flatMap((receipt) => receipt.missing);
             }
 
             expect(copies).toBeGreaterThan(0);
-            expect(nowMs).toBeLessThanOrEqual(START_MS + 35_000);
+            expect(missing).toEqual(ROOM);
+            expect(nowMs).toBeLessThan(START_MS + 35_000);
         });
     });
 

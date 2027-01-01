@@ -14,6 +14,9 @@ const MAX_ENDED_SENDS = 4_096;
  */
 const EVERY_WAY_COPY = 3;
 
+/** As often as today's receipts are waited for again, each of which a page that stands still stretches as well. */
+const MAX_STANDSTILLS = 3;
+
 /** What the sender waits for from one recipient that has not confirmed. */
 interface OwedConfirmation {
     /** The number of the message's last copy that named the recipient. */
@@ -33,6 +36,8 @@ interface OpenSend<Message> {
     readonly stream: EdgeSendStream;
     readonly position: number;
     endsAtMs: number;
+    /** How often time in which the page stood still was passed over for it. */
+    standstills: number;
     /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
     isAdmitting: boolean;
     /** When each copy was offered to the carrier, by its number less one; refused ones too. */
@@ -176,6 +181,7 @@ export class EdgeSenderLedger<Message> {
             send,
             ...this.streams.takePosition(send.streamKey, send.msgId),
             endsAtMs: Math.min(nowMs + send.endAfterMs, send.expiresAtMs),
+            standstills: 0,
             isAdmitting: state === 'admitting',
             copiesAtMs: [],
             openFrameIds: new Map(),
@@ -310,15 +316,18 @@ export class EdgeSenderLedger<Message> {
     /**
      * A page that was frozen, or whose device slept, has yet to read what came meanwhile. That time does not count, as the
      * time without a page does not (D1406): the send ends as much later, and whoever is still missing gets a copy after one
-     * more wait. Never two such waits in a row, so that a page whose timers are always that late sends too.
+     * more wait. Never two such waits in a row, so that a page whose timers are always that late sends too. A page that
+     * stands still again and again only gets the time to read, a few times, so that the fallback carrier has its turn.
      */
     private passOverStandstill(opened: OpenSend<Message>, nowMs: number): void {
         const { maxMs } = this.policy.resendWait;
         const standstillMs = nowMs - computeEarliestDueAtMs([opened]);
-        if (standstillMs <= maxMs) {
+        if (standstillMs <= maxMs || opened.standstills === MAX_STANDSTILLS) {
             return;
         }
-        const endsAtMs = Math.max(opened.endsAtMs + standstillMs, nowMs + maxMs);
+        opened.standstills += 1;
+        const creditMs = opened.standstills === 1 ? standstillMs : 0;
+        const endsAtMs = Math.max(opened.endsAtMs + creditMs, nowMs + maxMs);
         opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
         for (const [recipient, owed] of opened.owed) {
             if (owed.dueAtMs <= nowMs && owed.dueFor !== 'standstill') {

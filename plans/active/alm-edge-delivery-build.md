@@ -153,7 +153,7 @@ of its own.
 7. **Pages that join, leave, crash, come back and freeze** (built). Two faults of this way found and fixed. See "When the
    room changes".
 
-After that, in this order and not yet in detail: measuring the hold; the conformance lane; the count of what could be deleted.
+After that, in this order and not yet in detail: the conformance lane; measuring the hold.
 
 - **A receiver that reloaded too.** Its tab forgot what it had handed its application. It hears a message again if its
   confirmation did not reach the sender, or if the sender hands the message to the server, which gets the whole audience of a
@@ -197,7 +197,8 @@ freeze does not make it forget.
   path of the old one alone, over the page that was gone, until the 15 s of overlap were over. The accepted layout decides now.
 - **A sender that stood still.** At waking all its times had passed, so it ended each message and named everybody, while
   their confirmations waited unread. Those live 8 s, so after 20 s it could not use them either. The time a page stood still
-  does not count now, as time without a page does not (D1406). It counts as such when the page is more than 2 s late for a
+  does not count now, as time without a page does not (D1406), but only once for each message: a page that stands still again and again
+  gets a short time to read what waits, three times at most, so that the server takes over before the deadline as today. It counts as such when the page is more than 2 s late for a
   send. Nothing goes again at waking: whoever is still missing gets one copy after one more wait. A message past its own
   deadline still ends.
 
@@ -241,6 +242,35 @@ application that reloaded a second copy. So the page saves it.
 time without a page does not count. Here a row is saved each time the send falls due for a missing player, also for one who has left the room and gets no copy.
 That is at most 2 s apart, and only what passed beyond that
 counts as time away.
+
+## Against today's way
+
+Simulated rooms of real pages, every page sending, three rounds each unless it says otherwise. Each cell: kB a message on all links,
+kB/s of the busiest page, and on the two worse networks the messages acknowledged. The versions before the last reviews were measured; the frozen commit is measured again.
+
+| Room and network                         | Today                 | #1612          | This way       |
+| ---------------------------------------- | --------------------- | -------------- | -------------- |
+| 30 pages, mobile-like                    | 638, 71.7, 323 of 353 | 517, 58.9, 330 | 357, 43.2, 320 |
+| 30 pages, poor, two rounds               | 366, 36.4, 147 of 231 | 357, 33.8, 149 | 395, 41.4, 152 |
+| 30 pages, good (longest wait 2 s, fixed) | 600, 33.0             | 419, 22.0      | 279, 16.0      |
+| 100 pages, good, one round (same)        | 4,259, 51.8           | 2,789, 32.3    | 2,017, 26.4    |
+
+No run had a missed or doubled message, or a wrong `acknowledged` or `failed`. Changes of rows at the server are within about 3 %. A poor network of
+100 pages is more than any way carries: 7 or 8 of 27 messages were acknowledged.
+
+**Where this way is worse, or not known to be better:**
+
+| Point                                                | Today                                         | This way                                                                  |
+| ---------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
+| Bytes on a poor network, 30 pages                    | 366 kB a message                              | 395                                                                       |
+| Code                                                 |                                               | About 3,200 lines more, and none of today's can go with this scope        |
+| Timers                                               | 3                                             | 7                                                                         |
+| A room with an old tab                               | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
+| A player not subscribed to a topic granted meanwhile | Outside the audience, the receipt is complete | Named as missing                                                          |
+| A relay that wakes                                   | Passes on 2 waiting copies of a message       | 6                                                                         |
+| A sender that wakes after more than 8 s              | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
+| A round trip longer than 2 s                         | Every message goes twice                      | The same                                                                  |
+| CPU on a phone, real networks, a long stay           | Not measured here                             | Not measured                                                              |
 
 ## What could be deleted
 
@@ -335,5 +365,10 @@ and over `rtc` alone it gets none.
 
 - **The setting itself.** `AGENTS.md` asks for the maintainer's explicit approval of a new setting. It is described in the pull
   request, is off, and ships nothing until that is given.
+- **Two changes to D1370**: the second resend takes every way, and a frame follows the new layout before the replaced one (D1510).
+- **Players who left.** Over `rtc` alone a message that only misses them ends `failed` and names them, as today. Should it say that they left?
+- **A topic that became granted** while pages stay connected: is "missing" right for a player who has not subscribed, where today's receipt leaves them out?
+- **A sender that stood still.** The time is credited once (D1510). Today's way stretches as well, by its own count of waits.
+- **The modes that stay on today's way.** No app uses them over RTC. Only if they move or go can any of today's code go.
 - None other yet. A server write that is added, moved or widened is not planned; if one turns out to be needed, that part
   stops and the question comes here.

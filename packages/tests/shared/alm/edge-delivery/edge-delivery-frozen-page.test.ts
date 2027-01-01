@@ -80,4 +80,23 @@ describe.each([
         expect(room.readEnds('a', next)).toEqual(['acknowledged']);
         expect(await room.readApplicationsWith(next)).toEqual(EVERYBODY);
     });
+
+    it.each([
+        { frozenMs: 4_000, runsMs: 1_000 },
+        { frozenMs: 10_000, runsMs: 2_000 }
+    ])('hands a message over before its deadline when the sender runs $runsMs ms between freezes of $frozenMs ms', async ({ frozenMs, runsMs }) => {
+        const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
+        room.loses = ({ toPeerId }) => toPeerId === 'd';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message, 'hand-over');
+
+        while (Date.now() < message.constraints!.expiresAtMs! - frozenMs) {
+            await room.freeze('a');
+            await room.run(frozenMs, 100);
+            await room.wake('a', 'timers');
+            await room.run(runsMs, 50);
+        }
+
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'receipt-exhausted', unconfirmedPeerIds: ['d'] });
+    });
 });
