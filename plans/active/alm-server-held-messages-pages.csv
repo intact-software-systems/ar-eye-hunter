@@ -1,0 +1,11 @@
+run,pages,slowed page,pairs without the slowed page,lost of them,later than 3 s,later than 8 s,lost pairs with the slowed page,wrongly acknowledged,pages' rows handed on or passed on,of them begun after more than 1 s
+A2-65302,as they are,p6,4888,169,3060,2331,48,3,8375,161
+B2-65302,in order,p4,4094,718,2179,1377,356,12,6064,0
+A2-65303,as they are,p6,4424,192,2141,1613,156,5,7699,166
+B2-65303,in order,p2,4664,289,2497,1816,265,0,8552,11
+A2-65304,as they are,p1,4710,227,2591,1917,44,0,7690,6
+B2-65304,in order,p5,4032,355,2562,2348,130,3,5902,0
+A2-65305,as they are,p2,4735,566,2469,2155,267,6,6279,1
+B2-65305,in order,p2,3223,305,1682,1426,15,13,4943,0
+A2-65306,as they are,p2,4811,659,2440,2166,247,0,6740,0
+B2-65306,in order,p3,4795,602,2366,1549,325,2,7679,1

@@ -91,11 +91,11 @@ A sixteenth room, 65303 as it is with no core kept busy, had no wait over 3 s an
 ## What speaks against it, and what stays open
 
 - **The lost pairs cannot be compared run by run.** The ids differ in every run, and with them the slowed page. The load moves too: the machine was 91 to 93 % busy in the single-core rooms of the second series, 88 to 91 % in the first.
-- **Why the two rooms with the pages in order lost so few is not known.** It is two rooms. The pages read their inbound work in key order as well, so it may be a finding about the pages, or chance. It was not looked at.
+- **Why the two rooms with the server and the pages in order lost so few is not known.** [Ten more rooms](#what-came-out) show that the pages' order alone does not explain it. Both changes together were not run again.
 - **Oldest first does not save an overloaded server.** When it is 30 s behind, messages end while they wait, whoever sent them. The first load probe showed that on PGlite for the outbound queue: 768 of 4,700 copies were not sent, in order.
 - **A second way to lose messages is not touched by the order.** With two cores busy a batch could outlast its claim or the messages' lifetime. 20 to 38 rows a room were begun and never ended, in all three forms.
-- **With the order changed the slowed page's pairs bring wrong `acknowledged`, and as it is they brought none.** 14 messages in four of five rooms with the server and the pages in order, 12 in three of five with the server alone, none in six rooms as it is. So it does not come from the pages. The trial had that fault of `main` under T in 11 of 20 rounds, so it is not new. Whether the order makes it more frequent is not known. **A repair would have to look at it.**
-- **Browser pages read their inbound work the same way,** in memory and in IndexedDB both by key. That is read only. A page rarely has a backlog, and what it means there was not looked at.
+- **With the order changed the slowed page's pairs bring wrong `acknowledged`, and as it is they brought none.** 14 messages in four of five rooms with the server and the pages in order, 12 in three of five with the server alone, none in six rooms as it is. So it does not come from the pages. The trial had that fault of `main` under T in 11 of 20 rounds, so it is not new. In the ten later rooms it came without any change as well, in three of five. Whether the order makes it more frequent is not known. **A repair would have to look at it.**
+- **Browser pages read their inbound work the same way.** [What that means there](#do-the-browser-pages-do-the-same-and-does-it-matter-what-is-run) was looked at afterwards.
 - The extra load is made by idle loops, not by browsers. All of it is one machine.
 
 ## Do the browser pages do the same, and does it matter? What is run
@@ -106,6 +106,43 @@ Asked by the coordinating session on 2027-01-01, as pages run in production and 
 - **What decides:** the lost pairs without the slowed page, room by room. The ids differ in every run, so the rooms are not compared in pairs. **The order in the pages matters** when the five rooms with it lost less by a one-sided rank test at 5 %, and half or less in the mean. Else it is not shown.
 - **Told beside it:** lost pairs with the slowed page, wrong `acknowledged`, pairs later than 3 and 8 s, and how long the pages' own rows waited.
 - The rooms above are not counted again.
+
+### What came out
+
+**Pages do the same, and it was not shown to matter.** By the rule above the order in the pages has no shown effect on lost pairs: 2,269 with it against 1,813 as they are, one-sided p 0.89.
+
+**From reading:** both stores of a page hand out inbound rows by key, in memory and in IndexedDB. The resends are not touched: outbound work is claimed in the order it comes due (D671). One outbound read goes by key, but it always reads every page.
+
+**Small,** in [`al-inbound-page-backlog-order.test.ts`](../../packages/tests/shared/alm/inbound/al-inbound-page-backlog-order.test.ts), marked `it.fails`: a page that hands messages to its application and passes them on to a neighbour, with more coming in than it can do. At most 132 newer messages pass an older one in memory and 131 in IndexedDB. A key begins with the kind of work, and `dispatch` sorts before `forward`. So passing on falls behind: in memory 228 handed on and 156 passed on at the end of the rounds, in order 193 and 191.
+
+**The ten rooms:**
+
+| Round | Pages       | Lost pairs without the slowed page | Later than 3 s, % | Lost pairs with it | Wrongly `acknowledged` | Rows handed or passed on after more than 1 s |
+| ----: | ----------- | ---------------------------------: | ----------------: | -----------------: | ---------------------: | -------------------------------------------: |
+| 65302 | As they are |                                169 |                63 |                 48 |                      3 |                                 161 of 8,375 |
+| 65302 | In order    |                                718 |                53 |                356 |                     12 |                                   0 of 6,064 |
+| 65303 | As they are |                                192 |                48 |                156 |                      5 |                                 166 of 7,699 |
+| 65303 | In order    |                                289 |                54 |                265 |                      0 |                                  11 of 8,552 |
+| 65304 | As they are |                                227 |                55 |                 44 |                      0 |                                   6 of 7,690 |
+| 65304 | In order    |                                355 |                64 |                130 |                      3 |                                   0 of 5,902 |
+| 65305 | As they are |                                566 |                52 |                267 |                      6 |                                   1 of 6,279 |
+| 65305 | In order    |                                305 |                52 |                 15 |                     13 |                                   0 of 4,943 |
+| 65306 | As they are |                                659 |                51 |                247 |                      0 |                                   0 of 6,740 |
+| 65306 | In order    |                                602 |                49 |                325 |                      2 |                                   1 of 7,679 |
+
+- **The rows the small test is about seldom waited.** At the pages that were not slowed few rows that hand a message to the application waited over a second, and none that passes one on. So what the small test shows hardly came up, even on a machine that was 99 % busy.
+- **Confirmations did wait:** 3,786 of those pages' other inbound rows were begun after more than a second as they are, and 1,134 in order. That did not go with fewer lost pairs. Retries are in these figures too and cannot be told apart.
+- **The 10 and 29 lost pairs of the two rooms above stay unexplained.** They are the lowest of all rooms with two cores busy, and only they had the server and the pages in order. Picked out afterwards, that is a hint at most.
+- **Pairs with the slowed page:** 29 % were lost in order and 16 % as they are. The rooms differ too much to show a difference.
+- **Wrong `acknowledged` came in three of these five rooms as they are,** 14 messages, and in four of five in order, 30. So the change of order is not needed for it, unlike what the first rooms suggested.
+
+**What speaks against it**
+
+- Ten rooms whose losses lie between 169 and 718 show only a large effect. Fewer pairs were counted in order, 20,808 against 23,568; as shares 10.9 and 7.7 % were lost, which changes nothing.
+- In two rooms in order sends waited long: on two unslowed pages 4 and 6 s on average in 65304, on eight 2 to 8 s in 65305, and in no room as they are. Why is not known, and the patch is not ruled out. It sorts on every read, which took about 1 ms with 3,000 rows. Without these two rooms the others in order lost 289, 602 and 718, so no less either.
+- A row that was never begun is not in the waits, at any page. One join failed in each of three rooms, 65302 in both forms and 65304 in order.
+- **A phone was not looked at.** The slowed page, eight times slower for 30 s, had rows of this kind waiting over a second in one of five rooms as they are.
+- The figures are in [alm-server-held-messages-pages.csv](alm-server-held-messages-pages.csv).
 
 ## What a repair would be, as advice
 
