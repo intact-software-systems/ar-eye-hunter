@@ -5,7 +5,16 @@ import {
     AL_CONTROL_REPAIR_TYPE_ID,
     isALControlTypeId
 } from '../al-contracts/al-control-type-ids.ts';
+import { decodeALMessageValue } from '../al-contracts/al-message-persistence-validation.ts';
+import {
+    AL_EDGE_CONFIRMATION_TYPE_ID,
+    AL_EDGE_COPY_TYPE_ID,
+    AL_EDGE_EVERY_WAY_COPY_TYPE_ID,
+    AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
+} from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { toALMessageIdOfSender } from '../al-contracts/message-id/al-message-id.ts';
+import { isEdgeConfirmationBundle } from '../alm/edge-delivery/edge-confirmation-bundle.ts';
+import { decodeEdgeCopiedMessage } from '../alm/edge-delivery/edge-delivery-frames.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../api/api-json-value.ts';
 import {
     isSeededTransportFaultAction,
@@ -83,7 +92,7 @@ type TransportFaultStage = 'readiness' | 'frame' | 'backpressure';
 /**
  * Both carriers write `JSON.stringify(ALMessage)`, so these facts are read out of the AL envelope:
  * the typeId sits under `payload`, and a control payload's own identities are a JSON string in
- * `payload.resource`.
+ * `payload.resource`. A copy of edge delivery reads as the message it carries.
  */
 interface SerializedFrameFacts {
     readonly typeId: string | undefined;
@@ -91,11 +100,12 @@ interface SerializedFrameFacts {
     readonly referencedMsgId: string | undefined;
 }
 
-const CONTROL_TYPE_IDS = {
-    ack: AL_CONTROL_ACK_TYPE_ID,
-    nack: AL_CONTROL_NACK_TYPE_ID,
-    repair: AL_CONTROL_REPAIR_TYPE_ID
-} as const;
+/** With edge delivery a recipient's confirmation takes the place of its ACK. */
+const CONTROL_TYPE_IDS: Readonly<Record<NonNullable<TransportFaultMatch['controlType']>, readonly string[]>> = {
+    ack: [AL_CONTROL_ACK_TYPE_ID, AL_EDGE_CONFIRMATION_TYPE_ID, AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID],
+    nack: [AL_CONTROL_NACK_TYPE_ID],
+    repair: [AL_CONTROL_REPAIR_TYPE_ID]
+};
 
 export function createPassThroughTransportFaultPort(): TransportFaultPort {
     return { decideSend: () => ({ kind: 'pass' }), decideBackpressure: () => false };
@@ -253,7 +263,10 @@ function toTransportFaultStage(action: ScriptedTransportFault['action']): Transp
 }
 
 function matchesFault(match: TransportFaultMatch, facts: SerializedFrameFacts): boolean {
-    if (match.controlType !== undefined && facts.typeId !== CONTROL_TYPE_IDS[match.controlType]) {
+    if (
+        match.controlType !== undefined &&
+        (facts.typeId === undefined || !CONTROL_TYPE_IDS[match.controlType].includes(facts.typeId))
+    ) {
         return false;
     }
     if (match.typeId !== undefined && facts.typeId !== match.typeId) {
@@ -278,12 +291,20 @@ function toSerializedFrameFacts(serialized: string): SerializedFrameFacts | unde
 }
 
 function decodeSerializedFrameFacts(value: unknown): SerializedFrameFacts | undefined {
-    if (!isApiJsonObject(value)) {
+    const frame = isEdgeConfirmationBundle(value) ? value.first : value;
+    if (!isApiJsonObject(frame)) {
         return undefined;
     }
-    const id: ApiJsonObject = isApiJsonObject(value.id) ? value.id : {};
-    const payload: ApiJsonObject = isApiJsonObject(value.payload) ? value.payload : {};
+    const id: ApiJsonObject = isApiJsonObject(frame.id) ? frame.id : {};
+    const payload: ApiJsonObject = isApiJsonObject(frame.payload) ? frame.payload : {};
     const typeId = typeof payload.typeId === 'string' ? payload.typeId : undefined;
+    if (typeId === AL_EDGE_COPY_TYPE_ID || typeId === AL_EDGE_EVERY_WAY_COPY_TYPE_ID) {
+        const copied = decodeALMessageValue(frame).fold<ALMessage | undefined>(
+            () => undefined,
+            decodeEdgeCopiedMessage
+        );
+        return copied && { typeId: copied.payload.typeId, msgId: copied.id.msgId, referencedMsgId: undefined };
+    }
     return {
         typeId,
         msgId: typeof id.msgId === 'string' ? id.msgId : undefined,
