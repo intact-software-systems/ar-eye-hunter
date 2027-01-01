@@ -81,6 +81,22 @@ it('sends an unanswered move again under its request id, so it counts once', asy
     expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
 });
 
+it('names the seats that wait next, and keeps them when it sends the move again', async () => {
+    const [ada] = await court.openBoth();
+    ada.connection = 'unreachable';
+    await court.play('ada', 'first', [2]);
+    ada.connection = 'answers';
+    await court.advance(31_000);
+    const sent = court.sentBy('ada', 'append');
+    expect(sent.length).toBeGreaterThan(1);
+    for (const { requestId, change } of sent) {
+        expect(requestId).toBe(sent[0].requestId);
+        expect(change).toMatchObject({ value: 'first', alertSeats: [2] });
+    }
+    await court.play('ben', 'second');
+    expect(court.sentBy('ben', 'append')[0].change).toMatchObject({ value: 'second', alertSeats: [] });
+});
+
 it('waits without a request while the connection is lost, and goes on by itself', async () => {
     const [ada] = await court.openBoth();
     ada.setSocketOpen(false);
@@ -191,7 +207,7 @@ it('starts the waits over for another change, and drops the wait of the earlier 
     await court.play('ada', 'next');
     await court.advance(800);
     const sentNext = () => court.sentBy('ada', 'append').slice(3).map(({ change }) => change);
-    const next = { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 2, value: 'next' };
+    const next = { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 2, value: 'next', alertSeats: [] };
     expect(sentNext()).toEqual([next]);
     ada.connection = 'answers';
     await court.advance(300);

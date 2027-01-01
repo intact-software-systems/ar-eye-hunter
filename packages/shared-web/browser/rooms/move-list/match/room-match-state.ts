@@ -22,6 +22,8 @@ export interface RoomMatchRules {
 /** A move of this page's player that the list does not show yet. */
 export interface OwnRoomMove {
     readonly value: ApiJsonValue;
+    /** Kept with the move, because a retry that names other seats is another request. */
+    readonly alertSeats: readonly RoomMoveList.Seat['seat'][];
     readonly expectedNumber: number;
     readonly isUnanswered: boolean;
 }

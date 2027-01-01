@@ -30,7 +30,11 @@ export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRu
             ? null
             : { action: 'report', listId, lastNumber: list.lastNumber, value: report };
     }
-    return ownMove && { action: 'append', listId, expectedNumber: ownMove.expectedNumber, value: ownMove.value };
+    if (ownMove === null) {
+        return null;
+    }
+    const { expectedNumber, value, alertSeats } = ownMove;
+    return { action: 'append', listId, expectedNumber, value, alertSeats };
 }
 
 /** What this page reports: each seated player's rank, in seat order. Null while the match goes on. */

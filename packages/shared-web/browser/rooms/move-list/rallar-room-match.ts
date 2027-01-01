@@ -3,6 +3,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { computePresentRoomPlayers } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
@@ -79,8 +80,11 @@ export class RallarRoomMatch {
         return () => this.listeners.delete(listener);
     }
 
-    /** Plays this player's move after the moves shown now. It does nothing while an earlier one is on its way. */
-    play(value: ApiJsonValue): void {
+    /**
+     * Plays this player's move after the moves shown now. It does nothing while an earlier one is on its way. The server
+     * tells the away players of `alertSeats` about it; without them it tells nobody.
+     */
+    play(value: ApiJsonValue, alertSeats: readonly RoomMoveList.Seat['seat'][] = []): void {
         const { list, ownMove } = this.state;
         if (list === null || ownMove !== null || this.view.status !== 'playing') {
             return;
@@ -88,7 +92,7 @@ export class RallarRoomMatch {
         this.update({
             ...this.state,
             refusal: null,
-            ownMove: { value, expectedNumber: list.lastNumber + 1, isUnanswered: false }
+            ownMove: { value, alertSeats, expectedNumber: list.lastNumber + 1, isUnanswered: false }
         });
     }
 
