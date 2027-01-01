@@ -348,7 +348,7 @@ it arrived after 0.6 s.
 | Point                                                | Today                                         | This way                                                                  |
 | ---------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
 | Bytes on a poor network, 30 pages                    | 362 kB a message                              | 394                                                                       |
-| Code                                                 |                                               | About 3,200 lines more, and none of today's can go with this scope        |
+| Code                                                 |                                               | About 3,300 lines more, and none of today's can go with this scope        |
 | Timers                                               | 3                                             | 7                                                                         |
 | A room with an old tab                               | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
 | A player not subscribed to a topic granted meanwhile | Outside the audience, the receipt is complete | Named as missing                                                          |
@@ -385,11 +385,11 @@ The few sends of almost the largest payload, with a fan-out limit or without a r
 
 To delete today's way also takes a third release: tabs of the first one still send today's way and need relays that count.
 
-**Rows of one receipted message** that are no longer written: 2 at the sender, 5 at each relay, and a work row for each link that an
+**Rows of one receipted message** that are no longer written: 2 at the sender, 2 or 3 at each relay, and a work row for each link that an
 ACK crosses. For a `volatile` message these are rows in memory. This way's own frames still cost each page they cross the
 ordinary rows of a message.
 
-**What it adds**, before the fixes of the last review: 3,190 product lines net.
+**What it adds**, before the fixes of the last reviews: 3,190 product lines net. It is 3,341 now.
 
 | Purpose                                             | Lines |
 | --------------------------------------------------- | ----- |
@@ -409,26 +409,34 @@ Only about 20 of them fall away if this is the only way. So it does not pay for 
 
 ## How much there is to understand
 
-A receipted room send over RTC. #1612 is today's way with bundled ACKs.
+A receipted room send over RTC. #1612 is today's way with bundled ACKs. M2 is #1612 with another resend, on trial in
+`claude/alm-resend-wait-trial` (`65cd56dab`): when the sender's wait ends, a new message goes to the missing players alone, one
+shortest way to each. Everything here is read from the code; the files and lines are counted.
 
-|                                  | Today                                                               | #1612                   | This way                                                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| States of a relay                | A receipt row with every child, widened or given a new parent later | Same                    | None. It may hold confirmations for up to 25 ms                                                                                                 |
-| States of the sender             | A receipt row with attempts and the hops that completed             | Same                    | Open, awaits hand-over, ended; each recipient owes or has confirmed                                                                             |
-| States of a receiver             | Delivered, held, not subscribed, outside                            | Same                    | The positions it has of each stream                                                                                                             |
-| Timers                           | 3, of 2 s each                                                      | 4, with a 25 ms mark    | 7: resend 500 ms to 2 s, refused 250 ms, shared resend 50 ms, end 8 s, hold 25 ms, gap ask 100 to 150 ms, join 25 ms. Two more when a page goes |
-| Words on the wire                | The message, ACK, NACK                                              | And a bundle of ACKs    | The copy and the confirmation, each with a form for more ways, and the joined frame                                                             |
-| Receipt rows                     | Sender 2 or 3, each relay 5 and more                                | The same, fewer commits | None, or 1 at the sender of a saved message                                                                                                     |
-| Who decides to send again        | 4 places                                                            | 4 places                | 1, the sender's ledger. A receiver can ask                                                                                                      |
-| Files to follow one lost message | 14, of 4,293 lines, which serve other messages too                  | 16, of 4,549 lines      | 10, of 2,189 lines                                                                                                                              |
+|                                                     | Today                                                               | #1612                   | M2                                                                                          | This way                                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| States of a relay                                   | A receipt row with every child, widened or given a new parent later | Same                    | Same, and again for each resend                                                             | None. It may hold confirmations for up to 25 ms                                                                                                                                                   |
+| States of the sender                                | A receipt row with attempts and the hops that completed             | Same                    | The same row; in memory the ids of its resends, its misses and a round trip for each player | Open, awaits hand-over, ended; each recipient owes or has confirmed                                                                                                                               |
+| States of a receiver                                | Delivered, held, not subscribed, outside                            | Same                    | And "had it under another id"                                                               | The positions it has of each stream                                                                                                                                                               |
+| Timers of receipts                                  | 3, of 2 s each                                                      | 4, with a 25 ms mark    | 4. The sender's wait is 500 ms to 8 s by the round trips, and 500 ms before it measured any | 7: resend 500 ms to 2 s by the round trips and 2 s before it measured any, refused 250 ms, shared resend 50 ms, end 8 s, hold 25 ms, gap ask 100 to 150 ms, join 25 ms. Two more when a page goes |
+| Words on the wire                                   | The message, ACK, NACK                                              | And a bundle of ACKs    | And the id of the message that a resend stands for                                          | The copy and the confirmation, each with a form for more ways, and the joined frame                                                                                                               |
+| Rows for receipts alone                             | Sender 2 or 3, each relay 2 or 3                                    | The same, fewer commits | The same at the sender, and a set at each relay for each resend                             | None, or 1 at the sender of a saved message                                                                                                                                                       |
+| Who decides to send again                           | 4 places                                                            | 4 places                | The same 4                                                                                  | 1, the sender's ledger. A receiver can ask                                                                                                                                                        |
+| Files for one lost message                          | 12, of 3,455 lines                                                  | 14, of 4,100            | 21, of 4,818                                                                                | 11, of 2,320                                                                                                                                                                                      |
+| Product lines added and removed                     |                                                                     | 513 and 152             | 1,211 and 254                                                                               | 3,550 and 209                                                                                                                                                                                     |
+| A link on the way that is open and loses everything | Takes every way                                                     | Same                    | Every resend takes the one way, so it may fail; not tested                                  | The second resend takes every way                                                                                                                                                                 |
 
-All three share admission, the outbox rows, signing, the circuit breaker, forwarding and the hand-over to the server. This way replaces the
-receipts and not the carrier under them. While both ways exist, a developer must know both.
+The first three ways were counted by one list of files and this way by another, so the numbers compare roughly. Today's files serve other messages too.
+On all four a full or opening channel is tried again every 50 ms.
+
+All four share admission, the ordinary rows of a message, signing, the circuit breaker, forwarding and the hand-over to the server. This way replaces the
+receipts and not the carrier under them, and it is a second receipt system: while both exist, a developer must know both. M2 keeps one for all modes.
 
 **One lost message, today.** The sender's 2 s end; it plans a copy for the hops that may lead to the player; the relay sees a repeat,
 sends its stored ACKs up again and passes the copy to the children that still owe; the player's ACK goes up through each relay's row;
 the sender counts it. **This way.** The wait for the player ends, or the player asks; the sender sends a new copy to the player alone;
-relays pass it on; the player states what it has; the sender marks it.
+relays pass it on; the player states what it has; the sender marks it. **M2.** The sender's measured wait ends; it signs a new message for the missing
+players; each relay on the way opens a receipt row for it; the player hands it on under the first id, or only confirms it; the ACK goes up through those rows; the sender counts it for the first message.
 
 ## Rulings it touches
 
