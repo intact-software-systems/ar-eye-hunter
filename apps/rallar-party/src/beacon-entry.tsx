@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { InvitationPreview } from '@shared-react/temporary-game/game-invitations.tsx';
 import { GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
-import { gameMessages } from '@shared-react/temporary-game/game-translations.ts';
+import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 import { PublicGameViewer } from '@shared-react/temporary-game/public-game-viewer.tsx';
 import { hasPublicGameLink, readTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import {
@@ -34,7 +34,7 @@ export default function BeaconEntry() {
     const { language, choose, loading, failed } = useBeaconLanguage();
     const text = beaconText[language];
     return (
-        <GameMessagesContext.Provider value={gameMessages[language]}>
+        <GameMessagesContext.Provider value={gameTranslations[language]}>
             <div className="beacon" lang={language}>
                 <label className="beacon-language">
                     {text.language}

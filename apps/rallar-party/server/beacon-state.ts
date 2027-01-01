@@ -40,7 +40,7 @@ import {
     type BeaconStanding
 } from '../beacon-protocol.ts';
 import { beaconActivity } from '../public-description.ts';
-import { beaconHeat } from './beacon-pack.ts';
+import { computeBeaconHeat } from './compute-beacon-heat.ts';
 
 export const beaconAliases = ['Alba', 'Dawn', 'Echo', 'Finn', 'Luna', 'Reef'] as const;
 
@@ -105,7 +105,7 @@ const raceKeys = [
 
 export function closeBeaconHeat(race: BeaconRace): BeaconRace {
     const { players, position, course, seed, pack, matchId, roomRef } = race;
-    const heats = Array.from({ length: position }, (_, index) => beaconHeat(course, seed, index + 1));
+    const heats = Array.from({ length: position }, (_, index) => computeBeaconHeat(course, seed, index + 1));
     const rows = players.map(({ sessionId, principalId, counts }) => {
         const scores = counts.map((count, index) => computeBeaconPoints(heats[index], count));
         const points = scores.reduce((total, current) => total + current, 0);

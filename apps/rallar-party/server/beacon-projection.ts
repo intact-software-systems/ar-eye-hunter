@@ -6,13 +6,13 @@ import type {
     BeaconView,
     PublicBeaconView
 } from '../beacon-protocol.ts';
-import { beaconHeat } from './beacon-pack.ts';
 import { computeBeaconRoster, resolveBeaconSetup } from './beacon-roster.ts';
 import type {
     BeaconPlayer,
     BeaconRace,
     BeaconState
 } from './beacon-state.ts';
+import { computeBeaconHeat } from './compute-beacon-heat.ts';
 
 export function toBeaconPublication(
     { state, snapshot, now }: TemporaryGameTurn<BeaconState>
@@ -22,7 +22,7 @@ export function toBeaconPublication(
     }
     const { course, position, opens, closes, closed } = state;
     const counts = state.players.map((player) => player.counts[position - 1]);
-    const words = now >= opens && now < closes && !closed ? beaconHeat(course, state.seed, position) : [];
+    const words = now >= opens && now < closes && !closed ? computeBeaconHeat(course, state.seed, position) : [];
     const view: PublicBeaconView = {
         course,
         position,
@@ -80,7 +80,9 @@ export function toBeaconView(turn: TemporaryGameTurn<BeaconState>): BeaconView {
 
 function toRound(race: BeaconRace, now: number, player: BeaconPlayer | undefined): BeaconRound {
     const { position, opens, closes, closed, standings } = race;
-    const words = player && !closed && now >= opens && now < closes ? beaconHeat(race.course, race.seed, position) : [];
+    const words = player && !closed && now >= opens && now < closes
+        ? computeBeaconHeat(race.course, race.seed, position)
+        : [];
     return {
         matchId: player ? race.matchId : '',
         position,

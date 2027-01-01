@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
 import { InvitationPreview } from '@shared-react/temporary-game/game-invitations.tsx';
 import { GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
-import { gameMessages } from '@shared-react/temporary-game/game-translations.ts';
+import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 
 const scope = { applicationId: 'game', workspaceId: 'default' };
 const invitation = { kind: 'join' as const, roomRef: { ...scope, groupId: 'race' }, secret: 'a'.repeat(64) };
@@ -18,10 +18,10 @@ it('updates a completed preview and sign-in controls without clearing typed acco
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const container = document.createElement('main');
     const root = createRoot(container);
-    const screen = (language: keyof typeof gameMessages) =>
+    const screen = (language: keyof typeof gameTranslations) =>
         createElement(
             GameMessagesContext.Provider,
-            { value: gameMessages[language] },
+            { value: gameTranslations[language] },
             createElement(InvitationPreview, { invitation, publication: true }),
             createElement(AccountSignIn, { scope, baseUrl: 'https://example.org', children: () => null })
         );

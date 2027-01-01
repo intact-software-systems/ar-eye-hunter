@@ -3,7 +3,11 @@ import { createRoot } from 'react-dom/client';
 
 import { CatalogueBrand, CatalogueCard } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { hasPublicGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
-import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
+import {
+    TemporaryGame,
+    type TemporaryGamePlay,
+    type TemporaryGameProps
+} from '@shared-react/temporary-game/temporary-game.tsx';
 import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
 import {
@@ -38,7 +42,7 @@ const Sketch = lazy(() => import('./sketch-entry.tsx'));
 const drawing = location.pathname === '/sketch';
 const court = typing || drawing || hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
 
-function toPartyCatalogue(language: BeaconLanguage) {
+function toPartyCatalogue(language: BeaconLanguage): NonNullable<TemporaryGameProps<TriviaView>['catalogue']> {
     return {
         title: 'Party games',
         rules: (

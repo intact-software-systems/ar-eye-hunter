@@ -233,7 +233,7 @@ const beaconPack: Readonly<Record<BeaconCourse, readonly (readonly BeaconWord[])
     'ja-kana': japanese.map((entries) => entries.map(([display, reading]) => toBeaconWord(display, reading, [reading])))
 };
 
-export function beaconHeat(course: BeaconCourse, seed: string, heat: number): readonly BeaconWord[] {
+export function computeBeaconHeat(course: BeaconCourse, seed: string, heat: number): readonly BeaconWord[] {
     const bands = beaconPack[course];
     if (!Number.isInteger(heat) || heat < 1 || heat >= bands.length) {
         throw new RangeError('Beacon heat outside the pack');

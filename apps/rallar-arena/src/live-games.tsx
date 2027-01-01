@@ -9,7 +9,7 @@ import {
 import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
 import { useGamePublication } from '@shared-react/game-publication/use-game-publication.ts';
 import { GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
-import { gameMessages } from '@shared-react/temporary-game/game-translations.ts';
+import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { decodeGamePublications, gamePublicationPath } from '@shared/api/discovery/game-publication.ts';
 import type { GroupScope } from '@shared/api/group-types.ts';
@@ -136,7 +136,7 @@ function LiveSource({ gameKey, title, visible, source, select, setExhibitions }:
         >
             <h2>{text.live(title)}</h2>
             <p>{text.access(title)}</p>
-            <GameMessagesContext.Provider value={gameMessages[language]}>
+            <GameMessagesContext.Provider value={gameTranslations[language]}>
                 <AccountSignIn baseUrl={baseUrl} scope={scope}>
                     {(session, onUnauthorized) => (
                         <>

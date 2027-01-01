@@ -11,7 +11,6 @@ import {
     matchesBeaconWord
 } from '../beacon-course.ts';
 import { beaconCapacity, beaconScope } from '../beacon-protocol.ts';
-import { beaconHeat } from './beacon-pack.ts';
 import { toBeaconPublication, toBeaconView } from './beacon-projection.ts';
 import { computeBeaconRoster, resolveBeaconSetup, type BeaconRoster } from './beacon-roster.ts';
 import {
@@ -21,6 +20,7 @@ import {
     type BeaconRace,
     type BeaconState
 } from './beacon-state.ts';
+import { computeBeaconHeat } from './compute-beacon-heat.ts';
 
 export const beaconGame: TemporaryGame<BeaconState> = {
     binding: { ...beaconScope, namespace: 'rallar-party', storeName: 'beacon-dash' },
@@ -167,7 +167,7 @@ function submitWords(
     if (!player || index !== player.counts[race.position - 1] || index + words.length > 0xffffffff) {
         return Either.ofLeft('Check the confirmed word count.');
     }
-    const targets = beaconHeat(race.course, race.seed, race.position);
+    const targets = computeBeaconHeat(race.course, race.seed, race.position);
     if (
         !words.every((word, offset) =>
             typeof word === 'string' && matchesBeaconWord(race.course, targets[(index + offset) % targets.length], word)

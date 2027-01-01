@@ -6,7 +6,7 @@ import {
     matchesBeaconWord,
     normalizeBeaconInput
 } from '../../../apps/rallar-party/beacon-course.ts';
-import { beaconHeat } from '../../../apps/rallar-party/server/beacon-pack.ts';
+import { computeBeaconHeat } from '../../../apps/rallar-party/server/compute-beacon-heat.ts';
 
 it('preserves Norwegian letters and accepts decomposed uppercase input', () => {
     expect(normalizeBeaconInput('nb', 'ÆØA\u030a')).toBe('æøå');
@@ -41,7 +41,7 @@ it('folds committed kana readings without losing small kana, voiced marks or vow
 });
 
 it('scores complete words through repeated laps without giving any partial credit', () => {
-    const harbor = beaconHeat('en', 'morning', 1).filter((word) => ['bay', 'sail'].includes(word.target));
+    const harbor = computeBeaconHeat('en', 'morning', 1).filter((word) => ['bay', 'sail'].includes(word.target));
     expect(computeBeaconPoints(harbor, 0)).toBe(0);
     expect(computeBeaconPoints(harbor, 2)).toBe(7);
     expect(computeBeaconPoints(harbor, 60)).toBe(210);
@@ -52,9 +52,9 @@ it('replays five increasingly long courses with unambiguous spellings for every 
     for (const course of ['en', 'nb', 'ja-romaji', 'ja-kana'] as const) {
         let previous = 0;
         for (const heat of [1, 2, 3, 4, 5]) {
-            const words = beaconHeat(course, 'morning', heat);
-            expect(words).toEqual(beaconHeat(course, 'morning', heat));
-            expect(words).not.toEqual(beaconHeat(course, 'evening', heat));
+            const words = computeBeaconHeat(course, 'morning', heat);
+            expect(words).toEqual(computeBeaconHeat(course, 'morning', heat));
+            expect(words).not.toEqual(computeBeaconHeat(course, 'evening', heat));
             expect(new Set(words.map((word) => word.target)).size).toBeGreaterThanOrEqual(60);
             let points = 0;
             for (const word of words) {

@@ -1,6 +1,6 @@
 import { englishGameMessages } from './game-messages.ts';
 
-export const gameMessages = {
+export const gameTranslations = {
     en: englishGameMessages,
     nb: {
         entryFailed: 'Kunne ikke bli med. Rommet kan være fullt, utløpt eller utilgjengelig.',
