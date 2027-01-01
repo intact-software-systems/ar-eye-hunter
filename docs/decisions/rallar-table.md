@@ -83,7 +83,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 ### RT3
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by [RT73](rallar-table/rt73.md#rt73) for Checkers
 - Question: Who can accept turns when two people play Checkers?
 - Options: Dedicated server, peer consensus or the room creator as Rallar Game director.
 - Decision: Use the creator's browser for casual games. Require a two-player code room, share
@@ -304,7 +304,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 ### RT17
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by [RT73](rallar-table/rt73.md#rt73) for Checkers
 - Question: How can everyone switch games without scanning a new code?
 - Options: Create a new room per title or retain the original room and start fresh games inside it.
 - Decision: Keep the original Rallar admission, owner and group size. Each seat must agree to the same

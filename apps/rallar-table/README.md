@@ -175,16 +175,33 @@ Use a separate browser profile or device per player. Choose **Friend**, select
 the table size where offered and choose **Host private table**. Hosting and
 joining use temporary accounts scoped to one unlisted room. Open **Invite
 players** to share the private link or QR code. Guests choose **Join private
-table**. Everyone chooses **Ready**. Reload in the same browser to recover an
-active seat. Keep the invitation private. Camera frames are decoded locally.
+table**. Everyone chooses **Ready**, except in Checkers, which starts once both players are there.
+Reload in the same browser to recover an active seat. Keep the invitation private. Camera frames are decoded locally.
 
 For account play, choose **Use a Rallar account**, sign in and create a table.
 Share its link and join code separately. The recipient signs in and enters the code.
 
+### Checkers with a friend stays when you leave
+
+The server keeps the moves of friend Checkers in the room's move list. Nobody hosts, so either
+phone can lock and either page can close, also both at once. The page says whose turn it is and
+when your friend is away. Your own move still counts. Return with **Continue Checkers** in the library: with an
+account on any device where you are signed in, as a guest in the same browser.
+
+**← Library** leaves the page and keeps the game. **End game** asks once more and ends it for both.
+A friend who is away reads so when they continue. You can have several games at once. A rematch is a move in the
+same list: it can wait for an away friend, the seats stay and the colours swap.
+
+- Both players must be there together once, for the start.
+- An account table stays until somebody ends it. A private table lasts up to 4 hours, and by the server's default
+  only 15 minutes while both players are away (`emptyReturnWindowMs`).
+- A table takes 2,000 moves over all its games. After that the page asks you to end the game and open a new table.
+- **Choose another game** neither offers Checkers nor appears in it, because its moves belong to one room and one game.
+
 After a result, use **Remember opponent on this device** and give the person a local name.
 Both players can open **Play with friends**. Select a title and invite a saved player.
 Keep that page open while the recipient accepts or declines. The offer lasts up to five
-minutes and lapses after ten seconds without sender contact. Both people choose **Ready**.
+minutes and lapses after ten seconds without sender contact. Both people choose **Ready**, except in Checkers.
 If delivery is unavailable, create a QR table and share the code separately.
 
 For the same group, use **Choose another game** after a result. Everyone must agree.
@@ -199,13 +216,13 @@ Route /api (including WebSockets) to Rallar and both /table-play and /table-offe
 The Vite dev and preview configurations attach that server automatically. A static build by
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
-The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
+The original two-seat games except Checkers, and Backgammon and Kalah, trust the creator's browser. Keep it open.
 For the six games above, Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
-to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
+to rotate seats. Leaving ends the table, except in Checkers. A page that lost its connection returns by itself. It has one minute.
 In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
 the table, and a move made while the other player is away is sent when that player is back.
-No ranked play, durable saves or mixed computer and human rooms are provided.
+No ranked play, durable saves of other games or mixed computer and human rooms are provided.
 
 ## Install on a phone
 
