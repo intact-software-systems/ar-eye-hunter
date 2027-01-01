@@ -1,17 +1,18 @@
 import type { Page } from '@playwright/test';
 
+import { parseALWireText } from '../../../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import type { MessageTimes } from './machine-run.ts';
 
 interface SentMessage {
-    readonly sender: Page;
+    /** The sender, and each page the message reached. */
+    readonly seenBy: Set<Page>;
     readonly atEpochMs: number;
     readonly times: MessageTimesDraft;
-    arrived: boolean;
 }
 
 interface MessageTimesDraft {
     readonly arrivedAfterMs: number[];
-    neverArrived: number;
+    unseen: number;
 }
 
 /** The parts of a message on the WebSocket that tell whose it is and whether it is for the room. */
@@ -58,29 +59,29 @@ export class RoomMessages {
             times !== undefined && msgId !== undefined && message?.targets?.groupRef !== undefined &&
             !this.sent.has(msgId)
         ) {
-            this.sent.set(msgId, { sender, atEpochMs: Date.now(), times, arrived: false });
-            times.neverArrived++;
+            this.sent.set(msgId, { seenBy: new Set([sender]), atEpochMs: Date.now(), times });
+            times.unseen++;
         }
     }
 
     private noteReceived(receiver: Page, payload: string | Buffer): void {
         const message = this.sent.get(toMessageFrame(payload)?.id?.msgId ?? '');
-        if (message === undefined || message.sender === receiver) {
+        if (message === undefined || message.seenBy.has(receiver)) {
             return;
         }
         message.times.arrivedAfterMs.push(Date.now() - message.atEpochMs);
-        message.times.neverArrived -= Number(!message.arrived);
-        message.arrived = true;
+        message.times.unseen -= Number(message.seenBy.size === 1);
+        message.seenBy.add(receiver);
     }
 }
 
 function createMessageTimes(): MessageTimesDraft {
-    return { arrivedAfterMs: [], neverArrived: 0 };
+    return { arrivedAfterMs: [], unseen: 0 };
 }
 
 function toMessageFrame(payload: string | Buffer): MessageFrame | undefined {
     try {
-        return JSON.parse(String(payload));
+        return parseALWireText(String(payload)) as MessageFrame;
     }
     catch {
         return undefined;

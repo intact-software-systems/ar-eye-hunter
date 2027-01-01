@@ -31,7 +31,7 @@ export interface AnswerFigures {
 export interface MessageFigures {
     readonly what: string;
     readonly arrivals: number;
-    readonly neverArrived: number;
+    readonly unseen: number;
     readonly p50Ms: number | undefined;
     readonly p95Ms: number | undefined;
     readonly worstMs: number | undefined;
@@ -221,7 +221,7 @@ function toMessageFigures(what: string, rooms: readonly MessageTimes[]): Message
     return {
         what,
         arrivals: times.length,
-        neverArrived: rooms.reduce((sum, { neverArrived }) => sum + neverArrived, 0),
+        unseen: rooms.reduce((sum, { unseen }) => sum + unseen, 0),
         p50Ms: computeNearestRank(times, 0.5),
         p95Ms: computeNearestRank(times, 0.95),
         worstMs: computeNearestRank(times, 1)

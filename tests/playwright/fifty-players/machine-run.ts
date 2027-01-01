@@ -33,8 +33,11 @@ export interface AnswerTimes {
 export interface MessageTimes {
     /** From the sender's socket to each receiver's, in ms. */
     readonly arrivedAfterMs: readonly number[];
-    /** Messages that reached no other page, such as one whose lifetime ended on the way. */
-    readonly neverArrived: number;
+    /**
+     * Messages that reached no other page: their lifetime ended on the way, a newer value replaced them, only the server
+     * reads them, or nobody else was there yet.
+     */
+    readonly unseen: number;
 }
 
 /** One link from a page straight to another player's page. */

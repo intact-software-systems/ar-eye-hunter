@@ -32,8 +32,8 @@ function createMachineRun(machine: number): MachineRun {
         rooms: rooms.map((room) => ({
             ...room,
             messages: {
-                whileGathering: { arrivedAfterMs: [20, 1_200], neverArrived: 1 },
-                whilePlaying: { arrivedAfterMs: [30], neverArrived: 0 }
+                whileGathering: { arrivedAfterMs: [20, 1_200], unseen: 1 },
+                whilePlaying: { arrivedAfterMs: [30], unseen: 0 }
             },
             seatedAfterMs: 20_000,
             inPlay: { fromEpochMs: START, untilEpochMs: START + 120_000 },

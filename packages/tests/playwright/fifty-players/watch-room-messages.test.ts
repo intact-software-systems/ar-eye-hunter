@@ -30,8 +30,10 @@ describe('RoomMessages', () => {
         host.emit('framereceived', toFrame('one'));
         guest.emit('framereceived', toFrame('one'));
         vi.advanceTimersByTime(960);
+        // The server writes a copy again when its receipt is late.
+        guest.emit('framereceived', toFrame('one'));
         other.emit('framereceived', toFrame('one'));
-        expect(messages.toRecord().whileGathering).toEqual({ arrivedAfterMs: [40, 1_000], neverArrived: 1 });
+        expect(messages.toRecord().whileGathering).toEqual({ arrivedAfterMs: [40, 1_000], unseen: 1 });
     });
 
     it('keeps play apart from gathering, and leaves out the time between', () => {
@@ -44,8 +46,8 @@ describe('RoomMessages', () => {
         vi.advanceTimersByTime(7);
         guest.emit('framereceived', toFrame('played'));
         expect(messages.toRecord()).toEqual({
-            whileGathering: { arrivedAfterMs: [], neverArrived: 0 },
-            whilePlaying: { arrivedAfterMs: [7], neverArrived: 0 }
+            whileGathering: { arrivedAfterMs: [], unseen: 0 },
+            whilePlaying: { arrivedAfterMs: [7], unseen: 0 }
         });
     });
 
@@ -54,6 +56,6 @@ describe('RoomMessages', () => {
         const host = createPage(messages);
         host.emit('framesent', toFrame('receipt', { mode: 'unicast', toPeerId: 'server' }));
         host.emit('framesent', { payload: 'ping' });
-        expect(messages.toRecord().whileGathering.neverArrived).toBe(0);
+        expect(messages.toRecord().whileGathering.unseen).toBe(0);
     });
 });

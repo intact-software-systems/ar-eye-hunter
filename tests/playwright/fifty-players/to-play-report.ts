@@ -20,7 +20,7 @@ export function toPlayReport(verdict: PlayVerdict, runs: readonly MachineRun[]):
         '| --- | --- | --- | --- | --- |',
         ...verdict.answers.map(toAnswerRow),
         '',
-        '| Messages between players through the server | Arrived | Never arrived | p50 | p95 | Worst |',
+        '| Messages between players through the server | Arrived | Seen by no other page | p50 | p95 | Worst |',
         '| --- | --- | --- | --- | --- | --- |',
         ...verdict.messages.map(toMessageRow),
         '',
@@ -43,8 +43,8 @@ function toAnswerRow({ what, answers, p50Ms, p95Ms, worstMs }: AnswerFigures): s
     return `| ${[what, answers, ...[p50Ms, p95Ms, worstMs].map(toTime)].join(' | ')} |`;
 }
 
-function toMessageRow({ what, arrivals, neverArrived, p50Ms, p95Ms, worstMs }: MessageFigures): string {
-    return `| ${[what, arrivals, neverArrived, ...[p50Ms, p95Ms, worstMs].map(toTime)].join(' | ')} |`;
+function toMessageRow({ what, arrivals, unseen, p50Ms, p95Ms, worstMs }: MessageFigures): string {
+    return `| ${[what, arrivals, unseen, ...[p50Ms, p95Ms, worstMs].map(toTime)].join(' | ')} |`;
 }
 
 function toTime(timeMs: number | undefined): string {
