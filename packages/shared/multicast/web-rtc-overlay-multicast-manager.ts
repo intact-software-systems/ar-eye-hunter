@@ -616,10 +616,10 @@ export class WebRtcOverlayMulticastManager {
         return result!;
     }
 
-    /** Whether the room the message names holds the session, as far as this page knows. */
-    isInRoom(msg: ALMessage, sessionId: string): boolean {
+    /** Whether this page knows that the session is not in the room the message names; false while it knows no room. */
+    hasLeftRoom(msg: ALMessage, sessionId: string): boolean {
         const snapshot = this.readOutboundObservation(msg).room;
-        return snapshot !== undefined && isSessionInGroup(snapshot, sessionId);
+        return snapshot !== undefined && !isSessionInGroup(snapshot, sessionId);
     }
 
     /**

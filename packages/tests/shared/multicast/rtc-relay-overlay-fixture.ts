@@ -169,6 +169,8 @@ export interface RtcRelayOverlayFixture {
     openEdge(peerId: string): Promise<void>;
     /** The session's lane to `peerId`, as its outbound carrier sends over it. */
     readLane(peerId: string): QRtcDataChannel;
+    /** Leaves the session without what it knew of the room's sessions. */
+    forgetSnapshot(): void;
     /** Cancels a send of this session, as its handle does. */
     cancel(message: ALMessage): void;
     /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
@@ -361,6 +363,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     acceptSnapshot(snapshot: GroupSnapshot): void {
         this.dependencies.groups.accept('room', snapshot);
+    }
+
+    forgetSnapshot(): void {
+        this.dependencies.groups.delete('room');
     }
 
     acceptOtherRoom(snapshot: GroupSnapshot, overlay: OverlayInfo): void {

@@ -215,8 +215,8 @@ export class EdgeSenderLedger<Message> {
     }
 
     /**
-     * Takes the work due by `nowMs`. A copy names only recipients that are in the room: one that left has no route, and
-     * its refusal would only ask for the next try.
+     * Takes the work due by `nowMs`. A copy names nobody that left the room: there is no route to them, and its refusal
+     * would only ask for the next try.
      */
     takeDueWork(
         isPresent: (send: Message, recipient: string) => boolean,

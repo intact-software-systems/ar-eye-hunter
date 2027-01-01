@@ -44,7 +44,8 @@ export namespace EdgeDelivery {
         /** Admits a frame that an earlier send or an arrival caused, which spends no send quota. */
         enqueueUncharged(frame: ALMessage): Promise<ALOutboundEnqueueResult>;
         cancel(frameId: string, traceId: string): void;
-        isInRoom(message: ALMessage, sessionId: string): boolean;
+        /** False also while the page does not know who is in the room. */
+        hasLeftRoom(message: ALMessage, sessionId: string): boolean;
     }
 
     export interface Dependencies {
@@ -196,7 +197,7 @@ export class EdgeDelivery {
         const { selfSessionId, nowMs } = this.dependencies;
         for (const statement of decodeEdgeStatements(frame, selfSessionId)) {
             const receipts = this.sender.acceptStatement(frame.id.senderId, statement, nowMs());
-            receipts.forEach((receipt) => this.settleReceipt(receipt, []));
+            receipts.forEach((receipt) => this.settleReceipt(receipt));
         }
     }
 
@@ -204,7 +205,7 @@ export class EdgeDelivery {
         const { carrier, nowMs } = this.dependencies;
         const atMs = nowMs();
         const { copies, unconfirmed } = this.sender.takeDueWork(
-            (message, recipient) => carrier.isInRoom(message, recipient),
+            (message, recipient) => !carrier.hasLeftRoom(message, recipient),
             atMs
         );
         copies.forEach((copy) => this.sendFrame(this.toFrame(copy), copy));
@@ -248,19 +249,10 @@ export class EdgeDelivery {
         return frame;
     }
 
-    /**
-     * The time over RTC is over. When all who did not confirm have left the room, everybody who is still in it has the
-     * message, and the receipt is complete with the others outside it, as the server's own is (D532). Else the receipt is
-     * exhausted, which hands the message to a fallback carrier where there is one.
-     */
+    /** The time over RTC is over: a fallback carrier takes the message over, or the send has failed. */
     private settleUnconfirmed(receipt: EdgeSenderLedger.Receipt<ALMessage>): void {
-        const { carrier, settlements, nowMs, policy } = this.dependencies;
+        const { settlements, nowMs, policy } = this.dependencies;
         const { message, confirmed, missing } = receipt;
-        const left = missing.filter((recipient) => !carrier.isInRoom(message, recipient));
-        if (left.length === missing.length) {
-            this.settleReceipt({ ...receipt, missing: [] }, left);
-            return;
-        }
         this.lastFrameIds.delete(receipt.msgId);
         settlements({
             kind: 'receipt-exhausted',
@@ -280,7 +272,7 @@ export class EdgeDelivery {
         });
     }
 
-    private settleReceipt(receipt: EdgeSenderLedger.Receipt<ALMessage>, left: readonly string[]): void {
+    private settleReceipt(receipt: EdgeSenderLedger.Receipt<ALMessage>): void {
         const { message, confirmed, missing } = receipt;
         if (missing.length === 0) {
             this.lastFrameIds.delete(receipt.msgId);
@@ -294,11 +286,11 @@ export class EdgeDelivery {
             mode: 'receiver',
             confirmedHopPeerIds: [],
             unconfirmedHopPeerIds: [],
-            expectedRecipientPeerIds: [...confirmed, ...missing, ...left],
+            expectedRecipientPeerIds: [...confirmed, ...missing],
             confirmedRecipientPeerIds: confirmed,
             unconfirmedRecipientPeerIds: missing,
             refusedRecipientPeerIds: [],
-            outsideAudienceRecipientPeerIds: left,
+            outsideAudienceRecipientPeerIds: [],
             complete: missing.length === 0
         });
     }

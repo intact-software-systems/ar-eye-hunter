@@ -149,23 +149,60 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.countCopiesTo('d')).toBe(copies);
     });
 
-    it('says that everybody still here has it when the only one missing has left', async () => {
-        const room = new EdgeRoom({ layout: TREE });
+    it.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('ends over %s with a missing player named, also one that has left', async (_name, sendingSessionIds) => {
+        const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
         room.loses = ({ fromPeerId, toPeerId }) => fromPeerId === 'e' || toPeerId === 'e';
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
         await room.run(100);
         room.page('a').acceptSnapshot(toOriginSnapshotAfterLeave(createOriginSnapshot(Object.keys(TREE), 4), 'e'));
 
-        await room.run(8_000, 100);
+        await room.run(16_000, 100);
 
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({
-            kind: 'acknowledgement',
-            complete: true,
-            confirmedRecipientPeerIds: ['b', 'c', 'd'],
-            unconfirmedRecipientPeerIds: [],
-            outsideAudienceRecipientPeerIds: ['e']
+            kind: 'receipt-exhausted',
+            cause: 'budget',
+            confirmedPeerIds: ['b', 'c', 'd'],
+            unconfirmedPeerIds: ['e'],
+            outsideAudiencePeerIds: []
         });
+    });
+
+    it('names everybody as missing when nobody confirmed and the page does not know who is in the room', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = () => true;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(200);
+        room.page('a').forgetSnapshot();
+
+        await room.run(8_200, 100);
+
+        expect(room.readReceipts('a', message)).toMatchObject([{
+            kind: 'receipt-exhausted',
+            confirmedPeerIds: [],
+            unconfirmedPeerIds: ['b', 'c', 'd', 'e']
+        }]);
+    });
+
+    it('goes again soon after the page knows its room again, and counts nobody as left meanwhile', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = () => true;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(200);
+        room.page('a').forgetSnapshot();
+        await room.run(1_500);
+
+        room.loses = () => false;
+        room.page('a').acceptSnapshot(createOriginSnapshot(Object.keys(TREE), 4));
+        await room.run(400);
+
+        expect(room.deliveredIds('e')).toEqual([message.id.msgId]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
     });
 
     it('stops sending a message its sender cancelled', async () => {
