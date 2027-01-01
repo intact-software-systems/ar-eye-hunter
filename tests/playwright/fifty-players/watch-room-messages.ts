@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { parseALWireText } from '../../../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts';
+import type { GroupRef } from '../../../packages/shared/api/group-types.ts';
 import type { MessageTimes } from './machine-run.ts';
 
 interface SentMessage {
@@ -18,7 +19,7 @@ interface MessageTimesDraft {
 /** The parts of a message on the WebSocket that tell whose it is and whether it is for the room. */
 interface MessageFrame {
     readonly id?: { readonly msgId?: string; };
-    readonly targets?: { readonly groupRef?: unknown; };
+    readonly targets?: { readonly groupRef?: GroupRef; };
 }
 
 /**
