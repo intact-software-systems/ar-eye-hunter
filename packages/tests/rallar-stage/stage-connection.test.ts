@@ -81,7 +81,7 @@ it('says nothing about a page that entered in time', async () => {
     expect(connection.getState()).toEqual({ kind: 'here' });
 });
 
-it('does not count the time that the page is hidden', async () => {
+it('counts only the time that the page is shown', async () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const connection = openConnection(neverAnswered);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -89,6 +89,8 @@ it('does not count the time that the page is hidden', async () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(6_999);
     expect(connection.getState()).toEqual({ kind: 'entering', isSlow: false });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connection.getState()).toEqual({ kind: 'entering', isSlow: true });
 });
 
 it('does not turn slow after it stopped', async () => {
@@ -116,16 +118,21 @@ it('says that a visible page without a network cannot reach the server', async (
     expect(connection.getState()).toEqual({ kind: 'here' });
 });
 
-it('goes on saying that the server cannot be reached when the platform gives up its socket', async () => {
+it('goes on saying that the server cannot be reached when the platform gives up its socket, until it is back', async () => {
     const ws = new FakeSocket();
     let answer = async (): Promise<void> => {};
     const connection = openConnection(() => answer(), ws);
     await vi.advanceTimersByTimeAsync(0);
-    answer = neverAnswered;
+    const wayBack = Promise.withResolvers<void>();
+    answer = () => wayBack.promise;
 
     ws.changeStatus(RECONNECTING);
     await vi.advanceTimersByTimeAsync(7_000);
     expect(connection.getState()).toEqual({ kind: 'entering', isSlow: true });
     ws.end('reconnect-exhausted');
     expect(connection.getState()).toEqual({ kind: 'entering', isSlow: true });
+
+    wayBack.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.getState()).toEqual({ kind: 'here' });
 });
