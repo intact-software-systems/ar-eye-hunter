@@ -12,6 +12,7 @@ import {
     button,
     drawInQuickWorld,
     picture,
+    swimDialog,
     worldFile
 } from './studio-controls.ts';
 
@@ -272,7 +273,9 @@ test('previewing the same lake limits Next spot to the selected area without a r
         const spot = page.getByLabel('Release position');
         expect.soft((await spot.boundingBox())!.height).toBeLessThanOrEqual(44);
         await expect.soft(button(page, 'Choose area')).toBeInViewport({ ratio: .98 });
-        await expect.soft(button(page, 'Choose spot')).toBeInViewport({ ratio: .98 });
+        await expect.soft(swimDialog(page).getByRole('button', { name: 'Choose spot', exact: true })).toBeInViewport({
+            ratio: .98
+        });
     }
     await page.setViewportSize(viewport);
     await button(page, 'Choose area').click();

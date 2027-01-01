@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 async function adventure(page: Page, title: string) {
     await page.goto('/#studio');
     for (const name of ['Build', 'Games', 'Open adventures']) {
-        await button(page, name).click({ timeout: 4500 });
+        await button(page, name).click();
     }
     await page.getByLabel('Adventure idea').selectOption(title);
 }
