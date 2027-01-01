@@ -1,22 +1,23 @@
 import { build, type BuildOptions } from 'esbuild';
 import { join, resolve } from 'node:path';
 
+import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
-import { createNarrowResendArmPlugin, toNarrowResendSetting } from './narrow-resend-arm-plugin.ts';
+import { createNarrowResendPlugin } from './narrow-resend-plugin.ts';
 import { createServerEarlyArmPlugin } from './server-early-arm-plugin.ts';
 
-/** When `ends-joining` hands over at the latest, as judged. */
-export const NARROW_RESENDS_END_AFTER_MS = 8_000;
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 
-/** The trial's page with the product as `arm` has it, in a browser and on the bench alike. */
-export function toEdgeTrialPageEntry(arm: EdgeTrialArm, narrowResendsEndAfterMs: number): BuildOptions {
-    const narrowResend = toNarrowResendSetting(arm, narrowResendsEndAfterMs);
+/** The trial's page with the product as `arm` and `narrowResend` have it, in a browser and on the bench alike. */
+export function toEdgeTrialPageEntry(
+    arm: EdgeTrialArm,
+    narrowResend: NarrowResendSetting | undefined
+): BuildOptions {
     return {
         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
         plugins: [
             ...(arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []),
-            ...(narrowResend === undefined ? [] : [createNarrowResendArmPlugin(narrowResend)])
+            ...(narrowResend === undefined ? [] : [createNarrowResendPlugin(narrowResend)])
         ]
     };
 }
@@ -38,7 +39,7 @@ export async function bundleBrowserScript(entry: BuildOptions): Promise<string> 
 
 export async function bundleEdgeTrialPage(
     arm: EdgeTrialArm,
-    narrowResendsEndAfterMs = NARROW_RESENDS_END_AFTER_MS
+    narrowResend: NarrowResendSetting | undefined
 ): Promise<string> {
-    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm, narrowResendsEndAfterMs), format: 'esm' });
+    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm, narrowResend), format: 'esm' });
 }

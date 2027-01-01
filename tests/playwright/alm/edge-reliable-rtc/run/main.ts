@@ -6,8 +6,9 @@ import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conform
 
 import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
-import { bundleEdgeTrialPage, NARROW_RESENDS_END_AFTER_MS } from './bundle-edge-trial-page.ts';
+import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
+import { NARROW_RESEND_OPTIONS, toNarrowResendSetting } from './narrow-resend-plugin.ts';
 import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
 import { runEdgeTrial } from './run-edge-trial.ts';
 import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from './to-edge-trial-repair.ts';
@@ -27,8 +28,7 @@ const { values } = parseArgs({
         'ack-timeout': { type: 'string', default: '2000' },
         resends: { type: 'string', default: '3' },
         ...EDGE_TRIAL_REPAIR_OPTIONS,
-        /** Of `today-narrow-resend-early` alone: after the last moment for a resend the receipt ends. */
-        'narrow-ends-after': { type: 'string', default: String(NARROW_RESENDS_END_AFTER_MS) },
+        ...NARROW_RESEND_OPTIONS,
         'gap-wait': { type: 'string', default: '300' },
         /** A condition of the severe-environment profile. */
         condition: { type: 'string', default: 'good' },
@@ -80,7 +80,7 @@ await mkdir(values.out, { recursive: true });
 const arms = values.arms.split(',').map((name) => resolveEdgeTrialArm('--arms', name));
 const scriptByArm = new Map<EdgeTrialArm, string>();
 for (const arm of arms) {
-    const script = await bundleEdgeTrialPage(arm, Number(values['narrow-ends-after']));
+    const script = await bundleEdgeTrialPage(arm, toNarrowResendSetting(values));
     scriptByArm.set(arm, script);
     if (values.profile) {
         // The profiles name functions by their line in this file.

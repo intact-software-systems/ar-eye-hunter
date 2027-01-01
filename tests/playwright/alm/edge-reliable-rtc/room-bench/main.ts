@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import type { AlmSevereConditionName } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
+import { NARROW_RESEND_OPTIONS, toNarrowResendSetting } from '../run/narrow-resend-plugin.ts';
 import { resolveEdgeTrialArm } from '../run/resolve-edge-trial-arm.ts';
 import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from '../run/to-edge-trial-repair.ts';
 import { runRoomBench } from './run-room-bench.ts';
@@ -23,6 +24,7 @@ const { values } = parseArgs({
         'ack-timeout': { type: 'string', default: '2000' },
         resends: { type: 'string', default: '3' },
         ...EDGE_TRIAL_REPAIR_OPTIONS,
+        ...NARROW_RESEND_OPTIONS,
         'gap-wait': { type: 'string', default: '300' },
         condition: { type: 'string', default: 'good' },
         'pair-stay': { type: 'string', default: '9000' },
@@ -57,6 +59,7 @@ const arm = resolveEdgeTrialArm('--arm', values.arm);
 await mkdir(values.out, { recursive: true });
 const { run, cost, serverLog } = await runRoomBench({
     arm,
+    narrowResend: toNarrowResendSetting(values),
     closedLink: values.fault === undefined ? undefined : toClosedLinkPlan({
         fault: values.fault,
         choice: values['close-choice'],
