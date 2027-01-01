@@ -305,7 +305,7 @@ export class EdgeDelivery {
     private runDueWork(): void {
         const { carrier, savedSends, nowMs } = this.dependencies;
         const atMs = nowMs();
-        const { copies, dueMsgIds, unconfirmed, expired } = this.sender.takeDueWork(
+        const { copies, movedMsgIds, unconfirmed, expired } = this.sender.takeDueWork(
             (message) => carrier.readRoomSessionIds(message),
             atMs
         );
@@ -313,7 +313,7 @@ export class EdgeDelivery {
             this.cancelFrames(copy.message, copy.replacedFrameIds);
             this.sendCopy(copy);
         }
-        dueMsgIds.forEach((msgId) => this.saveOpenSend(msgId));
+        movedMsgIds.forEach((msgId) => this.saveOpenSend(msgId));
         unconfirmed.forEach((receipt) => this.settleUnconfirmed(receipt));
         expired.forEach((receipt) => savedSends.acceptEnd(receipt));
         this.receiver.takeDueConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));

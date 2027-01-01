@@ -2,9 +2,6 @@ import type { EdgeRoundTrips } from './edge-round-trips.ts';
 import type { EdgeSendStream } from './edge-send-streams.ts';
 import type { EdgeSenderLedger } from './edge-sender-ledger.ts';
 
-/** One that is credited and one more that gives time to read. With a third, a page that stops irregularly misses the hand-over more often. */
-const MAX_STANDSTILLS = 2;
-
 /** What the sender waits for from one recipient that has not confirmed. */
 interface OwedConfirmation {
     /** The number of the message's last copy that named the recipient. */
@@ -32,8 +29,6 @@ export interface EdgeOpenSend<Message> {
     readonly position: number;
     /** Undefined until a copy left the page: a wait for an open channel takes nothing of the time for confirmations. */
     endsAtMs: number | undefined;
-    /** How often time in which the page stood still was passed over for it. */
-    standstills: number;
     /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
     isAdmitting: boolean;
     /** By its number less one; refused ones too. */
@@ -92,23 +87,20 @@ export function waitAsEdgeMeasured<Message>(
 }
 
 /**
- * A page that was frozen, or whose device slept, has yet to read what came meanwhile. That time does not count, as the
- * time without a page does not (D1406): the send ends as much later, and whoever is still missing gets a copy after one
- * more wait. Never two such waits in a row, so that a page whose timers are always that late sends too. A page that
- * stands still again only gets the time to read, and only once more, so that the fallback carrier has its turn.
- * Answers whether the send's times moved.
+ * A page that was frozen, or whose device slept, has yet to read what came meanwhile. That time does not count for a send
+ * over this carrier alone, which would end as failed: it ends as much later, and whoever is still missing gets a copy
+ * after one more wait. Never two such waits in a row, so that a page whose timers are always that late sends too. With a
+ * fallback carrier the time goes on, as that one brings the message. Answers whether the send's times moved.
  */
 export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, maxMs: number, nowMs: number): boolean {
-    if (opened.endsAtMs === undefined) {
+    if (opened.endsAtMs === undefined || opened.send.hasFallback) {
         return false;
     }
     const standstillMs = nowMs - computeEarliestEdgeDueAtMs([opened]);
-    if (standstillMs <= maxMs || opened.standstills === MAX_STANDSTILLS) {
+    if (standstillMs <= maxMs) {
         return false;
     }
-    opened.standstills += 1;
-    const creditMs = opened.standstills === 1 ? standstillMs : 0;
-    const endsAtMs = Math.max(opened.endsAtMs + creditMs, nowMs + maxMs);
+    const endsAtMs = Math.max(opened.endsAtMs + standstillMs, nowMs + maxMs);
     opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
     for (const [recipient, owed] of opened.owed) {
         if (owed.dueAtMs <= nowMs && owed.dueFor !== 'standstill') {

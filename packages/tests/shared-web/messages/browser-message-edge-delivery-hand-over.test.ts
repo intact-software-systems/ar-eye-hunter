@@ -42,21 +42,36 @@ describe('a room message over RTC with the server as its fallback, whose two end
         expect(page.room.carried.slice(copies).filter(({ message: frame }) => frame.payload.typeId === AL_EDGE_COPY_TYPE_ID)).toEqual([]);
     });
 
-    it.each([
-        ['this way', undefined],
-        ['today\'s way', []]
-    ])('does not go to the server over %s when everybody confirmed while its page was frozen for 20 s', async (_name, sendingSessionIds) => {
-        const page = createSendingPage({ sendingSessionIds });
-        page.room.linkDelayMs = 20;
-        const message = createRoomSend('a', 'hello', 'receiver');
-        const handle = page.send(message);
-        await page.room.freeze('a');
-        await page.room.run(20_000, 100);
+    describe('whose page was frozen for 20 s while everybody confirmed', () => {
+        const sendAndFreeze = async (sendingSessionIds: readonly string[] | undefined) => {
+            const page = createSendingPage({ sendingSessionIds });
+            page.room.linkDelayMs = 20;
+            const message = createRoomSend('a', 'hello', 'receiver');
+            const handle = page.send(message);
+            await page.room.freeze('a');
+            await page.room.run(20_000, 100);
 
-        await page.room.wake('a', 'timers');
-        await page.room.run(6_000, 100);
+            await page.room.wake('a', 'timers');
+            await page.room.run(6_000, 100);
+            return { page, message, handle };
+        };
 
-        expect(page.wsMessages).toEqual([]);
-        expect(handle.lifecycle().state).toBe('acknowledged');
+        it('goes to the server once over this way, as its time is over, and does not fail', async () => {
+            const { page, message, handle } = await sendAndFreeze(undefined);
+
+            expect(page.wsMessages.map(({ id }) => id.msgId)).toEqual([message.id.msgId]);
+            expect(handle.lifecycle()).toMatchObject({
+                evidence: { carrierFallback: { from: 'rtc', to: 'ws', reason: 'receipt-exhausted' } }
+            });
+            expect(['failed', 'expired']).not.toContain(handle.lifecycle().state);
+            expect(await page.room.readApplicationsWith(message)).toEqual(['b', 'c', 'd', 'e']);
+        });
+
+        it('does not go to the server over today\'s way', async () => {
+            const { page, handle } = await sendAndFreeze([]);
+
+            expect(page.wsMessages).toEqual([]);
+            expect(handle.lifecycle().state).toBe('acknowledged');
+        });
     });
 });

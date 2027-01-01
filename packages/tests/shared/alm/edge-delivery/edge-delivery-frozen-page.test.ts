@@ -100,3 +100,72 @@ describe.each([
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'receipt-exhausted', unconfirmedPeerIds: ['d'] });
     });
 });
+
+describe('a room send this way whose sender freezes', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(Date.parse('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it.each([
+        { startsAfterMs: 300, forMs: 10_000 },
+        { startsAfterMs: 3_000, forMs: 6_000 },
+        { startsAfterMs: 3_000, forMs: 10_000 }
+    ])('goes again after waking, over RTC alone, when it freezes after $startsAfterMs ms for $forMs ms', async ({ startsAfterMs, forMs }) => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = ({ toPeerId }) => toPeerId === 'd';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message, 'hold');
+        await room.run(startsAfterMs, 50);
+        room.loses = () => false;
+
+        await room.freeze('a');
+        await room.run(forMs, 100);
+        await room.wake('a', 'timers');
+        await room.run(9_000, 100);
+
+        expect(room.readEnds('a', message)).toEqual(['acknowledged']);
+        expect(await room.readApplicationsWith(message)).toEqual(EVERYBODY);
+    });
+
+    it.each([
+        { frozenMs: 4_500, runsMs: 500 },
+        { frozenMs: 5_000, runsMs: 1_000 },
+        { frozenMs: 3_500, runsMs: 1_500 }
+    ])('reaches, over RTC alone, a player who comes back after 21 s while it freezes for $frozenMs ms and runs $runsMs ms', async ({ frozenMs, runsMs }) => {
+        const room = new EdgeRoom({ layout: TREE });
+        const message = createRoomSend('a', 'hello');
+        const sentAtMs = Date.now();
+        room.loses = ({ toPeerId }) => toPeerId === 'd' && Date.now() < sentAtMs + 21_000;
+        await room.page('a').enqueue(message, 'hold');
+        while (Date.now() < sentAtMs + 29_000) {
+            await room.freeze('a');
+            await room.run(frozenMs, 100);
+            await room.wake('a', 'timers');
+            await room.run(runsMs, 100);
+        }
+
+        expect(room.readEnds('a', message)).toEqual(['acknowledged']);
+        expect(await room.readApplicationsWith(message)).toEqual(EVERYBODY);
+    });
+
+    it('is handed over as soon as the page wakes after its 8 s', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = ({ toPeerId }) => toPeerId === 'd';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message, 'hand-over');
+        await room.run(300, 100);
+
+        await room.freeze('a');
+        await room.run(10_000, 100);
+        await room.wake('a', 'timers');
+        await room.run(100);
+
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'receipt-exhausted' });
+    });
+});

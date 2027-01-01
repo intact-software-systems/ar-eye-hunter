@@ -29,6 +29,37 @@ function createSavingRoom(sendingSessionIds: readonly string[] | undefined): Edg
     return new EdgeRoom({ layout: TREE, sendingSessionIds, savedSendsDbName: crypto.randomUUID() });
 }
 
+/** How long after the send another carrier got its turn, when the page freezes, wakes and reloads for 40 s, and nobody reaches `d`. */
+async function measureHandOverMs(
+    sendingSessionIds: readonly string[] | undefined,
+    { frozenMs, runsMs }: { readonly frozenMs: number; readonly runsMs: number; }
+): Promise<number | undefined> {
+    const sentAtMs = Date.now();
+    const endsAtMs: number[] = [];
+    const room = new EdgeRoom({
+        layout: TREE,
+        sendingSessionIds,
+        savedSendsDbName: crypto.randomUUID(),
+        onSettlement: (sessionId, { kind, atMs }) => {
+            if (sessionId === 'a' && kind === 'receipt-exhausted') {
+                endsAtMs.push(atMs);
+            }
+        }
+    });
+    room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+    await room.page('a').enqueue(createSavedSend('hello'), 'hand-over');
+    await room.run(300, 100);
+    while (endsAtMs.length === 0 && Date.now() < sentAtMs + 40_000) {
+        await room.freeze('a');
+        await room.run(frozenMs, 100);
+        await room.wake('a', 'timers');
+        await room.run(runsMs, 100);
+        await room.reload('a');
+        await room.run(100, 100);
+    }
+    return endsAtMs[0] && endsAtMs[0] - sentAtMs;
+}
+
 /** What the storage holds of `message` lost a field. */
 function corruptSavedRow({ id }: ALMessage): void {
     const read = IndexedDbAdmissionBackend.prototype.readNamespaceRows;
@@ -201,6 +232,16 @@ describe('a saved room send over RTC whose page reloads', () => {
 
             const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
             expect(Math.abs(end!.atMs - sentAtMs - 12_350)).toBeLessThan(500);
+        });
+
+        it.each([
+            { frozenMs: 4_500, runsMs: 0 },
+            { frozenMs: 4_500, runsMs: 500 },
+            { frozenMs: 5_000, runsMs: 1_000 },
+            { frozenMs: 3_500, runsMs: 1_500 },
+            { frozenMs: 7_000, runsMs: 0 }
+        ])('is handed over before its deadline when the page freezes for $frozenMs ms, runs $runsMs ms and reloads, again and again', async (cycle) => {
+            expect(await measureHandOverMs(sendingSessionIds, cycle)).toBeLessThan(30_000);
         });
 
         it('has all its time still when the page reloads again and again before a copy could leave', async () => {
@@ -377,6 +418,34 @@ describe('a saved room send over RTC whose page reloads', () => {
         await room.reload('a', { watch: (resumed) => watched.push(...resumed.map(({ id }) => id.msgId)) });
 
         expect(watched).toEqual([message.id.msgId]);
+    });
+
+    it.each([
+        { frozenMs: 4_500, runsMs: 0 },
+        { frozenMs: 7_000, runsMs: 2_000 },
+        { frozenMs: 10_000, runsMs: 0 }
+    ])(
+        'is handed over this way when the page first runs after its 8 s, when it freezes for $frozenMs ms, runs $runsMs ms and reloads, again and again',
+        async (cycle) => {
+            expect(await measureHandOverMs(undefined, cycle)).toBeLessThan(8_000 + cycle.frozenMs + 500);
+        }
+    );
+
+    it('reaches this way who misses it, over RTC alone, when the page was away for 30 s and its links take 3 s', async () => {
+        const room = createSavingRoom(undefined);
+        room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+        const message = createSavedSend('hello', { constraints: { expiresAtMs: Date.now() + 120_000 } });
+        await room.page('a').enqueue(message);
+        await room.run(3_000, 100);
+        room.loses = () => false;
+
+        await room.reload('a', { awayMs: 30_000, openingPeerIds: ['b', 'c'] });
+        await room.run(3_000, 100);
+        await Promise.all(['b', 'c'].map((peerId) => room.page('a').openEdge(peerId)));
+        await room.run(9_000, 100);
+
+        expect(room.readEnds('a', message)).toEqual(['acknowledged']);
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
     });
 
     it('is handed over this way in time when no copy left before the reload and no link comes back', async () => {

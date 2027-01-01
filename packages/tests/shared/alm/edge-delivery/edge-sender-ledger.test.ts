@@ -548,6 +548,31 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.hasEnded('m1')).toBe(true);
         });
 
+        it('names a send whose times moved once, also when it stood still twice in a row and is due', () => {
+            const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
+            open(ledger, toSend('m1'), START_MS);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 6_000).movedMsgIds).toEqual(['m1']);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 12_000)).toMatchObject({ movedMsgIds: ['m1'], copies: [{ msgId: 'm1' }] });
+        });
+
+        it('goes on sending over this carrier alone when every timer is that late', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1', { expiresAtMs: START_MS + 60_000 }), START_MS);
+
+            let copies = 0;
+            let nowMs = START_MS;
+            while (ledger.getEarliestDueAtMs() !== undefined) {
+                nowMs = ledger.getEarliestDueAtMs()! + 5_000;
+                const work = ledger.takeDueWork(everybodyIsPresent, nowMs);
+                copies += work.copies.length;
+                expect(work.unconfirmed).toEqual([]);
+            }
+
+            expect(copies).toBeGreaterThan(2);
+            expect(nowMs).toBeLessThanOrEqual(START_MS + 65_000);
+        });
+
         it('names who is missing before the message\'s deadline when the page stands still at irregular times', () => {
             const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
             open(ledger, toSend('m1', { hasFallback: true }), START_MS);

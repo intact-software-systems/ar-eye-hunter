@@ -202,10 +202,12 @@ freeze does not make it forget.
   path of the old one alone, over the page that was gone, until the 15 s of overlap were over. The accepted layout decides now.
 - **A sender that stood still.** At waking all its times had passed, so it ended each message and named everybody, while
   their confirmations waited unread. Those live 8 s, so after 20 s it could not use them either. The time a page stood still
-  does not count now, as time without a page does not (D1406), but only once for each message. The next time the page only gets 2 s to read
-  what waits, and after that the time counts, so that the server gets its turn. In 4,000 made-up sequences of freezes and a player nobody reaches,
-  43 messages passed their deadline before that, and 694 when a third time was passed over. Today's way loses the hand-over in such cases too. It counts as such when the page is more than 2 s late for a
-  send. Nothing goes again at waking: whoever is still missing gets one copy after one more wait. A message past its own
+  does not count now for a send over RTC alone, until the message's own deadline. It counts as such when the page is more than 2 s late for a
+  send. Nothing goes again at waking: whoever is still missing gets one copy after one more wait. With a fallback carrier the time goes on, and the
+  server takes over when the page first runs after the 8 s. That may cost one message too many at the server, which then brings it to everybody whose confirmation the page has not read. Today's way spares that after 20 s. Nothing is lost by it. Three other rules were measured.
+  With no credit at all, a send over RTC alone ended `failed` after a freeze of 10 s although everybody had the message. With none after
+  a reload, one ended `failed` after 10 s away although it then arrived. A count of the credits, saved or not, ended sends over RTC alone that
+  could still arrive. Without saving it, a page that froze and reloaded again and again kept the server out until the deadline. A message past its own
   deadline still ends.
 
 **What differs from today.**
@@ -254,7 +256,7 @@ Scope `full`, one machine with 4 cores. Off: commits `9e91b9126` to `e0533cefb`.
 
 On, 85 of 94 and 72 of 79 passed. The cells that failed are the 11 of the table below, and no other. In the runs with the setting off the
 whole machine stood still twice for 27 s and more, and the family stopped there. The cells left over ran on their own, and count as that
-run says. The lane with the setting off did not run again on `bf7e875ba`.
+run says. The lane with the setting off did not run again on `bf7e875ba`, and neither ran since the rule for a sender that stood still changed.
 
 **Repaired.** The first was found here and repaired otherwise later. Each has a test that failed before.
 
@@ -323,6 +325,10 @@ application that reloaded a second copy. So the page saves it.
 time without a page does not count. Here a row is saved each time the send falls due for a missing player, also for one who has left the room and gets no copy, and each time a copy leaves.
 That is at most 2 s apart, and only what passed beyond that
 counts as time away.
+
+**Open: the number of copies starts again after a reload.** The third copy takes every way, past a link that is open and loses everything.
+A page that reloads after 1 s and then every 1 to 3.5 s never sends a third one. In a room with such a link its send ended `failed`, and the player never got it,
+where today's way delivered. With one reload it arrived after 5.3 s. Not repaired: either the row saves the number, or the first copy after a reload takes every way, which costs frames.
 
 ## Against today's way
 
@@ -461,7 +467,7 @@ and over `rtc` alone it gets none.
 - **Two changes to D1370**: the second resend takes every way, and a frame follows the new layout before the replaced one (D1510).
 - **Players who left.** Over `rtc` alone a message that only misses them ends `failed` and names them, as today. Should it say that they left?
 - **A topic that became granted** while pages stay connected: is "missing" right for a player who has not subscribed, where today's receipt leaves them out?
-- **A sender that stood still.** The time is credited once, and the next time gives 2 s more to read (D1510). Today's way stretches as well, by its own count of waits.
+- **A sender that stood still.** Over RTC alone the time does not count, until the message's deadline; with a fallback carrier it does (D1510). Today's way stretches both, by its own count of waits.
 - **The modes that stay on today's way.** No app uses them over RTC. Only if they move or go can any of today's code go.
 - **The bundle budget.** `browser/rallar.ts` measures 399.3 KiB. Its limit was 390 and was raised to 399 on this branch without asking.
 - None other yet. A server write that is added, moved or widened is not planned; if one turns out to be needed, that part
