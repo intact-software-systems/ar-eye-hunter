@@ -1,9 +1,18 @@
+import {
+    Bird,
+    Bug,
+    Car,
+    Fish,
+    Footprints,
+    MapPin,
+    PawPrint,
+    Sailboat
+} from 'lucide-react';
 import { useContext, useState } from 'react';
 
 import { TrayVisible } from '../controls/settings/advanced-tools.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { AbilityIcon } from './ability-icon.tsx';
 import {
     ChangeMovement,
     type SwimReturn,
@@ -18,6 +27,17 @@ import {
 
 import './power-picker.css';
 
+const movementIcons = {
+    Stay: MapPin,
+    Walk: Footprints,
+    Crawl: Bug,
+    Swim: Fish,
+    Fly: Bird,
+    Drive: Car,
+    Float: Sailboat,
+    Follow: PawPrint
+};
+
 interface PowerPickerProps {
     readonly studio: Studio;
     readonly item: WorldObject;
@@ -25,6 +45,7 @@ interface PowerPickerProps {
 }
 
 interface MovementOptionsProps {
+    readonly followHint?: string;
     readonly canUndoSwitch: boolean;
     readonly swimReturn?: SwimReturn;
     readonly world: FjordWorld;
@@ -38,10 +59,14 @@ export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
         return null;
     }
     const previous = studio.previousSwimmer;
+    const { world, editing } = studio.snapshot();
     return (
         <MovementOptions
             canUndoSwitch
-            world={studio.snapshot().world}
+            world={world}
+            followHint={editing
+                ? 'Apply changes, then explore together.'
+                : 'Choose spot, place it, then explore together.'}
             item={item}
             apply={studio.update}
             onEditSwim={onEditSwim}
@@ -55,7 +80,9 @@ export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
     );
 }
 
-export function MovementOptions({ world, item, apply, onEditSwim, swimReturn, canUndoSwitch }: MovementOptionsProps) {
+export function MovementOptions(
+    { world, item, apply, onEditSwim, swimReturn, canUndoSwitch, followHint }: MovementOptionsProps
+) {
     const current = currentMovements(item);
     const [choice, confirm] = useState<SwitchChoice>();
     const [returnFocus, focus] = useState<MovementPower>();
@@ -97,36 +124,51 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn, ca
             />
         );
     }
-    return <MovementButtons current={current} issue={issue} returnFocus={returnFocus} choose={choose} />;
+    return (
+        <MovementButtons
+            current={current}
+            issue={issue}
+            returnFocus={returnFocus}
+            choose={choose}
+            followHint={followHint}
+        />
+    );
 }
 
 interface MovementButtonsProps {
+    readonly followHint?: string;
     readonly current: readonly string[];
     readonly issue: string;
     readonly returnFocus: MovementPower | undefined;
     readonly choose: (power: MovementPower) => void;
 }
 
-function MovementButtons({ current, issue, returnFocus, choose }: MovementButtonsProps) {
+function MovementButtons({ current, issue, returnFocus, choose, followHint }: MovementButtonsProps) {
     return (
         <div className="power-picker" role="group" aria-label="Movement">
             {current.some((name) => !movementPowers.some((power) => power === name)) && (
                 <small>Now · {current.join(' and ')}</small>
             )}
-            {movementPowers.map((power) => (
-                <button
-                    key={power}
-                    autoFocus={returnFocus === power}
-                    aria-pressed={current.includes(power)}
-                    onClick={() => choose(power)}
-                >
-                    <AbilityIcon name={power} />
-                    {power}
-                </button>
-            ))}
+            {movementPowers.map((power) => {
+                const Icon = movementIcons[power];
+                return (
+                    <button
+                        key={power}
+                        autoFocus={returnFocus === power}
+                        aria-pressed={current.includes(power)}
+                        onClick={() => choose(power)}
+                    >
+                        <Icon aria-hidden="true" />
+                        {power}
+                    </button>
+                );
+            })}
+            {current.includes('Follow') && !issue && followHint && (
+                <small className="power-hint" role="status">{followHint}</small>
+            )}
             {current.includes('Stay') && !issue && (
                 <small className="power-hint">
-                    Walk, Crawl and Drive need land. Swim and Float need water. Fly includes wings. Size stays the same.
+                    Walk, Crawl, Drive on land. Swim, Float on water. Fly adds wings. Same size.
                 </small>
             )}
             {issue && <small role="alert">{issue}</small>}

@@ -1,11 +1,6 @@
 import type { Ability } from './ability.ts';
-import type { MovementPower } from './movement-power.ts';
 
-const pictures: Record<Ability | MovementPower, string[]> = {
-    Stay: ['   aa   ', '  aaaa  ', ' aawwaa ', 'aawwwwaa', 'baawwaab', '  aaaa  ', '  a  a  ', '  bbbb  '],
-    Walk: [' aa     ', 'aaa     ', 'aaa  aa ', ' aa  aaa', '     aaa', ' bb  aa ', '        ', '     bb '],
-    Crawl: ['     a a', '     waw', ' aa  aaa', 'awwaaabb', 'awaawaab', 'aaaabaaa', 'bbbbbbbb'],
-    Swim: ['   aa   ', 'a aaaa  ', 'aawwwwa ', 'aaaawada', 'aawwwwa ', 'a aaaa  ', '   aa   '],
+const pictures: Record<Ability, string[]> = {
     Drive: ['  aaaa  ', '  awawa ', ' aawawaa', 'aaaaaaaa', 'bdabbadb', ' dd  dd '],
     Fly: ['      aw', '    aaww', '  aawww ', 'aawwaa  ', '  wa a  ', '  a     '],
     Float: ['    a   ', '   wa   ', '  wwaa  ', ' wwwaaa ', 'bbbbbbbb', ' aaaaaa ', 'wwwwwwww'],
@@ -19,12 +14,8 @@ const pictures: Record<Ability | MovementPower, string[]> = {
     Teleport: ['  aaaa  ', ' awbbwa ', ' aw  wa ', ' aw  wa ', ' aw  wa ', ' aw  wa ', ' bbbbbb '],
     Spin: ['  aaaa  ', ' aa  aa ', 'aa   aaa', 'a       ', 'bbb    b', ' bb  bb ', '  bbbb  ']
 };
-export function AbilityIcon({ name }: { name: Ability | MovementPower; }) {
-    const accent: Record<Ability | MovementPower, string> = {
-        Stay: '#b5e4ff',
-        Walk: '#ffb778',
-        Crawl: '#87e79b',
-        Swim: '#62dbff',
+export function AbilityIcon({ name }: { readonly name: Ability; }) {
+    const accent: Record<Ability, string> = {
         Drive: '#ff9854',
         Fly: '#77cdfd',
         Float: '#ffb457',
