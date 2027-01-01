@@ -331,6 +331,12 @@ Beside them stand the busiest page's bytes and the bytes for each delivered pair
 
 **Time** (calculated from 2.4 minutes a run): poor 20 rounds of three ways 2.4 hours, mobile-like 12 rounds 1.4 hours, a pilot of one round each a quarter of an hour. **About 4 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit of 18 s, test first.
 
+**A fourth way, M, joins from the first round.** The session that owns the plan passed on on 2027-01-01 that the maintainer said "Build the trial" to it. M is O whose resend goes only to the players who are missing, as EB's does, and is passed on by relays that have finished. **M2** is M with EB's sooner wait as well. Another session builds both on this trial's base as options that are off, and hands over a patch. Nothing of it is here yet.
+
+- **All five run in turn in every round,** T, O, EB, M and M2. That makes about 6.4 hours in place of 3.8 (calculated from 2.4 minutes a run), and the pilot 25 minutes.
+- **What M is for:** O against M shows what the aimed resend brings, M against M2 what the sooner wait brings, and M2 against EB what is left of the design itself.
+- **Their place in the rules** (limits, when M2 may be left out) is committed with the rest, before the first counted round. The test does not begin without the patch.
+
 **This adds no write at the server.** Room messages do not reach it, so its ALM stores should get fewer rows than today (assumed, to be counted).
 
 ## Writes outside AppInbox
