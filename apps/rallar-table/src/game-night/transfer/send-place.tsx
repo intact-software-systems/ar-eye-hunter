@@ -4,7 +4,6 @@ import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { toTransferLink } from '../../read-invitation.ts';
-import { tableRollout } from '../table-rollout.ts';
 
 interface SendPlaceProps {
     readonly lobby: GroupRef;
@@ -51,9 +50,7 @@ export function SendPlace({ lobby, disabled }: SendPlaceProps) {
         <section aria-label="Move to another device">
             <h2>Move to another device</h2>
             <p>
-                {tableRollout.issueTransferCodes
-                    ? 'Get a code, then open the transfer link on your other device and enter it. The seat timer keeps running.'
-                    : 'New transfer codes are paused. You can still cancel an existing code.'}
+                Get a code, then open the transfer link on your other device and enter it. The seat timer keeps running.
             </p>
             {code && (
                 <>
@@ -71,11 +68,9 @@ export function SendPlace({ lobby, disabled }: SendPlaceProps) {
                 </>
             )}
             <div className="night-actions">
-                {tableRollout.issueTransferCodes && (
-                    <button disabled={busy} onClick={() => change('issue')}>
-                        {code ? 'Replace code' : 'Get transfer code'}
-                    </button>
-                )}
+                <button disabled={busy} onClick={() => change('issue')}>
+                    {code ? 'Replace code' : 'Get transfer code'}
+                </button>
                 <button disabled={busy} onClick={() => change('cancel')}>Cancel transfer</button>
             </div>
             {status === 'pending' && <p role="status">Updating transfer…</p>}

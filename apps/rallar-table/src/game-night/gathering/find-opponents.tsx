@@ -8,7 +8,6 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { nightGames } from '../round.ts';
 import { isMatchedGame, matchedNight } from '../table-layout.ts';
-import { tableRollout } from '../table-rollout.ts';
 
 interface FindOpponentsProps {
     readonly source: GroupRef;
@@ -22,7 +21,6 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
     useEffect(() => owner.onChange(setSearch), [owner]);
     const active = search.view?.activity;
     const game = isMatchedGame(active) ? active : selection;
-    const games = matchedNight.games.filter((id) => tableRollout.hostExtraGames || id === 'checkers' || id === active);
     return (
         <div>
             <label>
@@ -31,7 +29,7 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
                     disabled={search.view?.status !== 'idle' || search.busy || search.retryPending}
                     onChange={(event) => setSelection(event.target.value)}
                 >
-                    {games.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
+                    {matchedNight.games.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
                 </select>
             </label>
             <p>Two tables · Play someone from the other party.</p>
