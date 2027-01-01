@@ -115,6 +115,22 @@ it('rejects a substituted identity, authority, room, result or standing', async 
     }
 });
 
+it('rejects a match that finished before it started, and tie groups that do not follow the ranks', async () => {
+    const reversed = { ...result, startedAtEpochMs: result.finishedAtEpochMs + 1 };
+    await expect(collectReceipt(saved([reversed]), launch, policy)).rejects.toThrow('Unbound native result');
+    // The tied second and the next rank each in a wrong group.
+    for (const [index, tieGroup] of [[1, 2], [2, 3]]) {
+        const rows = standings.map((row, at) => at === index ? { ...row, tieGroup } : row);
+        await expect(collectReceipt(saved([{ ...result, standings: rows }]), launch, policy)).rejects.toThrow('Invalid native tie group');
+    }
+});
+
+it('collects only for the game and the app that the deployment names', async () => {
+    for (const wrong of [{ activity: 'trivia' }, { destination: { ...scope, workspaceId: 'other' } }]) {
+        await expect(collectReceipt(saved([result]), launch, { ...policy, ...wrong })).rejects.toThrow('Wrong court deployment');
+    }
+});
+
 it('binds a single native result to the exact room and occurrence without accepting ambiguous saves', async () => {
     const state = { roomRef: room, matchId: 'match', result, courtOccurrence: 1 };
     const receipt = await collectReceipt(saved([], state), launch, policy);
