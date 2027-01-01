@@ -115,6 +115,9 @@ export class EdgeDelivery {
         if (message === undefined || !isPayloadWithRoomForStamp(message)) {
             return undefined;
         }
+        if (this.sender.isOpen(message.id.msgId)) {
+            return { verdict: { kind: 'duplicate' }, message, entries: [], trackedReceiptAlgo: 'receiver' };
+        }
         const opened = this.sender.openSend({
             msgId: message.id.msgId,
             message,

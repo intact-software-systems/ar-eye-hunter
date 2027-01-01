@@ -205,6 +205,25 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
     });
 
+    it.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('answers over %s that a message sent twice is a duplicate, and carries on with the next', async (_name, sendingSessionIds) => {
+        const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
+        const [message, next] = [createRoomSend('a', 'hello'), createRoomSend('a', 'next')];
+
+        await room.page('a').enqueue(message);
+        const second = await room.page('a').enqueue(message);
+        await room.run(200);
+        await room.page('a').enqueue(next);
+        await room.run(200);
+
+        expect(second).toMatchObject({ verdict: { kind: 'duplicate' }, trackedReceiptAlgo: 'receiver' });
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId, next.id.msgId]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+        expect(room.readReceipts('a', next).at(-1)).toMatchObject({ complete: true });
+    });
+
     it('stops sending a message its sender cancelled', async () => {
         const room = new EdgeRoom({ layout: TREE });
         room.loses = isCopy;
