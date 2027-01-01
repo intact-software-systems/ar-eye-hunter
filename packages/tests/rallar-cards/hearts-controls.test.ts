@@ -45,8 +45,8 @@ it('explains the opening lead, pass rotation and penalties in the library rules'
 it('sorts the dealt hand by suit and rank and reports progress beside selected cards until the player can confirm a pass', async () => {
     const list = new HeartsList(createSeededRandom(1));
     list.deal();
-    const pass = vi.fn();
-    await showRoom(list, 0, { pass });
+    const passes: object[] = [];
+    await showRoom(list, 0, { pass: (deal, values) => passes.push({ deal, values }) });
     const cards = container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
     const suits = ['clubs', 'diamonds', 'spades', 'hearts'];
     const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King', 'Ace'];
@@ -64,7 +64,7 @@ it('sorts the dealt hand by suit and rank and reports progress beside selected c
         expect(confirm?.disabled).toBe(count !== 3);
     }
     await act(() => confirm?.click());
-    expect(pass.mock.calls).toEqual([[1, toSortedHand(list.hand(0)).slice(0, 3)]]);
+    expect(passes).toEqual([{ deal: 1, values: toSortedHand(list.hand(0)).slice(0, 3) }]);
 });
 
 it('plays a discard with the cards that the hand must lack for it', async () => {
@@ -74,13 +74,13 @@ it('plays a discard with the cards that the hand must lack for it', async () => 
     seats.forEach((seat) => list.pass(seat, suits[seat].slice(0, 3)));
     // West has the three lowest clubs now and opens; North has only spades and diamonds.
     list.play(1, '♣2');
-    const play = vi.fn();
-    await showRoom(list, 2, { play });
+    const plays: object[] = [];
+    await showRoom(list, 2, { play: (value, proof) => plays.push({ value, proof }) });
     await act(() => container.querySelector<HTMLButtonElement>('[aria-label="Ace of spades"]')?.click());
     const confirm = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Play card');
     await act(() => confirm?.click());
     const lacks = ranks.slice(1).map((rank) => `♣${rank}`);
-    expect(play.mock.calls).toEqual([[{ card: '♠A' }, { deal: 1, holds: ['♠A'], lacks }]]);
+    expect(plays).toEqual([{ value: { card: '♠A' }, proof: { deal: 1, holds: ['♠A'], lacks } }]);
 });
 
 async function showRoom(list: HeartsList, seat: Seat, actions: Partial<HeartsRoomProps>) {
