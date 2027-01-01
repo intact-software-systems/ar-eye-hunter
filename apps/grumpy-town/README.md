@@ -75,7 +75,8 @@ creatures, eight additional residents, civic/shop/house facades and street furni
 ## Save as an app
 
 A finished round offers **Save as an app**, also to a guest whose host has closed the town. The saved app opens the
-practice town, never an invitation, and needs a connection: there is no service worker.
+practice town, never an invitation, and needs a connection: there is no service worker. On iPhone an invitation link
+opens in the browser, and the saved app has no place to paste one.
 
 ## Production deployment
 

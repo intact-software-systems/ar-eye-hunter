@@ -16,20 +16,6 @@ import {
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-test('installation guidance can be dismissed before joining without submitting the guest form', async ({ browser, page }) => {
-    const host = await browser.newPage();
-    await createGameNight(host);
-    await page.setViewportSize({ width: 360, height: 740 });
-    await openInvitation(page, await copyInvitation(host));
-    await page.getByLabel('Display name').fill('Bea');
-    await page.getByRole('button', { name: 'Save as an app' }).click();
-    await page.getByRole('button', { name: 'Continue in browser' }).click();
-    await expect(page.getByLabel('Display name')).toHaveValue('Bea');
-    await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeEnabled();
-    await expect(host.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(1);
-    await host.close();
-});
-
 test('a paused guest and a host who closed the app recover the same table without an invitation', async ({ browser, page }) => {
     test.setTimeout(60000);
     const host = await browser.newContext();

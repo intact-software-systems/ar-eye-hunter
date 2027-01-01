@@ -7,6 +7,7 @@ import { paintings } from '../games/fantasy/fantasy-missions.tsx';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { KeepCrossing } from '../games/keep-crossing.tsx';
 import { KeepEnding } from '../games/outcomes/keep-ending.tsx';
+import { hasGameEnded } from '../games/session/game-series.ts';
 import { ReachIslands } from '../home/reach-islands.tsx';
 import { PhotoMode } from './album/photo-mode.tsx';
 import type { PlayControls } from './play-session.tsx';
@@ -85,16 +86,14 @@ export function AdventureScore({ keepsake, adventure, game, replay, guide, compa
     );
 }
 
-function Keepsake({ adventure, studio, trial }: {
+function Keepsake({ adventure, studio }: {
     readonly adventure: Adventure;
     readonly studio: PlayControls['props']['studio'];
-    /** A demonstration or a test from the editor, which leaves the player's own world alone. */
-    readonly trial: boolean;
 }) {
     if (adventure === 'The Broken Bridge' || adventure === 'The Lost Lighthouse') {
         return <KeepCrossing studio={studio} />;
     }
-    if ((adventure === 'The Deep Blue' || adventure === 'Cloud Kingdom') && !trial && !studio.room) {
+    if (adventure === 'The Deep Blue' || adventure === 'Cloud Kingdom') {
         return <ReachIslands studio={studio} sky={adventure === 'Cloud Kingdom'} />;
     }
     return null;
@@ -126,7 +125,7 @@ export function GameScore({ controls, game }: {
         return (
             <AdventureScore
                 adventure={adventure}
-                keepsake={<Keepsake adventure={adventure} studio={studio} trial={!!state.testing || !!props.demo} />}
+                keepsake={<Keepsake adventure={adventure} studio={studio} />}
                 game={game}
                 replay={replay}
                 guide={hud.companionGuide}
@@ -165,7 +164,7 @@ export function GameScore({ controls, game }: {
             {hud.canReplay && <button className="primary" onClick={replay}>Play again</button>}
             {!world.game?.outcome && <Leaderboard game={game} />}
             {game.inventory.join(' · ')}
-            {hud.canReplay && <SaveFjordfall />}
+            {hasGameEnded(game.result) && !props.demo && <SaveFjordfall />}
         </section>
     );
 }

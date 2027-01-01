@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
     GameSession,
@@ -9,6 +9,7 @@ import {
 import { readTemporaryGameCourt, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { SaveTable } from '../install/save-table.tsx';
 import { toResultLabel } from '../table-match.ts';
 import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
@@ -16,8 +17,13 @@ import { CheckersHelp } from './checkers-game.tsx';
 import { colours, type CourtView } from './checkers.ts';
 import { isPosition } from './is-position.ts';
 
+interface CourtBoardProps extends TemporaryGamePlay<CourtView> {
+    setFinished(finished: boolean): void;
+}
+
 export function CheckersCourt() {
     const { entry } = useTemporaryGameNavigation(readEntry);
+    const [finished, setFinished] = useState(false);
     if (!entry) {
         return (
             <main className="page">
@@ -29,16 +35,22 @@ export function CheckersCourt() {
     return (
         <main className="page">
             <GameSession entry={entry} scope={scope} capacity={2} hostLabel="Checkers" decodeView={decodeView}>
-                {(play) => <CourtBoard {...play} />}
+                {(play) => <CourtBoard {...play} setFinished={setFinished} />}
             </GameSession>
+            {finished && (
+                <div className="actions">
+                    <SaveTable />
+                </div>
+            )}
         </main>
     );
 }
 
-function CourtBoard({ view, pending, send }: TemporaryGamePlay<CourtView>) {
+function CourtBoard({ view, pending, send, setFinished }: CourtBoardProps) {
     const [confirm, setConfirm] = useState(false);
     const { seat, position, ready } = view;
     const { result } = position;
+    useEffect(() => setFinished(!!result), [result, setFinished]);
     const disabled = !ready || pending || !!result || seat === null;
     const status = result
         ? toResultLabel(result, seat)

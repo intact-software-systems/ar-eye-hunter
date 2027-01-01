@@ -1,6 +1,6 @@
 import { SaveAppOffer } from '@shared-react/app-install/save-app-offer.tsx';
 
-/** The offer to save Rallar Table as an app: in the library, before joining a Game Night and after a match. */
+/** The offer to save Rallar Table as an app: in the library and after a match. */
 export function SaveTable() {
     return (
         <SaveAppOffer

@@ -41,6 +41,7 @@ export async function playCheckers(page: Page, guest: Page) {
     await loser.getByRole('button', { name: 'Confirm resignation' }).click();
     await expect(winner.getByText('You won')).toBeVisible();
     for (const player of [winner, loser]) {
+        await expect(player.getByRole('button', { name: 'Save as an app' })).toBeVisible();
         await player.getByRole('link', { name: 'Return to Game Night' }).click();
         await expect(player.getByText('2 of 2 seats taken')).toBeVisible();
         expect(new URL(player.url()).origin).toBe('http://127.0.0.1:5481');

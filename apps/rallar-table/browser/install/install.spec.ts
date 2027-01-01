@@ -23,10 +23,13 @@ test('the steps to save the app are keyboard accessible at the end of a game, wi
     const offer = page.getByRole('button', { name: 'Save as an app' });
     await offer.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Save Rallar Table as an app' });
-    await expect(dialog.getByText('Add to Home Screen')).toBeVisible();
+    const steps = dialog.getByText('tap Share');
+    await expect(steps).toBeVisible();
+    await expect(steps).not.toContainText('Safari');
+    await expect(steps).toContainText('Add to Dock');
     // On a phone the panel around the button writes in the colour of the dialog's background.
-    await expect(dialog.getByText('Add to Home Screen')).toHaveCSS('color', 'rgb(8, 47, 33)');
-    await expect(dialog).toContainText(/saved from Safari starts fresh/);
+    await expect(steps).toHaveCSS('color', 'rgb(8, 47, 33)');
+    await expect(dialog).toContainText('On iPhone, the saved app starts fresh, without your seats');
     await expect(dialog.getByRole('button', { name: 'Install app' })).toBeHidden();
     await expect(dialog.getByRole('button', { name: 'Continue in browser' })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -36,6 +39,22 @@ test('the steps to save the app are keyboard accessible at the end of a game, wi
     await page.getByRole('button', { name: 'Rematch' }).click();
     await expect(page.getByText('Your turn')).toBeVisible();
     await expect(offer).toBeHidden();
+});
+
+test('a saved app keeps its page clear of the notch and the edges of the display', async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, right: 21, bottom: 34, left: 22 } });
+    await page.goto('/');
+    await expect(page.locator('body')).toHaveCSS('padding', '47px 21px 34px 22px');
+});
+
+test('the page survives a hot update of its entry, which runs it again', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
+    await page.evaluate(async (entry) => {
+        await import(entry);
+    }, '/src/main.tsx?t=1');
+    await expect(page.getByRole('button', { name: 'Save as an app' })).toBeVisible();
 });
 
 test('a saved app does not offer to be saved', async ({ page }) => {
@@ -66,7 +85,7 @@ test('the browser prompt waits until the player asks for it, and is asked once',
     await finishComputerGame(page);
     await offer.click();
     const dialog = page.getByRole('dialog', { name: 'Save Rallar Table as an app' });
-    await expect(dialog.getByText('Add to Home Screen')).toBeHidden();
+    await expect(dialog.getByText('tap Share')).toBeHidden();
     const body = page.locator('body');
     await expect(body).not.toHaveAttribute('data-prompted');
     await dialog.getByRole('button', { name: 'Install app' }).click();
@@ -74,7 +93,7 @@ test('the browser prompt waits until the player asks for it, and is asked once',
     await expect(dialog).toBeHidden();
 
     await offer.click();
-    await expect(dialog.getByText('Add to Home Screen')).toBeVisible();
+    await expect(dialog.getByText('tap Share')).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
     await expect(dialog).toBeHidden();
     await expect(offer).toBeHidden();

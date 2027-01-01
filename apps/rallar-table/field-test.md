@@ -39,8 +39,8 @@ Keep rollout off until the physical phones pass.
 
 ## Check installation and return
 
-Use a separate evening for this check. On both phones open **Save as an app**
-and follow the instructions. Launch from the Home Screen. Check the icon and
+Use a separate evening for this check. On both phones open the library,
+choose **Save as an app** and follow the instructions. Launch from the Home Screen. Check the icon and
 standalone layout, including the edges of the display. Keep another participant
 in a normal browser throughout. Scan the host's code inside each installed app.
 Choose **Play next** and **Take seat**. Play one turn, return to the library on

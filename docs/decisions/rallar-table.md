@@ -497,7 +497,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 ### RT29
 
 - Date: 2026-12-24
-- Status: In force; amended by [D1514](alm/d1514.md#d1514): the offer to install is shared with three more games
+- Status: In force; amended by [D1514](alm/d1514.md#d1514): the offer to install is shared with three more games and no longer stands before joining
 - Question: How can players return to an evening after closing the installed app?
 - Options: Install an invitation URL, rely on the previous tab, or launch the library and find saved visits.
 - Decision: Install at the origin root. Retain scoped lobby references for discovery and keep guest

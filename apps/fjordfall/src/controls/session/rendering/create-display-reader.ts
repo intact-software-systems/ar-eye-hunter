@@ -1,5 +1,6 @@
 import { companionGuide, computeRockClearance } from '../../../games/companion-guide.ts';
 import { adventureFor } from '../../../games/create-adventure.ts';
+import { hasGameEnded } from '../../../games/session/game-series.ts';
 import { tideGate } from '../../../games/tide-gate.ts';
 import { travelHeading, type PlayFrame } from '../../../play/solo-play.ts';
 import { groundLevel } from '../../../terrain/voxel-world.ts';
@@ -54,7 +55,7 @@ export function createDisplayReader(playback: Playback) {
     return function readDisplay (snapshot: DisplayFrame) {
         const { frame, now, focus } = snapshot;
         const display = computeDisplay(snapshot, world, colours);
-        display.canReplay = !!frame.game?.result && !!play && !play.intermission && !demo;
+        display.canReplay = hasGameEnded(frame.game?.result ?? '') && !!play && !demo;
         display.transformation = sandbox?.transformation;
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);

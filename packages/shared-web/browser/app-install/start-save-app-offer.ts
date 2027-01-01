@@ -11,10 +11,15 @@ interface OfferText {
     readonly note: string;
 }
 
-/** Each page calls it as it starts: the browser sends its request to install the page once, long before the offer. */
+/**
+ * Each page calls it as it starts: the browser sends its request to install the page once, long before the offer.
+ * A hot update in development runs the page's entry again, and an element can be defined only once.
+ */
 export function startSaveAppOffer(): void {
-    keepAppInstallPrompt();
-    customElements.define('save-app-offer', SaveAppOffer);
+    if (customElements.get('save-app-offer') === undefined) {
+        keepAppInstallPrompt();
+        customElements.define('save-app-offer', SaveAppOffer);
+    }
 }
 
 /**
@@ -22,7 +27,7 @@ export function startSaveAppOffer(): void {
  * one. An element serves the games with React and those without. Its attributes are texts of the game's own source:
  *
  * - `app`: the game's name;
- * - `without`: what an app saved from Safari lacks, because Safari gives it a storage of its own;
+ * - `without`: what an app saved on iPhone lacks, because it has a storage of its own there;
  * - `note`: a further sentence, when the game needs one.
  */
 class SaveAppOffer extends HTMLElement {
@@ -49,6 +54,8 @@ class SaveAppOffer extends HTMLElement {
 
         this.querySelector('button')!.addEventListener('click', () => {
             showWay();
+            // A 3D game can hold the pointer, which the dialog needs.
+            document.exitPointerLock?.();
             dialog.showModal();
         });
         install.addEventListener('click', async () => {
@@ -85,9 +92,9 @@ function toOfferMarkup({ app, without, note }: OfferText): string {
             <h2 id="save-app-title">Save ${app} as an app</h2>
             <button type="button" class="primary">Install app</button>
             <div class="save-app-steps">
-                <p>On iPhone, open Safari, tap Share and choose <b>Add to Home Screen</b>. On other devices, look for
-                    <b>Install app</b> in the browser menu.</p>
-                <p>An app saved from Safari starts fresh, without ${without}.</p>
+                <p>On iPhone or iPad, tap Share, then <b>Add to Home Screen</b>. On other devices, look in the browser's menu
+                    for <b>Install app</b>, <b>Add to Home Screen</b> or <b>Add to Dock</b>.</p>
+                <p>On iPhone, the saved app starts fresh, without ${without}.</p>
             </div>
             ${note && `<p>${note}</p>`}
             <button type="button">Continue in browser</button>
