@@ -158,7 +158,8 @@ The same file lets a browser keep the files of `dist/assets` for a year without 
 names carry a hash of their content ([D1511](./decisions/alm/d1511.md)). Each file has a rule of its own.
 Never write one for `/assets/*`: the server answers an address it does not know with the page's HTML, and a
 browser would keep that in the place of a script. Cloudflare reads 100 rules, so of Rallar Table's files the
-ones that its HTML names come first and some others are still asked about. Everything outside `assets` is too.
+ones that its HTML names come first and about half are still asked about: its first screen gains, opening a
+game there does not. Everything outside `assets` is still asked about too.
 
 - A game that starts to use something new, such as another origin, a device feature or a frame, states it
   as a need in `createPageHeadersPlugin` in its `vite.config.ts`.
