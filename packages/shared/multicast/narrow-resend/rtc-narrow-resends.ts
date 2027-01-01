@@ -49,8 +49,9 @@ interface OwnSend {
     readonly resendIds: readonly string[];
     /** Its receipt completed or ran out, or it was cancelled or handed over: no resend follows. */
     readonly ended: boolean;
-    /** How long its next receipt window waits; undefined where the receipt's own timeout stays. */
-    readonly waitMs: number | undefined;
+    /** How long its first receipt window waits, from which the later ones follow; undefined where today's times stay. */
+    readonly firstWaitMs: number | undefined;
+    readonly misses: number;
     /** Undefined once it was resent, since a confirmation then no longer says which copy it answers (Karn). */
     readonly measured: { readonly sentAtMs: number; readonly peerIds: readonly string[]; } | undefined;
 }
@@ -88,10 +89,11 @@ export class RtcNarrowResends {
         if (send.ended) {
             return 'none';
         }
-        if (send.waitMs !== undefined) {
-            this.#waits?.acceptMiss(recipientPeerIds, send.waitMs, this.#dependencies.clock.nowMs());
+        if (send.firstWaitMs !== undefined) {
+            const waitedMs = send.firstWaitMs * 2 ** send.misses;
+            this.#waits?.acceptMiss(recipientPeerIds, waitedMs, this.#dependencies.clock.nowMs());
         }
-        const missed = { ...send, waitMs: send.waitMs && 2 * send.waitMs, measured: undefined };
+        const missed = { ...send, misses: send.misses + 1, measured: undefined };
         if (recipientPeerIds.length === 0) {
             this.#setSend(msg.id.msgId, missed);
             return 'none';
@@ -131,15 +133,15 @@ export class RtcNarrowResends {
         const known = this.#readSend(msg.id.msgId);
         const send = known ?? {
             ...toUnmeasuredSend(msg),
-            waitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds, nowMs),
+            firstWaitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds, nowMs),
             measured: isAdmission ? { sentAtMs: nowMs, peerIds: [] } : undefined
         };
         if (known === undefined) {
             this.#setSend(msg.id.msgId, send);
         }
-        return send.waitMs === undefined
+        return send.firstWaitMs === undefined
             ? plan
-            : { ...plan, ackTracking: { ...ackTracking, timeoutMs: send.waitMs } };
+            : { ...plan, ackTracking: { ...ackTracking, timeoutMs: send.firstWaitMs } };
     }
 
     /** The message whose receipt the recipient's answer to a resend moves; undefined for any other control. */
@@ -200,7 +202,8 @@ function toUnmeasuredSend(msg: ALMessage): OwnSend {
         expiresAtMs: msg.constraints?.expiresAtMs ?? computeALOutboundDefaultExpiresAtMs(msg),
         resendIds: [],
         ended: false,
-        waitMs: undefined,
+        firstWaitMs: undefined,
+        misses: 0,
         measured: undefined
     };
 }

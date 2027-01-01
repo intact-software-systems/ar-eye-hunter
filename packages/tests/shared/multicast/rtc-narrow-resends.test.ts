@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { resolveALFrozenMulticastAudience, toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
 import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
 
@@ -30,6 +30,16 @@ describe('how long a sender waits for its recipients', () => {
         sender.pass(2 * MINUTE_MS);
         expect(sender.send('first-room', ['b'])).toBe(500);
     });
+
+    it('plans a message again with the wait it was sent with, however often it was resent', () => {
+        const sender = createSender();
+        const sentMs = sender.send('first-room', ['b']);
+        sender.resendLast(['b']);
+        sender.resendLast(['b']);
+
+        expect(sender.planLast()).toBe(sentMs);
+        expect(sender.send('first-room', ['b'])).toBe(4 * sentMs);
+    });
 });
 
 function createSender() {
@@ -40,25 +50,47 @@ function createSender() {
         clock: { nowMs: () => nowMs },
         setting: { wait: { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs: 8_000 } }
     });
+    const plan = (msg: ALMessage, isAdmission: boolean): number => {
+        const expectedPeerIds = resolveALFrozenMulticastAudience(msg.targets)!.recipientPeerIds;
+        return resends.toTrackedPlan({
+            plan: {
+                msg,
+                dropReasonCode: undefined,
+                lane: 'volatile',
+                preparedMessages: [],
+                ackTracking: { enabled: true, mode: 'receiver', nextHopPeerIds: [], expectedPeerIds, timeoutMs: 2_000, maxAttempts: 3 }
+            },
+            effective: normalizeALQosPolicy(msg).effective,
+            isAdmission
+        }).ackTracking!.timeoutMs;
+    };
     return {
         pass: (ms: number) => {
             nowMs += ms;
         },
         /** How long the receipt of a new message waits. */
         send: (groupId: string, recipientPeerIds: readonly string[]): number => {
-            const msg = last = createRoomMessage(groupId, recipientPeerIds, nowMs);
-            const planned = resends.toTrackedPlan({
-                plan: {
-                    msg,
-                    dropReasonCode: undefined,
-                    lane: 'volatile',
-                    preparedMessages: [],
-                    ackTracking: { enabled: true, mode: 'receiver', nextHopPeerIds: [], expectedPeerIds: recipientPeerIds, timeoutMs: 2_000, maxAttempts: 3 }
+            last = createRoomMessage(groupId, recipientPeerIds, nowMs);
+            return plan(last, true);
+        },
+        /** How long it waits when the last message is planned again, as after a `not-yet-in-sync`. */
+        planLast: (): number => plan(last!, false),
+        resendLast: (failedPeerIds: readonly string[]) => {
+            const resend = resends.toResend({
+                msg: last!,
+                effective: normalizeALQosPolicy(last!).effective,
+                request: {
+                    trigger: 'ack-timeout',
+                    repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
+                    failedPeerIds,
+                    refusedPeerIds: [],
+                    confirmedPeerIds: [],
+                    completedHopPeerIds: [],
+                    missingRanges: []
                 },
-                effective: normalizeALQosPolicy(msg).effective,
-                isAdmission: true
+                isRecipientAdmitted: () => true
             });
-            return planned.ackTracking!.timeoutMs;
+            expect(resend).toMatchObject({ id: { resendsMsgId: last!.id.msgId } });
         },
         confirmLast: (afterMs: number) => {
             nowMs += afterMs;

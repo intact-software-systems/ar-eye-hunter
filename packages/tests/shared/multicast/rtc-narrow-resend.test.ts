@@ -170,12 +170,20 @@ describe('the narrow resend of a room message that a newcomer misses', () => {
             { kind: 'an ordered message', options: { ordering: { orderingKey: 'feed', seq: 1 } } },
             { kind: 'a value that a newer one replaces', options: { qos: { supersedence: { algo: 'latest-wins' } } } }
         ] as const
-    )('leaves $kind to today\'s resend', async ({ options }) => {
-        trial.narrowResend = M;
-        const { sent, message } = await sendBeforeUIsPlaced({ options });
+    )('leaves $kind to today\'s resend and its times, in M and M2', async ({ options }) => {
+        const readTimes = async (setting: NarrowResendSetting | undefined) => {
+            trial.narrowResend = setting;
+            const { sent, message, mesh, sentAtMs } = await sendBeforeUIsPlaced({ options });
+            expect(readResends(sent, message)).toEqual([]);
+            const copies = sent.filter((copy) => toEdge(copy) === 'a>b' && copy.message.id.msgId === message.id.msgId);
+            expect(copies.length).toBeGreaterThan(1);
+            const end = mesh.origin.settlements.find(({ kind }) => kind === 'receipt-exhausted')!;
+            return [...copies.map(({ carriedAtMs }) => carriedAtMs), end.atMs].map((atMs) => Math.round((atMs - sentAtMs) / 500));
+        };
+        const today = await readTimes(undefined);
 
-        expect(readResends(sent, message)).toEqual([]);
-        expect(sent.filter((copy) => toEdge(copy) === 'a>b' && copy.message.id.msgId === message.id.msgId).length).toBeGreaterThan(1);
+        expect(await readTimes(M)).toEqual(today);
+        expect(await readTimes(M2)).toEqual(today);
     }, 60_000);
 });
 

@@ -1,5 +1,6 @@
 import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage, type ALPeerControlMessage } from '../../al-contracts/al-control.ts';
+import { isALMarkedGranted } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
@@ -302,7 +303,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             return;
         }
         const deadline = this.toNarrowResendDeadline(
-            msg,
+            read,
             pending,
             await readALOutboundReceiptDeadline(this.admissionStore, {
                 msg,
@@ -324,13 +325,16 @@ export class ALOutboundRepairAdmission<TPrepared> {
 
     /** The windows of an own RTC receipt whose narrow resends follow the round trip; any other's stay as they are. */
     private toNarrowResendDeadline(
-        msg: ALMessage,
+        { sentSnapshot, plan }: ALOutboundRepairReadDto<TPrepared>,
         pending: ALOutboundPendingAckSnapshot,
         deadline: ALOutboundAttemptDeadline
     ): ALOutboundAttemptDeadline {
         const wait = NARROW_RESEND?.wait;
-        const isOwnRtcReceipt = this.dependencies.relayPeerId === msg.id.senderId && pending.mode === 'receiver';
-        return wait === undefined || !isOwnRtcReceipt || msg.ordering !== undefined
+        const msg = sentSnapshot?.msg;
+        const isResentNarrowly = msg?.id.senderId === this.dependencies.relayPeerId && pending.mode === 'receiver' &&
+            msg?.ordering === undefined && !isALMarkedGranted(msg?.targets) &&
+            plan?.supersedenceTracking === undefined;
+        return wait === undefined || !isResentNarrowly
             ? deadline
             : toALOutboundNarrowResendWindow({
                 deadline,
