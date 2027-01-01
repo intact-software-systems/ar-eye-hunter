@@ -1,13 +1,17 @@
 import { isLiveRoomSession } from '@shared/api/group-presence/is-live-room-session.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { EventAlertConsent, EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
+import { roomGuestCredentialExpiresAt } from '@shared/api/room-guests/access.ts';
 import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
 import { isOpenRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 
 import type { RallarServerAppInbox } from '../../../rallar-server/rallar-server-app-inbox.ts';
 import { AppOutboxType } from '../../app-outbox/app-outbox-type.ts';
 import { installDurableDeadline, type DurableDeadlineDelivery } from '../../app-outbox/install-durable-deadline.ts';
+import { MAX_GROUP_PRESENCE_LEASE_MS } from '../../presence/presence-lease.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { EventWebPush } from '../../room-events/event-web-push.ts';
@@ -71,7 +75,7 @@ export function installRoomTurnAlerts(
 async function deliverRoomTurnAlert(
     alert: RoomTurnAlert,
     { groups, moveLists, turnAlerts, provider, nowEpochMs }: RoomTurnAlertDelivery
-): Promise<'accepted' | 'gone' | 'not-sent'> {
+): Promise<EventWebPush.Delivery | 'not-sent'> {
     const { roomRef, principalId, listId, moveNumber } = alert;
     const [room, list, consents] = await Promise.all([
         readRoomPresence(groups, roomRef, nowEpochMs()),
@@ -86,7 +90,7 @@ async function deliverRoomTurnAlert(
     };
     const device = resolveAlertedDevice(alert, facts);
     const presence = computeAlertedPresence(alert, facts);
-    if (device === null || presence.status === 'present') {
+    if (room === null || device === null || presence.status === 'present') {
         return 'not-sent';
     }
     if (presence.status === 'unconfirmed') {
@@ -101,7 +105,7 @@ async function deliverRoomTurnAlert(
         listId,
         moveNumber,
         tag: computeSha256CanonicalJson(encodeJsonWireValue({ roomRef, principalId })).slice(0, 32)
-    }, alert.expiresAtEpochMs);
+    }, computeAlertDeadline(alert, room.group.snapshot));
 }
 
 /** Null when the move waits for nobody any more: the game went on or ended, or the consent is another one now. */
@@ -118,13 +122,27 @@ function resolveAlertedDevice(
         : null;
 }
 
+/** The room or the guest's seat can end before the alert does, and then the move waits for nobody. */
+function computeAlertDeadline(
+    { principalId, expiresAtEpochMs }: RoomTurnAlert,
+    { group, members }: GroupSnapshot
+): number {
+    const member = members.find((candidate) => candidate.principalId === principalId);
+    return Math.min(
+        expiresAtEpochMs,
+        group.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP,
+        member?.guestLease ? roomGuestCredentialExpiresAt(group, member) : NEVER_EXPIRE_AT_TIMESTAMP
+    );
+}
+
 type AlertedPresence =
     | { readonly status: 'away' | 'present'; }
     | { readonly status: 'unconfirmed'; readonly leaseEndsAtEpochMs: number; };
 
 /**
  * A phone that drops out leaves a live session behind until its lease ends. Only a connection or a renewal since the
- * alert was due shows that the player is there. So one lease is waited for at most: whatever renews it is such a sign.
+ * alert was due shows that the player is there. A renewal can name an older heartbeat, but no lease from before the alert
+ * was due outlives the longest one, so a session that is live after that was renewed too.
  */
 function computeAlertedPresence(
     { principalId, dueAtEpochMs }: RoomTurnAlert,
@@ -135,7 +153,8 @@ function computeAlertedPresence(
     if (live.length === 0) {
         return { status: 'away' };
     }
-    return live.some(({ lastHeartbeatAtEpochMs }) => lastHeartbeatAtEpochMs >= dueAtEpochMs)
+    return nowEpochMs >= dueAtEpochMs + MAX_GROUP_PRESENCE_LEASE_MS ||
+            live.some(({ lastHeartbeatAtEpochMs }) => lastHeartbeatAtEpochMs >= dueAtEpochMs)
         ? { status: 'present' }
         : {
             status: 'unconfirmed',

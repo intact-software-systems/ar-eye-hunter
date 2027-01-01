@@ -10,7 +10,6 @@ import { decodeRoomMoveListId } from '@shared/api/room-move-lists/decode-room-mo
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
-import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -109,7 +108,7 @@ export function computeRoomTurnAlertSignals(
             resource: JSON.stringify(alert),
             createdAtEpochMs: move.acceptedAtEpochMs,
             dueAtEpochMs: alert.dueAtEpochMs,
-            expiresAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
+            expiresAtEpochMs: alert.expiresAtEpochMs,
             serviceId,
             traceId
         });

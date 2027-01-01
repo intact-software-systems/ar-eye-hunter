@@ -1,8 +1,11 @@
+import { MAX_GROUP_PRESENCE_LEASE_MS } from '@shared-server/rallar-system/presence/presence-lease.ts';
 import {
     ROOM_TURN_ALERT_DELAY_MS,
     ROOM_TURN_ALERT_LIFETIME_MS,
     ROOM_TURN_ALERT_TOPIC
 } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert.ts';
+import type { GroupMember } from '@shared/api/group-types.ts';
+import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -93,6 +96,35 @@ describe('an alert about a move', () => {
         expect(await alerts.appendFor('ada', 9, [2])).toEqual({ status: 'refused', code: 'number-conflict' });
         expect(await readSignals()).toEqual([]);
         expect((await alerts.room.moveLists.readPage(MOVE_LIST_ROOM, 1)).moves).toHaveLength(2);
+    });
+});
+
+describe('the time the push service may keep an alert', () => {
+    async function readTtlSeconds(): Promise<number> {
+        await moveWhileBenIsAway();
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(1);
+        return alerts.sent[0].ttlSeconds;
+    }
+
+    it('ends with the room', async () => {
+        const group = (await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!;
+        await alerts.room.groups.putGroup({ ...group, expiresAtEpochMs: Date.now() + 3_600_000 });
+        const ttlSeconds = await readTtlSeconds();
+        expect(ttlSeconds).toBeGreaterThan(3_500);
+        expect(ttlSeconds).toBeLessThanOrEqual(3_590);
+    });
+
+    it('ends with the guest\'s seat', async () => {
+        const ben = (await alerts.room.groups.findMember({ ...MOVE_LIST_ROOM, principalId: 'ben' }))!;
+        const admittedAtEpochMs = Date.now() - ROOM_GUEST_LIFETIME_MS + 1_800_000;
+        await alerts.room.groups.putMember({
+            ...ben,
+            guestLease: { admittedAtEpochMs, expiresAtEpochMs: admittedAtEpochMs + ROOM_GUEST_LIFETIME_MS }
+        } as GroupMember);
+        const ttlSeconds = await readTtlSeconds();
+        expect(ttlSeconds).toBeGreaterThan(1_700);
+        expect(ttlSeconds).toBeLessThanOrEqual(1_790);
     });
 });
 
@@ -191,6 +223,23 @@ describe('an alert for a player whose session still counts as live', () => {
         expect(alerts.sent).toEqual([]);
     });
 
+    it('ends for good when renewals that name an old heartbeat keep the session live', async () => {
+        const session = (await alerts.room.groups.findPresenceSession({ ...MOVE_LIST_ROOM, sessionId: 'ben' }))!;
+        const renewAndDeliver = async () => {
+            passedMs += SESSION_LEASE_MS / 2;
+            await alerts.room.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + SESSION_LEASE_MS });
+            await alerts.deliverAlerts();
+        };
+        for (let waitedMs = SESSION_LEASE_MS / 2; waitedMs < MAX_GROUP_PRESENCE_LEASE_MS; waitedMs += SESSION_LEASE_MS / 2) {
+            await renewAndDeliver();
+            expect(await readSignalStatuses()).toEqual(['RETRY']);
+        }
+        await renewAndDeliver();
+        await renewAndDeliver();
+        expect(await readSignalStatuses()).toEqual(['COMPLETED']);
+        expect(alerts.sent).toEqual([]);
+    });
+
     it('checks everything else again after the wait', async () => {
         await alerts.change('ben', { action: 'disable', endpoint: toDevice('ben').endpoint });
         passLease();
@@ -219,6 +268,35 @@ describe('the push provider\'s answer', () => {
         await alerts.deliverAlerts();
         expect(alerts.sent).toHaveLength(2);
         expect(await alerts.readDevices('ben')).toEqual([toDevice('ben').endpoint]);
+    });
+
+    it.each([400, 401, 413])('%i refuses the alert for good: it is asked for once and the work is finished', async (status) => {
+        await moveWhileBenIsAway();
+        alerts.providerAnswers.push(new Response(null, { status }));
+        const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(1);
+        expect(await alerts.readDevices('ben')).toEqual([toDevice('ben').endpoint]);
+        const [signal] = await alerts.room.storage.sql<{ status: string; kept_ms: number; }[]>`
+            select ri_status as status, (extract(epoch from expire_ts - end_ts) * 1000)::int as kept_ms
+            from resource_inbox where ri_topic_id = ${ROOM_TURN_ALERT_TOPIC}`;
+        expect(signal).toEqual({ status: 'COMPLETED', kept_ms: 60_000 });
+        expect(log.mock.calls).toEqual([[`Web Push provider refused an alert with HTTP ${status}`]]);
+    });
+
+    it.each([408, 429])('%i is asked for again', async (status) => {
+        await moveWhileBenIsAway();
+        alerts.providerAnswers.push(new Response(null, { status }));
+        await alerts.deliverAlerts();
+        expect(alerts.sent).toHaveLength(2);
+    });
+
+    it('that stays away for a whole day leaves no signal behind', async () => {
+        await moveWhileBenIsAway();
+        const [signal] = await alerts.room.storage.sql<{ kept_ms: string; }[]>`
+            select (extract(epoch from expire_ts - created_ts) * 1000)::bigint::text as kept_ms
+            from resource_inbox where ri_topic_id = ${ROOM_TURN_ALERT_TOPIC}`;
+        expect(Number(signal.kept_ms)).toBe(ROOM_TURN_ALERT_LIFETIME_MS);
     });
 
     it('that never comes writes no endpoint to the server\'s log', async () => {
