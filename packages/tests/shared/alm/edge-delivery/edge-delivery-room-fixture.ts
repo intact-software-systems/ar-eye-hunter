@@ -1,11 +1,10 @@
-import { vi } from 'vitest';
-
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { decodeEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
+import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import {
     createOriginOverlay,
     createOriginSnapshot,
@@ -92,7 +91,7 @@ export class EdgeRoom {
         const endsAtMs = Date.now() + totalMs;
         await this.exchange();
         while (Date.now() < endsAtMs) {
-            await vi.advanceTimersByTimeAsync(stepMs);
+            await advanceSettlingWebCrypto(stepMs);
             await this.exchange();
         }
     }
@@ -115,6 +114,8 @@ export class EdgeRoom {
 
     private async carryFresh(fromPeerId: string, toPeerId: string): Promise<boolean> {
         const key = `${fromPeerId}>${toPeerId}`;
+        // What the page is about to send may still wait for its signature, which takes real time.
+        await advanceSettlingWebCrypto(0);
         const sent = await this.page(fromPeerId).readSentFrames(toPeerId);
         const fresh = sent.slice(this.readCounts.get(key) ?? 0);
         this.readCounts.set(key, sent.length);

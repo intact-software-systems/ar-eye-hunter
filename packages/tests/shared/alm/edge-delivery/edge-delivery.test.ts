@@ -11,6 +11,7 @@ import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-fr
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
 import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
+import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
 
@@ -411,7 +412,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             await room.page('a').readSent('b');
             const reopen = interruptLane(room, 'a', 'b');
             await room.page('a').enqueue(message);
-            await vi.advanceTimersByTimeAsync(ms);
+            await advanceSettlingWebCrypto(ms);
             return { room, reopen };
         }
 
@@ -432,7 +433,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             if (end === 'handed over') {
                 await room.page('a').handOver(message.id.msgId);
             }
-            await vi.advanceTimersByTimeAsync(50);
+            await advanceSettlingWebCrypto(50);
             reopen();
             await room.run(3_000, 100);
 
@@ -487,7 +488,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
         await room.exchange();
-        await vi.advanceTimersByTimeAsync(100);
+        await advanceSettlingWebCrypto(100);
         drain();
         await room.run(1_500);
 
@@ -531,7 +532,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         await room.page('a').enqueue(message, 'hand-over');
         await room.exchange();
         const reopen = interruptLane(room, 'a', 'b');
-        await vi.advanceTimersByTimeAsync(8_200);
+        await advanceSettlingWebCrypto(8_200);
         expect(room.readReceipts('a', message)).toMatchObject([{ kind: 'receipt-exhausted' }]);
 
         reopen();
