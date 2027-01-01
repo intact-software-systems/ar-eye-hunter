@@ -84,7 +84,6 @@ import {
 } from '@shared-server/rallar-system/websocket/read-principal-session-ids.ts';
 import type { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
-import { createRuntimeStateVersionReader } from '@shared-server/runtime-state/postgres/create-runtime-state-version-reader.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { RuntimeStateExpiryWorker } from '@shared-server/runtime-state/postgres/runtime-state-expiry-worker.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -135,6 +134,7 @@ import {
     type ApiReplicaLinks,
     type ApiReplicaLinkSettings
 } from '../runtime/start-api-replica-links.ts';
+import { createApiDirectMessageRoomReader } from '../services/create-api-direct-message-room-reader.ts';
 import {
     createApiStateSnapshotReadSelectors,
     type ApiStateSnapshotReadSelectors
@@ -402,17 +402,16 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
     });
 }
 
-/** Signals and fast messages share the room check, so a room is read once a second however many of both it takes. */
+/** Signals, fast messages and live values share the room check, so a room is read once a second however many it takes. */
 function installApiDirectMessageDeliveries(
-    { input, mutation, runtime, sessionRoutes, replicaLinks }: StartApiV1RuntimeServicesInput
+    { input, mutation, runtime, topology, sessionRoutes, replicaLinks }: StartApiV1RuntimeServicesInput
 ): Pick<ApiV1Runtime, 'readRtcSignalCounts' | 'fastMessages'> {
     const roomCheck = new DirectMessageRoomCheck({
-        readRoom: async (room) => {
-            const { value, sentAtMs } = await input.readDated((query) =>
-                mutation.groupCurrentSnapshotCache.readSnapshot(room, createRuntimeStateVersionReader(query))
-            );
-            return { snapshot: value, currentAtMs: sentAtMs };
-        },
+        readRoom: createApiDirectMessageRoomReader({
+            readDated: input.readDated,
+            snapshots: mutation.groupCurrentSnapshotCache,
+            policies: topology.groupStateRepository
+        }),
         nowEpochMs: input.nowEpochMs,
         // A message that waits does not keep a stopping process alive.
         timers: { ...createDefaultBackgroundTimers(), nowMs: () => performance.now() },

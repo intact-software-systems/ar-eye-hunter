@@ -41,6 +41,7 @@ import {
     toRallarServerWsTopicMetadata
 } from './decode-rallar-server-ws-ingress.ts';
 import { deliverRallarServerWsFastMessage } from './deliver-rallar-server-ws-fast-message.ts';
+import { isRallarServerWsDirectLiveValue } from './is-rallar-server-ws-direct-live-value.ts';
 import {
     assertRallarServerWsPublishInput,
     publishRallarServerWsMessage,
@@ -371,6 +372,13 @@ export class RallarServerWsRouter {
         return rejection === undefined ? { authorized: true } : this.toRefusedAuthorization(rejection);
     }
 
+    private isDirectLiveValue(message: ALMessage): boolean {
+        return isRallarServerWsDirectLiveValue(message, this.registry, {
+            declarations: this.topicDeclarations,
+            serverPeerId: this.serverPeerId
+        });
+    }
+
     private toRefusedAuthorization(rejection: RallarServerWsRouter.Rejection): WsServerInboundAuthorization {
         return {
             authorized: false,
@@ -402,6 +410,12 @@ export class RallarServerWsRouter {
                 logMessage: 'A sender publication proof requires room authorization.',
                 sendNack: this.sendNacks
             };
+        }
+        if (this.isDirectLiveValue(message)) {
+            const rejection = this.decodeIngress(message).left;
+            return rejection === undefined
+                ? { authorized: true, isPassedOnDirectly: true }
+                : this.toRefusedAuthorization(rejection);
         }
         const admitted = await this.readAuthorizedIngress({
             message,
