@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { placementBounds } from '../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
+import { addPageStyle } from '../page-headers/add-page-style.ts';
 import {
     button,
     picture,
@@ -62,7 +63,7 @@ test('follow a saved switch to a crane and back before lifting its parcel', asyn
     await button(page, 'Expand tools').click();
     for (const [width, height, scale] of [[480, 320, 100], [480, 320, 125], [320, 480, 125], [320, 480, 100]]) {
         await page.setViewportSize({ width, height });
-        await page.addStyleTag({ content: ':root { font-size: ' + scale + '% }' });
+        await addPageStyle(page, ':root { font-size: ' + scale + '% }');
         const stage = (await page.getByLabel('Fjordfall landscape').boundingBox())!;
         for (const marker of ['Trace Switch Lever', 'Trace Crane · Whole creation · Gripper']) {
             await expect.poll(() =>

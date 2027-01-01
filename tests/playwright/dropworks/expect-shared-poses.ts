@@ -13,7 +13,10 @@ export async function expectSharedPoses(host: Page, guests: readonly Page[]): Pr
         const guestFrame = await page.locator('#scene').screenshot(sceneOnly);
         const difference = await page.evaluate(async (frames) => {
             const [hostPixels, guestPixels] = await Promise.all(frames.map(async (frame) => {
-                const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + frame)).blob());
+                // The page headers allow a picture from a `data:` address, and no request to one.
+                const image = new Image();
+                image.src = 'data:image/png;base64,' + frame;
+                await image.decode();
                 const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
                 if (context === null) {
                     throw new Error('The scene comparison has no 2D context.');

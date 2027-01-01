@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+import { createPageHeadersPlugin } from '../../scripts/page-headers/create-page-headers-plugin.ts';
 import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
 
 import { attachTournamentStorage } from './server/persistence/attach-tournament-storage.ts';
@@ -14,7 +15,7 @@ import { attachTournamentStorage } from './server/persistence/attach-tournament-
 const target = process.env.TABLE_API_TARGET ?? 'http://127.0.0.1:8080';
 
 export default defineConfig({
-    plugins: [react(), {
+    plugins: [react(), createPageHeadersPlugin({ camera: true, compilesSchemas: false, unpacksTextures: false }), {
         name: 'table-play',
         configureServer(server) {
             proxyPageSettings(server, target);

@@ -8,6 +8,7 @@
   },
   "include": [
     "playwright.config.ts",
+    "iphone.config.ts",
     "vite.config.ts",
     "scripts/**/*.ts"
   ]
