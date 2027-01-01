@@ -273,10 +273,6 @@ export class JsonWebSocketClient {
         }
     }
 
-    send(data: unknown): void {
-        this.requireOpenSocket().send(JSON.stringify(data));
-    }
-
     decideSubmissionReadiness(data: string, readinessFaultPort: WebSocketSubmissionReadinessFaultPort): boolean {
         return this.ws?.readyState === 1 && readinessFaultPort.decideSubmissionReadiness(data) === 'ready';
     }

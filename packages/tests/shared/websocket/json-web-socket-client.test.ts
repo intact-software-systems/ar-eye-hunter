@@ -47,12 +47,11 @@ describe('JsonWebSocketClient', () => {
 
         socket.receive(JSON.stringify({ ok: 1 }));
 
-        client.send({ ping: true });
         client.sendAsJsonString('{"pong":true}');
 
         expect(lifecycle).toEqual(['open']);
         await vi.waitFor(() => expect(messages).toEqual(['{"ok":1}']));
-        expect(socket.sent).toEqual([JSON.stringify({ ping: true }), '{"pong":true}']);
+        expect(socket.sent).toEqual(['{"pong":true}']);
 
         expect(client.removeOnMessageCallbackById('messages')).toBe(true);
         const remainingMessages: string[] = [];
@@ -89,7 +88,7 @@ describe('JsonWebSocketClient', () => {
         expect(client.ws).toBeUndefined();
         expect(closeNotifications).toBe(0);
 
-        expect(() => client.send({ nope: true })).toThrow(
+        expect(() => client.sendAsJsonString('{"nope":true}')).toThrow(
             'WebSocketClient: cannot send; socket is not open.'
         );
     });
