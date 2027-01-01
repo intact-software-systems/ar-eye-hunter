@@ -77,4 +77,50 @@ describe('npm run check:migrations', () => {
 
         expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('write a new migration') });
     });
+
+    it('fails a rename of a migration that is on main', (context) => {
+        const root = createBranch(context);
+        runGit(root, ['mv', path.dirname(historyFile), path.dirname(newFile)]);
+        commitAll(root, 'renamed');
+
+        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('is 20260101000000_first on main under another name') });
+    });
+
+    it('passes the removal of a migration, which a revert needs', (context) => {
+        const root = createBranch(context);
+        runGit(root, ['rm', '--quiet', historyFile]);
+        commitAll(root, 'reverted');
+
+        expect(runCheck(root)).toMatchObject({ status: 0 });
+    });
+
+    it('fails a new one that sorts before the newest one on main, also one that came to main later', (context) => {
+        const root = createBranch(context);
+        runGit(root, ['switch', '--quiet', 'main']);
+        writeFixtureFiles(root, { [toFile('20260601000000_longer')]: 'ALTER TABLE rooms ALTER title TYPE varchar(128);\n' });
+        commitAll(root, 'Longer titles (#14)');
+        runGit(root, ['switch', '--quiet', 'branch']);
+        writeFixtureFiles(root, { [toFile('20260301000000_long')]: 'ALTER TABLE rooms ALTER title TYPE varchar(64);\n' });
+        commitAll(root, 'long');
+
+        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('sorts before 20260601000000_longer, the newest on main') });
+    });
+
+    it('fails a reason in another form and says that it saw it, also beside a good one', (context) => {
+        const root = createBranch(context);
+        const reasons = '-- Works with every build since #12: nothing reads it.\n-- works with every build since #12: nor writes it.\n';
+        writeFixtureFiles(root, { [newFile]: `${reasons}DROP TABLE rooms;\n` });
+
+        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('has a reason that is not in the right form: works with every') });
+    });
+
+    it('names the two ways on that are not about a removal', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { [newFile]: 'ALTER TABLE rooms ADD COLUMN size int NOT NULL;\n' });
+
+        const { stderr } = runCheck(root);
+
+        expect(stderr).toContain('A required column needs a default.');
+        expect(stderr).toContain('If the change is harmless to every older build, name the oldest pull request you can vouch for.');
+    });
 });

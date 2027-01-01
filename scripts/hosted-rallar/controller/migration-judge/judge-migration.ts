@@ -11,16 +11,23 @@ export interface MigrationJudgement {
      * nobody can tell where its statements end.
      */
     readonly worksSince: readonly number[];
+    /** Comments that look like such a line and are not in its form, so they count for nothing. */
+    readonly misspelledReasons: readonly string[];
 }
 
 export const WORKS_SINCE_FORM = '-- Works with every build since #<pull request>: <why>';
 const WORKS_SINCE = /^Works with every build since #(\d+): \S/u;
+const LIKE_WORKS_SINCE = /\bworks? with\b.*\bbuilds?\b/iu;
 
 /** Judges one migration for the builds before it. `earlierSql` are the migrations that ran before it, in their order. */
 export function judgeMigration(sql: string, earlierSql: readonly string[]): MigrationJudgement {
     const text = toSqlText(sql);
     if (text === undefined) {
-        return { breaks: ['holds text whose end or form this check cannot tell'], worksSince: [] };
+        return {
+            breaks: ['holds text whose end or form this check cannot tell'],
+            worksSince: [],
+            misspelledReasons: []
+        };
     }
     const shape = toDatabaseShape(earlierSql);
     const breaks = text.statements.flatMap((statement) => {
@@ -30,7 +37,13 @@ export function judgeMigration(sql: string, earlierSql: readonly string[]): Migr
     });
     const worksSince = text.comments.flatMap((comment) => WORKS_SINCE.exec(comment)?.[1] ?? []).map(Number);
     // A quoted name may hold a line end, and the callers print one line for each.
-    return { breaks: [...new Set(breaks.map((text) => text.replaceAll(/\s+/gu, ' ')))], worksSince };
+    return {
+        breaks: [...new Set(breaks.map((text) => text.replaceAll(/\s+/gu, ' ')))],
+        worksSince,
+        misspelledReasons: text.comments.filter((comment) =>
+            LIKE_WORKS_SINCE.test(comment) && !WORKS_SINCE.test(comment)
+        )
+    };
 }
 
 function findStatementBreaks(statement: SqlStatement, shape: DatabaseShape): readonly string[] {
@@ -103,8 +116,14 @@ function findNewIndexBreaks(statement: SqlStatement, { added }: DatabaseShape): 
             : []),
         ...(statement.some((part) => part === '::' || part === 'CAST')
             ? [`adds an index on ${name} with a cast that can fail`]
-            : [])
+            : []),
+        ...(statement.some(isCalculation) ? [`adds an index on ${name} with a calculation that can fail`] : [])
     ];
+}
+
+/** Such as a division by zero or a number that gets too large. The arrows that read a JSON value do not fail. */
+function isCalculation(part: string, index: number, parts: SqlStatement): boolean {
+    return /^[-+*/%^]$/u.test(part) && !(part === '-' && parts[index + 1] === '>');
 }
 
 function findTableChangeBreaks(statement: SqlStatement, shape: DatabaseShape): readonly string[] {

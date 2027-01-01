@@ -7,6 +7,7 @@ import {
     MIGRATIONS_DIRECTORY,
     readGit,
     readMergedPullRequests,
+    readMigrationNames,
     toMigrationName
 } from './hosted-rallar/controller/migration-judge/read-migrations.ts';
 import { readChangedPaths, readMergeBase, readRepositoryRoot } from './repository-changes/read-git-changes.mjs';
@@ -35,34 +36,67 @@ function runMigrationCheck(args: readonly string[]): void {
     }
 }
 
-/** Reads the files as they are now, committed or not. Migrations that did not change since the merge base are history. */
+interface MigrationsOnBase {
+    readonly newestName: string;
+    readonly mergedPullRequests: ReadonlySet<number>;
+}
+
+/**
+ * Reads the files as they are now, committed or not. Migrations that did not change since the merge base are history, and one
+ * that is gone is no matter here: a revert removes it, and the undo still asks for what it did.
+ */
 function readCheckedMigrations(repositoryRoot: string, base: string): readonly CheckedMigration[] {
-    const merged = readMergedPullRequests(repositoryRoot, base);
-    return readChangedPaths(repositoryRoot, readMergeBase(repositoryRoot, base, 'HEAD'))
-        .filter(({ status, path: file }) => status !== 'D' && toMigrationName(file) !== undefined)
-        .map(({ status, path: file }) => checkMigration({ repositoryRoot, file, isOnMain: status === 'M', merged }));
+    const onBase: MigrationsOnBase = {
+        newestName: readMigrationNames(repositoryRoot, base).at(-1) ?? '',
+        mergedPullRequests: readMergedPullRequests(repositoryRoot, base)
+    };
+    return readChangedPaths(repositoryRoot, readMergeBase(repositoryRoot, base, 'HEAD')).flatMap((change) => {
+        const name = toMigrationName(change.path);
+        if (name === undefined || change.status === 'D') {
+            return [];
+        }
+        const issue = findIssueOfHistory(name, change, onBase);
+        return issue === undefined
+            ? [checkNewMigration(repositoryRoot, name, onBase)]
+            : [{ name, issues: [issue], statedBreaks: [], worksSince: [] }];
+    });
 }
 
-interface MigrationToCheck {
-    readonly repositoryRoot: string;
-    readonly file: string;
-    readonly isOnMain: boolean;
-    readonly merged: ReadonlySet<number>;
-}
-
-function checkMigration({ repositoryRoot, file, isOnMain, merged }: MigrationToCheck): CheckedMigration {
-    const name = toMigrationName(file)!;
-    if (isOnMain) {
-        const issue = 'is on main, so databases have it already and do not see the change; write a new migration';
-        return { name, issues: [issue], statedBreaks: [], worksSince: [] };
+function findIssueOfHistory(
+    name: string,
+    { status, oldPath }: { readonly status: string; readonly oldPath?: string; },
+    { newestName }: MigrationsOnBase
+): string | undefined {
+    if (status === 'M') {
+        return 'is on main, so databases have it already and do not see the change; write a new migration';
     }
-    const readSql = (migrationFile: string) => readFileSync(path.join(repositoryRoot, migrationFile), 'utf8');
-    const { breaks, worksSince } = judgeMigration(readSql(file), readEarlierFiles(repositoryRoot, name).map(readSql));
-    const unmerged = worksSince.filter((pullRequest) => !merged.has(pullRequest));
+    const oldName = status.startsWith('R') ? toMigrationName(oldPath ?? '') : undefined;
+    if (oldName !== undefined) {
+        return `is ${oldName} on main under another name, so databases that have it would run it again; keep the name`;
+    }
+    return name < newestName
+        ? `sorts before ${newestName}, the newest on main, but runs after it where that one ran already; give it a later time`
+        : undefined;
+}
+
+function checkNewMigration(
+    repositoryRoot: string,
+    name: string,
+    { mergedPullRequests }: MigrationsOnBase
+): CheckedMigration {
+    const readSql = (file: string) => readFileSync(path.join(repositoryRoot, file), 'utf8');
+    const { breaks, worksSince, misspelledReasons } = judgeMigration(
+        readSql(`${MIGRATIONS_DIRECTORY}/${name}/migration.sql`),
+        readEarlierFiles(repositoryRoot, name).map(readSql)
+    );
+    const unmerged = worksSince.filter((pullRequest) => !mergedPullRequests.has(pullRequest));
     const isStated = worksSince.length > 0;
     return {
         name,
-        issues: isStated ? unmerged.map((pullRequest) => `names #${pullRequest}, which is not merged`) : breaks,
+        issues: [
+            ...(isStated ? unmerged.map((pullRequest) => `names #${pullRequest}, which is not merged`) : breaks),
+            ...misspelledReasons.map((reason) => `has a reason that is not in the right form: ${reason}`)
+        ],
         statedBreaks: isStated ? breaks : [],
         worksSince
     };
@@ -104,9 +138,11 @@ function printCheckedMigrations(migrations: readonly CheckedMigration[]): void {
     // One stream and the summary last: the Governance Gate keeps only the end of a failing phase's output.
     lines.push(
         ...failing.flatMap(({ name, issues }) => [`${name}:`, ...issues.map((issue) => `  ${issue}`)]),
-        `FAIL: migrations: ${failing.length} would take away the way back to the build before.`,
-        '  Add the new form now, and take the old one away one release after the last code that needs it.',
-        '  When no build before needs the old form any more, say so in the migration:',
+        `FAIL: migrations: ${failing.length} cannot go in like this.`,
+        '  A required column needs a default.',
+        '  Take something away one release after the last code that needs it, and name the pull request that removed that code.',
+        '  If the change is harmless to every older build, name the oldest pull request you can vouch for.',
+        '  Either is one line in the migration:',
         `  ${WORKS_SINCE_FORM}`,
         '  docs/rallar-alm-upgrade-rule.md, "A migration keeps the build before it working".'
     );

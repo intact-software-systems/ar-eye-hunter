@@ -11,23 +11,17 @@ export function toMigrationName(file: string): string | undefined {
     return MIGRATION_FILE.exec(file)?.[1];
 }
 
+/** The names of the migrations that a revision holds, in the order in which they run. */
+export function readMigrationNames(repositoryRoot: string, revision: string): readonly string[] {
+    const args = ['ls-tree', '-r', '-z', '--name-only', revision, '--', MIGRATIONS_DIRECTORY];
+    return readGit(repositoryRoot, args).split('\0').flatMap((file) => toMigrationName(file) ?? []).toSorted();
+}
+
 /** Judges a migration with those before it, as the repository holds them at a revision. */
 export function judgeMigrationAt(repositoryRoot: string, revision: string, name: string): MigrationJudgement {
     const readSql = (migration: string) =>
         readGit(repositoryRoot, ['show', `${revision}:${MIGRATIONS_DIRECTORY}/${migration}/migration.sql`]);
-    const earlier = readGit(repositoryRoot, [
-        'ls-tree',
-        '-r',
-        '-z',
-        '--name-only',
-        revision,
-        '--',
-        MIGRATIONS_DIRECTORY
-    ])
-        .split('\0')
-        .flatMap((file) => toMigrationName(file) ?? [])
-        .filter((migration) => migration < name)
-        .toSorted();
+    const earlier = readMigrationNames(repositoryRoot, revision).filter((migration) => migration < name);
     return judgeMigration(readSql(name), earlier.map(readSql));
 }
 

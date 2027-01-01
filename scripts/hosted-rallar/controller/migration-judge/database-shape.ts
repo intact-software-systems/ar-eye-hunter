@@ -54,7 +54,7 @@ export function noteColumnTypes({ columnTypes }: DatabaseShape, statement: SqlSt
         else if (change[0] === 'ALTER' && change.includes('TYPE')) {
             columnTypes.set(
                 `${table}.${column.name}`,
-                toColumnDefinition(change.slice(change.indexOf('TYPE') + 1)).type
+                toKnownType(change.slice(change.indexOf('TYPE') + 1))
             );
         }
         else if (change[0] === 'RENAME') {
@@ -66,5 +66,11 @@ export function noteColumnTypes({ columnTypes }: DatabaseShape, statement: SqlSt
 /** A column that is made twice, as with IF NOT EXISTS, has either type. */
 function noteColumnType(columnTypes: DatabaseShape['columnTypes'], table: string, column: SqlStatement): void {
     const key = `${table}.${readSqlName(column, 0).name}`;
-    columnTypes.set(key, columnTypes.has(key) ? undefined : toColumnDefinition(column.slice(1)).type);
+    columnTypes.set(key, columnTypes.has(key) ? undefined : toKnownType(column.slice(1)));
+}
+
+/** A new type drops a sort order that the column has of its own, so the type of such a column counts as unknown. */
+function toKnownType(definition: SqlStatement): string | undefined {
+    const { type, rest } = toColumnDefinition(definition);
+    return rest.includes('COLLATE') ? undefined : type;
 }

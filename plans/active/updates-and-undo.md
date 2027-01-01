@@ -135,7 +135,7 @@ promises nothing about versions. Option 4 and a safe way back need the **same** 
 
 The smallest useful first slice is the button with the hold.
 
-**Rule for migrations.** A release may add a table, an index, or a column that may be empty or has a default, and may widen a type. Removing, renaming, making
+**Rule for migrations.** A release may add a table, an index, or a column that may be empty or has a default, and may let text be longer. Removing, renaming, making
 required or rewriting waits until the build before it no longer needs the old form. The maintainer chose this for the database only ([D1519](../../docs/decisions/alm/d1519.md));
 the form of stored messages stays as the upgrade rule says.
 

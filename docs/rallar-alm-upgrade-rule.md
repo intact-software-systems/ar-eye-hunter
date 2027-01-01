@@ -68,12 +68,16 @@ The maintainer ruled on 2027-01-01 that every database change keeps the version 
 way back: "Yes, for the database" ([D1519](decisions/alm/d1519.md)). It is about tables and columns. The form of stored messages stays as
 rule 1 says, so an undo can still lose messages under way.
 
-- **One release may** add a table, an index, or a column that may be empty or has a default, fill a column it adds, and let text be longer.
+- **One release may** add a table, an index, or a column that may be empty or has a default, fill a column it adds, and let text be longer. A new table
+  that refers to an existing one is refused, because its rows would stop the build before from deleting there.
 - **It may not** remove, rename, make required or rewrite anything, or add a rule, such as a unique index, that rows of the build before can break.
+- **A required column** needs a default.
 - **To take something away**, first release the code that no longer needs it. When that runs on the server, a later migration may remove it, with the line
   `-- Works with every build since #1234: <why>`, where #1234 is the merged pull request that stopped needing it.
+- **If the change is harmless to every older build**, use the same line and name the oldest pull request you can vouch for.
 
-`npm run check:migrations`, a phase of the Governance Gate, judges each migration that is not on `main` yet. `undo` uses the same judge: it goes back over
+`npm run check:migrations`, a phase of the Governance Gate, judges each migration that is not on `main` yet. Its name must sort after the newest one there. One on `main` is neither
+changed nor renamed; a revert may remove it. `undo` uses the same judge: it goes back over
 a migration with that line only to a build that holds the named pull request.
 
 ## What an application developer does

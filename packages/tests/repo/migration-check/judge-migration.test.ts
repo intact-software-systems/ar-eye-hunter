@@ -35,7 +35,7 @@ describe('a migration that the build before does not notice', () => {
         ],
         ['nothing but a comment', '-- Nothing to do.\n']
     ])('adds %s', (_what, sql) => {
-        expect(judgeMigration(sql, earlier)).toEqual({ breaks: [], worksSince: [] });
+        expect(judgeMigration(sql, earlier)).toEqual({ breaks: [], worksSince: [], misspelledReasons: [] });
     });
 });
 
@@ -67,6 +67,8 @@ describe('a migration that the build before may not stand', () => {
         ['ALTER TABLE rooms ADD UNIQUE (title);', 'a rule that rows of the build before can break'],
         ['CREATE UNIQUE INDEX i ON rooms (title);', 'a unique index on rooms'],
         ['CREATE INDEX i ON rooms ((body::jsonb));', 'a cast that can fail'],
+        ['CREATE INDEX i ON rooms ((1 / size));', 'a calculation that can fail'],
+        ['CREATE INDEX i ON rooms (id) WHERE size + 1 > 2;', 'a calculation that can fail'],
         ['CREATE TABLE a (b TEXT, FOREIGN KEY(b)REFERENCES "rooms"(title));', 'refers to rooms'],
         ['CREATE TABLE IF NOT EXISTS rooms (id int); CREATE UNIQUE INDEX i ON rooms (title);', 'a unique index on rooms'],
         ['CREATE TABLE a PARTITION OF rooms FOR VALUES IN (1);', 'more than its own list of columns'],
@@ -87,6 +89,8 @@ describe('a migration that the build before may not stand', () => {
         ['CREATE TABLE a (b TEXT DEFAULT \'\n--\'); DROP TABLE rooms;', 'removes something'],
         ['CREATE TABLE a (b TEXT /* -- */); DROP TABLE rooms;', 'removes something'],
         ['CREATE TABLE a (b TEXT DEFAULT E\'\\\'\'); DROP TABLE rooms; --\')', 'removes something'],
+        ['CREATE TABLE a (b TEXT DEFAULT E\'x\'\n\'\\\'\'); DROP TABLE rooms; --\')', 'removes something'],
+        ['CREATE TABLE a (b TEXT DEFAULT E\'x\' -- more\n\'\\\'\'); DROP TABLE rooms; --\')', 'removes something'],
         ['CREATE TABLE "a;b" (b TEXT DEFAULT $x$ $$ $x$); DROP TABLE rooms;', 'removes something'],
         ['CREATE TABLE a (b TEXT DEFAULT \'open);', 'cannot tell'],
         ['CREATE TABLE a (b TEXT); /* open', 'cannot tell'],
@@ -98,6 +102,17 @@ describe('a migration that the build before may not stand', () => {
     it('does not take a type for granted that an earlier migration may have changed', () => {
         for (const change of ['DO $$ BEGIN END $$;', 'ALTER TABLE rooms RENAME body TO title;', 'CREATE TABLE IF NOT EXISTS rooms (title varchar(9));']) {
             expect(judgeMigration('ALTER TABLE rooms ALTER title TYPE varchar(40);', [...earlier, change]).breaks).toHaveLength(1);
+        }
+    });
+
+    it('does not take the type of a column with a sort order of its own for known, because a new type drops that order', () => {
+        for (
+            const sql of [
+                'CREATE TABLE names (name varchar(36) COLLATE "C");',
+                'CREATE TABLE names (name varchar(4)); ALTER TABLE names ALTER name TYPE varchar(36) COLLATE "C";'
+            ]
+        ) {
+            expect(judgeMigration('ALTER TABLE names ALTER name TYPE varchar(40);', [sql]).breaks).toHaveLength(1);
         }
     });
 });
@@ -122,6 +137,14 @@ describe('the reason in a migration', () => {
         'ALTER TABLE rooms ADD a TEXT DEFAULT \'\n-- Works with every build since #12: in a text\n\';'
     ])('has one form: %s', (comment) => {
         expect(judgeMigration(`${comment}\n${removal}`, earlier).worksSince).toEqual([]);
+    });
+
+    it.each([
+        'works with every build since #12: nothing reads it.',
+        'Works with every build since #12',
+        'Works with every build since #<12>: nothing reads it.'
+    ])('is reported when it is there in another form: %s', (reason) => {
+        expect(judgeMigration(`-- ${reason}\n${removal}`, earlier)).toMatchObject({ worksSince: [], misspelledReasons: [reason] });
     });
 
     it('does not count when nobody can tell where the statements end', () => {

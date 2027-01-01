@@ -15,11 +15,19 @@ interface SqlPart {
     readonly text: string;
 }
 
+const ESCAPED = String.raw`'(?:[^'\\]|\\[\s\S]|'')*'`;
+/** A text goes on in the quotes after a line end, with only spaces and line comments between, and keeps its escapes there. */
+const ESCAPED_TEXT = new RegExp(
+    String
+        .raw`[eE]${ESCAPED}(?:(?:[ \t\f\v]|--[^\n\r]*(?=[\n\r]))*[\n\r](?:[ \t\n\r\f\v]|--[^\n\r]*(?=[\n\r]))*${ESCAPED})*`,
+    'y'
+);
+
 const PARTS: readonly (readonly [kind: SqlPart['kind'], pattern: RegExp])[] = [
     ['space', /[ \t\n\r\f\v]+/y],
     // PostgreSQL also ends a comment at a carriage return.
     ['comment', /--[^\n\r]*/y],
-    ['text', /[eE]'(?:[^'\\]|\\[\s\S]|'')*'/y],
+    ['text', ESCAPED_TEXT],
     ['text', /'(?:[^']|'')*'/y],
     ['text', /\$((?:[A-Za-z_]\w*)?)\$[\s\S]*?\$\1\$/y],
     ['name', /"(?:[^"]|"")+"/y],
