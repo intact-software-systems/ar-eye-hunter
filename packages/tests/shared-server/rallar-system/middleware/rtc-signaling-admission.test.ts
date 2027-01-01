@@ -9,6 +9,7 @@ import {
 import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
 import { createRallarMiddleware } from '@shared-server/rallar-system/middleware/create-rallar-middleware.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -116,7 +117,7 @@ describe('middleware pre-admission', () => {
 
             await sender.receive(JSON.stringify(valid));
 
-            expect(receiver.sent).toEqual([JSON.stringify(valid)]);
+            expect(receiver.sent).toEqual([toALWireText(valid)]);
             expect(admission.data.size).toBe(0);
         }
     );

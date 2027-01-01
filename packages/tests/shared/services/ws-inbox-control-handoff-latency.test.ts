@@ -14,7 +14,6 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import {
@@ -62,6 +61,7 @@ import {
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 
 const BATCH_STARTED_AT_MS = 1_800_000_000_000;
 const BACKGROUND_CONTROL_COUNT = 31;
@@ -318,7 +318,7 @@ class ControlHandoffFixture {
         await expect.poll(async () => {
             await this.dependencies.queueEngine.runOnce();
             return this.dependencies.socket.sent
-                .map(decodePersistedALMessage)
+                .map(decodeSentALMessage)
                 .filter((message) => message.payload.typeId.startsWith('al.control.')).length;
         }, { timeout: 10_000 }).toBe(BACKGROUND_CONTROL_COUNT);
         expect(this.dependencies.locks.count()).toBe(0);

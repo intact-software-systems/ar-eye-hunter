@@ -7,6 +7,7 @@ import {
     onTestFinished,
     vi
 } from 'vitest';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { signPublication } from '../../shared/multicast/rtc-publication-proof-fixtures.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 
@@ -16,7 +17,6 @@ import { createGroupRoomWsAuthorizer } from '@shared-server/rallar-system/websoc
 import { newALMulticastMessage, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -1726,7 +1726,7 @@ class RouterIngressWebSocket extends EventTarget implements WebSocket {
         if (typeof data !== 'string') {
             throw new TypeError('Router ingress test expects JSON text');
         }
-        this.sent.push(decodePersistedALMessage(data));
+        this.sent.push(decodeSentALMessage(data));
         return data.length;
     }
 
@@ -1834,7 +1834,7 @@ function createRecordingWsServer(options: RecordingWsServerInput = {}): Recordin
             if (typeof data !== 'string') {
                 throw new TypeError('Router fixture expects a serialized AL frame');
             }
-            sent.push({ connectionId, data: decodePersistedALMessage(data) });
+            sent.push({ connectionId, data: decodeSentALMessage(data) });
             return data.length;
         };
         attachTestWebSocket(server, new ConnectionContext({ id: connectionId, socket }));

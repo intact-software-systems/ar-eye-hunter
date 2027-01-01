@@ -3878,8 +3878,8 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 #### The Text Of A Message On The Wire
 
-On both carriers a message is one text frame, the envelope as JSON. A receiver also reads a slim form of it, which no
-Rallar sender writes yet (RW30):
+On both carriers a message is one text frame. Every page and server writes it in this slim form, which leaves out what the receiver
+can restore (RW30, RW31). A receiver also reads the envelope as JSON.
 
 ```text
 al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},"constraints":{"expiresAtMs":1700000030000},"qos":{}}
@@ -3911,9 +3911,14 @@ A slim text names its message id and its payload once: `id.random` excludes `id.
 excludes a text after it. A payload with a lone surrogate, which no text frame carries unescaped, is written in
 `payload.resource`, and nothing follows the line's break.
 
-The receiver restores the envelope and then decodes it as it decodes the JSON form, so every size limit binds the restored
-message, and a text it cannot read is treated as text that is no JSON. The reader is
-[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts).
+The receiver restores the envelope and then decodes it as it decodes the JSON form, so the payload and envelope limits bind
+the restored message, and a text it cannot read is treated as text that is no JSON. What a frame itself may measure, and what
+a socket or data channel holds unsent, counts the text that was sent. The reader is
+[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts), the writer
+[`toALWireText`](../packages/shared/al-contracts/wire-form/to-al-wire-text.ts).
+
+Only messages have a slim form. Clock requests, heartbeats, route needs and application JSON (`rallar.realtime`) go out as
+they are. Stored rows and the links between servers hold a message as JSON.
 
 ### RTC Status And Readiness
 

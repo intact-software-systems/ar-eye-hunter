@@ -607,7 +607,7 @@ export class WsQueueBoxClientService {
                 this.sessionId + '-outbox',
                 {
                     onMessage: (entry, socket) => {
-                        socket.sendAsJsonString(entry.resource);
+                        socket.send(entry.resource);
 
                         return Promise.resolve();
                     }
@@ -724,7 +724,7 @@ export class WsQueueBoxClientService {
             WsQueueBoxClientService.OUTBOX_ENQUEUE_TYPE,
             this.dependencies.creationNow()
         );
-        this.socket.sendAsJsonString(entry.resource);
+        this.socket.send(entry.resource);
         return 'sent';
     }
 
@@ -825,7 +825,7 @@ export class WsQueueBoxClientService {
             return this.deferBackpressuredSend(lifecycle.canonicalMessage);
         }
         if (this.onOutboxMessageCallbacks.size === 0) {
-            this.socket.sendAsJsonString(entry.resource);
+            this.socket.send(entry.resource);
             return { status: 'sent', submissionAttempted: true };
         }
 

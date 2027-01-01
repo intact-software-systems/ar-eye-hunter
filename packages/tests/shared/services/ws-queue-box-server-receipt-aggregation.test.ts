@@ -52,6 +52,7 @@ import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-que
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { createWorkerHold } from '../alm/create-worker-hold.ts';
 import { holdALAdmissionWrite } from '../alm/hold-al-admission-write.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
@@ -228,7 +229,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
             { msgId: 'room-message-1', phase: 'admitted' }
         ]);
         expect(await readReceiptRows(fixture)).toEqual([]);
-        expect(fixture.sockets.b.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === 'room-message-2')).toEqual([]);
+        expect(fixture.sockets.b.sent.filter((frame) => decodeSentALMessage(frame).id.msgId === 'room-message-2')).toEqual([]);
 
         fixture.clock.nowMs += 1_000;
         expect((await fixture.service.acceptIncomingMessage(refused, 'a')).right?.kind).toBe('admitted');
@@ -356,7 +357,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await settleQueueEngine(fixture.engine);
 
         const acknowledgementsToOrigin = fixture.sockets.a.sent
-            .map((frame) => decodePersistedALMessage(frame))
+            .map((frame) => decodeSentALMessage(frame))
             .filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID);
         expect(acknowledgementsToOrigin).toEqual([]);
     });
@@ -375,7 +376,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         expect(readRoomMessageCopies(fixture.sockets.c)).toBe(1);
         expect(readRoomMessageCopies(fixture.sockets.b)).toBe(0);
         const acknowledgementsToOrigin = fixture.sockets.a.sent
-            .map((frame) => decodePersistedALMessage(frame))
+            .map((frame) => decodeSentALMessage(frame))
             .filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID);
         expect(acknowledgementsToOrigin).toEqual([]);
     });
@@ -393,7 +394,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
 
         await expect.poll(() =>
             fixture.sockets.a.sent
-                .map((frame) => decodePersistedALMessage(frame))
+                .map((frame) => decodeSentALMessage(frame))
                 .filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)
                 .map((message) => JSON.parse(message.payload.resource).logicalRecipientPeerId)
         ).toEqual(['server']);
@@ -444,7 +445,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
             // A later row of `a`'s track reached `b` first, as another instance's dequeue of it would.
             const later = trackedRoomMessage('room-message-2', 2, fixture.clock.nowMs);
             await fixture.service.enqueueOutboxIfAbsent(later, toRouterAuthority(['b']));
-            await expect.poll(() => fixture.sockets.b.sent.some((frame) => decodePersistedALMessage(frame).id.msgId === later.id.msgId))
+            await expect.poll(() => fixture.sockets.b.sent.some((frame) => decodeSentALMessage(frame).id.msgId === later.id.msgId))
                 .toBe(true);
 
             const accepted = await fixture.service.acceptIncomingMessage(trackedRoomMessage('room-message-1', 1, fixture.clock.nowMs), 'a');
@@ -1409,7 +1410,7 @@ async function readReceiptMessages(fixture: ReceiptFixture): Promise<readonly AL
 }
 
 function readRoomMessageCopies(socket: SimulatedWebSocket): number {
-    return socket.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === 'room-message-1').length;
+    return socket.sent.filter((frame) => decodeSentALMessage(frame).id.msgId === 'room-message-1').length;
 }
 
 function toPhaseOrder(message: ALMessage): number {

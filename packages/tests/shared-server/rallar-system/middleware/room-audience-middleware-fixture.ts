@@ -8,7 +8,6 @@ import type {
 } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import { isRoomScopedALMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
@@ -19,6 +18,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
@@ -167,7 +167,7 @@ function readReceiptPhases(socket: TestWebSocket, msgId: string): readonly strin
 /** The control frames a socket was sent for `msgId`, as `nack:<reason>` or `receipt:<phase>`. */
 function readSentControls(socket: TestWebSocket, msgId: string): readonly string[] {
     return socket.sent
-        .map((frame) => toControlLabel(decodePersistedALMessage(frame)))
+        .map((frame) => toControlLabel(decodeSentALMessage(frame)))
         .filter((label) => label.msgId === msgId)
         .map(({ control }) => control);
 }

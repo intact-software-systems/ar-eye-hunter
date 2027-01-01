@@ -1049,7 +1049,7 @@ function createRtcPeer(peerId: string, readyState: RTCDataChannelState, sendByPe
     });
     const health = channel.readHealth();
     vi.spyOn(channel, 'readHealth').mockReturnValue({ ...health, readyState });
-    vi.spyOn(channel, 'sendJson').mockImplementation((message) => {
+    vi.spyOn(channel, 'sendMessage').mockImplementation((message) => {
         if (typeof message !== 'object' || message === null) {
             throw new Error('Expected an RTC message object');
         }

@@ -33,7 +33,6 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
@@ -65,6 +64,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import '../../setup-browser-indexeddb.ts';
 import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { captureOutboundWorkRunnable } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
@@ -316,7 +316,7 @@ describe('browser RTC runtime composition', () => {
         const received = nativePeer.channels.flatMap((channel) => channel.sent);
         expect(received).toHaveLength(1);
         expect(typeof received[0]).toBe('string');
-        expect(decodePersistedALMessage(String(received[0])).id.msgId).toBe(replacement.id.msgId);
+        expect(decodeSentALMessage(String(received[0])).id.msgId).toBe(replacement.id.msgId);
     });
 
     it('routes multicast traffic through accepted rather than conflicting planned next hops', async () => {
@@ -412,7 +412,7 @@ describe('browser RTC runtime composition', () => {
         if (typeof sent !== 'string') {
             throw new Error('Expected serialized AL multicast traffic');
         }
-        const message = decodePersistedALMessage(sent);
+        const message = decodeSentALMessage(sent);
         expect(message.forwarding?.overlayId).toBe(overlayId);
         expect(message.forwarding?.nextHopPeerIds).toEqual(['accepted-peer']);
     });
@@ -474,7 +474,7 @@ describe('browser RTC runtime composition', () => {
         await drain();
         const sent = fixture.nativePeer('accepted-peer').channels.flatMap((channel) => channel.sent);
         expect(sent).toHaveLength(1);
-        expect(typeof sent[0] === 'string' && decodePersistedALMessage(sent[0]).id.msgId).toBe(message.id.msgId);
+        expect(typeof sent[0] === 'string' && decodeSentALMessage(sent[0]).id.msgId).toBe(message.id.msgId);
 
         const received: string[] = [];
         const events: ALInboundRuntimeDiagnosticsEvent[] = [];

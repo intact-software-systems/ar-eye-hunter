@@ -204,7 +204,7 @@ interface RtcOriginAdmittedMessage {
 export namespace WebRtcOverlayMulticastManager {
     export interface Channel {
         readHealth(): Pick<RtcDataChannelHealth, 'readyState' | 'bufferedAmount' | 'flowControl'>;
-        sendJson(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
+        sendMessage(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
     }
 
     export interface Peer {

@@ -10,6 +10,7 @@ import {
     waitForWsMessageAbsence
 } from '@shared-test/black-box-runner/ws/ws-wait-expectations.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { toClientCoMemberView } from '@shared/api/client-types.ts';
@@ -27,7 +28,6 @@ import {
     createClientSnapshot,
     createGroupSnapshot
 } from '../shared-web/state-cache/browser-state-cache-lifecycle-fixtures.ts';
-import { toALSlimWireText } from '../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { TestWebSocket } from '../shared/websocket/test-web-socket.ts';
 
 const NativeWebSocket = globalThis.WebSocket;
@@ -173,7 +173,7 @@ it('keeps raw pages separate and exposes only the complete validated 1500-sessio
 
 it('completes a snapshot whose pages arrive in the slim form', async () => {
     const socket = await openSession();
-    const [firstText, ...otherTexts] = topologyPages().map(toALSlimWireText);
+    const [firstText, ...otherTexts] = topologyPages().map(toALWireText);
     socket.receive(firstText);
     expect(context.wsMessages.session?.[0].wireFrame).toBe(firstText);
 

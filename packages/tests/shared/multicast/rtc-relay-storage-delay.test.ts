@@ -139,8 +139,8 @@ describe('RTC relay storage latency at the origin', () => {
         const second = toTrackMessage(2, 'none');
         const handle = registry.open({ message: second, carrier: 'rtc', readDeadlineEpochMs: Date.now });
         const { channel, sent } = origin.channels.r!;
-        // The fixture captures sendJson before QRtcDataChannel would consult its fault port.
-        const send = vi.mocked(channel.sendJson);
+        // The fixture captures sendMessage before QRtcDataChannel would consult its fault port.
+        const send = vi.mocked(channel.sendMessage);
         const write = send.getMockImplementation()!;
         send.mockImplementation((message, options) =>
             decodePersistedALMessageValue(message).id.msgId === handle.msgId

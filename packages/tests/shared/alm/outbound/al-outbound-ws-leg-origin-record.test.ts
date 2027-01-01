@@ -895,7 +895,7 @@ async function handOverTwo(session: FallbackSession): Promise<readonly [ALMessag
 
 /** The channel answers every send as one not open, as a link the fallback watch hands over from does, until reopened. */
 function closeChannel({ channel }: CapturedChannel): () => void {
-    const send = vi.mocked(channel.sendJson);
+    const send = vi.mocked(channel.sendMessage);
     const open = send.getMockImplementation()!;
     send.mockImplementation(() => ({ status: 'closed', reason: 'Data channel not open', bufferedAmount: 0 }));
     return () => send.mockImplementation(open);

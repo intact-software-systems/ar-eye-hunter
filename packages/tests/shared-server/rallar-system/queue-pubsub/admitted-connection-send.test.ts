@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALOutboundAdmittedConnection } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { createFrozenProcessCluster, createUnpublishedProcess, toNamedGenerations, type TestConnection } from './frozen-process-cluster-fixture.ts';
 
 const OLD: TestConnection = { sessionId: 'session-1', generationId: 'generation-old', generationVersion: 11 };
 const NEW: TestConnection = { sessionId: 'session-1', generationId: 'generation-new', generationVersion: 25 };
-const toMessageId = (frame: string): string => decodePersistedALMessage(frame).id.msgId;
+const toMessageId = (frame: string): string => decodeSentALMessage(frame).id.msgId;
 const OLD_FRAME = [['session-1:generation-old']];
 const NEW_FRAME = [['session-1:generation-new']];
 

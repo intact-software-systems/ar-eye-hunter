@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import { createBrowserWebSocketInbox } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
@@ -17,6 +16,7 @@ import {
 } from '../../shared-server/rallar-system/communication/fast-message-fixture.ts';
 import { createRtcSignalingRoom } from '../../shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 import { A, createCluster } from '../../shared-server/rallar-system/replica-link/replica-link-test-cluster.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createSubscriptionsFixture } from './browser-rallar-message-subscriptions-fixture.ts';
@@ -141,7 +141,7 @@ describe('a live value the server passed on directly, at the page that receives 
         }
 
         await vi.waitFor(() => expect(page.socket.sent).toHaveLength(1));
-        expect(readALNoneKeptReport(decodePersistedALMessage(page.socket.sent[0]!))).toMatchObject({ toPeerId: 'sender' });
+        expect(readALNoneKeptReport(decodeSentALMessage(page.socket.sent[0]!))).toMatchObject({ toPeerId: 'sender' });
     });
 
     it('is kept while the page connects, and then none is shown late or after a newer one', async () => {

@@ -9,8 +9,8 @@ import {
     type ALPeerControlMessage,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,
@@ -52,7 +52,7 @@ import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-p
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { readRtcGroupSnapshotByRef, readRtcOutboundObservation } from '@shared/multicast/read-rtc-outbound-observation.ts';
 import { computeRtcRoomSnapshotAdmission, type RtcRoomSnapshotAdmission } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
-import { isRtcRouteNeed, RTC_ROUTE_NEED_TYPE, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
+import { isRtcRouteNeed, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
 import { RtcRouteNeeds } from '@shared/multicast/route-need/rtc-route-needs.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -77,6 +77,7 @@ import {
 import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
@@ -313,7 +314,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSent(peerId: string): readonly ALMessage[] {
-        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
+        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(parseALWireText(frame))).map(decodeSentALMessage);
     }
 
     observeRouteNeeds(): void {
@@ -321,7 +322,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
-        return this.getSentFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
+        return this.getSentFrames(peerId).flatMap((frame) => {
+            const value = parseALWireText(frame);
+            return isRtcRouteNeed(value) ? [value] : [];
+        });
     }
 
     async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {

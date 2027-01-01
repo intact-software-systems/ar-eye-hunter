@@ -5,7 +5,6 @@ import {
     type BrowserRttEgressInput
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
@@ -22,6 +21,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import '../../setup-browser-indexeddb.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 
 const RTT_EGRESS_SESSION_ID = 'rtt-egress-session';
@@ -68,7 +68,7 @@ describe('registerBrowserRttEgress', () => {
         await fixture.heartbeat(rtt(1));
 
         await expect.poll(() => fixture.socket.sent.length).toBe(1);
-        expect(decodePersistedALMessage(fixture.socket.sent[0]!).payload.typeId).toBe(AppTopics.rtt);
+        expect(decodeSentALMessage(fixture.socket.sent[0]!).payload.typeId).toBe(AppTopics.rtt);
         expect(fixture.observer.getCounts().byOwner['al-admission']).toBe(0);
     });
 });

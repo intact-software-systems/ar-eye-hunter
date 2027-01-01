@@ -30,6 +30,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { createAppInboxTestResilience } from '../shared-server/rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { createTestAuthSession } from '../shared-server/rallar-system/group-state/group-state-test-runtime.ts';
 import { replayALOrderingObservation } from '../shared-web/al-runtime/al-ordering-frame-replay-test-support.ts';
+import { decodeSentALMessage } from '../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../shared/websocket/test-web-socket.ts';
 import { connectGameSession } from './relic-game-database-fixture.ts';
@@ -154,7 +155,7 @@ describe('Relic committed notifications', () => {
                 // Raw WebSocket delivery is at least once; ordered application is a receiver responsibility.
                 await expect.poll(async () => {
                     await engine.runOnce();
-                    const received = socket.sent.map((frame) => decodePersistedALMessage(frame));
+                    const received = socket.sent.map((frame) => decodeSentALMessage(frame));
                     const transitionIds = received.filter((message) => message.payload.typeId === 'relic.event.v1')
                         .map((message) => message.id.msgId);
                     const privateEventIds = received.filter((message) => message.payload.typeId === 'relic.hunter.v1')
@@ -167,7 +168,7 @@ describe('Relic committed notifications', () => {
                     transitionIds: transitions.map((message) => message.id.msgId).sort(),
                     privateEventCount: 2
                 });
-                const frames = socket.sent.map((frame) => decodePersistedALMessage(frame));
+                const frames = socket.sent.map((frame) => decodeSentALMessage(frame));
                 const delivered = [...new Map(frames.map((message) => [message.id.msgId, message])).values()];
                 for (const transition of delivered.filter((message) => message.payload.typeId === 'relic.event.v1')) {
                     const committed = transitions.find((message) => message.id.msgId === transition.id.msgId);
@@ -195,13 +196,13 @@ describe('Relic committed notifications', () => {
                 // Every transition was committed before any dequeue: each track's rows still arrive in sequence order.
                 expect(toTrackSequences(delivered)).toEqual({ '1': [1, 2], '2': [1, 2], '3': [1] });
             }
-            const readJoinerTransitionFrames = () => joinerSocket.sent.filter((frame) => decodePersistedALMessage(frame).payload.typeId === 'relic.event.v1');
+            const readJoinerTransitionFrames = () => joinerSocket.sent.filter((frame) => decodeSentALMessage(frame).payload.typeId === 'relic.event.v1');
             await expect.poll(async () => {
                 await engine.runOnce();
-                return [...new Set(readJoinerTransitionFrames().map((frame) => decodePersistedALMessage(frame).id.msgId))].sort();
+                return [...new Set(readJoinerTransitionFrames().map((frame) => decodeSentALMessage(frame).id.msgId))].sort();
             }, { timeout: 5_000 }).toEqual(transitions.slice(1).map((message) => message.id.msgId).sort());
             const joinerTransitionFrames = readJoinerTransitionFrames();
-            const joinerTransitions = joinerTransitionFrames.map((frame) => decodePersistedALMessage(frame));
+            const joinerTransitions = joinerTransitionFrames.map((frame) => decodeSentALMessage(frame));
             // Tracks dequeue independently, so only the round's own track fixes which of its frames the joiner sees first.
             const joinerRoundTransitions = joinerTransitions.filter((message) => message.ordering?.epoch === 1);
             expect(joinerRoundTransitions[0]?.id.msgId).toBe(transitions[1].id.msgId);
