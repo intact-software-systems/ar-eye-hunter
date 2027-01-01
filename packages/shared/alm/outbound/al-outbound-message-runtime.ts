@@ -44,7 +44,6 @@ import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
-import { toALOutboundPlannedOnce } from './admission/to-al-outbound-planned-once.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
@@ -60,7 +59,7 @@ import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-ou
 import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
 import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
 import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
-import { admitALOutboundSessionLimits } from './lane/admit-al-outbound-session-limits.ts';
+import { admitALOutboundSessionLimits } from './lane/admit-al-outbound-volatile-budget.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundMessageDeadlineKind } from './lane/al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
@@ -988,16 +987,16 @@ export class ALOutboundMessageRuntime<TPrepared> {
     }
 
     /** One sender's logical group; each message is planned once, commits may split by lane or member, and results keep input order. */
-    async enqueueAllIfAbsent(
+    enqueueAllIfAbsent(
         msgs: readonly ALMessage[],
         fallbackCarrier: 'ws' | null
     ): Promise<readonly ALOutboundEnqueueResult[]> {
-        return await this.enqueueAll(msgs, fallbackCarrier, 'charged');
+        return this.enqueueAll(msgs, fallbackCarrier, 'charged');
     }
 
     /** As `enqueueAllIfAbsent`, for what an earlier send or an arrival caused: it takes no place in the session's limits. */
-    async enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
-        return await this.enqueueAll(msgs, null, 'uncharged');
+    enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+        return this.enqueueAll(msgs, null, 'uncharged');
     }
 
     private async enqueueAll(
@@ -1097,7 +1096,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
             : admitALOutboundSessionLimits({ plan, orderedTrackRate, volatileBudget, nowMs });
         return {
             lane: this.resolveLaneForPlan(admitted),
-            planner: toALOutboundPlannedOnce(msg, admitted, planOutgoingMessage)
+            // The admission gets the plan made here, so it does not plan the same message twice.
+            planner: (planned, authority) =>
+                planned === msg && authority === undefined ? admitted : planOutgoingMessage(planned, authority)
         };
     }
 
