@@ -11,6 +11,7 @@ import { openTableSnapshots } from '../../server/persistence/open-table-snapshot
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
+import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
 
 interface PendingSave {
     readonly saving: Promise<void>;
@@ -67,29 +68,27 @@ test('the TV keeps the invitation until the draw lock commits', async () => {
 
 test.each(
     [
+        ...hexReversiFinishes,
         {
             game: 'four-in-a-row',
-            actions: [0, 4, 1, 4, 2, 4],
-            last: 3,
+            actions: [0, 4, 1, 4, 2, 4, 3],
             reason: 'Four in a row',
             position: { columns: [[0], [0], [0], [0], [1, 1, 1], [], []] }
         },
         {
             game: 'checkers',
-            actions: wonCheckersGame.slice(0, -1),
-            last: wonCheckersGame.at(-1)!,
+            actions: wonCheckersGame,
             reason: 'Ivory has no legal moves.',
             position: { board: { h8: 'redKing' } }
         },
         {
             game: 'black-hole',
-            actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19],
-            last: 20,
+            actions: [0, 1, 2, 3, 10, 4, 5, 6, 7, 8, 9, 17, 12, 11, 15, 13, 14, 18, 19, 20],
             reason: 'F2 · Red 11 · Blue 13. Lower sum wins.',
             position: { last: 20 }
         }
     ] as const
-)('the TV shows the $game finish only after the winning move commits', async ({ game, actions, last, reason, position }) => {
+)('the TV shows the $game finish only after the winning move commits', async ({ game, actions, reason, position }) => {
     const directory = await mkdtemp(join(tmpdir(), 'table-tv-'));
     const store = await openTableSnapshots(directory);
     const host = 'organizer';
@@ -113,15 +112,16 @@ test.each(
             await tournament(players[seat], 0, { ...attempt, type: 'ready', seat });
         }
         const turn = { ...attempt, type: 'turn', id: '6/1/1' };
-        for (const [revision, action] of actions.entries()) {
+        const opening = actions.slice(0, -1);
+        for (const [revision, action] of opening.entries()) {
             const seat = revision % 2;
             expect(await tournament(players[seat], 0, { ...turn, revision, action, seat })).toMatchObject({ error: null });
         }
         const before = await display(tv);
-        expect(before).toMatchObject({ tournament: { view: { revision: 9 + actions.length, cup: { finishes: [] } } } });
+        expect(before).toMatchObject({ tournament: { view: { revision: 9 + opening.length, cup: { finishes: [] } } } });
         const { saving, result } = deferNextSave(store);
-        const seat = actions.length % 2;
-        const winningMove = { ...turn, revision: actions.length, action: last, seat };
+        const seat = opening.length % 2;
+        const winningMove = { ...turn, revision: opening.length, action: actions.at(-1)!, seat };
         const reply = tournament(players[seat], 0, winningMove);
         await saving;
         const pending = await display(tv);
@@ -130,11 +130,18 @@ test.each(
         const rejected = await display(tv);
         expect(pending.tournament).toEqual(before.tournament);
         expect(rejected.tournament).toEqual(before.tournament);
+
+        const recovery = await openTable(game, config);
+        const assignment = { ...attempt, allowed: [seat], view: { game, seat, match: { id: turn.id, revision: opening.length } } };
+        expect(await recovery.tournament(players[seat], 0, { type: 'read' })).toMatchObject({
+            view: { cup: { assignments: [assignment], finishes: [] } }
+        });
+
         const accepted = await tournament(players[seat], 0, winningMove);
         expect(accepted).toMatchObject({ error: null });
         const finishes = [{ allowed: [], view: { game, seat: null, match: { position, result: { winner: 0, reason } } } }];
         const draw = { matches: [{ winner: 1 }, { winner: null }, { players: [1, null] }] };
-        const revision = 10 + actions.length;
+        const revision = 9 + actions.length;
         expect(accepted).toMatchObject({ view: { revision, cup: { finishes, draw } } });
         expect(await tournament(players[seat], 0, winningMove)).toMatchObject({ error: expect.any(String) });
         expect(await display(tv)).toMatchObject({ tournament: { view: { revision, cup: { finishes, draw } } } });

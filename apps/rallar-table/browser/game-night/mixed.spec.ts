@@ -185,6 +185,7 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await waiting.close();
     await play(dani, ['f6', 'e5']);
     await expect(page.getByText('Your turn')).toBeVisible();
+    await Promise.all([bea.close(), cam.close(), dani.close()]);
 });
 
 test('a mixed night keeps the game queue and restores clock choices only for a single game', async ({ page }) => {
@@ -230,7 +231,9 @@ test('both game selectors offer untimed human play without a computer or a Heart
         'Harbor Tiles',
         'Mist Patrol',
         'Signal Runs',
-        'Four in a Row'
+        'Four in a Row',
+        'Hex',
+        'Reversi'
     ];
     for (const [index, game] of games.entries()) {
         await first.selectOption({ label: game });

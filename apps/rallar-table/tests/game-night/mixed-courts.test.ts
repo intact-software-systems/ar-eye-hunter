@@ -17,12 +17,18 @@ import {
     readNightTitle,
     readRotation
 } from '../../src/game-night/round.ts';
-import { supportsCourtActivities, tableLayouts } from '../../src/game-night/table-layout.ts';
+import {
+    courtGames,
+    matchedNight,
+    supportsCourtActivities,
+    tableLayouts
+} from '../../src/game-night/table-layout.ts';
 
 const games = [
     ['checkers', 'Checkers'],
     ['four-in-a-row', 'Four in a Row'],
     ['hex', 'Hex'],
+    ['reversi', 'Reversi'],
     ['festival-faces', 'Festival Faces'],
     ['ridge-lines', 'Ridge Lines'],
     ['night-market', 'Night Market'],
@@ -104,4 +110,21 @@ it('reserves mixed choices for two human tables and Hearts for the four-seat des
     expect(typeof readHostChoices(form, 'Ada')).toBe('string');
     expect(typeof readHostChoices(hostForm('mist-patrol', 'hearts'), 'Ada')).toBe('string');
     expect(readHostChoices(hostForm('checkers', 'hearts'), 'Ada')).toMatchObject({ layout: 'hearts', timed: false });
+});
+
+it('offers each mixed game once for both courts and untimed party matches', () => {
+    const expected = games.map(([game]) => game).sort();
+    expect(courtGames.toSorted()).toEqual(expected);
+    expect(matchedNight.games.toSorted()).toEqual(expected);
+    expect(matchedNight).toMatchObject({ layout: 'double', timed: false });
+});
+
+it.each(['hex', 'reversi'])('offers an optional clock for %s with a human or computer', (game) => {
+    const form = new FormData();
+    form.set('game', game);
+    expect(readHostChoices(form, 'Ada')).toMatchObject({ game, layout: 'single', timed: false });
+    form.set('timed', 'on');
+    expect(readHostChoices(form, 'Ada')).toMatchObject({ game, layout: 'single', timed: true });
+    form.set('computer', 'on');
+    expect(readHostChoices(form, 'Ada')).toMatchObject({ game, layout: 'mixed', timed: true });
 });

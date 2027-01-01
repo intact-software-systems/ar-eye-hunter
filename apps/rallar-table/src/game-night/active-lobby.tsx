@@ -17,7 +17,7 @@ import { useCourts } from './lobby/use-courts.ts';
 import { activityNames, type NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
-import { isCourtGame, isEventGame } from './table-layout.ts';
+import { isEventGame } from './table-layout.ts';
 import { TableOrganizerControls } from './table-organizer-controls.tsx';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
@@ -64,7 +64,7 @@ function LobbyCourts({ game, rotation, view, event, courts }: LobbyCourtsProps) 
                 <Court
                     key={court.groupId + ':' + court.occurrence}
                     {...courtProps}
-                    game={isCourtGame(court.activity) ? court.activity : game}
+                    game={isEventGame(court.activity) ? court.activity : game}
                     rotation={rotation}
                     index={index}
                     selection={selection}

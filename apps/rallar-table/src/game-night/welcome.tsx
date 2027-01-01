@@ -17,7 +17,7 @@ import {
     nightGames,
     turnSeconds
 } from './round.ts';
-import { courtGames, isCourtGame, isEventGame } from './table-layout.ts';
+import { courtGames, isEventGame } from './table-layout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
@@ -181,7 +181,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
 
 function SecondTableFields({ first, second, setSecond, busy }: SecondTableFieldsProps) {
     const [twoTables, setTwoTables] = useState(false);
-    const chooseSecond = twoTables && isCourtGame(first);
+    const chooseSecond = twoTables && isEventGame(first);
     return (
         <>
             <label className="night-size">

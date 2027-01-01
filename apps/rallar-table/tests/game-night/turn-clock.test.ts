@@ -7,16 +7,19 @@ import {
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import { nightGames, type NightGame } from '../../src/game-night/round.ts';
+import { forcedPassOpening } from '../reversi/forced-pass-opening.ts';
 import { openTable, startTable } from './round-table.ts';
 
 afterEach(() => {
     vi.useRealTimers();
 });
 
-async function startTimedTable(game: 'checkers' | 'four-in-a-row', capacity: 1 | 2) {
+async function startTimedTable(game: NightGame, capacity: 1 | 2) {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const table = await openTable(game);
-    table.event.title = game === 'checkers' ? 'Checkers (30s) · Alex' : 'Four in a Row (30s) · Alex';
+    table.event.closesAt = Date.now() + 120000;
+    table.event.title = nightGames[game] + ' (30s) · Alex';
     table.event.mixed = capacity === 1;
     table.event.availableSeats = capacity;
     const lobby = await table.lobby('organizer');
@@ -227,5 +230,91 @@ it('settles an elapsed turn once when the same court is verified after everyone 
     expect(await standings.read()).toEqual({
         people: [],
         computer: [{ player: '#K4X9XGI', wins: 0, draws: 0, losses: 1 }]
+    });
+});
+
+it('renews the Hex clock for a swap without swapping the players', async () => {
+    const table = await startTimedTable('hex', 2);
+    const red = await table.connect('player-a', false);
+    await red.read();
+    const blue = await table.connect('player-b', false);
+    const { match } = await red.read();
+    if (!isApiJsonObject(match)) {
+        throw new Error('Missing match');
+    }
+
+    red.send({ kind: 'turn', id: match.id, revision: 0, action: 58 });
+    expect(await red.read()).toMatchObject({ match: { revision: 1 } });
+    await vi.advanceTimersByTimeAsync(5000);
+    const swap = { kind: 'turn', id: match.id, revision: 1, action: 'swap' };
+    blue.send(swap);
+    const swapped = await red.read();
+    expect(swapped).toMatchObject({
+        seat: 0,
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 2, position: { side: 0, last: 38 }, history: ['D6', 'Swap D6 → F4'] }
+    });
+    await vi.advanceTimersByTimeAsync(25000);
+    red.send({ ...swap, revision: 2 });
+    expect(await red.read()).toEqual(swapped);
+    red.send({ ...swap, revision: 2, action: 58 });
+    expect(await red.read()).toMatchObject({ match: { revision: 3, position: { side: 1 } } });
+});
+
+it('renews White’s clock after a forced Reversi pass and scores only the next expired turn', async () => {
+    const table = await startTimedTable('reversi', 2);
+    const black = await table.connect('player-a', false);
+    await black.read();
+    const white = await table.connect('player-b', false);
+    const { match } = await black.read();
+    if (!isApiJsonObject(match)) {
+        throw new Error('Missing match');
+    }
+
+    const turn = { kind: 'turn', id: match.id };
+    for (const [revision, action] of forcedPassOpening.slice(0, -1).entries()) {
+        const mover = revision % 2 ? white : black;
+        mover.send({ ...turn, revision, action });
+        expect(await black.read()).toMatchObject({ match: { revision: revision + 1 } });
+    }
+
+    await vi.advanceTimersByTimeAsync(5000);
+    white.send({ ...turn, revision: 7, action: forcedPassOpening[7] });
+    const passed = await black.read();
+    expect(passed).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 8, position: { side: 1, passed: 0 } }
+    });
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const resumed = await table.connect('player-b', false);
+    const ready = await resumed.read();
+    expect(ready).toEqual({ ...passed, seat: 1 });
+    const next = { ...turn, revision: 8, action: 'e3' };
+    black.send(next);
+    expect(await black.read()).toEqual(passed);
+    resumed.send({ ...next, revision: 7 });
+    expect(await resumed.read()).toEqual(ready);
+    resumed.send({ ...next, action: 'f8' });
+    expect(await resumed.read()).toEqual(ready);
+
+    await vi.advanceTimersByTimeAsync(25000);
+    resumed.send(next);
+    expect(await resumed.read()).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 9, position: { side: 0 } }
+    });
+    await vi.advanceTimersByTimeAsync(30000);
+    const final = await resumed.read();
+    expect(final.match).toMatchObject({ revision: 10, result: { winner: 1, reason: 'Time expired' } });
+    resumed.send(next);
+    expect(await resumed.read()).toEqual(final);
+    const standings = await table.lobby('visitor', { kind: 'standings' });
+    expect(await standings.read()).toEqual({
+        people: [
+            { player: '#J10FVFZ', wins: 1, draws: 0, losses: 0 },
+            { player: '#K4X9XGI', wins: 0, draws: 0, losses: 1 }
+        ],
+        computer: []
     });
 });

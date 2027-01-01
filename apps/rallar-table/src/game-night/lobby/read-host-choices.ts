@@ -3,7 +3,7 @@ import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import type { GameNightChoices } from '../pending-creation.ts';
 import { isNightGame, nightTitle } from '../round.ts';
-import { isCourtGame, isEventGame, matchedNight } from '../table-layout.ts';
+import { isEventGame, matchedNight } from '../table-layout.ts';
 
 export function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
@@ -16,8 +16,8 @@ export function readHostChoices(form: FormData, displayName: string): GameNightC
     const secondGame = second && second !== game ? second : undefined;
     if (
         secondGame !== undefined && (match || !form.has('twoTables') || form.has('computer') ||
-            !isCourtGame(game) ||
-            (!isCourtGame(secondGame) && !(secondGame === 'hearts' && game === 'checkers')))
+            !isEventGame(game) ||
+            (!isEventGame(secondGame) && !(secondGame === 'hearts' && game === 'checkers')))
     ) {
         return 'Choose supported games for two human tables.';
     }

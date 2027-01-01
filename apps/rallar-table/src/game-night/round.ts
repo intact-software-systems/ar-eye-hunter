@@ -32,7 +32,7 @@ import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
 import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
-import { courtGames, isCourtGame, isEventGame } from './table-layout.ts';
+import { courtGames, isEventGame } from './table-layout.ts';
 
 export interface PublicPositions {
     readonly 'night-market': NightMarket.Position<Seat>;
@@ -136,7 +136,7 @@ export function readNightTitle(value: string): NightTitle | undefined {
 
 export function readRotation(courts: RoomEvent.View['courts'], title: string): readonly NightGame[] {
     const [first, second] = courts.map((court) => court.activity);
-    if (!isCourtGame(first) || !isCourtGame(second)) {
+    if (!isEventGame(first) || !isEventGame(second)) {
         return [];
     }
     if (first !== second) {
@@ -146,7 +146,7 @@ export function readRotation(courts: RoomEvent.View['courts'], title: string): r
     // Table invitation then names the second choice. Room Events enforces the original pair.
     const opening = readNightTitle(title);
     if (
-        opening && isCourtGame(opening.game) && isCourtGame(opening.secondGame) &&
+        opening && isEventGame(opening.game) && isEventGame(opening.secondGame) &&
         (first === opening.game || first === opening.secondGame)
     ) {
         return [opening.game, opening.secondGame];

@@ -11,6 +11,7 @@ import {
     openInvitation,
     takeSeat
 } from './guest-lobby.ts';
+import { toMoveButton, wonRounds } from './won-rounds.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -78,85 +79,81 @@ test('a guest can see standings and alert controls, cancel a transfer and take a
     await host.close();
 });
 
-test('party hosts keep Four in a Row through reload, confirmation, invitations and play', async ({ page, browser }) => {
-    test.setTimeout(120000);
-    test.skip(process.env.TABLE_PARTIES === 'false', 'Requires parties');
-    await hostParty(page, 'Blue house', '192.0.2.11');
-    const games = page.getByRole('combobox', { name: 'Match game' });
-    const find = page.getByRole('button', { name: 'Find another party' });
-    if (process.env.TABLE_MATCHMAKING === 'false') {
-        await expect(find).toHaveCount(0);
-        await expect(games).toHaveCount(0);
-        await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeEnabled();
-        return;
-    }
-    await expect(games).toHaveValue('checkers');
-    await expect(games.getByRole('option')).toHaveText(
-        [
-            'Checkers',
-            'Four in a Row',
-            'Black Hole',
-            'Stigespill Classic',
-            'Mist Patrol',
-            'Signal Runs',
-            'Harbor Tiles',
-            'Sugoroku',
-            'Stigespill Tactical',
-            'Festival Faces',
-            'Ridge Lines',
-            'Night Market',
-            'Waypoints',
-            'Lantern Case',
-            'Word Ferries'
-        ]
+test('party hosts can still host Game Night when matchmaking is off', async ({ page }) => {
+    test.skip(
+        process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING !== 'false',
+        'Requires parties without matching'
     );
-    const other = await browser.newPage();
-    try {
-        await hostParty(other, 'Red house', '192.0.2.12');
-        await games.selectOption('four-in-a-row');
-        await find.click();
-        await expect(page.getByText(/Searching for another party.*four-in-a-row/)).toBeVisible();
-        await page.reload();
-        await expect(games).toHaveValue('four-in-a-row');
-        await expect(games).toBeDisabled();
-        await other.getByLabel('Match game').selectOption('four-in-a-row');
-        await other.getByRole('button', { name: 'Find another party' }).click();
-        await page.getByRole('button', { name: 'Host matched Game Night' }).click();
-        await expect(page.getByText(/Four in a Row on two tables/)).toBeVisible();
-        await page.reload();
-        await expect(page.getByText(/Four in a Row on two tables/)).toBeVisible();
-        await expect(page.getByRole('combobox')).toHaveCount(0);
-        await page.getByLabel('Display name').fill('Alex');
-        await page.getByRole('button', { name: 'Create', exact: true }).click();
-        for (const host of [page, other]) {
-            const invitation = host.getByRole('region', { name: 'Party invitation' });
-            await expect(invitation.getByRole('heading')).toHaveText('Four in a Row');
-        }
-        await other.getByRole('button', { name: 'Accept invitation' }).click();
-        await other.getByLabel('Player name').fill('Bea');
-        await other.getByRole('button', { name: 'Join Game Night' }).click();
-        await expectVisitor(other, 'Four in a Row');
-        await expect(page.getByText('Table 2 · Four in a Row', { exact: true })).toBeVisible();
-        await takeSeat(page);
-        await expect(page.getByText('Waiting for opponent')).toBeVisible();
-        await takeSeat(other);
-        await play(page, ['Column 4']);
-        await expect(other.getByText('Your turn')).toBeVisible();
-        await expect(other.getByRole('button', { name: 'Column 4 Red available' })).toBeEnabled();
-        await expect(other.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
-        for (let pair = 0; pair < 3; pair++) {
-            await play(other, ['Column 5']);
-            await play(page, ['Column 4']);
-        }
-        await expect(page.getByText('You won')).toBeVisible();
-        await expect(other.getByText('You lost')).toBeVisible();
-        await other.getByRole('button', { name: 'Back to lobby' }).click();
-        await expectVisitor(other, 'Four in a Row');
-    }
-    finally {
-        await other.close();
-    }
+    await hostParty(page, 'Blue house', '192.0.2.11');
+    await expect(page.getByRole('button', { name: 'Find another party' })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Match game' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeEnabled();
 });
+
+for (const { game, title, moves } of wonRounds) {
+    test(
+        'party hosts keep ' + title + ' through reload, confirmation, invitations and play',
+        async ({ page, browser }) => {
+            test.setTimeout(120000);
+            test.skip(
+                process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING === 'false',
+                'Requires matching'
+            );
+            await hostParty(page, 'Blue house', '192.0.2.11');
+            const games = page.getByRole('combobox', { name: 'Match game' });
+            await expect(games).toHaveValue('checkers');
+            const other = await browser.newPage();
+            try {
+                await hostParty(other, 'Red house', '192.0.2.12');
+                await games.selectOption({ label: title });
+                await page.getByRole('button', { name: 'Find another party' }).click();
+                await expect(page.getByText(new RegExp('Searching for another party.*' + game))).toBeVisible();
+                await page.reload();
+                await expect(games).toHaveValue(game);
+                await expect(games).toBeDisabled();
+                await other.getByLabel('Match game').selectOption({ label: title });
+                await other.getByRole('button', { name: 'Find another party' }).click();
+                await page.getByRole('button', { name: 'Host matched Game Night' }).click();
+                const confirmation = page.getByText(title + ' on two tables');
+                await expect(confirmation).toBeVisible();
+                await page.reload();
+                await expect(confirmation).toBeVisible();
+                await expect(page.getByRole('combobox')).toHaveCount(0);
+                await page.getByLabel('Display name').fill('Alex');
+                await page.getByRole('button', { name: 'Create', exact: true }).click();
+                for (const host of [page, other]) {
+                    const invitation = host.getByRole('region', { name: 'Party invitation' });
+                    await expect(invitation.getByRole('heading')).toHaveText(title);
+                }
+                await other.getByRole('button', { name: 'Accept invitation' }).click();
+                await other.getByLabel('Player name').fill('Bea');
+                await other.getByRole('button', { name: 'Join Game Night' }).click();
+                await expectVisitor(other, title);
+                await expect(page.getByText('Table 2 · ' + title, { exact: true })).toBeVisible();
+                await takeSeat(page);
+                await expect(page.getByText('Waiting for opponent')).toBeVisible();
+                await takeSeat(other);
+                for (const [index, { square, seat }] of moves.entries()) {
+                    await play(seat === 1 ? page : other, [toMoveButton(game, square)]);
+                    if (index === 0) {
+                        await expect(other.getByText('Your turn')).toBeVisible();
+                        await expect(other.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
+                        if (game === 'four-in-a-row') {
+                            await expect(other.getByRole('button', { name: 'Column 1 Red available' })).toBeEnabled();
+                        }
+                    }
+                }
+                await expect(page.getByText('You won')).toBeVisible();
+                await expect(other.getByText('You lost')).toBeVisible();
+                await other.getByRole('button', { name: 'Back to lobby' }).click();
+                await expectVisitor(other, title);
+            }
+            finally {
+                await other.close();
+            }
+        }
+    );
+}
 
 test('an interrupted party search keeps its game locked through retry until cancellation', async ({ page }) => {
     test.skip(process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING === 'false', 'Requires matching');

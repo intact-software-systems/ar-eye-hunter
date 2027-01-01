@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-import { checkersTitle, play, readBoard, reconnect, startTable } from './players.ts';
+import { wonReversiGame } from '../tests/reversi/won-reversi-game.ts';
+import {
+    checkersTitle,
+    play,
+    readBoard,
+    reconnect,
+    startTable
+} from './players.ts';
 
 test('White can play by keyboard after the computer opens and take Black on rematch', async ({ page }) => {
     await page.goto('/');
@@ -22,10 +29,10 @@ test('Reversi friends recover, pass, score with empty squares and swap seats', a
     const host = await browser.newPage();
     const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await startTable(host, guest, /Reversi/);
-    const moves = 'e6 f6 g6 e7 e8 g7 g8 d8 c3 g5 c8 e3 e2 d6 c6 h4'.split(' ');
-    for (const [i, square] of moves.entries()) {
-        await play(i % 2 && square !== 'h4' ? guest : host, [square]);
-        if (i === 2) {
+    const moves = wonReversiGame.map(({ square }) => square);
+    for (const [index, { square, seat }] of wonReversiGame.entries()) {
+        await play(seat === 1 ? host : guest, [square]);
+        if (index === 2) {
             await reconnect(guest);
             await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
             await expect(guest.getByText('Black 5 · White 2')).toBeVisible();

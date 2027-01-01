@@ -18,7 +18,9 @@ it.each([
     'lantern-case',
     'word-ferries',
     'signal-runs',
-    'harbor-tiles'
+    'harbor-tiles',
+    'hex',
+    'reversi'
 ])(
     'opens the agreed game %s even when a host names another game in the lobby title',
     async (activity) => {
@@ -31,29 +33,32 @@ it.each([
 
 it('rejects an unsupported match instead of starting the private game named in the title', async () => {
     const table = await openTable('checkers');
-    table.event.matchedActivity = 'hex';
+    table.event.matchedActivity = 'hex-blitz';
     const organizer = await table.lobby('organizer');
     expect(await organizer.read()).toEqual({ closed: 4001 });
 });
 
-it.each([true, false])('verifies the requested game against the matched activity for watch=%s', async (watch) => {
-    const table = await openTable('checkers');
-    table.event.matchedActivity = 'four-in-a-row';
-    table.event.availableSeats = 0;
-    const principalId = watch ? 'visitor' : 'player-a';
-    const ticket = {
-        principalId,
-        authorization: 'Bearer fixture-' + principalId,
-        sessionId: 'session-' + principalId,
-        lobbyId: 'night',
-        groupId: 'court',
-        occurrence: 1,
-        watch
-    };
-    const target = 'https://rallar.test';
-    expect(await verifyRound(target, { ...ticket, game: 'checkers' })).toBe(4001);
-    expect(await verifyRound(target, { ...ticket, game: 'four-in-a-row' })).toMatchObject({ kind: 'court', game: 'four-in-a-row' });
-});
+it.each(['four-in-a-row', 'hex', 'reversi'].flatMap((game) => [true, false].map((watch) => ({ game, watch }))))(
+    'verifies the requested game against $game for watch=$watch',
+    async ({ game, watch }) => {
+        const table = await openTable('checkers');
+        table.event.matchedActivity = game;
+        table.event.availableSeats = 0;
+        const principalId = watch ? 'visitor' : 'player-a';
+        const ticket = {
+            principalId,
+            authorization: 'Bearer fixture-' + principalId,
+            sessionId: 'session-' + principalId,
+            lobbyId: 'night',
+            groupId: 'court',
+            occurrence: 1,
+            watch
+        };
+        const target = 'https://rallar.test';
+        expect(await verifyRound(target, { ...ticket, game: 'checkers' })).toBe(4001);
+        expect(await verifyRound(target, { ...ticket, game })).toMatchObject({ kind: 'court', game });
+    }
+);
 
 it('pins the selected game through rename, reconnect and rotation even if the ticket requests the other game', async () => {
     const table = await openTable('checkers');

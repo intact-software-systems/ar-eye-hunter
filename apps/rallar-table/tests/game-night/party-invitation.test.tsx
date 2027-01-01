@@ -42,7 +42,7 @@ function showInvitation(view: EventInvitationView) {
     });
 }
 
-it.each([['checkers', 'Checkers'], ['black-hole', 'Black Hole'], ['four-in-a-row', 'Four in a Row']])(
+it.each([['checkers', 'Checkers'], ['black-hole', 'Black Hole'], ['four-in-a-row', 'Four in a Row'], ['hex', 'Hex'], ['reversi', 'Reversi']])(
     'offers only the agreed activity to the recipient even with a misleading title for %s',
     (activity, name) => {
         showInvitation({ ...invitation, matchedActivity: activity, side: 'recipient', admitted: false });
@@ -64,7 +64,7 @@ it('keeps invitation controls with their own lobby when the same party later hos
 });
 
 it('lets the recipient decline an unsupported activity without accepting it as a private game', () => {
-    showInvitation({ ...invitation, matchedActivity: 'hex', side: 'recipient', admitted: false });
+    showInvitation({ ...invitation, matchedActivity: 'hex-blitz', side: 'recipient', admitted: false });
     const html = renderToStaticMarkup(<PartyInvitation source={source} host pairingSecret={undefined} openNight={() => {}} />);
     expect(html).not.toContain('Accept invitation');
     expect(html).toContain('Decline invitation');

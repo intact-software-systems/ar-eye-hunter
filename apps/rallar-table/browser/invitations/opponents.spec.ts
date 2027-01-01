@@ -1,5 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
-import { play, readInvitationQr, reconnect, startTable } from '../players.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import { wonReversiGame } from '../../tests/reversi/won-reversi-game.ts';
+import {
+    play,
+    readInvitationQr,
+    reconnect,
+    startTable
+} from '../players.ts';
 
 async function remember(page: Page) {
     await page.getByText('Remember opponent on this device').click();
@@ -43,9 +54,8 @@ test('Remember an opponent, choose a fresh game, decline then accept after reloa
         await page.getByRole('button', { name: 'Ready' }).click();
     }
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible();
-    const moves = 'e6 f6 g6 e7 e8 g7 g8 d8 c3 g5 c8 e3 e2 d6 c6 h4'.split(' ');
-    for (const [index, square] of moves.entries()) {
-        await play(index % 2 && square !== 'h4' ? guest : host, [square]);
+    for (const { square, seat } of wonReversiGame) {
+        await play(seat === 1 ? host : guest, [square]);
     }
     await expect(guest.getByText('You lost')).toBeVisible();
     await expect(host.getByText('You won')).toBeVisible();

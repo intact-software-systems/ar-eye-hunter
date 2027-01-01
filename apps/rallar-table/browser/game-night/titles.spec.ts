@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
 import {
@@ -10,29 +14,12 @@ import {
     releaseTable,
     takeSeat
 } from './guest-lobby.ts';
+import { toMoveButton, wonRounds } from './won-rounds.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-const games = [
-    {
-        game: 'hex',
-        title: 'Hex',
-        cells: 121,
-        colour: 'Red',
-        moves: 'A1 K1 A2 K2 A3 K3 A4 K4 A5 K5 A6 K6 A7 K7 A8 K8 A9 K9 A10 K10 A11'
-    },
-    {
-        game: 'reversi',
-        title: 'Reversi',
-        cells: 64,
-        colour: 'Black',
-        moves: 'e6 f6 g6 e7 e8 g7 g8 d8 c3 g5 c8 e3 e2 d6 c6 h4'
-    },
-    { game: 'four-in-a-row', title: 'Four in a Row', cells: 7, colour: 'Red', moves: '1 5 2 5 3 5 4' }
-] as const;
-
-for (const { game, title, cells, colour, moves } of games) {
+for (const { game, title, cells, colour, moves } of wonRounds) {
     test(
         title + ' spectators see a recovered round finish and rotate into a fresh game',
         async ({ page: host, browser }) => {
@@ -59,13 +46,10 @@ for (const { game, title, cells, colour, moves } of games) {
             await watcher.getByRole('button', { name: 'Play next' }).click();
             await expect(watcher.getByRole('button', { name: 'Leave queue' })).toBeEnabled();
 
-            const history = moves.split(' ');
-            for (const [index, move] of history.entries()) {
-                // In this Reversi finish White must pass after c6.
-                const player = index % 2 && move !== 'h4' ? guest : host;
-                await play(player, [game === 'four-in-a-row' ? 'Column ' + move : move]);
+            for (const [index, { square, seat }] of moves.entries()) {
+                await play(seat === 1 ? host : guest, [toMoveButton(game, square)]);
                 if (index === 0) {
-                    await expect(movesList(guest)).toHaveText([move]);
+                    await expect(movesList(guest)).toHaveText([square]);
                     await guest.reload();
                     await guest.getByRole('button', { name: 'Resume seat' }).click();
                     await expect(guest.getByText('Your turn')).toBeVisible();
@@ -75,7 +59,7 @@ for (const { game, title, cells, colour, moves } of games) {
             await expect(host.getByText('You won')).toBeVisible();
             await expect(guest.getByText('You lost')).toBeVisible();
             await expect(watcher.getByText(colour + ' won')).toBeVisible();
-            await expect(movesList(watcher)).toHaveText(history);
+            await expect(movesList(watcher)).toHaveText(moves.map(({ square }) => square));
             expect(await readBoard(watcher, board, cells)).toEqual(await readBoard(host, board, cells));
             expect(await watcher.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
             await releaseTable(host);

@@ -11,7 +11,6 @@ import {
     type NightGame
 } from '../src/game-night/round.ts';
 import {
-    isCourtGame,
     isEventGame,
     matchedNight,
     readLayout,
@@ -163,7 +162,7 @@ async function readRoundAccess(
             return 4001;
         }
         const activity = event.courts[0]?.activity;
-        const settings = isCourtGame(activity) ? { game: activity, timed: false } : event.matchedActivity === undefined
+        const settings = isEventGame(activity) ? { game: activity, timed: false } : event.matchedActivity === undefined
             ? readNightTitle(snapshot.group.displayName)
             : { game: event.matchedActivity, timed: matchedNight.timed };
         if (!settings) {

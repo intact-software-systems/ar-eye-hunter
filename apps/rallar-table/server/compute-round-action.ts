@@ -76,6 +76,7 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
         case 'night-market':
         case 'ridge-lines':
         case 'harbor-tiles':
+        case 'reversi':
             return true;
         default:
             return next.match.position.side !== previous.match.position.side;

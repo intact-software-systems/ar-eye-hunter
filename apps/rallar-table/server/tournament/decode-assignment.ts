@@ -112,7 +112,7 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
         requireString(move, 'Move');
         const action = privateMoves
             ? orders[revision]
-            : toRecordedAction(game, move);
+            : toRecordedAction(play, move);
         play = computeRoundTurn(
             play,
             { seat: play.match.position.side, id, revision, action },

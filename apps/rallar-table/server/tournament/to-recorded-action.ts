@@ -1,16 +1,18 @@
 import { labels } from '../../src/black-hole/black-hole.ts';
+import { toHexAction } from '../../src/hex/is-position.ts';
 import { toMarketAction } from '../../src/night-market/night-market.ts';
 import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
 import { toWaypointAction } from '../../src/waypoints/waypoints.ts';
 import { toFerryAction } from '../../src/word-ferries/word-ferries.ts';
-import type { Cup } from './cup.ts';
+import type { RoundMatch } from '../round-match.ts';
 
-export function toRecordedAction(
-    game: Exclude<Cup['game'], 'mist-patrol' | 'festival-faces' | 'lantern-case'>,
-    move: string
-) {
-    switch (game) {
+export function toRecordedAction(play: RoundMatch, move: string) {
+    switch (play.game) {
+        case 'hex':
+            return recordedChoice(toHexAction(move, play.match.position));
+        case 'reversi':
+            return move;
         case 'word-ferries':
             return recordedChoice(toFerryAction(move));
         case 'night-market':
@@ -56,6 +58,8 @@ export function toRecordedAction(
             return move.split('–');
         case 'four-in-a-row':
             return Number(move) - 1;
+        default:
+            throw new TypeError('No public move for this game');
     }
 }
 

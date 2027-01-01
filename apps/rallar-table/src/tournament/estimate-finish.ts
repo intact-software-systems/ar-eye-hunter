@@ -13,6 +13,8 @@ const minutesFor = {
     'harbor-tiles': 10,
     sugoroku: 10,
     checkers: 15,
+    hex: 15,
+    reversi: 15,
     'four-in-a-row': 5,
     'black-hole': 10,
     stigespill: 10,
