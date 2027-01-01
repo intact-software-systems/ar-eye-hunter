@@ -37,12 +37,7 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
     const { tv, guests } = await gather(browser, page);
     try {
         const [bea, cam, dan, eli, finn] = guests;
-        const totals = new Map<Page, number>();
-        const identities = new Map<Page, string>();
-        for (const player of [page, ...guests]) {
-            identities.set(player, await readIdentity(player));
-            totals.set(player, 0);
-        }
+        const { totals, identities } = await recordPlayers([page, ...guests]);
         await tv.goto('/');
         await tv.getByRole('link', { name: 'Show on TV' }).click();
         for (const round of [1, 2]) {
@@ -100,15 +95,11 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
             await expect(tv.getByText('Result confirmed')).toHaveCount(0);
             await expectTableRounds(tv, round + 1, round);
             if (round === 1) {
-                await playReunion([page, ...guests], tv, totals);
-                await playBeaconCourt([page, ...guests], tv, totals);
+                await test.step('Reunite both tables for Trivia', () => playReunion([page, ...guests], tv, totals));
             }
 
             await organizer.reload();
-            for (const [player, total] of totals) {
-                await expect(player.getByText('Evening points · ' + total, { exact: true })).toBeVisible();
-                expect(await readIdentity(player) === identities.get(player)).toBe(true);
-            }
+            await expectEveningPoints(totals, identities);
             if (round === 1) {
                 await page.getByRole('button', { name: /Offer hosting to Cam/ }).click();
                 await cam.getByRole('button', { name: 'Accept hosting' }).click();
@@ -136,8 +127,7 @@ test('two people play Trivia to the end while a latecomer and an absent player h
     }
 });
 
-// English runs in the mixed evening above, including the handoff from Trivia.
-for (const course of beaconCourses.filter((course) => course !== 'en')) {
+for (const course of beaconCourses) {
     test(course + ' six racers return, collect once and release the typing court', async ({ browser, page }) => {
         const { tv, guests } = await gather(browser, page, course);
         try {
@@ -147,16 +137,40 @@ for (const course of beaconCourses.filter((course) => course !== 'en')) {
             await page.getByText('Pair TV').click();
             await pairTelevision(page, tv);
             await expect(tv.getByRole('heading', { name: 'Beacon Dash · ' + courseNames[course] })).toBeVisible();
-            const totals = new Map(players.map((player) => [player, 0]));
-            await playBeaconCourt(players, tv, totals);
-            for (const [player, points] of totals) {
-                await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();
+            const { totals, identities } = await recordPlayers(players);
+            if (course === 'en') {
+                await test.step('Collect and release Trivia before opening Beacon Dash', async () => {
+                    await playReunion(players, tv, totals);
+                    await expectTableRounds(tv, 1, 2);
+                    await expectEveningPoints(totals, identities);
+                });
             }
+            await test.step('Ready six racers, finish all heats and release the court', () =>
+                playBeaconCourt(players, tv, totals));
+            await page.reload();
+            await expectEveningPoints(totals, identities);
         }
         finally {
             await Promise.all([tv, ...guests].map((player) => player.close()));
         }
     });
+}
+
+async function recordPlayers(players: readonly Page[]) {
+    const totals = new Map<Page, number>();
+    const identities = new Map<Page, string>();
+    for (const player of players) {
+        identities.set(player, await readIdentity(player));
+        totals.set(player, 0);
+    }
+    return { totals, identities };
+}
+
+async function expectEveningPoints(totals: ReadonlyMap<Page, number>, identities: ReadonlyMap<Page, string>) {
+    for (const [player, points] of totals) {
+        await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();
+        expect(await readIdentity(player) === identities.get(player)).toBe(true);
+    }
 }
 
 async function gather(browser: Browser, page: Page, course?: BeaconCourse): Promise<EveningPages> {
@@ -196,11 +210,16 @@ test('closing the evening cuts off Trivia before the question deadline', async (
 
 async function expectTableRounds(tv: Page, round: number, triviaRound: number) {
     const tables = tv.getByRole('article');
-    const games = ['Checkers', 'Hearts', 'Trivia', 'Beacon Dash · English'];
+    const games = [
+        ['Checkers', round],
+        ['Hearts', round],
+        ['Trivia', triviaRound],
+        ['Beacon Dash · English', 1]
+    ] as const;
     await expect(tables).toHaveCount(games.length);
-    for (const [index, game] of games.entries()) {
+    for (const [index, [game, expectedRound]] of games.entries()) {
         const table = tables.filter({ has: tv.getByRole('heading', { name: game, exact: true }) });
-        const label = `Table ${index + 1} · Round ${index >= 2 ? triviaRound : round}`;
+        const label = `Table ${index + 1} · Round ${expectedRound}`;
         await expect(table.getByText(label, { exact: true })).toBeVisible();
     }
 }
