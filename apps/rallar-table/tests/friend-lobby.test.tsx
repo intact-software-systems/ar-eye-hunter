@@ -32,6 +32,7 @@ class TableSocket {
     close() {}
 }
 
+const leaveRoom = vi.fn<TableRoom['room']['leave']>();
 const disconnect = vi.fn();
 const reload = vi.fn();
 let container: HTMLElement;
@@ -64,8 +65,9 @@ afterEach(async () => {
 /** A guest back at the private table it was playing at. */
 async function openPlayingGuest() {
     const game = catalogue.find(({ id }) => id === 'black-hole');
+    const room: Partial<TableRoom['room']> = { roomRef, leave: leaveRoom.mockReset() };
     vi.mocked(openPrivateTable).mockResolvedValue(
-        { game, room: { roomRef }, count: 2, creator: false, temporary: {} } as Partial<TableRoom> as TableRoom
+        { game, room: room as TableRoom['room'], count: 2, creator: false, temporary: {} } as Partial<TableRoom> as TableRoom
     );
     gameNightNavigation.rememberFriendTable({ groupId: 'room', principalId: 'guest', series: 'series', privateSeat: 'playing' });
     container = document.createElement('div');
@@ -89,6 +91,7 @@ async function pressLibrary() {
 it('tells the player who stays why a private table closed, until they choose the library', async () => {
     await act(async () => TableSocket.current.onclose!({ code: 4004, reason: 'left' }));
     await act(async () => {});
+    expect(leaveRoom).toHaveBeenCalledTimes(1);
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(reload).not.toHaveBeenCalled();
     expect(container.querySelector('[role=status]')?.textContent).toBe('Your friend left. The table has closed.');

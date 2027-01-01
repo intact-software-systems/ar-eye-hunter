@@ -16,6 +16,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { catalogue, playerCounts } from './catalogue.ts';
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
+import { leavePrivateTable } from './private/leave-private-table.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
@@ -177,7 +178,7 @@ export async function admitPlayer(
 
 export async function leaveTable(table: TableRoom) {
     if (table.temporary) {
-        await rallar.disconnect();
+        await leavePrivateTable(table);
     }
     else if (table.creator) {
         await rallar.rooms.archive(table.room.roomRef);
@@ -234,7 +235,7 @@ export async function reconnectTable(room: RallarRoomSession, signal: AbortSigna
     await rallar.rooms.enter({ roomRef: room.roomRef, presenceOnly: true, signal });
 }
 
-// The creator can archive the Rallar room before ever connecting to the referee.
+// The creator can close the Rallar room before ever connecting to the referee. A private guest's session ends with it.
 export function watchWaitingRoom(room: TableRoom['room'], end: () => void, disconnect: () => void) {
     const abort = new AbortController();
     const { signal } = abort;
@@ -253,7 +254,7 @@ export function watchWaitingRoom(room: TableRoom['room'], end: () => void, disco
                 if (signal.aborted) {
                     return;
                 }
-                if (error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
+                if (!rallar.session() || error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
                     end();
                 }
                 else {

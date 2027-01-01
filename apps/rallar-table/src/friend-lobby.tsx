@@ -12,11 +12,12 @@ import { tableRollout } from './game-night/table-rollout.ts';
 
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
+import { toEndingStatus } from './party/table-ending.ts';
 import { PrivateEntry } from './private/private-entry.tsx';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
 import { scope } from './table-participants.ts';
-import type { TableRoom } from './table-room.ts';
+import { watchWaitingRoom, type TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
 interface LobbyProps {
@@ -93,7 +94,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                     />
                 )}
                 {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
-                {table && <Waiting table={table} ready={() => setReady(true)} />}
+                {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
                         count={count}
@@ -244,8 +245,20 @@ function ChooseTable(
     );
 }
 
-function Waiting({ table, ready }: { readonly table: TableRoom; readonly ready: () => void; }) {
+interface WaitingProps extends Pick<ActiveLobbyProps, 'onEnd'> {
+    readonly table: TableRoom;
+    readonly ready: () => void;
+}
+
+function Waiting({ table, ready, onEnd }: WaitingProps) {
     const Help = table.game.help;
+    useEffect(() => {
+        if (!table.creator) {
+            const end = () =>
+                onEnd({ title: table.game.name, result: undefined, status: toEndingStatus('', table.count) });
+            return watchWaitingRoom(table.room, end, () => {/* The next read tries again. */});
+        }
+    }, [table, onEnd]);
     return (
         <>
             <h2>{table.game.name}</h2>

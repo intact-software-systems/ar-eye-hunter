@@ -400,7 +400,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
 
     /** The appointment often arrives after the relay started, and a later one can allow another silence. */
     private observeHeartbeatAllowance(): void {
-        if (this.heartbeatIntervalMs !== this.computeHeartbeatIntervalMs()) {
+        if (!this.stopped && this.heartbeatIntervalMs !== this.computeHeartbeatIntervalMs()) {
             this.cancelHeartbeat?.();
             this.scheduleHeartbeat();
         }

@@ -113,7 +113,8 @@ export class TablePresence {
 
     observe(epoch: number | undefined, graceMs: number): 'closed' | 'lost' | 'waiting' | 'changed' | 'connected' {
         const room = this.dependencies.room.snapshot();
-        if (room && room.group.status !== 'active') {
+        // A private table that closes takes the player's session with it.
+        if (!this.dependencies.session() || room && room.group.status !== 'active') {
             return 'closed';
         }
         const participants = this.participants();

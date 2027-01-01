@@ -33,7 +33,9 @@ function openRelay(sessionId: string, snapshots: readonly GroupSnapshot[]): Dire
         intentTypeId: 'game.intent',
         outputTypeId: 'game.output',
         heartbeatTypeId: HEARTBEAT_TYPE_ID,
-        heartbeatIntervalMs: 5_000
+        heartbeatIntervalMs: 5_000,
+        readSnapshot: () => 'board',
+        snapshotIntervalMs: false
     });
     stops.push(relay.stop);
     return page;
@@ -105,4 +107,13 @@ it('follows an appointment that arrives, or changes its allowance, after the rel
     await vi.advanceTimersByTimeAsync(2_000);
     await settleTurns();
     expect(readHeartbeats(director)).toHaveLength(3);
+});
+
+it('schedules no heartbeat when a new appointment finds the auth session ended', () => {
+    const snapshots = [createDirectorGroupSnapshot()];
+    const director = openRelay(DIRECTOR_SESSION_ID, snapshots);
+    director.endSession();
+    snapshots[0] = appointDirector(2_000);
+    director.status.emit();
+    expect(vi.getTimerCount()).toBe(0);
 });

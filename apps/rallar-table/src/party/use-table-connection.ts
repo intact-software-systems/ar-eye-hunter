@@ -31,6 +31,10 @@ interface ShownMatch {
     readonly seat: number;
 }
 
+interface HostedMatch extends ShownMatch {
+    readonly series: string;
+}
+
 interface GroupUpdate extends PartyUpdate<TurnState<number>> {
     readonly game: string;
     readonly series: string;
@@ -57,8 +61,11 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
     const seriesKey = state?.series ?? '';
     const diagnostics = useFriendDiagnostics({ table, classic, offline, attempt, state, seriesKey });
     // A player-hosted match reaches its players through Rallar. The table server sends every other match itself.
-    const hosted = useRef<ShownMatch>(undefined);
-    const end = (status: string) => onEnd({ title: game.name, result: toResult(hosted.current ?? state), status });
+    const hosted = useRef<HostedMatch>(undefined);
+    function end(status: string) {
+        const shown = hosted.current?.series === seriesKey ? hosted.current : state;
+        onEnd({ title: game.name, result: toResult(shown), status });
+    }
     const closed = useEffectEvent((reason: string) => end(toEndingStatus(reason, table.count)));
     const waiting = !classic && !state?.match && !offline && !table.creator;
     const wayBack = useFriendSocket({
@@ -99,7 +106,7 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         reconnect,
         end,
         showHosted(shown: ShownMatch) {
-            hosted.current = shown;
+            hosted.current = { ...shown, series: seriesKey };
         },
         ...createTableCommands({ socket, pending, state, setPending })
     };

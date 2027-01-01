@@ -196,6 +196,14 @@ it('keeps the entire round private from late seats and removed players even duri
     }
 });
 
+it('keeps the final standings on the watching screen after every player has left', () => {
+    const final = finishMatch();
+    const watching = presentOnly('f');
+    const members = watching.members.map((row) => row.principalId === watching.activeSessions[0].principalId ? { ...row, role: 'spectator' as const } : row);
+    const view = triviaGame.view({ ...lobby, snapshot: { ...watching, members }, state: final, sessionId: 'f', now: final.closes });
+    expect(view).toMatchObject({ host: false, round: null, screen: { position: 5, standings: final.standings } });
+});
+
 it('projects only public question fields to the invited screen and denies every spectator action', () => {
     const members = snapshot.members.map((row) =>
         row.principalId === snapshot.activeSessions[5].principalId

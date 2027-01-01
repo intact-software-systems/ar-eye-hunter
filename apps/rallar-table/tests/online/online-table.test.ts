@@ -49,6 +49,7 @@ class TestRoom {
     readonly sent: RallarGameEnvelope<TableIntent<number>>[] = [];
     readonly views = new Map<string, OnlineView<Placement>>();
     readonly disconnected = new Set<string>();
+    readonly signedOut = new Set<string>();
     private seq = 0;
     private appointments = 0;
     private dropSnapshot = false;
@@ -116,7 +117,7 @@ class TestRoom {
             expiresAtEpochMs: 60_000
         };
         return {
-            session: () => session,
+            session: () => this.signedOut.has(sessionId) ? undefined : session,
             connected: () => !this.disconnected.has(sessionId),
             director: () => this.director(sessionId),
             appoint: async () => {
@@ -457,6 +458,18 @@ it('rejects commands from the wrong room or generation and terminates when the c
     await vi.advanceTimersByTimeAsync(5000);
     expect(room.view(guest)).toBe(last);
     expect(room.stops).toBe(2);
+});
+
+it('ends for a waiting player when the host closes the room and with it the player’s session', async () => {
+    const room = beginTest();
+    const friend = room.table(guest);
+    await friend.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(room.view(guest).ended).toBe(false);
+    room.disconnected.add(guest);
+    room.signedOut.add(guest);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(room.view(guest)).toMatchObject({ ended: true, status: 'The table has closed.' });
 });
 
 it('cannot silently replace the existing director with a new host runtime after state loss', async () => {

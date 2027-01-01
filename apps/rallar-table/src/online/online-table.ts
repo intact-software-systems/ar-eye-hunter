@@ -9,6 +9,7 @@ import {
 import { appointHost } from './appoint-host.ts';
 
 import type { FriendDiagnostics } from '../diagnostics/friend.ts';
+import { toEndingStatus } from '../party/table-ending.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import {
     computeOnlineView,
@@ -218,7 +219,11 @@ export class OnlineTable<P extends TurnState, A> {
             return;
         }
         const connection = this.presence.observe(this.snapshot?.epoch, hostLossMs);
-        if (connection === 'closed' || connection === 'lost') {
+        if (connection === 'closed') {
+            this.end(toEndingStatus('', 2));
+            return;
+        }
+        if (connection === 'lost') {
             this.end('The original host is gone. Leave and create a new game.');
             return;
         }

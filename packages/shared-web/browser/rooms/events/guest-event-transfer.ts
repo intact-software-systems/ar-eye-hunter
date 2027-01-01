@@ -10,17 +10,19 @@ import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { GuestRoomRequests } from '../entry/guest-room-requests.ts';
 import { redeemRoomGuestInvitation } from '../entry/redeem-guest-invitation.ts';
-import { readGuestEventAccess, saveEventGuestAccess } from './guest-event-access.ts';
+import { readGuestEventAccess, removeEventGuestAccess, saveEventGuestAccess } from './guest-event-access.ts';
 
 export class GuestEventTransfer {
     private readonly guest: GuestRoomRequests;
     private readonly lobby: GroupRef;
     private readonly path: string;
+    private readonly joinRequestKey: string;
 
     constructor(lobby: GroupRef) {
         this.guest = new GuestRoomRequests(lobby, 'room');
         this.lobby = lobby;
         this.path = toStateGroupHttpPath(lobby, lobby.groupId) + '/event/guest';
+        this.joinRequestKey = this.guest.key + '.invite';
     }
 
     async transferred(signal?: AbortSignal): Promise<boolean> {
@@ -47,6 +49,13 @@ export class GuestEventTransfer {
         return readGuestEventAccess(this.guest.key);
     }
 
+    /** The server never readmits a guest who left, so after this the browser joins as a new one. */
+    async forget(): Promise<void> {
+        await removeEventGuestAccess(this.guest.key);
+        await browserCredentialStore.remove(this.joinRequestKey);
+        await browserCredentialStore.remove(this.guest.key);
+    }
+
     async join(
         invitationSecret: string,
         signal?: AbortSignal,
@@ -57,7 +66,7 @@ export class GuestEventTransfer {
             return saved;
         }
         const guestSecret = await this.guest.proof();
-        const requestId = await browserCredentialStore.readOrCreate(this.guest.key + '.invite', crypto.randomUUID());
+        const requestId = await browserCredentialStore.readOrCreate(this.joinRequestKey, crypto.randomUUID());
         const access = await redeemRoomGuestInvitation(this.lobby, {
             invitationSecret,
             guestSecret,

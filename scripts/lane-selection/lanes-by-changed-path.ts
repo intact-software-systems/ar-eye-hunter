@@ -175,7 +175,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
             /^apps\/rallar-table\/public-description\.ts$/u,
             /^apps\/rallar-table\/server\/checkers-court\.ts$/u,
             /^apps\/rallar-table\/src\/checkers\/(?:checkers|is-position|movement)\.ts$/u,
-            /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u
+            /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u,
+            /^apps\/rallar-table\/src\/[^/]+\/[^/]+-metadata\.ts$/u
         ],
         lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
     },

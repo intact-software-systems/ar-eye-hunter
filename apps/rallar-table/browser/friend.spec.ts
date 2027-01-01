@@ -96,7 +96,7 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await guest.setViewportSize({ width: 390, height: 844 });
     await host.getByRole('button', { name: 'Game library' }).click();
     const status = guest.getByRole('status');
-    await expect(status).toContainText(/Your friend left|host is gone/, { timeout: 25000 });
+    await expect(status).toContainText(/Your friend left|table has closed/, { timeout: 25000 });
     const ink = await guest.getByRole('heading').evaluate((heading) => getComputedStyle(heading).color);
     expect(ink).not.toBe(await guest.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
     await expect.soft(status).toHaveCSS('color', ink);

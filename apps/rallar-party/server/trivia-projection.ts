@@ -28,7 +28,7 @@ export function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
         ...(destination && { court: true as const }),
         roster: seats.map((_, index) => names[index])
     };
-    if (!state || lobby) {
+    if (!state) {
         return { ...seating, round: null };
     }
     const screen = {
@@ -39,6 +39,9 @@ export function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
     };
     if (!destination && readActiveGroupSessionRole(turn.snapshot, sessionId, turn.now) === 'spectator') {
         return { host: false, roster: [], round: null, screen };
+    }
+    if (lobby) {
+        return { ...seating, round: null };
     }
     const player = state.players.find((row) => row.sessionId === sessionId);
     const participant = participants.find((row) => row.sessionId === sessionId);
