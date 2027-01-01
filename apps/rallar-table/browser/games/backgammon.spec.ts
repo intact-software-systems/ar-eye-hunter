@@ -1,6 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { reconnect, startTable } from './players.ts';
+import { reconnect, startTable } from '../players.ts';
 
 // Keep the first-available keyboard path finite. Only rollDie requests a single byte.
 async function useRaceDice(page: Page) {

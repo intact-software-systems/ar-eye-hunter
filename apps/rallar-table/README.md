@@ -427,7 +427,7 @@ server/create-referee.ts as well as the catalogue. Keep server rules independent
 modules. Test private views on initial deal, turns and reconnect, including the move list.
 
 Implement all five computer levels for every new game. Setup and recent games share
-[`computerLevels`](src/library/difficulty.ts). Compare fixed tactical positions and
+[`computerLevels`](src/library/computer-levels.ts). Compare fixed tactical positions and
 games from both seats. Measure reply times on representative boards with the workers
 shipped in the production build. See [RT71](../../docs/decisions/rallar-table/rt71.md)
 for a seeded comparison.

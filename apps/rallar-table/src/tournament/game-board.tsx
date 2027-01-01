@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
+import { RoundBoard } from '../game-night/round-table.tsx';
+import { turnLabel } from '../game-night/turn-label.ts';
 import { History } from '../game-table.tsx';
 import {
     isPrivateGame,

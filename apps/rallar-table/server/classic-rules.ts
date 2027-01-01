@@ -2,7 +2,7 @@ import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding
 
 import { createBackgammon } from '../src/backgammon/backgammon.ts';
 import * as Backgammon from '../src/backgammon/is-position.ts';
-import type { Action } from '../src/backgammon/legal-turns.ts';
+import type { Action, Position } from '../src/backgammon/legal-turns.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
 import { chess } from '../src/chess/chess.ts';
@@ -44,7 +44,7 @@ export const classicRules = {
     xiangqi: { rules: xiangqi, isAction: Xiangqi.isAction }
 };
 
-export function createBackgammonRules(roll: () => number) {
+export function createBackgammonRules(roll: () => number): RefereeRules<Position, Action> {
     return { rules: createBackgammon(roll), isAction: isBackgammonTurn };
 }
 

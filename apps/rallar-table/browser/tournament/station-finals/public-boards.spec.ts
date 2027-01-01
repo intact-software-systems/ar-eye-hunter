@@ -4,17 +4,17 @@ import {
     type Page
 } from '@playwright/test';
 
-import { wonReversiGame } from '../../tests/reversi/won-reversi-game.ts';
-import { createGameNight } from '../game-night/guest-lobby.ts';
+import { wonReversiGame } from '../../../tests/reversi/won-reversi-game.ts';
+import { createGameNight } from '../../game-night/guest-lobby.ts';
 import {
     expectPublicFinish,
     movesList,
     playRoundMove,
     publicBoardRounds
-} from '../game-night/won-rounds.ts';
-import { clickSquare } from '../players.ts';
-import { expectTextContrast } from './expect-text-contrast.ts';
-import { startStationFinal } from './knockout.ts';
+} from '../../game-night/won-rounds.ts';
+import { clickSquare } from '../../players.ts';
+import { expectTextContrast } from '../expect-text-contrast.ts';
+import { startStationFinal } from '../knockout.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
