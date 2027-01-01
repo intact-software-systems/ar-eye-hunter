@@ -147,7 +147,7 @@ export function createVoxelMesh(
         const tile = effect ? palette.length + surfaceEffects.indexOf(effect) * tiles + (ink - 1) % tiles : ink - 1;
         appendFace(surface, volume, { ...cell, tile });
     }
-    if (item?.surface === 'Smooth') {
+    if (item?.surface === 'Smooth' || volume.corners) {
         const corners = volume.corners ?? new SurfaceNets(volume);
         corners.round(surface.positions, surface.normals);
     }
