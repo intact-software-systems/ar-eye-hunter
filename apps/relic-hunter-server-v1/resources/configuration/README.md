@@ -16,8 +16,8 @@ or backfill. Seven-day retention commits room retirement and observed save CAS
 deletes in one transaction.
 
 Set `CORS_ORIGINS` to the complete allowed browser-origin list for the deployment.
-The production Relic browser origin is
-`https://relic-hunters-v1.intact-software-systems.workers.dev`; local browser tests
+The production Relic browser origin is `https://relic.rallar.app`, for now beside its
+[workers.dev address](../../../../docs/production-deployment.md#public-addresses); local browser tests
 use `http://localhost:5175`. API-v1’s generic profile no longer includes the
 Relic production origin. Relic deployment must supply it explicitly along with
 other verified allowed origins. No live configuration was changed by this work.

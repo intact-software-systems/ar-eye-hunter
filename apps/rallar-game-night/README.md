@@ -57,7 +57,7 @@ and shows only court occupancy, round and result status.
 ## Production Worker
 
 Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
-Allow `https://rallar-game-night.intact-software-systems.workers.dev` on the game API.
+Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `GAME_NIGHT_API_TARGET` for an alternate HTTPS API origin.
 
 Game Night, Table, Cards and Party use the same Hetzner API-v1 replicas.

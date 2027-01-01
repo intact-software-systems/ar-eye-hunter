@@ -50,20 +50,18 @@ The matrix still checks the builds. Only the selected Worker publishes
 and the games server stays unchanged. Unknown targets fail.
 An empty selection keeps the normal rollout.
 
-Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
-A new web app joins by committing its `cloudflare.config.ts` and adding a matrix
-entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
-with a Cloudflare configuration has no entry. Its origin also belongs in the API
-CORS defaults in `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`,
-which take effect at the next Hetzner rollout.
+A new web app joins by committing its `cloudflare.config.ts`, adding a matrix
+entry and giving it a [public address](#public-addresses);
+`packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
+with a Cloudflare configuration has no entry.
 
 Arena publishes Games at `/`, Apps at `/apps/` and `/catalog.json` in one
 Worker. Check both routes and the JSON after publishing. The directory
 lists approved destinations and never exposes private rooms.
 
 Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
-If the controller overrides `RALLAR_API_CORS_ORIGINS`, include
-`https://fjordfall.intact-software-systems.workers.dev` in that list.
+If the controller overrides `RALLAR_API_CORS_ORIGINS`, include both addresses of
+Fjordfall in that list.
 
 The hosted API grants CRDT access in application `fjordfall`, workspace `default`, for
 `fjordfall` (room), `fjordfall-library` (principal) and `fjordfall-copy` (app). A final
@@ -73,7 +71,47 @@ The controller's read-only inspection reports the SHA-256 of that setting for ea
 Deploying the SPA alone leaves API access policies unchanged.
 
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.
+`CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account and
+**Zone > Workers Routes > Edit** on `rallar.app`. Without the second, a deployment
+cannot attach the domains and its job fails.
+
+## Public addresses
+
+Rallar Arena is at `https://rallar.app` and every other app at a name under it.
+`scripts/public-apps/public-root.ts` owns and lists the names ([D1503](./decisions/alm/d1503.md)).
+`https://<worker>.intact-software-systems.workers.dev` answers too for now. The two are
+different sites to a browser: sign-ins, saved games and installed apps do not carry over.
+A Game Night opened on its workers.dev address cannot start a match or collect a result.
+
+To change a name, change it in `public-root.ts` and in the CORS defaults of
+`rallar-public-spa-env.sh` and `rallar-controller-role.sh` in `scripts/hosted-rallar/controller/`.
+Those scripts also run without a checkout, so they hold the list themselves;
+`spa-env-script.test.ts` and `rollout-configuration-check.test.ts` in
+`packages/tests/hetzner/` fail until they agree.
+
+Before the merge, look in the `rallar.app` zone in Cloudflare for the new name. The
+deployment replaces a DNS record, or another Worker's domain, on that name without asking.
+
+The API and the game servers accept the new address from their next rollout:
+
+- The game servers follow the pages.
+- The API rolls out from its own workflow on the same push, before or after the pages.
+  When it is first, a launch through Game Night works on neither address until
+  the pages are out. That is accepted while no players are invited (D1503).
+- An API rollout that keeps the server's settings, as every run of **Run Hetzner Supported
+  Distributed Manifests** started by hand does, keeps the old origins too. The new build
+  refuses it with `Missing game Worker origin` and the running API stays, until a
+  rollout that does not keep them has succeeded: one from a push, or **Deploy Hetzner
+  Controller** by hand with its default settings. When the push's rollout failed, run that run again
+  instead of starting one by hand; [which jobs to run again][api-red] depends on what it selected.
+
+To remove the workers.dev addresses:
+
+- in `public-root.ts`, `workersDev` and the second entry of `publicOrigins`;
+- the same addresses in the two controller scripts;
+- in `deploy.yml`, the address that **Keep the files of older builds** reads.
+
+[api-red]: ../scripts/hosted-rallar/controller/README.md#the-automatic-update-of-the-api
 
 ## Files of older builds
 
@@ -132,9 +170,9 @@ rooms and event results stay out of public listings.
 Verify the API rollout separately from Worker publication.
 Check **Run Hetzner Supported Distributed Manifests** for the deployed
 commit and compare `/api/time`. The staged configuration check validates
-the profile, strict state reads, database, exact Worker origins, policies
+the profile, strict state reads, database, both origins of each Worker, policies
 and bindings before stopping services. If the controller overrides
-`RALLAR_API_CORS_ORIGINS`, include the four game Worker origins, including
+`RALLAR_API_CORS_ORIGINS`, include both origins of the four game Workers, including
 Table for Checkers. An alternate API must serve the same contracts.
 Keep Table, Cards, Party and Game Night on the same API.
 
