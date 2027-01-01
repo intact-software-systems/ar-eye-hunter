@@ -617,6 +617,49 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 
 **This adds no write at the server.** Room messages do not reach it, so its ALM stores should get fewer rows than today (assumed, to be counted).
 
+### The poor network without the server
+
+20 rounds of T, O, M2 and EB, 80 runs, on 2027-01-01 (harness 3a341b1ad, [figures](alm-edge-reliable-rtc-joint-trial/poor-alone.jsonl)). No run failed and none was void. No room message reached the server. All figures are measured. Shares are of all counted pairs of a way, about 10,800. Brackets hold 95 % of 4,000 redraws.
+
+**The ways did not share the room,** worked out before any mark was read: at most 2 of 20 rounds had the same players, and 11 to 15 % of the link time was common. So each way's rounds are redrawn by themselves.
+
+| Delivered               |                  T |                  O |                 M2 |                 EB |
+| ----------------------- | -----------------: | -----------------: | -----------------: | -----------------: |
+| **Mark 1,** within 18 s | 68.4 % (64.4–72.5) | 71.2 % (67.0–75.0) | 88.9 % (85.8–91.9) | 93.1 % (90.5–95.5) |
+| … at the message's end  | 85.2 % (82.3–88.0) | 88.1 % (85.2–90.6) | 96.0 % (94.2–97.6) | 98.1 % (96.7–99.2) |
+| **Mark 2,** within 1 s  |              9.3 % |             12.0 % |             14.1 % |             15.2 % |
+| … within 3 s            |             21.9 % |             26.2 % |             36.2 % |             40.1 % |
+| … within 8 s            |             40.6 % |             45.2 % |             64.5 % |             70.1 % |
+
+| Points by which the first is ahead |      Within 18 s |      At the end |       Within 3 s | Decided by                            |
+| ---------------------------------- | ---------------: | --------------: | ---------------: | ------------------------------------- |
+| O and T                            |   2.8 (-3.0–8.4) |  2.8 (-1.4–6.7) |    4.3 (0.4–8.1) | Mark 2: **O clearly better**          |
+| M2 and T                           | 20.5 (15.4–25.7) | 10.8 (7.5–14.1) | 14.3 (10.3–18.3) | Mark 1: **M2 clearly better**         |
+| M2 and O                           | 17.7 (12.7–23.0) |  8.0 (4.8–11.4) |  10.0 (5.4–15.2) | Mark 1: **M2 clearly better**         |
+| EB and T                           | 24.8 (19.8–29.5) | 12.8 (9.7–16.0) | 18.2 (13.6–23.2) | Mark 1: **EB clearly better**         |
+| EB and O                           | 22.0 (17.3–26.8) | 10.0 (7.1–13.2) |  13.9 (8.5–19.6) | Mark 1: **EB clearly better**         |
+| EB and M2                          |    4.3 (0.3–8.2) |  2.0 (-0.1–4.2) |   3.9 (-1.7–9.5) | Mark 1: **EB better, near the limit** |
+
+- **Truth:** nothing was given twice and no `acknowledged` was wrong, in any way. So none is taken out. Undelivered though all had it and stayed: T 723, O 691, M2 934, EB 596 cases, in nearly every round of every way.
+- **O and T are decided by one share near its limit,** within 3 s. At 18 s and at the end it is not settled.
+- **Without the messages whose first copy never left** (T 12, O 9, M2 13, EB 95 messages) every result above is the same, and EB is then clearly better than M2 at the end too.
+- **But EB's retry after 250 ms can be what sets EB apart from M2.** It alone brought 272 pairs, 2.5 % of EB's. With those counted as lost, EB is 1.7 points ahead at 18 s (-2.8 to 5.8) and 0.5 behind at the end (-3.1 to 2.1): not settled. Leaving the messages out favours EB, since many of its worst moments go with them. Counting them as lost is hard on it, since a later resend might have brought some. So between EB and M2 these rounds do not tell the design from the step. Against T and O EB stays clearly better in either count (19 to 22 points at 18 s).
+- **Pairs without any way between them:** none, in any way.
+
+**The price:**
+
+|                                   |       T |                 O |                 M2 |                EB |
+| --------------------------------- | ------: | ----------------: | -----------------: | ----------------: |
+| Busiest page, bytes a message     | 18.6 KB | 19.0 KB (-9–14 %) | 16.2 KB (-22–-3 %) | 16.7 KB (-20–0 %) |
+| Bytes for a delivered pair        | 12.8 KB |           12.0 KB |             8.9 KB |            7.7 KB |
+| Busiest page, its processor share |    57 % |              50 % |               29 % |              19 % |
+| A full channel answered, times    |   4.7 m |             3.8 m |              1.4 m |             0.6 m |
+
+- **No way bought its result:** M2 and EB deliver more with fewer bytes.
+- **EB's and M2's bytes hold the fault of D1370's rule** described above: confirmations passed on over both layouts. Without it they would send less (not measured here).
+
+**The product's stop after too many refusals (`circuit-open`)** met EB alone, in 19 of 20 rounds: 36 pages, 5,439 copies and 748 confirmations refused. T, O and M2 never met it. **What was lost by it:** at most 156 of EB's 210 undelivered pairs, 1.5 % of all its pairs. Those are the pairs whose sender was a stopped page. Such pages sent 28 % of the messages and had 74 % of the undelivered pairs. The records do not say at which moment a page was stopped or which copy was refused. So how many of the 156 the stop lost, and how many the bad link would have lost anyway, cannot be told. Copies that were only late by it are not counted either.
+
 ## Writes outside AppInbox
 
 **This writes outside AppInbox.** The rule is "AppInbox is mandatory for every incoming database mutation". No way here adds a write place or a kind of row. But whatever hands over more often than today makes the registered ALM stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) write more often on an incoming path, partly for messages that would have arrived anyway.
