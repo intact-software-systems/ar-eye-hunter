@@ -123,6 +123,8 @@ of its own.
 - **A busy main thread** delays the ledger like any other work of the page. Confirmations and resends are then late.
 - **The join delays** a confirmation at each page with more than one link. Measured over four links in a row: 82 ms added when
   a link takes 2 ms, 28 ms when it takes 20 ms.
+- **A page without an open link that goes on sending** reaches the bound of 500 open messages, since none of them ends before its deadline. At 20
+  a second over `rtc` alone that is after 25 s; what it sends then is refused `capacity`.
 - **Memory.** The bound of 2 MiB counts the payloads of the open messages and nothing else.
 - **A topic that became granted** while pages stay connected. A page that connected before reads it as open and sends this way.
   A player whose page knows the grant and has not subscribed does not get the message, and does not confirm it. A page
@@ -263,8 +265,8 @@ families are to run again on the last one.
 | `readUsage().congestionEpisodes` never ended an episode, and `readLinkEstimateDiagnostics()` counted a message sent again as one that needed no resend               | none, found beside the one above                  | The wait and the resends are stated of the message |
 
 **Repaired: a send while no channel is open.** The time over RTC started at the send, so such a send ended `failed` after 8 s and could
-still arrive later. It starts now when the first copy leaves the page, as today, also in the saved row. Until then the message
-waits for as long as it lives.
+still arrive later. It starts now when the first copy leaves the page, as today. Until then the message waits for as long as it lives. The
+saved row says whether one has left: then the time goes on after a reload, also when no link comes back. With a fallback carrier it goes on in any case.
 
 **What fails because the cell looks inside today's way.** Nothing was weakened for these. Where the rest of the cell did not run, a
 copy of the cell without that line ran once, and it passed except where the table says otherwise. For the last row, the events of the

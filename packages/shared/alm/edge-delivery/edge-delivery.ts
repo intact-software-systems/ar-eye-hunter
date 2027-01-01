@@ -111,9 +111,11 @@ export class EdgeDelivery {
                 this.sender.acceptRefusal(msgId, number, dependencies.nowMs());
                 this.wakeAtEarliestDue();
             }),
-            outcomes.departures.subscribe((msgId) => {
-                this.sender.acceptDeparture(msgId, dependencies.nowMs());
-                this.wakeAtEarliestDue();
+            outcomes.departures.subscribe((copy) => {
+                if (this.sender.acceptDeparture(copy, dependencies.nowMs()) === 'first') {
+                    this.saveOpenSend(copy.msgId);
+                    this.wakeAtEarliestDue();
+                }
             })
         ];
         queueEngine.includeOnTimeTask(ENGINE_TASK_ID, async () => this.runDueWork());
@@ -212,7 +214,12 @@ export class EdgeDelivery {
     private resumeSend(send: EdgeSavedSend, nowMs: number): void {
         const { maxMs } = this.dependencies.policy.sender.resendWait;
         const resumed = toEdgeResumedLedgerSend(send, maxMs, nowMs);
-        this.sendCopy(this.sender.resumeSend(resumed, send.confirmed, nowMs));
+        const copy = this.sender.resumeSend(resumed, send.confirmed, nowMs);
+        // Its time went on while the page was away. A fallback carrier must not wait for a link that may never come back.
+        if (send.hasLeft || send.hasFallback) {
+            this.sender.acceptDeparture(copy, nowMs);
+        }
+        this.sendCopy(copy);
         this.saveOpenSend(resumed.msgId);
     }
 

@@ -1,5 +1,6 @@
 import type { ALMessage, ALTargets } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { resolveALRequestedAckAlgo } from '../../al-contracts/normalize-al-qos-policy.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { EdgeSavedSend } from './edge-saved-sends.ts';
@@ -49,7 +50,7 @@ function toMessageFacts(
         message,
         audience: readFrozenAudience(message),
         byteLength: computeUtf8ByteLength(message.payload.resource),
-        expiresAtMs: message.constraints?.expiresAtMs ?? Infinity
+        expiresAtMs: resolveALMessageEffectiveExpireAtMs(message) ?? Infinity
     };
 }
 

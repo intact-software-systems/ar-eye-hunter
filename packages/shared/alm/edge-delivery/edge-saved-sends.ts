@@ -21,6 +21,8 @@ export interface EdgeSavedSend {
     /** Who of its audience has confirmed, so that it goes again to the others alone. */
     readonly confirmed: readonly string[];
     readonly hasFallback: boolean;
+    /** Whether a copy of it left that page, so that its time over this carrier runs. */
+    readonly hasLeft: boolean;
     /** When its time over this carrier ends, if the page had stayed. */
     readonly endsAtMs: number;
     readonly savedAtMs: number;
@@ -60,12 +62,13 @@ export class EdgeSavedSends {
     /** Replaces the row of a saved send that somebody has not confirmed, and removes that of one that everybody has. */
     acceptReceipt(receipt: EdgeSenderLedger.Receipt<ALMessage>, nowMs: number): void {
         const { message, confirmed, missing, hasFallback, isSaved, endAfterMs } = receipt;
+        const hasLeft = receipt.endsAtMs !== undefined;
         const endsAtMs = receipt.endsAtMs ?? nowMs + endAfterMs;
         if (missing.length === 0) {
             this.acceptEnd(receipt);
         }
         else if (isSaved) {
-            const row: EdgeSavedSend = { message, confirmed, hasFallback, endsAtMs, savedAtMs: nowMs };
+            const row: EdgeSavedSend = { message, confirmed, hasFallback, hasLeft, endsAtMs, savedAtMs: nowMs };
             const expireAtMs = resolveALMessageEffectiveExpireAtMs(message) ?? nowMs + DEFAULT_AL_REPOSITORY_TTL_MS;
             this.write(async (rows) => await rows.set(this.toKey(message.id.msgId), row, expireAtMs));
         }
@@ -123,15 +126,25 @@ export class EdgeSavedSends {
 }
 
 function decodeEdgeSavedSend(value: unknown): EdgeSavedSend {
-    const row = decodeALAdmissionRecord(value, ['message', 'confirmed', 'hasFallback', 'endsAtMs', 'savedAtMs']);
+    const row = decodeALAdmissionRecord(value, [
+        'message',
+        'confirmed',
+        'hasFallback',
+        'hasLeft',
+        'endsAtMs',
+        'savedAtMs'
+    ]);
     const message = decodeALMessageValue(row.message);
-    if (message.left || typeof row.hasFallback !== 'boolean') {
-        throw new TypeError(`A saved send of edge delivery is invalid: ${message.left?.message ?? 'hasFallback'}`);
+    if (message.left || typeof row.hasFallback !== 'boolean' || typeof row.hasLeft !== 'boolean') {
+        throw new TypeError(
+            `A saved send of edge delivery is invalid: ${message.left?.message ?? 'hasFallback or hasLeft'}`
+        );
     }
     return {
         message: message.right!,
         confirmed: decodeALAdmissionArray(row.confirmed, decodeALAdmissionString),
         hasFallback: row.hasFallback,
+        hasLeft: row.hasLeft,
         endsAtMs: decodeALAdmissionNumber(row.endsAtMs),
         savedAtMs: decodeALAdmissionNumber(row.savedAtMs)
     };

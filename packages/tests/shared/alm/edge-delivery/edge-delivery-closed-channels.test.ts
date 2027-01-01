@@ -25,12 +25,12 @@ describe('a receipted room send while no channel of its page is open', () => {
         const message = createRoomSend('a', 'hello', 'receiver');
         await room.page('a').enqueue(message);
 
-        await room.run(12_000, 100);
+        await room.run(11_900, 100);
         expect(room.readReceipts('a', message)).toEqual([]);
         health.mockRestore();
         await room.run(2_000, 100);
 
-        expect(await room.readApplicationsWith(message)).toEqual(['b']);
+        expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
     });
 });

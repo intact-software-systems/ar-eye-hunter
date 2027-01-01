@@ -128,6 +128,22 @@ describe('a saved room send over RTC whose page reloads', () => {
             expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(300);
         });
 
+        it('ends at that time too, and names who is missing, when no link comes back after the reload', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = (frame) => frame.toPeerId === 'd' && isSentByA(frame);
+            const message = createSavedSend('hello');
+            const sentAtMs = Date.now();
+            await room.page('a').enqueue(message);
+            await room.run(3_000, 100);
+
+            await room.reload('a', { openingPeerIds: ['b', 'c'] });
+            await room.run(9_000, 100);
+
+            const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(end).toMatchObject({ unconfirmedPeerIds: expect.arrayContaining(['d']) });
+            expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(1_000);
+        });
+
         it.each(['stays', 'has left the room'])(
             'ends 8 s after it was sent, when the page reloads at once after 7 s and the missing player %s',
             async (player) => {

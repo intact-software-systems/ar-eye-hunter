@@ -98,6 +98,11 @@ export namespace EdgeSenderLedger {
         readonly endAfterMs: number;
     }
 
+    export interface DepartedCopy {
+        readonly msgId: string;
+        readonly number: number;
+    }
+
     export interface Statement {
         readonly stream: string;
         readonly ranges: readonly PositionRange[];
@@ -205,13 +210,25 @@ export class EdgeSenderLedger<Message> {
         }
     }
 
-    /** A copy of the send left the page. With the first one, the time for its confirmations starts. */
-    acceptDeparture(msgId: string, nowMs: number): void {
+    /**
+     * A copy of the send left the page. With the first one the time for its confirmations starts: until then it may have
+     * waited for an open channel.
+     */
+    acceptDeparture({ msgId, number }: EdgeSenderLedger.DepartedCopy, nowMs: number): 'first' | 'later' {
         const opened = this.open.get(msgId);
-        if (opened !== undefined && opened.endsAtMs === undefined) {
-            opened.endsAtMs = Math.min(nowMs + opened.send.endAfterMs, opened.send.expiresAtMs);
-            this.earliestDueAtMs = Math.min(this.earliestDueAtMs, opened.endsAtMs);
+        if (opened === undefined || opened.endsAtMs !== undefined) {
+            return 'later';
         }
+        opened.endsAtMs = Math.min(nowMs + opened.send.endAfterMs, opened.send.expiresAtMs);
+        opened.copiesAtMs[number - 1] = nowMs;
+        for (const [recipient, owed] of opened.owed) {
+            if (owed.lastCopy === number && owed.dueFor === 'timeout') {
+                const dueAtMs = nowMs + this.policy.confirmationHoldMs + owed.waitMs;
+                opened.owed.set(recipient, { ...owed, dueAtMs });
+            }
+        }
+        this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
+        return 'first';
     }
 
     /** Whether the send is open or has ended, so that it goes no second time. */
@@ -334,16 +351,17 @@ export class EdgeSenderLedger<Message> {
      */
     private passOverStandstill(opened: OpenSend<Message>, nowMs: number): void {
         const { maxMs } = this.policy.resendWait;
+        if (opened.endsAtMs === undefined) {
+            return;
+        }
         const standstillMs = nowMs - computeEarliestDueAtMs([opened]);
         if (standstillMs <= maxMs || opened.standstills === MAX_STANDSTILLS) {
             return;
         }
         opened.standstills += 1;
         const creditMs = opened.standstills === 1 ? standstillMs : 0;
-        if (opened.endsAtMs !== undefined) {
-            const endsAtMs = Math.max(opened.endsAtMs + creditMs, nowMs + maxMs);
-            opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
-        }
+        const endsAtMs = Math.max(opened.endsAtMs + creditMs, nowMs + maxMs);
+        opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
         for (const [recipient, owed] of opened.owed) {
             if (owed.dueAtMs <= nowMs && owed.dueFor !== 'standstill') {
                 opened.owed.set(recipient, { ...owed, dueAtMs: nowMs + owed.waitMs, dueFor: 'standstill' });

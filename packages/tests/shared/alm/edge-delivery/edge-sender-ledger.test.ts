@@ -61,7 +61,7 @@ function open(
 ): ReturnType<EdgeSenderLedger<string>['openSend']> {
     const opened = ledger.openSend(send, nowMs);
     ledger.acceptAdmission(send.msgId);
-    ledger.acceptDeparture(send.msgId, nowMs);
+    ledger.acceptDeparture({ msgId: send.msgId, number: 1 }, nowMs);
     return opened;
 }
 
@@ -471,6 +471,43 @@ describe('the sender ledger of edge delivery', () => {
         });
     });
 
+    describe('while no copy has left the page', () => {
+        it('waits for the confirmations from the time the first copy leaves', () => {
+            const ledger = createLedger();
+            ledger.openSend(toSend('m1', { audience: ['ann'] }), START_MS);
+            ledger.acceptAdmission('m1');
+            ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000);
+
+            ledger.acceptDeparture({ msgId: 'm1', number: 2 }, START_MS + 5_900);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_899).copies).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_900).copies).toMatchObject([{ number: 3 }]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 13_899).unconfirmed).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 13_900).unconfirmed).toMatchObject([{ missing: ['ann'] }]);
+        });
+
+        it('measures the round trip of a copy that waited for its channel from the time it left', () => {
+            const ledger = createLedger();
+            ledger.openSend(toSend('m1', { audience: ['ann'] }), START_MS);
+            ledger.acceptAdmission('m1');
+            ledger.acceptDeparture({ msgId: 'm1', number: 1 }, START_MS + 1_900);
+            ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 1_920);
+
+            expect(readWaitMs(ledger, 'ann', START_MS + 3_000)).toBe(500);
+        });
+
+        it('keeps what it passes over of a standstill for the time after that', () => {
+            const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
+            ledger.openSend(toSend('m1'), START_MS);
+            ledger.acceptAdmission('m1');
+            ledger.takeDueWork(everybodyIsPresent, START_MS + 6_000);
+            ledger.takeDueWork(everybodyIsPresent, START_MS + 12_000);
+            ledger.acceptDeparture({ msgId: 'm1', number: 3 }, START_MS + 12_010);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 29_000).unconfirmed).toEqual([]);
+        });
+    });
+
     describe('on a page that stood still', () => {
         it('sends nothing at waking, then only to who is still missing, and ends as much later', () => {
             const ledger = createLedger();
@@ -541,7 +578,7 @@ describe('the sender ledger of edge delivery', () => {
         open(ledger, toSend('m1'), START_MS);
 
         const copy = ledger.resumeSend(toSend('before', { endAfterMs: 3_000 }), ['ann', 'cat'], START_MS);
-        ledger.acceptDeparture('before', START_MS);
+        ledger.acceptDeparture({ msgId: 'before', number: 1 }, START_MS);
 
         expect(copy).toMatchObject({ msgId: 'before', position: 2, recipients: ['bob'] });
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000).copies).toMatchObject([
