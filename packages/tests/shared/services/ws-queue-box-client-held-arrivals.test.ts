@@ -65,6 +65,18 @@ describe('the arrivals a WS client holds until a consumer takes them', () => {
         ]);
     });
 
+    it('are told apart by sender, when two senders gave their messages one id', async () => {
+        const session = createHeldArrivals();
+        const first = createArrival('first');
+        await session.held.accept(first);
+        await session.held.accept({ ...first, id: { ...first.id, senderId: 'another' } });
+
+        session.consumes = () => true;
+        await session.held.release();
+
+        expect(session.admitted).toEqual([first.id.msgId, first.id.msgId]);
+    });
+
     it('make room for a new one once they expired', async () => {
         const session = createHeldArrivals();
         await fillWithMessages(session.held);

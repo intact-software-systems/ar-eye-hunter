@@ -180,6 +180,20 @@ describe('the WS inbox while a page connects', () => {
         });
     });
 
+    it('gives the state cache a room event that came before it listened, without waiting for the app', async () => {
+        const opened = await openSocketClient();
+        const event = createRoomEvent();
+        await accept(opened.service, event);
+        await advance(SETTLE_MS);
+        expect(readConfirmedMsgIds()).toEqual([]);
+
+        attachStateCache(opened.service);
+        await advance(SETTLE_MS);
+
+        expect(findGroupStateSnapshotByRef(ROOM)?.causalRevision).toEqual({ groupRevision: 2, presenceRevision: 2 });
+        expect(readConfirmedMsgIds()).toEqual([event.id.msgId]);
+    });
+
     it('leaves the worker idle while a message waits', async () => {
         const connecting = await openConnectingClient();
         await accept(connecting.service, createArrival('waiting'));
@@ -302,6 +316,8 @@ describe('the WS inbox while a page connects', () => {
                 received.push(message.id.msgId);
             }
         });
+        await advance(SETTLE_MS);
+        expect(received).toEqual([next.id.msgId]);
         await accept(connecting.service, later);
         await advance(SETTLE_MS);
 
@@ -389,6 +405,22 @@ interface ConnectingClient {
 
 /** A client at the point of a connect where its state cache listens and its app does not yet. */
 async function openConnectingClient(): Promise<ConnectingClient> {
+    const opened = await openSocketClient();
+    attachStateCache(opened.service);
+    return opened;
+}
+
+function attachStateCache(service: WsQueueBoxClientService): void {
+    new BrowserStateCacheLifecycle().initialise({
+        inbox: service,
+        webRtcGroupManager: createWebRtcGroupManager(),
+        clientData,
+        groupStateDiagnostics: createPassThroughGroupStateSnapshotChangeSink()
+    });
+}
+
+/** A client whose socket is open and that nobody listens to yet. */
+async function openSocketClient(): Promise<ConnectingClient> {
     const budget = createDefaultVolatileSessionBudget();
     const inboundVolatileStores = createBrowserALVolatileInboundRuntimeStores(
         toBrowserSessionALInboundRuntimeStoreId(clientData.sessionId),
@@ -402,12 +434,6 @@ async function openConnectingClient(): Promise<ConnectingClient> {
         qboxEngine,
         inboundVolatileStores,
         checkpointStores: resolveWsClientCheckpointStores()
-    });
-    new BrowserStateCacheLifecycle().initialise({
-        inbox: service,
-        webRtcGroupManager: createWebRtcGroupManager(),
-        clientData,
-        groupStateDiagnostics: createPassThroughGroupStateSnapshotChangeSink()
     });
     return { service, budget, workQueue: inboundVolatileStores.workQueue };
 }
