@@ -10,7 +10,7 @@ import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-lin
 import { toObservedRoomPresence } from './to-observed-room-presence.ts';
 
 const ASK_AGAIN_MS = 1_000;
-/** How long a new host waits for a browser that says nothing, counted from the last answer of any. */
+/** How long a new host waits for a browser that says nothing, counted from its start or the last list that came. */
 const SILENCE_MS = 5_000;
 
 export namespace RoomMoveListGathering {
@@ -36,7 +36,7 @@ export class RoomMoveListGathering {
     private readonly answered = new Set<string>();
     /** What came of each list that needs several frames. */
     private readonly collected = new Map<string, CollectedRoomMoveListPart>();
-    private lastAnswerAtMs = 0;
+    private lastPartAtMs = 0;
     private cancelAsk: (() => void) | null = null;
 
     constructor(dependencies: RoomMoveListGathering.Dependencies) {
@@ -44,7 +44,7 @@ export class RoomMoveListGathering {
     }
 
     start(): void {
-        this.lastAnswerAtMs = this.dependencies.timers.nowMs();
+        this.lastPartAtMs = this.dependencies.timers.nowMs();
         this.answered.clear();
         this.askRest(1);
     }
@@ -68,15 +68,16 @@ export class RoomMoveListGathering {
             copy.log?.list.seats.some((seat) => seat.principalId === principalId) !== false;
     }
 
-    /** The browser named a position after the one of this browser. */
-    askForMore(from: RoomMoveListLink.Address): void {
-        this.lastAnswerAtMs = this.dependencies.timers.nowMs();
-        this.ask(from);
+    /** Asks for what comes after the own copy, or after the parts that came of a longer list. */
+    ask(address: RoomMoveListLink.Address): void {
+        const { link, epoch, copy } = this.dependencies;
+        this.asked.add(address.sessionId);
+        const have = this.collected.get(address.sessionId)?.end ?? copy.position;
+        link.send({ kind: 'have', epoch, have, asks: true }, address);
     }
 
     /** The browser has nothing this one lacks. */
     settle(sessionId: string): void {
-        this.lastAnswerAtMs = this.dependencies.timers.nowMs();
         this.answered.add(sessionId);
         this.finishOnceAnswered();
     }
@@ -88,13 +89,14 @@ export class RoomMoveListGathering {
         if (collected === null || !this.asked.has(sessionId)) {
             return;
         }
+        this.lastPartAtMs = this.dependencies.timers.nowMs();
         this.collected.delete(sessionId);
         if (this.takesListFrom(sessionId) && part.entries.every((entry) => entry.epoch <= epoch)) {
             if (collected.hasMore) {
                 this.collected.set(sessionId, collected);
             }
             if (collected.hasMore || copy.merge(collected, 'later') === 'gap') {
-                return this.askForMore(from);
+                return this.ask(from);
             }
         }
         this.settle(sessionId);
@@ -111,15 +113,8 @@ export class RoomMoveListGathering {
         this.cancelAsk = this.dependencies.timers.schedule(() => this.askRest(attempt + 1), ASK_AGAIN_MS);
     }
 
-    private ask(address: RoomMoveListLink.Address): void {
-        const { link, epoch, copy } = this.dependencies;
-        this.asked.add(address.sessionId);
-        const have = this.collected.get(address.sessionId)?.end ?? copy.position;
-        link.send({ kind: 'have', epoch, have, asks: true }, address);
-    }
-
     private finishOnceAnswered(): boolean {
-        const silentMs = this.dependencies.timers.nowMs() - this.lastAnswerAtMs;
+        const silentMs = this.dependencies.timers.nowMs() - this.lastPartAtMs;
         const isAnswered = this.dependencies.readSessionIds().every((sessionId) => this.answered.has(sessionId));
         if (!isAnswered && silentMs < SILENCE_MS) {
             return false;

@@ -133,7 +133,7 @@ export class RoomMoveListHost {
         const isLater = isLaterRoomMoveListPosition(have, copy.position) &&
             this.gathering.takesListFrom(from.sessionId);
         if (this.phase === 'gathering') {
-            return isLater ? this.gathering.askForMore(from) : this.gathering.settle(from.sessionId);
+            return isLater ? this.gathering.ask(from) : this.gathering.settle(from.sessionId);
         }
         if (isLater && copy.log === null && this.phase === 'serving') {
             // A host that began without a list hears of one. It has added nothing since, so it starts over.

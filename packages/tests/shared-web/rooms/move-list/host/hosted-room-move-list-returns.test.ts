@@ -33,6 +33,22 @@ describe('a player whose connection comes back', () => {
     });
 });
 
+describe('a starting host', () => {
+    it('waits five seconds for a browser that does not run the list, however often another one asks meanwhile', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        room.browser('cy').list.close();
+        const ada = room.reload('ada');
+        for (let waitedMs = 0; waitedMs < 4_500; waitedMs += 500) {
+            room.browser('ben').events!.pageActivated();
+            await room.advance(500);
+        }
+        expect(ada.last.status).toBe('stale');
+        await room.advance(1_000);
+        expect(ada.last).toMatchObject({ status: 'current', list: { lastNumber: 2 } });
+    });
+});
+
 describe('a host that asks again', () => {
     it('sends its move again under the same request after the other browsers were out of reach for long', async () => {
         const room = await openRoom(['ada', 'ben']);
