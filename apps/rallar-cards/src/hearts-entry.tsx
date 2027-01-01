@@ -4,11 +4,10 @@ import { GuestEntry, SeatedGame } from '@shared-react/temporary-game/temporary-g
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import { readTemporaryGameCourt, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 
-import { heartsRulesId, publicArtwork, publicDescription } from '../public-description.ts';
+import { cardsScope, heartsRulesId, publicArtwork, publicDescription } from '../public-description.ts';
 import { HeartsPractice } from './hearts-practice.tsx';
 import { HeartsRoom } from './hearts-room.tsx';
 import { HeartsRules, Rules } from './hearts/hand-controls.tsx';
-import { scope } from './hearts/hearts-view.ts';
 import { computeHeartsRanks, findHeartsDeal } from './hearts/replay-hearts-match.ts';
 
 const court = readTemporaryGameCourt();
@@ -30,14 +29,14 @@ export function HeartsEntry() {
                 </section>
                 <GuestEntry
                     court={court}
-                    scope={scope}
+                    scope={cardsScope}
                     capacity={publicDescription.capacity}
                     hostLabel={'Host ' + publicDescription.name}
                     publication={false}
                     catalogue={cardLibrary}
                 >
                     {(entry) => (
-                        <SeatedGame entry={entry} scope={scope}>
+                        <SeatedGame entry={entry} scope={cardsScope}>
                             {(seat) => <HeartsSeat seat={seat} />}
                         </SeatedGame>
                     )}

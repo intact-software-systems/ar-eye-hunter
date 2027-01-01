@@ -7,14 +7,14 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { deck, isCard, isDeck, type Card } from '../card-deck.ts';
 import { seats, type Seat } from '../card-seats.ts';
+import { findPlayRules } from './hearts-rules.ts';
+import { computeScores } from './hearts-scores.ts';
 import {
     computeTable,
     createHeartsTable,
     passOffsets,
     type HeartsTable
-} from './hearts-hand.ts';
-import { findPlayRules } from './hearts-rules.ts';
-import { computeScores } from './hearts-scores.ts';
+} from './hearts-table.ts';
 
 /** What a seated player adds to the list for a card. Its proof says that the seat holds the card and may play it. */
 export interface HeartsMove {

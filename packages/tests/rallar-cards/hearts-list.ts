@@ -4,9 +4,10 @@ import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-l
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { toRoomShare, type RoomShare, type RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
+import { computeShuffledOrder } from '@shared/random/compute-shuffled-order.ts';
 
 import { heartsRulesId } from '../../../apps/rallar-cards/public-description.ts';
-import { computeDeckOrder, type Card } from '../../../apps/rallar-cards/src/card-deck.ts';
+import { deck, type Card } from '../../../apps/rallar-cards/src/card-deck.ts';
 import { seats, type Seat } from '../../../apps/rallar-cards/src/card-seats.ts';
 import { computePlayError } from '../../../apps/rallar-cards/src/hearts/hearts-rules.ts';
 import {
@@ -57,7 +58,7 @@ export class HeartsList {
 
     deal(
         dealt: RoomDeal = computeNextHeartsDeal(this.match),
-        shuffled: readonly string[] = computeDeckOrder(this.random)
+        shuffled: readonly string[] = computeShuffledOrder(deck, this.random)
     ): RoomMoveListChange.Outcome {
         const expectedNumber = this.moves.length + 1;
         return this.change(0, { action: 'deal', listId, expectedNumber, ...dealt }, shuffled);
