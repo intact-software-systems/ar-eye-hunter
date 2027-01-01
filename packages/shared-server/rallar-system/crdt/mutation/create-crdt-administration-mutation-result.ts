@@ -57,7 +57,6 @@ export function createAcceptedCrdtAdministrationMutationResult(
             };
         }
         case 'erase': {
-            const bundle = createAdministrationDebugBundle(command, read, document);
             const request = {
                 document: command.document,
                 requestedAtEpochMs: command.capturedAtEpochMs,
@@ -71,7 +70,9 @@ export function createAcceptedCrdtAdministrationMutationResult(
                 request,
                 auditEvent: createRallarCrdtErasureAuditEvent(request),
                 metadata: document,
-                redactedBundle: command.mode === 'redact-payloads' ? bundle : null
+                redactedBundle: command.mode === 'redact-payloads'
+                    ? createAdministrationDebugBundle(command, read, document)
+                    : null
             };
         }
     }

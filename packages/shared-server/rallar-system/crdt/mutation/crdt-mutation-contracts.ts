@@ -234,6 +234,8 @@ export interface CrdtMutationComputedWrite extends CrdtMutationComputedBase {
     readonly documentWrite: CrdtDocumentWrite;
     readonly updateWrite: CrdtUpdateWrite | null;
     readonly snapshotWrite: CrdtSnapshotWrite | null;
+    /** Every stored update and snapshot of the document goes; its row and its append position stay. */
+    readonly removesContent: boolean;
 }
 
 export interface CrdtMutationComputedReplay extends CrdtMutationComputedBase {
