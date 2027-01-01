@@ -82,12 +82,13 @@ it('delivers encrypted Web Push to the allowed provider, collapses retries and h
     await expect(provider.send(device, alert, 3010)).resolves.toBe('gone');
     await expect(provider.send({ ...device, endpoint: 'https://localhost/internal' }, alert, 3010)).rejects.toThrow();
     expect(requests).toHaveLength(3);
-    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnings: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(text => { warnings.push(text); });
     status = 403;
     await expect(provider.send(device, alert, 3010)).resolves.toBe('refused');
     await expect(provider.sendScheduledSeat(device, { room: lobby, tag: 'seat', type: 'rallar-standby-open' }, 3010)).resolves.toBe('refused');
-    expect(log.mock.calls).toEqual(Array(2).fill(['Web Push provider refused an alert with HTTP 403']));
-    log.mockRestore();
+    warn.mockRestore();
+    expect(warnings).toEqual(Array(2).fill('Web Push provider refused an alert with HTTP 403'));
 });
 
 it('drops a queued court alert after transfer, including when the receiving device later opts in', async () => {

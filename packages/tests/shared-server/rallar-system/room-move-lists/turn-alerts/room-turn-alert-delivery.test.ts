@@ -307,11 +307,14 @@ describe('the push provider\'s answer', () => {
             Object.assign(new TypeError(`UnexpectedRedirect fetching "${endpoint}"`), { path: endpoint }),
             Object.assign(new TypeError('Unable to connect'), { code: 'ECONNREFUSED', path: endpoint })
         );
-        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const logged: unknown[][] = [];
+        vi.spyOn(console, 'error').mockImplementation((...entry) => {
+            logged.push(entry);
+        });
         await alerts.deliverAlerts();
         expect(alerts.sent).toHaveLength(3);
-        expect(log).toHaveBeenCalledTimes(2);
-        expect(inspect(log.mock.calls)).toContain('ECONNREFUSED');
-        expect(inspect(log.mock.calls, { depth: null })).not.toContain(endpoint);
+        expect(logged).toHaveLength(2);
+        expect(inspect(logged)).toContain('ECONNREFUSED');
+        expect(inspect(logged, { depth: null })).not.toContain(endpoint);
     });
 });
