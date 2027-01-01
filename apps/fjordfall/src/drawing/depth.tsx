@@ -1,6 +1,7 @@
 import {
     useMemo,
     useState,
+    type PointerEvent,
     type ReactNode
 } from 'react';
 
@@ -13,6 +14,7 @@ import {
     MAX_DEPTH
 } from './extrusion.ts';
 import { shapePresets } from './forms/shape-presets.ts';
+import { useDepthResize } from './use-depth-resize.ts';
 
 interface DepthToolsProps extends RuleFocus {
     readonly actions?: ReactNode;
@@ -23,31 +25,12 @@ interface DepthToolsProps extends RuleFocus {
 
 export function Depth({ studio, item, actions, details, children, advanced }: DepthToolsProps) {
     const sketch = item.sketch;
-    function change(next: typeof sketch) {
-        const changed = { ...item, sketch: next };
-        if (studio.snapshot().pending) {
-            studio.preview(changed);
-        }
-        else {
-            studio.update(changed);
-        }
-    }
     const { mode, tool } = studio.snapshot();
     const shaping = mode === 'Create' && tool !== 'Paint' && tool !== 'Add' && tool !== 'Remove';
     const create = mode === 'Create' && !item.parts && !item.camera;
     const choices = useMemo(() => create ? shapePresets(sketch) : [], [create, sketch]);
     const active = choices.find((choice) => choice.active);
-    function resize(depth: number) {
-        if (sketch.faceInks || sketch.faceFinishes || !active || active.name === 'Block') {
-            studio.depth(depth);
-            return;
-        }
-        const resized = shapePresets({ ...sketch, depth, overrides: {} });
-        const match = resized.find((choice) => choice.name === active.name);
-        // On a shallow model the two trims coincide or would erase the silhouette.
-        const fallback = active.name === 'Hollow' ? undefined : resized.find((choice) => choice.name === 'Round');
-        change((match ?? fallback ?? resized[0]).sketch);
-    }
+    const { change, resize, preview, showSlider } = useDepthResize({ studio, item }, active?.name);
     const volume = computeVolume(sketch);
     const size = computeSize(volume, item.scale);
     const measurements = (
@@ -64,7 +47,15 @@ export function Depth({ studio, item, actions, details, children, advanced }: De
     );
     return (
         <>
-            <DepthSlider label={mode === 'Create' ? 'Thickness' : 'Depth'} current={sketch.depth} resize={resize} />
+            {showSlider && (
+                <DepthSlider
+                    label={mode === 'Create' ? 'Thickness' : 'Depth'}
+                    current={sketch.depth}
+                    resize={resize}
+                    preview={preview}
+                    item={item}
+                />
+            )}
             {shaping && <SurfaceChoice studio={studio} item={item} />}
             {actions}
             {details && choices.length > 1 && <ShapeMenu choices={choices} current={active?.name} change={change} />}
@@ -82,24 +73,51 @@ export function Depth({ studio, item, actions, details, children, advanced }: De
 }
 
 interface DepthSliderProps {
+    readonly preview?: (depth: number | undefined) => void;
+    readonly item?: WorldObject;
     readonly label: 'Depth' | 'Depth limit' | 'Thickness';
     readonly current: number;
     readonly resize: (depth: number) => void;
 }
-export function DepthSlider({ label, current, resize }: DepthSliderProps) {
-    const [drag, setDrag] = useState<number>();
+interface DepthDrag {
+    readonly pointer: number;
+    readonly depth: number;
+    readonly item: WorldObject | undefined;
+}
+
+export function DepthSlider({ label, current, resize, preview, item }: DepthSliderProps) {
+    const [drag, setDrag] = useState<DepthDrag>();
+    const [generation, reset] = useState(0);
+    // Undo may restore this exact item while the old pointer is still down.
+    if (drag && drag.item !== item) {
+        setDrag(undefined);
+        reset(generation + 1);
+    }
+    function cancel(event: PointerEvent<HTMLInputElement>) {
+        if (event.pointerId === drag?.pointer) {
+            setDrag(undefined);
+            preview?.(undefined);
+            // Lost capture can leave a native range drag sending input until release.
+            reset(generation + 1);
+        }
+    }
     return (
         <label>
             {label}
-            {label !== 'Thickness' && ' · ' + (drag ?? current) + ' blocks'}
+            {label !== 'Thickness' && ' · ' + (drag?.depth ?? current) + ' blocks'}
             <input
+                key={generation}
                 type="range"
                 min="1"
                 max={MAX_DEPTH}
-                value={drag ?? current}
+                value={drag?.depth ?? current}
                 onPointerDown={(event) => {
+                    if (!event.isPrimary || drag) {
+                        event.preventDefault();
+                        return;
+                    }
                     event.currentTarget.setPointerCapture(event.pointerId);
-                    setDrag(current);
+                    setDrag({ pointer: event.pointerId, depth: current, item });
                 }}
                 onChange={(event) => {
                     const depth = event.target.valueAsNumber;
@@ -107,16 +125,22 @@ export function DepthSlider({ label, current, resize }: DepthSliderProps) {
                         resize(depth);
                     }
                     else {
-                        setDrag(depth);
+                        setDrag({ ...drag, depth });
+                        preview?.(depth);
                     }
                 }}
                 onPointerUp={(event) => {
+                    if (drag?.pointer !== event.pointerId) {
+                        return;
+                    }
                     setDrag(undefined);
+                    preview?.(undefined);
                     if (event.currentTarget.valueAsNumber !== current) {
                         resize(event.currentTarget.valueAsNumber);
                     }
                 }}
-                onLostPointerCapture={() => setDrag(undefined)}
+                onPointerCancel={cancel}
+                onLostPointerCapture={cancel}
             />
         </label>
     );

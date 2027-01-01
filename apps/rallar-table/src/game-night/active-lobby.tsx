@@ -20,7 +20,6 @@ import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
 import { isCourtGame } from './table-layout.ts';
 import { TableOrganizerControls } from './table-organizer-controls.tsx';
-import { tableRollout } from './table-rollout.ts';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
 import type { RoundSelection } from './use-round.ts';
@@ -124,12 +123,10 @@ export function ActiveLobby(
             {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
             <LobbyCourts game={game} rotation={rotation} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
-            {tableRollout.showStandings && (
-                <div className="night-actions">
-                    {canWatch && <button disabled={actions.disabled} onClick={() => setTv(true)}>TV view</button>}
-                    <button aria-expanded={scores} onClick={() => setScores(!scores)}>Evening standings</button>
-                </div>
-            )}
+            <div className="night-actions">
+                {canWatch && <button disabled={actions.disabled} onClick={() => setTv(true)}>TV view</button>}
+                <button aria-expanded={scores} onClick={() => setScores(!scores)}>Evening standings</button>
+            </div>
             {scores && <Scoreboard view={view} />}
             <LobbyActions view={view} event={event} courts={courts} visit={visit} />
         </NightDiagnostics>

@@ -12,12 +12,12 @@ import {
 } from './studio-controls.ts';
 
 interface DrawingControls {
-    readonly dialog: Locator;
+    readonly tools: Locator;
     readonly canvas: Locator;
     readonly x: number;
     readonly y: number;
     readonly size: number;
-    readonly apply: Locator;
+    readonly undo: Locator;
 }
 
 async function openDrawing(page: Page): Promise<DrawingControls> {
@@ -25,15 +25,15 @@ async function openDrawing(page: Page): Promise<DrawingControls> {
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
     await button(page, 'Draw in 3D').click();
-    const dialog = page.getByRole('dialog', { name: 'Draw in 3D' });
-    const canvas = dialog.getByLabel('3D drawing canvas');
+    const tools = page.getByRole('complementary', { name: 'Draw in 3D' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     await expect(canvas).toBeVisible();
     const box = (await canvas.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const size = Math.min(box.width, box.height);
-    const apply = dialog.getByRole('button', { name: 'Apply' });
-    return { dialog, canvas, x, y, size, apply };
+    const undo = button(page, 'Undo');
+    return { tools, canvas, x, y, size, undo };
 }
 
 async function placeAndExport(page: Page) {
@@ -44,66 +44,67 @@ async function placeAndExport(page: Page) {
 }
 
 test('a pencil line across the tilted front stays visible all the way to its tip', async ({ page }) => {
-    const { dialog, x, y, size, apply } = await openDrawing(page);
-    await dialog.getByRole('button', { name: /Stroke colour/ }).click();
+    const { tools, x, y, size } = await openDrawing(page);
+    await tools.getByRole('button', { name: /Stroke colour/ }).click();
     await button(page, 'Red').click();
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x - size * .18, y, { steps: 8 });
     await page.mouse.up();
-    await apply.click();
+    await button(page, 'Done').click();
     const sketch = await placeAndExport(page);
     const red = Object.entries(sketch.overrides).filter(([, ink]) => sketch.palette[ink - 1]?.colour === '#cc4144');
     const columns = new Set(red.map(([key]) => Number(key) % 64));
     expect(columns.size).toBeGreaterThanOrEqual(5);
 });
 
-test('see a dot in open space before release and return to the original with Cancel', async ({ page }) => {
-    const { dialog, canvas, x, y, size, apply } = await openDrawing(page);
+test('see a dot in open space before release and return to the original with Undo', async ({ page }) => {
+    const { canvas, x, y, size, undo } = await openDrawing(page);
     await canvas.focus();
     await page.mouse.move(x + size * .38, y);
     const before = await canvas.screenshot();
     await page.mouse.down();
-    await expect(apply).toBeDisabled();
+    await expect(undo).toBeDisabled();
     await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
     await page.mouse.up();
-    await expect(apply).toBeEnabled();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(undo).toBeEnabled();
+    await button(page, 'Done').click();
     await button(page, 'Draw in 3D').click();
-    await expect(apply).toBeDisabled();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await undo.click();
+    await expect(undo).toBeDisabled();
+    await button(page, 'Done').click();
     expect((await placeAndExport(page)).overrides).toEqual({});
 });
 
 test('tab away to abandon a keyboard stroke, press Enter to keep one, and recover after reaching an edge', async ({ page }) => {
-    const { canvas, dialog, apply, x, y, size } = await openDrawing(page);
+    const { canvas, tools, undo, x, y, size } = await openDrawing(page);
     await canvas.press('ArrowRight');
     await expect(button(page, 'Turn')).toBeDisabled();
     await canvas.press('Tab');
     await expect(button(page, 'Turn')).toBeEnabled();
-    await expect(apply).toBeDisabled();
+    await expect(undo).toBeDisabled();
     for (let i = 0; i < 6; i++) {
         await canvas.press('-');
     }
     await page.mouse.click(x - size * .46, y);
-    await expect(dialog.getByRole('status')).toContainText(/edge/i);
-    await expect(apply).toBeDisabled();
-    await dialog.getByRole('button', { name: 'Fit' }).click();
+    await expect(tools.getByRole('status')).toContainText(/edge/i);
+    await expect(undo).toBeDisabled();
+    await tools.getByRole('button', { name: 'Fit' }).click();
     await canvas.press('ArrowRight');
     await canvas.press('Enter');
-    await expect(apply).toBeEnabled();
-    await expect(dialog.getByRole('status')).not.toContainText(/edge/i);
+    await expect(undo).toBeEnabled();
+    await expect(tools.getByRole('status')).not.toContainText(/edge/i);
 });
 
 test('interrupted strokes and two-finger zoom leave no stray ink @chromium-touch', async ({ page, hasTouch, browserName }) => {
     test.skip(browserName !== 'chromium' || !hasTouch, 'Uses Chromium touch emulation');
-    const { canvas, x, y, size, apply } = await openDrawing(page);
+    const { canvas, x, y, size, undo } = await openDrawing(page);
     const touch = await page.context().newCDPSession(page);
     const first = { x, y, id: 1 };
     const second = { x: x + size * .1, y, id: 2 };
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-    await expect(apply).toBeDisabled();
+    await expect(undo).toBeDisabled();
     const before = await canvas.screenshot();
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first, second] });
@@ -113,8 +114,8 @@ test('interrupted strokes and two-finger zoom leave no stray ink @chromium-touch
     });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await touch.detach();
-    await expect(apply).toBeDisabled();
+    await expect(undo).toBeDisabled();
     await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
     await canvas.tap();
-    await expect(apply).toBeEnabled();
+    await expect(undo).toBeEnabled();
 });

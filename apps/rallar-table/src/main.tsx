@@ -37,7 +37,6 @@ const Display = lazy(async () => ({ default: (await import('./game-night/display
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
 const nearbyEnabled = enabled && tableRollout.nearby;
 const partiesEnabled = enabled && tableRollout.parties;
-const showDisplay = enabled && tableRollout.showStandings;
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
 takeAccountInvitationCode();
@@ -189,7 +188,7 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
             <button onClick={() => setCurrent({ mode: 'friend', link: '', friends: true })}>
                 Play with friends
             </button>
-            {showDisplay && <button onClick={() => location.assign('/?display')}>Show on TV</button>}
+            {enabled && <button onClick={() => location.assign('/?display')}>Show on TV</button>}
             {enabled && <button onClick={() => location.assign('/?station')}>Shared station</button>}
             <InstallTable />
         </GameLibrary>
@@ -206,7 +205,7 @@ root.render(
                 <CheckersCourt />
             </Suspense>
         )
-        : station || (showDisplay && query.has('display'))
+        : station || (enabled && query.has('display'))
         ? (
             <Suspense fallback={<p role="status">Opening display…</p>}>
                 <Display station={station} />

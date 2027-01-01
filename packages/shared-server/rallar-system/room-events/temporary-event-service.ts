@@ -211,9 +211,7 @@ export class TemporaryEventService {
     }
 
     async read(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.View | null> {
-        const policy = this.dependencies.courtDeployments?.policies[lobby.applicationId];
         return await readPrivateEvent({
-            courtDestinations: policy?.workspaceId === lobby.workspaceId ? policy.courtDestinations ?? [] : [],
             lobby,
             actor,
             repository: this.repository,

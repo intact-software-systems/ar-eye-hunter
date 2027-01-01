@@ -1,11 +1,11 @@
+import { Sparkles } from 'lucide-react';
 import {
-    useLayoutEffect,
     useMemo,
-    useRef,
     useState
 } from 'react';
 
 import { useShapePreview, type ShapeDialogProps } from '../../controls/profiles/use-shape-preview.ts';
+import { usePlayDialog } from '../../controls/session/use-play-dialog.ts';
 import { ModelPreview } from '../../controls/tricks/trick-stage.tsx';
 import { colourNames, sparkleStyles } from '../../drawing/palette.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
@@ -13,8 +13,8 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { effectTargets } from '../surface-editor.tsx';
 import { withDrawingStyle } from './paint-finish.ts';
 
-import './finish-drawing.css';
 import { ComparePlain } from './compare-plain.tsx';
+import './finish-drawing.css';
 
 const materials = {
     Clay: 'Clay',
@@ -28,10 +28,10 @@ const materials = {
 const materialOptions = { ...materials, Wild: 'Feathers' } as const;
 
 const finishes = {
-    ...materialOptions,
-    Soft: 'Plush',
-    Wooden: 'Carved wood',
     ...sparkleStyles,
+    Soft: 'Plush',
+    ...materialOptions,
+    Wooden: 'Carved wood',
     Mechanical: 'Plates',
     Fur: 'Fur',
     Scales: 'Scales',
@@ -56,7 +56,16 @@ export function FinishDrawing({ studio, item, kept }: FinishProps) {
     const [original, show] = useState<WorldObject>();
     return (
         <>
-            <button onClick={() => show(item)}>Try finishes</button>
+            <button
+                aria-label="Try finishes"
+                aria-description="All unlocked colours or one area"
+                onClick={() => show(item)}
+            >
+                <Sparkles aria-hidden="true" />
+                <span>
+                    Try finishes<small>All unlocked</small>
+                </span>
+            </button>
             {original && <FinishDialog studio={studio} item={original} kept={kept} close={() => show(undefined)} />}
         </>
     );
@@ -66,8 +75,7 @@ const names = Object.keys(finishes) as (keyof typeof finishes)[];
 
 function useFinishPreview(props: ShapeDialogProps & FinishProps) {
     const { item, studio, close, kept } = props;
-    const dialog = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => dialog.current?.showModal(), []);
+    const dialog = usePlayDialog(undefined);
     const { apply, source, notice } = useShapePreview({
         ...props,
         close: () => {
@@ -188,7 +196,7 @@ function FinishStyles(
                     <button
                         key={name}
                         disabled={!targets.length}
-                        aria-pressed={(choice ?? current) === name}
+                        aria-pressed={selected === name}
                         onClick={() => pick(name)}
                     >
                         {name}

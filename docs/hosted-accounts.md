@@ -144,6 +144,7 @@ What happens at once:
 
 - The player is signed out everywhere and cannot sign in.
 - The account, its devices, its friends and its personal documents are deleted, also its entry in the friends of others.
+- The username and the account id beside the player's edits in documents shared with others are replaced by `removed account`.
 - A code for a new password that was not used stops working.
 - The player leaves the party, a search for a match and every room. A room the player owns goes to another member, first to one who helps to
   run it. When nobody can take it, it closes.
@@ -158,7 +159,8 @@ What goes later, by itself:
 
 What stays:
 
-- The player's edits in documents shared with others, with the username and the account id on them.
+- What the player wrote or drew in documents shared with others. The account id can still be inside an edit. If the text itself
+  names the player, erase the document.
 - The account id in tournament results, and in the stored rows of rooms the player was in. It looks like `user-…` and
   leads to no name.
 - A weekly series and a running tournament that the player organized, with the account id. Nobody can change or cancel

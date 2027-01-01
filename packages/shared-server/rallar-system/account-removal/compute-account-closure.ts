@@ -53,6 +53,7 @@ export interface AccountClosureRead extends AccountRemovalAuthorityRead {
 export interface AccountClosureComputed {
     readonly storage: RuntimeStateGuardedBatchWrite;
     readonly documents: readonly [];
+    readonly sharedEdits: readonly [];
     readonly observations: RuntimeStateObservations;
     readonly outbox: readonly AppOutboxInsert[];
     readonly result: AccountClosed;
@@ -118,6 +119,7 @@ export function computeAccountClosure(command: CloseAccountCommand, read: Accoun
             ]
         }),
         documents: [],
+        sharedEdits: [],
         observations: computeSessionObservations([read.administrator]),
         outbox: playerSessions.map((session) => toSessionEndNotice(session, command, read)),
         result

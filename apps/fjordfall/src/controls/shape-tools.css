@@ -3,9 +3,6 @@
 .workshop-tools .model-views {
     display: grid;
     gap: var(--tool-gap);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.workshop-tools .model-views {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .workshop-tools :is(.shape-choices,.shape-actions,.model-views) > button {
@@ -54,3 +51,9 @@
     }
     .workshop-tools .shape-choices > button svg { flex-shrink: 1; }
 }
+
+.workshop-tools .shape-choices:has(> button:nth-of-type(4)) > button {
+    padding-inline: 1px;
+    font-size: min(var(--editor-action), 13px);
+}
+.workshop-tools .shape-choices:has(> button:nth-of-type(4)) > button svg { display: none; }

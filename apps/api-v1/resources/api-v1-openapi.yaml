@@ -6010,7 +6010,7 @@ paths:
       tags: [Admin Operations]
       summary: Remove an account and what is stored about the person
       description: >-
-        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party, its match search and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted. History events name the account id until `historyKeptUntilEpochMs`; edits in shared documents and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it within an hour; after that it is refused with 409. One removal of an account runs at a time: a new request takes it over, and the older one is refused with 409, or with 404 once the account is gone. After a 409 that asks for it, send a new request. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party, its match search and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted, and its username is taken off its edits in shared documents. History events name the account id until `historyKeptUntilEpochMs`; the edits themselves, which can hold the account id, and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it within an hour; after that it is refused with 409. One removal of an account runs at a time: a new request takes it over, and the older one is refused with 409, or with 404 once the account is gone. After a 409 that asks for it, send a new request. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -13709,7 +13709,6 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  allClaimed: { const: true, description: Every assigned player has claimed a place. }
                   accepted: { const: true, description: The current court result was collected. }
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.

@@ -14,49 +14,44 @@ import {
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-test('a host can still offer two human tables when creation choices are rolled back independently', async ({ page }) => {
+test('a host can choose a timed game and open two human tables', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     const games = page.getByRole('combobox', { name: 'Game', exact: true });
-    const extra = process.env.VITE_TABLE_EXTRA_GAMES !== 'false';
     await expect(games.getByRole('option')).toHaveText(
-        extra
-            ? [
-                'Checkers',
-                'Battleship',
-                'Black Hole',
-                'Stigespill Classic',
-                'Mist Patrol',
-                'Signal Runs',
-                'Harbor Tiles',
-                'Sugoroku',
-                'Stigespill Tactical',
-                'Festival Faces',
-                'Ridge Lines',
-                'Night Market',
-                'Waypoints',
-                'Lantern Case',
-                'Word Ferries',
-                'Hex',
-                'Reversi',
-                'Four in a Row'
-            ]
-            : ['Checkers', 'Battleship']
+        [
+            'Checkers',
+            'Battleship',
+            'Black Hole',
+            'Stigespill Classic',
+            'Mist Patrol',
+            'Signal Runs',
+            'Harbor Tiles',
+            'Sugoroku',
+            'Stigespill Tactical',
+            'Festival Faces',
+            'Ridge Lines',
+            'Night Market',
+            'Waypoints',
+            'Lantern Case',
+            'Word Ferries',
+            'Hex',
+            'Reversi',
+            'Four in a Row'
+        ]
     );
-    if (extra) {
-        await games.selectOption('four-in-a-row');
-        await expect(page.getByRole('checkbox', { name: '30 seconds per turn' }))
-            .toHaveCount(process.env.VITE_TABLE_CLOCK === 'false' ? 0 : 1);
-    }
+    await games.selectOption('four-in-a-row');
+    await expect(page.getByRole('checkbox', { name: '30 seconds per turn' }))
+        .toBeVisible();
     await page.getByRole('checkbox', { name: 'Two tables' }).check();
     await expect(page.getByRole('checkbox', { name: 'Computer at Table 2' }))
-        .toHaveCount(process.env.VITE_TABLE_MIXED === 'false' ? 0 : 1);
+        .toBeVisible();
     await page.getByLabel('Display name').fill('Alex');
     await page.getByRole('button', { name: /^Create/ }).click();
     await expect(page.getByRole('region', { name: 'Table 2', exact: true })).toBeVisible();
 });
 
-test('rolling back guest options preserves transfer recovery and explicit seating', async ({ browser, page }) => {
+test('a guest can see standings and alert controls, cancel a transfer and take a seat', async ({ browser, page }) => {
     const host = await browser.newPage();
     await createGameNight(host);
     await prepareDevice(page, 'granted');
@@ -65,17 +60,16 @@ test('rolling back guest options preserves transfer recovery and explicit seatin
     await join(page, 'Bea');
     await expectVisitor(page);
 
-    const standings = process.env.VITE_TABLE_STANDINGS === 'false' ? 0 : 1;
-    await expect(page.getByRole('button', { name: 'TV view' })).toHaveCount(standings);
-    await expect(page.getByRole('button', { name: 'Evening standings' })).toHaveCount(standings);
+    await expect(page.getByRole('button', { name: 'TV view' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Evening standings' })).toBeVisible();
     await expect(page.getByText(/Checking table alerts/)).toBeHidden();
     await expect(page.getByRole('button', { name: 'Notify me when my table is ready' }))
-        .toHaveCount(process.env.VITE_TABLE_ALERTS === 'false' ? 0 : 1);
+        .toBeVisible();
 
     await page.getByRole('button', { name: 'Play next' }).click();
     await expect(page.getByRole('button', { name: 'Take seat' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Get transfer code' }))
-        .toHaveCount(process.env.VITE_TABLE_TRANSFER === 'false' ? 0 : 1);
+        .toBeVisible();
     await page.getByRole('button', { name: 'Cancel transfer' }).click();
     await expect(page.getByText('Transfer cancelled.')).toBeVisible();
     await page.getByRole('button', { name: 'Take seat' }).click();
@@ -95,35 +89,24 @@ test('party hosts search for the same game and keep it through confirmation and 
         await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeEnabled();
         return;
     }
-    const extra = process.env.VITE_TABLE_EXTRA_GAMES !== 'false';
     await expect(games.getByRole('option')).toHaveText(
-        extra
-            ? [
-                'Checkers',
-                'Black Hole',
-                'Stigespill Classic',
-                'Mist Patrol',
-                'Signal Runs',
-                'Harbor Tiles',
-                'Sugoroku',
-                'Stigespill Tactical',
-                'Festival Faces',
-                'Ridge Lines',
-                'Night Market',
-                'Waypoints',
-                'Lantern Case',
-                'Word Ferries'
-            ]
-            : ['Checkers']
+        [
+            'Checkers',
+            'Black Hole',
+            'Stigespill Classic',
+            'Mist Patrol',
+            'Signal Runs',
+            'Harbor Tiles',
+            'Sugoroku',
+            'Stigespill Tactical',
+            'Festival Faces',
+            'Ridge Lines',
+            'Night Market',
+            'Waypoints',
+            'Lantern Case',
+            'Word Ferries'
+        ]
     );
-    if (!extra) {
-        await find.click();
-        await expect(page.getByText(/Searching for another party.*checkers/)).toBeVisible();
-        await page.getByRole('button', { name: 'Cancel search' }).click();
-        await expect(find).toBeEnabled();
-        return;
-    }
-
     const other = await browser.newPage();
     try {
         await hostParty(other, 'Red house', '192.0.2.12');
@@ -163,7 +146,6 @@ test('party hosts search for the same game and keep it through confirmation and 
 
 test('an interrupted party search keeps its game locked through retry until cancellation', async ({ page }) => {
     test.skip(process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING === 'false', 'Requires matching');
-    test.skip(process.env.VITE_TABLE_EXTRA_GAMES === 'false', 'Requires a choice of games');
     await hostParty(page, 'Green house', '192.0.2.13');
     const games = page.getByRole('combobox', { name: 'Match game' });
     await games.selectOption('black-hole');
