@@ -23,12 +23,26 @@ interface SolidDisplacement {
     readonly size: number;
 }
 
+interface SolidDragEnd {
+    readonly end: number;
+    readonly hint: string;
+}
+
 const strides = [1, GRID_SIZE, AREA];
 const limits = [GRID_SIZE, GRID_SIZE, MAX_DEPTH];
 
-export function computeSolidDragEnd(start: number, end: number) {
+export function computeSolidDragEnd(start: number, end: number, pointerType: string | undefined): SolidDragEnd {
+    if (pointerType === undefined) {
+        return { end, hint: '' };
+    }
     const { size, direction, axis } = computeSolidDisplacement(start, end);
-    return size > MAX_DEPTH ? start + direction * MAX_DEPTH * strides[axis] : end;
+    if (size <= MAX_DEPTH) {
+        return { end, hint: '' };
+    }
+    return {
+        end: start + direction * MAX_DEPTH * strides[axis],
+        hint: `Maximum size ${MAX_DEPTH}. Drag back to shrink.`
+    };
 }
 
 function computeSolidDisplacement(start: number, end: number): SolidDisplacement {

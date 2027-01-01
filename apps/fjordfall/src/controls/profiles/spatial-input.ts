@@ -1,4 +1,3 @@
-import { MAX_DEPTH } from '../../drawing/extrusion.ts';
 import { computeSolidDragEnd } from '../../drawing/sculpt/space/compute-solid-pull.ts';
 import type { PullShape, SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { SpatialStage } from './spatial-stage.ts';
@@ -26,6 +25,7 @@ type ActiveStroke = SpatialStroke & {
 };
 
 const edge = 'Edge reached. Turn the model or start closer to the middle.';
+const zoomByKey = new Map([['+', 1.2], ['-', 1 / 1.2]]);
 
 export class SpatialInput {
     private readonly stage: SpatialStage;
@@ -101,8 +101,7 @@ export class SpatialInput {
         }
         stroke.lastSample = cell;
         if (stroke.tool === 'Pull' && stroke.shape !== 'Curl') {
-            const end = stroke.pointerType === undefined ? cell : computeSolidDragEnd(stroke.guide.start, cell);
-            const hint = end === cell ? '' : `Maximum size ${MAX_DEPTH}. Drag back to shrink.`;
+            const { end, hint } = computeSolidDragEnd(stroke.guide.start, cell, stroke.pointerType);
             stroke.points[1] = end;
             session.report(this.stage.trace(stroke) ?? hint);
             return;
@@ -137,7 +136,7 @@ export class SpatialInput {
         }
         this.pointers.set(id, point);
         session.busy(true);
-        this.gesture = session.mode === 'Turn' || session.mode === 'Pull' ? 'orbit' : 'draw';
+        this.gesture = ['Turn', 'Pull'].includes(session.mode) ? 'orbit' : 'draw';
         if (this.pointers.size > 1) {
             // A second finger changes the whole gesture into a camera gesture.
             this.stroke = undefined;
@@ -197,12 +196,12 @@ export class SpatialInput {
         }
         const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
         const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
-        const zoom = key === '+' ? 1.2 : key === '-' ? 1 / 1.2 : 1;
+        const zoom = zoomByKey.get(key) ?? 1;
         if (session.mode === 'Turn' || zoom !== 1) {
             this.stage.turn(dx / 12, dy / 12, zoom);
             return;
         }
-        if (this.keyPoint && (key === 'Enter' || key === ' ')) {
+        if (this.keyPoint && ['Enter', ' '].includes(key)) {
             this.release(session);
             return;
         }
