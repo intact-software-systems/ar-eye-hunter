@@ -456,9 +456,14 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         const runtime = await startInExpedition();
         const command = Promise.withResolvers<RelicPublicSnapshot>();
         const sendRestCommand = backend.sendRestCommand.bind(backend);
-        backend.sendRestCommand = () => command.promise;
+        const sent = Promise.withResolvers<void>();
+        backend.sendRestCommand = () => {
+            sent.resolve();
+            return command.promise;
+        };
         void runtime.getState()[send]();
-        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBeDefined());
+        await sent.promise;
+        expect(runtime.getState().diagnostics.commandInFlight).toBeDefined();
         const left: string[] = [];
         backend.leaveRoom = async (roomId) => {
             left.push(roomId);
