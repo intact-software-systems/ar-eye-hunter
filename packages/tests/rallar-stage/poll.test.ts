@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Vote } from '../../../apps/rallar-stage/src/audience/guest-message.ts';
 import { startHostedShow, toScene, type HostedShow } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
-import { openPoll, receiveVote, showResult } from '../../../apps/rallar-stage/src/host/poll.ts';
+import { openPoll, receiveVote, showResult } from '../../../apps/rallar-stage/src/host/poll/poll.ts';
 import { startShow } from '../../../apps/rallar-stage/src/show/show-state.ts';
 
 const draft = { question: 'Farthest north?', choices: ['Oslo', 'Helsinki'], rightChoice: 1 };

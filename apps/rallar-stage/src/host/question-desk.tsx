@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 
+import type { Scene } from '../show/scene.ts';
 import { openQuestions, removeQuestion, showQuestion } from './guest-questions.ts';
 import type { HostStage } from './host-stage.ts';
 import { toScene, type HostedShow, type ReceivedQuestion } from './hosted-show.ts';
@@ -25,39 +26,7 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
     return (
         <>
             <h2 ref={title} tabIndex={-1}>Questions from the audience</h2>
-            <div className="actions">
-                {isOpen
-                    ? (
-                        <>
-                            {scene.shown && (
-                                <button
-                                    type="button"
-                                    disabled={isDisabled}
-                                    onClick={() => step(openQuestions)}
-                                >
-                                    Take it off the screen
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                className="quiet"
-                                disabled={isDisabled}
-                                onClick={() => step((show) => toScene(show, { kind: 'line', line: '' }))}
-                            >
-                                Close questions
-                            </button>
-                        </>
-                    )
-                    : (
-                        <button
-                            type="button"
-                            disabled={isDisabled || isVoting}
-                            onClick={() => step(openQuestions)}
-                        >
-                            Take questions
-                        </button>
-                    )}
-            </div>
+            <QuestionSteps scene={scene} isDisabled={isDisabled} step={step} />
             {waiting.length === 0 && <p>{toEmptyText(isOpen, isVoting)}</p>}
             <ul className="questions" aria-label="Questions that wait">
                 {waiting.map((received) => (
@@ -70,6 +39,45 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
                 ))}
             </ul>
         </>
+    );
+}
+
+interface QuestionStepsProps {
+    readonly scene: Scene;
+    readonly isDisabled: boolean;
+    step(change: (hosted: HostedShow) => HostedShow): void;
+}
+
+function QuestionSteps({ scene, isDisabled, step }: QuestionStepsProps) {
+    if (scene.kind !== 'questions') {
+        return (
+            <div className="actions">
+                <button
+                    type="button"
+                    disabled={isDisabled || scene.kind === 'poll'}
+                    onClick={() => step(openQuestions)}
+                >
+                    Take questions
+                </button>
+            </div>
+        );
+    }
+    return (
+        <div className="actions">
+            {scene.shown && (
+                <button type="button" disabled={isDisabled} onClick={() => step(openQuestions)}>
+                    Take it off the screen
+                </button>
+            )}
+            <button
+                type="button"
+                className="quiet"
+                disabled={isDisabled}
+                onClick={() => step((show) => toScene(show, { kind: 'line', line: '' }))}
+            >
+                Close questions
+            </button>
+        </div>
     );
 }
 

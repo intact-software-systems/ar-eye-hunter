@@ -1,4 +1,4 @@
-import { CHOICE_LIMITS } from '../show/scene.ts';
+import { CHOICE_LIMITS } from '../../show/scene.ts';
 import type { PollDraft } from './poll.ts';
 
 interface PollFields {

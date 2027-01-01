@@ -1,6 +1,6 @@
 import { useState, type SubmitEvent } from 'react';
 
-import { CHOICE_LIMITS, CHOICE_MAX_LENGTH, POLL_QUESTION_MAX_LENGTH } from '../show/scene.ts';
+import { CHOICE_LIMITS, CHOICE_MAX_LENGTH, POLL_QUESTION_MAX_LENGTH } from '../../show/scene.ts';
 import type { PollDraft } from './poll.ts';
 import { toPollDraft } from './to-poll-draft.ts';
 

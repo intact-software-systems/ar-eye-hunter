@@ -10,7 +10,7 @@ import type { Vote } from '../../../apps/rallar-stage/src/audience/guest-message
 import { openQuestions, receiveQuestion, removeQuestion } from '../../../apps/rallar-stage/src/host/guest-questions.ts';
 import { HostStage } from '../../../apps/rallar-stage/src/host/host-stage.ts';
 import { toScene } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
-import { openPoll, showResult } from '../../../apps/rallar-stage/src/host/poll.ts';
+import { openPoll, showResult } from '../../../apps/rallar-stage/src/host/poll/poll.ts';
 import { readSavedShow, writeSavedShow } from '../../../apps/rallar-stage/src/host/saved-show.ts';
 import { FakeStageRallar, HOST, toSavedShow } from './stage-fakes.ts';
 

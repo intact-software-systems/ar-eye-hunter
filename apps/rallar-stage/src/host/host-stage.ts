@@ -21,7 +21,7 @@ import { SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } from '../show/show-topic.ts
 import { receiveQuestion } from './guest-questions.ts';
 import type { HostedShow } from './hosted-show.ts';
 import { isInvitationDue } from './is-invitation-due.ts';
-import { receiveVote } from './poll.ts';
+import { receiveVote } from './poll/poll.ts';
 import { resolveMissingTopicRights } from './resolve-missing-topic-rights.ts';
 import {
     readSavedShow,

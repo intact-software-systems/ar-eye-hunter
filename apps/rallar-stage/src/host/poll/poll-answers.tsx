@@ -1,4 +1,4 @@
-import type { PollScene, ResultScene } from '../show/scene.ts';
+import type { PollScene, ResultScene } from '../../show/scene.ts';
 
 interface PollAnswersProps {
     readonly scene: PollScene | ResultScene;

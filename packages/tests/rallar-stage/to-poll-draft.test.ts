@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { toPollDraft } from '../../../apps/rallar-stage/src/host/to-poll-draft.ts';
+import { toPollDraft } from '../../../apps/rallar-stage/src/host/poll/to-poll-draft.ts';
 
 const fields = { question: ' Farthest north? ', answers: ['Oslo ', '', 'Helsinki', ''], rightField: 2 };
 

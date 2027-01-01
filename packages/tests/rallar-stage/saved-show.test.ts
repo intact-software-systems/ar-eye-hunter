@@ -7,7 +7,7 @@ import { browserCredentialStore } from '@shared-web/browser/auth/browser-credent
 
 import { createShow } from '../../../apps/rallar-stage/src/host/create-show.ts';
 import { openQuestions, receiveQuestion } from '../../../apps/rallar-stage/src/host/guest-questions.ts';
-import { openPoll, receiveVote } from '../../../apps/rallar-stage/src/host/poll.ts';
+import { openPoll, receiveVote } from '../../../apps/rallar-stage/src/host/poll/poll.ts';
 import { decodeSavedShow, readSavedShow, type SavedShow } from '../../../apps/rallar-stage/src/host/saved-show.ts';
 import { FakeStageRallar, HOST, toSavedShow } from './stage-fakes.ts';
 

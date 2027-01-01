@@ -1,6 +1,6 @@
-import type { Vote } from '../audience/guest-message.ts';
-import { toNextShow } from '../show/show-state.ts';
-import { toScene, type HostedShow } from './hosted-show.ts';
+import type { Vote } from '../../audience/guest-message.ts';
+import { toNextShow } from '../../show/show-state.ts';
+import { toScene, type HostedShow } from '../hosted-show.ts';
 
 export interface PollDraft {
     readonly question: string;

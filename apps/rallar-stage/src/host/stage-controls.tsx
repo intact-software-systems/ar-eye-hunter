@@ -5,9 +5,9 @@ import { toVotesText } from '../show/to-votes-text.ts';
 import type { HostStage } from './host-stage.ts';
 import { toScene, type HostedShow } from './hosted-show.ts';
 import { LineForm } from './line-form.tsx';
-import { PollAnswers } from './poll-answers.tsx';
-import { PollForm } from './poll-form.tsx';
-import { openPoll, showResult } from './poll.ts';
+import { PollAnswers } from './poll/poll-answers.tsx';
+import { PollForm } from './poll/poll-form.tsx';
+import { openPoll, showResult } from './poll/poll.ts';
 
 interface StageControlsProps {
     readonly stage: HostStage;
