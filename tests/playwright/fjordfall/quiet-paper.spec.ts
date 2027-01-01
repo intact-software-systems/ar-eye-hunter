@@ -124,8 +124,9 @@ test('Build and Guide remain reachable while drawing and opening tools', async (
         const make = button(page, 'Make 3D');
         const makeBounds = await make.boundingBox();
         const opener = await button(page, 'More tools').boundingBox();
-        const buildBounds = await build.boundingBox();
-        const guideBounds = await guide.boundingBox();
+        const buildBounds = (await build.boundingBox())!;
+        const guideBounds = (await guide.boundingBox())!;
+        expect.soft(guideBounds.y, 'Guide beside Build at ' + width).toBeLessThan(buildBounds.y + buildBounds.height);
         await button(page, 'More tools').click();
         await picture(page, width + '-expanded');
         expect.soft(await make.boundingBox(), String(width)).toEqual(makeBounds);

@@ -324,14 +324,12 @@
     .studio.workshop > header > nav { grid-row: 4; }
 }
 
-/* WebKit sizes the nav from text alone, letting the name field cover the test button. */
-@media (min-width: 701px) and (min-height: 561px) {
-    .studio.workshop > header > nav:has(.try-draft) { min-width: max-content; }
-}
 @media (701px <= width <= 1300px) and (min-height: 561px) {
-    .studio.workshop > header > nav:has(.try-draft) > button { min-width: min-content; padding-inline: 2px; }
+    .studio.workshop > header > nav:has(.try-draft) > button { padding-inline: 2px; }
+    .studio.workshop > header > nav:has(.try-draft) > :is(.help-button, .challenge, .try-draft) { min-width: min-content; }
 }
 @media (min-width: 1301px) and (min-height: 561px) {
+    /* WebKit sizes the nav from text alone, letting the name field cover the test button. */
     .studio.workshop > header > nav:has(.try-draft) { min-width: 460px; }
 }
 

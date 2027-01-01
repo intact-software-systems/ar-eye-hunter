@@ -81,7 +81,7 @@ test('keep Float through an island preview, a failed library save and an offline
             'Visit Archipelago'
         ]
     ) {
-        await button(page, name).click({ timeout: 4500 });
+        await button(page, name).click();
     }
     const preview = page.getByRole('dialog', { name: 'Water in Archipelago' });
     await expect(preview).toBeVisible({ timeout: 2100 });

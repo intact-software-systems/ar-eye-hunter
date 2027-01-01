@@ -5,7 +5,7 @@ test('turn a fresh drawing into an editable walk-in room and undo', async ({ pag
     for (
         const name of ['Start drawing', 'Ideas', 'Use starter', 'Build', 'Nature', 'Create terrain', 'Make enterable']
     ) {
-        await button(page, name).click({ timeout: 4500 });
+        await button(page, name).click();
     }
     await expect(page.getByLabel('Front view')).toBeVisible();
     await button(page, 'Build room').click();
@@ -51,7 +51,7 @@ test('send a trout on a cable car with a post parcel', async ({ page }) => {
             'Done'
         ]
     ) {
-        await button(page, name).click({ timeout: 5500 });
+        await button(page, name).click();
     }
     const { world } = await worldFile(page);
     expect(world.objects.find((o) => o.name === 'Cable car')?.abilities?.rideable).toBe(true);
