@@ -20,7 +20,8 @@ import type { Studio } from '../world/studio.ts';
 export interface SculptGesture {
     readonly item: WorldObject;
     readonly room: Studio['room'];
-    readonly revision: number;
+    /** Counts what others changed in the room. */
+    readonly peerRevision: number;
     readonly base: StudioView;
     readonly stroke: BlockStroke;
     readonly hits: SceneHit[];
@@ -54,7 +55,7 @@ export function startSculpting(studio: SculptStudio, hit: SceneHit): SculptGestu
         item,
         hits,
         room: studio.room,
-        revision: studio.room?.head.revision ?? 0,
+        peerRevision: studio.room?.edits.peerRevision ?? 0,
         stroke: { ...brush, tool, ink, hits, lockedLayer }
     };
 }
@@ -109,7 +110,7 @@ function canFinishBuildStroke(studio: SculptStudio, edit: SculptGesture) {
         return true;
     }
     // Two revisions can hide an edit and a deliberate return to the starting colour.
-    return !room.offline && !room.edits.saving && room.head.revision - edit.revision <= 1 &&
+    return !room.offline && room.edits.peerRevision - edit.peerRevision <= 1 &&
         !room.leases.list.some((lease) => lease.object === edit.item.id);
 }
 

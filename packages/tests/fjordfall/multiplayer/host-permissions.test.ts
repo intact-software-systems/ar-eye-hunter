@@ -66,6 +66,39 @@ it('waits for trusted membership and restores assignments and ownership across s
     expect(access.canDrive('next', 'boat')).toBe(true);
 });
 
+it('gives the seat of someone who left away at once, and still counts what they sent before', () => {
+    const present = new Set(['first', 'second']);
+    const access = new HostPermissions('host', 2, (id) => present.has(id) ? id : undefined);
+    const world = createWorld('room');
+    access.admit('first', false);
+    expect(access.admit('second', false)).toBe(false);
+    present.delete('first');
+    access.depart('first');
+    access.depart('first');
+    expect(access.admit('second', false)).toBe(true);
+    expect(access.allows('first', world, { ...world, name: 'Sent before' })).toBe(true);
+    expect(access.admit('first', false)).toBeUndefined();
+    access.locked = true;
+    expect(access.allows('first', world, { ...world, name: 'Sent before' })).toBe(false);
+});
+
+it('counts the host\'s newest decision on a role for the waiting edits of someone who left and came back', () => {
+    const access = new HostPermissions('host', 3, (id) => id.split('@')[0]);
+    const world = createWorld('room');
+    const named = { ...world, name: 'Sent before' };
+    access.admit('guest', false);
+    access.depart('guest');
+    access.admit('guest@2', false);
+    expect(access.allows('guest', world, named)).toBe(true);
+    access.assign('guest@2', { role: 'Spectator', team: '' });
+    expect(access.allows('guest', world, named)).toBe(false);
+    access.depart('guest@2');
+    expect(access.allows('guest', world, named)).toBe(false);
+    access.admit('guest@3', false);
+    access.assign('guest@3', { role: 'Builder', team: '' });
+    expect(access.allows('guest', world, named)).toBe(true);
+});
+
 it('leaves the active seat intact when refusing a replacement during a closed round', () => {
     const access = new HostPermissions('host', 2, () => 'account');
     access.admit('first', false);

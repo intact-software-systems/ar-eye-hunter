@@ -34,7 +34,15 @@ import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/wor
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const ports = vi.hoisted(() => ({ login: vi.fn(), open: vi.fn() }));
-vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { auth: { login: ports.login }, crdt: { open: ports.open } } }));
+vi.mock('@shared-web/browser/rallar.ts', () => ({
+    rallar: {
+        auth: { login: ports.login },
+        crdt: { open: ports.open },
+        ws: { status: () => ({ isOpen: true }) },
+        director: { status: () => ({ isFresh: true }) },
+        messages: { readUsage: () => ({ own: { bytes: 0 }, limits: { maxBytes: 4_194_304 } }) }
+    }
+}));
 
 const base = createWorld('bay');
 const boot = {
@@ -308,7 +316,8 @@ function openRoomDocument(writes: object[]) {
             writes.push(change);
             return Either.ofRight({ updateId: 'one' });
         },
-        health: () => ({ lastLiveSendStatus: 'sent' }),
+        pendingUpdates: () => [],
+        health: () => ({ pendingUpdateCount: 0 }),
         failedPendingUpdates: () => [],
         close: async () => {}
     });
