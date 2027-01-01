@@ -109,8 +109,8 @@ export class RallarRoomMoveList {
     }
 
     /**
-     * Ends this page's part in a hosted list, for good: every later call fails. A host calls `handOver` first, because one
-     * that only closes leaves the room without its host.
+     * Ends this page's part in a hosted list, for good: every later call fails. A host calls `handOver` first, because
+     * after one that only closes the others wait a minute for the next host.
      */
     close(): void {
         this.place.close();

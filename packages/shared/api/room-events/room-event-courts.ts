@@ -1,5 +1,5 @@
 import { retainCourtLaunches } from './court-destination.ts';
-import { assertCourtRelease, isCourtResultAccepted, type CourtReceipt } from './court-receipt.ts';
+import { assertCourtRelease, getCourtReceipt, type CourtReceipt } from './court-receipt.ts';
 import { nextCourtActivity } from './court-setup.ts';
 import { opposingSides, resolveOpposingCourt } from './opposing-courts.ts';
 import { withoutEventAlerts } from './room-event-alerts.ts';
@@ -45,7 +45,7 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
     let revision = event.revision;
     for (const party of event.queue) {
         // A finished round has no place left to play. Its next round is offered after the release.
-        const playable = courts.filter((candidate) => !isCourtResultAccepted(event, candidate));
+        const playable = courts.filter((candidate) => !getCourtReceipt(event, candidate));
         const court = sides
             ? resolveOpposingCourt(playable, party, sides)
             : playable.find((candidate) =>
