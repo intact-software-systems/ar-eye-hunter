@@ -239,8 +239,26 @@ It is `unconfirmed` while some seats are silent, and `disputed` when two reports
 for the same last move. Another move removes the earlier reports, because they described a shorter list.
 The result's `trust` is `player-agreed` or `player-reported`: players made the claim and the server did not check it.
 Do not use it where a player could gain by an agreement between players. Every member can read every move, so
-do not put a secret in one. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
+do not put a secret in one; deal it instead. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
 opening lists.
+
+### Dealing values that only their seat may see
+
+A list on Rallar Server can hide values, such as cards. Every other value of a list stays public. These changes have HTTP
+routes only, described in the API-v1 OpenAPI document; `RallarRoomMoveList` does not send them, and a list in the host's
+browser refuses them as `server-only`.
+
+- A seated player sends a `deal` with texts. The server shuffles them, gives each seat the same number and stores the shares
+  apart from the moves. Every page sees which texts were dealt, and only a seat reads its own share, at
+  `move-list/shares/{deal}`.
+- A deal can ask for one round of passing. Each seat then sends a `pass` with texts from its share. The page shows that the
+  seat passed, not what. The texts change seats once every seat has passed.
+- A move can carry a `proof`: texts that the seat holds, and texts that it does not. Both are public. The server takes the
+  move only when they are true of the share. It does not remove anything from a share, so the app's rules say what was
+  played already.
+
+The server does not know what a text means. The shares are deleted with their list and with the room.
+Deploy API processes that know shares everywhere before the first deal.
 
 ### Running a move list in the host's browser
 
