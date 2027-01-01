@@ -54,6 +54,7 @@ class MeasuredCopies {
             priority: 5,
             msgId,
             traceId: MESSAGE.traceId,
+            corrId: 'corr',
             atMs
         });
         this.episodes.recordDiagnostic(event);
@@ -155,7 +156,8 @@ describe('what a page measures of a message whose copies edge delivery sends', (
             lane: 'volatile',
             effectKind: 'send-prepared',
             deadlineAtMs: 5_000,
-            traceId: MESSAGE.traceId
+            traceId: MESSAGE.traceId,
+            corrId: 'corr'
         } as const;
         const copies = new MeasuredCopies();
 
