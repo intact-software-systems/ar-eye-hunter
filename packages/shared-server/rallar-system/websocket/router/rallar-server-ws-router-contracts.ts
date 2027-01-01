@@ -220,7 +220,8 @@ export type RallarServerWsTopicDefinition<T extends RallarServerWsPayload> =
         /**
          * Lets a page send with `reliability: 'fast'` on the topic (D1425). Only on a `members` topic scoped to a room,
          * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule. A topic with listeners
-         * may allow it: they run after the message went to its recipients (D1251).
+         * may allow it: they run after the message went to its recipients (D1251). A definition without it allows none,
+         * also where the topic's name, as `room.fast.`, allows it without a definition (D1522).
          */
         allowsFast?: boolean;
     }>;

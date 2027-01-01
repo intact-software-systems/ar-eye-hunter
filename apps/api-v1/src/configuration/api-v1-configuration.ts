@@ -296,7 +296,10 @@ export interface ApiV1RoomWsTopicConfiguration {
 
 /** One installed with `participation: 'members'`. */
 export interface ApiV1RoomScopedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
-    /** Lets a page send with `reliability: 'fast'` on it (D1425); only beside the fan-out `live-only`. */
+    /**
+     * Lets a page send with `reliability: 'fast'` on it (D1425); only beside the fan-out `live-only`. An entry decides
+     * over the topic's name (D1522).
+     */
     readonly allowsFast?: boolean;
 }
 

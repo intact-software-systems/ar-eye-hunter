@@ -235,6 +235,10 @@ again, the router publishes the message's copies again too, and receiving pages 
 live resend never runs a handler: "A topic handler or proxy rule never runs a second time" (WS
 server README).
 
+A handler also hears the messages sent as [fast](#sending-fast), after they went to their recipients and outside AppInbox, and
+twice when one id arrives twice. One that selects by `typeId` alone hears those of every `room.fast.` and `app.fast.` topic an
+app makes up, so name the `topicId` where that is not wanted.
+
 The handler receives a `RallarServerWsMessage<T>` whose `raw` is the envelope
 ([`rallar-server-ws-router-contracts.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts)),
 so the key is again `message.raw.id.msgId`. Relic Hunters' server hands each command to its inbox
@@ -374,7 +378,7 @@ receipt, its retries and its order. A button press in a game needs none of that.
 ```ts
 const jumps = rallar.messages.room<Jump>({
     roomRef,
-    topicId: 'app.game.jump',
+    topicId: 'room.fast.game.jump',
     typeId: 'game.jump.v1',
     purpose: 'command',
     access: 'members'
@@ -389,10 +393,14 @@ of 30 the server took 1 to 8 ms to pass one on in the median, against 30 to 65 m
 passes the page's outbox and the server's inbox, where a fast one passes neither. Between two pages in Chromium that was 29
 to 36 ms against 4 to 5 ms.
 
-- **The server must allow the topic.** The operator lists it with `allowsFast: true` in `roomScopedWsTopics`, or a Rallar
-  Server application declares it so in `ws.defineTopic`. It must be a `members` topic of a room with the fanout `live-only`
-  ([Topic Policy](./rallar-api-reference.md#topic-policy)). On any other topic the handle ends `rejected`, `unsupported`,
-  before anything is sent. For the example the operator sets this; a topic id there starts with `app.` or `room.`:
+- **The topic's name allows it.** An app turns the level on for a topic it makes up by starting the id with `room.fast.` or
+  `app.fast.`. That needs no setting and no restart ([D1522](decisions/alm/d1522.md#d1522)). The name says that any member may
+  send on the topic without the server storing it; sends without `reliability: 'fast'` are stored there as on any topic. On a
+  topic of another name that the server does not declare, the handle ends `rejected`, `unsupported`, before anything is sent.
+- **A declaration decides over the name.** On a topic the server declares, also one with such a name, `allowsFast: true` is
+  needed: in the operator's `roomScopedWsTopics`, or in a Rallar Server application's `ws.defineTopic`. It must be a
+  `members` topic of a room with the fanout `live-only` ([Topic Policy](./rallar-api-reference.md#topic-policy)). An operator
+  allows a topic of another name like this; the id starts with `app.` or `room.`:
 
   ```text
   RALLAR_ROOM_SCOPED_WS_TOPICS_JSON=[{"topicId":"app.game.jump","fanout":"live-only","allowsFast":true}]
@@ -404,15 +412,15 @@ to 36 ms against 4 to 5 ms.
   "is typing" sign. Give it a short `ttlMs`.
 - **Do not use it for** a message that must arrive, a score, a chat line, a claim, or anything the recipient cannot
   do without. Do not use it for values that replace each other many times a second either, such as a position: that is a `live`
-  channel or `rallar.realtime`. A sender may send 20 messages a second of all kinds together, and what comes beyond
-  is refused by the server.
+  channel or `rallar.realtime`. Fast messages count with a sender's others against
+  [what one sender may send](./rallar-alm-limits.md#capacity), and the server refuses what comes beyond.
 - **It asks for nothing more.** A send that also asks for a receipt, `orderingKey` or `seq`, storage, a claim or a
   replacement is refused, never sent with less than it asked for. It goes over WS under `ws`, `rtc-with-ws-fallback` and
   `ws-then-rtc`, and is refused under `rtc`.
 - **The handle says that the page sent it,** not that it arrived: `transport-accepted`. With the socket closed it
   is `failed` with `no-route`, and with a socket that is behind it is `rejected`, `congested`. Nothing tells the sender what
-  happens after that: not a loss, and not a refusal by the room or by the rate limit either, where the sender of a stored
-  message is told of a refusal.
+  happens after that: not a loss, and not a refusal by the server either (the room, the rate limit, or a topic rule it added after the page
+  connected), where the sender of a stored message is told of a refusal.
 - **Who can send and get it** is up to 1 second old: somebody just removed from the room still can, and a member who just
   joined can miss a message to the whole room.
 - **A message that is late is dropped,** not delivered late: at its `ttlMs`, and after one second at most while the server
