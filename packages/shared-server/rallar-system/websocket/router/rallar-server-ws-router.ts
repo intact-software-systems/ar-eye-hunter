@@ -10,6 +10,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
@@ -467,7 +468,7 @@ export class RallarServerWsRouter {
 
     private decodeIngress(message: ALMessage): Either<RallarServerWsRouter.Rejection, RallarServerWsRouter.Ingress> {
         const definition = this.registry.find(message);
-        const rejection = this.resolveIngressRejection(message, definition);
+        const rejection = this.resolveIngressRejection(message);
         if (rejection) {
             return Either.ofLeft(rejection);
         }
@@ -482,11 +483,8 @@ export class RallarServerWsRouter {
         return Either.ofRight({ definition, payload: decoded.value });
     }
 
-    private resolveIngressRejection(
-        message: ALMessage,
-        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
-    ): RallarServerWsRouter.Rejection | undefined {
-        const topicRejection = this.resolveTopicRejection(message, definition);
+    private resolveIngressRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
+        const topicRejection = this.resolveTopicRejection(message);
         if (topicRejection) {
             return topicRejection;
         }
@@ -513,10 +511,7 @@ export class RallarServerWsRouter {
      * the scope rule, but after the payload limit, so an oversized roomless send on a granted topic reads `oversized` at
      * the page and `unsupported` here.
      */
-    private resolveTopicRejection(
-        message: ALMessage,
-        definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
-    ): RallarServerWsRouter.Rejection | undefined {
+    private resolveTopicRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
         if (isReservedRallarWsTopicId(message.route.topicId)) {
             return {
                 code: 'unauthorized',
@@ -531,7 +526,10 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected unknown WS topic: ${message.route.topicId}`
             };
         }
-        if (definition?.participation === 'granted' && readALTargetGroupRef(message) === undefined) {
+        if (
+            isRallarServerWsGrantedTopic(this.topicDeclarations.topics, message.route.topicId) &&
+            readALTargetGroupRef(message) === undefined
+        ) {
             return {
                 code: 'unsupported',
                 reason: 'unsupported',

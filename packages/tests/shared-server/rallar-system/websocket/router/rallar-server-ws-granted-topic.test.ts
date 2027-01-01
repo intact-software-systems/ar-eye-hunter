@@ -41,6 +41,8 @@ import { createRecordingLiveWsPublication } from './recording-live-ws-publicatio
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 const FEED = 'room.feed';
+/** Granted by its name alone: the fixture's router defines no such topic (D1515). */
+const NAMED_FEED = 'room.granted.stage.show';
 const PRODUCER = 'feed-producer';
 /** Session id → principal: alice publishes and subscribes (two sessions), bob subscribes, carol holds nothing, dan is a demoted spectator. */
 const SESSIONS = { alice: 'alice', 'alice-2': 'alice', bob: 'bob', carol: 'carol', dan: 'dan' } as const;
@@ -431,6 +433,97 @@ describe('a granted WS topic (D486, D487)', () => {
     });
 });
 
+describe('a WS topic whose id starts with room.granted. and that no definition names (D1515)', () => {
+    it('NACKs a sender without a grant no-publish-grant and delivers its message to nobody', async () => {
+        const fixture = createGrantedFixture('live-only');
+
+        const refused = await fixture.service.acceptIncomingMessage(roomBroadcast('carol', NAMED_FEED, 'ungranted'), 'carol');
+
+        expect(refused.left?.code).toBe('unauthorized');
+        await expect.poll(() => readNacks(fixture.sockets.carol)).toEqual([{ msgId: 'ungranted', reason: 'no-publish-grant' }]);
+        await settle();
+        expect(readDeliveredBy(fixture, 'ungranted')).toEqual({ alice: 0, 'alice-2': 0, bob: 0, carol: 0, dan: 0 });
+    });
+
+    it('carries a granted publisher\'s message to the subscribed holders of subscribe alone', async () => {
+        const fixture = createGrantedFixture('live-only');
+        fixture.subscribed.delete('dan');
+
+        expect((await fixture.service.acceptIncomingMessage(roomBroadcast('alice', NAMED_FEED, 'granted'), 'alice')).right)
+            .toEqual({ kind: 'admitted' });
+
+        await expect.poll(() => readDelivered(fixture.sockets.bob, 'granted')).toBe(1);
+        await settle();
+        expect(readDeliveredBy(fixture, 'granted')).toEqual({ alice: 0, 'alice-2': 1, bob: 1, carol: 0, dan: 0 });
+        expect(fixture.authorizations[0]?.topic).toEqual({ participation: 'granted', serverProducerIds: [] });
+    });
+
+    it('refuses a send that names no room unsupported, before any room is asked', async () => {
+        const fixture = createGrantedFixture('live-only');
+
+        const refused = await fixture.service.acceptIncomingMessage(
+            ungroupedSend(NAMED_FEED, { mode: 'unicast', toPeerId: 'bob' }),
+            'alice'
+        );
+
+        expect(refused.left?.code).toBe('unsupported');
+        await expect.poll(() => readNacks(fixture.sockets.alice)).toEqual([{ msgId: 'ungrouped', reason: 'unsupported' }]);
+        expect(fixture.authorizations).toEqual([]);
+    });
+
+    it('leaves an undeclared room topic beside it open to every member', async () => {
+        const fixture = createGrantedFixture('live-only');
+
+        await fixture.service.acceptIncomingMessage(roomBroadcast('carol', 'room.granted-feed', 'open'), 'carol');
+
+        await expect.poll(() => readDelivered(fixture.sockets.bob, 'open')).toBe(1);
+        expect(fixture.authorizations[0]?.topic).toEqual({ participation: 'members' });
+    });
+
+    it('takes no server producer, since no definition lists one', async () => {
+        const fixture = createGrantedFixture('live-only');
+
+        const result = await fixture.router.publish({
+            message: roomBroadcast(fixture.router.serverPeerId, NAMED_FEED, 'produced'),
+            producerId: PRODUCER
+        });
+
+        expect(result).toMatchObject({ status: 'refused', refusal: 'topic-not-granted' });
+    });
+
+    it('is never resolved from its targets', () => {
+        const fixture = createGrantedFixture('live-only');
+        const resolver = createWsServerTargetResolver(fixture.socketServer, {
+            findGroupSnapshotByRef: () => createSnapshot(),
+            grantedTopics: fixture.grantedTopics
+        });
+        const unfrozen = roomBroadcast('alice', NAMED_FEED, 'unfrozen');
+
+        expect(resolver.requiresFrozenAudience(unfrozen)).toBe(true);
+        expect(resolver.resolveBroadcastRecipients?.('room', unfrozen)).toEqual([]);
+        expect(resolver.resolvePeerRecipients?.('bob', unfrozen)).toEqual([]);
+    });
+
+    it('may be defined granted, for a fanout and producers of its own, and stays granted when that definition is removed', async () => {
+        const fixture = createGrantedFixture('live-only');
+        fixture.router.defineTopic({ topicId: NAMED_FEED, scope: 'room', participation: 'granted', serverProducerIds: [PRODUCER], fanout: 'live-only' });
+        const publish = async (msgId: string) =>
+            (await fixture.router.publish({ message: roomBroadcast(fixture.router.serverPeerId, NAMED_FEED, msgId), producerId: PRODUCER })).status;
+
+        expect(await publish('defined')).toBe('sent-live');
+        expect(fixture.router.removeTopic({ topicId: NAMED_FEED })).toBe(true);
+        expect(await publish('removed')).toBe('refused');
+        expect(fixture.grantedTopics.has(NAMED_FEED)).toBe(true);
+    });
+
+    it('cannot be defined with another participation', () => {
+        const fixture = createGrantedFixture('live-only');
+
+        expect(() => fixture.router.defineTopic({ topicId: NAMED_FEED, scope: 'room', participation: 'members' })).toThrow(/granted by its name/u);
+        expect(fixture.router.getTopicPolicy().topics.map((topic) => topic.topicId)).toEqual([FEED]);
+    });
+});
+
 describe('who a receiver\'s none-kept report reaches', () => {
     it('is the origin of a granted topic\'s value, from a subscriber that publishes nothing itself', async () => {
         const fixture = createGrantedFixture('live-only');
@@ -739,7 +832,7 @@ function createSnapshot(
         publicationGrants: Object.entries(grants)
             .filter((entry): entry is [string, GroupPublicationTopicPermissions] => entry[1] !== undefined)
             .sort(([left], [right]) => left < right ? -1 : 1)
-            .map(([principalId, permissions]) => ({ ...ROOM, principalId, topics: { [FEED]: permissions }, updated: group.updated }))
+            .map(([principalId, permissions]) => ({ ...ROOM, principalId, topics: { [FEED]: permissions, [NAMED_FEED]: permissions }, updated: group.updated }))
     };
 }
 

@@ -528,7 +528,8 @@ It performs:
    (api role), then check required commands, effective existing-store
    configuration (api/games), and that nobody changed the files of the running
    build.
-2. Fetch origin and find the commit of RALLAR_REPO_REF, default main. The commit
+2. Fetch origin and find the commit of RALLAR_REPO_REF, default main. On api, refuse it while API rollouts are on hold for another
+   commit (see [Going back on the API](#going-back-on-the-api)). The commit
    is refused, with everything untouched, unless it carries `package-lock.json`,
    each role app's `src/main.ts` and `src/check-configuration.ts` and no
    `deno.json`, and pins a Bun no newer than the installed one.
@@ -543,9 +544,11 @@ It performs:
    Ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
    Then put the certificates in place (api/games) or copy the stored runs
-   (control; a failed copy ends the rollout here too), and stop the role's services.
-7. On api: publish static SPA files to /var/www/rallar-black-box.
-8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
+   (control; a failed copy ends the rollout here too).
+7. Do what the old build need not stop for. On api: copy the static SPA files to
+   `/var/www/rallar-black-box.new`, and ask whether a migration of the new build waits. On api/games: apply the database backup settings, unless they restart
+   PostgreSQL. A failure ends the rollout here, with the old build running.
+8. Stop the role's services. On api/games: apply the backup settings that restart PostgreSQL.
 9. Put the systemd units that name the new folder in place, with the store failure
    file of each server on api/games, so that nothing starts as the new build before
    its store is migrated. On games, each game's unit follows right before that
@@ -555,18 +558,31 @@ It performs:
 10. On api/games: retain the validated databases, credentials, and operator
     allowlist, and run `bunx prisma migrate deploy` in the new build's `apps/api-v1`
     as the `rallar` user (api) or per game store (games). It removes the store
-    failure file when it succeeds.
-11. Refresh the role's Caddy reverse-proxy config, start the role's services,
-    reload Caddy, and run the role's local/public health checks.
+    failure file when it succeeds. On api this step does not run when step 7 said that none
+    waits; the file then goes at once.
+11. Start the role's services together. While they start: on api, put the copied SPA files in
+    place at `/var/www/rallar-black-box` and write `/etc/rallar/black-box-spa.env` as a
+    non-secret audit file; refresh the role's Caddy reverse-proxy config. On api, reload Caddy
+    when every server answers; on control and games reload it at once. A rollout that also
+    stopped Caddy (`RALLAR_INCLUDE_CADDY=1`) starts it at once, and on api reloads it when every
+    server answers. The script waits up to 30 s for each server, and 2 s for one try. Then run
+    the role's other local/public health checks. On api, note the commit as completed.
 12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
 13. Print the role's service status and recent logs.
 ```
 
-The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
-configuration check fails, the services remain running on the previous process. If failure happens after
+On api the players are away from step 8 until Caddy has reloaded in step 11. That was 2 to 4 s on a test machine when no
+migration waited. Caddy reloads there only when every server answers: a Caddy that reloads asks each server at once
+whether it is up, and then only every `health_interval`, so an earlier reload would leave the players out for one more interval.
+A player who returned through the first server before the slowest one answers is cut once more by the reload.
+In step 7 `prisma migrate status` of the new build says whether a migration waits. When the store does not answer, or a
+migration did not finish, step 10 runs with the servers stopped.
+
+The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build,
+configuration check, or a part of step 7 fails, the services remain running on the previous process. If failure happens after
 the services are stopped, the script attempts to start them again, except a server whose store
 failure file is there. The script writes `/etc/rallar/<server>.store-failure` right before that server's
-unit changes, and the migration removes it when it has succeeded. The script reports it as an `::error::`
+unit changes, and the migration removes it when it has succeeded, or the script does when none was needed. The script reports it as an `::error::`
 (`07-status-controller.sh` shows the API's), and the server stays stopped until a rollout
 succeeds. Each unit carries `ConditionPathExists=!` with that file, so systemd skips
 starting the server at boot or by hand while it exists, also after a rollout that was killed. When the first
@@ -617,9 +633,9 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
   `git -C /opt/rallar/ar-eye-hunter worktree remove --force --force` with the folder,
   never `rm`. Put nothing of your own at the path of a build: the repair takes it for
   that build, and it goes. `02-deploy-controller.sh` removes older folders in the same way.
-- A build takes about 1 GB. The host keeps the running and the previous one, and one
-  more while the headless workers' unit names an older one.
-- To go back, roll out the older commit, but none behind 59d6e29a14
+- A build takes about 1 GB. The host keeps the running and the previous one, on `api` also the one that an undo
+  returned to or would return to (at most three in all), and one more while the headless workers' unit names an older one.
+- To go back on `api`: [Undo API Update](#going-back-on-the-api). Elsewhere, roll out the older commit, but none behind 59d6e29a14
   ([why](../../../docs/rallar-alm-upgrade-rule.md#the-rule), rule 1): an older page or
   server drops the messages that current ones send it. A commit from before the build folders uses
   its own scripts, which install in `/opt/rallar/ar-eye-hunter` and run from there.
@@ -1644,7 +1660,10 @@ fails unless the API then states the commit.
 - It does not wait for the Release Gate of `main`, as a push that selects the manifests
   does not.
 - Each rollout stops all API servers. In nine rollouts of 28 December 2026 the first
-  one answered again 9 to 11 seconds after the stop, and all three after 11 to 13.
+  server answered again 9 to 11 seconds after the stop, and all three after 11 to 13. Those are the servers' times:
+  the players were away longer, because Caddy asks every 5 s and a page waits for its next try. Since
+  [D1517](../../../docs/decisions/alm/d1517.md) less work lies between stop and start. The first rollout with it is measured
+  by reading the public `/api/time` all the time, and by the servers' own times in the log.
 - Each rollout also stops the headless workers, and sets the addresses, origins, room
   and timing that **Deploy Hetzner Controller** was given by hand back to their defaults.
 - The black-box pages are built by the same rollout, but a change of the pages alone
@@ -1668,15 +1687,41 @@ A rollout goes on when its run is cancelled or loses its connection. Read
 `~/rallar-controller-rollout.log` on the VM, or `/api/time`, for how it ended.
 
 A rollout by **Deploy Hetzner Controller** waits in another queue. When it meets an
-automatic one, the server refuses the second with `Controller mutation already in
-progress.` Start that one again.
+automatic one, the server refuses it with `Controller mutation already in
+progress.` Start that one again. The automatic one waits up to 30 minutes for the other.
 
 #### Going back on the API
 
-The steps are in [A release made it worse](../../../docs/server-handbook.md#a-release-made-it-worse). They also hold
-for a branch given as `ref`. When you cancel the waiting runs, let one that already
-prepares the controller end. After the workflow is enabled again, the next push makes up
-for what was missed.
+The workflow **Undo API Update** (`.github/workflows/undo-api-update.yml`) does it (D1516); when to use it is in
+[A release made it worse](../../../docs/server-handbook.md#a-release-made-it-worse). It copies the controller scripts of its own commit
+to a new folder on the VM, waits there up to 30 minutes for the controller lock, and runs `25-undo-api-rollout.sh`. By hand, as root:
+
+```sh
+./25-undo-api-rollout.sh undo
+./25-undo-api-rollout.sh release the hold
+```
+
+- **Notes.** `08-rollout-controller.sh` adds the build folder of each API rollout that passed its health checks to
+  `/var/lib/rallar-controller/completed-api-rollouts`, the running one last, at most 20. A commit that is not on `main`, or from before the undo existed, is left out. One that completes
+  again ends the list at its old place, so a second undo goes further back.
+- **Undo** takes the commit before the running one in that list, sets the hold, and runs the rollout script of that same commit, from the git clone on the
+  VM, with `--kept-build`. That starts the folder in which the commit ran before, without a download or a build, and needs no network.
+- **Kept build.** A rollout of the API leaves the build before the running one in place, so up to three builds of about 1 GB each lie in
+  `/opt/rallar/releases`. After an undo the build further back stays too, when it is still there. An undo starts a kept build only when the list names its folder,
+  git finds the commit's files unchanged, and the names, modes and sizes of all files of the packages and pages are as they were when the rollout completed.
+  Otherwise it says so, and installs and builds again. The pages keep the settings they were built with.
+- **Hold.** It is the file `API-ROLLOUTS-ARE-ON-HOLD` in the folder of the running build, and names the one commit that may still roll out. Until an
+  undo completes, a second line names the commit it leaves, and `undo` once more completes that same one. `02-deploy-controller.sh` does not read the hold. The rollout
+  script reads it under the controller lock before it changes anything, and carries it into the folder of the build that it lets through. A rollout
+  script from before the hold existed refuses it too: git shows the file as a local change of the running build.
+- **A held run** rolls nothing out and runs no test. Its page says so. A run of a push is green, because nothing is broken; a run that somebody started is red,
+  because it did not do what was asked.
+- **Migrations** are never taken back. Undo refuses, before the hold, when the build it returns to may not work with one that it does not know, and when
+  nobody can tell. `migration-judge/` holds the rule, which also decides in the Governance Gate what may come to `main` (`npm run check:migrations`,
+  [the rule](../../../docs/rallar-alm-upgrade-rule.md#a-migration-keeps-the-build-before-it-working)). A migration with the line `-- Works with every build since #1234: <why>` counts
+  only for a build whose line of `main` has the merge of that pull request, so a second undo can refuse where the first one went through.
+- **Release** removes the hold and rolls out the newest commit of `main`. It runs no distributed test; start **Run Hetzner Supported Distributed Manifests**
+  by hand for that.
 
 The repository variable `API_SERVER_AUTOMATIC_UPDATE` with the value `off` stops only
 the rollouts without a manifest. It is made as [the games' switch](#the-automatic-update)

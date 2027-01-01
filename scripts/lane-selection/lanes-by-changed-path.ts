@@ -242,6 +242,8 @@ const DECIDED_ROWS: readonly LaneRow[] = [
         paths: [/^packages\/(?:ar-eye-hunter|relic-hunters)\//u, /^packages\/tests\/[^/]+\//u],
         lanes: toLanesWithout('alm-full', ...FJORDFALL_LANES)
     },
+    // The only part of the package that Fjordfall uses.
+    { paths: [/^packages\/shared-react\/app-install\//u], lanes: toLanesWithout() },
     {
         paths: [/^packages\/shared-(?:react|rtc-bench|test)\//u, /^(?:examples|performance-observations|\.agents)\//u],
         lanes: toLanesWithout(...FJORDFALL_LANES)

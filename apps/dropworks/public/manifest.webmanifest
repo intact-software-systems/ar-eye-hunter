@@ -1,0 +1,16 @@
+{
+    "id": "/",
+    "name": "Dropworks",
+    "short_name": "Dropworks",
+    "description": "Draw weights and shapes to solve physics puzzles alone or in a shared workshop.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#f7f2e7",
+    "background_color": "#f6f1e5",
+    "icons": [
+        { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+        { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+        { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+    ]
+}

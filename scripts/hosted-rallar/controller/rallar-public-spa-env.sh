@@ -159,6 +159,16 @@ apply_rallar_public_spa_defaults() {
 	RALLAR_BLACK_BOX_WORKSPACE_ID="${RALLAR_BLACK_BOX_WORKSPACE_ID:-${RALLAR_WORKSPACE_ID:-default}}"
 }
 
+# Takes the settings that are baked into the pages of a build from the file that its rollout wrote.
+use_rallar_black_box_page_settings() {
+	local settings_file="$1" name value
+	for name in RALLAR_API_BASE_URL RALLAR_BLACK_BOX_CONTROL_URL RALLAR_BLACK_BOX_ROOM_ID RALLAR_BLACK_BOX_AGENT_PREFIX \
+		RALLAR_BLACK_BOX_AGENT_COUNT VITE_RALLAR_APPLICATION_ID VITE_RALLAR_WORKSPACE_ID; do
+		value="$(read_rallar_api_file_value "${settings_file}" "${name}")" || return 1
+		printf -v "${name/#VITE_RALLAR_/RALLAR_BLACK_BOX_}" '%s' "${value}"
+	done
+}
+
 apply_rallar_public_cors_defaults() {
 	apply_rallar_public_spa_defaults
 
