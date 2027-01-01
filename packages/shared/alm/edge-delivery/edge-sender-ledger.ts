@@ -292,29 +292,40 @@ export class EdgeSenderLedger<Message> {
         return this.earliestDueAtMs === Infinity ? undefined : this.earliestDueAtMs;
     }
 
-    /**
-     * Takes the work due by `nowMs`. A copy names nobody that left the room, as far as the page knows who is in it: there
-     * is no route to them, and its refusal would only ask for the next try.
-     */
+    /** Takes the work due by `nowMs`. `readRoomSessionIds` answers undefined while the page does not know who is in the room. */
     takeDueWork(
         readRoomSessionIds: (send: Message) => ReadonlySet<string> | undefined,
         nowMs: number
     ): EdgeSenderLedger.DueWork<Message> {
+        if (nowMs < this.earliestDueAtMs) {
+            return { copies: [], dueMsgIds: [], unconfirmed: [], expired: [] };
+        }
+        const ends = this.takeEnds(nowMs);
+        const resends = this.takeResends(readRoomSessionIds, nowMs);
+        this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
+        return { ...resends, ...ends };
+    }
+
+    private takeEnds(nowMs: number): Pick<EdgeSenderLedger.DueWork<Message>, 'unconfirmed' | 'expired'> {
+        const ending = [...this.open.values()].filter(({ endsAtMs }) => endsAtMs <= nowMs);
+        const expired = ending.filter(({ send }) => send.expiresAtMs <= nowMs);
+        const unconfirmed = ending.filter(({ send }) => send.expiresAtMs > nowMs);
+        expired.forEach(({ send }) => this.closeSend(send.msgId));
+        unconfirmed.forEach(({ send }) => this.endSend(send.msgId, send.hasFallback ? 'awaits-hand-over' : 'ended'));
+        return { unconfirmed: unconfirmed.map(toReceipt), expired: expired.map(toReceipt) };
+    }
+
+    /**
+     * A copy names nobody that left the room, as far as the page knows who is in it: there is no route to them, and its
+     * refusal would only ask for the next try.
+     */
+    private takeResends(
+        readRoomSessionIds: (send: Message) => ReadonlySet<string> | undefined,
+        nowMs: number
+    ): Pick<EdgeSenderLedger.DueWork<Message>, 'copies' | 'dueMsgIds'> {
         const copies: EdgeSenderLedger.Copy<Message>[] = [];
         const dueMsgIds: string[] = [];
-        const unconfirmed: EdgeSenderLedger.Receipt<Message>[] = [];
-        const expired: EdgeSenderLedger.Receipt<Message>[] = [];
-        if (nowMs < this.earliestDueAtMs) {
-            return { copies, dueMsgIds, unconfirmed, expired };
-        }
-        for (const opened of [...this.open.values()]) {
-            if (opened.endsAtMs <= nowMs) {
-                const { msgId, expiresAtMs, hasFallback } = opened.send;
-                const isExpired = expiresAtMs <= nowMs;
-                this.endSend(msgId, hasFallback && !isExpired ? 'awaits-hand-over' : 'ended');
-                (isExpired ? expired : unconfirmed).push(toReceipt(opened));
-                continue;
-            }
+        for (const opened of this.open.values()) {
             const due = this.takeDueRecipients(opened, nowMs);
             if (due.length === 0) {
                 continue;
@@ -326,8 +337,7 @@ export class EdgeSenderLedger<Message> {
                 copies.push(this.sendCopy(opened, present, nowMs));
             }
         }
-        this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
-        return { copies, dueMsgIds, unconfirmed, expired };
+        return { copies, dueMsgIds };
     }
 
     /** Moves each due recipient to its next wait, also one that is not in the room now and gets no copy. */
