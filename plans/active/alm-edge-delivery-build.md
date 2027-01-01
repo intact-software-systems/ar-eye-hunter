@@ -230,17 +230,24 @@ half of the cases one player is never reached over RTC. In 440 the sender froze 
 | Wrong end in a case without a freeze (160 cases)                              | 5     | 11       | 8             | 2          |
 | Sends where the server was asked although everybody had the message           | 20    | 18       |               |            |
 
-- The losses count players, all after freezes of 20 s and more. Before the last 2 s were left for the server, this way lost 45, and 8 of them today's way delivered.
-- **Without a freeze this way is the worse one.** In 6 of its 8 cases confirmations or copies were lost for about 6 s, and the next copy
-  would have gone after the 8 s. In the other 2 this way delivered late, and today's way did not deliver.
+- The losses count players, all after freezes of 20 s and more. The server counts as delivering when it is asked in time.
+- **Before this rule this way lost players whom today's way delivered**: 8 of its 45 in the same cases, at `bf7e875ba` and at `003537794`. Figures
+  measured at those commits or before come from that build.
+- **Without a freeze this way is probably the worse one.** Four counts point the same way, with 33 wrong ends in 594 cases and 20 over today's
+  way: 11 and 7 of 144, 11 and 5 of 160, 6 and 4 of 144, 5 and 4 of 146. No player lacks a message by it. In most of them about 6 s of loss on one
+  path came first, and the next copy would have gone after the 8 s. Sending the last copy earlier was tried and gained little: 9 in place of 11.
 - 4,000 sequences of freezes of 0.5 to 8.75 s with a player nobody reaches: the message expired before the server was asked in 205 over today's way
   and in none this way. The server was asked after 21.8 s and 15.3 s in the middle case.
 
-**What the rule costs, where today's way is better.** In the first two the sender can read a wrong end.
+**What the rule costs, where today's way is better.** In the first three the sender can read a wrong end.
 
 - **A second freeze soon after the first, with a fallback.** Frozen for 10 s, awake for 0.3 s, reloaded and frozen for 10 s again, the page asks
   the server about a message that everybody has. Without a route there the sender reads `failed`, and `acknowledged` today. With 2.5 s awake, or
   with freezes of 5 s, both read `acknowledged`.
+- **A page that wakes when 2 s or less of the message's life are left, with a fallback.** It asks the server at once, before it reads the
+  confirmations that wait. Without a route there the sender reads `failed`, and `acknowledged` today. Examples: a message that lives 10 s and a freeze
+  until 8 s, or one that lives 30 s and a freeze until 28 s. To leave the server only half of what is left was tried. It repaired 2 of 48 such cases and
+  none of the 600, and with a server that needs 0.5 s it lost 4 players whom today's way delivers. So it is left out: a lost message weighs more.
 - **A freeze of 1 to 1.5 s near the end of the 8 s.** The page is then less than 2 s late, so nothing is passed over. Both ways can end wrong there.
 - With a fallback, a page that stands still twice asks the server once for each open send. The server brings it to each player whose
   confirmation the page has not read, also to those who have it. Read from the code, not measured: if every page of a room
@@ -396,21 +403,22 @@ it arrived after 0.6 s.
 
 **Where this way is worse, or not known to be better:**
 
-| Point                                                        | Today                                         | This way                                                                  |
-| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------- |
-| Bytes on a poor network, 30 pages                            | 362 kB a message                              | 394                                                                       |
-| Code                                                         |                                               | About 3,300 lines more, and none of today's can go with this scope        |
-| Timers                                                       | 3                                             | 7                                                                         |
-| A room with an old tab                                       | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
-| A player not subscribed to a topic granted meanwhile         | Outside the audience, the receipt is complete | Named as missing                                                          |
-| A relay that wakes                                           | Passes on 2 waiting copies of a message       | 6                                                                         |
-| A sender that wakes after more than 8 s                      | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
-| A second freeze soon after the first, with a fallback        | `acknowledged`                                | Asks the server; `failed` if it has no route                              |
-| Confirmations lost for about 6 s, no freeze                  | 5 wrong ends in 160 cases                     | 11                                                                        |
-| A page that freezes again and again, RTC alone               | `failed` after four waits                     | Goes on until the message's own deadline                                  |
-| Reloads every 1 to 3.5 s behind a link that loses everything | Delivered                                     | `failed`, and the player gets nothing                                     |
-| A round trip longer than 2 s                                 | Every message goes twice                      | The same                                                                  |
-| CPU on a phone, real networks, a long stay                   | Not measured here                             | Not measured                                                              |
+| Point                                                              | Today                                         | This way                                                                  |
+| ------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------- |
+| Bytes on a poor network, 30 pages                                  | 362 kB a message                              | 394                                                                       |
+| Code                                                               |                                               | About 3,300 lines more, and none of today's can go with this scope        |
+| Timers                                                             | 3                                             | 7                                                                         |
+| A room with an old tab                                             | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
+| A player not subscribed to a topic granted meanwhile               | Outside the audience, the receipt is complete | Named as missing                                                          |
+| A relay that wakes                                                 | Passes on 2 waiting copies of a message       | 6                                                                         |
+| A sender that wakes after more than 8 s                            | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
+| A second freeze soon after the first, with a fallback              | `acknowledged`                                | Asks the server; `failed` if it has no route                              |
+| A freeze until the last 2 s of the message's life, with a fallback | `acknowledged`                                | `failed` if the server has no route                                       |
+| Confirmations lost for about 6 s, no freeze                        | 5 wrong ends in 160 cases                     | 11                                                                        |
+| A page that freezes again and again, RTC alone                     | `failed` after four waits                     | Goes on until the message's own deadline                                  |
+| Reloads every 1 to 3.5 s behind a link that loses everything       | Delivered                                     | `failed`, and the player gets nothing                                     |
+| A round trip longer than 2 s                                       | Every message goes twice                      | The same                                                                  |
+| CPU on a phone, real networks, a long stay                         | Not measured here                             | Not measured                                                              |
 
 ## What could be deleted
 
