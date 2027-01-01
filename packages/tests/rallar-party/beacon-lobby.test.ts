@@ -69,22 +69,52 @@ for (const language of ['en', 'nb', 'ja'] as const) {
     });
 }
 
+const round = {
+    matchId: 'race',
+    position: 1,
+    opens: 1000,
+    closes: 21000,
+    closed: false,
+    final: false,
+    progress: [],
+    words: [],
+    confirmed: 0,
+    standings: []
+};
+
+const roster = [{ alias: 'Robin', ready: true }, { alias: 'Sky', ready: false }];
+const final = { ...round, closed: true, final: true, position: 5 };
+
+it('shows the same readiness roster before play and at both private rematch entry points', () => {
+    renderLobby('en', { roster });
+    const ready = container.querySelector('ul')?.textContent;
+    expect(ready).toContain('Robin');
+    expect(ready).toContain('Keyboard ready');
+    expect(ready).toContain('Sky');
+    renderLobby('en', { roster, round: final });
+    expect(container.querySelector('ul')?.textContent).toBe(ready);
+    renderLobby('en', { roster, waiting: true, invitation: { matchId: 'race', position: 5 } });
+    expect(container.querySelector('ul')?.textContent).toBe(ready);
+    expect(ready).toContain('Not ready');
+});
+
+it('keeps private readiness out of games in progress, spectators and Game Night results', () => {
+    renderLobby('en', { roster, round, alias: 'Sky' });
+    expect(container.textContent).toContain('You · Sky');
+    expect(container.querySelector('ul')).toBeNull();
+    renderLobby('en', { spectator: true, round });
+    expect(container.textContent).toContain('Watching');
+    renderLobby('en', { spectator: true, round: final });
+    expect(container.querySelector('ul')).toBeNull();
+    renderLobby('en', { court: true, round: final, roster });
+    expect(container.querySelector('ul')).toBeNull();
+});
+
 it('announces new heats and results in the same live region without a ticking timer', () => {
     renderLobby('en', {});
-    const status = container.querySelector('[role="status"]');
+    expect(container.querySelector('[role="status"]:empty')).toBeNull();
+    const status = container.querySelector('[aria-live="polite"][aria-atomic="true"]:empty');
     expect(status).not.toBeNull();
-    const round = {
-        matchId: 'race',
-        position: 1,
-        opens: 1000,
-        closes: 21000,
-        closed: false,
-        final: false,
-        progress: [],
-        words: [],
-        confirmed: 0,
-        standings: []
-    };
     renderLobby('en', { round });
     expect(status?.textContent).toContain('Heat 1');
     expect(status?.textContent).not.toContain('Synchronizing');
@@ -96,7 +126,7 @@ it('announces new heats and results in the same live region without a ticking ti
     renderLobby('en', { round: { ...round, position: 5, closed: true, final: true, standings } });
     expect(status?.textContent).toContain('Winners');
     expect(status?.textContent).toContain('Robin');
-    expect(container.querySelector('[role="status"]')).toBe(status);
+    expect(status?.isConnected).toBe(true);
 });
 
 it('shows the actual Japanese input mode in a private invitation before joining', async () => {

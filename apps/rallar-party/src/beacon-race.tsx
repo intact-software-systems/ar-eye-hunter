@@ -21,7 +21,7 @@ export function BeaconGame(play: RaceProps) {
                 <strong>Beacon Dash</strong>
                 <span>{courseNames[course]}</span>
             </header>
-            <div role="status" aria-atomic="true">
+            <div aria-live="polite" aria-atomic="true">
                 {round && <RaceStatus round={round} language={language} />}
             </div>
             {!round && (spectator ? <p>{text.watching}</p> : alias && <small>{text.you} · {alias}</small>)}
@@ -33,13 +33,6 @@ export function BeaconGame(play: RaceProps) {
                     <>
                         <p>{view.court ? text.court : text.private}</p>
                         <p>{text.rules}</p>
-                        <ul>
-                            {view.roster.map((player) => (
-                                <li key={player.alias}>
-                                    {player.alias} {player.ready && <span>✓ {text.ready}</span>}
-                                </li>
-                            ))}
-                        </ul>
                         {!spectator && <BeaconWarmup course={course} language={language} />}
                     </>
                 )}
@@ -96,14 +89,13 @@ function RaceControls({ view, language, pending, send }: RaceProps) {
     if (court && round || view.waiting && !invitation) {
         return null;
     }
-    if (!ready) {
-        return (
+    const control = !ready
+        ? (
             <button className="confirm" disabled={pending} onClick={() => send({ ...action, kind: 'ready' })}>
                 {occurrence ? text.again : text.ready}
             </button>
-        );
-    }
-    return host || court
+        )
+        : host || court
         ? (
             <button
                 className="confirm"
@@ -114,6 +106,18 @@ function RaceControls({ view, language, pending, send }: RaceProps) {
             </button>
         )
         : <p>{text.waiting}</p>;
+    return (
+        <>
+            <ul>
+                {view.roster.map((player) => (
+                    <li key={player.alias}>
+                        {player.alias} <span>{player.ready ? '✓ ' + text.ready : text.notReady}</span>
+                    </li>
+                ))}
+            </ul>
+            {control}
+        </>
+    );
 }
 
 export function BeaconPublic({ view, language }: { readonly view: object; readonly language: BeaconLanguage; }) {

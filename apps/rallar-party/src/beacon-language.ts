@@ -58,6 +58,7 @@ export const beaconText = {
         rules:
             'Five 20-second heats. Each complete word scores one point per character in its standard spelling. In rōmaji, shima and sima both score 5 points. Highest total wins. Ties share the win.',
         ready: 'Keyboard ready',
+        notReady: 'Not ready',
         waiting: 'Waiting for the host',
         start: 'Start race',
         next: 'Next heat',
@@ -96,6 +97,7 @@ export const beaconText = {
         rules:
             'Fem runder på 20 sekunder. Hvert fullførte ord gir ett poeng per tegn i standardstavemåten. I rōmaji gir både shima og sima 5 poeng. Flest poeng vinner. Ved lik poengsum deles seieren.',
         ready: 'Tastaturet er klart',
+        notReady: 'Ikke klar',
         waiting: 'Venter på verten',
         start: 'Start løpet',
         next: 'Neste runde',
@@ -134,6 +136,7 @@ export const beaconText = {
         rules:
             '各20秒で全5ラウンド。単語を打ち終えると、標準のつづりの文字数が得点になります。ローマ字では shima も sima も5点です。合計点が最も高い人が優勝。同点なら同時優勝です。',
         ready: 'キーボード準備完了',
+        notReady: '準備中',
         waiting: '主催者を待っています',
         start: 'レース開始',
         next: '次のラウンド',
