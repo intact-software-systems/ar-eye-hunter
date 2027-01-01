@@ -1,4 +1,5 @@
 import type { ApiJsonValue } from '../api/api-json-value.ts';
+import { toParticipationKey } from '../api/group-presence/to-participation-key.ts';
 import { readActiveGroupSessionRole } from '../api/group-spectating.ts';
 import type { GroupRef, GroupSnapshot } from '../api/group-types.ts';
 import type { RallarGameParticipant } from './rematch.ts';
@@ -19,16 +20,7 @@ export function readRallarGameParticipants(
         }
         return [{
             sessionId: session.sessionId,
-            participationKey: JSON.stringify([
-                member.applicationId,
-                member.workspaceId,
-                member.groupId,
-                member.principalId,
-                member.role,
-                member.updated.atEpochMs,
-                member.updated.requestId,
-                member.updated.traceId
-            ])
+            participationKey: toParticipationKey(member)
         }];
     });
 }

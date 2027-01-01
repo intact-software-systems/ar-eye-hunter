@@ -66,7 +66,10 @@ interface GroupWriteInput {
     readonly eventType: GroupEventType | null;
     readonly revisedLobby?: RoomLobby;
     readonly checkpointWrite?: GroupCheckpointWrite;
-    readonly departure?: Pick<GroupMutationWriteInput, 'presenceAdmission' | 'publicationGrantEffects' | 'subscriptionEffects'>;
+    readonly departure?: Pick<
+        GroupMutationWriteInput,
+        'members' | 'presenceAdmission' | 'publicationGrantEffects' | 'subscriptionEffects'
+    >;
 }
 
 export function computeUpdate(

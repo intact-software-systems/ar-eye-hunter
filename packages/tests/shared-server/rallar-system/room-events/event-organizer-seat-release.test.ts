@@ -1,5 +1,6 @@
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { computeGroupStateDeltaEnvelope } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
+import { toParticipationKey } from '@shared/api/group-presence/to-participation-key.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { expect, it } from 'vitest';
 import {
@@ -44,6 +45,30 @@ it('tells pages that the organizer\'s publication grant is gone when the organiz
             snapshot: (await fixture.repository.readSnapshot(COURT_REF))!
         });
         expect(delta).toMatchObject({ publicationGrants: [], removedPublicationGrantPrincipalIds: ['owner'] });
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('ends the organizer\'s stay on the court when the organizer leaves its seat', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        await seedRetentionRoom(fixture);
+        const playing = await seatOrganizer(fixture);
+        const readOrganizer = async () => (await fixture.repository.findMember({ ...COURT_REF, principalId: 'owner' }))!;
+        const seated = await readOrganizer();
+
+        await writeEventCommand(fixture, playing, {
+            action: 'release',
+            groupId: COURT_REF.groupId,
+            occurrence: playing.courts[0]!.occurrence,
+            requeue: false
+        });
+
+        const released = await readOrganizer();
+        expect(released).toMatchObject({ status: 'active', role: 'owner' });
+        expect(toParticipationKey(released)).not.toBe(toParticipationKey(seated));
     }
     finally {
         await fixture.storage.close();
