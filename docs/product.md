@@ -219,7 +219,9 @@ room's director runs it by the same rules; see "Running a move list in the host'
 A present player calls `moveList.open({ listId, rulesId, requestId })`. The server seats the players present at that moment,
 in the order they joined; spectators get no seat and nobody can name one. `rulesId` names the app's rules and their version.
 Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
-its moves, once it has a result or none of its seats is present.
+its moves, once it has a result or none of its seats is present. An event's court room has the list of its own match only:
+its `listId` is `eventRoom.destination.matchId`, and it opens while every player of the court is present. Another id is refused as
+`another-match`, a missing player as `players-missing`.
 
 A seated player calls `moveList.append({ listId, expectedNumber, value, requestId })`. The value is JSON of at
 most 4 KiB, and a list holds up to 2,000 moves and 1 MiB. The server gives the move its number, seat and time. It judges
