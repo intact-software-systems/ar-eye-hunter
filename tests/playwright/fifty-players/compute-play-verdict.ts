@@ -1,6 +1,6 @@
 import { computeNearestRank } from '../../../packages/shared/measurement/compute-nearest-rank.ts';
 import { computeMachineRooms, computePlayerRooms, type PlayedGame, type PlayerRoom } from './compute-player-rooms.ts';
-import type { AnswerTimes, MachineRun, PageRecord, PlayPlan, RoomRun } from './machine-run.ts';
+import type { AnswerTimes, MachineRun, MessageTimes, PageRecord, PlayPlan, RoomRun } from './machine-run.ts';
 
 /** Every player has a turn within eight actions, and a new round or drop may come between. */
 const EVERYONE_ACTS_WITHIN_SECONDS = 120;
@@ -27,6 +27,16 @@ export interface AnswerFigures {
     readonly worstMs: number | undefined;
 }
 
+/** What the pages of one game's rooms sent each other through the server. */
+export interface MessageFigures {
+    readonly what: string;
+    readonly arrivals: number;
+    readonly neverArrived: number;
+    readonly p50Ms: number | undefined;
+    readonly p95Ms: number | undefined;
+    readonly worstMs: number | undefined;
+}
+
 /** The most players that were in play at the same moment, and how long that many were. */
 export interface PlayersTogether {
     readonly players: number;
@@ -40,6 +50,7 @@ export interface PlayVerdict {
     readonly playersWhoActed: number;
     readonly games: readonly GameFigures[];
     readonly answers: readonly AnswerFigures[];
+    readonly messages: readonly MessageFigures[];
     readonly failures: readonly string[];
     /** What the pages went through that does not decide the verdict. */
     readonly observations: readonly string[];
@@ -63,6 +74,7 @@ export function computePlayVerdict(runs: readonly [MachineRun, ...MachineRun[]])
         playersWhoActed: rooms.reduce((sum, room) => sum + readActors(room).size, 0),
         games: computeGameFigures(rooms),
         answers: computeAnswerFigures(rooms.flatMap(({ pages }) => pages)),
+        messages: computeMessageFigures(rooms),
         failures,
         observations: [...rooms.flatMap(toRoomObservations), ...rooms.filter(isLost).flatMap(toLinkObservations)]
     };
@@ -191,6 +203,25 @@ function toAnswerFigures(what: string, pages: readonly AnswerTimes[], kind: keyo
     return {
         what,
         answers: times.length,
+        p50Ms: computeNearestRank(times, 0.5),
+        p95Ms: computeNearestRank(times, 0.95),
+        worstMs: computeNearestRank(times, 1)
+    };
+}
+
+function computeMessageFigures(rooms: readonly RoomRun[]): readonly MessageFigures[] {
+    return [...Map.groupBy(rooms, ({ game }) => game)].flatMap(([game, played]) => [
+        toMessageFigures(`${game}, while gathering`, played.map(({ messages }) => messages.whileGathering)),
+        toMessageFigures(`${game}, during play`, played.map(({ messages }) => messages.whilePlaying))
+    ]);
+}
+
+function toMessageFigures(what: string, rooms: readonly MessageTimes[]): MessageFigures {
+    const times = rooms.flatMap(({ arrivedAfterMs }) => arrivedAfterMs);
+    return {
+        what,
+        arrivals: times.length,
+        neverArrived: rooms.reduce((sum, { neverArrived }) => sum + neverArrived, 0),
         p50Ms: computeNearestRank(times, 0.5),
         p95Ms: computeNearestRank(times, 0.95),
         worstMs: computeNearestRank(times, 1)
