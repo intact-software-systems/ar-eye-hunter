@@ -1909,7 +1909,8 @@ closes or the session ends, each staged value ends `failed` with
 page hands each live value to the listeners as it arrives, over `ws` and `rtc`
 alike, and waits for none of them (D1524): no slow listener of any message holds
 a live value up. Listeners are still given each value once, and never one older
-than a value of its stream they were given before. A listener that only stores or shows the value needs no change.
+than a value of its stream they were given before. A live value can reach a listener before
+another message that was sent earlier; put the round or epoch in the value. A listener that only stores or shows the value needs no change.
 One that waits for something checks afterwards that it still has the newest value:
 
 ```ts

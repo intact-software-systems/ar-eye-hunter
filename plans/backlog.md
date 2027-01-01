@@ -1294,7 +1294,8 @@ fault that was only read before building its repair.
   next copy, and the wait for that copy doubles while the socket is closed. Measured when the first copy of an offer came after 2 s; with the first
   wait of 3 s (D1504) it may take longer, which is not measured. [run: D1427]
 - The WebSocket top-up that Grumpy Town and Dropworks share still stores each of its values on the server. It sends them best-effort and not as
-  a `live` channel, so the server does not pass them on directly as it does `live` values (D1521). Done when the top-up sends through a `live`
+  a `live` channel, so the server does not pass them on directly as it does `live` values (D1521), and the receiving page
+  still queues them (D1524). Done when the top-up sends through a `live`
   channel and both games play as before. [read in code, not run]
 - Room rows that name the connection they were written for, so that a session's old socket is refused them, as client rows do (D1154, "Client rows now, room next").
   Two releases, readers first (D1140): room presence accepts an optional connection number, then presence writes it and room rows and room CRDT rows carry it
