@@ -81,7 +81,7 @@ export class SimulatedBrowser {
         let listId: string | undefined;
         let moves: RoomMoveList.Move[] = [];
         for (const update of this.updates) {
-            if (update.status === 'current' || update.status === 'ended') {
+            if (update.status === 'current') {
                 moves = update.list?.listId === listId ? [...moves, ...update.moves] : [...update.moves];
                 listId = update.list?.listId;
             }
