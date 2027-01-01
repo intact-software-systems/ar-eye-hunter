@@ -48,20 +48,9 @@ export function useCourtMatch(
         });
         match.onChange(setView);
         setView(match.getView());
-        const wayBack = startRejoinAfterSuspension({
-            ws: rallar.ws,
-            suspended: () => setStranded(false),
-            rejoin: (signal) => rejoinTemporaryGame(seat, signal),
-            failed: () => setStranded(true)
-        });
-        const stopWatching = rallar.ws.onLifecycle((event) => {
-            if (event.kind === 'disconnected' && !isLostConnectionEnd(event)) {
-                setStranded(true);
-            }
-        }, { emitCurrent: false });
+        const wayBack = startSeatReturn(seat, setStranded);
         setOpened({ match, wayBack });
         return () => {
-            stopWatching();
             wayBack.stop();
             match.close();
         };
@@ -70,5 +59,27 @@ export function useCourtMatch(
         view,
         play: (value) => opened.match.play(value),
         reconnect: isStranded && rallar.session()?.sessionId === seat.sessionId ? () => opened.wayBack.resume() : null
+    };
+}
+
+/** Takes the seat again after a lost connection. `setStranded` learns whether the page waits for its player instead. */
+function startSeatReturn(seat: TemporaryGameSeat, setStranded: (isStranded: boolean) => void): RejoinAfterSuspension {
+    const wayBack = startRejoinAfterSuspension({
+        ws: rallar.ws,
+        suspended: () => setStranded(false),
+        rejoin: (signal) => rejoinTemporaryGame(seat, signal),
+        failed: () => setStranded(true)
+    });
+    const stopWatching = rallar.ws.onLifecycle((event) => {
+        if (event.kind === 'disconnected' && !isLostConnectionEnd(event)) {
+            setStranded(true);
+        }
+    }, { emitCurrent: false });
+    return {
+        resume: () => wayBack.resume(),
+        stop: () => {
+            stopWatching();
+            wayBack.stop();
+        }
     };
 }
