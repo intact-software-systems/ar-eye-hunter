@@ -256,7 +256,6 @@ owner or admin takes the seat.
 - `current`: the list and its new moves.
 - `stale`: the page cannot reach the host now, or it only watched and holds a list while the host has none.
   `hostReturnsByEpochMs` says until when a lost host may return, so the app can show a wait.
-- `ended` with `host-left`: the host also played and left, so the game is over.
 - `diverged`: this page held accepted moves that the host does not have, in `lostMoves`. Show it; do not play on as if nothing happened.
   The page shows it until another list opens or the host gets the moves back. A reload does not keep it.
 
@@ -266,9 +265,14 @@ A host that loses its connection has 60 seconds to return, and may reload its pa
 succession nobody configured before; a room with another succession policy keeps its own time. A host that wants to stop
 calls `moveList.handOver({ principalId })`, or passes `null` to let the list choose among the present players. The list
 changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. Its `signal` stops the hand-over until the room is
-asked to change the host; after that the answer tells how it ended. A watching
-host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room, and as the host only after
-the hand-over: a host that just closes leaves the room without one. A closed list takes no further call.
+asked to change the host; after that the answer tells how it ended. A host that stays away longer is replaced by the page of another
+player, by itself, and the list goes on with every move, whether the host played or watched. It returns as an ordinary player. A host
+that leaves the room is replaced at once. Call `moveList.close()` when the page leaves the room, and as the host only after
+the hand-over: after one that just closes, the others wait that minute. A closed list takes no further call.
+
+Choose the host's browser for games where the players stay on the page. A locked phone or another app in front stops the page, and
+with it the list, until the next host takes over. For a slow game whose players put the phone away between moves, use
+`{ place: 'server' }`: nobody hosts, and any page may be away at any time.
 
 To keep the final result on the server, create a second list with `{ place: 'server' }` and open it when the game starts,
 while every player is present. After the game let every seated player report on it with `lastNumber: 0`. The record shows an
@@ -277,6 +281,38 @@ players present at that moment, so a player left alone would record an `agreed` 
 alone stays `unconfirmed`. Report on a broken-off game too, because the next record can open only after a report or when none
 of the seats is present.
 Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
+
+### Playing one match of a full room
+
+`createRallarRoomMatch(rallar, roomRef, { place, matchId, rulesId, computeRanks })` from
+`@shared-web/browser/rooms/move-list/rallar-room-match.ts` plays one match, such as an event's court, over the room's move list.
+Create it after entering the room, on every player's page. The app gives it `computeRanks(moves)`, a pure function that returns each
+seat's rank in seat order, or `null` while the match goes on. It skips a move that the rules do not allow, so that every page gets
+the same answer. Everything else a turn needs comes with the match:
+
+- It opens the list once `maxMembers` players are present.
+- `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
+  request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
+- When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
+  when it is open again.
+- With `place: 'server'` any page may close, lock or lose its connection at any time, also all at once. It shows every move when it is back.
+
+`match.getView()` and `match.onChange(listener)` give the moves, this player's seat and one `status`:
+
+| Status                           | What it means                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| `waiting-for-players`, `opening` | The match has not started.                                                           |
+| `playing`                        | The app offers the move when its rules say that it is this seat's turn.              |
+| `reporting`, `report-missing`    | The match is over. The list waits for this player's report, or for another player's. |
+| `agreed`, `disputed`             | Every player reported the same, or two reports differ.                               |
+| `rules-differ`                   | The list belongs to another version of the rules.                                    |
+
+Beside it, `isConnected` is false while this page cannot hear of new moves, `isFull` is false while another player is away, and
+`ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page leaves the room. A match
+serves one list id, so a rematch is another match.
+
+In React, `useCourtMatch(seat, options)` from `@shared-react/temporary-game/use-court-match.ts` does this for a seat in an event's court,
+and takes the seat again after the page was hidden or offline.
 
 ## Temporary games and pickup events
 
