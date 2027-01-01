@@ -181,6 +181,16 @@ jobs:
           user: ${{ secrets.HETZNER_USER }}
           source-directory: scripts/hosted-rallar/controller
 
+      - name: Hand over the server settings
+        if: inputs.action == 'rollout'
+        uses: ./.rallar-workflow/.github/actions/hand-over-server-settings
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          user: ${{ secrets.HETZNER_USER }}
+          database-backup-settings: ${{ secrets.RALLAR_DATABASE_BACKUP_SETTINGS }}
+          alerts-url: ${{ secrets.RALLAR_ALERTS_URL }}
+          alerts-heartbeat-url: ${{ secrets.RALLAR_ALERTS_HEARTBEAT_URL_API }}
+
       - name: Sync optional Metered TURN secrets
         if: inputs.action == 'rollout'
         shell: bash

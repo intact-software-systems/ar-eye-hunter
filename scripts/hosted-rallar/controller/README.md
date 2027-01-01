@@ -251,7 +251,12 @@ Show the role's service status, the state of the alerts, memory, and recent logs
 ./07-status-controller.sh
 ```
 
-Set up the alerts of a server once, on each server. It asks for the two addresses, keeps them in
+A rollout from GitHub sets up the [database backups](../../../docs/database-backup-runbook.md#set-it-up) and the alerts from
+the secrets `RALLAR_DATABASE_BACKUP_SETTINGS`, `RALLAR_ALERTS_URL` and `RALLAR_ALERTS_HEARTBEAT_URL_<ROLE>` of the
+environment `production`. The workflow writes them to `server-settings.env` beside the copied scripts, only root reads
+that file, and it is removed when the rollout ends. A secret that is missing changes nothing on the server.
+
+To set up the alerts of one server by hand instead, run this on it. It asks for the two addresses, keeps them in
 `/etc/rallar/alerts.secrets.env`, and sends a test message. A rollout then keeps the alerts current; a server
 without that file stays without alerts, and the status says `not configured`. The
 [alerts runbook](../../../docs/hosted-server-alerts-runbook.md) has the accounts to make first, the limits, and

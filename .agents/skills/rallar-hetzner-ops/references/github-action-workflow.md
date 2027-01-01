@@ -179,6 +179,11 @@ expiry; recipe cleanup must never delete or reset unrelated data.
 - `RALLAR_API_ADMIN_CLIENT_IDS`, optional: the ids of the API's administrators, which a rollout writes to the API
 - `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN`: the control server's admin token, for reading runs and issuing run tokens
 
+Optional, and applied by the rollout of each server; without them a server keeps what it has:
+
+- `RALLAR_DATABASE_BACKUP_SETTINGS`: the lines of `/etc/rallar/database-backup.env` (`docs/database-backup-runbook.md`)
+- `RALLAR_ALERTS_URL` and `RALLAR_ALERTS_HEARTBEAT_URL_API`, `_CONTROL`, `_GAMES` (`docs/hosted-server-alerts-runbook.md`)
+
 ## Remote Behavior
 
 The workflow copies controller scripts and the manifest to the VM, optionally

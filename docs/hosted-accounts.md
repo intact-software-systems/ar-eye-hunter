@@ -29,6 +29,9 @@ games say so, and the server logs a `registration-closed` warning when it starts
 Do not put `AUTH_REGISTRATION_INVITATION_CODE` in `/etc/rallar/api-v1.secrets.env`. That file overrides the other one,
 so a rollout stops when the code there is a different one.
 
+Two more things are set up by saving GitHub secrets in the same environment: the
+[database backups](./database-backup-runbook.md#set-it-up) and the [alerts](./hosted-server-alerts-runbook.md#set-up).
+
 ## Test against the hosted servers
 
 No test needs an account made by hand.

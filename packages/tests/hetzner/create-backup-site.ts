@@ -85,10 +85,23 @@ export async function createBackupSite(): Promise<BackupSite> {
     await docker(['network', 'create', network]);
     await docker([
         ...['run', '--detach', '--name', storageName, '--network', network, '--network-alias', STORAGE_HOST],
-        ...['--volume', `${directory}:/tls:ro`, STORAGE_IMAGE, '--access', ACCESS_KEY, '--secret', SECRET_KEY],
-        ...['--region', STORAGE_REGION, '--port', ':443', '--cert', '/tls/server.crt', '--key', '/tls/server.key', 'posix', '/tmp']
+        ...['--volume', '/versions', '--volume', `${directory}:/tls:ro`, STORAGE_IMAGE, '--access', ACCESS_KEY, '--secret', SECRET_KEY],
+        ...[
+            '--region',
+            STORAGE_REGION,
+            '--port',
+            ':443',
+            '--cert',
+            '/tls/server.crt',
+            '--key',
+            '/tls/server.key',
+            'posix',
+            '--versioning-dir',
+            '/versions',
+            '/tmp'
+        ]
     ]);
-    await docker(['exec', storageName, 'mkdir', `/tmp/${BUCKET}`]);
+    await createLockedBucket(network, directory);
 
     return {
         storage: {
@@ -107,6 +120,17 @@ export async function createBackupSite(): Promise<BackupSite> {
             await rm(directory, { recursive: true, force: true });
         }
     };
+}
+
+/** A bucket with Object Lock, as the runbook asks for: it keeps every version, and deletes none for good by itself. */
+async function createLockedBucket(network: string, directory: string): Promise<void> {
+    const location = `<CreateBucketConfiguration><LocationConstraint>${STORAGE_REGION}</LocationConstraint></CreateBucketConfiguration>`;
+    await docker([
+        ...['run', '--rm', '--network', network, '--volume', `${directory}:/tls:ro`, MACHINE_IMAGE],
+        ...['curl', '--silent', '--show-error', '--fail', '--retry', '10', '--retry-connrefused', '--cacert', '/tls/authority.crt'],
+        ...['--aws-sigv4', `aws:amz:${STORAGE_REGION}:s3`, '--user', `${ACCESS_KEY}:${SECRET_KEY}`, '--request', 'PUT'],
+        ...['--header', 'x-amz-bucket-object-lock-enabled: true', '--data-binary', location, `https://${STORAGE_HOST}/${BUCKET}`]
+    ]);
 }
 
 async function startMachine({ name, role, network, directory }: MachineInput): Promise<ServerMachine> {

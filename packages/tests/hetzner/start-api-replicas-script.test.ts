@@ -71,7 +71,13 @@ async function runWorkflowStart(context: TestContext, fixture: StartFixture): Pr
         workflow: runnerWorkflow,
         job: 'run',
         stepNames: [stepName],
-        expressions: { 'secrets.HETZNER_HOST': 'owned-host', 'secrets.HETZNER_USER': 'owned-user' },
+        expressions: {
+            'secrets.HETZNER_HOST': 'owned-host',
+            'secrets.HETZNER_USER': 'owned-user',
+            'secrets.RALLAR_DATABASE_BACKUP_SETTINGS': '',
+            'secrets.RALLAR_ALERTS_URL': '',
+            'secrets.RALLAR_ALERTS_HEARTBEAT_URL_API': ''
+        },
         cwd: fixture.directory,
         environment: fixture.environment
     });

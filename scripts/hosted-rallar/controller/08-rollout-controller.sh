@@ -32,6 +32,16 @@ source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
 source "${SCRIPT_DIR}/rallar-alerts.sh"
 apply_rallar_controller_role
 
+# What the GitHub secrets hold for this server, handed over by a workflow. They stay variables of this script alone.
+RALLAR_SERVER_SETTINGS_FILE="${RALLAR_SERVER_SETTINGS_FILE:-${SCRIPT_DIR}/server-settings.env}"
+RALLAR_DATABASE_BACKUP_SETTINGS=''
+RALLAR_ALERTS_URL=''
+RALLAR_ALERTS_HEARTBEAT_URL=''
+export -n RALLAR_DATABASE_BACKUP_SETTINGS RALLAR_ALERTS_URL RALLAR_ALERTS_HEARTBEAT_URL
+if [[ -r "${RALLAR_SERVER_SETTINGS_FILE}" ]]; then
+	source "${RALLAR_SERVER_SETTINGS_FILE}"
+fi
+
 rallar_user_home() {
 	local user="${1:-rallar}"
 	local home_dir=""
@@ -611,6 +621,9 @@ games)
 	read_rallar_game_database_url "${RALLAR_AR_EYE_ENV_FILE}" "${RALLAR_AR_EYE_DATABASE_ROLE}" "${RALLAR_AR_EYE_DATABASE_NAME}" "${RALLAR_AR_EYE_STORE_FAILURE_FILE}" >/dev/null
 	;;
 esac
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == 1 ]]; then
+	write_rallar_database_backup_settings "${RALLAR_DATABASE_BACKUP_SETTINGS}"
+fi
 
 running_build_dir="$(read_rallar_running_build_dir)"
 if [[ -n "$(git -C "${running_build_dir}" status --porcelain)" ]]; then
@@ -809,7 +822,7 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 fi
 
-refresh_rallar_alerts "${SCRIPT_DIR}"
+apply_rallar_alerts "${SCRIPT_DIR}" "${RALLAR_ALERTS_URL}" "${RALLAR_ALERTS_HEARTBEAT_URL}"
 
 echo
 "${SCRIPT_DIR}/07-status-controller.sh"

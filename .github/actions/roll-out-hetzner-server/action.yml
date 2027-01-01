@@ -22,6 +22,18 @@ inputs:
   known-hosts:
     description: The server's public key line.
     required: true
+  database-backup-settings:
+    description: The secret RALLAR_DATABASE_BACKUP_SETTINGS, for a server with a database.
+    required: false
+    default: ''
+  alerts-url:
+    description: The secret RALLAR_ALERTS_URL.
+    required: false
+    default: ''
+  alerts-heartbeat-url:
+    description: The secret RALLAR_ALERTS_HEARTBEAT_URL_<ROLE>.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -89,6 +101,15 @@ runs:
         host: ${{ inputs.host }}
         user: root
         source-directory: ${{ runner.temp }}/rollout-source/scripts/hosted-rallar/controller
+
+    - name: Hand over the server settings
+      uses: ./.github/actions/hand-over-server-settings
+      with:
+        host: ${{ inputs.host }}
+        user: root
+        database-backup-settings: ${{ inputs.database-backup-settings }}
+        alerts-url: ${{ inputs.alerts-url }}
+        alerts-heartbeat-url: ${{ inputs.alerts-heartbeat-url }}
 
     - name: Write the rollout settings
       shell: bash

@@ -172,6 +172,38 @@ refresh_rallar_alerts() {
 	start_rallar_alerts "$1" || echo "::warning::The alerts could not be refreshed. Run 24-configure-alerts.sh on the server." >&2
 }
 
+read_rallar_alerts_address() {
+	[[ -r "${RALLAR_ALERTS_SECRET_FILE}" ]] || return 0
+	(
+		unset "$1"
+		source "${RALLAR_ALERTS_SECRET_FILE}"
+		printf '%s' "${!1:-}"
+	)
+}
+
+# For a rollout: takes over the addresses of the GitHub secrets. An address without a secret stays as it is on this host.
+# The set-up sends a test message, so it runs only for a new address. The log of the rollout is public, so what is wrong
+# on this host at the moment is left out.
+apply_rallar_alerts() {
+	local source_dir="$1" url="${2//[[:space:]]/}" heartbeat_url="${3//[[:space:]]/}" current_url current_heartbeat_url
+	current_url="$(read_rallar_alerts_address RALLAR_ALERTS_URL)"
+	current_heartbeat_url="$(read_rallar_alerts_address RALLAR_ALERTS_HEARTBEAT_URL)"
+	url="${url:-${current_url}}"
+	heartbeat_url="${heartbeat_url:-${current_heartbeat_url}}"
+	if [[ "${url}" == "${current_url}" && "${heartbeat_url}" == "${current_heartbeat_url}" ]]; then
+		refresh_rallar_alerts "${source_dir}"
+		return
+	fi
+	if [[ -z "${url}" ]]; then
+		echo "::warning::The alerts were not set up: the GitHub secret RALLAR_ALERTS_URL is missing." >&2
+		return
+	fi
+	echo "==> Setting up the alerts with the addresses of the GitHub secrets"
+	RALLAR_CONTROLLER_ROLE="${RALLAR_CONTROLLER_ROLE}" RALLAR_ALERTS_URL="${url}" RALLAR_ALERTS_HEARTBEAT_URL="${heartbeat_url}" \
+		"${source_dir}/24-configure-alerts.sh" | sed '/^Open fault: /d' ||
+		echo "::warning::The alerts could not be set up. The lines above say why. Correct the GitHub secret and roll out again." >&2
+}
+
 print_rallar_alerts_status() {
 	local state_file
 	if ! has_rallar_alerts_configuration; then

@@ -211,9 +211,53 @@ describe('hosted server alerts', () => {
         await writeFile(environment.RALLAR_ALERTS_SECRET_FILE, `RALLAR_ALERTS_URL='${MESSAGE_ADDRESS}'\n`);
         await host.interceptCommand('monit', 'exit 0');
         await host.merge('third', true);
-        const after = await host.rollOut({ ...GOOD_RUN, environment });
+        const settingsFile = path.join(directory, 'server-settings.env');
+        await writeFile(settingsFile, `RALLAR_ALERTS_URL='${MESSAGE_ADDRESS}'\n`);
+        const after = await host.rollOut({ ...GOOD_RUN, environment: { ...environment, RALLAR_SERVER_SETTINGS_FILE: settingsFile } });
         expect(after.stdout).toContain('Alerts: configured');
         expect((await host.readCommands()).join('\n')).toContain('systemctl restart rallar-alerts.service');
+    });
+
+    it('are set up by a rollout with the addresses of the GitHub secrets, and tested once for each new address', async (context) => {
+        const host = await createHost(context, 'games');
+        const rollOut = (url: string, heartbeat: string) => host.controller(`apply_rallar_alerts "$PWD" '${url}' '${heartbeat}'`);
+
+        const first = await rollOut(`${MESSAGE_ADDRESS}\n`, HEARTBEAT_ADDRESS);
+        expect(first.stdout + first.stderr).not.toContain('secret-');
+        expect(await readFile(host.secretFile, 'utf8')).toBe(
+            `RALLAR_ALERTS_URL='${MESSAGE_ADDRESS}'\nRALLAR_ALERTS_HEARTBEAT_URL='${HEARTBEAT_ADDRESS}'\n`
+        );
+        await rollOut(MESSAGE_ADDRESS, HEARTBEAT_ADDRESS);
+        expect(await host.readSent()).toHaveLength(1);
+
+        // A secret that is gone changes nothing on the server.
+        await rollOut('', '');
+        await rollOut(MESSAGE_ADDRESS, '');
+        expect(await host.readSent()).toHaveLength(1);
+        await rollOut('', `${HEARTBEAT_ADDRESS}-2`);
+        expect(await readFile(host.secretFile, 'utf8')).toBe(
+            `RALLAR_ALERTS_URL='${MESSAGE_ADDRESS}'\nRALLAR_ALERTS_HEARTBEAT_URL='${HEARTBEAT_ADDRESS}-2'\n`
+        );
+        expect(await host.readSent()).toHaveLength(2);
+    });
+
+    it('does not fail a rollout for an address that cannot be used, and names the secret', async (context) => {
+        const host = await createHost(context, 'api');
+
+        const refused = await host.controller('apply_rallar_alerts "$PWD" "no address" ""; echo "the rollout goes on"');
+        expect(refused.stdout).toContain('the rollout goes on');
+        expect(refused.stderr).toMatch(/RALLAR_ALERTS_URL is not an address[^]*::warning::/u);
+        const alone = await host.controller(`apply_rallar_alerts "$PWD" '' '${HEARTBEAT_ADDRESS}'; echo "the rollout goes on"`);
+        expect(alone.stdout).toContain('the rollout goes on');
+        expect(alone.stderr).toMatch(/::warning::.*RALLAR_ALERTS_URL/u);
+        expect(await readdir(host.directory)).not.toContain('alerts.secrets.env');
+    });
+
+    it('gives no package\'s install script the addresses', async (context) => {
+        const host = await createHost(context, 'control');
+        await host.setUp({ RALLAR_ALERTS_URL: MESSAGE_ADDRESS, RALLAR_ALERTS_HEARTBEAT_URL: HEARTBEAT_ADDRESS });
+
+        expect(await readFile(path.join(host.directory, 'apt-environment.log'), 'utf8')).not.toContain('secret-');
     });
 
     it('does not fail a rollout when the alerts cannot start', async (context) => {

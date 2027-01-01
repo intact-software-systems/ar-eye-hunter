@@ -118,7 +118,7 @@ async function writeCommands(bin: string): Promise<void> {
         systemctl: `${failing}`,
         sleep: `if mv "$LOG_DIR/during-wait" "$LOG_DIR/waiting" 2>/dev/null; then bash "$LOG_DIR/waiting"; fi\n`,
         monit: '',
-        'apt-get': `printf '%s\\n' "APT_CONFIG=\${APT_CONFIG:-} $*" >>"$LOG_DIR/apt.log"\n`,
+        'apt-get': `printf '%s\\n' "APT_CONFIG=\${APT_CONFIG:-} $*" >>"$LOG_DIR/apt.log"\nenv >>"$LOG_DIR/apt-environment.log"\n`,
         // The program that changes to the user postgres: only its last part, psql, matters here.
         setpriv: 'while [[ "$1" != psql ]]; do shift; done\nexec "$@"\n',
         psql: '[[ -e "$LOG_DIR/postgres.sh" ]] || { echo "psql: error: connection refused" >&2; exit 2; }\nsource "$LOG_DIR/postgres.sh"\n',
