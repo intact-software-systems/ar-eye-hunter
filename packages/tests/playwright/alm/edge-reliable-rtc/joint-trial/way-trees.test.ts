@@ -12,6 +12,8 @@ import {
     type WayTreeRules
 } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/joint-trial/way-trees.ts';
 
+const FETCHED_MAIN = 'refs/remotes/origin/main';
+
 let directory: string;
 let repository: string;
 let rules: WayTreeRules;
@@ -45,6 +47,15 @@ async function prove(checkout: string, way: JointTrialWay, readsOldestFirst = fa
     return await proveWayCheckout({ checkout, commit: harnessCommit, way, readsOldestFirst, rules });
 }
 
+/** What `origin/main` is at from then on. */
+function commitLaterMain(): string {
+    git('checkout', '-q', '--detach', rules.mainCommit);
+    write(repository, 'packages/shared/later.ts', 'later main\n');
+    const laterMain = commit();
+    git('update-ref', FETCHED_MAIN, laterMain);
+    return laterMain;
+}
+
 /** A patch from what is committed to `text` in the file, which then is as `text`. */
 function patch(path: string, text: string): string {
     write(repository, path, text);
@@ -60,6 +71,7 @@ beforeEach(() => {
     write(repository, 'packages/shared/store.ts', 'by key\n');
     write(repository, 'packages/tests/shared/rule.test.ts', 'main\n');
     const mainCommit = commit();
+    git('update-ref', FETCHED_MAIN, mainCommit);
     write(repository, 'packages/shared/edge.ts', 'edge\n');
     const edgeCommit = commit();
     git('reset', '-q', '--hard', mainCommit);
@@ -134,19 +146,28 @@ describe('the checkouts of the ways', () => {
         expect(await findDifference('T')).toBe('D\ttests/harness.ts');
     });
 
-    it('are not opened when Edge stands on another main than the other ways', async () => {
-        git('reset', '-q', '--hard', rules.mainCommit);
-        write(repository, 'packages/shared/rule.ts', 'a later main\n');
-        const laterMain = commit();
+    it('are not opened when Edge merged a later main than the one the other ways stand on', async () => {
+        const laterMain = commitLaterMain();
+        git('checkout', '-q', '--detach', rules.edgeCommit);
+        git('merge', '-q', '--no-edit', laterMain);
+        rules = { ...rules, edgeCommit: git('rev-parse', 'HEAD') };
 
-        await expect(openWayCheckout({
-            repository,
-            checkout: join(directory, 'T'),
-            commit: harnessCommit,
-            way: 'T',
-            readsOldestFirst: false,
-            rules: { ...rules, mainCommit: laterMain }
-        })).rejects.toThrow(`Edge stands on ${rules.mainCommit} and the other ways on ${laterMain}`);
+        await expect(open('T')).rejects.toThrow(`Edge stands on ${laterMain} and the other ways on ${rules.mainCommit}`);
+    });
+
+    it('are not opened when the other ways stand on a later main than Edge', async () => {
+        const { mainCommit } = rules;
+        rules = { ...rules, mainCommit: commitLaterMain() };
+
+        await expect(open('T')).rejects.toThrow(`Edge stands on ${mainCommit} and the other ways on ${rules.mainCommit}`);
+    });
+
+    it('are opened while main goes on, and not without a fetched main', async () => {
+        commitLaterMain();
+        expect((await prove(await open('Edge'), 'Edge')).right).toBeDefined();
+
+        git('update-ref', '-d', FETCHED_MAIN);
+        await expect(open('T')).rejects.toThrow('git fetch origin main');
     });
 
     it('are refused at another commit', async () => {

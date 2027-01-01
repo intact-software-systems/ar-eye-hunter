@@ -26,6 +26,7 @@ export interface WayTreeRules {
     readonly oldestFirstPatchPath: string;
 }
 
+const FETCHED_MAIN = 'refs/remotes/origin/main';
 const PATCHES = 'plans/active/alm-edge-reliable-rtc-joint-trial';
 
 export const JOINT_TRIAL_TREE_RULES: WayTreeRules = {
@@ -86,12 +87,18 @@ export async function openWayCheckout(input: WayCheckoutInput & { readonly repos
     await runGit(checkout, ['read-tree', '-u', '--reset', tree]);
 }
 
-/** Else the ways would differ by what `main` changed in between, and their lines would be counted against two bases. */
+/**
+ * Else the ways would differ by what `main` changed in between, and their lines would be counted against two bases. What
+ * Edge stands on is the newest commit of `main` in it, so the fetched `main` is asked.
+ */
 export async function assertEdgeStandsOnMain(
     repository: string,
     { mainCommit, edgeCommit }: Pick<WayTreeRules, 'mainCommit' | 'edgeCommit'>
 ): Promise<void> {
-    const base = await runGit(repository, ['merge-base', mainCommit, edgeCommit]);
+    const fetchedMain = await runGit(repository, ['rev-parse', '--verify', `${FETCHED_MAIN}^{commit}`]).catch(() => {
+        throw new Error(`Nothing tells what Edge stands on without ${FETCHED_MAIN}: git fetch origin main`);
+    });
+    const base = await runGit(repository, ['merge-base', edgeCommit, fetchedMain]);
     if (base !== mainCommit) {
         throw new Error(`Edge stands on ${base} and the other ways on ${mainCommit}`);
     }
@@ -141,7 +148,7 @@ async function writeWayTree(git: Git, input: Omit<WayCheckoutInput, 'checkout'>)
     const { commit, way, readsOldestFirst, rules } = input;
     const { mainCommit, edgeCommit, productPaths, patchPathsByWay, oldestFirstPatchPath } = rules;
     await git(['read-tree', commit]);
-    await git(['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...productPaths]);
+    await git(['rm', '-r', '--cached', '--force', '--quiet', '--ignore-unmatch', '--', ...productPaths]);
     const files = await git(['ls-tree', '-r', way === 'Edge' ? edgeCommit : mainCommit, '--', ...productPaths]);
     await git(['update-index', '--index-info'], `${files}\n`);
     for (const patchPath of [...patchPathsByWay[way] ?? [], ...(readsOldestFirst ? [oldestFirstPatchPath] : [])]) {

@@ -282,6 +282,28 @@ describe('a message told complete after the time at which M2Plus and Edge end', 
 
         expect(figures.acknowledgedLaterThan16500Ms).toBe(1);
     });
+
+    it('counts neither a sender that left nor what the slowed page alone held up, as the truth of the room does', () => {
+        const toLate = (key: string, audience: readonly string[], confirmedInTime: readonly string[]) => ({
+            sends: [createTrialSend({ key, msgId: key, audience, endedAtMs: TRIAL_SENT_AT_MS + 17_000 })],
+            framesSent: [{ frameId: key, keys: [key], toSessionId: 'b', atMs: TRIAL_SENT_AT_MS, unsentBytes: 0 }],
+            settlements: [
+                { atMs: TRIAL_SENT_AT_MS + 900, confirmed: confirmedInTime, complete: false },
+                { atMs: TRIAL_SENT_AT_MS + 17_000, confirmed: audience, complete: true }
+            ].map((receipt) => ({ ...receipt, msgId: key, carrier: 'rtc', kind: 'acknowledgement' } as const))
+        });
+        const participants = [
+            createTrialParticipant('a', toLate('a-1', ['b', 's'], ['b'])),
+            createTrialParticipant('b', toLate('b-1', ['a', 's'], [])),
+            createTrialParticipant('c', { ...toLate('c-1', ['a'], []), leftAtMs: TRIAL_SENT_AT_MS + 17_500 }),
+            createTrialParticipant('s', toLate('s-1', ['a', 'b'], []))
+        ];
+        const count = (run: Parameters<typeof toFigures>[1]) => toFigures(participants, run).figures.acknowledgedLaterThan16500Ms;
+        const input = { ...createTrialRun([]).input, pairStayMs: 31_000 };
+
+        expect(count({ input })).toBe(3);
+        expect(count({ input, slowPage: { ...SLOW_PAGE, name: 's' } })).toBe(1);
+    });
 });
 
 describe('the resends of a way with more than one', () => {

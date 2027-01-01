@@ -132,7 +132,8 @@ export class ObservedEdgeDelivery {
         };
         prototype.takeDueWork = function (readRoomSessionIds, nowMs) {
             const work = takeDueWork.call(this, readRoomSessionIds, nowMs);
-            for (const msgId of openMsgIds) {
+            // It is called for each frame that arrives, and mostly finds nothing.
+            for (const msgId of hasWork(work) ? openMsgIds : []) {
                 const receipt = this.readReceipt(msgId);
                 if (receipt === undefined) {
                     openMsgIds.delete(msgId);
@@ -219,6 +220,11 @@ function checkTypeIds({ copyTypeIds, confirmationTypeIds }: EdgeDeliveryProduct)
     ) {
         throw new Error(`The product's frames are ${[...copyTypeIds, ...confirmationTypeIds].join(', ')}`);
     }
+}
+
+/** By any of its lists, whatever the product calls them. */
+function hasWork(work: object): boolean {
+    return Object.values(work).some((list) => Array.isArray(list) && list.length > 0);
 }
 
 function isFirstCopy(copyName: string): boolean {

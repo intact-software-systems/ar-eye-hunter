@@ -20,7 +20,7 @@ import {
     type TruthCaseKind,
     type UndeliveredOnlyLeaversLack
 } from './compute-truth-cases.ts';
-import { toFirstCopyTimes } from './to-first-copy-times.ts';
+import { countAcknowledgedLate } from './count-acknowledged-late.ts';
 
 const LATE_MS = 3_000;
 const MOST_LATE_PAIRS = 1_000;
@@ -154,7 +154,7 @@ export function computeJointTrialFigures(
                     .map(({ atMs, endedAtMs }) => endedAtMs! - atMs),
                 0.5
             ),
-            acknowledgedLaterThan16500Ms: countAcknowledgedLate(run),
+            acknowledgedLaterThan16500Ms: countAcknowledgedLate(run, EARLIER_END_MS),
             resends: computeResendFigures(run),
             edgeDelivery: computeEdgeDeliveryFigures(run),
             handOvers: computeHandOverFigures(run),
@@ -222,13 +222,6 @@ function countLostToALeaver({ participants, input: { pairStayMs } }: EdgeTrialRu
                 !player.receipts.some((receipt) => receipt.key === key)
             )
         )
-    ).length;
-}
-
-function countAcknowledgedLate({ participants }: EdgeTrialRun): number {
-    const firstCopyAtMs = toFirstCopyTimes(participants);
-    return participants.flatMap(({ sends }) => sends).filter(({ key, state, endedAtMs }) =>
-        state === 'acknowledged' && endedAtMs! - (firstCopyAtMs.get(key) ?? Infinity) > EARLIER_END_MS
     ).length;
 }
 

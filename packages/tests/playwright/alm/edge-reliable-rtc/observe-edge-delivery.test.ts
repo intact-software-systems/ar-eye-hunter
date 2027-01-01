@@ -30,6 +30,8 @@ function createMessage(typeId: string): ALMessage {
 /** The product's classes as far as they are observed, with answers that the test sets. */
 function createProduct() {
     const endsAtMs = new Map<string, number>([['m', NOW_MS + 16_500]]);
+    const due: string[] = ['m'];
+    const reads: string[] = [];
     const verdicts: ALOutboundEnqueueResult['verdict'][] = [];
     const answer = async (message: ALMessage): Promise<ALOutboundEnqueueResult> => ({
         verdict: verdicts.shift()!,
@@ -52,9 +54,10 @@ function createProduct() {
             return true;
         }
         takeDueWork(_readRoomSessionIds: (message: ALMessage) => ReadonlySet<string> | undefined, _nowMs: number) {
-            return {};
+            return { copies: [], movedMsgIds: due };
         }
         readReceipt(msgId: string) {
+            reads.push(msgId);
             return endsAtMs.has(msgId) ? { endsAtMs: endsAtMs.get(msgId) } : undefined;
         }
     }
@@ -81,7 +84,7 @@ function createProduct() {
         carrier: Carrier,
         submission: Submission
     };
-    return { product, endsAtMs, verdicts, Delivery, SenderLedger, Carrier };
+    return { product, endsAtMs, due, reads, verdicts, Delivery, SenderLedger, Carrier };
 }
 
 describe('what the trial notes of the product\'s edge delivery', () => {
@@ -207,6 +210,20 @@ describe('what the trial notes of the product\'s edge delivery', () => {
         endsAtMs.set('m', NOW_MS + 20_000);
         ledger.takeDueWork(() => undefined, NOW_MS);
         expect(observed.readRecord().movedEnds).toEqual([{ msgId: 'm', byMs: 3_500 }]);
+    });
+
+    it('reads no message when nothing was due, as after most frames that arrive', () => {
+        const { product, due, reads, SenderLedger } = createProduct();
+        new ObservedEdgeDelivery(product);
+        const ledger = new SenderLedger();
+        ledger.acceptDeparture({ msgId: 'm', number: 1 }, NOW_MS);
+        reads.length = 0;
+        ledger.takeDueWork(() => undefined, NOW_MS);
+        expect(reads).toEqual(['m']);
+
+        due.length = 0;
+        ledger.takeDueWork(() => undefined, NOW_MS);
+        expect(reads).toEqual(['m']);
     });
 
     it('refuses a product whose frames have other names, which would seem to send none', () => {
