@@ -1,6 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { onTestFinished } from 'vitest';
 
+import { decodeALAckBundle } from '@shared/al-contracts/al-ack-bundle.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -143,6 +144,8 @@ export interface RtcRelayOverlayFixture {
     /** What the session asked `peerId` for, in send order. */
     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[];
     receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void>;
+    /** The frames themselves on the channel to `peerId`: `getSent` takes the ACKs out of a bundle, as the neighbour does. */
+    getSentFrames(peerId: string): readonly ALMessage[];
     /** The ACKs and NACKs this session sent `peerId`, in send order. */
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
@@ -297,7 +300,11 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSent(peerId: string): readonly ALMessage[] {
-        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
+        return this.getSentFrames(peerId).flatMap((frame) => decodeALAckBundle(frame).right ?? [frame]);
+    }
+
+    getSentFrames(peerId: string): readonly ALMessage[] {
+        return this.getRawFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
     }
 
     observeRouteNeeds(): void {
@@ -305,14 +312,14 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
-        return this.getSentFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
+        return this.getRawFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
     }
 
     async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {
         await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(need));
     }
 
-    private getSentFrames(peerId: string): readonly string[] {
+    private getRawFrames(peerId: string): readonly string[] {
         return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map(String);
     }
 

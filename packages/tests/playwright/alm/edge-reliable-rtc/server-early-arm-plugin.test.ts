@@ -9,7 +9,7 @@ describe('the page of the way in which the server takes over early', () => {
         { arm: 'today-server-early', value: '0' },
         { arm: 'today-fallback', value: 'void 0' }
     ])('sets the resends of the RTC leg to $value for $arm', async ({ arm, value }) => {
-        expect(await bundleEdgeTrialPage(arm)).toContain(`var FALLBACK_LEG_MAX_RECEIPT_RESENDS = ${value};`);
+        expect(await bundleEdgeTrialPage(arm, undefined)).toContain(`var FALLBACK_LEG_MAX_RECEIPT_RESENDS = ${value};`);
     }, 60_000);
 
     it('is not built when the product no longer states the value', () => {

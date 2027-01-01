@@ -1,16 +1,24 @@
 import { build, type BuildOptions } from 'esbuild';
 import { join, resolve } from 'node:path';
 
+import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { createNarrowResendPlugin, createNoNarrowResendPlugin } from './narrow-resend-plugin.ts';
 import { createServerEarlyArmPlugin } from './server-early-arm-plugin.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 
-/** The trial's page with the product as `arm` has it, in a browser and on the bench alike. */
-export function toEdgeTrialPageEntry(arm: EdgeTrialArm): BuildOptions {
+/** The trial's page with the product as `arm` and `narrowResend` have it, in a browser and on the bench alike. */
+export function toEdgeTrialPageEntry(
+    arm: EdgeTrialArm,
+    narrowResend: NarrowResendSetting | undefined
+): BuildOptions {
     return {
         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
-        plugins: arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []
+        plugins: [
+            ...(arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []),
+            narrowResend === undefined ? createNoNarrowResendPlugin() : createNarrowResendPlugin(narrowResend)
+        ]
     };
 }
 
@@ -29,6 +37,9 @@ export async function bundleBrowserScript(entry: BuildOptions): Promise<string> 
     return outputFiles[0]!.text;
 }
 
-export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
-    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm), format: 'esm' });
+export async function bundleEdgeTrialPage(
+    arm: EdgeTrialArm,
+    narrowResend: NarrowResendSetting | undefined
+): Promise<string> {
+    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm, narrowResend), format: 'esm' });
 }
