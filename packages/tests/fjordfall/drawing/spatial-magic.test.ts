@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    adjacentCell,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { applySpatialMagic } from '../../../../apps/fjordfall/src/drawing/sculpt/space/apply-spatial-magic.ts';
 import { createSpaceDrawing } from '../../../../apps/fjordfall/src/drawing/sculpt/space/space-guide.ts';
 import { drawSpatialStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
@@ -66,12 +70,14 @@ it('mirrors added material without repainting existing blocks and reports a symm
 });
 
 it('keeps a curled pull joined and coloured through each change', () => {
+    const tip = front + 10 - 9 * 64;
+    const body = centre + 2 * 4096;
     const pulled = drawSpatialStroke({
         item,
         tool: 'Pull',
         shape: 'Curl',
         address: front * 6 + 5,
-        points: [front, front + 16, front + 16 - 8 * 64]
+        points: [front, front + 16, front + 16 - 9 * 64, tip]
     }, createSpaceDrawing(item, undefined).protectedBlock);
     if (typeof pulled === 'string') {
         throw Error(pulled);
@@ -79,7 +85,18 @@ it('keeps a curled pull joined and coloured through each change', () => {
     const drawing = createSpaceDrawing(pulled, undefined);
     for (const action of ['Smooth', 'Round', 'Sharpen', 'Symmetry'] as const) {
         const cells = cellsOf(applySpatialMagic(drawing, action));
-        expect(cells[front + 16 - 8 * 64]).toBe(4);
+        expect(cells[tip]).toBe(4);
+        expect(cells[body]).toBe(4);
+        const reached = new Set([body]);
+        for (const block of reached) {
+            for (let face = 0; face < 6; face++) {
+                const neighbour = adjacentCell(block, face);
+                if (cells[neighbour]) {
+                    reached.add(neighbour);
+                }
+            }
+        }
+        expect(reached.has(tip), action).toBe(true);
         expect(cells.some((ink, i) => ink !== drawing.volume.cells[i])).toBe(true);
     }
 });

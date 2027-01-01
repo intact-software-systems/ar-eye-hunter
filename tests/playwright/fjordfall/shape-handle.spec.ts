@@ -66,7 +66,7 @@ test('inflate both cheeks with one edit and leave a hard edge alone', async ({ p
     for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
-    await page.getByLabel('Shape gesture').selectOption('Inflate', { timeout: 2600 });
+    await button(page, 'Inflate').click();
     await page.getByLabel('Mirror pair').check();
     await page.getByLabel('Keep hard edges').check();
     const model = page.getByLabel('Touch model');
@@ -89,7 +89,7 @@ test('curl a selected tip directly from the touch preview', async ({ page, hasTo
     for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
-    await page.getByLabel('Shape gesture').selectOption('Bend', { timeout: 2600 });
+    await button(page, 'Bend').click();
     const model = page.getByLabel('Touch model');
     const box = (await model.boundingBox())!;
     // The model fits the shorter side of the preview. Aim just inside its upper edge.
@@ -155,7 +155,7 @@ test('scoop a dimple from the right, undo, redo and keep the outside rim', async
     await page.getByLabel('Shape gesture').selectOption('Recess');
     await expect(page.getByLabel('Mirror pair')).toBeChecked({ timeout: 1000 });
     await expect(page.getByLabel('Keep hard edges')).toBeChecked();
-    await page.getByLabel('Shape gesture').selectOption('Inflate');
+    await button(page, 'Inflate').click();
     await expect(page.getByLabel('Mirror pair')).toBeChecked();
     await expect(page.getByLabel('Keep hard edges')).toBeChecked();
     await page.getByLabel('Shape gesture').selectOption('Recess');
@@ -183,9 +183,8 @@ test('drag a tip sideways, cancel and repeat by keyboard', async ({ page }) => {
     for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
-    const gesture = page.getByLabel('Shape gesture');
     const model = page.getByLabel('Touch model');
-    await gesture.selectOption('Bend');
+    await button(page, 'Bend').click();
     const bounds = (await model.boundingBox())!;
     const x = bounds.x + bounds.width * .86, y = bounds.y + bounds.height / 2;
     await page.mouse.move(x, y);
@@ -197,7 +196,7 @@ test('drag a tip sideways, cancel and repeat by keyboard', async ({ page }) => {
     await button(page, 'Cancel').click();
     await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     await button(page, 'Shape by touch').click();
-    await gesture.selectOption('Bend');
+    await button(page, 'Bend').click();
     await model.focus();
     for (let i = 0; i < 13; i++) {
         await model.press('Shift+ArrowRight');
@@ -217,7 +216,7 @@ test('link a bend, then unlink to keep one edge crooked', async ({ page }) => {
     for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
-    await page.getByLabel('Shape gesture').selectOption('Bend');
+    await button(page, 'Bend').click();
     const mirror = page.getByLabel('Mirror pair');
     await mirror.check();
     const axis = page.getByLabel('Mirror axis');

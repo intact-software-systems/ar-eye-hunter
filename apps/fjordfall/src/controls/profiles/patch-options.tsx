@@ -10,6 +10,9 @@ interface PatchOptionsProps {
     readonly change: (settings: ShapeSettings) => void;
 }
 
+const directGestures: readonly ShapeSettings['gesture'][] = ['Stretch', 'Bend', 'Inflate', 'Square off'];
+const advancedGestures = gestures.filter((name) => !directGestures.includes(name));
+
 export function PatchOptions({ settings, change }: PatchOptionsProps) {
     const { gesture, mirror, protect } = settings;
     const directional = directionalGesture(gesture);
@@ -52,6 +55,7 @@ export function PatchOptions({ settings, change }: PatchOptionsProps) {
         </div>
     );
 }
+
 export function shapeHint(gesture: ShapeSettings['gesture'], amount: number, sideways: number) {
     if (directionalGesture(gesture)) {
         return 'Across ' + sideways + ' · Up ' + amount;
@@ -69,7 +73,7 @@ export function shapeHint(gesture: ShapeSettings['gesture'], amount: number, sid
         return 'Push ' + Math.abs(amount);
     }
     if (gesture === 'Inflate') {
-        return amount ? 'Puff ' + amount : 'Drag up to puff';
+        return amount ? 'Inflate ' + amount : 'Drag up to inflate';
     }
     if (gesture === 'Smooth') {
         return amount ? 'Smooth ' + amount : 'Drag up to smooth';
@@ -82,7 +86,7 @@ function GesturePicker({ settings, change }: PatchOptionsProps) {
     return (
         <>
             <div className="direct-gestures">
-                {(['Stretch', 'Bend', 'Inflate', 'Square off'] as const).map((name) => (
+                {directGestures.map((name) => (
                     <button
                         key={name}
                         aria-pressed={gesture === name}
@@ -94,10 +98,16 @@ function GesturePicker({ settings, change }: PatchOptionsProps) {
             </div>
             <select
                 aria-label="Shape gesture"
-                value={gesture}
-                onChange={(e) => change({ ...settings, gesture: gestures[e.target.selectedIndex] })}
+                value={directGestures.includes(gesture) ? '' : gesture}
+                onChange={(e) => {
+                    const next = advancedGestures.find((name) => name === e.target.value);
+                    if (next) {
+                        change({ ...settings, gesture: next });
+                    }
+                }}
             >
-                {gestures.map((name) => <option key={name}>{name}</option>)}
+                <option value="" disabled>More</option>
+                {advancedGestures.map((name) => <option key={name}>{name}</option>)}
             </select>
         </>
     );

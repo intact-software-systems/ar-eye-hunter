@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawSquare, picture } from './studio-controls.ts';
+import {
+    button,
+    drawSquare,
+    picture
+} from './studio-controls.ts';
 
 test('inspect a raised patch from above without sculpting or losing it', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -27,11 +31,12 @@ test('inspect a raised patch from above without sculpting or losing it', async (
     await expect(button(page, 'Undo')).toBeEnabled();
 });
 
-test('puff a cheek with a small brush and recover the last size', async ({ page }) => {
+test('inflate a cheek with a small brush and recover the last size', async ({ page }) => {
     await drawSquare(page);
     for (const name of ['Make 3D', 'Shape', 'Shape by touch', 'Inflate']) {
         await button(page, name).click({ timeout: 3000 });
     }
+    await expect(page.getByText('Drag up to inflate')).toBeVisible({ timeout: 1500 });
     await page.getByLabel('Brush width').selectOption('3');
     await page.getByLabel('Touch model').click();
     await button(page, 'Pull').click();
@@ -41,7 +46,7 @@ test('puff a cheek with a small brush and recover the last size', async ({ page 
     await page.getByRole('dialog').getByRole('button', { name: 'Hide', exact: true }).click();
     const bounds = await page.getByLabel('Touch model').boundingBox();
     expect(bounds && bounds.width * bounds.height / (320 * 568)).toBeGreaterThanOrEqual(.7);
-    await expect(page.getByRole('status').filter({ hasText: 'Puff 1' })).toBeVisible({ timeout: 1500 });
+    await expect(page.getByRole('status').filter({ hasText: 'Inflate 1' })).toBeVisible({ timeout: 1500 });
     await picture(page, 'compact');
     await button(page, 'Keep edit').click();
     await button(page, 'Undo').click();
@@ -75,6 +80,21 @@ test('shape by touch offers four direct gestures and squares an inflated patch',
     await expect(touch).toBeVisible({ timeout: 2000 });
     await touch.click();
     const dialog = page.getByRole('dialog', { name: 'Shape by touch' });
+    const advanced = dialog.getByLabel('Shape gesture');
+    const options = await advanced.locator('option').allTextContents();
+    expect(options.sort()).toEqual([
+        'Curl',
+        'Join',
+        'More',
+        'Move',
+        'Pinch',
+        'Pull / push',
+        'Recess',
+        'Scarf',
+        'Smooth',
+        'Soft join',
+        'Squash'
+    ]);
     for (const [width, height] of [[320, 568], [480, 320], [820, 1180]]) {
         await page.setViewportSize({ width, height });
         for (const name of ['Stretch', 'Bend', 'Square off', 'Inflate']) {
@@ -87,6 +107,7 @@ test('shape by touch offers four direct gestures and squares an inflated patch',
                 await action.click();
             }
             await expect(action).toHaveAttribute('aria-pressed', 'true');
+            await expect(advanced.locator('option:checked')).toHaveText('More');
         }
         await picture(page, 'touch-' + width);
     }
