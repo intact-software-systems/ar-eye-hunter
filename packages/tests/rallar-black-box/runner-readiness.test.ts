@@ -44,8 +44,8 @@ describe('runner readiness', () => {
     });
 
     it('rewrites vague network errors into actionable service guidance', () => {
-        expect(runnerFriendlyErrorMessage(new Error('Failed to fetch'))).toContain('Service is offline');
-        expect(runnerFriendlyErrorMessage(new Error('401 Unauthorized'))).toContain('Log in again');
+        expect(runnerFriendlyErrorMessage('Failed to fetch')).toContain('Service is offline');
+        expect(runnerFriendlyErrorMessage('401 Unauthorized')).toContain('Log in again');
     });
 
     it('rewrites a control failure value through the same guidance the thrown error used', () => {
@@ -99,7 +99,8 @@ describe('runner readiness', () => {
         expect(readiness.checks).toContainEqual(expect.objectContaining({
             id: 'turn',
             status: 'warning',
-            message: 'No TURN/STUN servers returned. Cross-region WebRTC may fail; configure Metered TURN.'
+            message: 'No TURN/STUN servers returned. Cross-region WebRTC may fail; configure a TURN provider.',
+            action: 'Set the TURN secrets of Cloudflare or Metered and restart API-v1 before cross-region RTC tests.'
         }));
     });
 
@@ -121,7 +122,8 @@ describe('runner readiness', () => {
         expect(readiness.checks).toContainEqual(expect.objectContaining({
             id: 'turn',
             status: 'warning',
-            message: 'TURN/STUN check failed: HTTP 502'
+            message: 'TURN/STUN check failed: HTTP 502',
+            action: 'Check login, API URL, CORS, or the TURN provider configuration.'
         }));
     });
 });

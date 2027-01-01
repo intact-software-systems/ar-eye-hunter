@@ -5,6 +5,7 @@ import type {
     ControlFleetReportsResponse,
     ControlServerSnapshot
 } from '@shared-test/rallar-bb-test/control-snapshots.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { CONTROL_AGENT_BOARD_STALE_AFTER_MS } from '../../../control-agent-board-contract.ts';
 import {
@@ -254,7 +255,7 @@ export function useRunnerFleetController({
         }
         catch (caught) {
             if (request.isCurrent()) {
-                setError(runnerFriendlyErrorMessage(caught));
+                setError(runnerFriendlyErrorMessage(toError(caught).message));
             }
         }
         finally {
@@ -342,7 +343,7 @@ export function useRunnerFleetController({
             await navigator.clipboard?.writeText(json(bundle.files));
         }
         catch (caught) {
-            setError(runnerFriendlyErrorMessage(caught));
+            setError(runnerFriendlyErrorMessage(toError(caught).message));
         }
         finally {
             setBusy(undefined);

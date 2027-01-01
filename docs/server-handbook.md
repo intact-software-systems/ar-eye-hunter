@@ -92,7 +92,8 @@ last commit of `main` before the fault, and none older than `f79f67a02`, the fir
    - API: **Actions**, **Run Hetzner Supported Distributed Manifests**, the menu **…**, **Disable workflow**. Cancel its runs that wait, and
      let one that already prepares the server end.
    - Games server: **Settings**, **Secrets and variables**, **Actions**, **Variables**: `GAMES_SERVER_AUTOMATIC_UPDATE` = `off`.
-2. **Go back.**
+2. **Go back.** Does the server use Cloudflare TURN, and is the commit older than that? Then first
+   [take the Cloudflare values away](../scripts/hosted-rallar/controller/README.md#switching-to-cloudflare-turn), or the API does not start.
    - API: **Deploy Hetzner Controller**, `action` = `rollout`, `ref` = the full commit.
    - Games server: **Deploy Hetzner Games** with the full commit.
    - A game's page: in the Cloudflare dashboard, open the game's Worker and roll back to an earlier deployment. The next **Deploy Web + API**
@@ -164,6 +165,8 @@ Players notice nothing until its end. Sign in within days: [Certificate](./hoste
 
 - **After a merge**: the runs of `main` are green. A red one: [what to do](../scripts/hosted-rallar/controller/README.md#the-automatic-update-of-the-api).
 - **Each month, once backups are on**, on `api` and `games`: `./07-status-controller.sh` says `healthy` under "Database backups" and shows no `WARNING`.
+- **To switch to Cloudflare TURN**: first roll out the code, then add both Cloudflare secrets and run **Deploy Hetzner Controller** again. The automatic
+  update does not copy them: [the order](../scripts/hosted-rallar/controller/README.md#switching-to-cloudflare-turn).
 - **After a change in `/etc/rallar`**: renew [the copy in the password manager](./database-backup-runbook.md#before-you-need-it).
 - **Twice a year, once backups are on**: [practise a restore](./database-backup-runbook.md#practise).
 - **Once a year at least**: roll out `api` and `games`, so that their internal certificates are renewed.

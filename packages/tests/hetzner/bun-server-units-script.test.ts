@@ -84,7 +84,7 @@ describe('Bun server systemd units', () => {
                 bind: loopbackBind,
                 // Each of the three replicas enforces its share of the fleet's per-client limits.
                 replicas: ['Environment=RALLAR_API_REPLICA_COUNT=3'],
-                // The optional secrets file carries the Metered TURN credentials 13-configure-metered-turn.sh writes.
+                // The optional secrets file carries the TURN credentials 13-configure-turn.sh writes.
                 environment: ['EnvironmentFile=/etc/rallar/api-v1.env', 'EnvironmentFile=-/etc/rallar/api-v1.secrets.env'],
                 writes: []
             }))
