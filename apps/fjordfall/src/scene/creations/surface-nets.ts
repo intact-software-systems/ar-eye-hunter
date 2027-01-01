@@ -1,11 +1,11 @@
 import { BLOCK_SIZE, type Volume } from '../../drawing/extrusion.ts';
+import { smoothSlope } from './smooth-slope.ts';
 import {
     computeCornerMasks,
     layer,
     row,
     surfaceCorners
 } from './surface-corners.ts';
-import { smoothSlope } from './surface-slopes.ts';
 
 interface Curves {
     readonly field: Float32Array;
