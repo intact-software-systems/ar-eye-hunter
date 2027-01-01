@@ -22,9 +22,13 @@ const connectionLabels = {
 
 export function labelRoundConnection(
     status: Exclude<RoundStatus, 'online'>,
-    { isReturning }: GuestLobbyConnection.State
+    { isReturning, connection }: GuestLobbyConnection.State
 ) {
-    return isReturning ? 'Reconnecting…' : connectionLabels[status];
+    if (isReturning) {
+        return 'Reconnecting…';
+    }
+    // The table refuses every absent player, which says nothing of the player's access.
+    return connectionLabels[status === 'denied' && connection.kind !== 'steady' ? 'offline' : status];
 }
 
 /** Without a connection to the room the table refuses the player, so a press would have no effect then. */

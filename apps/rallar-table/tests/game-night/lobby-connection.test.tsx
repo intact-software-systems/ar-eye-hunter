@@ -10,6 +10,7 @@ import {
     vi
 } from 'vitest';
 
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
 import { startGuestEvent } from '@shared-web/browser/rooms/events/guest-lobby.ts';
@@ -56,6 +57,10 @@ class RoundSocket {
     static isPresent = true;
     /** A server that started anew knows a lobby only after one of its guests named it. */
     static knowsLobby = true;
+    /** How many of the next openings the network loses, while it carries everything else. */
+    static lostOpenings = 0;
+    /** The next opening gets no answer, nor an end. */
+    static isNextSilent = false;
     readonly sent: string[] = [];
     readyState = 0;
     onopen: (() => void) | null = null;
@@ -70,7 +75,10 @@ class RoundSocket {
     send(message: string): void {
         this.sent.push(message);
         const { kind } = JSON.parse(message);
-        if (kind === 'lobby') {
+        if (RoundSocket.isNextSilent) {
+            RoundSocket.isNextSilent = false;
+        }
+        else if (kind === 'lobby') {
             RoundSocket.knowsLobby = true;
             this.onmessage?.({ data: JSON.stringify({ game: 'checkers' }) });
         }
@@ -85,7 +93,8 @@ class RoundSocket {
     }
 
     private answerOpening(): void {
-        if (!navigator.onLine) {
+        if (RoundSocket.lostOpenings > 0) {
+            RoundSocket.lostOpenings -= 1;
             this.close(1006);
             return;
         }
@@ -110,6 +119,8 @@ beforeEach(() => {
     RoundSocket.opened = [];
     RoundSocket.isPresent = true;
     RoundSocket.knowsLobby = true;
+    RoundSocket.lostOpenings = 0;
+    RoundSocket.isNextSilent = false;
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('WebSocket', Object.assign(RoundSocket, { OPEN: 1 }));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
@@ -145,6 +156,7 @@ async function openLobby(shown: RoomEvent.View, read: GuestLobbyPage['read'] = '
     return {
         page,
         findButton,
+        refresh: () => act(() => started.event.refresh()),
         press: (label: string) => act(async () => findButton(label)!.click()),
         pressSquare: (square: string) => act(async () => container.querySelector<HTMLButtonElement>(`[aria-label^="${square} "]`)!.click()),
         hasBoard: () => container.querySelector('[aria-label="Checkers board"]') !== null,
@@ -205,6 +217,149 @@ it('opens the round again only after the player is back at the table from a hidd
     expect(page.joins).toEqual([court]);
     expect(RoundSocket.opened).toHaveLength(2);
     expect(read()).toContain('Your turn');
+});
+
+it('opens the round again by itself when the first opening after a return is lost', async () => {
+    const { page, read, hasBoard, findButton } = await openRound();
+    await cutNetwork(page);
+    RoundSocket.lostOpenings = 3;
+    await act(async () => page.reopen());
+    await passTime(200);
+    expect(read()).toContain('Connecting…');
+    expect(hasBoard()).toBe(true);
+    await passTime(5_000);
+    expect(read()).toContain('Your turn');
+    expect(findButton('Reconnect')).toBeUndefined();
+    expect(RoundSocket.opened.filter(({ readyState }) => readyState === 1)).toHaveLength(1);
+});
+
+it('closes an opening that got no answer before it opens the round again', async () => {
+    const { page, read } = await openRound();
+    await cutNetwork(page);
+    RoundSocket.isNextSilent = true;
+    await act(async () => page.reopen());
+    await passTime(31_000);
+    expect(read()).toContain('Your turn');
+    expect(RoundSocket.opened.filter(({ readyState }) => readyState === 1)).toHaveLength(1);
+});
+
+it('opens no round any more once the player has left it', async () => {
+    const { page, press } = await openRound();
+    await cutNetwork(page);
+    RoundSocket.lostOpenings = 3;
+    page.view = { ...view, revision: 2, offer: null };
+    await act(async () => page.reopen());
+    await passTime(1_000);
+    const openings = RoundSocket.opened.length;
+    await passTime(20_000);
+    expect(RoundSocket.opened).toHaveLength(openings);
+    await press('Play next');
+});
+
+it('keeps the lobby in view when the platform ends the seat during a cut', async () => {
+    const { page, read } = await openRound();
+    await cutNetwork(page);
+    await passTime(12_000);
+    page.view = { ...view, revision: 2, courts: [{ ...view.courts[0], availableSeats: 2 }], offer: null };
+    await act(async () => page.endSeat());
+    const shown = new Set<string>();
+    for (let sample = 0; sample < 40; sample++) {
+        shown.add(read());
+        await passTime(250);
+        if (sample === 4) {
+            page.restoreNetwork();
+        }
+    }
+    expect([...shown].filter((text) => !text.includes('Table 1'))).toEqual([]);
+    expect(read()).toContain('0 of 2 seats taken');
+    expect(page.joins).toEqual([lobby]);
+});
+
+it('goes to the lobby once when the table was released while the tab was hidden', async () => {
+    const { page, read } = await openRound();
+    await act(async () => page.hide());
+    page.view = { ...view, revision: 2, courts: [{ ...view.courts[0], availableSeats: 2 }], offer: null };
+    await act(async () => page.show());
+    await passTime(10_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(read()).toContain('0 of 2 seats taken');
+});
+
+it('enters the lobby once when the table is released between two attempts of the way back', async () => {
+    const { page, refresh } = await openRound();
+    await act(async () => page.hide());
+    page.join = 'unreachable';
+    await act(async () => page.show());
+    await passTime(100);
+    page.join = 'answered';
+    page.view = { ...view, revision: 2, offer: null };
+    await refresh();
+    await passTime(20_000);
+    expect(page.joins).toEqual([lobby]);
+});
+
+it.each([
+    ['during the way back', (page: GuestLobbyPage) => {
+        page.hide();
+        page.join = 'unreachable';
+        page.show();
+    }],
+    ['while the connection stands', () => {}]
+])('gets to the lobby by itself when the table is released %s and the network fails', async (_, prepare) => {
+    const { page, read, refresh, findButton } = await openRound();
+    await act(async () => prepare(page));
+    await passTime(100);
+    page.connect = page.join = 'unreachable';
+    page.view = { ...view, revision: 2, courts: [{ ...view.courts[0], availableSeats: 2 }], offer: null };
+    await refresh();
+    await passTime(1_000);
+    page.restoreNetwork();
+    await passTime(20_000);
+    expect(read()).not.toContain('Reload to recover your place.');
+    expect(page.joins).toEqual([lobby]);
+    expect(findButton('Play next')?.disabled).toBe(false);
+});
+
+it('comes back to the table when the connection fails as the player takes the seat', async () => {
+    const { page, press, read } = await openLobby(view);
+    page.connect = 'unreachable';
+    await press('Resume seat');
+    await passTime(1_000);
+    expect(read()).toContain('Your seat is not confirmed yet.');
+    page.restoreNetwork();
+    await passTime(10_000);
+    expect(page.joins).toEqual([court]);
+    expect(read()).not.toContain('Your seat is not confirmed yet.');
+});
+
+it('does not say that a taken seat is still pending while it returns to the lobby', async () => {
+    const { page, readNotices, findButton } = await openRound();
+    const joining = Promise.withResolvers<never>();
+    vi.mocked(rallar.rooms.join).mockReturnValueOnce(joining.promise);
+    await act(async () => page.hide());
+    page.view = { ...view, revision: 2, offer: null };
+    await act(async () => page.show());
+    await passTime(1_000);
+    expect(findButton('Play next')?.disabled).toBe(true);
+    expect(readNotices()).not.toContain('Pending taking your seat…');
+});
+
+it.each([
+    ['another tab took the connection', (page: GuestLobbyPage) => page.openInAnotherTab()],
+    ['the server refused the way back', (page: GuestLobbyPage) => {
+        page.connect = 403;
+        page.hide();
+        page.show();
+    }]
+])('does not blame the access at the board when %s', async (_, end) => {
+    const { page, read, findButton } = await openRound();
+    await act(async () => {
+        end(page);
+        RoundSocket.opened.at(-1)!.close(4001);
+    });
+    await passTime(1_000);
+    expect(findButton('Reconnect')).toBeDefined();
+    expect(read()).not.toContain('Could not verify access.');
 });
 
 it('opens one round for each return, however often the connection flaps', async () => {

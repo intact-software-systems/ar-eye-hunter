@@ -110,6 +110,7 @@ it('opens by itself when the lobby is first read without a network', async () =>
 it('does not blame the connection for a server that cannot answer, and lets the guest ask again', async () => {
     const page = await openPage((closed) => closed.read = 503);
     expect(readPage()).not.toMatch(/connection/i);
+    expect(readNotices()).toEqual(['Could not load Game Night. This page asks again by itself.']);
     page.restoreNetwork();
     await press('Reconnect');
     await passTime(1_000);
@@ -120,7 +121,7 @@ it('tells a removed guest that the access has ended, and offers no way to reconn
     const page = await openPage();
     await act(async () => page.endAccess());
     await passTime(1_000);
-    expect(readNotices()).toEqual(['Game Night is closed, or the host has ended your access.']);
+    expect(readNotices()).toEqual(['Game Night is closed or your access has ended.']);
     expect(readPage()).not.toMatch(/connection|reconnect/i);
     expect(findButton('Reconnect')).toBeUndefined();
 });

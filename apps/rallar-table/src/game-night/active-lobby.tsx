@@ -84,7 +84,7 @@ type ActiveLobbyProps = Extract<GameNightEntry, { kind: 'active'; }>;
 export function ActiveLobby(props: ActiveLobbyProps) {
     const { event, connection } = props;
     const courts = useCourts(props);
-    const { link, state: { view }, pending } = courts;
+    const { link, state: { view }, requestedClose } = courts;
     return (
         <>
             <LobbyConnectionStatus connection={connection} link={link} />
@@ -96,7 +96,7 @@ export function ActiveLobby(props: ActiveLobbyProps) {
                         event={event}
                         link={link}
                         closed={!!view?.closed}
-                        requestedClose={pending?.action === 'close'}
+                        requestedClose={requestedClose}
                     />
                 )}
         </>

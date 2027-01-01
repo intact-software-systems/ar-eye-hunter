@@ -15,9 +15,11 @@ type CourtsInput = Pick<Extract<GameNightEntry, { kind: 'active'; }>, 'event' | 
 export function useCourts({ event, connection, visit }: CourtsInput) {
     const lobby = useEventActions(event, connection);
     const [selection, select] = useState<RoundSelection>();
+    const [requestedClose, requestClose] = useState(false);
     const night = useNightDiagnostics(event, lobby.state.view, rallar.ws);
     const { dismiss } = useTableAlert(event);
     async function act(description: string, command: RallarRoomEvent.Action) {
+        requestClose(command.action === 'close');
         await lobby.actions.act(description, command);
         if (command.action === 'decline-offer' || command.action === 'propose') {
             void dismiss();
@@ -53,6 +55,7 @@ export function useCourts({ event, connection, visit }: CourtsInput) {
         select,
         takeSeat,
         reopenTables,
+        requestedClose,
         night
     };
 }

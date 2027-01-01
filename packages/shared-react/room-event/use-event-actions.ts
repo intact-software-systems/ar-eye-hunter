@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
@@ -21,7 +21,7 @@ export function useEventActions(event: RallarRoomEvent, connection: GuestLobbyCo
     const { state, link, failure, report, disabled } = useLobbyReturn(event, connection);
 
     const [actionFailure, reportAction] = useState('');
-    const [pending, setPending] = useState<PendingAction>();
+    const [pending, setPending] = usePendingAction(!state.busy && !state.retryPending);
     function begin(description: string, action: PendingAction['action']) {
         report('');
         reportAction('');
@@ -76,6 +76,17 @@ export function useEventActions(event: RallarRoomEvent, connection: GuestLobbyCo
         reopen,
         takeSeat
     };
+}
+
+/** The action on its way, forgotten once the event has settled it. */
+function usePendingAction(isSettled: boolean) {
+    const [pending, setPending] = useState<PendingAction>();
+    useEffect(() => {
+        if (isSettled) {
+            setPending(undefined);
+        }
+    }, [isSettled]);
+    return [pending, setPending] as const;
 }
 
 /** What to tell about an action that failed for good; an unconfirmed one can still be sent again. */

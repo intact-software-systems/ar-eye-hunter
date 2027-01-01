@@ -2,9 +2,11 @@ import {
     useContext,
     useEffect,
     useRef,
-    useState
+    useState,
+    type RefObject
 } from 'react';
 
+import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 
@@ -46,13 +48,23 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, lin
     useEffect(() => {
         // The table serves only a player who is present in its room, so each return of the page opens the round again.
         setStatus('joining');
-        const ws = new WebSocket('/table-round');
-        socket.current = ws;
-        connectRound(ws, { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }, { update, setStatus });
+        const opening = startRejoinAfterSuspension({
+            // The room's connection has its own way back, and its return opens the round anew.
+            ws: { onLifecycle: () => () => {} },
+            suspended: () => {},
+            rejoin: () => {
+                closeRound(socket);
+                const ws = new WebSocket('/table-round');
+                socket.current = ws;
+                const ticket = { game, lobbyId, groupId, occurrence, watch };
+                return connectRound(ws, { ...ticket, event, setInterrupted }, { update, setStatus });
+            },
+            failed: () => setStatus('offline')
+        });
+        opening.resume();
         return () => {
-            socket.current = null;
-            ws.onopen = ws.onmessage = ws.onclose = null;
-            ws.close();
+            opening.stop();
+            closeRound(socket);
         };
     }, [game, lobbyId, groupId, occurrence, watch, event, setInterrupted, attempt]);
 
@@ -80,11 +92,23 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, lin
     return { view: status === 'denied' ? undefined : view, status, send, retry };
 }
 
+function closeRound(socket: RefObject<WebSocket | null>) {
+    const ws = socket.current;
+    socket.current = null;
+    if (ws) {
+        ws.onopen = ws.onmessage = ws.onclose = null;
+        ws.close();
+    }
+}
+
+/** Resolves with the table's answer, a refusal included, and rejects when the opening got none. */
 function connectRound(
     ws: WebSocket,
     { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: Omit<RoundConnection, 'link'>,
     { update, setStatus }: RoundDisplay
-) {
+): Promise<void> {
+    const opening = Promise.withResolvers<void>();
+    let isOpened = false;
     ws.onopen = () => ws.send(JSON.stringify({ ...credentials(), game, lobbyId, groupId, occurrence, watch }));
     ws.onmessage = (message) => {
         const next: RoundView = JSON.parse(message.data);
@@ -92,17 +116,25 @@ function connectRound(
             ws.close(4004);
             return;
         }
+        isOpened = true;
+        opening.resolve();
         update(next);
         setInterrupted?.(next.interrupted);
         setStatus('online');
     };
     ws.onclose = ({ code }) => {
+        if (!isOpened && code !== 4001 && code !== 4004) {
+            opening.reject(new Error('The table did not answer.'));
+            return;
+        }
+        opening.resolve();
         if (code === 4004) {
             update(undefined);
         }
         setStatus(code === 4004 ? 'gone' : code === 4001 ? 'denied' : 'offline');
         void event.refresh();
     };
+    return opening.promise;
 }
 
 interface RoundObservations {

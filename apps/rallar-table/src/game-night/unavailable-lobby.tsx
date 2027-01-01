@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 
 import { StillTryingStatus } from '@shared-react/disconnection/still-trying-status.tsx';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isAccessEnded } from '@shared-web/browser/api/read-api-view.ts';
 import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import { previewRoomGuestInvitation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
@@ -12,7 +13,6 @@ import { toError } from '@shared/resilience/to-error.ts';
 import type { GameNightInvitation } from '../read-invitation.ts';
 import { NextGameNight } from '../tournament/reuse-roster.tsx';
 import type { GameNightVisit } from './event.ts';
-import { accessEnded } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { forgetRoomVisit } from './game-night-visits.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
@@ -31,7 +31,7 @@ export function UnavailableLobby({ visit, event, link, closed, requestedClose }:
     const checkInvitation = !closed && requestedClose && visit.invitationSecret !== null ? visit : undefined;
     const [access, setAccess] = useState<'checking' | 'retry' | 'ended' | 'moved'>('checking');
     const readFailure = event.getReadFailure();
-    const refused = readFailure !== undefined && accessEnded(readFailure);
+    const refused = readFailure !== undefined && isAccessEnded(readFailure);
     useEffect(() => {
         const lifetime = new AbortController();
         const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(3000)]);
@@ -139,7 +139,7 @@ async function checkLobbyAccess(visit: GameNightVisit, signal: AbortSignal): Pro
         }
     }
     catch (error) {
-        if (!accessEnded(toError(error))) {
+        if (!isAccessEnded(toError(error))) {
             return 'retry';
         }
     }

@@ -12,7 +12,7 @@ import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
 import {
     GameInvitation
 } from '@shared-react/temporary-game/game-invitations.tsx';
-import { isApiAnswer, isApiUnreachable } from '@shared-web/browser/api/read-api-view.ts';
+import { isAccessEnded, isApiUnreachable } from '@shared-web/browser/api/read-api-view.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -125,8 +125,8 @@ interface MissingLobbyProps extends Pick<Evening, 'event' | 'connection'> {
 
 function MissingLobby({ event, connection, link }: MissingLobbyProps) {
     const failure = event.getReadFailure();
-    if (!rallar.session() || failure && isApiAnswer(failure, [401, 403, 404, 410])) {
-        return <p role="alert">Game Night is closed, or the host has ended your access.</p>;
+    if (!rallar.session() || failure && isAccessEnded(failure)) {
+        return <p role="alert">Game Night is closed or your access has ended.</p>;
     }
     if (link.connection.kind !== 'steady') {
         return <LobbyConnectionStatus connection={connection} link={link} />;
@@ -137,7 +137,7 @@ function MissingLobby({ event, connection, link }: MissingLobbyProps) {
     return (
         <>
             {failure
-                ? <p role="alert">The server could not show the lobby. This page asks again by itself.</p>
+                ? <p role="alert">Could not load Game Night. This page asks again by itself.</p>
                 : <p role="status">Waiting for the lobby…</p>}
             <button onClick={() => event.refresh()}>Reconnect</button>
         </>
