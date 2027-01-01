@@ -34,13 +34,15 @@ export class WsQueueBoxClientUnheardMessages {
 
     /** Settles once every kept message was handed over or no consumer is left, and never rejects. */
     async release(): Promise<void> {
-        this.handingOver = this.handingOver.then(async () => await this.handOverKept()).catch(logHandOverFailure);
+        this.handingOver = this.handingOver.then(async () => await this.handOverKept()).catch((caught) =>
+            logHandOverFailure(toError(caught))
+        );
         await this.handingOver;
     }
 
     private async handOverKept(): Promise<void> {
         for (let message = this.takeNext(); message !== undefined; message = this.takeNext()) {
-            await this.dependencies.handOver(message).catch(logHandOverFailure);
+            await this.dependencies.handOver(message).catch((caught) => logHandOverFailure(toError(caught)));
         }
     }
 
@@ -50,6 +52,6 @@ export class WsQueueBoxClientUnheardMessages {
     }
 }
 
-function logHandOverFailure(caught: unknown): void {
-    console.error('A message the page took while it connected could not be handed on', toError(caught));
+function logHandOverFailure(failure: Error): void {
+    console.error('A message the page took while it connected could not be handed on', failure);
 }
