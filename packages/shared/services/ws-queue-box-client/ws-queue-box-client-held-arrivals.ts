@@ -5,9 +5,10 @@ import {
     recordALInboundAdmissionOutcome,
     type ALInboundRuntimeDiagnosticsSink
 } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { ALWaitingMessages } from '../../alm/inbound/al-waiting-messages.ts';
+import { isALDirectLiveValue } from '../../alm/inbound/live-value/is-al-direct-live-value.ts';
 import { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
-import { WsQueueBoxClientWaitingMessages } from './ws-queue-box-client-waiting-messages.ts';
 
 export namespace WsQueueBoxClientHeldArrivals {
     export type Admission = Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>;
@@ -26,22 +27,22 @@ export namespace WsQueueBoxClientHeldArrivals {
 /**
  * Keeps each arrival that no registered consumer takes yet, as every application message does while the page connects.
  * An admission confirms a message, so a held one is confirmed only once somebody here can have it. The arrivals a new
- * consumer takes are admitted one after another in the order they came, later ones behind them, and the admission judges
- * each one's deadline then. Held in memory alone: a connect that ends takes them with it, and their sender, told nothing,
+ * consumer takes are admitted one after another in the order they came, later ones but live values behind them, and the
+ * admission judges each one's deadline then. Held in memory alone: a connect that ends takes them with it, and their sender, told nothing,
  * still owns them. Past the bound of what a session keeps in memory a new one is not taken, and not confirmed either.
  */
 export class WsQueueBoxClientHeldArrivals {
     private readonly dependencies: WsQueueBoxClientHeldArrivals.Dependencies;
-    private readonly held: WsQueueBoxClientWaitingMessages;
+    private readonly held: ALWaitingMessages;
     private releasing = false;
 
     constructor(dependencies: WsQueueBoxClientHeldArrivals.Dependencies) {
         this.dependencies = dependencies;
-        this.held = new WsQueueBoxClientWaitingMessages(dependencies.expiryClock);
+        this.held = new ALWaitingMessages(dependencies.expiryClock);
     }
 
     async accept(message: ALMessage): Promise<WsQueueBoxClientHeldArrivals.Admission> {
-        if (!this.releasing && this.dependencies.hasConsumer(message)) {
+        if ((!this.releasing || isALDirectLiveValue(message)) && this.dependencies.hasConsumer(message)) {
             return await this.dependencies.admit(message);
         }
         return this.held.add(message) ? Either.ofRight({ kind: 'pending-admission' }) : this.refuse(message);

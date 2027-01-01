@@ -27,6 +27,7 @@ import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-a
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { resolveALInboundRetriedCopyNextHopPeerIds } from './retried-copy/compute-al-inbound-copy-changes.ts';
+import { toALInboundAdmissionAcceptance } from './to-al-inbound-admission-acceptance.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {
@@ -289,7 +290,7 @@ export class ALInboundMessageAdmission {
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({
             kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
+            acceptance: toALInboundAdmissionAcceptance(plan, decision.duplicateCause),
             wroteWork: signed.durableEffects.length > 0
         });
     }
@@ -529,27 +530,4 @@ function toPendingAdmission(
     source: ALInboundMessageRuntime.Source
 ): ALInboundPendingAdmission {
     return { kind: 'admit-message', msg: toALInboundMessageWithDeadline(msg, deadline), source };
-}
-
-function toAdmissionAcceptance(
-    plan: ALMessageHandlingPlan,
-    duplicateCause: ALInboundDuplicateCause | undefined
-): ALInboundMessageRuntime.Acceptance {
-    if (plan.orderingRuntime.status === 'resync-required') {
-        return { kind: 'resync-required' };
-    }
-    if (plan.dropReasonCode === 'duplicate') {
-        if (duplicateCause === undefined) {
-            throw new TypeError('An arrival planned as a duplicate names no duplicate cause');
-        }
-        return { kind: 'duplicate', cause: duplicateCause };
-    }
-    if (!plan.dropReason) {
-        return { kind: 'admitted' };
-    }
-    return {
-        kind: 'not-admitted',
-        reason: plan.dropReason,
-        ...(plan.dropReasonCode === undefined ? {} : { dropReasonCode: plan.dropReasonCode })
-    };
 }

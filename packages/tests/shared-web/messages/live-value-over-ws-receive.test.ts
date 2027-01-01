@@ -11,6 +11,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 
 import {
     addFastMessageProcess,
+    createFastMessage,
     createLiveValue,
     LIVE_TOPIC
 } from '../../shared-server/rallar-system/communication/fast-message-fixture.ts';
@@ -114,22 +115,18 @@ describe('a live value the server passed on directly, at the page that receives 
         expect(shown).toEqual(['1', '3', '4']);
     });
 
-    it('waits until the listener is done with the one before it', async () => {
-        let running = 0;
-        let mostAtOnce = 0;
-        const done: string[] = [];
+    it('is shown while the listener never settles on another message, nor on the values before it', async () => {
+        const shown: string[] = [];
         const page = await openReceivingPage(async (name) => {
-            running += 1;
-            mostAtOnce = Math.max(mostAtOnce, running);
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            running -= 1;
-            done.push(name);
+            shown.push(name);
+            await new Promise<void>((_, reject) => onTestFinished(() => reject(new Error('The case ended'))));
         });
+        page.socket.receive(JSON.stringify(createFastMessage('chat', { topicId: LIVE_TOPIC, reliability: 'best-effort' })));
+        await vi.waitFor(() => expect(shown).toEqual(['chat']));
 
-        (await page.passOn(...[1, 2, 3, 4].map((n) => createValue(n)))).forEach((frame) => page.socket.receive(frame));
+        (await page.passOn(createValue(1), createValue(2))).forEach((frame) => page.socket.receive(frame));
 
-        await vi.waitFor(() => expect(done).toContain('4'));
-        expect(mostAtOnce).toBe(1);
+        await vi.waitFor(() => expect(shown).toEqual(['chat', '1', '2']));
     });
 
     it('is refused when it comes late, and 3 s of such values are told to the sender', async () => {

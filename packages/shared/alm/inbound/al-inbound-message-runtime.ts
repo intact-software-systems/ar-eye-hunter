@@ -39,6 +39,9 @@ import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-b
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
 import { ALInboundStoreLane } from './lane/al-inbound-store-lane.ts';
 import { resolveALInboundStoreDurability } from './lane/resolve-al-inbound-store-durability.ts';
+import { ALInboundLiveValues } from './live-value/al-inbound-live-values.ts';
+import type { ALNewestLiveValues } from './live-value/al-newest-live-values.ts';
+import { isALDirectLiveValue } from './live-value/is-al-direct-live-value.ts';
 import {
     type ALInboundEffectPreparationDependencies
 } from './prepare-al-inbound-commit-bundle.ts';
@@ -67,6 +70,8 @@ export interface ALInboundRuntimeStores {
 export interface ALVolatileInboundRuntimeStores extends ALInboundRuntimeStores {
     evictExpired(): void;
     readonly budget: ALVolatileSessionBudget | undefined;
+    /** Both carriers' lanes of the session read it, so an older value is known whichever carrier brought the newest. */
+    readonly newestLiveValues: ALNewestLiveValues;
 }
 
 export namespace ALInboundMessageRuntime {
@@ -151,6 +156,8 @@ export namespace ALInboundMessageRuntime {
         readonly createStorageRecovery: ((lane: ALStorageRecoveryLane) => ALStorageRecoveryReporter) | undefined;
         /** The memory pair a volatile message goes to; `undefined` keeps one backend for every message. */
         readonly volatileStores: ALVolatileInboundRuntimeStores | undefined;
+        /** Read for the live values that `readLiveValueConsumers` names consumers of, and for no other message. */
+        readonly newestLiveValues: ALNewestLiveValues;
         readonly effectPreparation: ALInboundEffectPreparationDependencies;
         readonly effectWorkerId: string;
         readonly clock: Clock;
@@ -203,6 +210,11 @@ export namespace ALInboundMessageRuntime {
         ) => Promise<void | 'completed' | 'retry'>;
         /** Absence means the supplied dispatcher is ready for every local message. */
         readonly canDispatchMessage?: (msg: ALMessage) => boolean;
+        /**
+         * The consumers registered now that take a live value, which each is handed in the turn the value arrived; none
+         * while the value must wait for one. Absence means every message takes a lane, as at the WS server.
+         */
+        readonly readLiveValueConsumers?: ALInboundLiveValues.Dependencies['readConsumers'];
         /** Sends the control messages of one batch as one outbound admission, or a single one alone. */
         readonly sendControlMessages: (msgs: readonly ALMessage[]) => Promise<void>;
         /**
@@ -297,7 +309,8 @@ export namespace ALInboundMessageRuntime {
  * One carrier's inbound owner. It validates every arrival and routes it to a store lane; each lane
  * admits, retains and delivers over its own store pair.
  *
- * - A data message goes to the lane `resolveALInboundStoreDurability(msg)` names: `durable` exactly
+ * - At a page, a live value (`isALDirectLiveValue`) takes no lane: `ALInboundLiveValues` hands it on as it arrives.
+ * - Any other data message goes to the lane `resolveALInboundStoreDurability(msg)` names: `durable` exactly
  *   when the envelope's normalized durability is `local-inbox`. The decision reads the envelope alone, so
  *   every copy and retry of one message resolves to the same lane.
  * - An acknowledgement of a message this peer originated is `not-handled` and reads no store: the
@@ -317,6 +330,7 @@ export namespace ALInboundMessageRuntime {
 export class ALInboundMessageRuntime {
     private readonly durable: ALInboundStoreLane;
     private readonly volatile: ALInboundStoreLane | undefined;
+    private readonly liveValues: ALInboundLiveValues | undefined;
     private disposed = false;
 
     private readonly dependencies: ALInboundMessageRuntime.Dependencies;
@@ -347,6 +361,9 @@ export class ALInboundMessageRuntime {
             runtime: dependencies,
             receiver: this.receiver
         });
+        this.liveValues = dependencies.readLiveValueConsumers === undefined
+            ? undefined
+            : new ALInboundLiveValues({ ...dependencies, readConsumers: dependencies.readLiveValueConsumers });
         if (dependencies.ownsQueueEngine) {
             void this.ready().catch((error) => console.error('Inbound QueueBox startup failed', error));
         }
@@ -361,6 +378,7 @@ export class ALInboundMessageRuntime {
     /** Every lane cancels before any join, so producers cannot keep another lane alive. */
     async dispose(): Promise<void> {
         this.disposed = true;
+        this.liveValues?.dispose();
         const disposed = await Promise.allSettled([this.durable.dispose(), this.volatile?.dispose()]);
         for (const outcome of disposed) {
             if (outcome.status === 'rejected') {
@@ -387,6 +405,11 @@ export class ALInboundMessageRuntime {
         return admitted.mapRight(toALInboundAcceptance);
     }
 
+    /** A consumer was registered: it may take the live values that waited for one. */
+    releaseLiveValues(): void {
+        this.liveValues?.release();
+    }
+
     /**
      * A data message its ingress authority cannot judge yet, already decoded and validated at that ingress: kept as
      * a pending admission whose replay re-authorizes it until it is judged or its deadline passes.
@@ -401,7 +424,9 @@ export class ALInboundMessageRuntime {
         }
         const lane = this.resolveDataLane(msg);
         const retained = await lane.retainData(msg, source, this.dependencies.planIncomingMessage);
-        this.recordVolatileBudget(lane, msg, retained);
+        if (lane === this.volatile) {
+            this.recordVolatileBudget(msg, retained);
+        }
         this.recordAdmissionOutcome(msg, source, Either.ofRight(retained));
         return retained;
     }
@@ -450,6 +475,11 @@ export class ALInboundMessageRuntime {
         if (authorization.left) {
             return Either.ofLeft(authorization.left);
         }
+        if (this.liveValues !== undefined && isALDirectLiveValue(msg)) {
+            const taken = await this.liveValues.admit(msg, source);
+            this.recordVolatileBudget(msg, taken);
+            return Either.ofRight(taken);
+        }
         await this.ready();
         if (this.disposed) {
             return Either.ofRight({ kind: 'disposed' });
@@ -459,23 +489,23 @@ export class ALInboundMessageRuntime {
         }
         const lane = this.resolveDataLane(msg);
         const admitted = await lane.admitData(msg, source, planIncomingMessage);
-        this.recordVolatileBudget(lane, msg, admitted.right);
+        if (lane === this.volatile) {
+            this.recordVolatileBudget(msg, admitted.right);
+        }
         return admitted;
     }
 
+    /** What the session keeps in memory alone counts against its budget: the volatile lane's messages and live values. */
     private recordVolatileBudget(
-        lane: ALInboundStoreLane,
         msg: ALMessage,
         acceptance: ALInboundMessageRuntime.Acceptance | undefined
     ): void {
-        if (lane === this.volatile) {
-            admitALInboundVolatileBudget({
-                msg,
-                acceptance,
-                budget: this.dependencies.volatileStores?.budget,
-                nowMs: this.dependencies.clock.nowMs()
-            });
-        }
+        admitALInboundVolatileBudget({
+            msg,
+            acceptance,
+            budget: this.dependencies.volatileStores?.budget,
+            nowMs: this.dependencies.clock.nowMs()
+        });
     }
 
     /** The lane the envelope's durability names, or the only lane of a runtime with one backend. */

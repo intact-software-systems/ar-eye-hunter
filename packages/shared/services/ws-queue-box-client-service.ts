@@ -355,6 +355,7 @@ export class WsQueueBoxClientService {
                 planIncomingMessage: (msg, source, observations) => this.planIncomingMessage(msg, source, observations),
                 canDispatchMessage: (message) => this.hasInboxConsumer(message),
                 dispatchInboxEntry: async (entry) => await this.dispatchInboxEntry(entry),
+                readLiveValueConsumers: (message) => this.getInboxConsumers(message),
                 sendControlMessages: async (msgs) => {
                     await this.handoffControlMessages(msgs);
                 },
@@ -728,7 +729,14 @@ export class WsQueueBoxClientService {
     }
 
     private hasInboxConsumer(message: ALMessage): boolean {
-        return this.onAnyInboxMessageCallbacks.size > 0 || this.resolveTakingInboxConsumer(message) !== undefined;
+        return this.getInboxConsumers(message).length > 0;
+    }
+
+    /** The ALL_IN consumer if it takes the message, then every any-message consumer. */
+    private getInboxConsumers(message: ALMessage): readonly OnInboxMessageCallback[] {
+        const taking = this.resolveTakingInboxConsumer(message);
+        const consumers = [...this.onAnyInboxMessageCallbacks.values()];
+        return taking === undefined ? consumers : [taking, ...consumers];
     }
 
     private resolveTakingInboxConsumer(message: ALMessage): SelectiveInboxMessageCallback | undefined {

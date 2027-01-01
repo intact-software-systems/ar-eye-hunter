@@ -237,6 +237,8 @@ export interface CreateInboundTestRuntimeInput {
     readonly plan?: (plan: ALMessageHandlingPlan, msg: ALMessage) => ALMessageHandlingPlan;
     /** Absent verifies no publication proof, as a carrier whose planner reads no proof verdict. */
     readonly verifyPublicationProof?: ALInboundMessageRuntime.Dependencies['verifyPublicationProof'];
+    /** Absent sends every message through a lane, as the WS server does; a page hands its live values to these consumers. */
+    readonly readLiveValueConsumers?: ALInboundMessageRuntime.Dependencies['readLiveValueConsumers'];
     /** Absent lets every dispatch complete; `retry` reschedules the claim that ran it. */
     readonly dispatchOutcome?: 'completed' | 'retry';
     /** Absent leaves a retained admission's replay authorized by the source it captured. */
@@ -323,6 +325,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         canDispatchMessage: input.canDispatchMessage,
         verifyPublicationProof: input.verifyPublicationProof,
         forwardMessage: input.forwardMessage,
+        readLiveValueConsumers: input.readLiveValueConsumers,
         readUpstreamPeerId: input.readUpstreamPeerId ?? (() => undefined),
         readGapNackRelayHops: input.readGapNackRelayHops ?? (() => AL_GAP_NACK_RELAY_HOP_LIMIT),
         isLayoutChildPeer: () => false,
