@@ -290,6 +290,19 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 
 **For O's truth:** by the rules it stays undecided, since it has more cases than T. The trace finds no cause of its own. The recommendation to the session that owns the plan is to count it as no worse than today.
 
+## A fault in EB's confirmations
+
+**EB, and M2 with it, spread their confirmations more widely than meant.** Another session found it while building the complete edge version (#1626): while two layouts are in force after somebody joins or leaves, each page passes a confirmation on over both. EB stays as it was judged, and its bytes are to be read with that.
+
+| RTC bytes a message, whole room |     T |     O |    EB | of EB, confirmations |
+| ------------------------------- | ----: | ----: | ----: | -------------------: |
+| Slowed page, 10 pages           | 79 KB | 66 KB | 52 KB |                28 KB |
+| Poor, 7 pages                   | 35 KB | 33 KB | 26 KB |                14 KB |
+| Mobile-like, 7 pages            | 28 KB | 24 KB | 24 KB |                13 KB |
+| Good, 15 pages                  | 92 KB | 72 KB | 78 KB |                45 KB |
+
+**How much of it the fault makes cannot be read from these records.** They count a page's confirmations and name neither their receiver nor the layout. Somebody joins or leaves every 6.5 s, and a replaced layout stays in force for 15 s, so there is hardly a stretch without two layouts to compare with.
+
 ## The recount
 
 **Somebody who did not know which way is which counted the figures again,** on 2027-01-01, with a script of their own, from the raw records with the ways renamed W1 to W4. One of the four showed itself as another kind by its message types; no name was guessed.
