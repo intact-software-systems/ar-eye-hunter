@@ -242,7 +242,7 @@ opening lists.
 ### Running a move list in the host's browser
 
 With `{ place: 'host' }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
-Rallar Server sees no move and stores none. The app's calls stay the same, and every page of the room creates the
+Rallar Server takes no part in a move and stores none. The app's calls stay the same, and every page of the room creates the
 list with the same place. The host is the room's appointed director. When the room has none, the page of an
 owner or admin takes the seat.
 

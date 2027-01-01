@@ -2,7 +2,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import { computeRoomMoveListPart, type RoomMoveListPart } from './compute-room-move-list-merge.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
-import type { RoomMoveListLink } from './room-move-list-link.ts';
+import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';
 import type { RoomMoveListLog } from './room-move-list-log.ts';
 
 const FIRST_RESEND_MS = 1_500;
@@ -110,7 +110,7 @@ export class RoomMoveListFollowers {
         for (const sessionId of behind) {
             const resends = (this.resends.get(sessionId) ?? 0) + 1;
             this.resends.set(sessionId, resends);
-            const address = { sessionId, route: resends === 1 ? 'direct' as const : 'server' as const };
+            const address = { sessionId, route: toRoomMoveListRoute(resends) };
             if (this.hasSpoken(sessionId)) {
                 this.sendNext(address);
             }

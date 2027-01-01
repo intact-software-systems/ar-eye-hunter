@@ -4,7 +4,7 @@ import { computeRoomMoveListPart } from './compute-room-move-list-merge.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
-import type { RoomMoveListLink } from './room-move-list-link.ts';
+import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';
 import { isLaterRoomMoveListPosition } from './room-move-list-log.ts';
 
 const FIRST_ASK_AGAIN_MS = 1_000;
@@ -90,7 +90,7 @@ export class RoomMoveListPeer {
         }
         this.confirm(true, route);
         this.cancelAsk = this.dependencies.timers.schedule(
-            () => this.askAgain('server'),
+            () => this.askAgain(toRoomMoveListRoute(this.asked + 1)),
             FIRST_ASK_AGAIN_MS * 2 ** this.asked
         );
         this.asked += 1;

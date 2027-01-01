@@ -18,7 +18,7 @@ import { RoomMoveListCopy } from './room-move-list-copy.ts';
 import { RoomMoveListDirector } from './room-move-list-director.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
 import { RoomMoveListHost } from './room-move-list-host.ts';
-import type { RoomMoveListLink } from './room-move-list-link.ts';
+import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';
 import { RoomMoveListPeer } from './room-move-list-peer.ts';
 import { RoomMoveListRequests } from './room-move-list-requests.ts';
 import { RoomMoveListTabStorage } from './room-move-list-tab-storage.ts';
@@ -334,7 +334,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         if (attempt >= ATTEMPTS_BEFORE_CHECK) {
             void participation?.director.check();
         }
-        role?.peer.send({ kind: 'change', epoch: role.epoch, ...request }, attempt === 1 ? 'direct' : 'server');
+        role?.peer.send({ kind: 'change', epoch: role.epoch, ...request }, toRoomMoveListRoute(attempt));
     }
 
     private update(): void {

@@ -9,6 +9,7 @@ import type { RallarMessagesOperations } from '../../../messages/rallar-message-
 import { createDefaultTabSessionStorage } from '../../../page-reload/create-default-tab-session-storage.ts';
 import type { RallarConnectionOperations } from '../../../rallar-connection-facade.ts';
 import type { RallarWsFacade } from '../../../rallar-realtime-facade.ts';
+import type { RallarRtcFacade } from '../../../rallar-rtc-facade.ts';
 import type { BrowserRallarRooms } from '../../browser-rallar-rooms.ts';
 import type { ServerRoomMoveList } from '../server-room-move-list.ts';
 import { HostedRoomMoveList } from './hosted-room-move-list.ts';
@@ -28,6 +29,7 @@ export namespace CreateHostedRoomMoveList {
             Pick<ServerRoomMoveList.Browser, 'auth' | 'session'>,
             Pick<RallarConnectionOperations, 'compareDeadline' | 'deadlineAfter'> {
         readonly messages: Pick<RallarMessagesOperations, 'room'>;
+        readonly rtc: Pick<RallarRtcFacade, 'readyPeerIds'>;
         readonly ws: Pick<RallarWsFacade, 'onLifecycle' | 'status'>;
         readonly rooms: Pick<
             BrowserRallarRooms,
@@ -45,7 +47,7 @@ export function createHostedRoomMoveList(
     return new HostedRoomMoveList({
         room,
         timers: createDefaultTimers(),
-        link: new RoomMoveListLink(browser.messages, room),
+        link: new RoomMoveListLink(browser.messages, room, () => browser.rtc.readyPeerIds().length > 0),
         storage: createDefaultTabSessionStorage(),
         session: () => browser.session(),
         readSnapshot,

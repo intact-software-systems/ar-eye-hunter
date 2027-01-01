@@ -8,12 +8,14 @@ import { readFullStackConfig } from './full-stack-helpers.ts';
 
 type Rallar = typeof import('@shared-web/browser/rallar.ts').rallar;
 
+type Carrier = 'rtc' | 'ws' | 'ws-stored';
+
 interface PlayerState {
     readonly rallar: Rallar;
     readonly list: RallarRoomMoveList;
     readonly updates: RoomMoveListPlace.Update[];
-    /** The carrier of each frame of the list that reached this page. */
-    readonly carriers: ('rtc' | 'ws')[];
+    /** The way of each frame of the list that reached this page. The server keeps only a `ws-stored` one. */
+    readonly carriers: Carrier[];
 }
 
 interface Player {
@@ -84,8 +86,10 @@ test.describe('a move list that a player hosts', () => {
             const guest = await enterRoom(await context.newPage(), room, await inviteGuests(owner, room));
             await expectHandOver(owner, guest.principalId);
             await open(owner);
-            await play([owner, guest], { from: 1, to: 4 });
-            await expectMoves([owner, guest], 4);
+            await play([owner, guest], { from: 1, to: 2 });
+            await forgetCarriers([owner, guest]);
+            await play([owner, guest], { from: 3, to: 8 });
+            await expectMoves([owner, guest], 8);
             expect(new Set(await owner.state.evaluate(({ carriers }) => carriers))).toEqual(new Set(['ws']));
             expect([owner, guest].flatMap((player) => player.serverListRequests)).toEqual([]);
             expect(await readServerList(owner, room)).toEqual({ list: null, moves: [] });
@@ -143,10 +147,13 @@ async function enterRoom(page: Page, room: GroupRef, invitationSecret: string | 
             await rallar.connect();
             await rallar.rooms.join(room, { presenceOnly: true, preserveCurrentMembership: true });
         }
-        const carriers: ('rtc' | 'ws')[] = [];
+        const carriers: Carrier[] = [];
         const channel = { topicId: 'room.move-list-host', typeId: 'room.move-list-host' };
         rallar.messages.rtc.onMessage(channel, () => void carriers.push('rtc'));
-        rallar.messages.ws.onMessage(channel, () => void carriers.push('ws'));
+        rallar.messages.ws.onMessage(
+            channel,
+            (message) => void carriers.push(message.raw.delivery?.reliability === 'fast' ? 'ws' : 'ws-stored')
+        );
         const updates: RoomMoveListPlace.Update[] = [];
         const list = new RallarRoomMoveList(rallar, room, { place: 'host' });
         list.watch((update) => void updates.push(update));

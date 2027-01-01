@@ -1,18 +1,24 @@
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { ROOM_MOVE_LIST_HOST_TOPIC } from '@shared/api/room-move-lists/room-move-list-host-topic.ts';
 
 import type { RallarMessage, RallarTypedMessageChannel } from '../../../messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '../../../messages/rallar-message-operations.ts';
 import { decodeRoomMoveListFrame, type RoomMoveListFrame } from './room-move-list-frame.ts';
 
-const HOST_TOPIC = 'room.move-list-host';
 /** A lost frame is sent again by its owner, so a late one is worth nothing. */
 const FRAME_TTL_MS = 5_000;
+/** A direct way that does not take a frame in this time is not open to that browser. */
+const DIRECT_WAIT_MS = 300;
 
 export namespace RoomMoveListLink {
-    /** `direct` goes between the browsers, and over the server only when no direct way is open. */
-    export type Route = 'direct' | 'server';
+    /**
+     * `direct` goes between the browsers, and as `server` when no direct way is open. `server` passes the server, which
+     * stores nothing. `stored` passes the server's own message store: it arrives also where the two browsers are on servers
+     * without a link between them, so it is the last resort.
+     */
+    export type Route = 'direct' | 'server' | 'stored';
 
     export interface Address {
         readonly sessionId: string;
@@ -26,27 +32,24 @@ export namespace RoomMoveListLink {
 /** Carries the list's frames between the browsers of one room. A frame may be lost, doubled or late. */
 export class RoomMoveListLink {
     private readonly room: GroupRef;
+    private readonly hasDirectWay: () => boolean;
     private readonly channel: RallarTypedMessageChannel<RoomMoveListFrame>;
 
-    constructor(messages: Pick<RallarMessagesOperations, 'room'>, room: GroupRef) {
+    /** `hasDirectWay` says whether this browser has a direct connection to any other. */
+    constructor(messages: Pick<RallarMessagesOperations, 'room'>, room: GroupRef, hasDirectWay: () => boolean) {
         this.room = room;
+        this.hasDirectWay = hasDirectWay;
         this.channel = messages.room<RoomMoveListFrame>({
-            topicId: HOST_TOPIC,
-            typeId: HOST_TOPIC,
+            topicId: ROOM_MOVE_LIST_HOST_TOPIC,
+            typeId: ROOM_MOVE_LIST_HOST_TOPIC,
             roomRef: room,
             purpose: 'command',
             access: 'members'
         });
     }
 
-    send(frame: RoomMoveListFrame, { sessionId, route }: RoomMoveListLink.Address): void {
-        this.channel.send(frame, {
-            strategy: route === 'direct' ? 'rtc-with-ws-fallback' : 'ws',
-            reliability: 'best-effort',
-            ack: 'none',
-            ttlMs: FRAME_TTL_MS,
-            peerId: sessionId
-        }).catch(() => {
+    send(frame: RoomMoveListFrame, to: RoomMoveListLink.Address): void {
+        this.carry(frame, to).catch(() => {
             // A send the page cannot make now is a lost frame.
         });
     }
@@ -61,10 +64,34 @@ export class RoomMoveListLink {
         };
         const stops = [
             this.channel.onRtc((_payload, message) => receive(message, 'direct')),
-            this.channel.onWs((_payload, message) => receive(message, 'server'))
+            this.channel.onWs((_payload, message) =>
+                receive(message, message.raw.delivery?.reliability === 'fast' ? 'server' : 'stored')
+            )
         ];
         return () => stops.forEach((stop) => stop());
     }
+
+    private async carry(frame: RoomMoveListFrame, { sessionId, route }: RoomMoveListLink.Address): Promise<void> {
+        const common = { ack: 'none', ttlMs: FRAME_TTL_MS, peerId: sessionId } as const;
+        if (route === 'stored') {
+            await this.channel.send(frame, { ...common, strategy: 'ws', reliability: 'best-effort' });
+            return;
+        }
+        if (route === 'direct' && this.hasDirectWay()) {
+            const sent = await this.channel.send(frame, { ...common, strategy: 'rtc', reliability: 'best-effort' });
+            const { lifecycle } = await sent.wait({ timeoutMs: DIRECT_WAIT_MS });
+            if (lifecycle.state === 'transport-accepted') {
+                return;
+            }
+            sent.cancel();
+        }
+        await this.channel.send(frame, { ...common, strategy: 'ws', reliability: 'fast' });
+    }
+}
+
+/** Every further attempt takes a way that reaches more. `attempt` starts at one. */
+export function toRoomMoveListRoute(attempt: number): RoomMoveListLink.Route {
+    return attempt === 1 ? 'direct' : attempt === 2 ? 'server' : 'stored';
 }
 
 /** Null for a frame of another version or a broken one: the sender hears nothing and the list stays as it is. */

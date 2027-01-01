@@ -9,7 +9,7 @@ import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import { RoomMoveListFollowers } from './room-move-list-followers.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
-import type { RoomMoveListLink } from './room-move-list-link.ts';
+import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';
 import { endsWithoutItsHost, isLaterRoomMoveListPosition, type RoomMoveListLog } from './room-move-list-log.ts';
 
 const GATHER_AGAIN_MS = 1_000;
@@ -83,8 +83,8 @@ export class RoomMoveListHost {
     }
 
     start(): void {
-        this.readOtherSessionIds().forEach((sessionId) => this.ask({ sessionId, route: 'direct' }));
-        this.gather();
+        this.readOtherSessionIds().forEach((sessionId) => this.ask({ sessionId, route: toRoomMoveListRoute(1) }));
+        this.gather(2);
     }
 
     stop(): void {
@@ -202,15 +202,15 @@ export class RoomMoveListHost {
         this.followers.publish({ after: change.kind === 'opening' ? null : after, entries: [entry], hasMore: false });
     }
 
-    private gather(): void {
+    private gather(attempt: number): void {
         if (this.phase !== 'gathering' || this.serveOnceGathered()) {
             return;
         }
         this.cancelGather = this.dependencies.timers.schedule(() => {
             this.readOtherSessionIds()
                 .filter((sessionId) => !this.gathered.has(sessionId))
-                .forEach((sessionId) => this.ask({ sessionId, route: 'server' }));
-            this.gather();
+                .forEach((sessionId) => this.ask({ sessionId, route: toRoomMoveListRoute(attempt) }));
+            this.gather(attempt + 1);
         }, GATHER_AGAIN_MS);
     }
 
