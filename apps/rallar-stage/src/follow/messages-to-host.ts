@@ -18,7 +18,8 @@ const TRY_MS = 5_000;
 export namespace MessagesToHost {
     /** What this phone said last, until the show no longer asks for it. */
     export interface Kept {
-        readonly vote: Vote | undefined;
+        /** Every choice in the last vote this guest took part in; the newest is last, and the host can have any of them. */
+        readonly votes: readonly Vote[];
         readonly question: Question | undefined;
     }
 
@@ -42,7 +43,6 @@ export namespace MessagesToHost {
 export class MessagesToHost {
     private readonly input: MessagesToHost.Input;
     private readonly timers = createDefaultTimers();
-    private readonly orders = new TimeSeededCounter();
     private kept: MessagesToHost.Kept;
     private surroundings: MessagesToHost.Surroundings = { scene: undefined, hostSessionIds: [] };
     private lastTry: { readonly messageId: string; readonly atMs: number; } | undefined;
@@ -51,7 +51,6 @@ export class MessagesToHost {
     constructor(input: MessagesToHost.Input) {
         this.input = input;
         this.kept = readKept(input.roomId);
-        this.orders.raiseTo(Math.max(this.kept.vote?.order ?? 0, this.kept.question?.order ?? 0));
     }
 
     getKept(): MessagesToHost.Kept {
@@ -59,8 +58,10 @@ export class MessagesToHost {
     }
 
     vote(pollId: number, choice: number): void {
-        if (this.kept.vote?.pollId !== pollId || this.kept.vote.choice !== choice) {
-            this.keep({ ...this.kept, vote: { kind: 'vote', ...this.createIdentity(), pollId, choice } });
+        const earlier = this.kept.votes.filter((vote) => vote.pollId === pollId);
+        if (earlier.at(-1)?.choice !== choice) {
+            const vote: Vote = { kind: 'vote', ...this.createIdentity(), pollId, choice };
+            this.keep({ ...this.kept, votes: [...earlier, vote] });
         }
     }
 
@@ -69,7 +70,16 @@ export class MessagesToHost {
     }
 
     follow(surroundings: MessagesToHost.Surroundings): void {
+        const { scene: before } = this.surroundings;
+        const { scene: now } = surroundings;
         this.surroundings = surroundings;
+        const { votes, question } = this.kept;
+        const isVoteSettled = isSettled(votes.at(-1), before, now);
+        const isQuestionSettled = isSettled(question, before, now);
+        if (isVoteSettled || isQuestionSettled) {
+            this.keep({ votes: isVoteSettled ? [] : votes, question: isQuestionSettled ? undefined : question });
+            return;
+        }
         this.sendMissing();
     }
 
@@ -77,8 +87,12 @@ export class MessagesToHost {
         this.cancelNextTry();
     }
 
+    /** The time of each message orders it also among the messages of this guest's other tabs. */
     private createIdentity(): Pick<GuestMessage, 'id' | 'order'> {
-        return { id: crypto.randomUUID(), order: this.orders.next() };
+        const { votes, question } = this.kept;
+        const orders = new TimeSeededCounter();
+        orders.raiseTo(Math.max(votes.at(-1)?.order ?? 0, question?.order ?? 0));
+        return { id: crypto.randomUUID(), order: orders.next() };
     }
 
     private keep(kept: MessagesToHost.Kept): void {
@@ -91,7 +105,7 @@ export class MessagesToHost {
     private sendMissing(): void {
         this.cancelNextTry();
         const { scene, hostSessionIds } = this.surroundings;
-        const missing = [this.kept.vote, this.kept.question].find((message) =>
+        const missing = [this.kept.votes.at(-1), this.kept.question].find((message) =>
             message && scene && resolveReceipt(message, scene) === 'missing'
         );
         if (!missing || hostSessionIds.length === 0) {
@@ -117,6 +131,19 @@ export class MessagesToHost {
     }
 }
 
+/**
+ * True when nothing more can come of a message: the host is done with it, or no longer has it. The host loses nothing
+ * it had, so then a later one from another tab of this guest took its place.
+ */
+function isSettled(message: GuestMessage | undefined, before: Scene | undefined, now: Scene | undefined): boolean {
+    if (!message || !now) {
+        return false;
+    }
+    const receipt = resolveReceipt(message, now);
+    return receipt === 'done' ||
+        (receipt === 'missing' && before !== undefined && resolveReceipt(message, before) === 'has');
+}
+
 function toKeptKey(roomId: string): string {
     return 'rallar-stage.to-host.' + roomId;
 }
@@ -124,20 +151,22 @@ function toKeptKey(roomId: string): string {
 /** A tab that keeps nothing still votes and asks; only a reload of it forgets what was said. */
 function readKept(roomId: string): MessagesToHost.Kept {
     try {
-        const messages = JSON.parse(sessionStorage.getItem(toKeptKey(roomId)) ?? '[]').map(decodeGuestMessage);
+        const messages: readonly (GuestMessage | undefined)[] = JSON.parse(
+            sessionStorage.getItem(toKeptKey(roomId)) ?? '[]'
+        ).map(decodeGuestMessage);
         return {
-            vote: messages.find((message: GuestMessage | undefined) => message?.kind === 'vote'),
-            question: messages.find((message: GuestMessage | undefined) => message?.kind === 'question')
+            votes: messages.filter((message) => message?.kind === 'vote'),
+            question: messages.find((message) => message?.kind === 'question')
         };
     }
     catch {
-        return { vote: undefined, question: undefined };
+        return { votes: [], question: undefined };
     }
 }
 
-function writeKept(roomId: string, { vote, question }: MessagesToHost.Kept): void {
+function writeKept(roomId: string, { votes, question }: MessagesToHost.Kept): void {
     try {
-        sessionStorage.setItem(toKeptKey(roomId), JSON.stringify([vote, question].filter((message) => message)));
+        sessionStorage.setItem(toKeptKey(roomId), JSON.stringify(question ? [...votes, question] : votes));
     }
     catch (error) {
         console.warn('A reload of this page will forget the vote:', toError(error).message);

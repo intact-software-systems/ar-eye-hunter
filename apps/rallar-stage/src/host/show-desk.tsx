@@ -43,7 +43,7 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
             <div className="desk" hidden={connection.kind === 'replaced'}>
                 <section className="card" aria-label="The show">
                     <h2>{show.showName}</h2>
-                    <StageControls stage={stage} scene={show.scene} isDisabled={isEnding} />
+                    <StageControls stage={stage} hosted={hosted} isDisabled={isEnding} />
                 </section>
                 <section className="card" aria-label="The audience">
                     <QuestionDesk stage={stage} hosted={hosted} isDisabled={isEnding} />
@@ -56,7 +56,15 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
     );
 }
 
-function InTheRoom({ names }: { readonly names: readonly string[]; }) {
+function InTheRoom({ names }: { readonly names: readonly string[] | undefined; }) {
+    if (!names) {
+        return (
+            <>
+                <h3>In the room</h3>
+                <p>Shown as soon as this page is connected.</p>
+            </>
+        );
+    }
     return (
         <>
             <h3>In the room: {names.length}</h3>
@@ -80,14 +88,11 @@ function EndShow({ isEnding, end }: EndShowProps) {
     }
     return (
         <div className="actions end-show">
-            {isAsking
-                ? (
-                    <>
-                        <button type="button" className="danger" onClick={end}>End it for everyone</button>
-                        <button type="button" className="quiet" onClick={() => setAsking(false)}>Keep going</button>
-                    </>
-                )
-                : <button type="button" className="quiet" onClick={() => setAsking(true)}>End the show</button>}
+            {isAsking && <button type="button" className="danger" onClick={end}>End it for everyone</button>}
+            {/* The same button, so that it keeps the focus and a second press ends nothing. */}
+            <button type="button" className="quiet" onClick={() => setAsking(!isAsking)}>
+                {isAsking ? 'Keep going' : 'End the show'}
+            </button>
         </div>
     );
 }

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { CheerControls } from '../cheers/cheer-controls.tsx';
 import { ConnectionNotice } from '../connection/connection-notice.tsx';
 import { AskForm } from './ask-form.tsx';
@@ -28,25 +30,29 @@ export function PhoneView({ view, follower }: PhoneViewProps) {
 function PhoneScene({ view, follower }: PhoneViewProps) {
     const { told, isHostHere, connection } = view;
     const scene = view.show?.scene;
+    // Kept here, where it outlives the scenes that come between.
+    const [questionDraft, setQuestionDraft] = useState('');
     const isHostInReach = isHostHere && connection.kind === 'here';
     switch (scene?.kind) {
         case 'poll':
             return (
                 <PhonePoll
                     poll={scene}
-                    vote={told.vote}
+                    votes={told.votes}
                     isHostInReach={isHostInReach}
                     choose={(choice) => follower.toHost.vote(scene.pollId, choice)}
                 />
             );
         case 'result':
-            return <PhoneResult result={scene} vote={told.vote} />;
+            return <PhoneResult result={scene} votes={told.votes} />;
         case 'questions':
             return (
                 <AskForm
                     scene={scene}
                     asked={told.question}
                     isHostInReach={isHostInReach}
+                    draft={questionDraft}
+                    write={setQuestionDraft}
                     ask={(text) => follower.toHost.ask(text)}
                 />
             );

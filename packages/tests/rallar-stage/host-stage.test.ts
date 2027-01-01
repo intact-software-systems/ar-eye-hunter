@@ -7,6 +7,7 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 
 import type { Vote } from '../../../apps/rallar-stage/src/audience/guest-message.ts';
+import { openQuestions, receiveQuestion, removeQuestion } from '../../../apps/rallar-stage/src/host/guest-questions.ts';
 import { HostStage } from '../../../apps/rallar-stage/src/host/host-stage.ts';
 import { toScene } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
 import { openPoll, showResult } from '../../../apps/rallar-stage/src/host/poll.ts';
@@ -60,6 +61,32 @@ describe('the saved copy when a show is over', () => {
         await vi.waitFor(() => expect(warnings).toEqual(['The copy of the closed show stays: The store is closed.']));
         expect(stage.getState().isOver).toBe(true);
     });
+});
+
+it('does not bring back a question that another tab of the host removed while none were taken', async () => {
+    const question = { kind: 'question', id: crypto.randomUUID(), order: 1, text: 'Why?' } as const;
+    const maja = { principalId: 'maja', name: 'Maja' };
+    const asked = receiveQuestion(openQuestions(toSavedShow('show-room')), maja, question);
+    const saved = { ...toSavedShow('show-room'), ...toScene(asked, WELCOME) };
+    await writeSavedShow(HOST, { ...saved, ...removeQuestion(saved, question.id) });
+    const stage = new HostStage({ rallar: new FakeStageRallar().facade, hostPrincipalId: HOST, saved });
+    onTestFinished(() => stage.stop());
+    stage.start();
+    await vi.waitFor(() => expect(stage.getState().connection.kind).toBe('here'));
+    stage.update((hosted) => toScene(hosted, { kind: 'line', line: 'Next' }));
+    await vi.waitFor(async () => expect((await readSavedShow(HOST))?.show.scene).toMatchObject({ line: 'Next' }));
+    expect((await readSavedShow(HOST))?.questions).toMatchObject([{ isWaiting: false }]);
+});
+
+it('does not say that nobody is in the room before it has read the room', async () => {
+    const { rallar, stage } = await openStage('show-room');
+    rallar.guests = ['guest'];
+    const entry = Promise.withResolvers<void>();
+    rallar.connect = () => entry.promise;
+    stage.start();
+    expect(stage.getState().present).toBeUndefined();
+    entry.resolve();
+    await vi.waitFor(() => expect(stage.getState().present).toEqual(['Guest']));
 });
 
 it('sends a line within 15 seconds after the browser could not save it', async () => {

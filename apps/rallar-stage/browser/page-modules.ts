@@ -32,7 +32,7 @@ export function sendForgedShow(guest: Page, line: string): Promise<SendOutcome> 
     );
 }
 
-/** The same words to the host for a second time, as a new message of the platform. */
+/** The guest's last vote to the host for a second time, as a new message of the platform. */
 export function repeatToHost(guest: Page): Promise<void> {
     return runInPage(
         guest,
@@ -40,7 +40,8 @@ export function repeatToHost(guest: Page): Promise<void> {
         const roomRef = { ...STAGE_SCOPE, groupId: fields.get('room') };
         const { group, activeSessions } = rallar.rooms.session(roomRef).snapshot();
         const hosts = activeSessions.filter(({ principalId }) => principalId === group.ownerPrincipalId);
-        const [message] = JSON.parse(sessionStorage.getItem('rallar-stage.to-host.' + roomRef.groupId));
+        const message = JSON.parse(sessionStorage.getItem('rallar-stage.to-host.' + roomRef.groupId))
+            .findLast(({ kind }) => kind === 'vote');
         const sent = await rallar.messages.room(toGuestMessageChannel(roomRef))
             .sendWs(message, { recipientPeerIds: hosts.map(({ sessionId }) => sessionId) });
         const { lifecycle } = await sent.wait({ timeoutMs: 5000 });

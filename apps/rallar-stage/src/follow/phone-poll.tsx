@@ -4,14 +4,14 @@ import { toVotesText } from '../show/to-votes-text.ts';
 
 interface PhonePollProps {
     readonly poll: PollScene;
-    /** What this guest chose last, also in an earlier vote. */
-    readonly vote: Vote | undefined;
+    /** What this guest chose, the newest last; it can be from an earlier vote. */
+    readonly votes: readonly Vote[];
     readonly isHostInReach: boolean;
     choose(choice: number): void;
 }
 
-export function PhonePoll({ poll, vote, isHostInReach, choose }: PhonePollProps) {
-    const chosen = vote?.pollId === poll.pollId ? vote : undefined;
+export function PhonePoll({ poll, votes, isHostInReach, choose }: PhonePollProps) {
+    const chosen = votes.findLast(({ pollId }) => pollId === poll.pollId);
     return (
         <section className="centre poll" aria-labelledby="poll-question">
             <h2 id="poll-question">{poll.question}</h2>
@@ -48,22 +48,27 @@ function toVoteStatus(receipt: ReturnType<typeof resolveReceipt>, isHostInReach:
 
 interface PhoneResultProps {
     readonly result: ResultScene;
-    readonly vote: Vote | undefined;
+    readonly votes: readonly Vote[];
 }
 
-export function PhoneResult({ result, vote }: PhoneResultProps) {
-    const choice = vote?.pollId === result.pollId ? vote.choice : undefined;
-    const isCounted = vote !== undefined && result.receivedIds.includes(vote.id);
+/** The host counted the last choice that arrived in time, which need not be the last one the guest made. */
+export function PhoneResult({ result, votes }: PhoneResultProps) {
+    const chosen = votes.findLast(({ pollId }) => pollId === result.pollId);
+    const counted = votes.find(({ id }) => result.receivedIds.includes(id));
+    const isLateChange = counted !== undefined && chosen?.choice !== counted.choice;
+    const toText = (vote: Vote | undefined) => vote && result.choices[vote.choice];
     return (
         <section className="centre poll" aria-live="polite">
             <p>{result.question}</p>
-            <h2>{toResultTitle(result, isCounted ? choice : undefined)}</h2>
+            <h2>{toResultTitle(result, counted?.choice)}</h2>
+            {isLateChange && <p>Your change to “{toText(chosen)}” came too late, so “{toText(counted)}” counted.</p>}
             <ul className="totals">
                 {result.choices.map((text, index) => (
                     <li key={index} className={index === result.rightChoice ? 'right' : undefined}>
                         <span>
                             {text}
-                            {index === choice && (isCounted ? ' (your choice)' : ' (your choice, too late to count)')}
+                            {index === counted?.choice && ' (your choice)'}
+                            {!counted && index === chosen?.choice && ' (your choice, too late to count)'}
                         </span>
                         <span>{toVotesText(result.totals[index]!)}</span>
                     </li>

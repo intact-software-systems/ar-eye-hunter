@@ -82,6 +82,23 @@ test('a reload of the host continues the same show', async ({ browser }) => {
     await expect(screen.getByText('After the reload')).toBeVisible();
 });
 
+test('the host reads what the big screen shows before the first line, and that a reloaded page does not know who is here', async ({ browser }) => {
+    const host = await openShow(browser, 'Slow reload');
+    await joinAs(browser, host, 'Ada');
+    await expect(host.getByLabel('On the big screen now')).toHaveText('The join code');
+    await expect(host.getByText('In the room: 1')).toBeVisible();
+    const server = Promise.withResolvers<void>();
+    await host.route(({ pathname }) => pathname.startsWith('/api/'), async (route) => {
+        await server.promise;
+        await route.continue();
+    });
+    await host.reload();
+    await expect(host.getByText('Shown as soon as this page is connected.')).toBeVisible();
+    await expect(host.getByText('Nobody yet')).toBeHidden();
+    server.resolve();
+    await expect(host.getByText('In the room: 1')).toBeVisible();
+});
+
 test('another tab of the host takes the show over, and the first tab can take it back', async ({ browser }) => {
     const first = await openShow(browser, 'Two tabs');
     const guest = await joinAs(browser, first, 'Ada');

@@ -41,8 +41,8 @@ export namespace HostStage {
         readonly roomId: string;
         readonly hosted: HostedShow;
         readonly connection: StageConnection.State;
-        /** The names of the guests and the big screen that are in the room now. */
-        readonly present: readonly string[];
+        /** The names of the guests and the big screen in the room; undefined while this page cannot know them. */
+        readonly present: readonly string[] | undefined;
         /** The last work on the room failed; the page tries again by itself. */
         readonly isBehind: boolean;
         readonly isOver: boolean;
@@ -331,23 +331,25 @@ export class HostStage {
     }
 
     private toState(): HostStage.State {
+        const connection = this.connection.getState();
+        const room = connection.kind === 'here' ? this.readRoom() : undefined;
         return {
             roomId: this.current.roomId,
             hosted: this.current,
-            connection: this.connection.getState(),
-            present: toPresentNames(this.readRoom(), this.hostPrincipalId),
+            connection,
+            present: room && toPresentNames(room, this.hostPrincipalId),
             isBehind: this.isBehind,
             isOver: this.isOver
         };
     }
 }
 
-function toPresentNames(room: GroupSnapshot | undefined, hostPrincipalId: string): readonly string[] {
+function toPresentNames(room: GroupSnapshot, hostPrincipalId: string): readonly string[] {
     const present = new Set(
-        room?.activeSessions.filter(({ status }) => status === 'active').map(({ principalId }) => principalId)
+        room.activeSessions.filter(({ status }) => status === 'active').map(({ principalId }) => principalId)
     );
-    return room?.members
+    return room.members
         .filter(({ principalId }) => principalId !== hostPrincipalId && present.has(principalId))
         .map(toGuestName)
-        .sort((one, other) => one.localeCompare(other)) ?? [];
+        .sort((one, other) => one.localeCompare(other));
 }

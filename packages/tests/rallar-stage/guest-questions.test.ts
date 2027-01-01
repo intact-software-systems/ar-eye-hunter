@@ -63,7 +63,8 @@ describe('questions from guests', () => {
         const line = toScene(asked, { kind: 'line', line: 'Break' });
         expect(openQuestions(line).show.scene).toMatchObject({ waitingIds: ['why'] });
         const removed = removeQuestion(line, 'why');
-        expect(removed.show).toBe(line.show);
+        // A copy of the show from before the removal must not pass for the newest one.
+        expect(removed.show).toEqual({ ...line.show, revision: line.show.revision + 1 });
         expect(openQuestions(removed).show.scene).toMatchObject({ waitingIds: [], doneIds: ['why'] });
     });
 });

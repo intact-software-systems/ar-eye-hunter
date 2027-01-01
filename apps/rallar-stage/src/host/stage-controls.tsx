@@ -1,38 +1,49 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { Scene } from '../show/scene.ts';
 import { toVotesText } from '../show/to-votes-text.ts';
 import type { HostStage } from './host-stage.ts';
-import { toScene } from './hosted-show.ts';
+import { toScene, type HostedShow } from './hosted-show.ts';
 import { LineForm } from './line-form.tsx';
+import { PollAnswers } from './poll-answers.tsx';
 import { PollForm } from './poll-form.tsx';
 import { openPoll, showResult } from './poll.ts';
 
 interface StageControlsProps {
     readonly stage: HostStage;
-    readonly scene: Scene;
+    readonly hosted: HostedShow;
     readonly isDisabled: boolean;
 }
 
 /** What is on the big screen and what comes next. An open vote comes first: another step would throw its votes away. */
-export function StageControls({ stage, scene, isDisabled }: StageControlsProps) {
+export function StageControls({ stage, hosted, isDisabled }: StageControlsProps) {
     const [next, setNext] = useState<'line' | 'poll'>('line');
-    const putOnScreen = (line: string) => stage.update((hosted) => toScene(hosted, { kind: 'line', line }));
+    const { scene } = hosted.show;
+    const onScreen = useRef<HTMLOutputElement>(null);
+    // A vote opens and ends with a button that then goes away, so the focus goes to what stays.
+    const step = (change: (show: HostedShow) => HostedShow) => {
+        onScreen.current?.focus();
+        stage.update(change);
+    };
+    const toLine = (line: string) => (show: HostedShow) => toScene(show, { kind: 'line', line });
     const isVoting = scene.kind === 'poll';
     return (
         <>
-            <div className="on-screen">
+            <div className={`on-screen ${scene.kind}`}>
                 <span>On the big screen now</span>
-                <output aria-label="On the big screen now">{toScreenText(scene)}</output>
+                <output ref={onScreen} tabIndex={-1} aria-label="On the big screen now">{toScreenText(scene)}</output>
+                {(isVoting || scene.kind === 'result') && (
+                    <PollAnswers scene={scene} rightChoice={isVoting ? hosted.rightChoice : scene.rightChoice} />
+                )}
             </div>
             {isVoting && (
                 <>
                     <p role="status">{toVotesText(scene.receivedIds.length)} so far</p>
                     <div className="actions">
-                        <button type="button" disabled={isDisabled} onClick={() => stage.update(showResult)}>
+                        <button type="button" disabled={isDisabled} onClick={() => step(showResult)}>
                             Show the result
                         </button>
-                        <button type="button" className="quiet" disabled={isDisabled} onClick={() => putOnScreen('')}>
+                        <button type="button" className="quiet" disabled={isDisabled} onClick={() => step(toLine(''))}>
                             Drop this vote
                         </button>
                     </div>
@@ -45,11 +56,11 @@ export function StageControls({ stage, scene, isDisabled }: StageControlsProps) 
                     <button type="button" aria-pressed={next === 'poll'} onClick={() => setNext('poll')}>A vote</button>
                 </div>
                 <div hidden={next !== 'line'}>
-                    <LineForm putOnScreen={putOnScreen} isDisabled={isDisabled} />
+                    <LineForm putOnScreen={(line) => stage.update(toLine(line))} isDisabled={isDisabled} />
                 </div>
                 <div hidden={next !== 'poll'}>
                     <PollForm
-                        openPoll={(draft) => stage.update((hosted) => openPoll(hosted, draft))}
+                        openPoll={(draft) => step((show) => openPoll(show, draft))}
                         isDisabled={isDisabled}
                     />
                 </div>
@@ -61,7 +72,7 @@ export function StageControls({ stage, scene, isDisabled }: StageControlsProps) 
 function toScreenText(scene: Scene): string {
     switch (scene.kind) {
         case 'line':
-            return scene.line || 'Nothing yet';
+            return scene.line || 'The join code';
         case 'poll':
             return scene.question;
         case 'result':

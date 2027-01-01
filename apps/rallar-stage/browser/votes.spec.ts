@@ -28,6 +28,7 @@ test('a vote reaches the host alone, and nobody can read the right answer before
     await expect(ada.getByRole('button', { name: 'Helsinki' })).toHaveAttribute('aria-pressed', 'true');
     await expect(screen.getByText('1 has voted')).toBeVisible();
     await expect(host.getByText('1 vote so far')).toBeVisible();
+    await expect(host.getByLabel('The answers').getByRole('listitem')).toHaveText(['Oslo', '✓ Helsinki', 'Tallinn']);
 
     const [vote] = await readTraffic(ada, { way: 'out', carrier: 'server', text: 'stage.to-host' });
     const voteId = /\\"id\\":\\"([0-9a-f-]{36})/u.exec(vote!)![1]!;
@@ -42,6 +43,8 @@ test('a vote reaches the host alone, and nobody can read the right answer before
 
     await host.getByRole('button', { name: 'Show the result' }).click();
     await expect(screen.getByText('1 of 1 had the right answer')).toBeVisible();
+    await expect(host.getByLabel('The answers').getByRole('listitem'))
+        .toHaveText(['Oslo0', '✓ Helsinki1', 'Tallinn0']);
     await expect(ada.getByRole('heading', { name: 'Helsinki. You got it!' })).toBeVisible();
     await expect(grace.getByRole('heading', { name: 'The answer is Helsinki' })).toBeVisible();
     await expect(grace.getByRole('listitem')).toHaveText(['Oslo0 votes', 'Helsinki1 vote', 'Tallinn0 votes']);
@@ -126,6 +129,26 @@ test('a vote that comes after the result does not count, and its guest is told',
     await setPageVisibility(ada, 'visible');
     await expect(ada.getByRole('heading', { name: 'The answer is Oslo' })).toBeVisible();
     await expect(ada.getByRole('listitem').first()).toHaveText('Oslo (your choice, too late to count)0 votes');
+});
+
+test('a change that comes after the result leaves the vote before it counted, and its guest is told', async ({ browser }) => {
+    const host = await openShow(browser, 'Late change');
+    const ada = await joinAs(browser, host, 'Ada');
+    await startVote(host, { ...CAPITALS, right: 'Helsinki' });
+    await ada.getByRole('button', { name: 'Helsinki' }).click();
+    await expect(ada.getByText(IS_IN)).toBeVisible();
+    await setPageVisibility(ada, 'hidden');
+    await expect(host.getByText('In the room: 0')).toBeVisible();
+    await ada.getByRole('button', { name: 'Oslo' }).click();
+    await host.getByRole('button', { name: 'Show the result' }).click();
+    await setPageVisibility(ada, 'visible');
+    await expect(ada.getByRole('heading', { name: 'Helsinki. You got it!' })).toBeVisible();
+    await expect(ada.getByText('Your change to “Oslo” came too late, so “Helsinki” counted.')).toBeVisible();
+    await expect(ada.getByRole('listitem')).toHaveText([
+        'Oslo0 votes',
+        'Helsinki (your choice)1 vote',
+        'Tallinn0 votes'
+    ]);
 });
 
 test('a guest cannot vote in the name of another', async ({ browser }) => {

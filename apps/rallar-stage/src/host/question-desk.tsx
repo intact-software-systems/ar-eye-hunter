@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { openQuestions, removeQuestion, showQuestion } from './guest-questions.ts';
 import type { HostStage } from './host-stage.ts';
 import { toScene, type HostedShow, type ReceivedQuestion } from './hosted-show.ts';
@@ -13,10 +15,16 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
     const { scene } = hosted.show;
     const isOpen = scene.kind === 'questions';
     const isVoting = scene.kind === 'poll';
+    const title = useRef<HTMLHeadingElement>(null);
+    // Each step takes its own button away, so the focus goes to what stays.
+    const step = (change: (hosted: HostedShow) => HostedShow) => {
+        title.current?.focus();
+        stage.update(change);
+    };
     const waiting = hosted.questions.filter(({ isWaiting }) => isWaiting);
     return (
         <>
-            <h2>Questions from the audience</h2>
+            <h2 ref={title} tabIndex={-1}>Questions from the audience</h2>
             <div className="actions">
                 {isOpen
                     ? (
@@ -25,7 +33,7 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
                                 <button
                                     type="button"
                                     disabled={isDisabled}
-                                    onClick={() => stage.update(openQuestions)}
+                                    onClick={() => step(openQuestions)}
                                 >
                                     Take it off the screen
                                 </button>
@@ -34,7 +42,7 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
                                 type="button"
                                 className="quiet"
                                 disabled={isDisabled}
-                                onClick={() => stage.update((show) => toScene(show, { kind: 'line', line: '' }))}
+                                onClick={() => step((show) => toScene(show, { kind: 'line', line: '' }))}
                             >
                                 Close questions
                             </button>
@@ -44,7 +52,7 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
                         <button
                             type="button"
                             disabled={isDisabled || isVoting}
-                            onClick={() => stage.update(openQuestions)}
+                            onClick={() => step(openQuestions)}
                         >
                             Take questions
                         </button>
@@ -55,7 +63,7 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
                 {waiting.map((received) => (
                     <WaitingQuestion
                         key={received.question.id}
-                        stage={stage}
+                        step={step}
                         received={received}
                         canShow={!isDisabled && !isVoting}
                     />
@@ -66,12 +74,12 @@ export function QuestionDesk({ stage, hosted, isDisabled }: QuestionDeskProps) {
 }
 
 interface WaitingQuestionProps {
-    readonly stage: HostStage;
     readonly received: ReceivedQuestion;
     readonly canShow: boolean;
+    step(change: (hosted: HostedShow) => HostedShow): void;
 }
 
-function WaitingQuestion({ stage, received: { name, question }, canShow }: WaitingQuestionProps) {
+function WaitingQuestion({ step, received: { name, question }, canShow }: WaitingQuestionProps) {
     return (
         <li>
             <p>
@@ -81,7 +89,7 @@ function WaitingQuestion({ stage, received: { name, question }, canShow }: Waiti
                 type="button"
                 aria-label={`Show the question from ${name}`}
                 disabled={!canShow}
-                onClick={() => stage.update((show) => showQuestion(show, question.id))}
+                onClick={() => step((show) => showQuestion(show, question.id))}
             >
                 Show
             </button>
@@ -89,7 +97,7 @@ function WaitingQuestion({ stage, received: { name, question }, canShow }: Waiti
                 type="button"
                 className="quiet"
                 aria-label={`Remove the question from ${name}`}
-                onClick={() => stage.update((show) => removeQuestion(show, question.id))}
+                onClick={() => step((show) => removeQuestion(show, question.id))}
             >
                 Remove
             </button>

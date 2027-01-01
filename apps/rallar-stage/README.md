@@ -30,19 +30,19 @@ that blocks the window opens a tab instead, and the host is away until the host'
 
 - **Vote.** The host writes a question with two to four answers and can mark one as right. A guest can change the vote
   until the result comes. Before that the big screen shows only how many have voted, and no page but the host's gets a
-  single vote or the right answer.
+  single vote or the right answer. The host's page shows the answers, marks the right one, and then shows the totals.
 - **Ask.** While the host takes questions, each guest can have one at the host at a time. The host sees the name and
   puts the question on the big screen or removes it, and then the guest can ask the next one.
-- **Cheer.** A clap, a heart or a star shows for two seconds on every screen that is connected to the sender's phone
-  directly. **Hide cheers** hides them on that phone until its page is loaded again.
+- **Cheer.** A clap, a heart or a star shows for two seconds on the big screen and every phone that the connections
+  between the devices reach. **Hide cheers** hides them on that phone until its page is loaded again.
 
 ## How it uses the topics
 
-| Topic                     | From and to                   | Purpose        | Carrier                |
-| ------------------------- | ----------------------------- | -------------- | ---------------------- |
-| `room.granted.stage.show` | the host to everyone          | `notification` | `rtc-with-ws-fallback` |
-| `room.stage.to-host`      | a guest to the host's page    | `command`      | the server             |
-| `room.stage.cheers`       | everyone to connected devices | `live`         | between the devices    |
+| Topic                     | From and to                | Purpose        | Carrier                |
+| ------------------------- | -------------------------- | -------------- | ---------------------- |
+| `room.granted.stage.show` | the host to everyone       | `notification` | `rtc-with-ws-fallback` |
+| `room.stage.to-host`      | a guest to the host's page | `command`      | the server             |
+| `room.stage.cheers`       | everyone to everyone       | `live`         | between the devices    |
 
 ### The show
 
@@ -82,17 +82,19 @@ because the follower compares the revision.
   finds its own id says "Your vote is in". Nobody else knows whose id it is.
 - **The phone keeps it until then.** It sends again every 5 seconds, and at once when the host or the phone comes back,
   without a new tap. A copy or an older one that comes late changes nothing, because each message carries a number that
-  grows. One that comes after the result does not count, and the phone says so.
+  grows. One that comes after the result does not count. The phone then says so, and which earlier choice counted.
 - **A reload loses nothing.** The host's page goes on with every vote and question that it confirmed. A phone keeps its
   own last vote and question in `sessionStorage`, so it still shows them after a reload of the same tab. In a new tab it
-  shows neither, and a new vote there replaces the one before it.
+  shows neither. A new vote there replaces the one before it. A new question there waits until the host has shown or
+  removed the one before it, and until then the phone says that the host takes one at a time.
 
 ### Cheers
 
-They go between the devices only, and a lost one stays lost. A phone sends at most one every 400 ms: of faster taps, the
-last one of each kind waits for its turn. A page shows at most 12 at once and ignores the rest, so nobody can fill a
-screen. A phone without a direct connection neither sends nor gets any. Where the device asks for less motion, they
-appear without moving.
+They go between the devices only, and a lost one stays lost. From five pages in the room on, not every page is
+connected to every other, and the pages in between pass a cheer on. A phone sends at most one every 400 ms: of faster
+taps, the last one of each kind waits for its turn. A page shows at most 12 at once and ignores the rest, so nobody can
+fill a screen. A phone without a connection to any other device neither sends nor gets any. Where the device asks for
+less motion, they appear without moving.
 
 ## The room
 

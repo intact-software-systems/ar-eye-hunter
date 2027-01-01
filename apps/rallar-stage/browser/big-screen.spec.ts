@@ -42,15 +42,20 @@ test('the longest vote and its result fit on the big screen, and the host has ev
     const question = LONG_WORDS.slice(0, 119) + '?';
     await host.getByRole('button', { name: 'A vote' }).click();
     await putOnScreenFromVoteTab(host, SENTENCE);
-    for (const control of ['Start the vote', 'Take questions', 'End the show', 'Copy the link']) {
-        await expect(host.getByRole('button', { name: control })).toBeInViewport({ ratio: 1 });
-    }
+    await expectControlsInSight(host);
 
     const answers = ['W'.repeat(40), ...[1, 2, 3].map((number) => LONG_WORDS.slice(0, 39) + number)];
     await startVote(host, { question, answers, right: answers[0]! });
     await expectAllInSight(screen, question, '0 have voted');
     await host.getByRole('button', { name: 'Show the result' }).click();
     await expectAllInSight(screen, question, '0 of 0 had the right answer');
+    // The form for the next vote is open again below the totals.
+    await expectControlsInSight(host);
+    const totals = host.getByLabel('The answers').getByRole('listitem');
+    await expect(totals).toHaveText(answers.map((answer, choice) => `${choice === 0 ? '✓ ' : ''}${answer}0`));
+    for (const total of await totals.all()) {
+        await expect(total).toBeInViewport({ ratio: 1 });
+    }
 });
 
 test('the host opens the big screen in a window of its own, in the same browser', async ({ browser }) => {
@@ -127,6 +132,12 @@ async function putOnScreenFromVoteTab(host: Page, line: string): Promise<void> {
     await host.getByRole('button', { name: 'A line' }).click();
     await putOnScreen(host, line);
     await host.getByRole('button', { name: 'A vote' }).click();
+}
+
+async function expectControlsInSight(host: Page): Promise<void> {
+    for (const control of ['Start the vote', 'Take questions', 'End the show', 'Copy the link']) {
+        await expect(host.getByRole('button', { name: control })).toBeInViewport({ ratio: 1 });
+    }
 }
 
 async function expectAllInSight(screen: Page, question: string, count: string): Promise<void> {

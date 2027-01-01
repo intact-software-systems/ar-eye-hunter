@@ -61,3 +61,19 @@ test('a question while the host is away arrives after the return, and a reload o
     await ada.reload();
     await expect(ada.getByRole('heading', { name: 'The host has your question' })).toBeVisible();
 });
+
+test('a question that is half written is still there when the host takes questions again', async ({ browser }) => {
+    const host = await openShow(browser, 'Half written');
+    const ada = await joinAs(browser, host, 'Ada');
+    const field = ada.getByLabel('Your question to the host');
+    await host.getByRole('button', { name: 'Take questions' }).click();
+    await field.fill('Who won the');
+    await host.getByRole('button', { name: 'Close questions' }).click();
+    await expect(ada.getByText('Watch the big screen.')).toBeVisible();
+    await host.getByRole('button', { name: 'Take questions' }).click();
+    await expect(field).toHaveValue('Who won the');
+
+    await ask(ada, 'Who won the first round?');
+    await host.getByRole('button', { name: 'Remove the question from Ada' }).click();
+    await expect(field).toHaveValue('');
+});

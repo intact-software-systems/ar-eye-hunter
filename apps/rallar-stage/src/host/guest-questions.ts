@@ -1,5 +1,6 @@
 import type { Question } from '../audience/guest-message.ts';
 import type { QuestionsScene } from '../show/scene.ts';
+import { toNextShow } from '../show/show-state.ts';
 import { toScene, type HostedShow, type ReceivedQuestion } from './hosted-show.ts';
 
 /** Questions that waited from an earlier time are still there. */
@@ -41,10 +42,13 @@ export function showQuestion(hosted: HostedShow, questionId: string): HostedShow
         : hosted;
 }
 
+/** Raises the revision in every scene, so that an older copy in another tab never brings the question back. */
 export function removeQuestion(hosted: HostedShow, questionId: string): HostedShow {
     const { scene } = hosted.show;
     const removed = toDone(hosted, questionId);
-    return scene.kind === 'questions' ? toQuestionsScene(removed, scene.shown) : removed;
+    return scene.kind === 'questions'
+        ? toQuestionsScene(removed, scene.shown)
+        : { ...removed, show: toNextShow(removed.show, {}) };
 }
 
 function toDone(hosted: HostedShow, questionId: string): HostedShow {
