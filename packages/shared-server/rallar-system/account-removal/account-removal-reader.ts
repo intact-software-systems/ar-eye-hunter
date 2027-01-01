@@ -196,30 +196,34 @@ export class AccountRemovalReader {
                 }))
             )
         );
-        const sessions = await this.dependencies.sessions.listSessionEntriesForClient(clientId);
-        const byUsername = await this.dependencies.users.findByNormalizedUsernameEntry(user.normalizedUsername);
         const own = await this.readSelections([
             toKeySelector(FRIENDS_PROFILE_NAMESPACE, friendsProfileKey(clientId)),
             toKeySelector(AUTH_PASSWORD_RESETS_NAMESPACE, authClientIdKey(clientId))
         ]);
-        const last = await this.readSelections([
+        return {
+            rows: {
+                before: [...devices.flat(), ...parties, ...searches, ...principals, ...own.flat()],
+                last: await this.readLastRows(user)
+            },
+            stillNamed: isAccountStillNamed({ parties, searches }, nowEpochMs)
+        };
+    }
+
+    private async readLastRows({ clientId, normalizedUsername }: PersistedAuthUser): Promise<AccountRows['last']> {
+        const sessions = await this.dependencies.sessions.listSessionEntriesForClient(clientId);
+        const byUsername = await this.dependencies.users.findByNormalizedUsernameEntry(normalizedUsername);
+        const byClientId = await this.readSelections([
             ...sessions.map(({ entry }) => toKeySelector(AUTH_SESSIONS_BY_SESSION_NAMESPACE, entry.key)),
             toKeySelector(AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE, authClientIdKey(clientId)),
             toKeySelector(AUTH_USERS_BY_CLIENT_ID_NAMESPACE, authClientIdKey(clientId))
         ]);
-        return {
-            rows: {
-                before: [...devices.flat(), ...parties, ...searches, ...principals, ...own.flat()],
-                last: [
-                    ...last.flat(),
-                    // The username belongs to somebody else once another account has registered it.
-                    ...byUsername?.value.clientId === clientId
-                        ? [{ ...byUsername.entry, namespace: AUTH_USERS_BY_USERNAME_NAMESPACE }]
-                        : []
-                ]
-            },
-            stillNamed: isAccountStillNamed({ parties, searches }, nowEpochMs)
-        };
+        return [
+            ...byClientId.flat(),
+            // The username belongs to somebody else once another account has registered it.
+            ...byUsername?.value.clientId === clientId
+                ? [{ ...byUsername.entry, namespace: AUTH_USERS_BY_USERNAME_NAMESPACE }]
+                : []
+        ];
     }
 
     private async readSelections(

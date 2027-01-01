@@ -47,10 +47,24 @@ export function RemoveAccount({ removal: { owner, state }, username, disabled }:
                     Remove account for good
                 </button>
             </div>
+            <RemovalProgress state={state} username={username} onContinue={() => void owner.retry()} />
+        </>
+    );
+}
+
+interface RemovalProgressProps {
+    readonly state: RemoveAccountProps['removal']['state'];
+    readonly username: string;
+    readonly onContinue: () => void;
+}
+
+function RemovalProgress({ state, username, onContinue }: RemovalProgressProps) {
+    return (
+        <>
             {state.busy && <p role="status">Removing the account…</p>}
             {state.error !== null && <p role="alert">The removal is not finished: {state.error}</p>}
             {state.retryPending && (
-                <button type="button" disabled={state.busy} onClick={() => void owner.retry()}>
+                <button type="button" disabled={state.busy} onClick={onContinue}>
                     Continue the removal of {username}
                 </button>
             )}

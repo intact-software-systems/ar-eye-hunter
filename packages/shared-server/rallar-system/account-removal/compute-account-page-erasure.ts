@@ -109,15 +109,7 @@ export function computeAccountPageErasure(
         serviceId: read.serviceId,
         traceId: read.traceId
     });
-    const [guard, ...effects] = [
-        ...read.friendLists.map((friendList) => toFriendListUpdate(friendList, command.clientId)),
-        ...read.rows.map(({ namespace, key, revision }) => ({
-            namespace,
-            key,
-            operation: 'delete' as const,
-            expectedRevision: revision
-        }))
-    ];
+    const [guard, ...effects] = toPageWrites(command, read);
     return {
         storage: guard === undefined ? null : computeRuntimeStateGuardedBatchWrite({
             guard,
@@ -138,6 +130,18 @@ export function computeAccountPageErasure(
         outbox: publication.outbox,
         result: { finished: read.finished, keptRooms: command.keptRooms }
     };
+}
+
+function toPageWrites({ clientId }: EraseAccountPageCommand, read: AccountPageRead) {
+    return [
+        ...read.friendLists.map((friendList) => toFriendListUpdate(friendList, clientId)),
+        ...read.rows.map(({ namespace, key, revision }) => ({
+            namespace,
+            key,
+            operation: 'delete' as const,
+            expectedRevision: revision
+        }))
+    ];
 }
 
 export function isNamedInFriendList(profile: FriendsProfile, clientId: string): boolean {
