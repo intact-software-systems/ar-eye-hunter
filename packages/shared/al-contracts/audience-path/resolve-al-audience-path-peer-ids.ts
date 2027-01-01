@@ -1,7 +1,7 @@
 import type { ALMessage } from '../al-contract.ts';
 import { resolveALRequestedAckAlgo } from '../normalize-al-qos-policy.ts';
+import type { ALLayoutChildCandidates, ALOverlayAdjacency } from '../resolve-al-owned-child-peer-ids.ts';
 import { isALSessionPlaced } from './is-al-session-placed.ts';
-import type { ALLayoutChildCandidates, ALOverlayAdjacency } from './resolve-al-owned-child-peer-ids.ts';
 
 export interface ResolveALAudiencePathPeerIdsInput {
     readonly msg: ALMessage;

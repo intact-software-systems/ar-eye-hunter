@@ -1,8 +1,8 @@
-import type { ALMessage } from '../al-contract.ts';
-import { resolveALFrozenMulticastAudience } from '../al-frozen-multicast-audience.ts';
-import type { ALMessagePlanningContext } from '../al-policy.ts';
-import { isALSessionPlaced } from './is-al-session-placed.ts';
-import { resolveALAudiencePathPeerIds } from './resolve-al-audience-path-peer-ids.ts';
+import type { ALMessage } from './al-contract.ts';
+import { resolveALFrozenMulticastAudience } from './al-frozen-multicast-audience.ts';
+import type { ALMessagePlanningContext } from './al-policy.ts';
+import { isALSessionPlaced } from './audience-path/is-al-session-placed.ts';
+import { resolveALAudiencePathPeerIds } from './audience-path/resolve-al-audience-path-peer-ids.ts';
 
 /** A layout's whole adjacency, every session's next hops, seen from this peer. */
 export interface ALOverlayAdjacency {

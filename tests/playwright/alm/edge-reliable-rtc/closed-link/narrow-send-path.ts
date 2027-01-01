@@ -1,6 +1,6 @@
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import { resolveALOwnedChildPeerIds } from '@shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
+import { resolveALOwnedChildPeerIds } from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
 
 /** Each session's neighbours, as an accepted layout names them. */
 export type EdgeTrialLayout = Readonly<Record<string, readonly string[]>>;

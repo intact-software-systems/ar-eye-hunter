@@ -6978,7 +6978,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts`,
   `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
   `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
-  `packages/shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts`,
+  `packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts`,
   `packages/shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts`,
   `packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts`,
   `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
@@ -16784,10 +16784,10 @@ Card G, a dead tab's message, asked on its own after the six:
   a review: with a closed link it missed no fewer pairs once the sender had sent again, and cost more copies.
 - Known cost: the spare paths are gone for these sends, and a resend can meet the same dead end; `docs/rallar-alm-limits.md`
   states it with figures. AR Eye Hunter's position relay to the director is such a send.
-- Code and tests: `packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts`,
-  `packages/shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts`,
+- Code and tests: `packages/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.ts`,
+  `packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts`,
   `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`;
-  `packages/tests/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.test.ts`.
+  `packages/tests/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial's pilot.
 
