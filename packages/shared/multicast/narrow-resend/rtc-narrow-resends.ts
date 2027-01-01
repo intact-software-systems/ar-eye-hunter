@@ -38,7 +38,6 @@ export namespace RtcNarrowResends {
     export interface TrackedPlanInput {
         readonly plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
         readonly effective: ALQosEffectivePolicy;
-        readonly presentPeerIds: readonly string[];
         /** The plan of a new send, from which its recipients' round trips count. */
         readonly isAdmission: boolean;
     }
@@ -90,7 +89,7 @@ export class RtcNarrowResends {
             return 'none';
         }
         if (send.waitMs !== undefined) {
-            this.#waits?.acceptMiss(recipientPeerIds, send.waitMs);
+            this.#waits?.acceptMiss(recipientPeerIds, send.waitMs, this.#dependencies.clock.nowMs());
         }
         const missed = { ...send, waitMs: send.waitMs && 2 * send.waitMs, measured: undefined };
         if (recipientPeerIds.length === 0) {
@@ -120,7 +119,7 @@ export class RtcNarrowResends {
 
     /** A resend keeps no receipt of its own; a first send waits as long as its recipients' round trips ask. */
     toTrackedPlan(input: RtcNarrowResends.TrackedPlanInput): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const { plan, effective, presentPeerIds, isAdmission } = input;
+        const { plan, effective, isAdmission } = input;
         const { msg, ackTracking } = plan;
         if (msg.id.resendsMsgId !== undefined) {
             return { ...plan, ackTracking: undefined };
@@ -128,12 +127,12 @@ export class RtcNarrowResends {
         if (ackTracking === undefined || !this.#isResentNarrowly(msg, effective)) {
             return plan;
         }
-        this.#waits?.keepOnly(new Set(presentPeerIds));
+        const nowMs = this.#dependencies.clock.nowMs();
         const known = this.#readSend(msg.id.msgId);
         const send = known ?? {
             ...toUnmeasuredSend(msg),
-            waitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds),
-            measured: isAdmission ? { sentAtMs: this.#dependencies.clock.nowMs(), peerIds: [] } : undefined
+            waitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds, nowMs),
+            measured: isAdmission ? { sentAtMs: nowMs, peerIds: [] } : undefined
         };
         if (known === undefined) {
             this.#setSend(msg.id.msgId, send);
@@ -167,7 +166,7 @@ export class RtcNarrowResends {
         const { sentAtMs, peerIds } = send.measured;
         const confirmedPeerIds = settlement.confirmedRecipientPeerIds.filter((id) => !peerIds.includes(id));
         for (const peerId of confirmedPeerIds) {
-            this.#waits.acceptRoundTrip(peerId, settlement.atMs - sentAtMs);
+            this.#waits.acceptRoundTrip(peerId, settlement.atMs - sentAtMs, settlement.atMs);
         }
         this.#setSend(settlement.msgId, {
             ...send,

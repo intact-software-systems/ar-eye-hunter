@@ -88,6 +88,13 @@ export namespace RtcSignedPublicationCarrier {
         servedRecipientPeerIds: readonly string[] | undefined
     ) => boolean;
 
+    export interface RepairTarget {
+        readonly msg: ALMessage;
+        readonly targetPeerId: string;
+        readonly receiptMode: ALAckAlgo;
+        readonly servedRecipientPeerIds: readonly string[] | undefined;
+    }
+
     /** One incoming frame as its room judged it: the plan before the room's refusal, and the plan after it. */
     export interface IncomingPlanInput {
         readonly msg: ALMessage;
@@ -270,7 +277,8 @@ export class RtcSignedPublicationCarrier {
         return refusal === undefined ? Either.ofRight(msg) : Either.ofLeft(toRtcRepairRefusalPlan(msg, refusal));
     }
 
-    private isRepairTargetAdmitted(input: RtcRepairTargetInput): boolean {
+    /** Whether a copy of an own message, or of one this page holds, may serve the target under the receipt it tracks. */
+    isRepairTargetAdmitted(input: RtcSignedPublicationCarrier.RepairTarget): boolean {
         const { msg } = input;
         return computeRtcRepairTargetAdmission({
             granted: this.isRepairedAsGranted(msg),
@@ -406,13 +414,6 @@ function toRtcGrantedLegRefusalDetail(failure: RtcPublicationSigningFailure): st
 
 /** A repair plan, or none when nothing is owed. */
 type RtcRepairPlan = ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined;
-
-interface RtcRepairTargetInput {
-    readonly msg: ALMessage;
-    readonly targetPeerId: string;
-    readonly receiptMode: ALAckAlgo;
-    readonly servedRecipientPeerIds: readonly string[] | undefined;
-}
 
 /**
  * A requester-targeted repair serves its requester only while the responder admits, under the receipt it tracks, the

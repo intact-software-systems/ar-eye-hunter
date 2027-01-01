@@ -487,21 +487,22 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private toNarrowResend(msg: ALMessage, request: ALOutboundRepairRequest): ALMessage | 'none' | undefined {
-        if (NARROW_RESEND === undefined) {
+        if (NARROW_RESEND === undefined || this.#publications.isGrantedPublication(msg)) {
             return undefined;
         }
         const { effective } = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
-        let resend: ALMessage | 'none' | undefined;
-        this.#publications.planRepair(msg, request, (isRepairTargetAdmitted) => {
-            resend = this.#narrowResends.toResend({
-                msg,
-                effective,
-                request,
-                isRecipientAdmitted: (peerId) => isRepairTargetAdmitted(peerId, effective.ack.algo, undefined)
-            });
-            return undefined;
+        return this.#narrowResends.toResend({
+            msg,
+            effective,
+            request,
+            isRecipientAdmitted: (targetPeerId) =>
+                this.#publications.isRepairTargetAdmitted({
+                    msg,
+                    targetPeerId,
+                    receiptMode: effective.ack.algo,
+                    servedRecipientPeerIds: undefined
+                })
         });
-        return resend;
     }
 
     /** A message of its own, so the retry of the one it resends has nothing left to send. */
@@ -1109,8 +1110,6 @@ export class WebRtcOverlayMulticastManager {
                 toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)
             ),
             effective: policy.effective,
-            presentPeerIds: this.readOutboundObservation(msg).room?.activeSessions
-                .map(({ sessionId }) => sessionId) ?? [],
             isAdmission: isRtcAdmissionStage(stage)
         });
         this.#publications.assertSignedPlanKept(original, planned);
