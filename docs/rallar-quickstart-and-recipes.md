@@ -825,13 +825,15 @@ server.ws.defineTopic<{ text: string; }>({
 ```
 
 `participation: 'members'` lets every active member publish and reaches every
-live member session. A room topic whose id starts with `room.granted.` is
-granted without a definition. Any other room topic that only some members may publish on, or
-receive, is declared `participation: 'granted'` with the server producers that
-may publish on it; owners and admins then grant members `publish` and
-`subscribe` on that exact topic through the publication-grant routes, the
-browser channel on it declares `access: 'granted'`, and a server publish of a
-room message on it names its `producerId`:
+live member session. A room topic that only some members may publish on, or
+receive, is a granted topic. It is granted when its id starts with
+`room.granted.`, which needs no definition, or when it is declared
+`participation: 'granted'` with the server producers that may publish on it.
+
+On either kind, owners and admins grant members `publish` and `subscribe` on
+that exact topic through the publication-grant routes, and the browser channel
+on it declares `access: 'granted'`. A server publish of a room message needs the
+declaration and names its `producerId`:
 
 ```ts
 server.ws.defineTopic<{ headline: string; }>({

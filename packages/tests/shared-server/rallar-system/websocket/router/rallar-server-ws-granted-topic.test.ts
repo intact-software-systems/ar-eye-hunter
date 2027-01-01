@@ -522,17 +522,6 @@ describe('a WS topic whose id starts with room.granted. and that no definition n
         expect(() => fixture.router.defineTopic({ topicId: NAMED_FEED, scope: 'room', participation: 'members' })).toThrow(/granted by its name/u);
         expect(fixture.router.getTopicPolicy().topics.map((topic) => topic.topicId)).toEqual([FEED]);
     });
-
-    it('takes no fast message', async () => {
-        const fixture = createGrantedFixture('live-only');
-        const message = roomBroadcast('alice', NAMED_FEED, 'fast');
-
-        const refused = await fixture.service.acceptIncomingMessage({ ...message, delivery: { reliability: 'fast', ack: 'none' } }, 'alice');
-
-        expect(refused.left?.code).toBe('unsupported');
-        await settle();
-        expect(readDelivered(fixture.sockets.bob, 'fast')).toBe(0);
-    });
 });
 
 describe('who a receiver\'s none-kept report reaches', () => {

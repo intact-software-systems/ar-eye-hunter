@@ -1,6 +1,6 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarWsUserTopicId, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
-import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-named-granted-rallar-ws-topic-id.ts';
+import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import {
     RALLAR_SERVER_WS_FANOUTS,
     type RallarServerWsFanout

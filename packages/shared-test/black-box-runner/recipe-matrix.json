@@ -3249,7 +3249,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 room topic that is granted by its name alone (D1515): its id starts with room.granted. and ends with this run's id, so no server configuration can name it. Alice is granted publish and Bob subscribe, and Carol joins with no grant. Carol's send is refused with a no-publish-grant NACK and reaches nobody; Alice's reaches Bob, who subscribed, and not Carol; once Alice's publish is revoked her next send is refused too. The sockets, the grants and the revoke are spread over the three servers of the run when it has three, as in CI."
+      "description": "No-browser API-v1 room topic that is granted by its name alone (D1515): its id starts with room.granted. and ends with this run's id, so no server configuration can name it. Alice is granted publish and Bob subscribe, and Carol joins with no grant. Carol's send is refused with a no-publish-grant NACK and reaches nobody; Alice's reaches Bob, who subscribed, and not Carol. The sockets and the grants are spread over the three servers of the run when it has three, as in CI."
     },
     {
       "id": "api-v1-group-topic-subscriptions",

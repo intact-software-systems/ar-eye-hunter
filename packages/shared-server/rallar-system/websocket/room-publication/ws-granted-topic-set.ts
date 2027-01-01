@@ -1,4 +1,4 @@
-import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-named-granted-rallar-ws-topic-id.ts';
+import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 
 /**
  * The granted topic ids: each one a definition declares `participation: 'granted'`, and each one granted by its name,

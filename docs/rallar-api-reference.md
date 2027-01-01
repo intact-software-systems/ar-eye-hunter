@@ -770,8 +770,8 @@ mutation request id only as the trailing `/requests/{requestId}` path segment
 Publication grants decide who publishes on, and who receives, a granted room
 topic: one whose id starts with `room.granted.`, which needs no server
 configuration, or one declared `participation: 'granted'` (see
-`ws.defineTopic` under Server Application). A grant is exact: one group, one principal, one `app.*` or
-`room.*` topic, never a wildcard, an implicit topic or a role. The grant and
+`ws.defineTopic` under Server Application). A grant is exact: one group, one
+principal, one `app.*` or `room.*` topic, never a wildcard or a role. The grant and
 revoke bodies are `{ topicId, publish, subscribe, reason? }`: `topicId` is one
 exact user topic (`app.` or `room.` followed by letters, digits, `.`, `_`, `:`
 or `-`, at most 128 characters, never `rallar.*`), at least one permission is
@@ -1591,19 +1591,20 @@ and reaches the room's audience; `granted` restricts the channel's topic to the
 room's publication grants (see Group Policy And State Routes above), and the
 topic must be granted on the server. A topic is granted when its id starts with
 `room.granted.`, so an app can create one at run time with no server
-configuration ([D1515](decisions/alm/d1515.md#d1515)), or when
-the server declares it `participation: 'granted'`. API-v1 defines no app topics: it installs its granted topics, with `scope: 'room'`, from the
-`grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
+configuration ([D1515](decisions/alm/d1515.md#d1515)), or when the server
+declares it `participation: 'granted'`. API-v1 defines no app topics: it
+installs its granted topics, with `scope: 'room'`, from the `grantedWsTopics`
+configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
 exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
 `members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
 each entry exactly `{ topicId, typeId?, fanout, allowsFast? }` (see
-`docs/environment-variables.md`). The topic's id and
-the server's declaration alone decide whether a topic is granted, on every
-carrier: the page reads the declarations at each connect (see Topic Policy
-below), so a send on a granted topic needs `publish`
-whether it leaves a granted channel, a `members` channel or a raw lane, and a
-grant on a topic that is not granted restricts nothing. A send on a channel
-declared `granted` whose topic is not granted ends `rejected` at the origin, `refused` `unsupported`, with no attempt. A
+`docs/environment-variables.md`). The topic's id and the server's declaration
+alone decide whether a topic is granted, on every carrier: the page reads the
+declarations at each connect (see Topic Policy below), so a send on a granted
+topic needs `publish` whether it leaves a granted channel, a `members` channel
+or a raw lane, and a grant on a topic that is not granted restricts nothing. A
+send on a channel declared `granted` whose topic is not granted ends `rejected`
+at the origin, `refused` `unsupported`, with no attempt. A
 `room.message<T>('name')` binding fills `members`. Any other value is refused
 `$.access` `invalid-access`, and a granted channel without a `topicId`
 `$.topicId` `missing-topic-id`. A granted channel's room multicast, listed or
@@ -2442,9 +2443,9 @@ receiver's snapshot, whether its origin marked it granted or the receiver reads
 its topic as granted. It is delivered only from a sender that holds `publish`
 there to a subscribed session, and is otherwise dropped or only forwarded, with
 no answer (`no-publish-grant`). A page that only receives on
-a channel declared `granted` whose topic is not granted gets no signal: it receives the topic as a `members` topic, on both carriers. A
-page from this build cannot connect to a server that predates `wsTopicPolicy`
-or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
+a channel declared `granted` whose topic is not granted gets no signal: it
+receives the topic as a `members` topic, on both carriers. A page
+from this build cannot connect to a server that predates `wsTopicPolicy` or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
 API before or with the web app. A page from an older build ignores the
 policy's `maxPayloadBytes` and a topic's `scope`. Over WS the server answers
 its send over the router's limit (`oversized`, NACK `overloaded`) and its
@@ -5071,8 +5072,9 @@ The server application exposes:
 - `ws.install()`
 - `ws.defineTopic(definition)`; `participation` is required: `'members'` reaches
   every live session of the room's active members, as an implicit topic does unless
-  its id starts with `room.granted.`, and `'granted'`, which requires `scope: 'room'` and `serverProducerIds`, admits
-  only principals holding effective `publish`, and the server producers it lists,
+  its id starts with `room.granted.`, and `'granted'`, which requires
+  `scope: 'room'` and `serverProducerIds`, admits only principals holding
+  effective `publish`, and the server producers it lists,
   and reaches only the live sessions of principals holding `subscribe` that
   subscribed to the topic, and `'server'`, which requires a reserved topic id
   (such as `rallar.server.room-snapshot`), `scope: 'room'` and

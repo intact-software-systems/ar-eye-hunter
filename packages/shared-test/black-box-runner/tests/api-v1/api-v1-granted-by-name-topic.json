@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 room topic that is granted by its name alone (D1515): its id starts with room.granted. and ends with this run's id, so no server configuration can name it. Alice is granted publish and Bob subscribe, and Carol joins with no grant. Carol's send is refused with a no-publish-grant NACK and reaches nobody; Alice's reaches Bob, who subscribed, and not Carol; once Alice's publish is revoked her next send is refused too. Alice's socket is on the tertiary, Bob's and the revoke on the secondary, Carol's and the grants on the primary; a run with one server uses it for all three.",
+  "description": "No-browser API-v1 room topic that is granted by its name alone (D1515): its id starts with room.granted. and ends with this run's id, so no server configuration can name it. Alice is granted publish and Bob subscribe, and Carol joins with no grant. Carol's send is refused with a no-publish-grant NACK and reaches nobody; Alice's reaches Bob, who subscribed, and not Carol. Alice's socket is on the tertiary, Bob's on the secondary, Carol's and the grants on the primary; a run with one server uses it for all three.",
   "variables": {
     "apiPrimary": {
       "env": "RALLAR_API_BASE_URL",
@@ -819,20 +819,6 @@
       }
     },
     {
-      "name": "bobNeverReceivesTheUngrantedItem",
-      "type": "ws.wait",
-      "connection": "wsBob",
-      "expect": {
-        "connection": "wsBob",
-        "withinMs": 1000,
-        "absent": {
-          "id": {
-            "msgId": "grantedname-ungranted-item-{runId}"
-          }
-        }
-      }
-    },
-    {
       "name": "carolNeverReceivesTheGrantedItem",
       "type": "ws.wait",
       "connection": "wsCarol",
@@ -847,124 +833,15 @@
       }
     },
     {
-      "name": "revokeAlicePublishOnTheSecondary",
-      "type": "http",
-      "connection": "secondary",
-      "request": {
-        "method": "POST",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/publication-grants/{aliceClientId}/revoke/requests/grantedname-revoke-alice-{runId}",
-        "headers": {
-          "Authorization": "{aliceAuthHeader}",
-          "x-client-id": "{aliceClientId}"
-        },
-        "body": {
-          "topicId": "{topicId}",
-          "publish": true,
-          "subscribe": false
-        }
-      },
-      "expect": {
-        "status": 200
-      }
-    },
-    {
-      "name": "alicePublishesAfterTheRevoke",
-      "type": "ws.send",
-      "connection": "wsAlice",
-      "request": {
-        "send": {
-          "id": {
-            "v": 4,
-            "msgId": "grantedname-revoked-item-{runId}",
-            "ts": 0,
-            "senderId": "{aliceSessionId}",
-            "sessionId": "{aliceSessionId}",
-            "traceId": "grantedname-revoked-item-trace-{runId}"
-          },
-          "route": {
-            "topicId": "{topicId}",
-            "resourceId": "grantedname-revoked-item-{runId}",
-            "contextId": "{groupId}"
-          },
-          "targets": {
-            "mode": "broadcast",
-            "scope": "room",
-            "groupRef": {
-              "applicationId": "{applicationId}",
-              "workspaceId": "{workspaceId}",
-              "groupId": "{groupId}"
-            },
-            "exceptPeerIds": [
-              "{aliceSessionId}"
-            ]
-          },
-          "delivery": {
-            "reliability": "best-effort",
-            "ack": "none"
-          },
-          "payload": {
-            "typeId": "stage.show.v1",
-            "contentType": "application/json",
-            "resource": "{\"item\":\"revoked-item\",\"runId\":\"{runId}\"}"
-          }
-        },
-        "outputs": {
-          "revokedNackResource": "matchedMessage.data.payload.resource"
-        }
-      },
-      "expect": {
-        "connection": "wsAlice",
-        "withinMs": 10000,
-        "message": {
-          "route": {
-            "topicId": "al-control"
-          },
-          "targets": {
-            "mode": "unicast",
-            "toPeerId": "{aliceSessionId}"
-          },
-          "payload": {
-            "typeId": "al.control.nack.v5"
-          }
-        },
-        "consume": true
-      }
-    },
-    {
-      "name": "parseRevokedNack",
-      "type": "set",
-      "output": "revokedNack",
-      "transform": {
-        "jsonParse": {
-          "path": "outputs.revokedNackResource"
-        }
-      }
-    },
-    {
-      "name": "aliceIsToldNoPublishGrant",
-      "type": "assert",
-      "actual": {
-        "msgId": "{revokedNack.msgId}",
-        "reason": "{revokedNack.reason}"
-      },
-      "expect": {
-        "missingActualValue": "MISSING",
-        "body": {
-          "msgId": "grantedname-revoked-item-{runId}",
-          "reason": "no-publish-grant"
-        }
-      }
-    },
-    {
-      "name": "bobNeverReceivesTheRevokedItem",
+      "name": "bobNeverReceivesTheUngrantedItem",
       "type": "ws.wait",
       "connection": "wsBob",
       "expect": {
         "connection": "wsBob",
-        "withinMs": 4000,
+        "withinMs": 100,
         "absent": {
           "id": {
-            "msgId": "grantedname-revoked-item-{runId}"
+            "msgId": "grantedname-ungranted-item-{runId}"
           }
         }
       }

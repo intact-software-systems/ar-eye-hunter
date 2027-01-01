@@ -1,9 +1,8 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { assertValidRallarWsUserTopicId, isReservedRallarWsTopicId } from '@shared/api/rallar-validation.ts';
-import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-named-granted-rallar-ws-topic-id.ts';
 import {
-    isRallarServerWsDeclaredGrantedTopic,
+    isNamedGrantedRallarWsTopicId,
     isRallarServerWsGrantedTopic
 } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
@@ -92,7 +91,7 @@ export class RallarServerWsTopicRegistry {
             return false;
         }
         const [removed] = this.definitions.splice(index, 1);
-        if (!isRallarServerWsDeclaredGrantedTopic(this.definitions, removed.topicId)) {
+        if (!isRallarServerWsGrantedTopic(this.definitions, removed.topicId)) {
             this.options.grantedTopics.delete(removed.topicId);
         }
         return true;

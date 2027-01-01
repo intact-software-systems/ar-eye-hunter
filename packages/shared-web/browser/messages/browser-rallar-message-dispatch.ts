@@ -625,11 +625,10 @@ export class BrowserRallarMessageDispatch {
      * participation and scope. A topic's limit is its declared one, else the WS server's own on a topic the server
      * carries; it binds every leg, and a topic the server does not carry has none. A fanout is what the WS server does
      * with its own copy, so it binds no leg on a topic the server does not carry; participation binds a granted topic id
-     * on every leg, carried or not. A topic is granted by its name (D1515) or by the
-     * policy's declaration; a granted delivery names
-     * its room, and the cached snapshot's publish refusal is advisory and spares either carrier; without one the server
-     * decides (D500). Any other topic's declared `room` scope binds every leg: its send names a room `GroupRef`, as the
-     * server asks before its room authorizer.
+     * on every leg, carried or not. A topic is granted by its name (D1515) or by the policy's declaration; a granted
+     * delivery names its room, and the cached snapshot's publish refusal is advisory and spares either carrier; without
+     * one the server decides (D500). Any other topic's declared `room` scope binds every leg: its send names a room
+     * `GroupRef`, as the server asks before its room authorizer.
      */
     private readPublicationRefusal(
         delivery: BrowserRallarMessageDispatch.Delivery

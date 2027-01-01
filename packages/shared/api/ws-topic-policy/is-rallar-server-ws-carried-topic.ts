@@ -1,5 +1,4 @@
 import { RALLAR_USER_WS_TOPIC_PREFIXES } from '../rallar-validation.ts';
-import { isRallarServerWsDeclaredGrantedTopic } from './is-rallar-server-ws-granted-topic.ts';
 import type {
     RallarServerWsSelectableMessage,
     RallarServerWsTopicDeclarations
@@ -17,6 +16,7 @@ export function isRallarServerWsCarriedTopic(
 ): boolean {
     const topicId = message.route.topicId;
     return resolveRallarServerWsTopicDeclaration(declarations.topics, message) !== undefined ||
-        declarations.allowImplicitUserTopics && !isRallarServerWsDeclaredGrantedTopic(declarations.topics, topicId) &&
+        declarations.allowImplicitUserTopics &&
+            !declarations.topics.some((topic) => topic.topicId === topicId && topic.participation === 'granted') &&
             RALLAR_USER_WS_TOPIC_PREFIXES.some((prefix) => topicId.startsWith(prefix));
 }

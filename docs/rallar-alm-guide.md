@@ -563,8 +563,8 @@ source wins where they differ. Granted topics and subscriptions are
 [preview](#preview-capabilities).
 
 **Who may publish.** On a `members` topic every active member of the room may publish; on a topic
-whose id starts with `room.granted.`, or that the server declares `participation: 'granted'`, only a principal its room grants `publish`, or a
-server producer the topic lists
+whose id starts with `room.granted.`, or that the server declares `participation: 'granted'`, only a
+principal its room grants `publish`, or a server producer the topic lists
 ([Group Policy And State Routes](./rallar-api-reference.md#group-policy-and-state-routes)). The WS
 server refuses any other send `no-publish-grant` or `topic-not-granted`
 ([`compute-room-publication-admission.ts`](../packages/shared-server/rallar-system/websocket/room-publication/compute-room-publication-admission.ts)).
