@@ -1261,13 +1261,26 @@ fault that was only read before building its repair.
   would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
   of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
   [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- Set-up times of the signaling rig: measure them in runs without the detailed RTC recording, apart from the runs that need it as evidence. With 30 agents it
+  made a set-up 2 to 3 times longer. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- An offer waits at the answering page until that page's own layout names the sender. With 30 pages on 4 cores 23 of 311 offers waited, 1.0 s at the median, 1.8 s
+  at most. First record what ends the wait (the layout, the next signal or the check once a second), and how often it happens with one page for each machine.
 - The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
   version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
-  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, and the comparison with 30 agents does not replace it.
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, its protocol and scripts are in
+  #1219's description, and the comparison with 30 agents does not replace it.
 - How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
-  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
+  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 3, 6 and 12 s (D1504). In local runs
   with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
   count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- API processes on separate hosts. Today all of them run on one host. Three parts change: one authority signs for all hosts and its key
+  stays off them, each host has an address of its own in place of the constant `RALLAR_REPLICA_LINK_HOSTNAME`, and the authority can be replaced
+  with two certificates for a while (D1264). A rollout must then stop all and start all across hosts (D1265).
+- The check before a rollout's stop (`scripts/hosted-rallar/controller/rallar-configuration-check.sh`, D1276) does not see four things: a port that is taken, a
+  database that is down, a migration that fails, and a setting that only a drop-in file of the unit (`<unit>.d/*.conf`) changes. Each shows only after
+  the stop. [read in code, not run]
+- `ensurePeerConnectionStarted` takes `isInitiator`, which only tests and one benchmark pass. The product opens a lane by the order of the two session ids. Without the
+  parameter 399 tests of 40 files fail, because their fixtures open lanes from the side that answers in the product: they need other session ids first. [run: this entry]
 - Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.

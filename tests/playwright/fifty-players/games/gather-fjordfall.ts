@@ -4,6 +4,7 @@ import { readRoomCode, startPlayer, together, type Player } from '../../fjordfal
 import { button, place } from '../../fjordfall/studio-controls.ts';
 import { asPlayer } from '../as-player.ts';
 import { computeOtherPlayers, toAccountAddress, type GameRoom, type GatherRoomInput } from './game-room.ts';
+import { readSeatShownAt } from './read-seat-shown-at.ts';
 
 const OFFERED_SEAT = 'Drive Creation 1';
 const SHOWN_WITHIN_MS = 25_000;
@@ -44,12 +45,7 @@ export async function gatherFjordfall({ pages, accountInvitationCode }: GatherRo
                 watchers: computeOtherPlayers(pages.length, player),
                 act: () => pages[player - 1].keyboard.press('e'),
                 readShownAt: {
-                    readInPage: (expected) => {
-                        const [offered, seat] = expected.split(':');
-                        const isOffered = [...document.querySelectorAll('button')]
-                            .some((candidate) => candidate.textContent?.includes(seat) && candidate.checkVisibility());
-                        return isOffered === (offered === 'offered') && Date.now();
-                    },
+                    readInPage: readSeatShownAt,
                     expected: `${takesSeat ? 'taken' : 'offered'}:${OFFERED_SEAT}`
                 }
             };
@@ -74,10 +70,10 @@ async function placeCreation(host: Page): Promise<void> {
 /** A driver leaves the seat facing away from it, so the host resets the world, which puts everyone back at the seat. */
 async function offerSeat(pages: readonly [Page, ...Page[]], lastDriver: number | null): Promise<void> {
     if (lastDriver !== null) {
-        const offer = button(pages[lastDriver - 1], OFFERED_SEAT);
-        await expect(offer).toBeHidden({ timeout: SHOWN_WITHIN_MS });
+        const driver = pages[lastDriver - 1];
+        await driver.waitForFunction(readSeatShownAt, `taken:${OFFERED_SEAT}`, { timeout: SHOWN_WITHIN_MS });
         await button(pages[0], 'Reset').click();
-        await expect(offer).toBeVisible({ timeout: SHOWN_WITHIN_MS });
+        await expect(button(driver, OFFERED_SEAT)).toBeVisible({ timeout: SHOWN_WITHIN_MS });
         await seeEveryoneInTheNewRound(pages);
     }
     for (const [index, page] of pages.entries()) {

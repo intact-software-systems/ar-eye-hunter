@@ -6,8 +6,8 @@ import { createRoomProcess, type RoomProcess } from './rtc-signal-room-fixture.t
 import { createRtcSignalingMessage, createRtcSignalingRoom, RTC_SIGNALING_ROOM } from './rtc-signaling-fixture.ts';
 
 const OTHER_SHARED_ROOM: GroupRef = { ...RTC_SIGNALING_ROOM, groupId: 'other-shared-room' };
-/** When a page sends the copies of an unanswered offer (RTC3), counted from the offer. */
-const COPIES_AT_MS = [2_000, 6_000, 14_000, 30_000] as const;
+/** When a page sends the copies of an unanswered offer (D1504), counted from the offer. */
+const COPIES_AT_MS = [3_000, 9_000, 21_000, 45_000] as const;
 
 /** Hands the process the offer or a copy of it, which the page sends as a message of its own. */
 async function sendOffer(

@@ -38,7 +38,7 @@ test('each pub/sub notice kind has a channel of its own', () => {
     assert.equal(new Set(channels).size, channels.length);
 });
 
-test('a live signalling notice reaches the live subscriber of another server and never the QueueBox key listener', async () => {
+test('a live notice reaches the live subscriber of another server and never the QueueBox key listener', async () => {
     const notification = createChannelRoutingNotificationPort();
     const queueBoxMessages: QueueBoxPubSubMessage[] = [];
     await createApiV1QueuePubSubBridge({

@@ -11,11 +11,8 @@ export function readRestartC(env: NodeJS.ProcessEnv): boolean {
         mode !== 'true' || !readLivenessCapture(env) ||
         env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1' ||
         !/^http:\/\/127\.0\.0\.1:\d+$/.test(env.VITE_RALLAR_API_BASE_URL_C ?? '') ||
-        [
-            'FORMATION_PRESSURE',
-            'RETRY_REPLAY',
-            'HEARTBEAT_DELAY'
-        ].some((key) => env['RALLAR_BLACK_BOX_' + key] !== undefined)
+        env.RALLAR_BLACK_BOX_FORMATION_PRESSURE !== undefined ||
+        env.RALLAR_BLACK_BOX_HEARTBEAT_DELAY !== undefined
     ) {
         throw new Error('Restart requires isolated liveness capture on loopback replica C');
     }

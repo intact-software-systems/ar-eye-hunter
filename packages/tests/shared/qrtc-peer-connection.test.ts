@@ -668,7 +668,7 @@ describe('QRtcPeerConnection', () => {
         expect(sent).toEqual(['Offer', 'IceCandidate']);
     });
 
-    it('sends an offer that met a closed socket again after 2 s, and reports no failure', async () => {
+    it('sends an offer that met a closed socket again after 3 s, and reports no failure', async () => {
         vi.useFakeTimers();
         vi.stubGlobal('WebSocket', TestWebSocket);
         onTestFinished(() => {
@@ -692,7 +692,7 @@ describe('QRtcPeerConnection', () => {
         const socket = TestWebSocket.instances.at(-1);
         socket?.open();
         await opening;
-        await vi.advanceTimersByTimeAsync(1_999);
+        await vi.advanceTimersByTimeAsync(2_999);
         expect(socket?.sent).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);
 

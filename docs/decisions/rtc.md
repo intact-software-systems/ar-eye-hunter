@@ -65,7 +65,8 @@ This list is closed. A new decision has a file of its own in `docs/decisions/rtc
 ### RTC3
 
 - Date: 2026-12-25
-- Status: In force; amended by [D1427](alm/d1427.md#d1427): a closed socket keeps one offer in memory and no copies in an outbox.
+- Status: In force; amended by [D1427](alm/d1427.md#d1427): a closed socket keeps one offer in memory and no copies in an outbox. Amended by
+  [D1504](alm/d1504.md#d1504): the first copy of an offer goes after 3 s, not 2 s.
 - Other entries: amends RTC2 (an offer the transport rejected) and [D1310](alm/d962-onwards.md#d1310) (its limit)
 - Decided by the orchestrating session under delegation, and open to being overturned by the maintainer.
 - Question: who repairs an offer or an answer that is lost on its way, and how fast? The browser fires
