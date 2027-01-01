@@ -12,11 +12,12 @@ M is O (today with bundled confirmations) with one change, off as shipped (`NARR
 - **The relays.** The id is new to them, so one that has finished the first message passes this one on. It goes one way to each recipient, by the rule of D1370, however many are missing.
 - **The recipient.** It knows both by the id of the first. Whichever comes first is handed to the app, under the first id. Each later one is confirmed and passed on like any message and not handed over. The server's copy has the first id and is treated alike.
 - **The receipt.** A confirmation of the new message counts for the first one's receipt. There is no second receipt, so the end, the hand-over to the server and its time stay today's.
-- **When.** M resends at today's times, after 2, 4 and 6 s. M2 waits as EB does: the round trip as measured, at least 0.5 s, twice as long after each copy, 8 s at most.
+- **When.** M resends at today's times, after 2, 4 and 6 s. M2 waits as EB does: the round trip as measured, at least 0.5 s, twice as long after each copy, 8 s at most. Both end when today's receipt ends, after 8 s, so the server takes over no sooner. EB with a server hands over after its last wait, which can be 1.5 s.
+- **The end.** A resend that still waits for a full channel ends with its message, as today's copies do.
 
 **What stays with today's resend:** ordered messages, a topic with a publication grant, a live value that a newer one replaces, and the receipts `hop`, `subtree` and `leader`. A list the sender chose is resent narrowly like the whole room.
 
-**Not added, as ordered:** EB's new try 250 ms after a refused copy. A resend that is refused waits for the next one. Each resend states its outcome (`narrow-resend` among the outbound diagnostics).
+**Not added, as ordered:** EB's new try 250 ms after a refused copy. The product tries a copy that a full channel refused again about every 50 ms, as it does today. The harness notes each resend and every try of it (`narrowResends` in a page's record), so refused ones can be counted.
 
 ## Written before the runs of the bench
 
@@ -31,3 +32,63 @@ Good network, one message a second in the whole room, 200 bytes, 90 s of sending
 - **No flood:** M sends at most O's data and confirmation frames a message, and 10 % more. No frame of a resend reaches a page twice from the same neighbour, and no page passes one on more than once to the same neighbour.
 - **Truth:** no pair missed that stayed 9 s (31 s on the bad networks), none doubled, no message `acknowledged` that somebody in the room lacks.
 - **Newcomers:** told, not judged. One round a cell is no comparison of ways; that is the joint test's.
+
+Written after the first runs, before the others: rounds 41201 and 41202 on the mobile-like network, since M stood out in round 41200; and round 41200 without the server with up to 8 resends.
+
+## What the bench showed
+
+All on 2027-01-01. O and M at commit `ebe5e6c2b`, M2 at the one after it, which changes M2 alone.
+
+**M failed the mark for traffic on the bad networks. M2 did not. Both reach the newcomer on the good one.**
+
+| Good network                                | T           | O         | M         | M2          | EB          |
+| ------------------------------------------- | ----------- | --------- | --------- | ----------- | ----------- |
+| 100 pages: newcomers late / by the server   | 14 / 13     | 14 / 13   | 14 / 0    | 14 / 0      | 14 / 0      |
+| 100 pages: most of them had it after        | 8 s         | 8 s       | 2 s       | under 1.5 s | under 1.5 s |
+| 100 pages: data and confirmation frames     | 253 + 1,770 | 254 + 491 | 253 + 491 | 265 + 499   | 270 + 186   |
+| 100 pages: kB a message                     | 3,922       | 2,530     | 2,493     | 2,565       | 1,958       |
+| 30 pages, two rounds: newcomers, not by RTC | 21 of 27    | 20 of 27  | 2 of 28   | 4 of 28     | 0 of 26     |
+
+| Mobile-like, 7 pages, rounds 41200 to 41202 | O          | M           | M2         | EB         |
+| ------------------------------------------- | ---------- | ----------- | ---------- | ---------- |
+| Data frames a message                       | 5.6 to 6.1 | 9.7 to 10.2 | 5.5 to 5.7 | 5.5 to 5.8 |
+| Pairs later than 1.5 s, all rounds          | 1,889      | 3,227       | 1,922      | 1,833      |
+| Handed to the server, all rounds            | 255        | 836         | 237        | 210        |
+
+- **Truth held in every run:** no pair missed with a server, none doubled, nobody wrongly confirmed. No resend went twice from one page to the same neighbour.
+- **Why M overloads a bad network,** by the counts and the code, not traced copy by copy: after a stall the links stay full. Each resend of M is a new message, so every page on the way queues one more copy, three times over, while in O a page that still waits for a neighbour adds none. The confirmations then come later than 2 s and the next resend follows. Poor network, one round: 10.1 data frames a message, O 6.8, M2 4.5.
+- **M2 resends once here** (`--today-receipt 2000x1`, as EB) and waits by the round trip. Which of the two keeps it light is not told apart.
+- **Without the server, up to 8 resends, 40 s of sending, one round:** M 15.3 data frames a message, O 6.1, M2 6.5. Within 3 s M served 79.0 % of the pairs, O 94.2 %, M2 94.4 %. So M2 stays light with 8 resends too, and the joint test must expect M to collapse there.
+- **M2's resend is not always narrow.** At 100 pages 5 of its 14 resends went through the whole mesh, about 225 frames each. Half a second after the send the sender's layout did not yet place the newcomer, and then the rule of D1370 finds no path. M's came after 2 s and took 1 to 5 frames each. EB sends by the same rule.
+
+**Another adjustment worth a test, not built:** a page that sends a resend could end the earlier one that still waits at it, and a resend to somebody whom no layout places yet could wait for the next layout.
+
+**Not shown:** the bench cannot reload or slow a page. A reload of the recipient between the copies is covered by tests over IndexedDB, of the sender by a reviewer's run.
+
+## If it ever shipped
+
+- **Size:** 698 lines added and 102 removed in `packages/shared`, 596 net, tests and harness aside. M without the setting for EB's times would need about 130 fewer.
+- **Needless then: almost nothing.** Today's resend stays for ordered, granted and replaceable messages and for the other receipts. Only what D1126 and D1161 do for the receipt `receiver` of an unordered message would lose its use.
+- **The style check** still has five findings on size (three files and a constructor), not solved for a trial.
+- **A page of an older release refuses a message with the new field,** so it would need two releases, as way O does.
+- **Database writes outside AppInbox: none added or widened.** The server never gets a resend. A page's own browser storage gets one more row for each message that a resend brought.
+
+| Ruling       | What it would change                                                                    |
+| ------------ | --------------------------------------------------------------------------------------- |
+| D1215, D1175 | The newcomer two steps away is no longer a stated limit                                 |
+| D25          | A retry is a new message, not the same one again                                        |
+| D686         | Holds for each id, but a page that finished the message sends again under another id    |
+| D1126, D1161 | No longer used for an unordered message with the receipt `receiver`                     |
+| D1370        | One way also for a message with a receipt, and when half of the room or more is missing |
+| D1390        | Holds. The record that the message was taken in may be that of its resend               |
+| D1475        | One message can have several ids, each made by its sender                               |
+| D756         | Each resend is signed anew, with one more signed field                                  |
+| D587, D596   | Pages forward confirmations of an id that the sender counts for another                 |
+| D56, D1440   | Hold. When and for whom the server takes over stays as it is                            |
+
+## For the joint trial
+
+- **The product:** `alm-edge-reliable-rtc-narrow-resend/m.patch` is O and M together, to be laid on the base in place of `o.patch`. As it lies there M is off, and the product behaves as O.
+- **The harness:** `alm-edge-reliable-rtc-narrow-resend/harness.patch`. It is the same for every way; a checkout without M builds its page too.
+- **M:** the options of O and `--narrow-resend today-times`. **M2:** `--narrow-resend early`. With a server add `--today-receipt 2000x1`, as EB resends once. Without one, `--today-receipt 2000x8 --narrow-ends-after 18000`.
+- Both were laid on `claude/alm-resend-wait-trial` at `7dda23d4c` without a conflict.
