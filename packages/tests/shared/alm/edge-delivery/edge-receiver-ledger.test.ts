@@ -149,10 +149,10 @@ describe('the receiver ledger of edge delivery', () => {
         ledger.acceptCopy(toCopy(2), START_MS + 50);
         expect(ledger.takeDueConfirmations(START_MS + 60)).toEqual([]);
 
-        expect(ledger.takeHeldConfirmations(START_MS + 60)).toMatchObject([
+        expect(ledger.takeHeldConfirmations(START_MS + 60, START_MS + 310)).toMatchObject([
             { statements: [{ senderId: 'ann', ranges: [[1, 2]], latest: { position: 2, heldMs: 10 } }] }
         ]);
-        expect(ledger.takeHeldConfirmations(START_MS + 70)).toEqual([]);
+        expect(ledger.takeHeldConfirmations(START_MS + 70, START_MS + 320)).toEqual([]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
 
