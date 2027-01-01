@@ -1,0 +1,56 @@
+# Public viewing: show a room to people who are not in it
+
+## The wish
+
+The maintainer, 2027-01-01: "let's build public viewing Option B. Then add that capability to applicable Rallar apps".
+Option B is a general feature of the Rallar Server that any app can use, with no code of any app in `apps/api-v1`.
+
+## What exists, read at `d0f8e2bc`
+
+- `registerGamePublicationRoutes` and `packages/shared-server/game/game-publication-*.ts` show Hearts and Trivia in Arena.
+  They work on the local test servers only: Arena's deployed page has no live feed.
+- **General parts:** each player agrees, one can withdraw and that ends the viewing, the viewer never enters the room,
+  and the link holds a random id and never the room.
+- **Parts tied to an app:** the view is computed in the API by `TemporaryGame.publication`, a function of the game. It
+  reads the game's state on the server. Once a game's rules run in the browsers there is no such state to read.
+- **Cost:** each viewer asks every 1.25 s, and each answer reads the room, the match, the accounts and the friends lists.
+- **Who can agree:** only players with an account. Players of a temporary room are guests and usually have none.
+- **Who cannot be used as a viewer:** a `spectator` is a member of the room. It gets the members' names, the move list and
+  every room message, so it suits an invited friend and not the public.
+
+## What a viewer must never get
+
+Cards in a hand, answers before they are shown, words to guess, names, account or session ids, the room's id, and its
+invitation. The platform cannot know what an app hides. So:
+
+- The app builds the view from nothing, field by field, in one pure function. It never copies its own state and removes fields.
+- The room's messages and moves never reach a viewer. The view is the only thing that crosses.
+
+## The shape
+
+1. **Agreement.** The room has one viewing record. A present player agrees, or withdraws. The view may pass while every
+   present player has agreed. A newcomer who has not agreed therefore stops the view at once. A withdrawal also ends the link.
+   The change goes through AppInbox. Nothing is written outside AppInbox.
+2. **The view.** One player's browser computes it and sends it as a live value on `room.viewing`. The server checks the
+   sender and the agreement from memory that is at most one second old, and hands the view to the viewers of every API process. It
+   stores no view and does not look into it.
+3. **Viewers.** A viewer opens a read-only socket with the viewing id. It can send nothing, holds no seat and has no row in the
+   database. The guest booking watch (`register-guest-booking-watch.ts`) is the pattern.
+4. **Page parts.** Shared React parts for the agreement and for the viewer, and a list of rooms whose players all chose
+   to be listed.
+
+Whether the view passes through the server or straight between browsers is put to the maintainer. Slice 1 is the same either way.
+For the question: a Bun server that hands a 257-byte view to 50 sockets once a second used 0.35% of one core and about
+46 MB an hour; 500 sockets used 1.7%. One run of 8 s each, one machine, without the platform's own checks. Straight between browsers, a
+viewer learns the player's network address.
+
+## Slices
+
+1. Agreement: contract, service, routes, browser class, black-box recipe.
+2. The view: sending, the viewers' sockets, several API processes, an end-to-end test of what a viewer receives.
+3. Shared page parts and the list. Then propose the apps to the maintainer before any app changes.
+4. Remove the old publication code once no game uses it. Hearts and Trivia leave the API in their own pull requests.
+
+## Needs the maintainer's yes
+
+Every new limit or default, every merge that updates the live servers, and each app that gets the feature.
