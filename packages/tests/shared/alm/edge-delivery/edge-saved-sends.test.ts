@@ -122,7 +122,9 @@ describe('a saved room send over RTC whose page reloads', () => {
             await room.run(9_000, 100);
 
             const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
-            expect(end!.atMs - backAtMs).toBeGreaterThan(3_900);
+            // Today's receipts have 5 s left. This way the page last saved the send 2 s after it, with its second copy, and
+            // the third was due 4 s later: only from then on is it known to be away.
+            expect(end!.atMs - backAtMs).toBeGreaterThan(sendingSessionIds === undefined ? 1_900 : 3_900);
             expect(end!.atMs - backAtMs).toBeLessThan(5_100);
         });
 

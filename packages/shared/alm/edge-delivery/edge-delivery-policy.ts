@@ -11,9 +11,10 @@ export interface EdgeDeliveryPolicy {
 
 /** How long a copy waits for a recipient's confirmation before it goes again. */
 export interface EdgeResendWaitPolicy {
-    /** Before the first measured round trip to the recipient. */
+    /** Before the page has measured a round trip to anybody. */
     readonly initialMs: number;
     readonly minMs: number;
+    /** For a measured wait and for one that was doubled after a miss. */
     readonly maxMs: number;
 }
 
@@ -52,7 +53,7 @@ const CONFIRMATION_HOLD_MS = 25;
 
 export const EDGE_DELIVERY_DEFAULT_POLICY: EdgeDeliveryPolicy = Object.freeze({
     sender: Object.freeze({
-        resendWait: Object.freeze({ initialMs: 500, minMs: 500, maxMs: 2_000 }),
+        resendWait: Object.freeze({ initialMs: 2_000, minMs: 500, maxMs: 4_000 }),
         refusedRetryMs: 250,
         shareResendMs: 50,
         confirmationHoldMs: CONFIRMATION_HOLD_MS,

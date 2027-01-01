@@ -16,7 +16,7 @@ interface ReceivedStream {
     readonly lowestOpenPosition: number;
     /** The page may have joined just before it, so what lies below it is not asked for. */
     readonly firstPosition: number;
-    readonly latest: { readonly position: number; readonly arrivedAtMs: number; };
+    readonly latest: { readonly position: number; readonly copyNumber: number; readonly arrivedAtMs: number; };
     /** The sender was asked for every position missing up to here. */
     readonly askedThroughPosition: number;
 }
@@ -36,6 +36,8 @@ export namespace EdgeReceiverLedger {
         readonly stream: string;
         readonly position: number;
         readonly lowestOpenPosition: number;
+        /** Which of its message's copies it is, as its sender counts them. */
+        readonly number: number;
         /** One way brought its sender nothing, so the answer takes another one too. */
         readonly takesEveryWay: boolean;
     }
@@ -45,7 +47,7 @@ export namespace EdgeReceiverLedger {
         readonly senderId: string;
         readonly stream: string;
         readonly ranges: readonly PositionRange[];
-        readonly latest: { readonly position: number; readonly heldMs: number; };
+        readonly latest: { readonly position: number; readonly copyNumber: number; readonly heldMs: number; };
         /** It misses positions up to here, longer than reordering explains, and wants them now. */
         readonly asksThrough: number | undefined;
     }
@@ -192,7 +194,7 @@ function toReceivedStream(
             .slice(-AL_MESSAGE_RESOURCE_LIMITS.repairRanges),
         lowestOpenPosition,
         firstPosition: known?.firstPosition ?? copy.position,
-        latest: { position: copy.position, arrivedAtMs: nowMs },
+        latest: { position: copy.position, copyNumber: copy.number, arrivedAtMs: nowMs },
         askedThroughPosition: known?.askedThroughPosition ?? 0
     };
 }
@@ -210,7 +212,7 @@ function toStatement(stream: ReceivedStream, nowMs: number): EdgeReceiverLedger.
         senderId,
         stream: stream.stream,
         ranges,
-        latest: { position: latest.position, heldMs: nowMs - latest.arrivedAtMs },
+        latest: { position: latest.position, copyNumber: latest.copyNumber, heldMs: nowMs - latest.arrivedAtMs },
         asksThrough: isGapOpen ? askedThroughPosition : undefined
     };
 }

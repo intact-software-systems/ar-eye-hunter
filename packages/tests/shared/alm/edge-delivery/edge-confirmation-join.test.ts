@@ -23,7 +23,7 @@ interface WrittenFrame {
 }
 
 function createConfirmation(selfSessionId: string) {
-    const statement = { senderId: 'ann', stream: 's', ranges: [[1, 1]], latest: { position: 1, heldMs: 0 }, asksThrough: undefined } as const;
+    const statement = { senderId: 'ann', stream: 's', ranges: [[1, 1]], latest: { position: 1, copyNumber: 1, heldMs: 0 }, asksThrough: undefined } as const;
     return toEdgeConfirmationMessage({ selfSessionId, groupRef: ORIGIN_ROOM, statements: [statement], takesOtherWay: false, nowMs: 0, expiresAtMs: 8_000 });
 }
 

@@ -52,7 +52,7 @@ describe.each([
         const { room, countAdmissions } = createBudgetedRoom();
         room.loses = () => true;
         await room.page('a').enqueue(createRoomSend('a', 'hello'));
-        await room.run(5_000, 100);
+        await room.run(7_000, 100);
 
         expect(room.carried.length).toBeGreaterThan(2);
         expect(countAdmissions().a).toEqual({ own: 1, inbound: 0 });

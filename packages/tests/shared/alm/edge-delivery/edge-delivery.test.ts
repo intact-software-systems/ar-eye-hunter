@@ -124,7 +124,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
 
-        await room.run(450);
+        await room.run(1_900);
         expect(room.deliveredIds('d')).toEqual([]);
         await room.run(500);
 
@@ -132,6 +132,24 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.countCopiesTo('c')).toBe(1);
         expect(room.countCopiesTo('e')).toBe(1);
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
+    it.each([
+        // Only the first few go again, before the page has measured anything.
+        ['this way, which measures it, 20 messages and 3 again', undefined, 23],
+        ['today\'s way, 20 messages all twice', [], 40]
+    ])('sends over a slow network that loses nothing, %s', async (_name, sendingSessionIds, frameCount) => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+        room.linkDelayMs = 1_500;
+        const messages = Array.from({ length: 20 }, (_, index) => createRoomSend('a', `message ${index}`));
+        for (const message of messages) {
+            await room.page('a').enqueue(message);
+            await room.run(1_000, 500);
+        }
+        await room.run(6_000, 500);
+
+        expect(messages.map((message) => room.isConfirmedBy('a', message, 'b'))).toEqual(messages.map(() => true));
+        expect(room.carried.filter(({ toPeerId }) => toPeerId === 'b')).toHaveLength(frameCount);
     });
 
     it('asks for a lost message as soon as the next one shows the gap, long before the sender\'s timer', async () => {
@@ -156,7 +174,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
 
-        await room.run(1_000);
+        await room.run(2_500);
 
         expect(room.countCopiesTo('d')).toBe(2);
         // The application's own gate drops the second by its id, as it does a copy over the other carrier.
@@ -243,12 +261,12 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             ['on the way of the confirmation', isBetween('d', 'b')],
             ['on the way of the copy', (frame: EdgeRoomFrame) => isBetween('b', 'd')(frame) || (isBetween('c', 'd')(frame) && Date.now() < SENT_AT_MS + 400)],
             ['both ways', (frame: EdgeRoomFrame) => isBetween('b', 'd')(frame) || isBetween('d', 'b')(frame)]
-        ])('confirms a message with the second resend when it is %s', async (_name, loses) => {
+        ])('confirms in time the first message of a page, with its second resend, when it is %s', async (_name, loses) => {
             const room = new EdgeRoom({ layout: TWO_WAYS });
             room.loses = loses;
             const message = createRoomSend('a', 'hello');
             await room.page('a').enqueue(message);
-            await room.run(3_000);
+            await room.run(6_500);
 
             expect(room.deliveredIds('d')).toContain(message.id.msgId);
             expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
@@ -256,6 +274,8 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
 
         it('takes one way for the first resend and for the confirmations before the second, every way for that, and two ways for its answer', async () => {
             const room = new EdgeRoom({ layout: TWO_WAYS });
+            await room.page('a').enqueue(createRoomSend('a', 'measured'));
+            await room.run(200);
             room.loses = ({ message }) => isALEdgeConfirmation(message) && message.id.senderId === 'd';
             await room.page('a').enqueue(createRoomSend('a', 'hello'));
             const readWays = async (ms: number) => {
@@ -269,9 +289,9 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             };
 
             expect(await readWays(400)).toEqual({ copies: ['b', 'c'], confirmations: ['b'] });
-            expect(await readWays(600), 'the first resend').toEqual({ copies: ['b'], confirmations: ['b'] });
-            expect(await readWays(1_000), 'the second resend').toEqual({ copies: ['b', 'c'], confirmations: ['b', 'c'] });
-            expect(await readWays(2_000), 'a later one').toEqual({ copies: ['b'], confirmations: ['b'] });
+            expect(await readWays(700), 'the first resend').toEqual({ copies: ['b'], confirmations: ['b'] });
+            expect(await readWays(2_000), 'the second resend').toEqual({ copies: ['b', 'c'], confirmations: ['b', 'c'] });
+            expect(await readWays(3_700), 'a later one').toEqual({ copies: ['b'], confirmations: ['b'] });
         });
     });
 
@@ -283,7 +303,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         }
         await room.run(100);
         room.loses = () => false;
-        await room.run(1_500);
+        await room.run(2_500);
 
         expect(room.deliveredIds('b')).toHaveLength(20);
         expect(room.carried.filter(isConfirmation).length).toBeLessThan(6);
@@ -735,7 +755,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd' && (lost += 1) === 1;
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
-        await room.run(900);
+        await room.run(2_400);
 
         expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
         expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });

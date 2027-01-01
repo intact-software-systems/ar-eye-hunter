@@ -27,7 +27,7 @@ const STATEMENT: EdgeReceiverLedger.Statement = {
     senderId: 'ann',
     stream: 's1',
     ranges: [[1, 4], [6, 6]],
-    latest: { position: 6, heldMs: 12 },
+    latest: { position: 6, copyNumber: 3, heldMs: 12 },
     asksThrough: 6
 };
 
@@ -79,7 +79,7 @@ describe('the frames of edge delivery', () => {
         expect(frame.payload.typeId).toBe(AL_EDGE_COPY_TYPE_ID);
         expect(frame.delivery).toEqual({ reliability: 'best-effort', ack: 'none' });
         expect(decodeEdgeCopyHead(frame)).toEqual({
-            stamp: { stream: 's1', position: 7, lowestOpenPosition: 3 },
+            stamp: { stream: 's1', position: 7, lowestOpenPosition: 3, number: 2 },
             typeId: 'chat.v1'
         });
         expect(decodeEdgeCopiedMessage(frame)).toMatchObject({
@@ -110,8 +110,10 @@ describe('the frames of edge delivery', () => {
 
     it.each([
         ['a control as its message', { type: 'al.control.ack.v3' }],
-        ['a lowest open position above its own', { at: ['s1', 2, 3] }],
-        ['a position that is no number', { at: ['s1', '2', 1] }],
+        ['a lowest open position above its own', { at: ['s1', 2, 3, 1] }],
+        ['a position that is no number', { at: ['s1', '2', 1, 1] }],
+        ['no number of its own', { at: ['s1', 2, 1] }],
+        ['a number that none has', { at: ['s1', 2, 1, 0] }],
         ['an id that is not a page\'s', { id: 'somebody-else' }],
         ['an exclusive message', { delivery: { reliability: 'at-least-once', ack: 'receiver', ownership: 'exclusive' } }]
     ])('takes a copy for no message when it has %s', (_name, change) => {
@@ -172,10 +174,11 @@ describe('the frames of edge delivery', () => {
     });
 
     it.each([
-        ['ranges that overlap', [['ann', 's1', [[1, 4], [4, 6]], 6, 0, 0]]],
-        ['a range that runs backwards', [['ann', 's1', [[4, 1]], 4, 0, 0]]],
-        ['a hold below nothing', [['ann', 's1', [[1, 1]], 1, -5, 0]]],
-        ['more ranges than any page states', [['ann', 's1', Array.from({ length: 200 }, (_, index) => [index * 2 + 1, index * 2 + 1]), 1, 0, 0]]]
+        ['ranges that overlap', [['ann', 's1', [[1, 4], [4, 6]], 6, 1, 0, 0]]],
+        ['a range that runs backwards', [['ann', 's1', [[4, 1]], 4, 1, 0, 0]]],
+        ['a hold below nothing', [['ann', 's1', [[1, 1]], 1, 1, -5, 0]]],
+        ['a copy number that no page gives', [['ann', 's1', [[1, 1]], 1, 0.5, 0, 0]]],
+        ['more ranges than any page states', [['ann', 's1', Array.from({ length: 200 }, (_, index) => [index * 2 + 1, index * 2 + 1]), 1, 1, 0, 0]]]
     ])('hears nothing in a confirmation with %s', (_name, statements) => {
         expect(decodeEdgeStatements(withResource(createConfirmation('bob'), JSON.stringify(statements)), 'ann')).toEqual([]);
     });

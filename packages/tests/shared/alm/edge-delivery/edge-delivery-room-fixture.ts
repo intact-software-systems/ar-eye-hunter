@@ -51,6 +51,13 @@ export interface EdgeRoomReload {
     readonly watch?: (resumed: readonly ALMessage[]) => void;
 }
 
+interface UnderwayFrame {
+    readonly fromPeerId: string;
+    readonly toPeerId: string;
+    readonly text: string;
+    readonly arrivesAtMs: number;
+}
+
 /** One frame on one link. */
 export interface EdgeRoomFrame {
     readonly fromPeerId: string;
@@ -60,7 +67,7 @@ export interface EdgeRoomFrame {
 
 /**
  * Real RTC pages of one room, each with its own ingress, carrier and ledgers, joined by the links of a layout. `loses`
- * says which frames a link loses; whatever is left arrives at once.
+ * says which frames a link loses; whatever is left arrives after `linkDelayMs`.
  */
 export class EdgeRoom {
     readonly pages = new Map<string, RtcRelayOverlayFixture>();
@@ -69,12 +76,15 @@ export class EdgeRoom {
     /** How many frames that were. */
     linkFrameCount = 0;
     loses: (frame: EdgeRoomFrame) => boolean = () => false;
+    /** How long each link takes for a frame from now on. */
+    linkDelayMs = 0;
     private readonly input: EdgeRoomInput;
     private readonly layout: NextHops;
     /** Each goes with the page that it stands for, and takes nothing any more once that page is gone. */
     private readonly lives = new Map<string, { isOver: boolean; }>();
     private readonly readCounts = new Map<string, number>();
     private readonly endedSessionIds = new Set<string>();
+    private underway: UnderwayFrame[] = [];
 
     constructor(input: EdgeRoomInput) {
         this.input = input;
@@ -174,7 +184,7 @@ export class EdgeRoom {
         );
     }
 
-    /** Carries every new frame until no link has one. */
+    /** Carries every new frame until no link has one that arrives by now. */
     async exchange(): Promise<void> {
         for (let moved = true; moved;) {
             moved = false;
@@ -186,6 +196,22 @@ export class EdgeRoom {
                     moved = await this.carryFresh(fromPeerId, toPeerId) || moved;
                 }
             }
+            moved = await this.arriveUnderway() || moved;
+        }
+    }
+
+    private async arriveUnderway(): Promise<boolean> {
+        const arrived = this.underway.filter(({ arrivesAtMs }) => arrivesAtMs <= Date.now());
+        this.underway = this.underway.filter((frame) => !arrived.includes(frame));
+        for (const { fromPeerId, toPeerId, text } of arrived) {
+            await this.arrive(text, fromPeerId, toPeerId);
+        }
+        return arrived.length > 0;
+    }
+
+    private async arrive(text: string, fromPeerId: string, toPeerId: string): Promise<void> {
+        if (!this.endedSessionIds.has(toPeerId)) {
+            await this.page(toPeerId).receiveFrame(text, fromPeerId);
         }
     }
 
@@ -228,8 +254,14 @@ export class EdgeRoom {
             const frames = messages.map((message) => ({ fromPeerId, toPeerId, message }));
             this.carried.push(...frames);
             this.linkFrameCount += 1;
-            if (!this.endedSessionIds.has(toPeerId) && !frames.some((frame) => this.loses(frame))) {
-                await this.page(toPeerId).receiveFrame(text, fromPeerId);
+            if (frames.some((frame) => this.loses(frame))) {
+                continue;
+            }
+            if (this.linkDelayMs > 0) {
+                this.underway.push({ fromPeerId, toPeerId, text, arrivesAtMs: Date.now() + this.linkDelayMs });
+            }
+            else {
+                await this.arrive(text, fromPeerId, toPeerId);
             }
         }
         return fresh.length > 0;

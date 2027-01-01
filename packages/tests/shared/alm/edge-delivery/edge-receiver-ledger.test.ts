@@ -22,6 +22,7 @@ function toCopy(position: number, copy: Partial<EdgeReceiverLedger.Copy> = {}): 
         senderId: 'ann',
         stream: 's',
         position,
+        number: 1,
         lowestOpenPosition: 1,
         takesEveryWay: false,
         ...copy
@@ -40,7 +41,7 @@ describe('the receiver ledger of edge delivery', () => {
                 senderId: 'ann',
                 stream: 's',
                 ranges: [[1, 1]],
-                latest: { position: 1, heldMs: 3 },
+                latest: { position: 1, copyNumber: 1, heldMs: 3 },
                 asksThrough: undefined
             }],
             takesOtherWay: false
@@ -101,6 +102,16 @@ describe('the receiver ledger of edge delivery', () => {
         expect(ledger.takeDueConfirmations(START_MS + 200)).toMatchObject([{ statements: [{ ranges: [[1, 2]] }], takesOtherWay: true }]);
         ledger.acceptCopy(toCopy(3), START_MS + 300);
         expect(ledger.takeDueConfirmations(START_MS + 400)).toMatchObject([{ takesOtherWay: false }]);
+    });
+
+    it('names the copy that came last, also when that is an older one of the message', () => {
+        const ledger = createLedger();
+        ledger.acceptCopy(toCopy(1, { number: 2 }), START_MS);
+        ledger.acceptCopy(toCopy(1, { number: 1 }), START_MS + 10);
+
+        expect(ledger.takeDueConfirmations(START_MS + 30)).toMatchObject([
+            { statements: [{ latest: { position: 1, copyNumber: 1, heldMs: 20 } }] }
+        ]);
     });
 
     it('asks for a gap once it outlasts reordering, and not when the missing copy came meanwhile', () => {

@@ -35,11 +35,12 @@ const MESSAGE_ID_LENGTH = 36;
 const ACK_MODES: readonly ALAckMode[] = ['none', 'receiver', 'all-logical-recipients', 'group-leader'];
 const MAX_TYPE_ID_LENGTH = AL_MESSAGE_RESOURCE_LIMITS.routeIdCharacters;
 
-/** Where a copy stands in its sender's stream. */
+/** Where a copy stands in its sender's stream, and which copy of its message it is. */
 export interface EdgeCopyStamp {
     readonly stream: string;
     readonly position: number;
     readonly lowestOpenPosition: number;
+    readonly number: number;
 }
 
 /**
@@ -48,7 +49,7 @@ export interface EdgeCopyStamp {
  * room, is that of the copy's own envelope. Most of a large room's traffic is these two frames, so they name little.
  */
 interface EdgeCopyWire {
-    readonly at: readonly [stream: string, position: number, lowestOpenPosition: number];
+    readonly at: readonly [stream: string, position: number, lowestOpenPosition: number, number: number];
     /** The random part of the message's id, which names the sender beside it. */
     readonly id: string;
     readonly type: string;
@@ -58,14 +59,15 @@ interface EdgeCopyWire {
 }
 
 /**
- * A statement on the wire: the sender answered, its stream, the ranges, the last arrival with its hold, and the position
- * up to which it asks, 0 for no ask.
+ * A statement on the wire: the sender answered, its stream, the ranges, the last arrival as its position, the number
+ * of its copy and its hold, and the position up to which it asks, 0 for no ask.
  */
 type EdgeStatementWire = readonly [
     senderId: string,
     stream: string,
     ranges: readonly PositionRange[],
     latestPosition: number,
+    latestCopyNumber: number,
     heldMs: number,
     asksThrough: number
 ];
@@ -100,7 +102,7 @@ export interface ToEdgeConfirmationMessageInput {
 export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): ALMessage {
     const { proof: _proof, diagnostics: _diagnostics, qos, actions, ordering: _ordering, ...envelope } = message;
     const wire: EdgeCopyWire = {
-        at: [copy.stream, copy.position, copy.lowestOpenPosition],
+        at: [copy.stream, copy.position, copy.lowestOpenPosition, copy.number],
         id: toALMessageIdRandomPart(message.id.msgId),
         type: message.payload.typeId,
         delivery: toStatedDelivery(message.delivery),
@@ -185,8 +187,8 @@ export function decodeEdgeCopyHead({ payload }: ALMessage): EdgeCopyHead | undef
     if (wire === undefined) {
         return undefined;
     }
-    const [stream, position, lowestOpenPosition] = wire.at;
-    return { stamp: { stream, position, lowestOpenPosition }, typeId: wire.type };
+    const [stream, position, lowestOpenPosition, number] = wire.at;
+    return { stamp: { stream, position, lowestOpenPosition, number }, typeId: wire.type };
 }
 
 /** The message as its sender gave it, under its own id. Undefined for a frame that no page makes. */
@@ -227,16 +229,16 @@ export function decodeEdgeStatements(
 
 function toStatementWire(statement: EdgeReceiverLedger.Statement): EdgeStatementWire {
     const { senderId, stream, ranges, latest, asksThrough } = statement;
-    return [senderId, stream, ranges, latest.position, latest.heldMs, asksThrough ?? 0];
+    return [senderId, stream, ranges, latest.position, latest.copyNumber, latest.heldMs, asksThrough ?? 0];
 }
 
 function toStatement(wire: EdgeStatementWire): EdgeReceiverLedger.Statement {
-    const [senderId, stream, ranges, latestPosition, heldMs, asksThrough] = wire;
+    const [senderId, stream, ranges, latestPosition, latestCopyNumber, heldMs, asksThrough] = wire;
     return {
         senderId,
         stream,
         ranges,
-        latest: { position: latestPosition, heldMs },
+        latest: { position: latestPosition, copyNumber: latestCopyNumber, heldMs },
         asksThrough: asksThrough === 0 ? undefined : asksThrough
     };
 }
@@ -264,8 +266,8 @@ function isEdgeCopyWire(value: unknown): value is EdgeCopyWire {
 }
 
 function isCopyPlace(value: unknown): value is EdgeCopyWire['at'] {
-    return Array.isArray(value) && value.length === 3 && isStreamId(value[0]) && isPosition(value[1]) &&
-        isPosition(value[2]) && value[2] <= value[1];
+    return Array.isArray(value) && value.length === 4 && isStreamId(value[0]) && isPositiveInteger(value[1]) &&
+        isPositiveInteger(value[2]) && value[2] <= value[1] && isPositiveInteger(value[3]);
 }
 
 function isSharedDelivery(value: unknown): value is ALDelivery {
@@ -281,10 +283,10 @@ function isActions(value: unknown): value is ALActions {
 }
 
 function isStatementWire(value: unknown): value is EdgeStatementWire {
-    return Array.isArray(value) && value.length === 6 && typeof value[0] === 'string' && isStreamId(value[1]) &&
-        isPositionRanges(value[2]) && isPosition(value[3]) &&
-        typeof value[4] === 'number' && Number.isFinite(value[4]) && value[4] >= 0 &&
-        (value[5] === 0 || isPosition(value[5]));
+    return Array.isArray(value) && value.length === 7 && typeof value[0] === 'string' && isStreamId(value[1]) &&
+        isPositionRanges(value[2]) && isPositiveInteger(value[3]) && isPositiveInteger(value[4]) &&
+        typeof value[5] === 'number' && Number.isFinite(value[5]) && value[5] >= 0 &&
+        (value[6] === 0 || isPositiveInteger(value[6]));
 }
 
 /** Rising ranges that do not touch. */
@@ -295,7 +297,7 @@ function isPositionRanges(value: unknown): value is readonly PositionRange[] {
 }
 
 function isPositionRange(value: unknown): value is PositionRange {
-    return Array.isArray(value) && value.length === 2 && isPosition(value[0]) && isPosition(value[1]) &&
+    return Array.isArray(value) && value.length === 2 && isPositiveInteger(value[0]) && isPositiveInteger(value[1]) &&
         value[0] <= value[1];
 }
 
@@ -303,6 +305,6 @@ function isStreamId(value: unknown): value is string {
     return typeof value === 'string' && value.length > 0 && value.length <= MAX_STREAM_ID_LENGTH;
 }
 
-function isPosition(value: unknown): value is number {
+function isPositiveInteger(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 }
