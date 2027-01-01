@@ -24,13 +24,13 @@ export interface ResolveALAudiencePathPeerIdsInput {
  * The next hops of an edge delivery frame: one shortest path to each recipient instead of every way there is, which in a
  * mesh is the whole room (D1370). A copy that names half or more of the sessions its layout places takes every way, as
  * today's sends to the room do; a confirmation takes its paths however many senders it names, and the other way too when it
- * answers such a copy. The accepted layout decides. A replaced one still in force only serves where the accepted one has no
- * open way: pages that followed both would pass one confirmation on over most of the mesh. The rare answer on two ways takes
- * them in both, as it is the one that has to come through. Beside an open neighbour, one
- * whose link is closed stays in the answer when no other way leads to its recipient. Empty when no open neighbour leads to
- * a recipient this peer owes: the frame's two ends repair that sooner, and cheaper, than every neighbour carrying it.
- * Undefined for any other message, for a copy that is to take every way, and where no layout places a recipient, which
- * leaves the choice to the caller.
+ * answers such a copy. The accepted layout decides, also whether a copy names half. A replaced one still in force only
+ * serves where the accepted one has no open way: pages that followed both would pass one confirmation on over most of the
+ * mesh. The rare answer on two ways takes them in both, as it is the one that has to come through. Beside an open
+ * neighbour, one whose link is closed stays in the answer when no other way leads to its recipient. Empty when no open
+ * neighbour leads to a recipient this peer owes: the frame's two ends repair that sooner, and cheaper, than every neighbour
+ * carrying it. Undefined for any other message, for a copy that is to take every way, and where no layout places a
+ * recipient, which leaves the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { layouts, msg, recipientPeerIds } = input;
@@ -38,7 +38,8 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
         return undefined;
     }
     const layoutPaths = layouts.flatMap((layout) => toLayoutPaths(msg, recipientPeerIds, layout) ?? []);
-    if (layoutPaths.length === 0) {
+    const [firstPaths] = layoutPaths;
+    if (firstPaths === undefined || (isALEdgeCopy(msg) && isHalfOfLayout(recipientPeerIds, firstPaths))) {
         return undefined;
     }
     if (isALEdgeOtherWayConfirmation(msg)) {
@@ -64,8 +65,8 @@ interface LayoutPaths {
 }
 
 /**
- * Undefined when the layout does not place this peer or any recipient, or when a copy names half of it or more. For an
- * origin that it does not place, a newcomer, the ways start at this peer, which knows no other way then.
+ * Undefined when the layout does not place this peer or any recipient. For an origin that it does not place, a newcomer,
+ * the ways start at this peer, which knows no other way then.
  */
 function toLayoutPaths(
     msg: ALMessage,
@@ -78,11 +79,7 @@ function toLayoutPaths(
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const originPeerId = isALSessionPlaced(nextHopsBySessionId, msg.id.senderId) ? msg.id.senderId : selfPeerId;
     const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
-    if (
-        (isALEdgeCopy(msg) && recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length) ||
-        !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
-        placedPeerIds.length === 0
-    ) {
+    if (!isALSessionPlaced(nextHopsBySessionId, selfPeerId) || placedPeerIds.length === 0) {
         return undefined;
     }
     const originTree = computeShortestPathParents(originPeerId, nextHopsBySessionId, () => false);
@@ -94,6 +91,10 @@ function toLayoutPaths(
         placedPeerIds,
         originTree
     };
+}
+
+function isHalfOfLayout(recipientPeerIds: readonly string[], { adjacency }: LayoutPaths): boolean {
+    return recipientPeerIds.length * 2 >= Object.keys(adjacency.nextHopsBySessionId).length;
 }
 
 /**

@@ -124,7 +124,10 @@ describe('the children a peer owns for an edge delivery frame to a small part of
 
     // Traced in a room of seven whose relay `gone` had left: three recipients are half of the six that stay, but fewer
     // than half of the seven of the replaced layout, whose path to `far` led through `gone`.
-    it('keeps the way of the accepted layout to a recipient that only the replaced one reaches through a session that left', () => {
+    it.each([
+        ['an edge delivery copy', AL_EDGE_COPY_TYPE_ID],
+        ['any other multicast', 'none']
+    ])('keeps for %s the way of the accepted layout to a recipient that only the replaced one reaches through a session that left', (_name, typeId) => {
         const accepted: NextHops = {
             hub: ['origin', 'far', 'near', 'sub'],
             origin: ['hub'],
@@ -139,7 +142,7 @@ describe('the children a peer owns for an edge delivery frame to a small part of
             gone: ['far', 'hub'],
             far: ['gone']
         };
-        const message = createMulticast(['sub', 'far', 'near'], 'none', 'origin');
+        const message = createMulticast(['sub', 'far', 'near'], typeId, 'origin');
 
         expect(
             resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['origin', 'hub'] } }, {
