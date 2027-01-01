@@ -2,19 +2,10 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { EnqueuedType } from '../api/api-config.ts';
 import type { PersistenceProvider } from '../persistence/PersistenceProvider.ts';
-import {
-    COALESCED_APP_OUTBOX_WORK_FIELD,
-    tryReadCoalescedAppOutboxWorkEnvelope
-} from './coalesced-app-outbox-work-envelope.ts';
 import type { DequeueController } from './dequeue/dequeue-controller.ts';
-import {
-    hasSameGroupPresenceSummaryImmutableEntry,
-    isCanonicalGroupPresenceSummaryEntry
-} from './GroupPresenceSummaryEntryContract.ts';
 import type { ResourceInboxReservationObservation } from './resource-inbox/resource-inbox-reservation-observation.ts';
 import * as Resource from './ResourceEntry.ts';
 import { ResourceEntry, type Key } from './ResourceEntry.ts';
-import { isCanonicalRtcTopologyWorkEntry } from './rtc-topology-work-entry-contract.ts';
 
 export type { PersistenceProvider } from '../persistence/PersistenceProvider.ts';
 
@@ -184,91 +175,19 @@ export interface HandlerFinalizedReleaseObservation {
     readonly observedAt: Temporal.Instant;
 }
 
-export function isIdempotentHandlerFinalizedRelease(input: HandlerFinalizedReleaseObservation): boolean {
+/** The row's own remote delivery put it back for another attempt, so its late completed release loses nothing. */
+export function isIdempotentRemoteDeliveryRequeue(input: HandlerFinalizedReleaseObservation): boolean {
     const { current, reserved, disposition, observedAt } = input;
-    try {
-        if (isCoalescedRevivalAfterHandlerFinalization(current, reserved, disposition)) {
-            return true;
-        }
-        const remoteDeliveryRequeue = disposition.status === Resource.EntityStatus.COMPLETED &&
-            disposition.delayMs === null &&
-            reserved.typeId === EnqueuedType.WS_OUTBOX &&
-            reserved.status === Resource.EntityStatus.RESERVED &&
-            current.status === Resource.EntityStatus.RETRY &&
-            current.typeId === reserved.typeId &&
-            current.resource === reserved.resource &&
-            Resource.isKeysEqual(current.key, reserved.key) &&
-            current.dequeueAudit.attempts === reserved.dequeueAudit.attempts &&
-            !Resource.isExpiredResourceEntry(current, observedAt);
-        if (remoteDeliveryRequeue) {
-            return true;
-        }
-        const commonFinalization = disposition.status === Resource.EntityStatus.COMPLETED &&
-            disposition.delayMs === null &&
-            reserved.status === Resource.EntityStatus.RESERVED &&
-            current.typeId === reserved.typeId &&
-            current.status === Resource.EntityStatus.COMPLETED &&
-            Resource.isKeysEqual(current.key, reserved.key) &&
-            current.dequeueAudit.attempts === reserved.dequeueAudit.attempts &&
-            !Resource.isExpiredResourceEntry(current, observedAt);
-        if (!commonFinalization) {
-            return false;
-        }
-
-        if (
-            reserved.typeId !== EnqueuedType.APP_OUTBOX ||
-            current.resource !== reserved.resource
-        ) {
-            return false;
-        }
-
-        if (
-            isCanonicalGroupPresenceSummaryEntry(reserved) &&
-            isCanonicalGroupPresenceSummaryEntry(current)
-        ) {
-            return hasSameGroupPresenceSummaryImmutableEntry(current, reserved);
-        }
-
-        return isCanonicalRtcTopologyWorkEntry(reserved) &&
-            isCanonicalRtcTopologyWorkEntry(current);
-    }
-    catch {
-        return false;
-    }
-}
-
-/**
- * A coalesced APP_OUTBOX row may be revived in place after a handler finalized
- * the reserved work: the revival compare-and-set matches only terminal
- * statuses, so a same-key row whose coalesced generation advanced past the
- * reserved entry's with a reset dequeue lifecycle proves the reservation was
- * finalized first and then legitimately superseded. Releasing that
- * reservation as completed is idempotent, not a lost reservation.
- */
-function isCoalescedRevivalAfterHandlerFinalization(
-    current: ResourceEntry,
-    reserved: ResourceEntry,
-    disposition: ResourceInboxReleaseDisposition
-): boolean {
-    if (
-        disposition.status !== Resource.EntityStatus.COMPLETED ||
-        disposition.delayMs !== null ||
-        reserved.status !== Resource.EntityStatus.RESERVED ||
-        reserved.typeId !== EnqueuedType.APP_OUTBOX ||
-        current.typeId !== EnqueuedType.APP_OUTBOX ||
-        !Resource.isKeysEqual(current.key, reserved.key) ||
-        (current.status !== Resource.EntityStatus.NEW &&
-            current.status !== Resource.EntityStatus.RETRY) ||
-        current.dequeueAudit.attempts !== 0
-    ) {
-        return false;
-    }
-    const reservedWork = tryReadCoalescedAppOutboxWorkEnvelope(reserved);
-    const currentWork = tryReadCoalescedAppOutboxWorkEnvelope(current);
-    return reservedWork !== undefined &&
-        currentWork !== undefined &&
-        currentWork.data[COALESCED_APP_OUTBOX_WORK_FIELD].generation >
-            reservedWork.data[COALESCED_APP_OUTBOX_WORK_FIELD].generation;
+    return disposition.status === Resource.EntityStatus.COMPLETED &&
+        disposition.delayMs === null &&
+        reserved.typeId === EnqueuedType.WS_OUTBOX &&
+        reserved.status === Resource.EntityStatus.RESERVED &&
+        current.status === Resource.EntityStatus.RETRY &&
+        current.typeId === reserved.typeId &&
+        current.resource === reserved.resource &&
+        Resource.isKeysEqual(current.key, reserved.key) &&
+        current.dequeueAudit.attempts === reserved.dequeueAudit.attempts &&
+        !Resource.isExpiredResourceEntry(current, observedAt);
 }
 
 export function toResourceInboxReservationOptions(

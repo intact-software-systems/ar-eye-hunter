@@ -5,8 +5,8 @@ import {
     it
 } from 'vitest';
 
+import { isIdempotentHandlerFinalizedRelease } from '@shared-server/rallar-system/app-outbox/is-idempotent-handler-finalized-release.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 const KEY = {

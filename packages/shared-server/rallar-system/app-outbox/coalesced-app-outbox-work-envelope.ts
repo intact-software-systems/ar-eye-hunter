@@ -1,5 +1,5 @@
-import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { COMPLETED_STATUSES, EntityStatus, isFailed, type ResourceEntry } from './ResourceEntry.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { COMPLETED_STATUSES, EntityStatus, isFailed, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 export const COALESCED_APP_OUTBOX_WORK_FIELD = '__rallarCoalescedWork';
 
@@ -65,10 +65,7 @@ function isCoalescedEnvelope(
     }
 
     const maybe = value as Partial<CoalescedAppOutboxWorkEnvelope<object>>;
-    const data = maybe.data as Record<string, unknown> | undefined;
-    const metadata = data?.[COALESCED_APP_OUTBOX_WORK_FIELD] as
-        | Partial<CoalescedAppOutboxWorkMetadata>
-        | undefined;
+    const metadata: Partial<CoalescedAppOutboxWorkMetadata> | undefined = maybe.data?.[COALESCED_APP_OUTBOX_WORK_FIELD];
 
     return typeof maybe.type === 'string' &&
         typeof maybe.topicId === 'string' &&
