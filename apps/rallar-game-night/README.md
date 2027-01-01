@@ -18,6 +18,11 @@ invitation with up to five guests in separate browser profiles. Two people
 can play Checkers in Table while four play Hearts in Cards. Return to
 Game Night to collect the results and release the courts.
 
+Checkers has no host and no game server: its moves are in the room's move list on Rallar Server, and both pages apply
+the same rules to it. Either player may lock the phone, reload or close the page at any time, and finds the whole game on return. When
+the game is over, each page confirms the result by itself. It counts once both did, so the loser's page has to be open once
+after the last move. Hearts and Trivia are judged by their game servers. Game Night says for each result who vouches for it.
+
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
 host’s device and enter the code. The read-only display shows court

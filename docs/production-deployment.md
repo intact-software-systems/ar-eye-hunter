@@ -182,16 +182,20 @@ game there does not. Everything outside `assets` is still asked about too.
 Table, Game Night, Cards and Party package the built assets and server entry
 together with `scripts/game-worker/build.ts`. The Worker serves the SPA,
 forwards same-origin API and WebSocket traffic and returns the page origin
-in the API settings. The game server retains authority over rooms and turns.
+in the API settings. The API keeps rooms, and the turns of its game servers.
+Checkers has no game server: the players' pages judge the moves of the room's move list.
 
 All four deploy automatically with the other apps. The default API origin is
 `https://api.rallar.intactss.com`. To override it, use `TABLE_API_TARGET`,
 `GAME_NIGHT_API_TARGET`, `CARDS_API_TARGET` or `PARTY_API_TARGET`.
 
-The Hetzner API controller runs the private game handlers in API-v1 on
+The Hetzner API controller runs the private game handlers of Cards and Party in API-v1 on
 every replica. They use the existing
 PostgreSQL database, AppInbox, queue workers and replica links. The
 separate **Deploy Hetzner Games** workflow still owns the other game servers.
+
+Checkers in Game Night needs the API and the Workers of Table and Game Night from the same release. While they
+differ, and for evenings that run during the update, its games may not open and its results may be lost.
 
 The hosted API registers the same games on every replica. Game Night offers
 Checkers through Table, Hearts through Cards and Trivia through Party. Cards

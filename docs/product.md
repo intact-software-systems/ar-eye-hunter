@@ -311,8 +311,9 @@ Beside it, `isConnected` is false while this page cannot hear of new moves, `isF
 `ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page leaves the room. A match
 serves one list id, so a rematch is another match.
 
-In React, `useCourtMatch(seat, options)` from `@shared-react/temporary-game/use-court-match.ts` does this for a seat in an event's court,
-and takes the seat again after the page was hidden or offline.
+In React, `useCourtMatch(seat, options)` from `@shared-react/temporary-game/use-court-match.ts` does this for a seat in an event's court
+with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has nobody who may
+take the host's seat, so its list does not run in a browser.
 
 ## Temporary games and pickup events
 

@@ -4,7 +4,7 @@ import { heartsGame } from '../rallar-cards/server/hearts-game.ts';
 import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
 import { triviaProtocol } from '../rallar-party/trivia.ts';
-import { checkersCourt, protocol as checkersProtocol } from '../rallar-table/server/checkers-court.ts';
+import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
 interface NightOrigins {
@@ -15,14 +15,7 @@ interface NightOrigins {
 }
 
 export function nightEventPolicy(origins: NightOrigins) {
-    const games = [
-        {
-            binding: checkersCourt.binding,
-            launchUrl: origins.table + '/checkers-court',
-            protocol: checkersProtocol,
-            capacity: courtCapacities.checkers,
-            authority: checkersCourt.binding.applicationId
-        },
+    const serverGames = [
         {
             binding: heartsGame.binding,
             launchUrl: origins.cards + '/',
@@ -39,16 +32,28 @@ export function nightEventPolicy(origins: NightOrigins) {
             requireFullCourt: true
         }
     ];
-    const courtDestinations = games.map(({ binding, authority, ...game }) => {
-        const { applicationId, workspaceId, namespace, storeName } = binding;
-        return {
-            ...game,
-            activity: storeName,
-            destination: { applicationId, workspaceId },
-            returnUrl: origins.night + '/',
-            result: { from: 'room-save', authority, namespace, storeName }
-        };
-    });
+    const returnUrl = origins.night + '/';
+    const courtDestinations = [
+        {
+            activity: checkers.id,
+            destination: { applicationId: 'rallar-table', workspaceId: 'default' },
+            launchUrl: origins.table + '/checkers-court',
+            returnUrl,
+            protocol: checkersRulesId,
+            capacity: courtCapacities.checkers,
+            result: { from: 'player-agreement' }
+        },
+        ...serverGames.map(({ binding, authority, ...game }) => {
+            const { applicationId, workspaceId, namespace, storeName } = binding;
+            return {
+                ...game,
+                activity: storeName,
+                destination: { applicationId, workspaceId },
+                returnUrl,
+                result: { from: 'room-save', authority, namespace, storeName }
+            };
+        })
+    ];
     return decodeGuestEventPolicy({
         workspaceId: 'default',
         courtActivities: courtDestinations.map(({ activity }) => activity),
