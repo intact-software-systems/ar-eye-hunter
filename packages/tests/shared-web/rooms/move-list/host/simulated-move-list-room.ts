@@ -302,6 +302,15 @@ export class SimulatedMoveListRoom {
         }
     }
 
+    /** The server sees the session end, and its page does not notice. */
+    loseSession(name: string): void {
+        this.closeSession(name);
+    }
+
+    restoreSession(name: string): void {
+        this.openSession(name);
+    }
+
     private closeSession(name: string): void {
         const nowMs = this.timers.nowMs();
         this.publish({

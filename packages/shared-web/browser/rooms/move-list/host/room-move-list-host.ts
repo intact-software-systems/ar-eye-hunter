@@ -114,6 +114,13 @@ export class RoomMoveListHost {
         }
     }
 
+    /** Browsers came or left. While it gathers, a host asks each of them anyway. */
+    observeRoom(): void {
+        if (this.isServing) {
+            this.followers.observeSessions();
+        }
+    }
+
     receive(frame: RoomMoveListFrame, from: RoomMoveListLink.Address): void {
         switch (frame.kind) {
             case 'have':

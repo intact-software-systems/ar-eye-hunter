@@ -43,6 +43,22 @@ export class RoomMoveListFollowers {
         this.dependencies.confirmed();
     }
 
+    /** Forgets the browsers that left. Tells one that came, or came back, where the list is: it may have missed moves. */
+    observeSessions(): void {
+        const present = this.dependencies.readSessionIds();
+        const isPresent = new Set(present);
+        for (const known of [this.haves, this.resends]) {
+            [...known.keys()].filter((sessionId) => !isPresent.has(sessionId)).forEach((sessionId) =>
+                known.delete(sessionId)
+            );
+        }
+        const arrived = present.filter((sessionId) => !this.hasSpoken(sessionId) && !this.resends.has(sessionId));
+        if (arrived.length > 0) {
+            arrived.forEach((sessionId) => this.sendAgain(sessionId));
+            this.resendAfter(FIRST_RESEND_MS);
+        }
+    }
+
     /** Resolves true once the browser holds everything, and false when it does not in time. */
     waitUntilHeld(sessionId: string, waitMs: number): Promise<boolean> {
         const { promise, resolve } = Promise.withResolvers<boolean>();
@@ -91,6 +107,13 @@ export class RoomMoveListFollowers {
         this.resendAfter(FIRST_RESEND_MS);
     }
 
+    /** Sends at once to every browser that lacks something, also to one that was left alone. */
+    resendNow(): void {
+        this.resends.clear();
+        this.cancelResend?.();
+        this.resend(FIRST_RESEND_MS);
+    }
+
     stop(): void {
         this.cancelResend?.();
     }
@@ -107,18 +130,20 @@ export class RoomMoveListFollowers {
         if (behind.length === 0) {
             return;
         }
-        for (const sessionId of behind) {
-            const resends = (this.resends.get(sessionId) ?? 0) + 1;
-            this.resends.set(sessionId, resends);
-            const address = { sessionId, route: toRoomMoveListRoute(resends) };
-            if (this.hasSpoken(sessionId)) {
-                this.sendNext(address);
-            }
-            else {
-                this.send(this.toAnnouncement(), address);
-            }
-        }
+        behind.forEach((sessionId) => this.sendAgain(sessionId));
         this.resendAfter(delayMs * 2);
+    }
+
+    private sendAgain(sessionId: string): void {
+        const resends = (this.resends.get(sessionId) ?? 0) + 1;
+        this.resends.set(sessionId, resends);
+        const address = { sessionId, route: toRoomMoveListRoute(resends) };
+        if (this.hasSpoken(sessionId)) {
+            this.sendNext(address);
+        }
+        else {
+            this.send(this.toAnnouncement(), address);
+        }
     }
 
     /** Names the newest entry only: a browser that runs the list asks for what it lacks. */

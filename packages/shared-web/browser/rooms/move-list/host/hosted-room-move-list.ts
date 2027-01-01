@@ -203,7 +203,10 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         }
     }
 
-    /** Takes or gives up the host's part when the appointment, or what this browser knows of it, changed. */
+    /**
+     * Takes or gives up a part when the appointment, the connection or what this browser knows of them changed. So a
+     * browser whose connection comes back starts anew and asks for what it missed.
+     */
     private reconsiderRole(): void {
         const { participation, role } = this;
         if (participation === null) {
@@ -211,17 +214,17 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         }
         const { director, self } = participation;
         const appointed = director.read();
-        const kind = director.isHostedHere()
-            ? 'host'
-            : appointed && appointed.sessionId !== self.sessionId
-            ? 'peer'
-            : null;
+        const isPeer = appointed !== null && appointed.sessionId !== self.sessionId && this.dependencies.isConnected();
+        const kind = director.isHostedHere() ? 'host' : isPeer ? 'peer' : null;
         director.observe();
         if (role?.kind !== kind || role?.epoch !== appointed?.epoch || role?.sessionId !== appointed?.sessionId) {
             this.stopRole();
             if (kind !== null && appointed !== null) {
                 this.startRole(kind, appointed, participation);
             }
+        }
+        else if (role?.kind === 'host') {
+            role.host.observeRoom();
         }
         this.update();
     }
@@ -312,6 +315,9 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         const { role, participation } = this;
         if (role?.kind === 'host') {
             const answer = role.host.judgeOwn(request);
+            if (attempt === 1 && answer?.isRepeated) {
+                role.host.followers.resendNow();
+            }
             if (answer && answer.outcome?.status !== 'appended') {
                 this.requests.answer(request.requestId, answer.outcome);
             }
