@@ -2,6 +2,7 @@
 const expectedResults = {
     tested: { preflight: 'success', prepare: 'success', run: 'success' },
     'rolled-out': { preflight: 'success', prepare: 'success', run: 'skipped' },
+    held: { preflight: 'success', prepare: 'success', run: 'skipped' },
     nothing: { preflight: 'skipped', prepare: 'skipped', run: 'skipped' }
 };
 
@@ -31,6 +32,9 @@ export function toDistributedValidationOutcomeText(input) {
             return 'The API was rolled out at this commit and the supported manifests passed against it.';
         case 'rolled-out':
             return 'The API was rolled out at this commit and states it. No manifest ran against it.';
+        case 'held':
+            return 'API rollouts are on hold, so nothing was rolled out and no manifest ran. ' +
+                'To bring the newest commit of main to the API, start Undo API Update with "release the hold".';
         case 'nothing':
             return input.compareOutcome === 'skipped'
                 ? 'Nothing ran on the servers: no manifest was selected, and the automatic update of the API is switched off.'
@@ -59,6 +63,9 @@ function validateDecision(input) {
 }
 
 function resolveOutcome(input) {
+    if (input.held === 'true') {
+        return 'held';
+    }
     if (input.selected === 'true') {
         return 'tested';
     }

@@ -82,6 +82,10 @@ printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "\${RALLAR_CONTROL
   "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
 printf '%s' "\${RALLAR_BLACK_BOX_INVITATION_CODE:-}" > "$HOST_HOME/invitation-code"
 printf '%s' "\${RALLAR_API_ADMIN_CLIENT_IDS:-}" > "$HOST_HOME/admin-client-ids"
+if [[ -n "\${HELD:-}" ]]; then
+	printf 'RALLAR_API_ROLLOUTS_HELD=earlier\\nRALLAR_RUN_SUMMARY=API rollouts are on hold.\\n'
+	exit 1
+fi
 echo "==> Adding the new build's folder"
 [[ "\${ROLLOUT_EXIT:-0}" == 0 ]] || exit "$ROLLOUT_EXIT"
 printf '{"build":{"id":"%s"}}' "$RALLAR_REPO_REF" > "$HOST_HOME/relic-time"
@@ -470,6 +474,14 @@ describe('the headless browser workflow', () => {
         expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).not.toContain('workers started');
     });
 
+    it('starts no worker while API rollouts are on hold, and says so on its page', async (context) => {
+        const host = await createServerHost(context);
+
+        await expect(startWorkers(context, host, { HELD: '1' })).rejects.toMatchObject({ code: 1 });
+        expect(await readFile(host.summaryFile, 'utf8')).toContain('API rollouts are on hold.\n');
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).not.toContain('workers started');
+    });
+
     it('leaves the log of a rollout that still runs as it is, and is refused', async (context) => {
         const host = await createServerHost(context);
         const log = path.join(host.hostHome, 'rallar-controller-rollout.log');
@@ -507,6 +519,17 @@ describe('the API controller workflow', () => {
         await expect(rollOutApi(context, host, { stepNames: ['Run controlled rollout'], environment: { LOSE_CONNECTION: '1' } }))
             .rejects.toMatchObject({ code: 255 });
         expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toContain('rollout finished');
+    });
+
+    it('is red and says so on its page while API rollouts are on hold', async (context) => {
+        const host = await createServerHost(context);
+        const stepNames = ['Configure SSH', 'Copy controller scripts', 'Write the rollout settings', 'Run controlled rollout'];
+
+        await expect(rollOutApi(context, host, { stepNames, environment: { HELD: '1' } })).rejects.toMatchObject({
+            code: 1,
+            stderr: expect.not.stringContaining('The rollout failed')
+        });
+        expect(await readFile(host.summaryFile, 'utf8')).toContain('API rollouts are on hold.\n');
     });
 
     it('hands the rollout the invitation code and the administrators, off every command line, and leaves no copy behind', async (context) => {

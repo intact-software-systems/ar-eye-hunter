@@ -1,7 +1,7 @@
 # Cleaning up old stored data
 
 Status: slices 1, 2 and 4 are built. The maintainer chose 90 days, and 2 days for renewals
-([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built, and step 4 waits for an answer.
+([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built. Step 4 needs no work for now: the maintainer keeps the rooms.
 
 ## Problem
 
@@ -228,7 +228,7 @@ bun run black-box-runner/cluster-proofs/account-removal/api-v1-account-removal-p
 | 1. A removed room takes all (built)     | when a temporary room retires, also one that its owner deleted, its shared documents with every update and snapshot, and its layout rows, are gone |
 | 2. An erased document's content (built) | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed`              |
 | 3. The guests of a removed room (built) | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                               |
-| 4. Rooms that nobody opens any more     | waits for the question below                                                                                                                       |
+| 4. Rooms that nobody opens any more     | answered below: they are kept                                                                                                                      |
 
 **Which rows stayed.** Run at `fe7ddf8d0` on PostgreSQL with three API processes: a temporary room of two guests, and one of two signed-in players
 who drew in a shared document. The rows that do not expire, after each room had retired:
@@ -305,7 +305,7 @@ at Rallar Table is an event, so its guests are among them, at 3.3 KB for each gu
 | 2. After a year without a visit      | a family that returns later finds no island, unless they had saved it | stops growing after a year           |
 | 3. After 90 days without a visit     | the same, much sooner; a school holiday apart is close to it          | smallest                             |
 
-Recommended: keep them while at most 50 invited players are on the servers, and ask again with a measured size. Nothing is removed until there is an answer.
+Answered on 2027-01-01: "Keep them for now". Ask again with a measured size.
 
 The proof of step 1 on three processes, run in `packages/shared-test`; no CI lane runs it:
 
