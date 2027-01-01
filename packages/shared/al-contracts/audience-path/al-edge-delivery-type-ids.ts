@@ -8,6 +8,9 @@ export const AL_EDGE_COPY_TYPE_ID = 'al.edge.copy';
 export const AL_EDGE_CONFIRMATION_TYPE_ID = 'al.edge.confirmation';
 
 export function isALEdgeDeliveryFrame(message: ALMessage): boolean {
-    const { typeId } = message.payload;
-    return typeId === AL_EDGE_COPY_TYPE_ID || typeId === AL_EDGE_CONFIRMATION_TYPE_ID;
+    return message.payload.typeId === AL_EDGE_COPY_TYPE_ID || isALEdgeConfirmation(message);
+}
+
+export function isALEdgeConfirmation({ payload }: ALMessage): boolean {
+    return payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID;
 }

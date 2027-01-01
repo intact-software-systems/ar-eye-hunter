@@ -3,6 +3,7 @@ import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { decodeEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import {
@@ -25,6 +26,8 @@ export interface EdgeRoomInput {
     readonly otherTaskAnswerMs?: number;
     /** Told what each page's own sends were told; absent, nobody is. */
     readonly onSettlement?: (sessionId: string, settlement: ALDeliverySettlement) => void;
+    /** What each page counts its messages in memory in; a page without one counts nothing. */
+    readonly volatileBudgets?: ReadonlyMap<string, ALVolatileSessionBudget>;
 }
 
 /** One frame on one link. */
@@ -48,7 +51,7 @@ export class EdgeRoom {
     private readonly layout: NextHops;
     private readonly readCounts = new Map<string, number>();
 
-    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement }: EdgeRoomInput) {
+    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets }: EdgeRoomInput) {
         this.layout = layout;
         const snapshot = createOriginSnapshot(Object.keys(layout), 4);
         this.pages = new Map(
@@ -60,6 +63,7 @@ export class EdgeRoom {
                     neighbourPeerIds,
                     onSettlement: (settlement) => onSettlement?.(sessionId, settlement),
                     initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
+                    volatileBudget: volatileBudgets?.get(sessionId),
                     edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
                         sends: sendingSessionIds?.includes(sessionId) ?? true,
                         policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY,

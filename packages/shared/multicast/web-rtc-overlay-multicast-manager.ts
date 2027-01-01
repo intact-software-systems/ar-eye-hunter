@@ -550,8 +550,7 @@ export class WebRtcOverlayMulticastManager {
      * an inbound message its admission already bounded, so it passes the circuit breaker but spends no send quota.
      */
     async handoffControlMessages(msgs: readonly ALMessage[]): Promise<void> {
-        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs, null);
-        for (const result of results) {
+        for (const result of await this.enqueueAllUncharged(msgs)) {
             const error = toRtcControlHandoffError(result);
             if (error !== undefined) {
                 throw error;
@@ -602,11 +601,19 @@ export class WebRtcOverlayMulticastManager {
 
     /**
      * A frame that an earlier send or an arrival caused, a copy that goes again or a confirmation. Like a retransmission it
-     * passes the circuit breaker and spends no send quota.
+     * passes the circuit breaker, spends no send quota and takes no place in the session's limits.
      */
     async enqueueUncharged(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
-        const [result] = this.refuseIfCarrierClosed([msg]) ?? await this.enqueueThroughCircuitBreaker([msg], null);
+        const [result] = await this.enqueueAllUncharged([msg]);
         return result!;
+    }
+
+    private async enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+        return this.refuseIfCarrierClosed(msgs) ??
+            await this.enqueueThroughCircuitBreaker(
+                msgs,
+                async () => await this.outboundRuntime.enqueueAllUncharged(msgs)
+            );
     }
 
     /** Whether this page knows that the session is not in the room the message names; false while it knows no room. */
@@ -669,7 +676,11 @@ export class WebRtcOverlayMulticastManager {
         }
         return await this.orderingReports.admitAfterReports(
             msgs,
-            async () => await this.enqueueThroughCircuitBreaker(msgs, fallbackCarrier)
+            async () =>
+                await this.enqueueThroughCircuitBreaker(
+                    msgs,
+                    async () => await this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier)
+                )
         );
     }
 
@@ -695,12 +706,12 @@ export class WebRtcOverlayMulticastManager {
 
     private async enqueueThroughCircuitBreaker(
         msgs: readonly ALMessage[],
-        fallbackCarrier: 'ws' | null
+        enqueue: () => Promise<readonly ALOutboundEnqueueResult[]>
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
             async () => {
-                const results = await this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier);
+                const results = await enqueue();
                 results.forEach((result) => {
                     this.#ownLateChildren.acceptAdmission(result);
                     this.lateChildCopies.acceptAdmission(result);

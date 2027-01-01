@@ -17,6 +17,7 @@ import {
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createDefaultEdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
@@ -36,13 +37,16 @@ import type {
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsEvent,
-    ALOutboundRuntimeStores
+    ALOutboundRuntimeStores,
+    ALVolatileOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import { toALVolatileSessionQosProvider } from '@shared/alm/volatile-budget/to-al-volatile-session-qos-provider.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -136,6 +140,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly edgeDelivery?: RelayEdgeDeliveryInput;
     /** Also told every settlement of this session's sends, as a browser session's delivery feed is; absent, only recorded. */
     readonly onSettlement?: (settlement: ALDeliverySettlement) => void;
+    /** What the session's memory pairs count in, and its planner reads, as a browser page's do; absent, nothing is counted. */
+    readonly volatileBudget?: ALVolatileSessionBudget;
 }
 
 interface RelayEdgeDeliveryInput extends Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'> {
@@ -309,12 +315,19 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     async receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void> {
         await this.ready;
-        const { connection, inboundStores, outboundResources } = this.dependencies;
+        const { connection, inboundStores } = this.dependencies;
         for (const message of messages) {
             await connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
         }
         await waitForOwnedQueueWork(inboundStores.workQueue);
-        await waitForOwnedQueueWork(outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        await this.waitForOutboundWork();
+    }
+
+    private async waitForOutboundWork(): Promise<void> {
+        const { workQueue, volatileStores } = this.dependencies.outboundResources;
+        for (const queue of volatileStores === undefined ? [workQueue] : [workQueue, volatileStores.workQueue]) {
+            await waitForOwnedQueueWork(queue, (entry) => this.isHeldForClosedChannel(entry));
+        }
     }
 
     async readSent(peerId: string): Promise<readonly ALMessage[]> {
@@ -323,7 +336,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     async readSentFrames(peerId: string): Promise<readonly string[]> {
-        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        await this.waitForOutboundWork();
         return this.getSentFrames(peerId);
     }
 
@@ -576,7 +589,8 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         publicationCrypto,
         sessionId: input.selfPeerId,
         inboundStores,
-        inboundVolatileStores: input.inboundVolatileStores,
+        inboundVolatileStores: input.inboundVolatileStores ??
+            (input.volatileBudget && { ...createObservedVolatileInboundPair(input.selfPeerId).stores, budget: input.volatileBudget }),
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         onDataAdmission: input.onDataAdmission,
         inboundDiagnostics: (event) => diagnostics.push(event),
@@ -660,6 +674,17 @@ export function createObservedVolatileInboundPair(namespace: string): ObservedVo
     };
 }
 
+function createBudgetedOutboundPair(
+    sessionId: string,
+    budget: ALVolatileSessionBudget
+): ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage> {
+    const clocks = { nowMs: Date.now, workNowMs: Date.now };
+    return createVolatileALOutboundRuntimeStores(
+        { canonicalScope: `browser-session:${sessionId}`, decodePrepared: decodeALOutboundTransportMessage, ...clocks },
+        createVolatileALOutboundMemory(clocks, budget)
+    );
+}
+
 function createDefaultRelayOverlayResources(
     input: RtcRelayOverlayFixtureInput,
     connection: NativeRtcConnectionFixture,
@@ -680,7 +705,8 @@ function createDefaultRelayOverlayResources(
     }
     const outboundResources = createDefaultALOutboundRuntimeResources({
         decodePrepared: decodeALOutboundTransportMessage,
-        stores: input.outboundStores
+        stores: input.outboundStores,
+        volatileStores: input.volatileBudget && createBudgetedOutboundPair(input.selfPeerId, input.volatileBudget)
     });
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
@@ -700,7 +726,12 @@ function createDefaultRelayOverlayResources(
         plannedOverlayCache: readablePlannedOverlayCache(overlayRepositories),
         replacedLayoutOverlapMs,
         multicasterFactory: (overlayId) => new shared.WebRtcOverlayMulticastService(overlayId, connection.service),
-        qosProvider: toALCarrierQosInputProvider(AL_RTC_OVERLAY_CAPABILITIES, input.qosProvider),
+        qosProvider: toALCarrierQosInputProvider(
+            AL_RTC_OVERLAY_CAPABILITIES,
+            input.volatileBudget === undefined
+                ? input.qosProvider
+                : toALVolatileSessionQosProvider(input.qosProvider ?? {}, input.volatileBudget, Date.now)
+        ),
         outboundDiagnostics: (event) => outboundDiagnostics.push(event),
         outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
         outboundRuntime: outboundResources,

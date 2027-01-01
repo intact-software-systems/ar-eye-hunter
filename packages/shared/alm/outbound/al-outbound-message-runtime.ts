@@ -609,6 +609,9 @@ interface ALOutboundPlannedAdmission<TPrepared> {
     readonly planner: ALOutboundPlanner<TPrepared>;
 }
 
+/** Whether an admission counts in the limits of the session's own sends: its ordered tracks' rate and its memory. */
+type ALOutboundAdmissionCharge = 'charged' | 'uncharged';
+
 export namespace ALOutboundMessageRuntime {
     /** An admitted message sent again with this plan, as one repair attempt of its own identity. */
     export interface Retransmission<TPrepared> {
@@ -934,7 +937,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(msg);
         }
         const admission = dispatchPlan === undefined
-            ? this.planAdmission(msg, null)
+            ? this.planAdmission(msg, null, 'charged')
             : { lane: this.resolveLaneForPlan(dispatchPlan), planner: () => dispatchPlan };
         await admission.lane.ready();
         if (this.disposed) {
@@ -988,11 +991,24 @@ export class ALOutboundMessageRuntime<TPrepared> {
         msgs: readonly ALMessage[],
         fallbackCarrier: 'ws' | null
     ): Promise<readonly ALOutboundEnqueueResult[]> {
+        return await this.enqueueAll(msgs, fallbackCarrier, 'charged');
+    }
+
+    /** As `enqueueAllIfAbsent`, for what an earlier send or an arrival caused: it takes no place in the session's limits. */
+    async enqueueAllUncharged(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+        return await this.enqueueAll(msgs, null, 'uncharged');
+    }
+
+    private async enqueueAll(
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null,
+        charge: ALOutboundAdmissionCharge
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (this.disposed) {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
         const planned = msgs.map((msg) => {
-            const { lane, planner } = this.planAdmission(msg, fallbackCarrier);
+            const { lane, planner } = this.planAdmission(msg, fallbackCarrier, charge);
             const carried = toALOutboundFallbackCarrierPlanner(planner, fallbackCarrier);
             return { lane, dispatch: this.toEnqueueDispatch(msg, carried, false) };
         });
@@ -1057,7 +1073,11 @@ export class ALOutboundMessageRuntime<TPrepared> {
      * commits nowhere, and states a congestion drop of that plan. A planner that throws is left to the durable lane's
      * admission, which plans it again and states that failure where a single send always has.
      */
-    private planAdmission(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundPlannedAdmission<TPrepared> {
+    private planAdmission(
+        msg: ALMessage,
+        fallbackCarrier: 'ws' | null,
+        charge: ALOutboundAdmissionCharge
+    ): ALOutboundPlannedAdmission<TPrepared> {
         const planOutgoingMessage: ALOutboundPlanner<TPrepared> = (planned, authority) =>
             this.dependencies.planOutgoingMessage(planned, authority, fallbackCarrier ?? undefined);
         let plan: ALOutboundDispatchPlan<TPrepared>;
@@ -1078,6 +1098,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
                 atMs: this.dependencies.clock.nowMs(),
                 ...toALMessageTrace(msg)
             });
+        }
+        if (charge === 'uncharged') {
+            return { lane: this.resolveLaneForPlan(plan), planner: toPlannedOnce(msg, plan, planOutgoingMessage) };
         }
         const charged = admitALOutboundOrderedTrackRate({
             plan,
