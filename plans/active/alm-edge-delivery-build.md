@@ -20,8 +20,8 @@ comparison on `claude/alm-large-room-today`.
 | Send again   | To the missing only: when asked, or when the wait for the player's confirmation has passed: its measured round trip with room for variation, at least 500 ms and at most 2 s, and twice as long after each miss. A copy carries its number and the confirmation names it, so a round trip is measured after resends too. For a player that was not measured yet, the round trips to all the others say the wait; a page that has measured nobody waits 2 s. A copy that left before that was known waits by the first measurement as soon as there is one. The first resend takes one shortest path to each (D1370). The second takes every way, in case a link on the path is open and loses everything, and each confirmation that answers it takes its first way and one way around that. Later ones take one path again. A copy that the carrier refused goes again after 250 ms. An older copy that the carrier still holds is withdrawn once nobody waits for it |
 | End over RTC | When today's receipts of the same message would end, 8 s after the send by default. `rtc-with-ws-fallback` hands over to the server through today's code: same message, same frozen list, only the missing (D1440). `rtc` alone ends `failed` and names them, as today, also a player that left                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-- **One stream for one audience.** A page numbers the sends to the whole room in one stream and those to a fixed list in
-  another. So a gap is nearly always a loss. A cancelled message leaves one too; the sender ignores the rest.
+- **One stream for one audience.** A page numbers the sends to the whole room in one stream, and those to a fixed list or to
+  the leader in others. So a gap is nearly always a loss. A cancelled message leaves one too; the sender ignores the rest.
 - **Repairs cost the application nothing.** A copy that goes again and a confirmation spend no send quota and take no place
   in the page's volatile budget. A message is counted once at its sender. The relays and
   receivers count each copy as an arrival, which they never refuse.
@@ -49,17 +49,22 @@ comparison on `claude/alm-large-room-today`.
 
 ## Which sends go this way
 
-| Send over RTC that asks for a receipt                        | Way     | Its audience and its end                                                                                                                                                                                     |
-| ------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Whole room, a list, all but some, one principal              | This    | As today: frozen when it is sent                                                                                                                                                                             |
-| To the room's leader (`group-leader`)                        | This    | The leader at the send alone, whoever leads later (D164). The receipt says `leader`. Without a leader, or when the sender leads, it is refused `no-leader` before either way, and no fallback follows (D165) |
-| To nobody, as the page is alone in the room                  | Today's | Complete at once                                                                                                                                                                                             |
-| With edge order (`order: 'edge'`)                            | This    | See below                                                                                                                                                                                                    |
-| On a granted topic                                           | Today's | A player whose tab has not subscribed counts as outside the audience                                                                                                                                         |
-| With a receipt of hops or subtrees                           | Today's | It is about the relays by meaning                                                                                                                                                                            |
-| With an order that the relays keep (`orderingKey` and `seq`) | Today's | Each relay sorts by it                                                                                                                                                                                       |
-| A latest value (`latest-wins`)                               | Today's | A newer one replaces it on the way                                                                                                                                                                           |
-| For one owner (`exclusive`)                                  | None    | The RTC carrier refuses it, before either way                                                                                                                                                                |
+| Send over RTC that asks for a receipt                                  | Way     | Its audience and its end                                                                                                                                                                                     |
+| ---------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Whole room, a list, all but some, one principal                        | This    | As today: frozen when it is sent                                                                                                                                                                             |
+| To the room's leader (`group-leader`)                                  | This    | The leader at the send alone, whoever leads later (D164). The receipt says `leader`. Without a leader, or when the sender leads, it is refused `no-leader` before either way, and no fallback follows (D165) |
+| To nobody, as the page is alone in the room                            | Today's | Complete at once                                                                                                                                                                                             |
+| With edge order (`order: 'edge'`)                                      | This    | See below                                                                                                                                                                                                    |
+| On a granted topic                                                     | Today's | A player whose tab has not subscribed counts as outside the audience                                                                                                                                         |
+| With a receipt of hops or subtrees                                     | Today's | It is about the relays by meaning                                                                                                                                                                            |
+| With an order that the relays keep (`orderingKey` and `seq`)           | Today's | Each relay sorts by it                                                                                                                                                                                       |
+| A latest value (`latest-wins`)                                         | Today's | A newer one replaces it on the way                                                                                                                                                                           |
+| With a fan-out limit, or without a resend                              | Today's | The relays keep the limit; this way sends again at its own waits                                                                                                                                             |
+| Kept in a queue of the browser's store (`local-outbox`, `local-inbox`) | Today's | The ledger saves `local-checkpoint` sends alone                                                                                                                                                              |
+| With a payload within 1,024 bytes of the largest                       | Today's | A copy has no room for its stamp beside it                                                                                                                                                                   |
+| While the page cannot yet freeze its audience                          | Today's | It freezes once the page knows the room                                                                                                                                                                      |
+| A message to one peer (unicast)                                        | Today's | No relay counts for it                                                                                                                                                                                       |
+| For one owner (`exclusive`)                                            | None    | The RTC carrier refuses it, before either way                                                                                                                                                                |
 
 **Edge order keeps its own number.** A send on such a channel has two. The number of the channel is in the payload. It is taken
 when the application calls `send`, and counts the sends of one topic and type to one audience over both carriers. The number of
@@ -100,7 +105,8 @@ of its own.
 - **A slow network that gets fast.** The wait comes back as SCTP's does: after a round trip of 3 s it takes 31 measurements of
   20 ms until it is 500 ms again. Until then a loss is repaired later, by 2 s at most.
 - **A network whose round trip is longer than 2 s** gets each message twice though nothing was lost, as it does today. A
-  longest wait of 4 s avoids that, and then fewer messages were confirmed in time on the poor network.
+  longest wait of 4 s avoids that. It sent 321 kB a message in place of 355 (30 pages, mobile-like, two rounds), and confirmed 475 of
+  about 1,051 messages in place of 577 (7 pages, poor, three rounds). So 2 s is the choice for now.
 - **A member that lies** about the copy it confirms, or how long it held the confirmation, moves the wait for itself and for
   players that were not measured yet, between 500 ms and 2 s. A number that no copy has, or a hold longer than the copy is
   out, counts for nothing.
@@ -119,8 +125,9 @@ of its own.
   a link takes 2 ms, 28 ms when it takes 20 ms.
 - **Memory.** The bound of 2 MiB counts the payloads of the open messages and nothing else.
 - **A topic that became granted** while pages stay connected. A page that connected before reads it as open and sends this way.
-  A page that connected after it, and has not subscribed, then confirms a message that its application does not get. Today's way
-  counts it outside. It ends when the sender connects again.
+  A player whose page knows the grant and has not subscribed does not get the message, and does not confirm it. A page
+  confirms only what it hands its own application. So that send ends `failed` and names the player, or the server takes it over; today's receipt counts the player outside
+  the audience and is complete. It ends when the sender connects again. **This differs from today and is for the maintainer to judge.**
 - **An old tab as a relay** cannot read a joined frame, so every confirmation joined towards it is lost. Only an answer to the
   second resend, whose other way leads around the old tab, still arrives.
 
@@ -173,8 +180,81 @@ application that reloaded a second copy. So the page saves it.
 
 **The time left.** Today a page that reloads at once ends 8 s after the send, and one that was away for 12 s still had 4 s. So
 time without a page does not count. Here a row is saved each time the send falls due for a missing player, also for one who has left the room and gets no copy.
-That is at most 4 s apart, and only what passed beyond that
-counts as time away: 8 s, and 2 to 5 s.
+That is at most 2 s apart, and only what passed beyond that
+counts as time away.
+
+## What could be deleted
+
+Read and searched in the code. No deletion was tried.
+
+**With today's scope nothing goes: no file, no line, no test.** Each mode that stays on today's way runs the same relay code.
+
+| What goes only when modes move to this way or are given up      | Product lines | It goes without                                                                                      |
+| --------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
+| The relay's receipt rows and the ACKs it passes on              | 1,374         | subtree receipts, a latest value or relay order with a receipt, granted topics, browser-store queues |
+| The relay's own resend to its children                          | 123           | the same, and hop receipts                                                                           |
+| The sender's repair over the relays                             | 134           | a latest value or relay order with a receipt, granted topics, browser-store queues                   |
+| Late children and alternate parents of hop and subtree receipts | 490           | hop and subtree receipts                                                                             |
+| Gap requests that relays pass on                                | 706           | every send that the relays order, also without a receipt                                             |
+| **Together**                                                    | **2,827**     | all of them. Of the tests, 15 files with 128 cases go and 12 files are rewritten                     |
+
+The few sends of almost the largest payload, with a fan-out limit or without a resend need the first three rows too.
+
+| Mode that stays on today's way over RTC | Who uses it                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Hop and subtree receipts                | No app. The public API and the black-box recipes can ask for them                               |
+| An order that the relays keep           | No app over RTC. The public API, conformance scenarios                                          |
+| A latest value with a receipt           | No app. The public API, one conformance scenario. Live channels use it, and may ask no receipt  |
+| Granted topics                          | No app. The public API, conformance scenarios                                                   |
+| A queue in the browser's store          | No app. The public API                                                                          |
+| One owner                               | AR Eye Hunter's pickup claim. RTC refuses it and the server takes it, so it keeps nothing alive |
+
+To delete today's way also takes a third release: tabs of the first one still send today's way and need relays that count.
+
+**Rows of one receipted message** that are no longer written: 2 at the sender, 5 at each relay, and a work row for each link that an
+ACK crosses. For a `volatile` message these are rows in memory. This way's own frames still cost each page they cross the
+ordinary rows of a message.
+
+**What it adds**, before the fixes of the last review: 3,190 product lines net.
+
+| Purpose                                             | Lines |
+| --------------------------------------------------- | ----- |
+| The two ends: ledgers, round trips, streams, frames | 1,669 |
+| Joined confirmations                                | 308   |
+| The ways of its frames                              | 300   |
+| Saved messages                                      | 227   |
+| Leaving                                             | 187   |
+| Its task in the page's engine                       | 125   |
+| What a copy's results say of its message            | 123   |
+| Choice between the two ways                         | 75    |
+| No quota for resends and confirmations              | 74    |
+| Wiring, fault tooling, recipient modes              | 102   |
+| Old tabs (reading is always on)                     | 0     |
+
+Only about 20 of them fall away if this is the only way. So it does not pay for itself in lines under any choice above.
+
+## How much there is to understand
+
+A receipted room send over RTC. #1612 is today's way with bundled ACKs.
+
+|                                  | Today                                                               | #1612                   | This way                                                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| States of a relay                | A receipt row with every child, widened or given a new parent later | Same                    | None. It may hold confirmations for up to 25 ms                                                                                                 |
+| States of the sender             | A receipt row with attempts and the hops that completed             | Same                    | Open, awaits hand-over, ended; each recipient owes or has confirmed                                                                             |
+| States of a receiver             | Delivered, held, not subscribed, outside                            | Same                    | The positions it has of each stream                                                                                                             |
+| Timers                           | 3, of 2 s each                                                      | 4, with a 25 ms mark    | 7: resend 500 ms to 2 s, refused 250 ms, shared resend 50 ms, end 8 s, hold 25 ms, gap ask 100 to 150 ms, join 25 ms. Two more when a page goes |
+| Words on the wire                | The message, ACK, NACK                                              | And a bundle of ACKs    | The copy and the confirmation, each with a form for more ways, and the joined frame                                                             |
+| Receipt rows                     | Sender 2 or 3, each relay 5 and more                                | The same, fewer commits | None, or 1 at the sender of a saved message                                                                                                     |
+| Who decides to send again        | 4 places                                                            | 4 places                | 1, the sender's ledger. A receiver can ask                                                                                                      |
+| Files to follow one lost message | 14, of 4,293 lines, which serve other messages too                  | 16, of 4,549 lines      | 10, of 2,189 lines                                                                                                                              |
+
+All three share admission, the outbox rows, signing, the circuit breaker, forwarding and the hand-over to the server. This way replaces the
+receipts and not the carrier under them. While both ways exist, a developer must know both.
+
+**One lost message, today.** The sender's 2 s end; it plans a copy for the hops that may lead to the player; the relay sees a repeat,
+sends its stored ACKs up again and passes the copy to the children that still owe; the player's ACK goes up through each relay's row;
+the sender counts it. **This way.** The wait for the player ends, or the player asks; the sender sends a new copy to the player alone;
+relays pass it on; the player states what it has; the sender marks it.
 
 ## Rulings it touches
 
