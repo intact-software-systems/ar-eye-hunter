@@ -8,6 +8,12 @@ import { groupStateScopeStorageKey } from './aggregate/group-aggregate-storage-k
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
+    RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
+    RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE
+} from '../../topology/persistence/rtc-topology-snapshot-repository.ts';
+import { RTC_TOPOLOGY_RESHAPE_GATES_NAMESPACE } from '../../topology/persistence/stored-topology-reshape-gate.ts';
+import { RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE } from '../../topology/replay/work/rtc-topology-input-fingerprint.ts';
+import {
     canonicalStoredGroupSessionReservations,
     GROUP_SESSION_RESERVATIONS_NAMESPACE
 } from '../schedule/reservations/group-session-reservation-storage.ts';
@@ -36,6 +42,14 @@ import {
 } from './presence/group-presence-repository.ts';
 import { canonicalStoredPublicationGrant } from './publication/group-publication-grant-codec.ts';
 import { canonicalStoredTopicSubscription } from './subscription/group-topic-subscription-codec.ts';
+
+/** The last connection layout of a room and what the planner remembers about it, under the room's own key. */
+const LAYOUT_NAMESPACES: readonly string[] = [
+    RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE,
+    RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
+    RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
+    RTC_TOPOLOGY_RESHAPE_GATES_NAMESPACE
+];
 
 export interface GroupRetirementEntry {
     readonly namespace: string;
@@ -73,7 +87,8 @@ export async function readGroupRetirementEntries(
             PRESENCE_SUMMARIES_NAMESPACE,
             GROUP_LIFECYCLE_POLICIES_NAMESPACE,
             GROUP_SESSION_RESERVATIONS_NAMESPACE,
-            GROUP_CHECKPOINTS_NAMESPACE
+            GROUP_CHECKPOINTS_NAMESPACE,
+            ...LAYOUT_NAMESPACES
         ].map(
             (namespace) => ({
                 selectorId: namespace,
@@ -85,7 +100,10 @@ export async function readGroupRetirementEntries(
     ]);
     return selections.flatMap((selection) =>
         selection.entries.map((entry) => {
-            validateRetirementEntry(selection.selectorId, entry, ref);
+            // A layout is derived and nothing reads it after its room, so one that no longer decodes goes as well.
+            if (!LAYOUT_NAMESPACES.includes(selection.selectorId)) {
+                validateRetirementEntry(selection.selectorId, entry, ref);
+            }
             return { namespace: selection.selectorId, entry };
         })
     );

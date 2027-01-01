@@ -43,7 +43,14 @@ function command(input: CommandInput): MatchmakingTransition {
         pool,
         policy,
         nowEpochMs,
-        command: { action, principalId, sessionId: `session-${principalId}`, ...sessionLifetime, searchId, capturedAtEpochMs: nowEpochMs }
+        command: {
+            ...(action === 'cancel' ? { action, beganInEndedSession: false } : { action }),
+            principalId,
+            sessionId: `session-${principalId}`,
+            ...sessionLifetime,
+            searchId,
+            capturedAtEpochMs: nowEpochMs
+        }
     });
 }
 

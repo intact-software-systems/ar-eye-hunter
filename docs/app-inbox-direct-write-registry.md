@@ -2756,12 +2756,14 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "id": "packages/shared-server/rallar-system/crdt/persistence/psql-crdt-mutation-repository.ts",
       "class": "passive-statement",
       "statements": [
+        "delete:crdt_snapshots",
+        "delete:crdt_updates",
         "insert:crdt_documents",
         "insert:crdt_snapshots",
         "insert:crdt_updates",
         "update:crdt_documents"
       ],
-      "basis": "CRDT rows are written by writeCrdtMutationRows on a parameter named sql, called from writePSqlCrdtMutation(transaction) in the CRDT AppInbox service."
+      "basis": "CRDT rows are written by writeCrdtMutationRows, and an erased document's edits and snapshots deleted by deleteDocumentContent, on a parameter named sql, called from writePSqlCrdtMutation(transaction) in the CRDT AppInbox service."
     },
     {
       "id": "packages/shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-queries.ts",

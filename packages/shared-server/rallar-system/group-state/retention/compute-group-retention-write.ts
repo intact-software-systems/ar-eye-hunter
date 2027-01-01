@@ -72,6 +72,7 @@ export function computeGroupRetentionWrite(
         ownedAppDataWrites: group.status === 'deleted'
             ? read.ownedAppData.flatMap((row) => computeRoomOwnedAppDataDelete(row) ?? [])
             : [],
+        documents: group.status === 'deleted' ? read.documents : [],
         persistence: {
             guardedBatch: computeRuntimeStateGuardedBatchWrite(validateRuntimeStateGuardedBatch({
                 guard: group.status === 'deleted'
@@ -241,7 +242,7 @@ export function computeArchivePresenceFences(
 }
 
 function computeRetirementDeletes(read: GroupRetentionService.Read): RuntimeStateGuardedBatchEffect[] {
-    return read.retirementEntries.map(({ namespace, entry }) => ({
+    return [...read.retirementEntries, ...read.guestEntries].map(({ namespace, entry }) => ({
         effectId: `retirement:${namespace}:${entry.key}`,
         operation: 'delete',
         namespace,

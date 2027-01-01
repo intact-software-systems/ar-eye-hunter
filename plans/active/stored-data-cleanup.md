@@ -1,7 +1,7 @@
 # Cleaning up old stored data
 
-Status: slices 1 and 2 are built. The maintainer chose 90 days, and 2 days for renewals
-([D1472](../../docs/decisions/alm/d1472.md)). Next is slice 3, planned after slice 1 has run for a while.
+Status: slices 1, 2 and 4 are built. The maintainer chose 90 days, and 2 days for renewals
+([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built, and step 4 waits for an answer.
 
 ## Problem
 
@@ -158,16 +158,39 @@ of a room that has been removed, and a document that an administrator erased. Sl
 
 ### A request to delete a person's data
 
-One AppInbox command for one account, in this order:
+Built as slice 4; the choices are in [D1505](../../docs/decisions/alm/d1505.md), the steps for an administrator in
+[hosted accounts](../../docs/hosted-accounts.md#delete-a-players-data). One request runs these steps, each an AppInbox command of its own:
 
-1. End the sessions and disable the account.
-2. Remove the account, principal, devices, friends profile and party rows. Leave or hand over rooms with the existing commands.
-3. After R, remove the person's `client_state_events`. The key starts with application, workspace and player, so this needs no new index.
-4. Room events hold the person's id inside the text, for the others' history. They leave with the kept time. A kept time "for ever" would need a rewrite of these rows instead.
-5. Remove the person's own shared documents. In a document shared with others, the edits stay and the ids are the open point.
-6. Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+1. Block the account and end its sessions.
+2. Remove the entry in the friends of others, 50 lists a transaction, and the same friends from the player's own list. The last of them deletes that list.
+3. Leave the party, a match search and the rooms with the existing commands. An owned room goes to another member, or closes.
+4. Remove the personal documents, 5 a transaction.
+5. Remove the principal, devices, a friend list that a closing connection stored again, an unused code for a new password and the account, 100 rows a transaction. The
+   account and its username go together, last.
 
-Tournament results name a person too. Whether they are kept without a name needs its own question, asked with slice 4.
+A search of every table on PostgreSQL, before and after, for a player with a friend, a party, two owned rooms, a joined room, a personal and a
+shared document:
+
+| Where                                                                                         | Holds                | Goes                                                 |
+| --------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
+| account, principal, devices, friends profile, friends of others, party, personal documents    | name and id          | with the command                                     |
+| `resource_inbox`, `resource_inbox_results`, expiring rows of `runtime_state_store`            | name and id          | by their own expiry, commands and results in about R |
+| `client_state_events`, `group_state_events`                                                   | id                   | after the kept time                                  |
+| room, member, presence-admission and layout rows of `runtime_state_store`                     | id                   | with the room; a lasting room's rows stay            |
+| `crdt_updates` of documents shared with others                                                | name, id and content | **stays**, question 2                                |
+| tournaments and results (read in code, not run)                                               | id                   | **stays**, the default of question 1                 |
+| weekly series and tournaments the player organized (read, not run)                            | id                   | **stays**; nobody can change them afterwards         |
+| device consents of room events: in the event's rows and its seat reservations (read, not run) | id                   | with the seat or the end of the event                |
+
+The player events are not removed early after R: that would need a second command a day later, and they go after 90 days anyway.
+Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+
+The search is repeated on three processes by a proof that no CI lane runs yet. From `packages/shared-test`, with a test database:
+
+```sh
+bun run black-box-runner/cluster-proofs/account-removal/api-v1-account-removal-proof.mts --backend=postgres \
+  --port=19880 --secondary-port=19881 --tertiary-port=19882 --artifact-dir=../../tmp/api-v1-black-box/account-removal
+```
 
 ## Slices
 
@@ -176,9 +199,7 @@ Tournament results name a person too. Whether they are kept without a name needs
 | 1. Room and player events (built)  | both tables stop growing past their kept time, on three processes, and a repeated command inside R still gets its first answer                      | pure compute and validate at each limit's edge; PostgreSQL: a page, a second run, two runs at once, a rollback; start-up refusal; a black-box recipe on three processes with one short kept time; the medium-scale gate; query plan of the page |
 | 2. The page says it is cut (built) | a cursor older than the kept time gets a named answer                                                                                               | route test, OpenAPI contract, the cursor-paging recipe                                                                                                                                                                                          |
 | 3. Whole documents and idle guests | a removed room's document, layout rows and guests without a room are gone; an erased document's content is gone; a late edit does not bring it back | erase and retirement on PostgreSQL, late append, catch-up of a removed document                                                                                                                                                                 |
-| 4. Delete a person's data          | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
-
-Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
+| 4. Delete a person's data (built)  | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
 
 ### What slices 1 and 2 built
 
@@ -198,6 +219,99 @@ Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
   steps and failed the last one, that all rooms' connection layouts have settled. The page filter was added after the run that passed.
 - `npm run test:api-v1:black-box:postgres:state-event-retention` proves the removal on three processes. No CI lane runs it yet.
 
+### Slice 3 in steps
+
+| Step                                    | Accepted when                                                                                                                                      |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. A removed room takes all (built)     | when a temporary room retires, also one that its owner deleted, its shared documents with every update and snapshot, and its layout rows, are gone |
+| 2. An erased document's content (built) | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed`              |
+| 3. The guests of a removed room (built) | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                               |
+| 4. Rooms that nobody opens any more     | waits for the question below                                                                                                                       |
+
+**Which rows stayed.** Run at `fe7ddf8d0` on PostgreSQL with three API processes: a temporary room of two guests, and one of two signed-in players
+who drew in a shared document. The rows that do not expire, after each room had retired:
+
+| Rows                                              |  Guest room | Drawing room | Now                |
+| ------------------------------------------------- | ----------: | -----------: | ------------------ |
+| the marker that keeps the room id from being used |           1 |            1 | stays              |
+| connection layout, 3 rows                         |      1.9 KB |       1.3 KB | gone with the room |
+| the document and its two updates                  |           - |       2.4 KB | gone with the room |
+| principal, device and friends profile of a guest  | 3.3 KB each |            - | gone with the room |
+
+**Step 1.** `GROUP_RETENTION_RECONCILE` does it in the transaction that retires the room. A room with more than five documents loses five
+each time the scan reaches it, and retires with the last page. The scan reads 100 rooms a minute in each process, over all rooms and the markers of
+removed ones, so with many rooms a page waits longer than a minute. A document always goes whole. The first write of each page stores the room
+unchanged at the revision that was read. So a room or a document that changes between the read and the write is a conflict, nothing goes, and
+the command starts again. Of two processes with the same page, one commits. Deleting a document of 20,000 updates took 12 ms.
+
+**Finding a room's documents** has no index that fits. It is a read outside the transaction, only for a room that is due, and its time grows with all
+documents on the server: 107 ms at 50,000 and about 500 ms at 250,000. It holds up no player, and no index is added now. When the
+server nears 250,000 documents, or the `read` phase of `group-retention` takes half a second, a migration adds an index on the room
+reference of the documents with room scope, and the query plan is measured before and after.
+
+**A temporary room that its owner deletes** retires seven days after the deletion, by the same command and with the same pages. The marker keeps the
+moment of the deletion. A test with a real scan showed that the scan used to pass such a room by. A persistent room that its owner deletes
+still stays with its documents, and belongs to step 4.
+
+Settings that an owner stored for a room's layout (`group-topology:config*`) are not part of this step.
+
+**What a player loses, and when: nothing they could still open.** No time changes. A temporary room can be entered again as long as before: 15 minutes
+after the last player left in Dropworks and Grumpy Town, 4 hours at Rallar Table. Then it is archived, and from there on nobody can enter it or open its
+documents. Seven days later it retires, and only now its documents go. An administrator could export them until then.
+Nobody can enter a room after its owner deleted it, as before.
+
+**A Fjordfall family that comes back after days** finds its island. Fjordfall makes persistent rooms (`connect-room.ts` asks for no
+retention), and the timer neither archives nor retires these. The shared island is in the room's document alone, unless a player saved it to
+their own library, so this step must never reach a persistent room, and a test holds that.
+
+**Step 2.** Erasing a document removes its updates and snapshots in the AppInbox transaction that marks it `destroyed`.
+
+- The row stays with its append position. The counts of updates, snapshots and bytes are zero, because each read compares them with the rows.
+- A reader gets an empty page and no snapshot. A late edit gets `document-destroyed`, as before. The same erase request gets its first
+  answer, as before, and a new erase of the same document is accepted, as before.
+- An edit that was accepted before the erase and is sent again as a new command gets `document-destroyed`: its row is gone.
+- An edit that commits between the read and the write of the erase is a conflict; nothing goes, and the command starts again.
+- `redact-payloads` removes nothing: it is an export without the payloads. The lifecycle command removes nothing either. It can open an
+  erased document again. The document starts empty, and its next edit takes the next append position. Edits that build on the erased
+  ones cannot be applied, so use a new document instead.
+- The commands that carried the edits leave the queue and its results after R, like all finished commands.
+
+| Updates in the document | Transaction before | Transaction now | Read before the transaction |
+| ----------------------: | -----------------: | --------------: | --------------------------: |
+|                      80 |               5 ms |            8 ms |                       20 ms |
+|                  20,000 |               8 ms |           30 ms |                       2.1 s |
+|                 100,000 |            not run |          163 ms |                        12 s |
+
+The transaction stays short, so the document goes whole and needs no pages. The read loads every update to check the document, as before. The result
+no longer builds a debug bundle that only `redact-payloads` returns; with 20,000 updates that saved about 1.8 s twice.
+
+**Step 3 needs no new kept time, setting or default.** An ordinary guest's id is made from the room and a secret in the browser
+(`room-guest-credential.ts`), so it opens no other room, and it is of no use once its room is gone. When a temporary room retires, the same transaction
+removes the player, the devices and the friends profile of each of its guests, also of those who left earlier. A row that changes between
+the read and the write is a conflict, and the room and its guests stay until the command runs again.
+Removing a room's guests is one transaction: 1,000 guests take 0.6 s and 5,000 about 14 s, against a statement limit of 20 s.
+
+A guest of an event or a booking has one id for several rooms. The member row tells them apart: it names the booked or court seat, and the room of
+an event names its event. Their rows stay. They would have to go with the last of their rooms. A game night
+at Rallar Table is an event, so its guests are among them, at 3.3 KB for each guest. That is the next step to plan.
+
+**Question for the maintainer (step 4).** "A room that is not temporary, such as a Fjordfall island, stays for ever, also when nobody opens it again. Should such a room be removed some day?"
+
+| Option                               | Cost to players                                                       | Disk                                 |
+| ------------------------------------ | --------------------------------------------------------------------- | ------------------------------------ |
+| 1. **Keep them (recommended today)** | none                                                                  | grows with each island; not measured |
+| 2. After a year without a visit      | a family that returns later finds no island, unless they had saved it | stops growing after a year           |
+| 3. After 90 days without a visit     | the same, much sooner; a school holiday apart is close to it          | smallest                             |
+
+Recommended: keep them while at most 50 invited players are on the servers, and ask again with a measured size. Nothing is removed until there is an answer.
+
+The proof of step 1 on three processes, run in `packages/shared-test`; no CI lane runs it:
+
+```sh
+bun run black-box-runner/cluster-proofs/room-retirement/api-v1-room-retirement-proof.mts --backend=postgres \
+  --port=19680 --secondary-port=19681 --tertiary-port=19682 --artifact-dir=../../tmp/api-v1-black-box/room-retirement
+```
+
 ### Building the index during a rollout
 
 The rollout stops the API before it migrates (`scripts/hosted-rallar/controller/08-rollout-controller.sh`), so no command waits for the index:
@@ -211,7 +325,57 @@ while the API writes, and leaves an invalid index when it fails. The statement t
 
 The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog and in 0.1 ms with nothing due, and 1,000 rows are removed in 16 ms.
 
-## Question for the maintainer
+## Questions for the maintainer about a removed person
+
+The maintainer has not been asked yet. Nothing below is built. Question 1 has a default, question 2 is open.
+
+### 1. Tournament results
+
+"When a player's data is deleted, what happens to that player in finished tournaments?" The rows hold the account id and no name (read).
+
+| Option                                  | Cost to players                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1. **Keep the id (recommended)**        | none: brackets and winners stay right. The id leads to no name once the account is gone     |
+| 2. Put "removed player" in its place    | brackets stay readable. Two removed players must stay apart, so each needs a new made-up id |
+| 3. Delete the tournaments of the player | the other players lose their results                                                        |
+
+**Chosen as the default: 1.** It needs no work and costs the others nothing. It can be changed later, because the rows keep the id that a later
+command would look for. Option 2 is a new command that rewrites finished results.
+
+### 2. Edits in documents shared with others
+
+"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Each edit is stored with the username, the
+account id and its content (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
+
+| Option                                                 | Cost to players                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                         |
+| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. An administrator can no longer look up who made the edit |
+| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                               |
+
+Recommended: 2. It would replace the username and the account id in the stored edits, a page at a time, as one more step of the removal. What the
+person wrote stays; if that itself names the person, an administrator erases the document.
+
+The size of the work, measured on 2026-12-31. The username is only in the column `principal_id`. The account id is in the column `actor_id` and, when the
+browser wrote it, also inside the stored edit, which has a hash.
+
+| Who reads the two columns         | What it does with them                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| the limit of edits a minute       | counts `actor_id` over the last minute, for the person who edits (read)                          |
+| a repeated edit                   | is recognised by its id and hash; the answer gives the columns back as they are stored now (run) |
+| catch-up, debug export and backup | pass both on; the browser uses neither (read)                                                    |
+| the row decoder                   | needs text in both, so they take a fixed word and not null (read)                                |
+| the integrity check               | stays `valid` with both replaced (run)                                                           |
+| authorization and audit           | nothing: they use the session and the command (read)                                             |
+
+- **Only the columns** (the name goes, the id stays inside the edits): one more scope of the page command, a read and an update beside the ones for
+  personal documents. No document row changes, so nobody's edit meets a conflict.
+- **Also the id inside the edits**: each edit is decoded and written again with a new hash, and the document's stored byte count and revision change
+  with it. With the old hash the document cannot be read (run). An edit made at the same time then meets a conflict and is tried again.
+- Time on PostgreSQL 16 with 200,000 made-up edits of 1.4 KB: 500 edits take 20 to 60 ms. Without an index on `actor_id` the last page
+  reads the whole table, 90 ms; an index is a migration and takes 1.4 MB.
+
+## Answered: how long history is kept
 
 Asked on a decision card and answered on 2026-12-30: **90 days**. The options as the plan put them:
 

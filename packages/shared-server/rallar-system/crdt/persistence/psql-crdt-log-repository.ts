@@ -41,6 +41,16 @@ export interface PSqlCrdtLogRepositoryOptions {
     readonly audit?: RallarCrdtAuditSink;
 }
 
+interface DocumentNumbers {
+    readonly document_snapshot_count: number | string;
+    readonly document_append_sequence: number | string;
+}
+
+/** The newest snapshot beside its document's numbers; a document without a snapshot has only the numbers. */
+type DocumentSnapshotRow =
+    & DocumentNumbers
+    & (CrdtSnapshotRow | { readonly snapshot_id: null; readonly snapshot_count: number | string; });
+
 export class PSqlCrdtLogRepository implements RallarCrdtAdminReadRepository {
     private readonly now: () => number;
     private readonly policies: readonly RallarCrdtDocumentTypePolicy[];
@@ -96,32 +106,32 @@ export class PSqlCrdtLogRepository implements RallarCrdtAdminReadRepository {
         document: RallarCrdtDocumentRef
     ): Promise<RallarCrdtSnapshotEnvelope | undefined> {
         const documentKey = toRallarCrdtDocumentKey(document);
-        const metadata = await this.readDocumentMetadata(document);
-        const rows = await this.sql<CrdtSnapshotRow[]>`
-            select document_key, snapshot_id, append_sequence, snapshot_envelope,
-                   created_at_ts, reason,
-                   sum(octet_length(snapshot_envelope)) over () as snapshot_bytes,
-                   count(*) over () as snapshot_count
-            from crdt_snapshots
-            where document_key = ${documentKey}
-            order by append_sequence desc, created_at_ts desc
-            limit 1
-        `;
-        if (!metadata) {
-            if (rows.length > 0) {
-                throw new TypeError('CRDT persisted snapshot has no document');
-            }
+        if (!await this.readDocumentMetadata(document)) {
             return undefined;
         }
-        if (Number(rows[0]?.snapshot_count ?? 0) !== metadata.snapshotCount) {
+        // One statement reads the newest snapshot and the document's own numbers, so both are of one moment.
+        const [row] = await this.sql<DocumentSnapshotRow[]>`
+            select document_key, snapshot.snapshot_id, snapshot.append_sequence, snapshot.snapshot_envelope,
+                   snapshot.created_at_ts, snapshot.reason,
+                   sum(octet_length(snapshot.snapshot_envelope)) over () as snapshot_bytes,
+                   count(snapshot.snapshot_id) over () as snapshot_count,
+                   document.snapshot_count as document_snapshot_count,
+                   document.last_append_sequence as document_append_sequence
+            from crdt_documents as document
+            left join crdt_snapshots as snapshot using (document_key)
+            where document_key = ${documentKey}
+            order by snapshot.append_sequence desc nulls last, snapshot.created_at_ts desc
+            limit 1
+        `;
+        if (Number(row?.snapshot_count ?? 0) !== Number(row?.document_snapshot_count ?? 0)) {
             throw new TypeError('CRDT persisted snapshot count differs from document');
         }
-        return rows[0]
+        return row && row.snapshot_id !== null
             ? decodeCrdtSnapshotRow({
-                row: rows[0],
+                row,
                 expectedDocumentKey: documentKey,
                 expectedDocument: document,
-                lastAppendSequence: metadata.lastAppendSequence
+                lastAppendSequence: Number(row.document_append_sequence)
             })
             : undefined;
     }

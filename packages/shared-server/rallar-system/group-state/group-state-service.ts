@@ -145,7 +145,8 @@ function createGroupEndingServices(
     const retention = new GroupRetentionService({
         runtime: dependencies.runtimeRepository,
         repository,
-        groupOwnedAppData: dependencies.groupOwnedAppData ?? { read: async () => [] }
+        groupOwnedAppData: dependencies.groupOwnedAppData ?? { read: async () => [] },
+        groupDocuments: dependencies.groupDocuments ?? { readRoomDocuments: async () => [] }
     }, config);
     return {
         retention,

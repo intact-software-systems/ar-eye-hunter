@@ -77,7 +77,9 @@ function computeCommand(input: MatchmakingInput, expired: MatchmakingTransition)
     }
     if (
         current === null || current.searchId !== command.searchId ||
-        (current.gathering && (command.action !== 'cancel' || current.sessionId !== command.sessionId))
+        (current.gathering &&
+            (command.action !== 'cancel' ||
+                (current.sessionId !== command.sessionId && !command.beganInEndedSession)))
     ) {
         return { ...expired, searchId: command.searchId, rejection: 'search-not-current' };
     }

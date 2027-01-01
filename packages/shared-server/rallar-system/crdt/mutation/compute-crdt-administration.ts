@@ -157,23 +157,32 @@ export function computeCrdtErase(input: ComputeCrdtAdministrationInput): CrdtMut
     if (!read.document) {
         return computeCrdtRejectedOutcome({ command, read, code: 'document-not-found', serviceId, traceId });
     }
+    const removesContent = command.mode === 'destroy-document';
     const document: RallarCrdtDocumentMetadata = {
         ...read.document,
         documentRevision: read.document.documentRevision + 1,
         updatedAtEpochMs: command.capturedAtEpochMs,
-        lifecycle: command.mode === 'destroy-document' ? 'destroyed' : read.document.lifecycle,
-        destroyedAtEpochMs: command.mode === 'destroy-document'
-            ? command.capturedAtEpochMs
-            : read.document.destroyedAtEpochMs
+        ...(removesContent
+            ? {
+                lifecycle: 'destroyed',
+                destroyedAtEpochMs: command.capturedAtEpochMs,
+                updateCount: 0,
+                snapshotCount: 0,
+                storedUpdateBytes: 0
+            }
+            : {})
     };
-    return computeCrdtAcceptedAdministrationOutcome({
-        command,
-        read,
-        document,
-        snapshot: null,
-        serviceId,
-        traceId
-    });
+    return {
+        ...computeCrdtAcceptedAdministrationOutcome({
+            command,
+            read,
+            document,
+            snapshot: null,
+            serviceId,
+            traceId
+        }),
+        removesContent
+    };
 }
 
 function applyLifecycleAction<T>(action: CrdtLifecycleFieldAction<T>, current: T, cleared: T): T {
