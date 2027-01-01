@@ -136,6 +136,26 @@ describe('a message whose first copy RTC did not take', () => {
         expect(toOfToday({ msgId: undefined, state: 'open' }).refusedFirstCopies).toMatchObject({ messages: 1 });
     });
 
+    it('is left out of the shares without it also where the page held it for a way, whether it left later or not', () => {
+        const held = { atMs: TRIAL_SENT_AT_MS + 5, msgId: 'message-a-1', carrier: 'rtc', kind: 'attempt-settled', outcome: 'not-ready' } as const;
+        const toOfHeld = (framesSent: EdgeTrialParticipant['framesSent']) =>
+            toFigures([
+                createTrialParticipant('a', {
+                    sends: [createTrialSend(), createTrialSend({ key: 'a-2', msgId: 'message-a-2' })],
+                    settlements: [held],
+                    framesSent,
+                    ...toLinks([-9_000, ['b', 'c']])
+                }),
+                createTrialParticipant('b', { receipts: [toReceipt(100, 'rtc', 'a-2')], ...toLinks() }),
+                createTrialParticipant('c', { receipts: [toReceipt(100, 'rtc', 'a-2')], ...toLinks() })
+            ]);
+
+        for (const { reach, refusedFirstCopies } of [toOfHeld([]), toOfHeld([toCopy(2_000)])]) {
+            expect([reach.ofAll.pairs, reach.firstCopyTaken?.pairs, reach.withAWayAndFirstCopyTaken?.pairs]).toEqual([4, 2, 2]);
+            expect(refusedFirstCopies).toMatchObject({ messages: 0 });
+        }
+    });
+
     it('is counted under the two ends with every pair that arrived, and apart those before a wait had ended', () => {
         expect(toOfEnds([toResend(250, 0), toResend(800, 1)])).toEqual({
             messages: 1,

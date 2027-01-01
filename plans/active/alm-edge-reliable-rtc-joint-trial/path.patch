@@ -1,5 +1,5 @@
 diff --git a/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts b/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts
-index e61e4dcd3..e55529d43 100644
+index e61e4dcd3..7751f0008 100644
 --- a/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts
 +++ b/packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts
 @@ -1,4 +1,4 @@
@@ -8,20 +8,22 @@ index e61e4dcd3..e55529d43 100644
  import { resolveALRequestedAckAlgo } from '../normalize-al-qos-policy.ts';
  import { isALSessionPlaced } from './is-al-session-placed.ts';
  import type { ALLayoutChildCandidates, ALOverlayAdjacency } from './resolve-al-owned-child-peer-ids.ts';
-@@ -17,9 +17,9 @@ export interface ResolveALAudiencePathPeerIdsInput {
+@@ -17,22 +17,31 @@ export interface ResolveALAudiencePathPeerIdsInput {
  /**
   * The next hops of a narrow resend, and of an unreceipted multicast that names fewer than half of the sessions its
   * layout places: one shortest path to each recipient instead of every way there is, which in a mesh is the whole room
 - * (D1370). The accepted layout decides. A replaced one still in force only adds its path, as its way to a recipient may
 - * lead through a session that left. A neighbour whose link is closed stays in the answer when no other way leads to its
 - * recipient. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which
-+ * (D1370). The accepted layout decides, also whether half of it is named. A replaced one still in force only serves where
-+ * the accepted one has no open way: pages that followed both would pass one confirmation on over most of the mesh. A
-+ * neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which
-  * leaves the choice to the caller.
+- * leaves the choice to the caller.
++ * (D1370). The accepted layout decides, also whether half of it is named. A replaced one still in force only serves
++ * where the accepted one has no open way: pages that followed both would pass one confirmation on over most of the
++ * mesh. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for
++ * any other message, and when no open neighbour leads to a recipient this peer owes, which leaves the choice to the
++ * caller.
   */
  export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
-@@ -27,12 +27,20 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
+     const { layouts, msg, recipientPeerIds } = input;
      if (msg.id.resendsMsgId === undefined && (resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
          return undefined;
      }
@@ -48,7 +50,7 @@ index e61e4dcd3..e55529d43 100644
  }
  
  interface LayoutPaths {
-@@ -41,13 +49,11 @@ interface LayoutPaths {
+@@ -41,13 +50,11 @@ interface LayoutPaths {
      /** The recipients that the layout places. */
      readonly placedPeerIds: readonly string[];
      readonly originTree: ReadonlyMap<string, string>;
@@ -64,7 +66,7 @@ index e61e4dcd3..e55529d43 100644
      recipientPeerIds: readonly string[],
      { ownablePeerIds, adjacency }: ALLayoutChildCandidates
  ): LayoutPaths | undefined {
-@@ -57,7 +63,6 @@ function toLayoutPaths(
+@@ -57,7 +64,6 @@ function toLayoutPaths(
      const { selfPeerId, nextHopsBySessionId } = adjacency;
      const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
      if (
@@ -72,7 +74,7 @@ index e61e4dcd3..e55529d43 100644
          !isALSessionPlaced(nextHopsBySessionId, originPeerId) ||
          !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
          placedPeerIds.length === 0
-@@ -69,23 +74,27 @@ function toLayoutPaths(
+@@ -69,23 +75,27 @@ function toLayoutPaths(
          ownablePeerIds,
          adjacency,
          placedPeerIds,
@@ -91,8 +93,8 @@ index e61e4dcd3..e55529d43 100644
   * whose own branch the copy shows as never sent to. A copy that shows that it left the tree, around a closed link or
   * between two layouts, is carried on to every recipient it has not visited, as long as an open way avoids the sessions
 - * it visited. With several recipients it can still end at a session that passed on an earlier copy.
-+ * it visited. With several recipients it can still end at a session that passed on an earlier copy. Undefined when no open
-+ * way leads to a recipient that this peer owes, and empty when it owes nobody.
++ * it visited. With several recipients it can still end at a session that passed on an earlier copy. Undefined when no
++ * open way leads to a recipient that this peer owes, and empty when it owes nobody.
   */
  function resolveLayoutPathPeerIds(
      { msg, fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
@@ -105,7 +107,7 @@ index e61e4dcd3..e55529d43 100644
      const visitedPeerIds = new Set([...msg.diagnostics?.visitedPeerIds ?? [], msg.id.senderId, selfPeerId]);
      const leftTree = (fromPeerId !== undefined && originTree.get(selfPeerId) !== fromPeerId) ||
          hasLeftTree({ originTree, selfPeerId, visitedPeerIds, onPathPeerIds });
-@@ -147,7 +156,7 @@ interface HasLeftTreeInput {
+@@ -147,7 +157,7 @@ interface HasLeftTreeInput {
      readonly selfPeerId: string;
      /** With this peer. */
      readonly visitedPeerIds: ReadonlySet<string>;

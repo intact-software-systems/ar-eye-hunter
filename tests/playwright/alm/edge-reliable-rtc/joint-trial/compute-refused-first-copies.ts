@@ -21,6 +21,7 @@ export interface RefusedFirstCopyFigures {
 /**
  * The keys of the messages whose first copy RTC refused, as for `no-route`, before any of it was on a data channel.
  * Today's ways note the refusal with the message, which then has failed; the two ends note the retry that follows it.
+ * The ways with the step refuse no message for want of a way: they hold it, and `computeHeldFirstCopyFigures` tells it.
  * Undefined when the two ends did not number their resends.
  *
  * The ways are not wholly alike in two things. A first copy that waits for a full channel is refused under the two ends
