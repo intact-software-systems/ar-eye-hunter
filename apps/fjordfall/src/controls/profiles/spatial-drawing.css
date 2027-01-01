@@ -6,7 +6,7 @@ dialog.spatial-drawing[open] {
     max-height:96dvh;
     padding:10px;
     gap:8px;
-    grid-template-rows:auto minmax(0,1fr) auto auto;
+    grid-template-rows:auto minmax(0,1fr) auto auto auto;
     grid-template-columns:minmax(0,1fr);
     color:#f1fbff;
     background:#102237;
@@ -89,4 +89,34 @@ dialog.stroke-colour {
 @media(max-width:360px) {
     .spatial-drawing .spatial-tools {gap:4px;}
     .spatial-tools > button {padding:1px;font-size:13px;}
+}
+.spatial-magic {
+    display:flex;
+    justify-content:center;
+    gap:6px;
+}
+.spatial-magic > button {
+    flex:1;
+    max-width:200px;
+    color:#e7dbff;
+    background:#352e58;
+    border-color:#73629c;
+}
+@media(max-width:400px) {
+    .spatial-magic {gap:3px;}
+    .spatial-magic > button {font-size:13px;padding:1px;flex:auto;}
+}
+@media(max-height:440px) and (min-width:470px) {
+    dialog.spatial-drawing[open] {
+        grid-template-columns:minmax(0,1fr) 94px;
+        grid-template-rows:auto minmax(0,1fr) auto auto;
+    }
+    .spatial-magic {
+        grid-column:2;
+        grid-row:1 / -1;
+        flex-direction:column;
+        gap:4px;
+    }
+    .spatial-magic > button {max-height:56px;padding:2px;font-size:14px;}
+    .spatial-tools > button {flex-direction:column;gap:1px;}
 }

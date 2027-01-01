@@ -9,8 +9,13 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-import { AREA } from '../../drawing/extrusion.ts';
+import { AREA, computeVolume } from '../../drawing/extrusion.ts';
 import { colourNames, colours } from '../../drawing/palette.ts';
+import {
+    applySpatialMagic,
+    spatialMagic,
+    type SpatialMagic
+} from '../../drawing/sculpt/space/apply-spatial-magic.ts';
 import { createSpaceDrawing } from '../../drawing/sculpt/space/space-guide.ts';
 import {
     drawSpatialStroke,
@@ -26,6 +31,15 @@ import type { DrawingSession } from './spatial-input.ts';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 
 import './spatial-drawing.css';
+
+interface DrawingStep {
+    readonly item: WorldObject;
+    readonly offset: number;
+    readonly strokes: number;
+    readonly action?: SpatialMagic;
+}
+
+const modes = { Pencil, Brush, Pull: Spline, Turn: Rotate3D };
 
 export function SpatialDrawing({ studio, item }: RuleFocus) {
     const [base, open] = useState<WorldObject>();
@@ -44,20 +58,31 @@ function useDrawing(props: ShapeDialogProps) {
     const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
     const [shape, selectShape] = useState<PullShape>('Curl');
     const [ink, paint] = useState(props.studio.snapshot().ink);
-    const [history, record] = useState([{ item: props.item, offset: 0 }]);
+    const [history, record] = useState<DrawingStep[]>([{ item: props.item, offset: 0, strokes: 0 }]);
     const [index, select] = useState(0);
     const [drawing, busy] = useState(false);
-    const { item, offset } = history[index];
+    const { item, offset, strokes } = history[index];
+    const protectedBlock = (block: number) => opening.protectedBlock(block - offset * AREA);
 
     function finish(stroke: SpatialStroke) {
-        const result = drawSpatialStroke(stroke, (block) => opening.protectedBlock(block - offset * AREA));
+        const result = drawSpatialStroke(stroke, protectedBlock);
         if (typeof result === 'string') {
             report(result);
             return;
         }
         const shift = stroke.backRoom ? result.sketch.depth - item.sketch.depth : 0;
-        record([...history.slice(0, index + 1), { item: result, offset: offset + shift }]);
-        select(index + 1);
+        record([...history.slice(0, index + 1), { item: result, offset: offset + shift, strokes: strokes + 1 }]);
+        step(index + 1);
+    }
+
+    function reshape(action: SpatialMagic) {
+        const result = applySpatialMagic({ item, volume: computeVolume(item.sketch), protectedBlock }, action);
+        if (typeof result === 'string') {
+            report(result);
+            return;
+        }
+        record([...history.slice(0, index + 1), { item: result, offset, strokes, action }]);
+        step(index + 1);
     }
 
     function step(next: number) {
@@ -66,10 +91,10 @@ function useDrawing(props: ShapeDialogProps) {
     }
 
     const session = { mode, shape, item, offset, ink, finish, busy, report };
-    return { session, drawing, notice, apply, index, history, step, choose, selectShape, paint };
+    return { session, drawing, notice, apply, index, history, step, reshape, choose, selectShape, paint };
 }
 
-function nextAction(mode: DrawingSession['mode'], count: number) {
+function nextAction(mode: DrawingSession['mode'], { strokes, action }: DrawingStep) {
     if (mode === 'Turn') {
         return 'Drag to turn. Pinch or scroll to zoom.';
     }
@@ -77,11 +102,11 @@ function nextAction(mode: DrawingSession['mode'], count: number) {
         return 'Pull on paint. Drag empty space to turn.';
     }
     const width = mode === 'Pencil' ? 'thin' : 'thick';
-    if (!count) {
+    if (!strokes && !action) {
         return 'Drag for a ' + width + ' line. Choose Turn to rotate. Grid in Shape → Edit details.';
     }
-    const total = count === 1 ? '1 stroke' : count + ' strokes';
-    return total + ' · Apply to keep. Drag to add a ' + width + ' line.';
+    const progress = action ?? (strokes === 1 ? '1 stroke' : strokes + ' strokes');
+    return progress + ' · Apply to keep. Drag to add a ' + width + ' line.';
 }
 
 function SpatialDialog(props: ShapeDialogProps) {
@@ -90,7 +115,7 @@ function SpatialDialog(props: ShapeDialogProps) {
     const { session, notice, index, history, step, apply } = drawing;
     const [lost, unavailable] = useState(false);
     const disabled = drawing.drawing || lost;
-    const hint = nextAction(session.mode, index);
+    const hint = nextAction(session.mode, history[index]);
     return (
         <dialog ref={dialog} className="spatial-drawing" aria-label="Draw in 3D" onCancel={props.close}>
             <div className="spatial-actions">
@@ -115,11 +140,20 @@ function SpatialDialog(props: ShapeDialogProps) {
                 {lost ? '3D view unavailable. Cancel to return to your model.' : notice || hint}
             </small>
             <DrawingTools {...drawing} />
+            <div className="spatial-magic" role="group" aria-label="Magic">
+                {spatialMagic.map((name) => (
+                    <button
+                        key={name}
+                        disabled={disabled}
+                        onClick={() => drawing.reshape(name)}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
         </dialog>
     );
 }
-
-const modes = { Pencil, Brush, Pull: Spline, Turn: Rotate3D };
 
 function DrawingTools({ session, drawing, choose, selectShape, paint }: ReturnType<typeof useDrawing>) {
     const { ink, mode, report } = session;
