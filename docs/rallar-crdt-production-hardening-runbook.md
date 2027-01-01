@@ -69,7 +69,9 @@ Mutations commit through AppInbox. Each takes the request id in the path:
 - `POST /api/crdt/admin/documents/lifecycle/requests/{requestId}` changes the
   lifecycle, for example to `quarantined`, and the retention, quota, and
   projection-id settings.
-- `POST /api/crdt/admin/documents/erase/requests/{requestId}`
+- `POST /api/crdt/admin/documents/erase/requests/{requestId}` with `destroy-document` removes
+  the updates and snapshots and keeps the document row as `destroyed`. `redact-payloads`
+  answers with a redacted bundle and removes nothing.
 
 `/api/admin/operations/crdt/*` offers the same integrity, debug-export,
 compact, lifecycle, and erase operations for the admin console.

@@ -1,7 +1,7 @@
 # Cleaning up old stored data
 
 Status: slices 1 and 2 are built. The maintainer chose 90 days, and 2 days for renewals
-([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps and its first step is built.
+([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built, and step 4 waits for an answer.
 
 ## Problem
 
@@ -200,12 +200,12 @@ Slice 4 is an outline.
 
 ### Slice 3 in steps
 
-| Step                                | Accepted when                                                                                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. A removed room takes all (built) | when a temporary room retires, also one that its owner deleted, its shared documents with every update and snapshot, and its layout rows, are gone |
-| 2. An erased document's content     | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed`              |
-| 3. The guests of a removed room     | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                               |
-| 4. Rooms that nobody opens any more | waits for the question below                                                                                                                       |
+| Step                                    | Accepted when                                                                                                                                      |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. A removed room takes all (built)     | when a temporary room retires, also one that its owner deleted, its shared documents with every update and snapshot, and its layout rows, are gone |
+| 2. An erased document's content (built) | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed`              |
+| 3. The guests of a removed room (built) | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                               |
+| 4. Rooms that nobody opens any more     | waits for the question below                                                                                                                       |
 
 **Which rows stayed.** Run at `fe7ddf8d0` on PostgreSQL with three API processes: a temporary room of two guests, and one of two signed-in players
 who drew in a shared document. The rows that do not expire, after each room had retired:
@@ -215,7 +215,7 @@ who drew in a shared document. The rows that do not expire, after each room had 
 | the marker that keeps the room id from being used |           1 |            1 | stays              |
 | connection layout, 3 rows                         |      1.9 KB |       1.3 KB | gone with the room |
 | the document and its two updates                  |           - |       2.4 KB | gone with the room |
-| principal, device and friends profile of a guest  | 3.3 KB each |            - | step 3             |
+| principal, device and friends profile of a guest  | 3.3 KB each |            - | gone with the room |
 
 **Step 1.** `GROUP_RETENTION_RECONCILE` does it in the transaction that retires the room. A room with more than five documents loses five
 each time the scan reaches it, and retires with the last page. The scan reads 100 rooms a minute in each process, over all rooms and the markers of
@@ -243,12 +243,36 @@ Nobody can enter a room after its owner deleted it, as before.
 retention), and the timer neither archives nor retires these. The shared island is in the room's document alone, unless a player saved it to
 their own library, so this step must never reach a persistent room, and a test holds that.
 
-**Step 2** has to set the document's counts to zero with the removal, because each read compares them with the rows. It also has to
-decide what `redact-payloads` removes, and what the lifecycle command does with an erased document.
+**Step 2.** Erasing a document removes its updates and snapshots in the AppInbox transaction that marks it `destroyed`. Run on PostgreSQL before the
+change: a document of 80 updates and a snapshot kept all 81 rows, and a reader got all of them. With the change:
 
-**Step 3 needs no new kept time.** An ordinary guest's id is made from the room and a secret in the browser (`room-guest-credential.ts`), so it opens
-no other room, and it is of no use once its room is gone. A guest of an event or a booking has one id for several rooms and must
-stay until the last of them; the step has to tell the two apart.
+- The row stays with its append position. The counts of updates, snapshots and bytes are zero, because each read compares them with the rows.
+- A reader gets an empty page and no snapshot. A late edit gets `document-destroyed`, as before. The same erase request gets its first
+  answer, as before, and a new erase of the same document is accepted, as before.
+- An edit that was accepted before the erase and is sent again as a new command gets `document-destroyed`, where it got `duplicate`: the row
+  that proved it is gone.
+- An edit that commits between the read and the write of the erase is a conflict; nothing goes, and the command starts again.
+- `redact-payloads` removes nothing: it is an export without the payloads. The lifecycle command removes nothing either. It can open an
+  erased document again, as before; the document is empty then, and its next edit takes the next append position.
+- The commands that carried the edits leave the queue and its results after R, like all finished commands.
+
+| Updates in the document | Transaction before | Transaction now | Read before the transaction |
+| ----------------------: | -----------------: | --------------: | --------------------------: |
+|                      80 |               5 ms |            8 ms |                       20 ms |
+|                  20,000 |               8 ms |           30 ms |                       2.1 s |
+|                 100,000 |            not run |          163 ms |                        12 s |
+
+The transaction stays short, so the document goes whole and needs no pages. The read loads every update to check the document, as before. The result
+no longer builds a debug bundle that only `redact-payloads` returns; with 20,000 updates that saved about 1.8 s twice.
+
+**Step 3 needs no new kept time, setting or default.** An ordinary guest's id is made from the room and a secret in the browser
+(`room-guest-credential.ts`), so it opens no other room, and it is of no use once its room is gone. When a temporary room retires, the same transaction
+removes the player, the devices and the friends profile of each of its guests, also of those who left earlier. A row that changes between
+the read and the write is a conflict, and the room and its guests stay until the command runs again.
+
+A guest of an event or a booking has one id for several rooms. The member row tells them apart: it names the booked or court seat, and the room of
+an event names its event. Their rows stay. They would have to go with the last of their rooms. A game night
+at Rallar Table is an event, so its guests are among them, at 3.3 KB for each guest. That is the next step to plan.
 
 **Question for the maintainer (step 4).** "A room that is not temporary, such as a Fjordfall island, stays for ever, also when nobody opens it again. Should such a room be removed some day?"
 
