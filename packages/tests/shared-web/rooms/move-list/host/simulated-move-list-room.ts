@@ -116,6 +116,8 @@ export class SimulatedMoveListRoom {
     readonly directorCommands: RoomDirectorSuccession.Command[] = [];
     /** The delays at which copies of one frame arrive; none loses it. */
     carry: (frame: CarriedFrame) => readonly number[] = () => [LATENCY_MS];
+    /** Runs when a page is about to read the room's director. */
+    directorRead: () => void = () => {};
     snapshot: GroupSnapshot;
 
     constructor(names: readonly string[], spectators: readonly string[] = []) {
@@ -258,9 +260,16 @@ export class SimulatedMoveListRoom {
             createSuccession: (seat) =>
                 new RoomDirectorSuccessionRuntime({
                     rooms: {
-                        readDirector: async () => this.readView(),
+                        readDirector: async (_room, { signal } = {}) => {
+                            this.directorRead();
+                            signal?.throwIfAborted();
+                            return this.readView();
+                        },
                         watchDirector: () => () => {},
-                        changeDirector: async (_room, command) => this.changeDirector(seat, command)
+                        changeDirector: async (_room, command, _requestId, { signal } = {}) => {
+                            signal?.throwIfAborted();
+                            return this.changeDirector(seat, command);
+                        }
                     },
                     session: { roomRef: ROOM, snapshot: readSnapshot },
                     seat,

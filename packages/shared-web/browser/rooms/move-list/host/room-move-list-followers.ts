@@ -59,19 +59,22 @@ export class RoomMoveListFollowers {
         }
     }
 
-    /** Resolves true once the browser holds everything, and false when it does not in time. */
-    waitUntilHeld(sessionId: string, waitMs: number): Promise<boolean> {
+    /** Resolves true once the browser holds everything, and false when it does not in time or the signal aborts. */
+    waitUntilHeld(sessionId: string, waitMs: number, signal: AbortSignal | undefined): Promise<boolean> {
         const { promise, resolve } = Promise.withResolvers<boolean>();
         const settle = (): void => {
             if (this.holdsAll(sessionId)) {
                 resolve(true);
             }
         };
-        const cancelWait = this.dependencies.timers.schedule(() => resolve(false), waitMs);
+        const giveUp = (): void => resolve(false);
+        const cancelWait = this.dependencies.timers.schedule(giveUp, waitMs);
+        signal?.addEventListener('abort', giveUp, { once: true });
         this.waits.add(settle);
         settle();
         return promise.finally(() => {
             cancelWait();
+            signal?.removeEventListener('abort', giveUp);
             this.waits.delete(settle);
         });
     }

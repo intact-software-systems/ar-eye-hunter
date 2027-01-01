@@ -119,10 +119,11 @@ export class RoomMoveListDirector {
     }
 
     /** Whether the room has this host afterwards. A lost answer is settled by reading the room again. */
-    async appoint(seat: RoomMoveListDirector.Seat): Promise<boolean> {
+    async appoint(seat: RoomMoveListDirector.Seat, signal: AbortSignal | undefined): Promise<boolean> {
         const { self, createSuccession } = this.dependencies;
+        const signals = signal ? [this.controller.signal, signal] : [this.controller.signal];
         try {
-            await createSuccession(self()!).appoint(seat, this.controller.signal);
+            await createSuccession(self()!).appoint(seat, AbortSignal.any(signals));
         }
         catch {
             // The appointment may have been made: the check below reads it.

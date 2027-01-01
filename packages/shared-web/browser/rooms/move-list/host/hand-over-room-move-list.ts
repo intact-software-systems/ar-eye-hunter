@@ -16,27 +16,32 @@ export interface HandOverRoomMoveListInput {
     /** The host's own principal, which cannot succeed itself. */
     readonly hostPrincipalId: string;
     readonly principalId: string | null;
+    readonly signal: AbortSignal | undefined;
 }
 
 /**
  * Stops taking changes, waits until the successor confirms the whole list, and only then changes the appointment. So the
- * next host starts with every accepted move. When it cannot, this browser stays the host.
+ * next host starts with every accepted move. When it cannot, this browser stays the host. It stays so too, and the promise
+ * rejects, when the signal aborts before the appointment changed.
  */
 export async function handOverRoomMoveList(input: HandOverRoomMoveListInput): Promise<RoomMoveListPlace.HandOver> {
-    const { host, director } = input;
+    const { host, director, signal } = input;
     const successor = findSuccessor(input);
     if (successor === undefined) {
         return { status: 'refused', code: 'no-successor' };
     }
     host.startHandOver(successor.principalId);
-    if (!await host.followers.waitUntilHeld(successor.sessionId, SUCCESSOR_WAIT_MS)) {
+    const isHeld = await host.followers.waitUntilHeld(successor.sessionId, SUCCESSOR_WAIT_MS, signal);
+    if (!isHeld || signal?.aborted) {
         host.cancelHandOver();
+        signal?.throwIfAborted();
         return { status: 'refused', code: 'successor-behind' };
     }
-    const isAppointed = await director.appoint(successor);
-    return isAppointed
-        ? { status: 'handed-over', principalId: successor.principalId }
-        : { status: 'refused', code: 'appointment-refused' };
+    if (await director.appoint(successor, signal)) {
+        return { status: 'handed-over', principalId: successor.principalId };
+    }
+    signal?.throwIfAborted();
+    return { status: 'refused', code: 'appointment-refused' };
 }
 
 /** A present player whose browser runs the list; one that already holds everything comes first. */

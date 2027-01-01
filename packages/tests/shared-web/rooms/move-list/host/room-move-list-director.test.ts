@@ -87,7 +87,7 @@ it('keeps what the later read found when the outdated one ends last', async () =
 it('judges its appointment by a read that began after it', async () => {
     const { director, reads } = createDirector();
     void director.check();
-    const appointed = director.appoint({ principalId: 'ben', sessionId: 'ben' });
+    const appointed = director.appoint({ principalId: 'ben', sessionId: 'ben' }, undefined);
     await new Promise((resolve) => setImmediate(resolve));
     reads.forEach((release) => release());
     await expect(appointed).resolves.toBe(true);

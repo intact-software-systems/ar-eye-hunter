@@ -56,6 +56,7 @@ export namespace RoomMoveListPlace {
     export interface HandOverInput {
         /** The player to hand over to; null leaves the choice to the list. */
         readonly principalId: string | null;
+        /** Aborted before the appointment changed, it rejects the hand-over, and this browser stays the host. */
         readonly signal?: AbortSignal;
     }
 

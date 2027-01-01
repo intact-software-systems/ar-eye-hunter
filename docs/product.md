@@ -259,7 +259,8 @@ A change can also return `{ status: 'unanswered' }` when no host answered in tim
 A host that loses its connection has 60 seconds to return, and may reload its page meanwhile. A host that wants to stop
 calls `moveList.handOver({ principalId })`, or passes `null` to let the list choose among the present players. The list
 changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. A watching
-host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room.
+host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room, and as the host only after
+the hand-over: a host that just closes leaves the room without one. A closed list takes no further call.
 
 To keep the final result on the server, create a second list with `{ place: 'server' }`, open it, and let every seated
 player report with `lastNumber: 0`. The record shows an agreed result of a list without moves, because the server saw none.

@@ -102,7 +102,10 @@ export class RallarRoomMoveList {
         return this.place.handOver(input);
     }
 
-    /** Ends this page's part. A host hands over first; one that only closes leaves the room without its host. */
+    /**
+     * Ends this page's part in a hosted list, for good: every later call fails. A host calls `handOver` first, because one
+     * that only closes leaves the room without its host.
+     */
     close(): void {
         this.place.close();
     }

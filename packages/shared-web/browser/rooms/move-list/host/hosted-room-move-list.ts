@@ -78,6 +78,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
     private readonly watchers = new Set<Watcher>();
     private participation: Participation | null = null;
     private role: Role | null = null;
+    private isClosed = false;
 
     constructor(dependencies: HostedRoomMoveList.Dependencies) {
         this.dependencies = dependencies;
@@ -119,7 +120,8 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         return stop;
     }
 
-    async handOver({ principalId }: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver> {
+    async handOver({ principalId, signal }: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver> {
+        signal?.throwIfAborted();
         const { self, director } = this.participate();
         const snapshot = this.dependencies.readSnapshot();
         const nowEpochMs = this.dependencies.nowEpochMs();
@@ -133,17 +135,22 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
             snapshot,
             nowEpochMs,
             hostPrincipalId: self.principalId,
-            principalId
+            principalId,
+            signal
         });
     }
 
     close(): void {
+        this.isClosed = true;
         this.leave();
         this.requests.stop();
         this.watchers.clear();
     }
 
     private participate(): Participation {
+        if (this.isClosed) {
+            throw new Error('The room move list is closed.');
+        }
         const session = this.dependencies.session();
         if (session === undefined) {
             throw new Error('A room move list requires an auth session.');
