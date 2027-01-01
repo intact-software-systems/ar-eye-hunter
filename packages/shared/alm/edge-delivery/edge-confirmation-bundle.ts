@@ -10,7 +10,7 @@ import type { JsonObject } from './edge-wire-json.ts';
 
 const EDGE_CONFIRMATION_BUNDLE_TYPE = 'edge-confirmations';
 
-/** What the confirmations of one frame may come to before they are joined; as many as it may hold, of ordinary size, fit. */
+/** What the confirmations of one frame may come to once taken apart: more than a full frame of ordinary ones does. */
 const MAX_WHOLE_BYTES = 256 * 1024;
 
 const MALFORMED_BUNDLE: ALMessageRejection = {

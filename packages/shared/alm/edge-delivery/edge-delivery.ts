@@ -179,7 +179,8 @@ export class EdgeDelivery {
         else {
             this.acceptConfirmation(frame);
         }
-        // A first confirmation waits for no round of the engine: the page may close right after the arrival.
+        // A first confirmation waits for no round of the engine, as the page may close right after the arrival. A page with
+        // more than one open link still holds it to the next mark of the join.
         this.runDueWork();
     }
 

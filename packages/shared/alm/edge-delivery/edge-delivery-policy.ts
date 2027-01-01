@@ -3,8 +3,8 @@ export interface EdgeDeliveryPolicy {
     readonly sender: EdgeDeliverySenderPolicy;
     readonly receiver: EdgeDeliveryReceiverPolicy;
     /**
-     * A page that passes confirmations on sends those for one neighbour together, at the marks of this step on the clock.
-     * Undefined sends each at once.
+     * A page with more than one open link sends the confirmations for one neighbour together, its own among them, at the
+     * marks of this step on the clock. Undefined sends each at once.
      */
     readonly joinConfirmationsMs: number | undefined;
 }
@@ -32,8 +32,8 @@ export interface EdgeDeliverySenderPolicy {
 
 export interface EdgeDeliveryReceiverPolicy {
     /**
-     * The least time between two confirmations in one room, whoever they answer. The first goes at once, and what arrives
-     * before the time is over shares the next.
+     * The least time between two confirmations in one room, whoever they answer. The first does not wait here, and what
+     * arrives before the time is over shares the next.
      */
     readonly confirmationHoldMs: number;
     /** Undefined for a receiver that leaves every gap to the sender's timer. */

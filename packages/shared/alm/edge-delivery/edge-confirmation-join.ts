@@ -25,7 +25,10 @@ export type EdgeConfirmationFrameWriter = (
 
 export namespace EdgeConfirmationJoin {
     export interface Dependencies {
-        /** Frames leave at the marks of this step on the clock, which all pages share, so the holds on a way do not add up. */
+        /**
+         * Frames leave at the marks of this step on the clock. Pages share it about, so a way of several links waits less
+         * than a whole step at each: over four links 82 ms in all when a link takes 2 ms, and 28 ms when it takes 20 ms.
+         */
         readonly markMs: number;
         readonly timers: Timers;
     }
@@ -54,7 +57,10 @@ export class EdgeConfirmationJoin {
         this.dependencies = dependencies;
     }
 
-    /** Whether a frame waits for others. A page with one open link passes nothing on, so its own goes at once. */
+    /**
+     * Whether a frame waits for others. A page with one open link passes nothing on, so its own goes at once; with more
+     * links its own waits for the next mark too.
+     */
     isHeld(message: ALMessage, openLinkCount: number): boolean {
         return isALEdgeConfirmation(message) && openLinkCount > 1;
     }

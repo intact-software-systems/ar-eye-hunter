@@ -10,18 +10,21 @@ comparison on `claude/alm-large-room-today`.
 
 ## How a message travels
 
-| Step         | What happens                                                                                                                                                                                                                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Send         | The page freezes the audience as today, opens the message in its ledger at the next position of a stream, and sends a copy that asks for no receipt                                                                                                                                        |
-| Relay        | Forwards the copy, as any message without a receipt                                                                                                                                                                                                                                        |
-| Receive      | The page admits the copy, hands the application the original message under its own id, and notes the position                                                                                                                                                                              |
-| Confirm      | It states which positions of the stream it has. The first statement goes at once; what arrives within the hold after it shares the next                                                                                                                                                    |
-| Ask          | A gap that lasts longer than reordering explains (100 to 150 ms) is asked for at once, in the same statement                                                                                                                                                                               |
-| Send again   | To the missing only, one shortest path to each (D1370): when asked, or when the measured round trip has passed, each time after twice the wait, at most 2 s. A copy that the carrier refused goes again after 250 ms. A new copy replaces the one before, which the carrier may still hold |
-| End over RTC | 8 s after the send, as today. `rtc-with-ws-fallback` hands over to the server through today's code: same message, same frozen list, only the missing (D1440). `rtc` alone ends `failed` and names them, as today, also a player that left                                                  |
+| Step         | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send         | The page freezes the audience as today, opens the message in its ledger at the next position of a stream, and sends a copy that asks for no receipt                                                                                                                                                                                                                                                                                                                                      |
+| Relay        | Forwards the copy, as any message without a receipt                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Receive      | The page admits the copy, hands the application the original message under its own id, and notes the position                                                                                                                                                                                                                                                                                                                                                                            |
+| Confirm      | It states which positions of the stream it has, for a first copy and for one that came again. The ledger lets the first statement go without a wait; what arrives within 25 ms after it shares the next. A page with more than one open link then joins the confirmations for one neighbour, its own too, and sends them at the next 25 ms mark of the clock (`joinConfirmationsMs`). So only a page with one link confirms at once                                                      |
+| Ask          | A gap that lasts longer than reordering explains (100 to 150 ms) is asked for in the next statement, which names the position up to which it asks                                                                                                                                                                                                                                                                                                                                        |
+| Send again   | To the missing only: when asked, or when the measured round trip has passed, each time after twice the wait, at most 2 s. The first resend takes one shortest path to each (D1370). The second, and the confirmation that answers it, take every way, in case a link on the path is open and loses everything. Later ones take one path again. A copy that the carrier refused goes again after 250 ms. An older copy that the carrier still holds is withdrawn once nobody waits for it |
+| End over RTC | When today's receipts of the same message would end, 8 s after the send by default. `rtc-with-ws-fallback` hands over to the server through today's code: same message, same frozen list, only the missing (D1440). `rtc` alone ends `failed` and names them, as today, also a player that left                                                                                                                                                                                          |
 
 - **One stream for one audience.** A page numbers the sends to the whole room in one stream and those to a fixed list in
-  another. So a gap is a loss, and not a message meant for others.
+  another. So a gap is nearly always a loss. A cancelled message leaves one too; the sender ignores the rest.
+- **Repairs cost the application nothing.** A copy that goes again and a confirmation spend no send quota and take no place
+  in the page's volatile budget. A message is counted once, at its first copy.
+- **Once.** A message that ended or was cancelled is not sent again. The page remembers the last 4,096 of them.
 - **The application sees no difference.** A receiver gets the same message with the same id on either carrier and in every
   copy, so the record that already drops a second copy works for all of them.
 - **On time.** The page's engine starts the ledger when its time comes, beside a pass whose other tasks still read storage.
@@ -32,26 +35,41 @@ comparison on `claude/alm-large-room-today`.
 
 ## Where it differs from the prototype, and why
 
-| Prototype                                            | Here                                                  | Reason                                                                                                       |
-| ---------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Confirms 50 ms after an arrival                      | The first at once, then at most one frame in the hold | The wait made 8 of 2,682 messages wrongly "undelivered": the page closed before it confirmed                 |
-| One resend, then the server after about 1.5 s        | Resends at doubled waits, the server after 8 s        | Same time as today keeps the comparison fair and the server's writes no more frequent                        |
-| One stream for each room                             | One for each audience                                 | A list would show its other readers gaps that are none                                                       |
-| One wait for each message, and a second set for asks | One wait for each recipient                           | An ask, a refusal and a timeout are then the same step at another time                                       |
-| One path for every narrow send without a receipt     | Only for the two frames of this way                   | With the setting off nothing changes. D1370 as ruled is wider; AR Eye Hunter's position relay is such a send |
+| Prototype                                            | Here                                                                                              | Reason                                                                                                                                                                                                      |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Confirms 50 ms after an arrival                      | The first without that wait, then at most one frame in the hold                                   | The wait made 8 of 2,682 messages wrongly "undelivered": the page closed before it confirmed                                                                                                                |
+| One resend, then the server after about 1.5 s        | Resends at doubled waits, the server when today's receipt would end, 8 s by default               | Same time as today keeps the comparison fair. Whether the server writes more often is not measured yet                                                                                                      |
+| One stream for each room                             | One for each audience                                                                             | A list would show its other readers gaps that are none                                                                                                                                                      |
+| One wait for each message, and a second set for asks | One wait for each recipient                                                                       | An ask, a refusal and a timeout are then the same step at another time                                                                                                                                      |
+| One path for every narrow send without a receipt     | Only for the two frames of this way; a confirmation takes its paths however many senders it names | With the setting off nothing changes. D1370 as ruled is wider; AR Eye Hunter's position relay is such a send. In a mesh of 30 a confirmation that names 15 senders crosses 22 links so, and 79 on every way |
+
+## Limits
+
+- **One path for the first resend.** A link that is open and loses everything costs each message on that path two copies,
+  about 1.5 s, before the second resend goes around it. That one goes every way, so it costs as much as one of today's sends
+  to the same players. When it is lost as well, the later ones take one path again until the time over RTC ends.
+- **Two layouts in force.** While a room changes its layout, a frame may take the paths of both, which is extra frames.
+- **A hostile sender** can make up streams and push those of others out of the 4,096 that a page remembers. Those senders
+  then hear of fewer positions and send again.
+- **A busy main thread** delays the ledger like any other work of the page. Confirmations and resends are then late.
+- **The join delays** a confirmation at each page with more than one link. Measured over four links in a row: 82 ms added when
+  a link takes 2 ms, 28 ms when it takes 20 ms.
+- **Memory.** The bound of 2 MiB counts the payloads of the open messages and nothing else.
+- **An old tab as a relay** cannot read a joined frame, so every confirmation joined towards it is lost. Only an answer that
+  goes every way, and finds one around the old tab, still arrives.
 
 ## Slices
 
 1. **The ledgers, pure** (built). Sender and receiver, ranges, round trips, bounds, the ask and the hold as two settings;
    and the one-path rule for the two frames.
-2. **One message end to end in the product** (next). The two frames and their checks, the ledger as one task on the page's
+2. **One message end to end in the product** (built). The two frames and their checks, the ledger as one task on the page's
    engine, both carriers `rtc` and `rtc-with-ws-fallback`, for a `volatile` room send with a `receiver` receipt. Receiving is
    always on, sending follows the setting. Proof: a mesh of real carriers in memory with lost frames, a closed link and a
    hand-over; then the first bench run beside today's way.
+3. **Confirmations joined at relays** (built). Those for one neighbour share one frame, each as its author signed it.
 
-After that, in this order and not yet in detail: confirmations joined at relays; honest leaving; `local-checkpoint`; the
-other recipient modes and ordered messages; joins, crashes and frozen pages; measuring the hold; the conformance lane; the
-count of what could be deleted.
+After that, in this order and not yet in detail: honest leaving; `local-checkpoint`; the other recipient modes and ordered messages;
+joins, crashes and frozen pages; measuring the hold; the conformance lane; the count of what could be deleted.
 
 ## Rulings it touches
 
@@ -65,7 +83,8 @@ D582, D587, D596, D601, D686, D756, D1126, D1161, D1215, D1218. Nothing of them 
 
 **Two updates for a new frame** (D1499 in #1612, and `docs/rallar-alm-upgrade-rule.md`): the first release only reads. This
 build is such a release as long as the setting is off. A tab older than that takes the copy for a message of a type nobody
-listens to. It never confirms, so the server brings it every message after 8 s, and over `rtc` alone it gets none.
+listens to. It never confirms, so the server brings it every message once the time over RTC is over,
+and over `rtc` alone it gets none.
 
 ## Questions for the maintainer
 
