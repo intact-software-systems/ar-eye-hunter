@@ -349,18 +349,32 @@ it.each([1, 2] as const)('times only shots on a Battleship court with %i human s
         navy.socket.close();
         const paused = await gold.read();
         expect(paused.paused).toBe(true);
-        gold.send({ ...turn, revision: 1, action: goldFleet });
+        const deploy = { ...turn, revision: 1, action: goldFleet };
+        gold.send(deploy);
         expect(await gold.read()).toEqual(paused);
+        await vi.advanceTimersByTimeAsync(5000);
         const returned = await table.connect('player-a', false);
-        expect(await returned.read()).toEqual(deployed);
-        gold.send({ ...turn, revision: 1, action: goldFleet });
-        expect(await returned.read()).toMatchObject({ turnDeadline: Date.now() + 30000, match: { revision: 2 } });
+        const deadline = Date.now() + 30000;
+        expect(await returned.read()).toMatchObject({
+            paused: false,
+            turnDeadline: deadline,
+            match: { revision: 2, history: ['Navy deployed', 'Gold deployed'], position: { side: 0, fleet: navyFleet } }
+        });
+        const committed = await gold.read();
+        expect(committed).toMatchObject({
+            turnDeadline: deadline,
+            match: { revision: 2, position: { fleet: goldFleet, settingUp: false } }
+        });
+        await vi.advanceTimersByTimeAsync(1000);
+        gold.send(deploy);
+        expect(await gold.read()).toEqual(committed);
+        await vi.advanceTimersByTimeAsync(4000);
     }
     else {
         expect(await navy.read()).toMatchObject({ turnDeadline: Date.now() + 30000, match: { revision: 2 } });
+        await vi.advanceTimersByTimeAsync(5000);
     }
 
-    await vi.advanceTimersByTimeAsync(5000);
     const player = await table.connect('player-a', false);
     const ready = await player.read();
     expect(ready).toMatchObject({
