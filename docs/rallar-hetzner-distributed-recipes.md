@@ -86,6 +86,9 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json`                                                      |       15 | Manifest 26's point while one of three API replicas is stopped for 30 s.                       |
 | `apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json`                                     |       15 | Manifest 28's point under the same stop.                                                       |
 | `apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json`                                                         |       50 | Manifest 26's point in five rooms of ten agents at once, one publisher in each room.           |
+| `apps/rallar-black-box/manifests/hetzner/35-publication-workload-ws-50-agent-5m-2hz.json`                                                                     |       50 | Manifest 27's point in one room of 50, which the API plans as a mesh.                          |
+| `apps/rallar-black-box/manifests/hetzner/36-publication-workload-ws-75-agent-5m-2hz.json`                                                                     |       75 | Manifest 27's point in one room of 75, which the API plans as a mesh.                          |
+| `apps/rallar-black-box/manifests/hetzner/37-publication-workload-ws-100-agent-5m-2hz.json`                                                                    |      100 | Manifest 27's point in one room of 100, which the API plans as a mesh.                         |
 
 Manifests 26 to 33 are the first rung of the first hosted ALM campaign
 (decision D1144). None has run hosted. They carry no topology key, so they need
@@ -102,6 +105,15 @@ Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
 rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It
 has run hosted since 2026-12-27 ([D1392](decisions/alm/d962-onwards.md#d1392)). Like the first rung it carries no topology key, and the owner
 of each room checks its own room.
+
+Manifests 35 to 37 are manifest 27's point in one larger room: 50, 75 and 100
+agents over `ws`, one of them sending twice a second for 5 minutes. None has run
+hosted. They carry no topology key. The room's owner checks that the API uses its
+default topology config and has planned a mesh. Start them with "Run GitHub Free
+Distributed Recipe" in the mode `hetzner-control`. Set `rollout_control_plane` to
+`false`: its default rolls the API out again, which these runs do not need. Give each
+run a `room_id` of its own, and `agents_per_job` 3: that is 17, 25 and 34 agent jobs beside the operator's
+job. Run them in that order, and start the next one only when the one before has passed.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
 minutes so traffic covers the proof's whole 75-minute window, at 2 Hz because
@@ -635,12 +647,12 @@ The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
 
-A manifest of the publication workload family (25 to 34) is judged once more, by the
+A manifest of the publication workload family (25 to 37) is judged once more, by the
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`: manifests 26 to 34 state `"admissions"`; 25 states `false`, so every missing
+`"admissions"`: manifests 26 to 37 state `"admissions"`; 25 states `false`, so every missing
 frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
 A run of manifest 32 or 33 also fails if a session the stop dropped is not back in time or the

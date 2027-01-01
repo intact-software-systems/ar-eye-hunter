@@ -26,6 +26,7 @@ import {
     toApiMutationFailureResponse,
     toApiMutationRouteFailure
 } from '../../../apps/api-v1/src/routes/api-mutation-route-failure.ts';
+import hundredAgentManifest from '../../../apps/rallar-black-box/manifests/hetzner/37-publication-workload-ws-100-agent-5m-2hz.json' with { type: 'json' };
 import { admitAllLocalAlmManifest } from '../../../apps/rallar-black-box/scripts/select-all-local-alm-manifest.mjs';
 import { decodeBoolean } from '../../shared-test/rallar-bb-test/distributed-artifact-analysis/decode-artifact-json-values.ts';
 import {
@@ -383,10 +384,13 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
                 expect(allocate('mixed-fleet', String(count * 2), String(count)).status).toBe(2);
                 expect(allocate('mixed-fleet-cli', String(count * 2), String(count - 1)).status).toBe(2);
             }
+            expect(allocate('mixed-fleet-cli', '75', '50').status).toBe(0);
+            expect(allocate('mixed-fleet-cli', '75', '25').status).toBe(2);
+            expect(allocate('mixed-fleet', '75', '50').status).toBe(2);
             expect(allocate('mixed-fleet-cli', '11', '5').status).toBe(2);
             expect(allocate('mixed-fleet', '8', '3').status).toBe(0);
             const sizes = (await readFile(output, 'utf8')).trim().split('\n').map((line) => JSON.parse(line.slice('matrix='.length)).length);
-            expect(sizes).toEqual([1, 1, 3, 3, 5, 5, 1]);
+            expect(sizes).toEqual([1, 1, 3, 3, 5, 5, 5, 1]);
         }
         finally {
             await rm(directory, { recursive: true, force: true });
@@ -788,6 +792,51 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
         expect(unsafe.stderr).toContain(
             'max_parallel_jobs must be between 1 and 39 for GitHub Pro'
         );
+    });
+
+    it('plans the 100-agent room, whose last agent has three digits, and still refuses an agent past the total', async () => {
+        const plan = required((await readWorkflow()).jobs?.plan, 'plan job');
+        const buildMatrixRun = required(findStep(plan, 'Build matrix').run, 'Build matrix run body');
+        const committed = 'apps/rallar-black-box/manifests/hetzner/37-publication-workload-ws-100-agent-5m-2hz.json';
+        const directory = await mkdtemp(path.join(tmpdir(), 'rallar-github-free-100-agent-plan-'));
+        const output = path.join(directory, 'github-output');
+        const runPlan = (manifestPath: string) =>
+            spawnSync('bash', ['-c', buildMatrixRun], {
+                cwd: repoRoot,
+                encoding: 'utf8',
+                env: {
+                    ...osEnvironment,
+                    INPUT_RUN_ID: 'github-free-100-agents',
+                    TARGET_AGENT_COUNT: '100',
+                    AGENTS_PER_JOB: '3',
+                    MAX_PARALLEL_JOBS: '39',
+                    AGENT_PREFIX: 'controller',
+                    MANIFEST_PATH: manifestPath,
+                    REGISTER_BEFORE_LOGIN: 'true',
+                    ROLLOUT_CONTROL_PLANE: 'false',
+                    GITHUB_RUN_ID: '123456',
+                    GITHUB_RUN_ATTEMPT: '1',
+                    GITHUB_OUTPUT: output,
+                    GITHUB_STEP_SUMMARY: path.join(directory, 'summary')
+                }
+            });
+
+        try {
+            const planned = runPlan(committed);
+            expect(planned.status, planned.stderr).toBe(0);
+            const matrix = required((await readFile(output, 'utf8')).split('\n').find((line) => line.startsWith('matrix=')), 'matrix');
+            const jobs: GitHubFreeMatrixOutput['matrix'] = JSON.parse(matrix.slice('matrix='.length));
+            expect(jobs.at(-1)).toMatchObject({ shard_index: 34, agent_start_index: 100, agent_count: 1 });
+
+            for (const agentId of ['controller-101', 'controller-0100', 'other-100']) {
+                const changed = path.join(directory, `${agentId}.json`);
+                await writeFile(changed, JSON.stringify(hundredAgentManifest).replaceAll('controller-100', agentId));
+                expect(runPlan(changed).status, agentId).toBe(1);
+            }
+        }
+        finally {
+            await rm(directory, { force: true, recursive: true });
+        }
     });
 
     it('rejects topology manifests before creating the GitHub Free matrix when rollout is disabled', async () => {
