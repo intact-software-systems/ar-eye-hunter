@@ -21,6 +21,9 @@ import { RoomEventRepository } from '@shared-server/rallar-system/room-events/ro
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
+import { installRoomTurnAlerts } from '@shared-server/rallar-system/room-move-lists/turn-alerts/deliver-room-turn-alert.ts';
+import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
+import { RoomTurnAlertService } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-service.ts';
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
@@ -448,20 +451,14 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         authUserRepository,
         matchmakingRepository
     });
-    const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository, {
+    const webPush = configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined;
+    const { series, roomEvents } = createDefaultApiV1EventServices({ ...rest, webPush }, runtimeStateRepository, {
         repository: matchmakingRepository,
         invitations: social.eventInvitations,
         policiesByApplication: configuration.matchmaking.policiesByApplication,
         timing: rest.timing
     });
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
-    const moveLists = new RoomMoveListRepository(runtimeStateRepository);
-    const roomMoveLists = new RoomMoveListService({
-        appInbox: runtime.appInbox,
-        groups: runtime.topologyServices.groupStateRepository,
-        moveLists,
-        nowEpochMs
-    }, { serviceId: myServerId, finishedRetentionMs: configuration.appInbox.finishedRetentionMs });
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
     return createDefaultApiV1RouteInstallers({
         configuration,
@@ -474,7 +471,7 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         roomEvents,
         tournaments,
         parties,
-        roomMoveLists: { change: roomMoveLists.change, moveLists },
+        roomMoveLists: createDefaultApiV1RoomMoveLists({ ...rest, webPush }, runtimeStateRepository),
         accountRemoval: createApiV1AccountRemoval({
             configuration,
             runtime,
@@ -489,6 +486,40 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         authUserRepository,
         nowEpochMs
     });
+}
+
+type PushingRestInput = DefaultApiV1RestInput & {
+    /** One sender for every alert; undefined without a Web Push key. */
+    readonly webPush: EventWebPush | undefined;
+};
+
+function createDefaultApiV1RoomMoveLists(
+    { input, runtime, nowEpochMs, webPush }: PushingRestInput,
+    runtimeStateRepository: PSqlRuntimeStateRepository
+): DefaultApiV1RouteInstallersInput['roomMoveLists'] {
+    const retentionMs = input.configuration.appInbox.finishedRetentionMs;
+    const rooms = {
+        appInbox: runtime.appInbox,
+        groups: runtime.topologyServices.groupStateRepository,
+        moveLists: new RoomMoveListRepository(runtimeStateRepository),
+        turnAlerts: new RoomTurnAlertRepository(runtimeStateRepository),
+        nowEpochMs
+    };
+    const { change } = new RoomMoveListService(
+        { ...rooms, turnAlerts: webPush ? rooms.turnAlerts : null },
+        { serviceId: myServerId, finishedRetentionMs: retentionMs }
+    );
+    if (!webPush) {
+        return { change, moveLists: rooms.moveLists, turnAlerts: null };
+    }
+    installRoomTurnAlerts({
+        ...rooms,
+        provider: webPush,
+        retentionMs,
+        database: input.databaseLifecycle.database,
+        outboxQueueReader: runtime.outboxQueueReader
+    });
+    return { change, moveLists: rooms.moveLists, turnAlerts: new RoomTurnAlertService(rooms).change };
 }
 
 interface SocialRepositories {
@@ -560,7 +591,7 @@ function createDefaultApiV1SocialServices(
 type DefaultApiV1EventServices = Pick<DefaultApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
 
 function createDefaultApiV1EventServices(
-    { input, runtime, nowEpochMs, courtData }: DefaultApiV1RestInput,
+    { input, runtime, nowEpochMs, courtData, webPush }: PushingRestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository,
     eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>
 ): DefaultApiV1EventServices {
@@ -585,7 +616,7 @@ function createDefaultApiV1EventServices(
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });
     const roomEvents = createDefaultApiV1RoomEvents({
-        rest: { input, runtime, nowEpochMs, courtData },
+        rest: { input, runtime, nowEpochMs, courtData, webPush },
         runtimeStateRepository,
         eventGroups,
         eventMatches,
@@ -596,18 +627,22 @@ function createDefaultApiV1EventServices(
 
 interface DefaultApiV1RoomEventsInput {
     readonly eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>;
-    readonly rest: Pick<DefaultApiV1RestInput, 'input' | 'runtime' | 'nowEpochMs' | 'courtData'>;
+    readonly rest: Pick<PushingRestInput, 'input' | 'runtime' | 'nowEpochMs' | 'courtData' | 'webPush'>;
     readonly runtimeStateRepository: PSqlRuntimeStateRepository;
     readonly eventGroups: ApiV1Runtime['topologyServices']['groupStateRepository'];
     readonly eventConfig: TemporaryEventService.Config;
 }
 
 function createDefaultApiV1RoomEvents(
-    { rest: { input, runtime, nowEpochMs, courtData }, runtimeStateRepository, eventGroups, eventConfig, eventMatches }:
-        DefaultApiV1RoomEventsInput
+    {
+        rest: { input, runtime, nowEpochMs, courtData, webPush },
+        runtimeStateRepository,
+        eventGroups,
+        eventConfig,
+        eventMatches
+    }: DefaultApiV1RoomEventsInput
 ): TemporaryEventService {
     const configuration = input.configuration;
-    const webPush = configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined;
     if (webPush) {
         installScheduledSeatAlerts({
             appInbox: runtime.appInbox,

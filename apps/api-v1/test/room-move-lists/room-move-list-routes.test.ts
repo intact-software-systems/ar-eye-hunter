@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
+import type { RoomTurnAlertCommand } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-command.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+
+import { generateVAPIDKeys } from 'web-push';
 
 import { registerRoomMoveListRoutes } from '../../src/room-move-lists/register-room-move-list-routes.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
@@ -16,9 +19,10 @@ const path = `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.work
 const changePath = `${path}/requests/move-list-request-0001`;
 const page = { list: null, moves: [] };
 
-function createRoutes(snapshot: GroupSnapshot) {
+function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
     const app = createTracedApiTestApp();
     const commands: RoomMoveListCommand[] = [];
+    const turnAlertCommands: RoomTurnAlertCommand[] = [];
     const reads: number[] = [];
     registerRoomMoveListRoutes(app, {
         change: {
@@ -33,6 +37,14 @@ function createRoutes(snapshot: GroupSnapshot) {
                 return page;
             }
         },
+        turnAlerts: sendsPush
+            ? {
+                submit: async ({ command }) => {
+                    turnAlertCommands.push(command);
+                    return Either.ofRight({ status: 'enabled' as const });
+                }
+            }
+            : null,
         readRoom: async (ref) => ref.groupId === roomRef.groupId ? snapshot : undefined,
         requireSession: async (request) => {
             const clientId = request.header('x-client-id');
@@ -46,7 +58,7 @@ function createRoutes(snapshot: GroupSnapshot) {
     const send = (body: string, headers: Record<string, string> = { 'x-client-id': 'ada' }, target = changePath) =>
         app.request(target, { method: 'POST', headers, body });
     const read = (query = '', headers: Record<string, string> = { 'x-client-id': 'ada' }) => app.request(path + query, { headers });
-    return { commands, reads, send, read };
+    return { commands, turnAlertCommands, reads, send, read };
 }
 
 const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: { step: 2 } };
@@ -102,4 +114,36 @@ test('a guest reads and changes only the list of its own room', async () => {
     const other = await routes.send(JSON.stringify(append), headers, changePath.replace('room-1', 'room-2'));
     assert.ok([401, 403].includes(other.status));
     assert.equal(routes.commands.length, 1);
+});
+
+const turnAlertPath = `${path}/turn-alerts/requests/turn-alert-request-0001`;
+const { publicKey: p256dh } = generateVAPIDKeys();
+const enable = { action: 'enable', subscription: { endpoint: 'https://web.push.apple.com/ada', p256dh, auth: 'A'.repeat(22) } };
+
+test('a player decides about turn alerts under its own identity, and the answer names no device', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
+    const response = await routes.send(JSON.stringify(enable), { 'x-client-id': 'ada' }, turnAlertPath);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await response.json(), { status: 'enabled' });
+    assert.deepEqual(routes.turnAlertCommands, [
+        { roomRef, principalId: 'ada', sessionId: 'ada-session', requestId: 'turn-alert-request-0001', change: enable }
+    ]);
+    assert.equal((await routes.send(JSON.stringify(enable), {}, turnAlertPath)).status, 401);
+});
+
+test('a malformed turn alert or one of an unknown push service is refused before the service', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
+    const unsupported = { ...enable, subscription: { ...enable.subscription, endpoint: 'https://push.example.com/ada' } };
+    for (const body of [{}, { ...enable, seat: 1 }, { action: 'disable' }, unsupported]) {
+        assert.equal((await routes.send(JSON.stringify(body), { 'x-client-id': 'ada' }, turnAlertPath)).status, 400);
+    }
+    assert.deepEqual(routes.turnAlertCommands, []);
+});
+
+test('a server without a Web Push key says so', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'), false);
+    const response = await routes.send(JSON.stringify(enable), { 'x-client-id': 'ada' }, turnAlertPath);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json() as { code: string; }).code, 'turn-alerts-unavailable');
 });

@@ -185,7 +185,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly nearby: NearbyAdmissionRoutes | null;
     readonly eventInvitations: Omit<EventInvitationRoutes, 'requireSession'> | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
-    readonly roomMoveLists: Pick<RoomMoveListRouteDependencies, 'change' | 'moveLists'>;
+    readonly roomMoveLists: Pick<RoomMoveListRouteDependencies, 'change' | 'moveLists' | 'turnAlerts'>;
     readonly accountRemoval: AdminAccountRemovalRouteDependencies['removal'];
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
