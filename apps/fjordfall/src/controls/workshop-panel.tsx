@@ -17,6 +17,7 @@ import { chooseSculpt, localSculptName } from '../world/build/brush-tools.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
+import { ShapeHandle } from './profiles/shape-handle.tsx';
 import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { TrayVisible } from './settings/advanced-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
@@ -86,7 +87,7 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
     const { tool, brush } = studio.snapshot();
     const { open, show } = tray;
     const goal = useContext(ChallengeGoalContext);
-    const draw = !studio.room && !open && active === 'Shape' && !disabled;
+    const direct = !studio.room && !open && active === 'Shape' && !disabled;
     return (
         <>
             <PinnedTools
@@ -95,7 +96,13 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
                 active={(pin) => pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
                 choose={choose}
             />
-            <ToolTrayHeader tray={tray} closedLabel={draw ? false : 'More tools'}>
+            {direct && (
+                <div className="workshop-direct" role="group" aria-label="Edit in 3D">
+                    <SpatialDrawing studio={studio} item={item} />
+                    <ShapeHandle studio={studio} item={item} />
+                </div>
+            )}
+            <ToolTrayHeader tray={tray} closedLabel={direct ? false : 'More tools'}>
                 <WorkshopStrip
                     guideActions={!!goal && goal !== 'Place in world' &&
                         (!open || (active !== 'Powers' && active !== 'Abilities'))}
@@ -107,11 +114,6 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
                     sculpt={sculpt}
                 />
             </ToolTrayHeader>
-            {draw && (
-                <div className="workshop-draw">
-                    <SpatialDrawing studio={studio} item={item} />
-                </div>
-            )}
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>

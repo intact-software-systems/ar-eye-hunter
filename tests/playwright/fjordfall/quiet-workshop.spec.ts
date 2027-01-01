@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import { button, picture } from './studio-controls.ts';
 
 test('the sculpture gets a stable way back and a single primary placement action', async ({ page }) => {
@@ -6,7 +7,14 @@ test('the sculpture gets a stable way back and a single primary placement action
     for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).click();
     }
-    for (const [width, height, minimum] of [[390, 780, .75], [320, 568, .68], [568, 320, .65], [1366, 768, .75]]) {
+    const sizes = [
+        [390, 780, .75],
+        [320, 568, .68],
+        [480, 320, .63],
+        [568, 320, .65],
+        [1366, 768, .75]
+    ];
+    for (const [width, height, minimum] of sizes) {
         await page.setViewportSize({ width, height });
         await expect(page.getByLabel('Object name')).toBeVisible();
         expect((await page.getByLabel('Object name').boundingBox())!.width).toBeGreaterThanOrEqual(72);
@@ -17,11 +25,37 @@ test('the sculpture gets a stable way back and a single primary placement action
         expect((await back.boundingBox())!.y).toBeLessThan(44);
         await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveAccessibleName('Play in world');
         await expect(page.getByRole('button', { name: /Save & fly copy/ })).toBeHidden();
-        for (const name of ['Shape', 'Paint', 'Parts', 'Powers', 'Play in world', 'Choose spot']) {
-            await expect(button(page, name)).toBeInViewport({ ratio: .98 });
+        for (
+            const name of [
+                'Undo',
+                'Redo',
+                'Draw in 3D',
+                'Shape by touch',
+                'Shape',
+                'Paint',
+                'Parts',
+                'Powers',
+                'Play in world',
+                'Choose spot'
+            ]
+        ) {
+            const action = button(page, name);
+            await expect(action).toBeInViewport({ ratio: .98 });
+            const reachable = await action.evaluate((element) => {
+                const rect = element.getBoundingClientRect();
+                const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+                return Math.min(rect.width, rect.height) >= 44 && element.contains(hit);
+            });
+            expect(reachable, name + ' at ' + width).toBe(true);
         }
+        const powers = (await button(page, 'Powers').boundingBox())!;
+        const placement = (await button(page, 'Choose spot').boundingBox())!;
+        expect(powers.y + powers.height).toBeLessThanOrEqual(placement.y);
         await picture(page, 'workshop-' + width);
     }
+    await button(page, 'Shape by touch').click();
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Draw in 3D')).toBeVisible();
     await button(page, 'Powers').click();
     await expect(page.getByRole('button', { name: /Save & fly copy/ })).toBeVisible();
     await button(page, 'Hide tools').click();
