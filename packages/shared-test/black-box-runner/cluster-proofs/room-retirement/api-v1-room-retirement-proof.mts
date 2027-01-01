@@ -18,10 +18,11 @@ import {
 } from './room-retirement-rooms.mts';
 
 const ARCHIVED_LIFETIME_MS = 604_800_000;
+const PLAYER_PLACES = ['client-state:instances', 'client-state:principals', 'friends:profiles'];
 const LAYOUT_TIMEOUT_MS = 30_000;
 const TWO_SCANS_TIMEOUT_MS = 200_000;
 
-/** One table or namespace whose rows do not expire, with the number of its rows that name a room. */
+/** One table or namespace whose rows do not expire, with the number of its rows that name a room or a player. */
 interface LastingRows {
     readonly place: string;
     readonly count: number;
@@ -58,12 +59,15 @@ async function proveArchivedRoomsKeepTheirRows(
 ): Promise<void> {
     for (const { roomRef } of [guestRoom, memberRoom]) {
         await waitForRoomStatus(sql, roomRef, 'archived');
-        const places = (await readLastingRows(sql, roomRef)).map(({ place }) => place);
+        const places = (await readLastingRows(sql, roomRef.groupId)).map(({ place }) => place);
         assert.ok(places.includes('rtc-topology:snapshots'), `The layout of ${roomRef.groupId} went too early`);
     }
-    const rows = await readLastingRows(sql, memberRoom.roomRef);
+    const rows = await readLastingRows(sql, memberRoom.roomRef.groupId);
     assert.equal(rows.find(({ place }) => place === 'crdt_documents')?.count, 1);
     assert.equal(rows.find(({ place }) => place === 'crdt_updates')?.count, memberRoom.players.length);
+    for (const { session } of [...guestRoom.players, ...memberRoom.players]) {
+        assert.deepEqual(await readPlayerPlaces(sql, session.clientId), PLAYER_PLACES);
+    }
 }
 
 async function proveRetiredRoomsLeaveTheirMarker(
@@ -77,7 +81,14 @@ async function proveRetiredRoomsLeaveTheirMarker(
     }
     for (const { roomRef } of rooms) {
         await waitForRoomStatus(sql, roomRef, 'retired-group');
-        assert.deepEqual(await readLastingRows(sql, roomRef), [{ place: 'group-state:groups', count: 1 }]);
+        assert.deepEqual(await readLastingRows(sql, roomRef.groupId), [{ place: 'group-state:groups', count: 1 }]);
+    }
+    for (const { session } of guestRoom.players) {
+        await assert.rejects(PlayerSocket.open(session), 'A guest connected after the room was removed');
+        assert.deepEqual(await readLastingRows(sql, session.clientId), []);
+    }
+    for (const { session } of memberRoom.players) {
+        assert.deepEqual(await readPlayerPlaces(sql, session.clientId), PLAYER_PLACES);
     }
 }
 
@@ -91,7 +102,7 @@ async function proveLateEditStoresNothing(sql: postgres.Sql, { roomRef, players 
             payload.typeId === AL_CONTROL_NACK_TYPE_ID && payload.resource.includes(editId) &&
             payload.resource.includes('"reason":"unauthorized"')
         );
-        assert.deepEqual(await readLastingRows(sql, roomRef), [{ place: 'group-state:groups', count: 1 }]);
+        assert.deepEqual(await readLastingRows(sql, roomRef.groupId), [{ place: 'group-state:groups', count: 1 }]);
     }
     finally {
         socket.close();
@@ -157,7 +168,13 @@ async function ageArchivedRoom(sql: postgres.Sql, roomRef: GroupRef): Promise<vo
         where store_namespace = 'group-state:groups' and store_key like ${`%${roomRef.groupId}`}`;
 }
 
-async function readLastingRows(sql: postgres.Sql, { groupId }: GroupRef): Promise<readonly LastingRows[]> {
+async function readPlayerPlaces(sql: postgres.Sql, clientId: string): Promise<readonly string[]> {
+    return (await readLastingRows(sql, clientId))
+        .map(({ place }) => place)
+        .filter((place) => PLAYER_PLACES.includes(place));
+}
+
+async function readLastingRows(sql: postgres.Sql, name: string): Promise<readonly LastingRows[]> {
     const rows = await sql<LastingRows[]>`
         select place, count(*)::int as count
         from (
@@ -168,7 +185,7 @@ async function readLastingRows(sql: postgres.Sql, { groupId }: GroupRef): Promis
             union all select 'crdt_snapshots', s::text from crdt_snapshots s
             union all select 'app_data_store', a::text from app_data_store a
         ) stored
-        where strpos(content, ${groupId}) > 0
+        where strpos(content, ${name}) > 0
         group by place order by place`;
     return rows.map(({ place, count }) => ({ place, count }));
 }

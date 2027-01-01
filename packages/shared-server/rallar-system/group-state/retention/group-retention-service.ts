@@ -43,6 +43,7 @@ import type { GroupRetirementEntry } from '../persistence/read-group-retirement-
 import { computeGroupRetention } from './compute-group-retention.ts';
 import { GROUP_DOCUMENT_PAGE_SIZE } from './group-document-page-size.ts';
 import { isGroupRetirementDue } from './is-group-retirement-due.ts';
+import { readGroupGuestEntries } from './read-group-guest-entries.ts';
 
 export namespace GroupRetentionService {
     export interface Command {
@@ -71,6 +72,8 @@ export namespace GroupRetentionService {
         readonly ownedAppData: readonly RoomOwnedAppData.Read[];
         /** Read only once the room is due to retire: one more than a page holds shows that others wait. */
         readonly documents: readonly RoomDocument[];
+        /** Read only once the room is due to retire, like the documents. */
+        readonly guestEntries: readonly GroupRetirementEntry[];
         readonly lobby: Pick<GroupLobbyRead, 'accounts' | 'lobby'> | null;
         readonly sessionViewAudience: GroupSessionViewAudience | null;
         readonly publicationRetentionMs: number;
@@ -160,15 +163,15 @@ export class GroupRetentionService {
         // Observe the surviving authority fence before inventories that can miss a concurrent insertion.
         // Missing-summary repairs and owned-save insertions advance it, forcing a fresh deletion attempt.
         const authority = await this.dependencies.repository.readPresenceSummaryEntries(ingress.command.groupRef);
-        const [idempotency, retirementEntries, ownedAppData, documents, sessionViewAudience, lobby] = await Promise.all(
-            [
+        const [idempotency, retirementEntries, ownedAppData, dueGroupRows, sessionViewAudience, lobby] = await Promise
+            .all([
                 this.dependencies.repository.findIdempotentGroupMutationReceipt(
                     ingress.command.groupRef,
                     ingress.commandId
                 ),
                 this.dependencies.repository.readRetirementEntries(ingress.command.groupRef),
                 this.dependencies.groupOwnedAppData.read(ingress.command.groupRef),
-                this.readDocumentsOfDueGroup(authority, attemptAtEpochMs),
+                this.readDueGroupRows(authority, attemptAtEpochMs),
                 authority.group === undefined || readGroupSessionSchedule(authority.group.value.metadata) === null
                     ? null
                     : readGroupSessionViewAudience(
@@ -183,8 +186,7 @@ export class GroupRetentionService {
                         principalIds: []
                     })
                     : null
-            ]
-        );
+            ]);
         if (idempotency !== undefined && idempotency.commandHash !== ingress.commandHash) {
             throw new AppInboxIdempotencyConflictError(ingress.commandId, idempotency.commandHash, ingress.commandHash);
         }
@@ -197,7 +199,7 @@ export class GroupRetentionService {
             idempotency: idempotency ?? null,
             retirementEntries,
             ownedAppData,
-            documents,
+            ...dueGroupRows,
             sessionViewAudience,
             lobby,
             publicationRetentionMs: this.config.finishedRetentionMs
@@ -230,19 +232,31 @@ export class GroupRetentionService {
         }
     }
 
-    private async readDocumentsOfDueGroup(
+    private async readDueGroupRows(
         authority: GroupPresenceSummaryStoredRead,
         atEpochMs: number
-    ): Promise<readonly RoomDocument[]> {
-        const group = authority.group?.value;
-        return group !== undefined && group.status !== 'active' && readGroupRetentionState(group.metadata) !== null &&
-                isGroupRetirementDue(group, atEpochMs)
-            ? await this.dependencies.groupDocuments.readRoomDocuments(
+    ): Promise<Pick<GroupRetentionService.Read, 'documents' | 'guestEntries'>> {
+        const group = resolveGroupDueToRetire(authority, atEpochMs);
+        if (group === null) {
+            return { documents: [], guestEntries: [] };
+        }
+        const members = authority.members.map(({ value }) => value);
+        const [documents, guestEntries] = await Promise.all([
+            this.dependencies.groupDocuments.readRoomDocuments(
                 toCanonicalGroupRef(group),
                 GROUP_DOCUMENT_PAGE_SIZE + 1
-            )
-            : [];
+            ),
+            readGroupGuestEntries(this.dependencies.runtime, group, members)
+        ]);
+        return { documents, guestEntries };
     }
+}
+
+function resolveGroupDueToRetire({ group }: GroupPresenceSummaryStoredRead, atEpochMs: number): Group | null {
+    return group !== undefined && group.value.status !== 'active' &&
+            readGroupRetentionState(group.value.metadata) !== null && isGroupRetirementDue(group.value, atEpochMs)
+        ? group.value
+        : null;
 }
 
 export function decodeGroupRetentionCommand(value: unknown): GroupRetentionService.Command {

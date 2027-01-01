@@ -242,7 +242,7 @@ export function computeArchivePresenceFences(
 }
 
 function computeRetirementDeletes(read: GroupRetentionService.Read): RuntimeStateGuardedBatchEffect[] {
-    return read.retirementEntries.map(({ namespace, entry }) => ({
+    return [...read.retirementEntries, ...read.guestEntries].map(({ namespace, entry }) => ({
         effectId: `retirement:${namespace}:${entry.key}`,
         operation: 'delete',
         namespace,
