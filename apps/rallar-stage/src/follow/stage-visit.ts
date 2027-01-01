@@ -5,6 +5,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { STAGE_SCOPE } from '../show/show-topic.ts';
 import { toStageLink, type StageLink } from '../show/stage-link.ts';
@@ -12,13 +13,17 @@ import { admitGuest, type JoinRefusal } from './admit-guest.ts';
 import { ShowFollower } from './show-follower.ts';
 
 export const SCREEN_NAME = 'Big screen';
+/** How far the device's clock can drift during a seat. */
+const CLOCK_TOLERANCE_MS = 60_000;
 
 export namespace StageVisit {
     export type State =
         | { readonly phase: 'opening'; }
         | { readonly phase: 'asks-name'; readonly refusal: JoinRefusal | undefined; readonly isJoining: boolean; }
         | { readonly phase: 'following'; readonly view: ShowFollower.State; }
-        | { readonly phase: 'over'; };
+        | { readonly phase: 'over'; }
+        /** This browser could not go on, for example because it keeps nothing for the page. */
+        | { readonly phase: 'failed'; };
 
     export interface Input {
         readonly rallar: RallarFacade;
@@ -47,23 +52,45 @@ export class StageVisit {
     readonly onChange = (listener: () => void): () => void => this.changes.subscribe(listener).unsubscribe;
     readonly getState = (): StageVisit.State => this.state;
 
-    async start(): Promise<void> {
+    start(): Promise<void> {
+        return this.attempt(() => this.open());
+    }
+
+    join(displayName: string): Promise<void> {
+        return this.attempt(() => this.takeSeat(displayName));
+    }
+
+    reconnect(): void {
+        this.follower?.reconnect();
+    }
+
+    private async attempt(step: () => Promise<void>): Promise<void> {
+        try {
+            await step();
+        }
+        catch (error) {
+            console.error('The visit cannot go on:', toError(error).message);
+            this.change({ phase: 'failed' });
+        }
+    }
+
+    private async open(): Promise<void> {
         const access = await new GuestEventTransfer(this.roomRef).savedAccess();
         if (access) {
             await this.follow(access);
         }
         else if (this.page === 'screen') {
-            await this.join(SCREEN_NAME);
+            await this.takeSeat(SCREEN_NAME);
         }
         else {
-            this.askName();
+            this.askName(this.link.invitationSecret === undefined ? 'invitation-ended' : undefined);
         }
     }
 
-    async join(displayName: string): Promise<void> {
+    private async takeSeat(displayName: string): Promise<void> {
         const { invitationSecret } = this.link;
         if (invitationSecret === undefined) {
-            this.askName();
+            this.askName('invitation-ended');
             return;
         }
         this.change({ phase: 'asks-name', refusal: undefined, isJoining: true });
@@ -72,16 +99,11 @@ export class StageVisit {
             await this.follow(admission.right);
         }
         else {
-            this.change({ phase: 'asks-name', refusal: admission.left, isJoining: false });
+            this.askName(admission.left);
         }
     }
 
-    reconnect(): void {
-        this.follower?.reconnect();
-    }
-
-    private askName(): void {
-        const refusal = this.link.invitationSecret === undefined ? 'invitation-ended' : undefined;
+    private askName(refusal: JoinRefusal | undefined): void {
         this.change({ phase: 'asks-name', refusal, isJoining: false });
     }
 
@@ -92,7 +114,7 @@ export class StageVisit {
         let seated: AuthSession | undefined;
         this.rallar.auth.onChange((auth) => {
             if (isGuestSeatEnd(seated, auth)) {
-                void this.endSeat(access);
+                void this.attempt(() => this.endSeat(access));
             }
             seated = auth.session;
         });
@@ -116,13 +138,14 @@ export class StageVisit {
 
     /** The server ends every seat when the show closes its room, and otherwise only at the time the seat names. */
     private async endSeat(access: RoomGuestAccess): Promise<void> {
-        if (Date.now() < access.expiresAtEpochMs) {
+        const nowMs = this.follower?.readServerNowMs() ?? Date.now();
+        if (nowMs < access.expiresAtEpochMs - CLOCK_TOLERANCE_MS) {
             this.endVisit();
             return;
         }
         this.follower?.stop();
         await new GuestEventTransfer(this.roomRef).forget();
-        this.askName();
+        this.askName('invitation-ended');
     }
 
     /** The seat stays saved, so that a reload tells the same. */

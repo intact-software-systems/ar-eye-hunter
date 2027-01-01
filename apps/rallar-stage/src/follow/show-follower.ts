@@ -42,13 +42,14 @@ export class ShowFollower {
     private show: ShowState | undefined;
     private displayName = '';
     private isHostHere = true;
+    private serverLeadMs = 0;
 
     constructor(input: ShowFollower.Input) {
         this.input = input;
         this.channel = input.rallar.messages.room<ApiJsonObject>(toShowChannel(input.roomRef));
         this.connection = new StageConnection({
             ws: input.rallar.ws,
-            enterRoom: (signal) => enterStage(input.roomRef, signal),
+            enterRoom: (signal) => this.enterRoom(signal),
             changed: () => this.followRoom()
         });
     }
@@ -76,6 +77,20 @@ export class ShowFollower {
             isHostHere: this.isHostHere,
             connection: this.connection.getState()
         };
+    }
+
+    /** The time of the server as the last connection told it; the clock of the device until then. */
+    readServerNowMs(): number {
+        return Date.now() + this.serverLeadMs;
+    }
+
+    private async enterRoom(signal: AbortSignal): Promise<void> {
+        const { rallar, roomRef } = this.input;
+        await enterStage(rallar, roomRef, signal);
+        const serverNow = rallar.advanced.middleware().serverTime.readWindow().right;
+        if (serverNow !== undefined) {
+            this.serverLeadMs = serverNow.latestEpochMs - Date.now();
+        }
     }
 
     private followRoom(): void {

@@ -3,14 +3,14 @@ import {
     type RejoinAfterSuspension
 } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarWsFacade } from '@shared-web/browser/rallar-realtime-facade.ts';
-import { onLongReconnect } from '@shared-web/browser/websocket/on-long-reconnect.ts';
+import { LONG_OUTAGE_MS, onLongReconnect } from '@shared-web/browser/websocket/on-long-reconnect.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
 export namespace StageConnection {
     export type State =
         | { readonly kind: 'here'; }
-        /** On its way to the room by itself; `isSlow` once an attempt failed or the socket stayed closed for long. */
+        /** On its way to the room by itself; `isSlow` once an attempt failed or the server kept the page waiting for long. */
         | { readonly kind: 'entering'; readonly isSlow: boolean; }
         /** Another tab of this browser took the connection. */
         | { readonly kind: 'replaced'; }
@@ -67,6 +67,10 @@ export class StageConnection {
     }
 
     private async enterRoom(signal: AbortSignal): Promise<void> {
+        const slow = setTimeout(() => this.change({ kind: 'entering', isSlow: true }), LONG_OUTAGE_MS);
+        const clearSlow = (): void => clearTimeout(slow);
+        // The attempt may never settle; its signal aborts when it no longer counts, also at the stop.
+        signal.addEventListener('abort', clearSlow, { once: true });
         try {
             await this.input.enterRoom(signal);
         }
@@ -75,6 +79,9 @@ export class StageConnection {
                 this.change({ kind: 'entering', isSlow: true });
             }
             throw error;
+        }
+        finally {
+            clearSlow();
         }
         signal.throwIfAborted();
         this.change({ kind: 'here' });

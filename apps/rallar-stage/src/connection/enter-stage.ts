@@ -1,8 +1,8 @@
-import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 /** Connects the page and takes its seat in the room again; the seat itself was given before. */
-export async function enterStage(roomRef: GroupRef, signal: AbortSignal): Promise<void> {
+export async function enterStage(rallar: RallarFacade, roomRef: GroupRef, signal: AbortSignal): Promise<void> {
     const { connected } = await rallar.start({
         connect: true,
         refreshRooms: false,

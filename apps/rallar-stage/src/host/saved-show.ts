@@ -23,8 +23,13 @@ export function writeSavedShow(hostPrincipalId: string, saved: SavedShow): Promi
     return browserCredentialStore.write(toSavedShowKey(hostPrincipalId), JSON.stringify(saved));
 }
 
-export function removeSavedShow(hostPrincipalId: string): Promise<void> {
-    return browserCredentialStore.remove(toSavedShowKey(hostPrincipalId));
+/** Another tab can have saved a newer show meanwhile, and that copy stays. */
+export async function removeSavedShow(hostPrincipalId: string, roomId: string): Promise<void> {
+    const key = toSavedShowKey(hostPrincipalId);
+    const text = await browserCredentialStore.read(key);
+    if (text !== null && decodeSavedShow(JSON.parse(text))?.roomId === roomId) {
+        await browserCredentialStore.removeIfEqual(key, text);
+    }
 }
 
 export function decodeSavedShow(saved: ApiJsonValue): SavedShow | undefined {

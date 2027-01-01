@@ -39,7 +39,18 @@ function Visit({ page, visit }: FollowPageProps & { readonly visit: StageVisit; 
         }
         case 'over':
             return <ShowOver />;
+        case 'failed':
+            return <VisitFailed />;
     }
+}
+
+function VisitFailed() {
+    return (
+        <div className="centre" role="alert">
+            <p>Something went wrong in this browser.</p>
+            <button type="button" onClick={() => location.reload()}>Try again</button>
+        </div>
+    );
 }
 
 function ShowOver() {

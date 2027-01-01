@@ -1,4 +1,7 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
+import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
+import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { readGuestAdmission, startGuestAdmission } from '@shared-web/browser/rooms/events/guest-admission.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { hashRoomInvitationSecret, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
@@ -19,9 +22,9 @@ interface AdmitGuestInput {
 /** Takes a seat with the invitation. The browser keeps the seat, so a reload of the page needs no invitation. */
 export async function admitGuest(input: AdmitGuestInput): Promise<Either<JoinRefusal, RoomGuestAccess>> {
     const { roomRef, invitationSecret, displayName } = input;
+    // A request repeated with another invitation is another request, so each invitation has its own slot.
+    const slot = '.stage-join.' + await hashRoomInvitationSecret(invitationSecret);
     try {
-        // A request repeated with another invitation is another request, so each invitation has its own slot.
-        const slot = '.stage-join.' + await hashRoomInvitationSecret(invitationSecret);
         const requestId = await startGuestAdmission({ lobby: roomRef, displayName }, slot);
         const access = await readGuestAdmission(
             { lobby: roomRef, displayName, invitationSecret },
@@ -31,7 +34,12 @@ export async function admitGuest(input: AdmitGuestInput): Promise<Either<JoinRef
         return access ? Either.ofRight(access) : Either.ofLeft('unreachable');
     }
     catch (error) {
-        return Either.ofLeft(toJoinRefusal(toError(error)));
+        const failure = toError(error);
+        // The server answers a repeated request as before, so the next try after its refusal is a new request.
+        if (isDefinitiveApiMutationFailure(failure)) {
+            await browserCredentialStore.remove(guestRoomProofKey(roomRef) + slot);
+        }
+        return Either.ofLeft(toJoinRefusal(failure));
     }
 }
 

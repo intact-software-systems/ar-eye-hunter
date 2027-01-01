@@ -58,6 +58,7 @@ export class HostStage {
     private readonly timers = createDefaultTimers();
     private readonly upkeep: ThrottledFlush;
     private readonly subscriptions = new SubscriptionScope();
+    private readonly lifetime = new AbortController();
     private readonly changes = new SynchronousNotifications<void>((error) => console.error('Stage view failed', error));
     private current: SavedShow;
     private stored: SavedShow;
@@ -92,6 +93,7 @@ export class HostStage {
         this.subscriptions
             .add(() => this.connection.stop())
             .add(() => this.cancelWake())
+            .add(() => void this.upkeep.stop())
             .add(this.rallar.rooms.onChange(() => {
                 void this.upkeep.mark();
                 this.publishState();
@@ -99,7 +101,9 @@ export class HostStage {
         this.connection.enter();
     }
 
+    /** For good: work that is under way ends at its next step. */
     stop(): void {
+        this.lifetime.abort();
         this.subscriptions.unsubscribe();
         this.changes.clear();
     }
@@ -142,7 +146,7 @@ export class HostStage {
             this.current = saved;
             this.stored = saved;
         }
-        await enterStage(this.roomRef, signal);
+        await enterStage(this.rallar, this.roomRef, signal);
     }
 
     private followConnection(): void {
@@ -159,12 +163,14 @@ export class HostStage {
 
     /** One run at a time. A failed run is tried again at the next wake, which comes within 15 seconds. */
     private async keepUp(): Promise<void> {
-        if (this.isOver) {
+        const { signal } = this.lifetime;
+        if (this.isOver || signal.aborted) {
             return;
         }
         this.cancelWake();
         try {
             await this.saveShow();
+            signal.throwIfAborted();
             const room = this.readRoom();
             if (room !== undefined && this.connection.getState().kind === 'here') {
                 await this.serveRoom(room);
@@ -172,6 +178,9 @@ export class HostStage {
             this.isBehind = false;
         }
         catch (error) {
+            if (signal.aborted) {
+                return;
+            }
             this.isBehind = true;
             console.warn('The show is behind:', toError(error).message);
         }
@@ -195,6 +204,7 @@ export class HostStage {
         );
         if (isSendDue && this.rallar.rooms.session(this.roomRef).topicRole(SHOW_TOPIC_ID) === 'publisher') {
             await this.send();
+            this.lifetime.signal.throwIfAborted();
         }
         if (!this.isOver) {
             // A member who cannot be served must hold up neither the others nor the invitation.
@@ -207,6 +217,7 @@ export class HostStage {
         const sent = await this.channel.send(show, { strategy: 'rtc-with-ws-fallback' });
         if (show.phase === 'ended') {
             await sent.wait({ timeoutMs: LAST_MESSAGE_WAIT_MS });
+            this.lifetime.signal.throwIfAborted();
             await this.rallar.rooms.archive(this.roomRef);
             await this.close();
             await this.rallar.disconnect();
@@ -260,10 +271,16 @@ export class HostStage {
         }
     }
 
+    /** A copy that cannot be removed does no harm: the next page that opens it finds the room closed. */
     private async close(): Promise<void> {
         this.isOver = true;
         this.publishState();
-        await removeSavedShow(this.hostPrincipalId);
+        try {
+            await removeSavedShow(this.hostPrincipalId, this.current.roomId);
+        }
+        catch (error) {
+            console.warn('The copy of the closed show stays:', toError(error).message);
+        }
     }
 
     private readRoom(): GroupSnapshot | undefined {

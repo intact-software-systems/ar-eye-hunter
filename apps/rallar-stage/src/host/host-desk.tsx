@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { createShow } from './create-show.ts';
 import { HostStage } from './host-stage.ts';
 import { NewShowForm } from './new-show-form.tsx';
-import { readSavedShow, writeSavedShow, type SavedShow } from './saved-show.ts';
+import { readSavedShow, type SavedShow } from './saved-show.ts';
 import { ShowDesk } from './show-desk.tsx';
 
 interface HostDeskProps {
@@ -32,9 +32,7 @@ export function HostDesk({ rallar, hostPrincipalId }: HostDeskProps) {
     const openShow = async (showName: string) => {
         setFailure(null);
         try {
-            const saved = await createShow(rallar.rooms, showName);
-            await writeSavedShow(hostPrincipalId, saved);
-            openStage(saved);
+            openStage(await createShow(rallar.rooms, hostPrincipalId, showName));
         }
         catch (error) {
             setFailure(toCreateFailure(toError(error), rallar));
