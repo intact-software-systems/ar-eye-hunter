@@ -1,7 +1,7 @@
 export interface SaveAppOfferProps {
     /** The game's name. */
     readonly app: string;
-    /** What an app saved on iPhone lacks, because it has a storage of its own there. */
+    /** What an app saved on iPhone, on iPad or from Safari on a Mac lacks, because it has a storage of its own. */
     readonly without: string;
     readonly note?: string;
 }

@@ -27,7 +27,7 @@ export function startSaveAppOffer(): void {
  * one. An element serves the games with React and those without. Its attributes are texts of the game's own source:
  *
  * - `app`: the game's name;
- * - `without`: what an app saved on iPhone lacks, because it has a storage of its own there;
+ * - `without`: what an app saved on iPhone, on iPad or from Safari on a Mac lacks, because it has a storage of its own;
  * - `note`: a further sentence, when the game needs one.
  */
 class SaveAppOffer extends HTMLElement {
@@ -94,7 +94,7 @@ function toOfferMarkup({ app, without, note }: OfferText): string {
             <div class="save-app-steps">
                 <p>On iPhone or iPad, tap Share, then <b>Add to Home Screen</b>. On other devices, look in the browser's menu
                     for <b>Install app</b>, <b>Add to Home Screen</b> or <b>Add to Dock</b>.</p>
-                <p>On iPhone, the saved app starts fresh, without ${without}.</p>
+                <p>On iPhone, iPad or Safari on a Mac, the saved app starts fresh, without ${without}.</p>
             </div>
             ${note && `<p>${note}</p>`}
             <button type="button">Continue in browser</button>

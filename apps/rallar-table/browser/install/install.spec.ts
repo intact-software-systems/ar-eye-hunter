@@ -29,7 +29,9 @@ test('the steps to save the app are keyboard accessible at the end of a game, wi
     await expect(steps).toContainText('Add to Dock');
     // On a phone the panel around the button writes in the colour of the dialog's background.
     await expect(steps).toHaveCSS('color', 'rgb(8, 47, 33)');
-    await expect(dialog).toContainText('On iPhone, the saved app starts fresh, without your seats');
+    await expect(dialog).toContainText(
+        'On iPhone, iPad or Safari on a Mac, the saved app starts fresh, without your seats'
+    );
     await expect(dialog.getByRole('button', { name: 'Install app' })).toBeHidden();
     await expect(dialog.getByRole('button', { name: 'Continue in browser' })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -284,7 +284,7 @@ test('the guest keeps the confirmed score when the owner closes the finished tow
         await expect(phone.locator('#round-result-title')).toHaveText('Round complete');
         await offer.click();
         await expect(phone.getByRole('dialog', { name: 'Save Grumpy Town as an app' }))
-            .toContainText('On iPhone, invitation links open in the browser');
+            .toContainText('On iPhone or iPad, invitation links open in the browser');
         const scoreboard = await phone.locator('#round-winners').innerText();
         await expect(page.locator('#round-winners')).toHaveText(scoreboard);
         const scores = scoreboard.split(' · ');

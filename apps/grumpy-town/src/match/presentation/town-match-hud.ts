@@ -5,7 +5,7 @@ import { TOWN_MATCH_RATE, type TownMatchPlayer, type TownMatchState } from '../t
 
 /** The offer to save the game as an app, for the screens that show a finished round. */
 export const SAVE_TOWN_OFFER = '<save-app-offer app="Grumpy Town" without="your seat and sign-in" ' +
-    'note="On iPhone, invitation links open in the browser, not in the saved app."></save-app-offer>';
+    'note="On iPhone or iPad, invitation links open in the browser, not in the saved app."></save-app-offer>';
 
 export const TOWN_MATCH_MARKUP = `<main class="practice" aria-label="Online Grumpy Town">
           <canvas aria-label="Shared town playfield"></canvas>
