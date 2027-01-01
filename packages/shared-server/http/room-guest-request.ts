@@ -1,19 +1,13 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { roomGuestAccessMode, roomGuestCredentialExpiresAt } from '@shared/api/room-guests/access.ts';
+import { roomGuestCredentialExpiresAt } from '@shared/api/room-guests/access.ts';
+import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import {
     readRoomGuestCredential,
     ROOM_GUEST_TOKEN_PREFIX
 } from '../rallar-system/auth/credentials/room-guest-credential.ts';
 import type { IssuedAuthSession } from '../rallar-system/auth/persistence/auth-session-types.ts';
 import { authenticationRequired, authorizationDenied, setAcceptedClientId } from './request-auth-service.ts';
-
-export interface RoomGuestRequest {
-    readonly seatBinding?: 'court' | 'booking';
-    readonly roomRef: GroupRef;
-    readonly clientId: string;
-    readonly sessionId: string;
-}
 
 /** A guest bearer is handled only at an explicitly room-scoped API entry. */
 export async function readRoomGuestRequest(
@@ -32,31 +26,6 @@ export async function readRoomGuestRequest(
         throw authorizationDenied('Guest credential belongs to a different room.');
     }
     return guest;
-}
-
-/** The guest's seat in this room snapshot; `expired` when the snapshot no longer seats the guest. */
-export function resolveRoomGuestSeat(
-    guest: RoomGuestRequest,
-    snapshot: GroupSnapshot,
-    nowEpochMs: number
-): 'room' | 'finish-round' | 'expired' {
-    const member = snapshot.members.find((candidate) => candidate.principalId === guest.clientId);
-    const lease = member?.guestLease;
-    if (
-        (guest.seatBinding === 'booking' || lease?.bookingSessionId !== undefined) &&
-        guest.sessionId !== lease?.bookingSessionId
-    ) {
-        return 'expired';
-    }
-    if (
-        (guest.seatBinding === 'court' || lease?.courtSessionId !== undefined) &&
-        guest.sessionId !== lease?.courtSessionId
-    ) {
-        return 'expired';
-    }
-    return member && isSameGroupRef(snapshot.group, guest.roomRef) && isSameGroupRef(member, guest.roomRef)
-        ? roomGuestAccessMode(snapshot.group, member, nowEpochMs)
-        : 'expired';
 }
 
 export interface RoomGuestSeatInput {

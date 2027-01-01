@@ -144,20 +144,17 @@ it.each([
     }
 });
 
-it('keeps the current game available on release without offering new extra games when hosting is paused', async () => {
+it('offers exactly the agreed pair and releases the table with the selected game', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubEnv('VITE_TABLE_EXTRA_GAMES', 'false');
-    vi.resetModules();
     const container = document.createElement('div');
     const root = createRoot(container);
     const commands: RallarRoomEvent.Action[] = [];
     const court = { ...view.courts[0], activity: 'festival-faces' };
     const button = (label: string) => Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label);
     try {
-        const paused = await import('../../src/game-night/court.tsx');
         await act(async () =>
             root.render(
-                <paused.Court
+                <Court
                     view={{ ...view, courts: [court], isOrganizer: true }}
                     event={new RallarRoomEvent(rallar, lobby)}
                     game="festival-faces"
@@ -170,13 +167,17 @@ it('keeps the current game available on release without offering new extra games
             )
         );
         await act(async () => button('Release table')!.click());
-        expect(container.querySelector('select')).toBeNull();
+        const game = container.querySelector('select')!;
+        expect(Array.from(game.options, (option) => option.text)).toEqual(['Ridge Lines', 'Festival Faces']);
+        expect(game.value).toBe('festival-faces');
+        await act(async () => {
+            game.value = 'ridge-lines';
+            game.dispatchEvent(new Event('change', { bubbles: true }));
+        });
         await act(async () => button('Confirm release')!.click());
-        expect(commands).toMatchObject([{ action: 'release', activity: 'festival-faces' }]);
+        expect(commands).toMatchObject([{ action: 'release', activity: 'ridge-lines' }]);
     }
     finally {
         await act(async () => root.unmount());
-        vi.unstubAllEnvs();
-        vi.resetModules();
     }
 });

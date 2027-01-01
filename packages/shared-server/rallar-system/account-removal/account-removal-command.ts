@@ -39,7 +39,7 @@ export interface AccountClosed {
 /** One bounded page of rows of a closed account; `page` counts from zero within the request. */
 export interface EraseAccountPageCommand extends AccountRemovalCommandBase {
     readonly clientId: string;
-    readonly scope: 'friend-lists' | 'documents' | 'account';
+    readonly scope: 'friend-lists' | 'documents' | 'shared-edits' | 'account';
     readonly page: number;
     /** The removal's session. Like the rooms below a fact of the first delivery, no part of the command's identity. */
     readonly removalSessionId: string;
@@ -91,7 +91,11 @@ export function decodeEraseAccountPageCommand(value: unknown): EraseAccountPageC
     return {
         ...decodeCommandBase(command, label),
         clientId: command.clientId,
-        scope: requireOneOf(command.scope, ['friend-lists', 'documents', 'account'], `${label} scope`),
+        scope: requireOneOf(
+            command.scope,
+            ['friend-lists', 'documents', 'shared-edits', 'account'],
+            `${label} scope`
+        ),
         page: command.page,
         removalSessionId: command.removalSessionId,
         keptRooms: decodeKeptRooms(command.keptRooms, label)

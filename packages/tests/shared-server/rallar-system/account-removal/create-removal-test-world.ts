@@ -56,6 +56,7 @@ export async function createRemovalTestWorld() {
         users,
         sessions,
         profiles: new FriendsRepository(runtime),
+        database: storage.sql,
         close: storage.close,
         ...removal.controls,
         putDevices: async (count: number) => await putDevices(runtime, count),

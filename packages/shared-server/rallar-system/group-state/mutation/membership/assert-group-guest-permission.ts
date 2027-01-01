@@ -1,4 +1,5 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 
@@ -56,16 +57,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             }
             break;
         case 'appointDirector':
-            if (mode === 'room' && member && !command.input.succession &&
-                readGroupSessionSchedule(read.group?.value.metadata ?? {})?.seriesHostId === member.principalId) return;
-            if (mode === 'room' && member?.guestLease?.courtSessionId === session.sessionId && !command.input.succession) return;
-            if (temporaryManager && (command.input.succession?.operation === 'configure' || command.input.succession?.operation === 'appoint')) return;
-            if (
-                mode === 'room' && (command.input.succession?.operation === 'claim-player' ||
-                    command.input.succession?.operation === 'claim-deputy')
-            ) {
-                return;
-            }
+            if (mode === 'room' && allowsGuestDirectorChange({ command, read, session, member, temporaryManager })) return;
             break;
         case 'updateGroup':
             if (temporaryManager && command.input.guestInvitationVerifier !== undefined) return;
@@ -85,4 +77,36 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             break;
     }
     throw new GroupMutationAuthorizationError('Guest room operation is unavailable.');
+}
+
+interface GuestDirectorChangeInput {
+    readonly command: Extract<GroupMutationCommand, { operation: 'appointDirector'; }>;
+    readonly read: GroupMutationRead;
+    readonly session: PersistedAuthSession;
+    readonly member: GroupMutationRead['actorMember'];
+    readonly temporaryManager: boolean;
+}
+
+function allowsGuestDirectorChange(
+    { command, read, session, member, temporaryManager }: GuestDirectorChangeInput
+): boolean {
+    const metadata = read.group?.value.metadata;
+    switch (command.input.succession?.operation) {
+        case undefined:
+            return member?.guestLease?.courtSessionId === session.sessionId ||
+                (!!member && readGroupSessionSchedule(metadata ?? {})?.seriesHostId === member.principalId);
+        case 'configure':
+            return temporaryManager;
+        case 'appoint': {
+            // A guest that directs the room hands its own appointment over; the succession rule checks the epoch.
+            const director = readRallarGroupDirectorAppointment(metadata);
+            return temporaryManager ||
+                (director?.principalId === session.clientId && director.sessionId === session.sessionId);
+        }
+        case 'claim-player':
+        case 'claim-deputy':
+            return true;
+        case 'decline-deputy':
+            return false;
+    }
 }

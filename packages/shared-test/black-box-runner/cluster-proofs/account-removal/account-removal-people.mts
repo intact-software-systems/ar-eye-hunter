@@ -63,6 +63,18 @@ export class AccountRemovalPeople {
         return answer.body;
     }
 
+    /** A document question, which changes nothing and so carries no request id. */
+    async read(person: ProofPerson, path: string, body: object) {
+        const response = await fetch(`${this.baseUrl}${path}`, {
+            method: 'POST',
+            headers: toHeaders(person),
+            body: JSON.stringify(body)
+        });
+        const answer = await response.json();
+        assert.equal(response.status, 200, `${path} answered ${response.status}: ${JSON.stringify(answer)}`);
+        return answer.result;
+    }
+
     async register(username: string): Promise<ProofPerson> {
         await this.change(null, '/api/auth/register', { username, password: PASSWORD, displayName: username });
         return await this.signIn(username, PASSWORD);
@@ -105,7 +117,7 @@ export class AccountRemovalPeople {
             headers: toHeaders(person),
             body: JSON.stringify({
                 principalId: person.clientId,
-                generationId: `presence-${groupId}-${person.username}`,
+                generationId: `presence-${groupId}-${crypto.randomUUID()}`,
                 publicationKey: null,
                 connectionGenerationId
             })
@@ -123,14 +135,14 @@ export class AccountRemovalPeople {
     }
 }
 
-/** One edit of a shared or a personal document, sent as the browser sends it. */
+/** One edit of a shared or a personal document, sent as the browser sends it: its replica has a random id. */
 export function sendDocumentEdit(person: ConnectedPerson, document: RallarCrdtDocumentRef, text: string): void {
     const updateId = `edit-${crypto.randomUUID()}`;
     const resource = JSON.stringify({
         protocolVersion: 1,
         document,
         updateId,
-        replicaId: `replica-${person.username}`,
+        replicaId: `replica-${crypto.randomUUID()}`,
         actorId: person.clientId,
         sessionId: person.sessionId,
         lamport: 1,
