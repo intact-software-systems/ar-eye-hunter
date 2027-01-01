@@ -30,8 +30,7 @@ export function readFormationPressure(env: NodeJS.ProcessEnv): Treatment['mode']
     }
     if (
         (value !== '1' && value !== 'load' && value !== 'paired' && value !== 'sustained' && value !== 'stalls') ||
-        env.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control' ||
-        env.RALLAR_BLACK_BOX_RETRY_REPLAY !== undefined
+        env.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control'
     ) {
         throw new Error('Formation pressure requires isolated dispatch-control');
     }

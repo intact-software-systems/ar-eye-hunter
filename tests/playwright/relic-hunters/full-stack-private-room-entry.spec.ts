@@ -536,9 +536,10 @@ roomBrowserTest(
             await expect(guest.getByText(`Entered ${secondRef}.`, { exact: true })).toBeVisible();
             await hydrationStarted.promise;
             await history.getByRole('button', { name: `Return to ${firstRef}`, exact: true }).click();
-            await expect(guest.getByRole('status')).toContainText(
-                'Checking the current expedition before changing rooms'
-            );
+            // The list of scheduled sessions has a status of its own while it is read.
+            await expect(
+                guest.getByRole('status').filter({ hasText: 'Checking the current expedition before changing rooms' })
+            ).toBeVisible();
             await expect(guest.getByText(`Room destination: ${firstRef}`, { exact: true })).toBeVisible();
         }
         finally {
