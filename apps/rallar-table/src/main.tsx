@@ -14,13 +14,16 @@ import { startSaveAppOffer } from '@shared-web/browser/app-install/start-save-ap
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
-import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
 import { invitationScreen } from './game-night/invitation-screen.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { SaveTable } from './install/save-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
+import { ContinueButtons } from './kept-table/continue-buttons.tsx';
+import { useRunningTables } from './kept-table/running-tables.ts';
 import { GameLibrary } from './library/game-library.tsx';
+import { useLibraryOwner } from './library/library-store.ts';
 import { LocalPath } from './local/local-navigation.ts';
 import {
     LeaveDialog,
@@ -156,6 +159,13 @@ function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
 
 function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visits'>) {
     const parties = useRoomVisits(partiesEnabled, 'party');
+    const privateTables = useRoomVisits(true, 'friend-table')
+        .map((groupId): FriendVisit => ({ groupId, series: '', privateSeat: 'playing' }));
+    const accountTables = useRunningTables(useLibraryOwner());
+    function continueTable(table: FriendVisit) {
+        gameNightNavigation.rememberFriendTable(table);
+        setCurrent({ mode: 'friend', link: '' });
+    }
     function resume(groupId: string) {
         gameNightNavigation.activate(groupId);
         setCurrent({ mode: 'night', link: '' });
@@ -167,6 +177,7 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
             join={() => setCurrent({ mode: 'friend', link: '' })}
             open={(game, previous) => setCurrent({ mode: 'setup', game, previous })}
         >
+            <ContinueButtons tables={[...privateTables, ...accountTables]} open={continueTable} />
             {nearbyEnabled && (
                 <button onClick={() => setCurrent({ mode: 'gathering', action: 'find', value: '' })}>
                     Find nearby

@@ -12,6 +12,9 @@ import { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
+import { ContinueButtons } from './kept-table/continue-buttons.tsx';
+import { resolveKeptBoard } from './kept-table/kept-table.ts';
+import { useRunningTables } from './kept-table/running-tables.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
@@ -97,6 +100,26 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
     const selected = table?.game ?? invitation?.game ?? game;
+    const Kept = selected && resolveKeptBoard(selected);
+    const running = useRunningTables(user);
+    if (table && Kept && (ready || table.resuming)) {
+        return (
+            <Kept
+                table={table}
+                leave={props.leave}
+                started={lobby.kept.started}
+                endGame={async () => {
+                    await lobby.kept.end();
+                    props.leave();
+                }}
+                onEnd={(ended) => {
+                    if (lobby.kept.close()) {
+                        props.onEnd(ended);
+                    }
+                }}
+            />
+        );
+    }
     if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
@@ -110,6 +133,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
             )}
             <TableNotice selected={selected} />
             {error && <p role="alert">{error}</p>}
+            {!table && !busy && <ContinueButtons tables={running} open={lobby.resume} />}
             <fieldset disabled={busy}>
                 {!table && !invitation && (
                     <PrivateEntry
@@ -145,7 +169,10 @@ function ActiveLobby(props: ActiveLobbyProps) {
 function TableNotice({ selected }: { readonly selected?: TableRoom['game']; }) {
     return (
         <p>
-            {selected && 'counts' in selected
+            {selected && resolveKeptBoard(selected)
+                ? 'Your game is kept for both of you. Close the page whenever you like and continue from the library. ' +
+                    'A private table ends after 4 hours, and earlier when you have both been away for a while.'
+                : selected && 'counts' in selected
                 ? 'Rallar verifies every seat. The game server deals each player a separate view. Leaving ends the table.'
                 : (
                     <>

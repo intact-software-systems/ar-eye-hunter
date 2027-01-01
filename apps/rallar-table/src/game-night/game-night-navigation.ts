@@ -8,7 +8,7 @@ import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-gu
 import { scope } from '../table-participants.ts';
 import { isMatchedGame, type matchedNight } from './table-layout.ts';
 
-export type RoomVisitKind = 'game-night' | 'party';
+export type RoomVisitKind = 'game-night' | 'party' | 'friend-table';
 
 export type GameNightScreen =
     | { readonly mode: 'gathering'; readonly action: 'host' | 'find' | 'resume' | 'link'; readonly value: string; }
@@ -21,7 +21,8 @@ export function readPartyId(value: ApiJsonValue | undefined): string | undefined
 
 export interface FriendVisit {
     readonly groupId: string;
-    readonly principalId: string;
+    /** The account of the seat; absent for a private seat, whose credential this browser keeps by room. */
+    readonly principalId?: string;
     readonly series: string;
     readonly privateSeat?: 'waiting' | 'playing';
 }
@@ -39,6 +40,7 @@ interface Destination {
     readonly activity?: string;
     readonly pausedGameNight?: string;
     readonly pausedParty?: string;
+    readonly pausedFriendTable?: string;
     readonly alert?: CourtAlertMessage;
     readonly library?: boolean;
 }
@@ -56,7 +58,8 @@ class GameNightNavigation {
         this.takeCourtReturn();
         this.tabOnly = {
             'game-night': this.current.pausedGameNight,
-            party: readPartyId(this.current.pausedParty)
+            party: readPartyId(this.current.pausedParty),
+            'friend-table': readPartyId(this.current.pausedFriendTable)
         };
     }
 
@@ -82,7 +85,7 @@ class GameNightNavigation {
         const visit = this.current.friendTable;
         if (
             visit && typeof visit.groupId === 'string' && validateRallarRouteId(visit.groupId).ok &&
-            typeof visit.principalId === 'string' && visit.principalId && typeof visit.series === 'string'
+            (visit.privateSeat || typeof visit.principalId === 'string') && typeof visit.series === 'string'
         ) {
             return visit;
         }
@@ -229,7 +232,8 @@ class GameNightNavigation {
             this.replace({
                 library: true,
                 pausedGameNight: this.tabOnly['game-night'],
-                pausedParty: this.tabOnly.party
+                pausedParty: this.tabOnly.party,
+                pausedFriendTable: this.tabOnly['friend-table']
             });
         }
         finally {

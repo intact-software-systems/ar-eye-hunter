@@ -116,7 +116,8 @@ export async function startTable(host: Page, guest: Page, title = checkersTitle)
     const address = new URL(guest.url());
     expect(address.hash === '' && address.search === '', 'The address bar is clear of invitation details').toBe(true);
     expect(await guest.getByLabel('Table link').inputValue() === link).toBe(true);
-    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
+    const trust = title === checkersTitle ? /Your game is kept for both of you/ : /host.*cheat/i;
+    await expect.soft(guest.getByText(trust)).toBeVisible({ timeout: 1000 });
     const join = guest.getByRole('button', { name: 'Join table' });
     await guest.getByLabel('Join code').fill('wrongcode');
     await join.click();
@@ -135,4 +136,24 @@ export async function reconnect(page: Page) {
     await page.context().setOffline(true);
     await expect(page.getByText(/Reconnecting/).first()).toBeVisible();
     await page.context().setOffline(false);
+}
+
+/** Without accounts: a guest hosts the table and another one takes the seat. */
+export async function openPrivateLobby(host: Page, title: RegExp, count = 2) {
+    await host.goto('/');
+    await host.getByRole('button', { name: title }).click();
+    await host.getByRole('button', { name: 'Friend' }).click();
+    if (count > 2) {
+        await host.getByRole('button', { name: count + ' players' }).click();
+    }
+    await host.getByRole('button', { name: 'Host private table' }).click();
+    await host.getByText('Invite players').click({ timeout: 30000 });
+    return host.getByLabel('Private link').inputValue();
+}
+
+export async function takePrivateSeat(guest: Page, invitation: string, open = 1) {
+    await guest.goto(invitation);
+    await expect(guest.getByText('Open seats: ' + open)).toBeVisible({ timeout: 15000 });
+    await guest.getByRole('button', { name: 'Join private table' }).click();
+    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled({ timeout: 30000 });
 }

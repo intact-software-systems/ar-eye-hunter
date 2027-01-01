@@ -3,9 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 import {
     checkersTitle,
     createInvitation,
+    openPrivateLobby,
     play,
     register,
-    startTable
+    startTable,
+    takePrivateSeat
 } from './players.ts';
 
 test('a host two minutes ahead of the server can start Checkers and exchange turns', async ({ browser, page: host }) => {
@@ -38,26 +40,6 @@ test('A ready guest learns when the host closes a table before taking a seat', a
     await Promise.all([guest.close(), host.close()]);
 });
 
-/** Without accounts: a guest hosts the table and another one takes the seat. */
-async function openPrivateLobby(host: Page, title: RegExp, count = 2) {
-    await host.goto('/');
-    await host.getByRole('button', { name: title }).click();
-    await host.getByRole('button', { name: 'Friend' }).click();
-    if (count > 2) {
-        await host.getByRole('button', { name: count + ' players' }).click();
-    }
-    await host.getByRole('button', { name: 'Host private table' }).click();
-    await host.getByText('Invite players').click({ timeout: 30000 });
-    return host.getByLabel('Private link').inputValue();
-}
-
-async function takeSeat(guest: Page, invitation: string, open = 1) {
-    await guest.goto(invitation);
-    await expect(guest.getByText('Open seats: ' + open)).toBeVisible({ timeout: 15000 });
-    await guest.getByRole('button', { name: 'Join private table' }).click();
-    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled({ timeout: 30000 });
-}
-
 async function leaveForLibrary(page: Page) {
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Game library' }).click()]);
     await expect(page.getByRole('button', { name: 'Play with friends' })).toBeVisible({ timeout: 30000 });
@@ -69,7 +51,7 @@ test('a host who leaves before the game starts closes the private table for the 
         const host = await browser.newPage();
         const guest = await browser.newPage();
         const invitation = await openPrivateLobby(host, title);
-        await takeSeat(guest, invitation);
+        await takePrivateSeat(guest, invitation);
         if (ready) {
             await guest.getByRole('button', { name: 'Ready' }).click();
             await expect(guest.getByText(/Waiting for/)).toBeVisible();
@@ -93,7 +75,7 @@ test('a host who leaves a table for four tells all three friends', async ({ brow
     const friends: Page[] = [];
     for (const open of [3, 2, 1]) {
         const friend = await browser.newPage();
-        await takeSeat(friend, invitation, open);
+        await takePrivateSeat(friend, invitation, open);
         friends.push(friend);
     }
     await leaveForLibrary(host);
@@ -109,14 +91,14 @@ test('a friend who leaves before the game starts frees the seat, also for a late
     const guest = await browser.newPage();
     const invitation = await openPrivateLobby(host, checkersTitle);
     await host.getByRole('button', { name: 'Ready' }).click();
-    await takeSeat(guest, invitation);
+    await takePrivateSeat(guest, invitation);
     await leaveForLibrary(guest);
 
     const other = await browser.newPage();
-    await takeSeat(other, invitation);
+    await takePrivateSeat(other, invitation);
     await leaveForLibrary(other);
 
-    await takeSeat(guest, invitation);
+    await takePrivateSeat(guest, invitation);
     await guest.getByRole('button', { name: 'Ready' }).click();
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30000 });
     await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible({ timeout: 30000 });
@@ -129,7 +111,7 @@ test('a friend who was offline while the host left sees that the table has close
     test.setTimeout(120000);
     const host = await browser.newPage();
     const guest = await browser.newPage();
-    await takeSeat(guest, await openPrivateLobby(host, /Mist Patrol/));
+    await takePrivateSeat(guest, await openPrivateLobby(host, /Mist Patrol/));
     for (const page of [host, guest]) {
         await page.getByRole('button', { name: 'Ready' }).click();
     }

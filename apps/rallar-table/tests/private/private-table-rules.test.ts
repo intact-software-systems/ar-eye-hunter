@@ -24,8 +24,9 @@ function privateRoom(displayName: string) {
 
 it('shows the game title as the private room name and reads the same game back from it', () => {
     for (const game of catalogue) {
-        expect(privateTableName(game)).toBe(game.name);
-        expect(tableRules(privateRoom(game.name))).toEqual({
+        const name = privateTableName(game);
+        expect(name).toBe(game.version === 1 ? game.name : game.name + ' v' + game.version);
+        expect(tableRules(privateRoom(name))).toEqual({
             gameId: game.id,
             rulesVersion: game.version,
             playerCount: 2

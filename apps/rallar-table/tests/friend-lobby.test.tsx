@@ -4,6 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { catalogue } from '../src/catalogue.ts';
@@ -55,6 +58,7 @@ beforeEach(async () => {
         endSession = () => listener({ reason: 'expired', authenticated: false });
         return () => {};
     });
+    vi.spyOn(GuestEventTransfer.prototype, 'savedAccess').mockResolvedValue({} as RoomGuestAccess);
     vi.spyOn(rallar.ws, 'onLifecycle').mockReturnValue(() => {});
     disconnect.mockReset().mockImplementation(async () => {
         guestSession = 'ended';
@@ -86,9 +90,9 @@ async function openPlayingGuest() {
         }
     };
     vi.mocked(openPrivateTable).mockResolvedValue(
-        { game, room: room as TableRoom['room'], count: 2, creator: false, temporary: {} } as Partial<TableRoom> as TableRoom
+        Either.ofRight({ game, room: room as TableRoom['room'], count: 2, creator: false, temporary: {} } as Partial<TableRoom> as TableRoom)
     );
-    gameNightNavigation.rememberFriendTable({ groupId: 'room', principalId: 'guest', series: 'series', privateSeat: 'playing' });
+    gameNightNavigation.rememberFriendTable({ groupId: 'room', series: 'series', privateSeat: 'playing' });
     container = document.createElement('div');
     root = createRoot(container);
     function render() {

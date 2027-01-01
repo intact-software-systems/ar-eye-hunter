@@ -1,9 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import { forgetRoomVisit } from './game-night/game-night-visits.ts';
+import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
+
+/** The table of this lobby, and what becomes of it when the player leaves the page. */
+export interface HeldTable {
+    readonly table: TableRoom;
+    readonly onLeave: 'close' | 'keep' | 'ended';
+}
+
+/** A player who continues a kept game keeps it also when they leave before its board is there. */
+export function toHeldTable(table: TableRoom): HeldTable {
+    return { table, onLeave: table.resuming && resolveKeptBoard(table.game) ? 'keep' : 'close' };
+}
 
 interface LobbySession {
     /** The lobby is gone, and its table and guest session have been left. */
@@ -17,7 +30,7 @@ interface LobbySession {
 export function useLobbySession({ closed, setUser, setBusy, setError, setTable }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
-    const current = useRef<TableRoom | undefined>(undefined);
+    const current = useRef<HeldTable | undefined>(undefined);
     useEffect(() => {
         const unmounted = Promise.withResolvers<void>();
         const { signal } = lifetime;
@@ -32,15 +45,13 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
             }
             setUser(username);
             await restoreVisit(signal, setError, (table) => {
-                current.current = table;
+                current.current = toHeldTable(table);
                 setTable(table);
             });
             setBusy(false);
             await unmounted.promise;
             await pending.current;
-            if (current.current) {
-                await leaveTable(current.current);
-            }
+            await leaveHeldTable(current.current);
         }
 
         void requestSession(signal, setError, holdSession).catch((cause) => {
@@ -61,6 +72,20 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
         };
     }, [lifetime]);
     return { lifetime, pending, current };
+}
+
+async function leaveHeldTable(held: HeldTable | undefined) {
+    if (held?.onLeave === 'keep') {
+        // The server tells only a player about a move who has no open session in the room.
+        await rallar.disconnect();
+        return;
+    }
+    if (held?.table.temporary) {
+        await forgetRoomVisit('friend-table', held.table.room.roomRef.groupId);
+    }
+    if (held?.onLeave === 'close') {
+        await leaveTable(held.table);
+    }
 }
 
 async function requestSession(
@@ -91,23 +116,19 @@ async function restoreVisit(
     setTable: LobbySession['setTable']
 ) {
     const visit = gameNightNavigation.friendTable;
-    if (visit) {
-        const table = await resumeTable(visit, signal).catch((error) => {
-            if (
-                !signal.aborted && error instanceof Error &&
-                [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
-            ) {
-                return undefined;
-            }
-            throw error;
-        });
-        signal.throwIfAborted();
-        if (table) {
-            setTable(table);
+    if (!visit) {
+        return;
+    }
+    const { left, right } = await resumeTable(visit, signal);
+    signal.throwIfAborted();
+    if (right) {
+        setTable(right);
+    }
+    else {
+        gameNightNavigation.rememberFriendTable(undefined);
+        if (visit.privateSeat) {
+            await forgetRoomVisit('friend-table', visit.groupId);
         }
-        else {
-            gameNightNavigation.rememberFriendTable(undefined);
-            setError('Cannot resume this table. Please join again.');
-        }
+        setError(left ?? '');
     }
 }

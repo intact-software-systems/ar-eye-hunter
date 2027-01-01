@@ -30,8 +30,9 @@ export function GroupTable(props: GroupTableProps) {
             </main>
         );
     }
-    const Friend = game.friend;
-    return (
+    // The table server refuses a game that the room keeps, so each game here has its board.
+    const Friend = 'friend' in game ? game.friend : undefined;
+    return Friend && (
         <Friend
             key={seriesKey}
             table={{ ...props.table, game }}

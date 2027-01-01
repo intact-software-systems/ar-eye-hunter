@@ -70,7 +70,12 @@ export function accept(offer: Offer): OpenTable {
             return Either.ofLeft('Invitation expired or rules changed.');
         }
         const { groupId } = offer;
-        const { group } = await rallar.rooms.join({ roomRef: { ...scope, groupId }, participation: 'player', signal });
+        const { group } = await rallar.rooms.join({
+            roomRef: { ...scope, groupId },
+            participation: 'player',
+            preserveCurrentMembership: true,
+            signal
+        });
         const result = await admitPlayer(group, game);
         const table = result.right;
         if (!table) {

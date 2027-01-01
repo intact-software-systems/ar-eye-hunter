@@ -43,7 +43,7 @@ export const catalogue = [
         duration: '15–30 min',
         help: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersHelp })),
         load: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersGame })),
-        friend: lazy(async () => ({ default: (await import('./checkers/friend-match.tsx')).FriendMatch }))
+        kept: lazy(async () => ({ default: (await import('./checkers/friend-match.tsx')).FriendMatch }))
     },
     {
         ...morrisGame,
