@@ -1,4 +1,4 @@
-import { isApiJsonObject } from '../../api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../api/api-json-value.ts';
 import type { ALMessage } from '../al-contract.ts';
 import { toALMessageId, toALMessageIdRandomPart } from '../message-id/al-message-id.ts';
 import { SLIM_FORM_MARKER, toSlimFormDefaults, type FieldDefaults } from './parse-al-wire-text.ts';
@@ -7,7 +7,7 @@ import { SLIM_FORM_MARKER, toSlimFormDefaults, type FieldDefaults } from './pars
  * The slim form of a message, which `parseALWireText` restores to what the message's JSON text parses to. `undefined` for a
  * value that is no message or that the form cannot carry: its sender writes the JSON text.
  */
-export function toALSlimWireText(value: unknown): string | undefined {
+export function toALSlimWireText(value: ApiJsonValue | object): string | undefined {
     if (!isSlimFormMessage(value)) {
         return undefined;
     }
@@ -27,8 +27,13 @@ export function toALSlimWireText(value: unknown): string | undefined {
     return `${SLIM_FORM_MARKER}${JSON.stringify(header)}\n${payloadText}`;
 }
 
+/** What a carrier sends for a JSON text: a message in the slim form, and any other value as it is. */
+export function toALWireText(jsonText: string): string {
+    return toALSlimWireText(JSON.parse(jsonText)) ?? jsonText;
+}
+
 /** `null` in the header says that a field is absent, so a value with a null of its own is not carried. */
-function isSlimFormMessage(value: unknown): value is ALMessage {
+function isSlimFormMessage(value: ApiJsonValue | object): value is ALMessage {
     const { id, route, payload, qos = {} }: Partial<ALMessage> = Object(value);
     return [value, id, route, payload, qos].every((section) =>
         isApiJsonObject(section) && !Object.values(section).includes(null)
@@ -37,7 +42,7 @@ function isSlimFormMessage(value: unknown): value is ALMessage {
 
 /** The fields without each one that has its default, and with `null` for each one that is absent although it has a default. */
 function toSlimFields(fields: object, defaults: FieldDefaults): object {
-    const slim: Record<string, unknown> = { ...fields };
+    const slim: Record<string, ApiJsonValue | object | undefined> = { ...fields };
     for (const [field, usual] of Object.entries(defaults)) {
         const value = slim[field];
         if (usual !== undefined && value === undefined) {

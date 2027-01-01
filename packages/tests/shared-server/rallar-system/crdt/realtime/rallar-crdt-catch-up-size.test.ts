@@ -345,7 +345,7 @@ function createPageTransport(socket: Awaited<ReturnType<typeof connectSocketClie
 }
 
 function toCatchUpAnswers(frame: string): SentCatchUpAnswer[] {
-    const message = parseALWireText(frame) as unknown as ALMessage;
+    const message: ALMessage = Object(parseALWireText(frame));
     return message.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID
         ? [{
             payloadBytes: computeUtf8ByteLength(message.payload.resource),

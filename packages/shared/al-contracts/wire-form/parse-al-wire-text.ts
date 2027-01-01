@@ -19,7 +19,9 @@ const USUAL_DELIVERY = { ownership: 'shared', reliability: 'best-effort', ack: '
 export type FieldDefaults = Record<string, ApiJsonValue | undefined>;
 
 /** The sections the defaults are made of, as a message or a header that nothing has checked yet holds them. */
-type SlimFormFacts = Partial<Readonly<Record<'id' | 'route' | 'targets' | 'constraints' | 'payload', unknown>>>;
+type SlimFormFacts = Partial<
+    Readonly<Record<'id' | 'route' | 'targets' | 'constraints' | 'payload', ApiJsonValue | object>>
+>;
 
 /** The defaults of each section, and under `message` those of the envelope itself. */
 type SlimFormDefaults = Readonly<Record<'id' | 'route' | 'payload' | 'qos' | 'message', FieldDefaults>>;
@@ -107,6 +109,6 @@ function toRestoredValue(written: ApiJsonValue = {}, defaults: FieldDefaults): A
     return fields as ApiJsonObject;
 }
 
-function toFields(value: unknown): ApiJsonObject {
+function toFields(value: ApiJsonValue | object | undefined): ApiJsonObject {
     return isApiJsonObject(value) ? value : {};
 }
