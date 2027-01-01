@@ -101,12 +101,12 @@ describe('scheduled-session SQL concurrency and rollback', () => {
             const retirement = registerScheduledDeviceRetirement(queue.inbox, fixture.repository);
             queue.inbox.start();
             try {
-                const delayed = await retirement.enqueue({
-                    command: { lobby: ref, principalId: 'alice', consentRevision: first.revision, offerRevision: 1, dueAtEpochMs: fixture.nowEpochMs },
-                    traceId: 'terminal-after-replacement'
-                });
+                await retirement(
+                    { lobby: ref, principalId: 'alice', consentRevision: first.revision, offerRevision: 1, dueAtEpochMs: fixture.nowEpochMs },
+                    'terminal-after-replacement'
+                );
                 await queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-                expect((await delayed.right!.wait()).right).toBeDefined();
+                expect(await fixture.storage.sql`select ri_status from resource_inbox where ri_topic_id = 'app:rallar-session:retire-device'`).toEqual([{ ri_status: 'COMPLETED' }]);
             }
             finally {
                 queue.inbox.stop();

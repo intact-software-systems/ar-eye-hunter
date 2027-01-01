@@ -43,7 +43,7 @@ export function installScheduledSeatAlerts(
         readonly provider: EventWebPush;
     }
 ): void {
-    const retirement = registerScheduledDeviceRetirement(input.appInbox, input.groups);
+    const retire = registerScheduledDeviceRetirement(input.appInbox, input.groups);
     installDurableDeadline({
         ...input,
         typeId: AppOutboxType.GROUP_SESSION_SEAT_ALERT,
@@ -63,12 +63,7 @@ export function installScheduledSeatAlerts(
                 now,
                 openingExpiresAt: group?.expiresAtEpochMs ?? now + 86_400_000,
                 available,
-                retire: async (command) => {
-                    const result = await retirement.enqueue({ command, traceId });
-                    if (result.left) {
-                        throw new Error(result.left.message);
-                    }
-                },
+                retire: (sent) => retire(sent, traceId),
                 send: async (device, deadline) => {
                     const identity = { room: alert.lobby, tag: scheduledSeatAlertRoute(alert).resourceId.slice(-32) };
                     return input.provider.sendScheduledSeat(device, alert.opening
