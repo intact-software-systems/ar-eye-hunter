@@ -77,9 +77,6 @@ const HEAD_END = ',\n';
 
 const DEFAULT_DELIVERY: ALDelivery = { reliability: 'at-least-once', ack: 'all-logical-recipients' };
 
-/** What a best-effort message asks of a full channel when it states nothing. A copy that states nothing waits for room. */
-const BEST_EFFORT_CONGESTION = { algo: 'drop-low', opts: { priority: 0 } } as const;
-
 /** What a page reads of a copy before it hands the message on: its place, and the type of the message. */
 export interface EdgeCopyHead {
     readonly stamp: EdgeCopyStamp;
@@ -104,8 +101,6 @@ export interface ToEdgeConfirmationMessageInput {
 /** The frame that carries `message` to the recipients `copy` names: a room multicast of its own that asks for no receipt. */
 export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): ALMessage {
     const { proof: _proof, diagnostics: _diagnostics, qos, actions, ordering: _ordering, ...envelope } = message;
-    const isBestEffort = message.delivery?.reliability !== 'at-least-once';
-    const congestion = qos?.congestion ?? (isBestEffort ? BEST_EFFORT_CONGESTION : undefined);
     const wire: EdgeCopyWire = {
         at: [copy.stream, copy.position, copy.lowestOpenPosition, copy.number],
         id: toALMessageIdRandomPart(message.id.msgId),
@@ -117,7 +112,7 @@ export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): AL
         ...envelope,
         // How a full channel treats the message holds for the send itself. A copy that goes again waits for room: refused
         // each time, it would open the page's circuit breaker. The rest of the policy is for the two ends.
-        ...(congestion === undefined || copy.number > 1 ? {} : { qos: { congestion } }),
+        ...(qos?.congestion === undefined || copy.number > 1 ? {} : { qos: { congestion: qos.congestion } }),
         id: { ...message.id, msgId: copy.frameId },
         targets: message.targets?.mode === 'multicast'
             ? { ...message.targets, recipientPeerIds: copy.recipients }
