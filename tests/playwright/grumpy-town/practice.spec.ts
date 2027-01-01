@@ -208,7 +208,7 @@ test('the loading cover does not return when play needs a new drawing', async ({
         }).observe(element, { attributeFilter: ['hidden'] });
         return seen;
     });
-    // The spray of the broken fountain is first drawn here.
+    // The sign of the broken fountain is a drawing that play has not needed before.
     await page.keyboard.down('KeyW');
     await expect.poll(async () => Number(await app.getAttribute('data-z')), { intervals: [30] }).toBeGreaterThan(5.5);
     await page.keyboard.press('Space');

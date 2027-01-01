@@ -20,10 +20,12 @@ async function walk(page: Page, destination: { axis: 'x' | 'z'; value: number; }
 async function dashNorth(page: Page): Promise<void> {
     const app = page.locator('#app');
     await expect(page.getByRole('button', { name: 'Dash and drop' })).toHaveAttribute('aria-disabled', 'false');
-    // The walk here can make a mess of its own, so each dash waits for one more than there was.
+    // An animal angered by an earlier dash can add a mess during the walk, so a fixed total would be reached too early.
+    const pranks = Number(await app.getAttribute('data-pranks'));
     const earlier = Number(await app.getAttribute('data-mischief'));
     await page.keyboard.down('KeyW');
     await page.keyboard.press('Space');
+    await expect(app).toHaveAttribute('data-pranks', String(pranks + 1));
     await expect.poll(async () => Number(await app.getAttribute('data-mischief'))).toBeGreaterThan(earlier);
     await page.keyboard.up('KeyW');
 }
