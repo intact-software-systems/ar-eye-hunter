@@ -11,16 +11,26 @@ interface DestinationCourtProps extends EventActions {
     readonly index: number;
 }
 
+const unfinishedServerGame = 'No verified result available yet. Finish the match in ';
+
 const destinations = {
     trivia: {
         name: 'Trivia',
         app: 'Party',
+        uncollected: unfinishedServerGame + 'Party and try again.',
         description: 'All six players must take their seats before opening Trivia in Party.'
     },
-    hearts: { name: 'Hearts', app: 'Cards', description: 'Four players. Each player opens their own hand in Cards.' },
+    hearts: {
+        name: 'Hearts',
+        app: 'Cards',
+        uncollected: unfinishedServerGame + 'Cards and try again.',
+        description: 'Four players. Each player opens their own hand in Cards.'
+    },
     checkers: {
         name: 'Checkers',
         app: 'Table',
+        uncollected:
+            'No agreed result yet. A result counts once the match in Table is over and both pages confirmed it.',
         description: 'Two players. Open the board in Table from your own seat.'
     }
 };
@@ -36,15 +46,15 @@ export function DestinationCourt(props: DestinationCourtProps) {
     if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
-    const { name, app, description } = destinations[activity];
+    const { description, ...destination } = destinations[activity];
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
-                <span>Table {index + 1} · {name}</span>
+                <span>Table {index + 1} · {destination.name}</span>
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
-            <p>{accepted ? name + acceptedResults[accepted] : description}</p>
-            <CourtActions {...props} name={name} app={app} />
+            <p>{accepted ? destination.name + acceptedResults[accepted] : description}</p>
+            <CourtActions {...props} {...destination} />
         </section>
     );
 }
@@ -52,9 +62,11 @@ export function DestinationCourt(props: DestinationCourtProps) {
 interface CourtActionProps extends DestinationCourtProps {
     readonly name: string;
     readonly app: string;
+    /** Why no result can be collected yet. */
+    readonly uncollected: string;
 }
 
-function useDestination({ event, view, index, disabled, app }: CourtActionProps) {
+function useDestination({ event, view, index, disabled, app, uncollected }: CourtActionProps) {
     const { groupId, occurrence } = view.courts[index];
     const offer =
         view.offer?.groupId === groupId && view.offer.occurrence === occurrence && view.offer.deadline === null
@@ -87,7 +99,7 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
                 setMessage(
                     action === 'launch'
                         ? 'Could not open ' + app + '. Check your seat and try again.'
-                        : 'No verified result available yet. Finish the match in ' + app + ' and try again.'
+                        : uncollected
                 );
                 await event.refresh();
             }

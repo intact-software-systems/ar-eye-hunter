@@ -55,14 +55,26 @@ describe('the Checkers court', () => {
         expect(canMove(toPage({ isFull: false }))).toBe(true);
     });
 
-    it('explains a move that did not count, and takes another', () => {
-        const page = toPage({ refusal: 'number-conflict' });
-        expect(page).toContain('Your move did not count, because your opponent played first. Try again.');
+    it.each<readonly [NonNullable<RoomMatchView['refusal']>, string]>([
+        ['number-conflict', 'Your move did not count, because another move came first.'],
+        ['move-limit', 'Your move did not count, because this game has reached its longest length.'],
+        ['list-too-large', 'Your move did not count, because this game has reached its longest length.'],
+        ['not-seated', 'Your move did not count.']
+    ])('explains a move refused as %s, and takes another', (refusal, text) => {
+        const page = toPage({ refusal });
+        expect(page).toContain('<p role="alert">' + text + '</p>');
         expect(canMove(page)).toBe(true);
     });
 
     it('offers the way back only to a page that does not return by itself', () => {
         expect(toPage({ isConnected: false })).not.toContain('Play here');
         expect(toPage({ isConnected: false }, () => {})).toContain('Play here');
+        expect(toPage({ isConnected: false }, () => {})).not.toContain('Trying again');
+    });
+
+    it('says why the page is not connected, also where it offers the way back', () => {
+        const page = toPage({ isConnected: false, error: 'The room is full.' }, () => {});
+        expect(page).toContain('The room is full.');
+        expect(page).toContain('Play here');
     });
 });

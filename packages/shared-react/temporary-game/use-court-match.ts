@@ -13,7 +13,10 @@ import { rejoinTemporaryGame, type TemporaryGameSeat } from '@shared-web/game/te
 export interface CourtMatch {
     readonly view: RoomMatchView;
     readonly play: RallarRoomMatch['play'];
-    /** Takes the connection back once the page no longer does so by itself: another tab took it, or it gave up. */
+    /**
+     * Takes the connection back once the page no longer does so by itself: another tab took it, or it gave up. Null also
+     * once the sign-in of the seat ended, because nothing takes that back.
+     */
     readonly reconnect: (() => void) | null;
 }
 
@@ -66,6 +69,6 @@ export function useCourtMatch(
     return opened && view && {
         view,
         play: (value) => opened.match.play(value),
-        reconnect: isStranded ? () => opened.wayBack.resume() : null
+        reconnect: isStranded && rallar.session()?.sessionId === seat.sessionId ? () => opened.wayBack.resume() : null
     };
 }

@@ -26,6 +26,14 @@ const endings: Partial<Record<RoomMatchView.Status, string>> = {
     disputed: 'You and your opponent have different results, so this game gives no points.'
 };
 
+const tooLong = ', because this game has reached its longest length';
+
+const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, string>> = {
+    'number-conflict': ', because another move came first',
+    'move-limit': tooLong,
+    'list-too-large': tooLong
+};
+
 export function CheckersCourt() {
     const { entry } = useTemporaryGameNavigation(readEntry);
     if (!entry) {
@@ -57,7 +65,6 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
     const { position, result } = match;
     const seat = view.seat === null ? null : view.seat - 1 as Seat;
     const canPlay = view.status === 'playing' && view.isConnected && view.ownMove === null && seat !== null;
-    const send = (move: CheckersCourtMove) => play(move);
     return (
         <div className="table">
             <div className="play">
@@ -67,7 +74,7 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                     orientation={seat ?? 0}
                     disabled={!canPlay || confirm || seat !== position.side}
                     ended={!!result}
-                    onTurn={(path) => send({ path })}
+                    onTurn={(path) => play({ path } satisfies CheckersCourtMove)}
                 />
             </div>
             <aside>
@@ -85,7 +92,7 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                             disabled={!canPlay}
                             confirm={confirm}
                             setConfirm={setConfirm}
-                            resign={() => send({ resign: true })}
+                            resign={() => play({ resign: true } satisfies CheckersCourtMove)}
                         />
                     )}
             </aside>
@@ -99,21 +106,18 @@ function CourtNotices({ view, reconnect }: Pick<CourtMatch, 'view' | 'reconnect'
     return (
         <>
             {endings[status] && <p role="status">{endings[status]}</p>}
-            {reconnect
-                ? (
-                    <p role="alert">
-                        This page is not connected. <button onClick={reconnect}>Play here</button>
-                    </p>
-                )
-                : !isConnected && <p role="status">{error ?? 'Connection lost. Trying again…'}</p>}
+            {!isConnected && (error || !reconnect) && <p role="status">{error ?? 'Connection lost. Trying again…'}</p>}
+            {reconnect && (
+                <p role="alert">
+                    This page is not connected. <button onClick={reconnect}>Play here</button>
+                </p>
+            )}
             {isPlaying && isConnected && !isFull && (
                 <p role="status">Your opponent is away. The game waits for them, and your own move still counts.</p>
             )}
             {isPlaying && ownMove === 'sending' && <p role="status">Sending your move…</p>}
             {isPlaying && ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
-            {isPlaying && refusal && (
-                <p role="alert">Your move did not count, because your opponent played first. Try again.</p>
-            )}
+            {isPlaying && refusal && <p role="alert">{`Your move did not count${refusals[refusal] ?? ''}.`}</p>}
         </>
     );
 }
