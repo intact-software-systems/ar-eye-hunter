@@ -439,9 +439,21 @@ device loses the place. Choose notifications again on the receiving device.
 
 ## Mixed two-seat tables
 
-Table’s guest event policy uses `courtActivities` to list the games available
-for mixed tables. The local API includes Checkers, Hex, Festival Faces,
-Ridge Lines, Night Market, Waypoints, Lantern Case and Word Ferries.
+Before deploying the Table client, update the `rallar-table` entry in
+`RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` on every API replica.
+Include these IDs in `courtActivities` for mixed two-seat games. The local
+API reads the same choices from [courtGames](src/game-night/table-layout.ts).
+
+```json
+[
+  "checkers", "hex", "festival-faces", "ridge-lines", "night-market",
+  "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
+  "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs"
+]
+```
+
+Keep `hearts` and its destination where Checkers and Hearts is enabled.
+Mixed two-seat games use two human tables without a turn clock.
 
 Choose one of those games, then **Two tables** and a different **Game at Table 2**.
 Each player chooses a game to queue for. Only a matching table
