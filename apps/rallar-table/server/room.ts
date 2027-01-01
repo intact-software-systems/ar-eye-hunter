@@ -28,6 +28,8 @@ export class Room {
     private readonly config: Room.Config;
     private readonly peers = new Map<string, Room.Peer>();
     private readonly timers = new Map<string, NodeJS.Timeout>();
+    /** The last press of each player until an update applies it. Another player can come or go meanwhile. */
+    private readonly waiting = new Map<string, Room.Command>();
     private readonly updates = new KeyedSerialRuns<string>();
 
     constructor(config: Room.Config) {
@@ -87,6 +89,9 @@ export class Room {
     }
 
     private async publish(command?: Room.Command) {
+        if (command) {
+            this.waiting.set(command.sender.player.principalId, command);
+        }
         const peers = Array.from(this.peers.values());
         const verified = await Promise.all(peers.map((peer) => verifyPlayer(this.config.target, peer.credentials)));
         if (
@@ -106,8 +111,13 @@ export class Room {
         this.admit(peers);
         const paused = this.timers.size > 0;
         const { night } = this.config;
-        if (command && peers.includes(command.sender) && !paused) {
-            night.accept(command.sender.player.principalId, command.action);
+        if (!paused) {
+            for (const [actor, { sender, action }] of this.waiting) {
+                if (peers.includes(sender)) {
+                    night.accept(actor, action);
+                }
+            }
+            this.waiting.clear();
         }
         for (const { socket, player } of peers) {
             if (socket.readyState === socketOpen) {

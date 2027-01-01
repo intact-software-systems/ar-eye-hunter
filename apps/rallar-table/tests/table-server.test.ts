@@ -102,11 +102,13 @@ it('cannot advance or disclose another hand after a player loses membership', as
     const { match } = await next(joining);
     players.delete('guest');
     const rejected = next(joining);
+    const held = next(first);
     first.send(JSON.stringify({ id: match!.id, revision: 0, kind: 'resign' }));
     expect(await rejected).toEqual({ closed: 4001 });
+    expect(await held).toMatchObject({ match: { id: match!.id, revision: 0 }, paused: true });
     players.set('guest', guest);
     const restored = await connect('guest');
-    expect(await next(restored)).toMatchObject({ match, paused: false, seat: 1 });
+    expect(await next(restored)).toMatchObject({ match: { id: match!.id, revision: 1 }, paused: false, seat: 1 });
 });
 
 it('expires a silent peer, pauses play and closes the room after the grace period', async () => {
@@ -190,4 +192,68 @@ it('accepts concurrent votes only once from each participant', async () => {
     first.send(vote);
     joining.send(vote);
     expect(await voters.promise).not.toEqual(match!.id);
+});
+
+it('keeps what one player pressed while another returned on a new connection', async () => {
+    const first = await connect('host');
+    await next(first);
+    const joining = await connect('guest');
+    const { match } = await next(joining);
+    const delayed = Promise.withResolvers<VerifiedPlayer>();
+    const validating = Promise.withResolvers<void>();
+    vi.mocked(verifyPlayer).mockImplementationOnce(() => {
+        validating.resolve();
+        return delayed.promise;
+    });
+    const updated = next(joining);
+    joining.send(JSON.stringify({ id: match!.id, revision: 0, kind: 'resign' }));
+    await validating.promise;
+    const replaced = next(first);
+    await connect('host');
+    expect(await replaced).toEqual({ closed: 4003 });
+    delayed.resolve(host);
+    expect(await updated).toMatchObject({ paused: false, match: { id: match!.id, revision: 1 } });
+});
+
+it.each(['before', 'after'])('keeps what one player pressed just %s another lost the connection', async (pressed) => {
+    const first = await connect('host');
+    await next(first);
+    const joining = await connect('guest');
+    const { match } = await next(joining);
+    const delayed = Promise.withResolvers<VerifiedPlayer>();
+    const validating = Promise.withResolvers<void>();
+    vi.mocked(verifyPlayer).mockImplementationOnce(() => {
+        validating.resolve();
+        return delayed.promise;
+    });
+    const press = () => joining.send(JSON.stringify({ id: match!.id, revision: 0, kind: 'resign' }));
+    const paused = vi.fn();
+    const resumed = Promise.withResolvers<void>();
+    joining.on('message', (frame) => {
+        const update = JSON.parse(frame.toString());
+        if (update.paused) {
+            paused();
+        }
+        else if (paused.mock.calls.length) {
+            resumed.resolve(update);
+        }
+    });
+    if (pressed === 'before') {
+        press();
+        await validating.promise;
+    }
+    first.close();
+    await once(first, 'close');
+    await validating.promise;
+    if (pressed === 'after') {
+        press();
+        // The server has read the press once it answers this ping.
+        const read = once(joining, 'pong');
+        joining.ping();
+        await read;
+    }
+    delayed.resolve(pressed === 'before' ? host : guest);
+    await vi.waitFor(() => expect(paused.mock.calls.length).toBeGreaterThanOrEqual(pressed === 'before' ? 1 : 2));
+    await connect('host');
+    expect(await resumed.promise).toMatchObject({ match: { id: match!.id, revision: 1 } });
 });
