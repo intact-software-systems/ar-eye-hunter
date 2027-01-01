@@ -11,6 +11,7 @@ import {
     AL_EDGE_COPY_TYPE_ID,
     isALEdgeDeliveryFrame
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { newALMessageId } from '../../al-contracts/message-id/al-message-id.ts';
 import type { GroupRef } from '../../api/group-types.ts';
 import { AtMostOnceRuns } from '../../cache/at-most-once-runs.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
@@ -76,14 +77,17 @@ export class EdgeDelivery {
     private readonly receiver: EdgeReceiverLedger;
     /** The rooms this page confirms in, by the key its ledger knows them by. */
     private readonly roomRefs = new Map<string, GroupRef>();
-    private readonly lastFrameIds = new Map<string, string>();
     private readonly delivered = new AtMostOnceRuns<string>({ maxKeys: MAX_DELIVERED_MESSAGES });
     private readonly refusals: { unsubscribe(): void; };
 
     constructor(dependencies: EdgeDelivery.Dependencies) {
         const { policy, newStreamId, random, queueEngine, outcomes } = dependencies;
         this.dependencies = dependencies;
-        this.sender = new EdgeSenderLedger({ policy: policy.sender, newStreamId });
+        this.sender = new EdgeSenderLedger({
+            policy: policy.sender,
+            newStreamId,
+            newFrameId: () => newALMessageId(dependencies.selfSessionId)
+        });
         this.receiver = new EdgeReceiverLedger({ policy: policy.receiver, random });
         this.refusals = outcomes.refusals.subscribe(({ msgId, number }) => {
             this.sender.acceptRefusal(msgId, number, dependencies.nowMs());
@@ -124,7 +128,8 @@ export class EdgeDelivery {
             streamKey: toStreamKey(original.targets),
             audience: resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds ?? [],
             byteLength: computeUtf8ByteLength(message.payload.resource),
-            expiresAtMs: message.constraints?.expiresAtMs ?? Infinity
+            expiresAtMs: message.constraints?.expiresAtMs ?? Infinity,
+            hasFallback: carrierGap === 'hand-over'
         }, this.dependencies.nowMs());
         if (opened.left) {
             return toCapacityRefusal(original, opened.left);
@@ -146,7 +151,6 @@ export class EdgeDelivery {
                 hopAcceptance: result.hopAcceptance
             };
         }
-        this.lastFrameIds.delete(copy.msgId);
         this.sender.withdrawSend(copy.msgId);
         return { ...result, message: original, trackedReceiptAlgo: 'none' };
     }
@@ -154,11 +158,10 @@ export class EdgeDelivery {
     /** Ends an own send that the page cancelled or handed to another carrier; false for one it does not hold. */
     closeSend(msgId: string): boolean {
         const receipt = this.sender.readReceipt(msgId);
-        const frameId = this.lastFrameIds.get(msgId);
-        if (receipt !== undefined && frameId !== undefined) {
-            this.dependencies.carrier.cancel(frameId, receipt.message.id.traceId);
+        if (receipt !== undefined) {
+            this.cancelFrame(receipt.message, receipt.lastFrameId);
         }
-        return this.endSend(msgId);
+        return this.sender.closeSend(msgId);
     }
 
     /** Takes a frame that the page's ingress admitted for itself. Any other message is not this ledger's. */
@@ -212,7 +215,10 @@ export class EdgeDelivery {
             (message, recipient) => !carrier.hasLeftRoom(message, recipient),
             atMs
         );
-        copies.forEach((copy) => this.sendFrame(this.toFrame(copy), copy));
+        for (const copy of copies) {
+            this.cancelFrame(copy.message, copy.replacedFrameId);
+            this.sendFrame(this.toFrame(copy), copy);
+        }
         unconfirmed.forEach((receipt) => this.settleUnconfirmed(receipt));
         this.receiver.takeDueConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
         this.wakeAtEarliestDue();
@@ -246,10 +252,16 @@ export class EdgeDelivery {
         }).catch((error) => console.error('Error sending an edge delivery frame', toError(error)));
     }
 
+    /** The carrier may hold a frame for a channel that is not open, and would send it once the channel is. */
+    private cancelFrame({ id: { traceId } }: ALMessage, frameId: string | undefined): void {
+        if (frameId !== undefined) {
+            this.dependencies.carrier.cancel(frameId, traceId);
+        }
+    }
+
     private toFrame(copy: EdgeSenderLedger.Copy<ALMessage>): ALMessage {
         const frame = toEdgeCopyMessage({ message: copy.message, copy });
         this.dependencies.outcomes.followFrame(frame.id.msgId, { msgId: copy.msgId, number: copy.number });
-        this.lastFrameIds.set(copy.msgId, frame.id.msgId);
         return frame;
     }
 
@@ -257,7 +269,9 @@ export class EdgeDelivery {
     private settleUnconfirmed(receipt: EdgeSenderLedger.Receipt<ALMessage>): void {
         const { settlements, nowMs, policy } = this.dependencies;
         const { message, confirmed, missing } = receipt;
-        this.lastFrameIds.delete(receipt.msgId);
+        if (receipt.hasFallback) {
+            this.cancelFrame(message, receipt.lastFrameId);
+        }
         settlements({
             kind: 'receipt-exhausted',
             msgId: message.id.msgId,
@@ -278,9 +292,6 @@ export class EdgeDelivery {
 
     private settleReceipt(receipt: EdgeSenderLedger.Receipt<ALMessage>): void {
         const { message, confirmed, missing } = receipt;
-        if (missing.length === 0) {
-            this.lastFrameIds.delete(receipt.msgId);
-        }
         this.dependencies.settlements({
             kind: 'acknowledgement',
             msgId: message.id.msgId,
@@ -297,11 +308,6 @@ export class EdgeDelivery {
             outsideAudienceRecipientPeerIds: [],
             complete: missing.length === 0
         });
-    }
-
-    private endSend(msgId: string): boolean {
-        this.lastFrameIds.delete(msgId);
-        return this.sender.closeSend(msgId);
     }
 
     private getEarliestDueAtMs(): number | undefined {

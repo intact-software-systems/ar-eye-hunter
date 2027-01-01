@@ -267,6 +267,70 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.carried.filter(isCopy)).toHaveLength(copies);
     });
 
+    describe.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('behind a channel that is not open, over %s', (_name, sendingSessionIds) => {
+        /** A send whose channel was away for `ms`, before the channel is back. */
+        async function sendWhileAway(ms: number, message: ALMessage) {
+            const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+            await room.page('a').readSent('b');
+            const reopen = interruptLane(room, 'a', 'b');
+            await room.page('a').enqueue(message);
+            await vi.advanceTimersByTimeAsync(ms);
+            return { room, reopen };
+        }
+
+        it('sends one copy when the channel is back, however long it was away', async () => {
+            const { room, reopen } = await sendWhileAway(4_000, createRoomSend('a', 'hello'));
+            reopen();
+            await room.run(400);
+
+            expect(room.carried.filter(({ toPeerId }) => toPeerId === 'b')).toHaveLength(1);
+        });
+
+        it.each(['cancelled', 'handed over'])('sends nothing of a message that was %s', async (end) => {
+            const message = createRoomSend('a', 'hello');
+            const { room, reopen } = await sendWhileAway(2_000, message);
+            if (end === 'cancelled') {
+                room.page('a').cancel(message);
+            }
+            if (end === 'handed over') {
+                await room.page('a').handOver(message);
+            }
+            await vi.advanceTimersByTimeAsync(50);
+            reopen();
+            await room.run(3_000, 100);
+
+            expect(room.carried).toEqual([]);
+        });
+
+        it('still delivers a message after 12 s, where no other carrier took it', async () => {
+            const message = createRoomSend('a', 'hello');
+            const { room, reopen } = await sendWhileAway(12_000, message);
+            reopen();
+            await room.run(400);
+
+            expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
+        });
+    });
+
+    it('leaves no copy behind a channel that is not open when the time ends and a fallback carrier takes over', async () => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
+        room.loses = () => true;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message, 'hand-over');
+        await room.exchange();
+        const reopen = interruptLane(room, 'a', 'b');
+        await vi.advanceTimersByTimeAsync(8_200);
+        expect(room.readReceipts('a', message)).toMatchObject([{ kind: 'receipt-exhausted' }]);
+
+        reopen();
+        await room.run(2_000, 100);
+
+        expect(room.countCopiesTo('b')).toBe(1);
+    });
+
     it('keeps today\'s way for a page whose setting is off, which still receives this way', async () => {
         const room = new EdgeRoom({ layout: TREE, sendingSessionIds: ['a'] });
         const [edge, today] = [createRoomSend('a', 'edge'), createRoomSend('c', 'today')];

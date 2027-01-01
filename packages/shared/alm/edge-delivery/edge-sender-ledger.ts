@@ -30,6 +30,8 @@ interface OpenSend<Message> {
     readonly endsAtMs: number;
     /** Every copy offered to the carrier, refused ones too. */
     copies: number;
+    /** Undefined until the first copy. */
+    lastFrameId: string | undefined;
     readonly owed: Map<string, OwedConfirmation>;
 }
 
@@ -42,12 +44,17 @@ export namespace EdgeSenderLedger {
         readonly audience: readonly string[];
         readonly byteLength: number;
         readonly expiresAtMs: number;
+        /** Another carrier takes the message over when its time over this one ends. */
+        readonly hasFallback: boolean;
     }
 
     /** One frame to offer to the carrier. */
     export interface Copy<Message> {
         readonly msgId: string;
         readonly message: Message;
+        readonly frameId: string;
+        /** The frame of the copy before, which this one replaces wherever the carrier still holds it. */
+        readonly replacedFrameId: string | undefined;
         /** Counts this message's copies from 1, so a late refusal is not taken for that of a newer copy. */
         readonly number: number;
         readonly stream: string;
@@ -63,6 +70,9 @@ export namespace EdgeSenderLedger {
         readonly message: Message;
         readonly confirmed: readonly string[];
         readonly missing: readonly string[];
+        /** The newest copy's frame, the only one that the carrier may still hold. */
+        readonly lastFrameId: string | undefined;
+        readonly hasFallback: boolean;
     }
 
     export interface Statement {
@@ -85,6 +95,7 @@ export namespace EdgeSenderLedger {
     export interface Dependencies {
         readonly policy: EdgeDeliverySenderPolicy;
         readonly newStreamId: () => string;
+        readonly newFrameId: () => string;
     }
 }
 
@@ -95,6 +106,7 @@ export namespace EdgeSenderLedger {
 export class EdgeSenderLedger<Message> {
     private readonly policy: EdgeDeliverySenderPolicy;
     private readonly newStreamId: () => string;
+    private readonly newFrameId: () => string;
     private readonly roundTrips: EdgeRoundTrips;
     private readonly streamsByKey = new Map<string, SendStream>();
     private readonly open = new Map<string, OpenSend<Message>>();
@@ -102,9 +114,10 @@ export class EdgeSenderLedger<Message> {
     /** No work is due before it. A confirmation may have taken that work away, so there may be none at it either. */
     private earliestDueAtMs = Infinity;
 
-    constructor({ policy, newStreamId }: EdgeSenderLedger.Dependencies) {
+    constructor({ policy, newStreamId, newFrameId }: EdgeSenderLedger.Dependencies) {
         this.policy = policy;
         this.newStreamId = newStreamId;
+        this.newFrameId = newFrameId;
         this.roundTrips = new EdgeRoundTrips(policy.resendWait);
     }
 
@@ -126,6 +139,7 @@ export class EdgeSenderLedger<Message> {
             position: stream.nextPosition,
             endsAtMs: Math.min(nowMs + this.policy.endAfterMs, send.expiresAtMs),
             copies: 0,
+            lastFrameId: undefined,
             owed: new Map()
         };
         stream.nextPosition += 1;
@@ -137,10 +151,6 @@ export class EdgeSenderLedger<Message> {
 
     isOpen(msgId: string): boolean {
         return this.open.has(msgId);
-    }
-
-    getOpenCount(): number {
-        return this.open.size;
     }
 
     readReceipt(msgId: string): EdgeSenderLedger.Receipt<Message> | undefined {
@@ -291,10 +301,14 @@ export class EdgeSenderLedger<Message> {
             });
         }
         this.earliestDueAtMs = Math.min(this.earliestDueAtMs, computeEarliestDueAtMs([opened]));
-        const { send: { msgId, message }, stream, position } = opened;
+        const { send: { msgId, message }, stream, position, lastFrameId } = opened;
+        const frameId = this.newFrameId();
+        opened.lastFrameId = frameId;
         return {
             msgId,
             message,
+            frameId,
+            replacedFrameId: lastFrameId,
             number: opened.copies,
             stream: stream.id,
             position,
@@ -359,11 +373,13 @@ function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): nu
     return earliestMs;
 }
 
-function toReceipt<Message>({ send, owed }: OpenSend<Message>): EdgeSenderLedger.Receipt<Message> {
+function toReceipt<Message>({ send, owed, lastFrameId }: OpenSend<Message>): EdgeSenderLedger.Receipt<Message> {
     return {
         msgId: send.msgId,
         message: send.message,
         confirmed: send.audience.filter((recipient) => !owed.has(recipient)),
-        missing: send.audience.filter((recipient) => owed.has(recipient))
+        missing: send.audience.filter((recipient) => owed.has(recipient)),
+        lastFrameId,
+        hasFallback: send.hasFallback
     };
 }

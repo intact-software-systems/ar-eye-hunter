@@ -98,7 +98,7 @@ export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): AL
     };
     return {
         ...envelope,
-        id: { ...message.id, msgId: newALMessageId(message.id.senderId) },
+        id: { ...message.id, msgId: copy.frameId },
         targets: message.targets?.mode === 'multicast'
             ? { ...message.targets, recipientPeerIds: copy.recipients }
             : message.targets,

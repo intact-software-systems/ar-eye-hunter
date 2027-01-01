@@ -173,6 +173,8 @@ export interface RtcRelayOverlayFixture {
     forgetSnapshot(): void;
     /** Cancels a send of this session, as its handle does. */
     cancel(message: ALMessage): void;
+    /** Hands a send of this session to another carrier, as its fallback does. */
+    handOver(message: ALMessage): Promise<void>;
     /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
     resumeStoredWork(): Promise<void>;
     /** Disposes the session's inbound and outbound runtimes, as a page that closes does: a held message is let go. */
@@ -391,6 +393,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     cancel(message: ALMessage): void {
         this.dependencies.service.cancelOutbox(message.id.msgId, message.id.traceId);
+    }
+
+    async handOver(message: ALMessage): Promise<void> {
+        await this.dependencies.service.handOverOutbox(message.id.msgId);
     }
 
     async resumeStoredWork(): Promise<void> {

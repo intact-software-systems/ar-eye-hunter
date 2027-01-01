@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import {
     decodeEdgeConfirmationBundle,
     toEdgeConfirmationFrames
@@ -31,6 +32,8 @@ function createCopy(message: ALMessage): ALMessage {
         copy: {
             msgId: message.id.msgId,
             message,
+            frameId: newALMessageId(message.id.senderId),
+            replacedFrameId: undefined,
             number: 2,
             stream: 's1',
             position: 7,

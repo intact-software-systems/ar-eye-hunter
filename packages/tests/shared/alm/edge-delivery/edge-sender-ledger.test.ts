@@ -13,9 +13,11 @@ const POLICY: EdgeDeliverySenderPolicy = { ...EDGE_DELIVERY_DEFAULT_POLICY.sende
 
 function createLedger(policy: Partial<EdgeDeliverySenderPolicy> = {}): EdgeSenderLedger<string> {
     let streams = 0;
+    let frames = 0;
     return new EdgeSenderLedger({
         policy: { ...POLICY, ...policy },
-        newStreamId: () => `stream-${streams += 1}`
+        newStreamId: () => `stream-${streams += 1}`,
+        newFrameId: () => `frame-${frames += 1}`
     });
 }
 
@@ -27,6 +29,7 @@ function toSend(msgId: string, send: Partial<EdgeSenderLedger.Send<string>> = {}
         audience: ROOM,
         byteLength: 100,
         expiresAtMs: START_MS + 30_000,
+        hasFallback: false,
         ...send
     };
 }
@@ -71,9 +74,9 @@ describe('the sender ledger of edge delivery', () => {
         ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 30);
         const last = ledger.acceptStatement('cat', toStatement([[1, 1]]), START_MS + 40);
 
-        expect(first).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'] }]);
-        expect(last).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ROOM, missing: [] }]);
-        expect(ledger.getOpenCount()).toBe(0);
+        expect(first).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], lastFrameId: 'frame-1', hasFallback: false }]);
+        expect(last).toEqual([{ msgId: 'm1', message: 'm1', confirmed: ROOM, missing: [], lastFrameId: 'frame-1', hasFallback: false }]);
+        expect(ledger.isOpen('m1')).toBe(false);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
 
@@ -109,9 +112,9 @@ describe('the sender ledger of edge delivery', () => {
 
         expect(ends).toEqual([]);
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 8_000).unconfirmed).toEqual([
-            { msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'] }
+            { msgId: 'm1', message: 'm1', confirmed: ['bob'], missing: ['ann', 'cat'], lastFrameId: 'frame-5', hasFallback: false }
         ]);
-        expect(ledger.getOpenCount()).toBe(0);
+        expect(ledger.isOpen('m1')).toBe(false);
     });
 
     it('forgets a send at its own deadline without an end of its own, which every observer reads by itself', () => {
@@ -119,7 +122,7 @@ describe('the sender ledger of edge delivery', () => {
         ledger.openSend(toSend('m1', { expiresAtMs: START_MS + 2_000 }), START_MS);
 
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000)).toEqual({ copies: [], unconfirmed: [] });
-        expect(ledger.getOpenCount()).toBe(0);
+        expect(ledger.isOpen('m1')).toBe(false);
     });
 
     it('offers a refused copy again soon, and takes no notice of the refusal of an older copy', () => {
