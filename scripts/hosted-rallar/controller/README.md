@@ -1659,7 +1659,7 @@ fails unless the API then states the commit.
 - Each rollout stops all API servers. In nine rollouts of 28 December 2026 the first
   server answered again 9 to 11 seconds after the stop, and all three after 11 to 13. Those are the servers' times:
   the players were away longer, because Caddy asks every 5 s and a page waits for its next try. Since
-  [D1516](../../../docs/decisions/alm/d1516.md) less work lies between stop and start. The first rollout with it is measured
+  [D1517](../../../docs/decisions/alm/d1517.md) less work lies between stop and start. The first rollout with it is measured
   by reading the public `/api/time` all the time, and by the servers' own times in the log.
 - Each rollout also stops the headless workers, and sets the addresses, origins, room
   and timing that **Deploy Hetzner Controller** was given by hand back to their defaults.
