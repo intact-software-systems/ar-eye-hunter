@@ -798,7 +798,7 @@ Neither pilot ranks the ways.
 
 ### What decides, fixed before any figure
 
-**In the end one way is kept: of the ways that no other way clearly beats, the simplest.** The marks and limits are those [fixed for the second test](#when-one-way-is-better-fixed-before-any-figure). What they left open is settled here:
+**In the end one way is kept: of the ways that no other way clearly beats, the simplest.** Where the two counts of what is simpler disagree, it goes to the maintainer. The marks and limits are those [fixed for the second test](#when-one-way-is-better-fixed-before-any-figure). What they left open is settled here:
 
 - **A way beats another** if it is clearly better on one of the two networks and clearly worse on neither. So a clear gain on poor comes before simplicity where mobile-like is close or not settled.
 - **Opposite networks:** neither beats the other. Both are told, and simplicity decides between them.
@@ -809,11 +809,14 @@ Neither pilot ranks the ways.
 - **Messages whose first copy was held or refused** are told beside the marks. The question of EB's retry falls away, as every way but T has the step.
 - **Six pairs of ways on two networks** are asked without a correction.
 
-**The order of simplicity** is T, O+, M2+, edge, unless the count says otherwise. The sentence that EB has no place in it does not hold for the complete edge version.
+**What is simpler** was set by the session that owns the plan on 2027-01-01, before the first run of this test. It replaces its earlier rule and the sentence that EB has no place in the order. Of the ways that no other way beats, the simplest is named by two counts of product lines:
 
-- **What decides is product lines added to `main`,** counted for all four by one script with one list of paths, tests apart. It is run before the first counted round and written here. A first count: O 513 lines, M2 1,211, edge 3,568.
-- **This puts edge last in every tie.** That is known beforehand. It has to beat M2+ to be kept.
-- **Told beside it and deciding nothing:** states at relays (edge none, the others a receipt row), states at the sender, timers (O and M2 4, edge 7), new words on the wire, the lines one has to read to understand one lost message (M2 4,818, edge 2,320 by #1626's page), and what each way lets `main` delete (edge up to 2,827 lines, in a third release).
+- **(a) As built:** lines added to `main`, with today's modes staying. A first count: O 513, M2 1,211, edge 3,568.
+- **(b) With what it could let go really gone:** the same, less the lines of `main` that the way makes needless. Edge could let 2,827 lines go by #1626's page, if the few modes that hold today's relay code are moved or given up. That leaves about 740.
+- **Both counts name the same way:** it is kept.
+- **They name different ways:** the page says "tie; the simpler depends on the decision about those modes", with both counts, and it goes to the maintainer. Giving those modes up is their decision and is not assumed here.
+- **Every way is counted alike,** by one script with one list of paths, tests apart. What each way makes needless is looked for with the same care for O+ and M2+ as for edge. Both counts are written here before the first counted round.
+- **Told beside it and deciding nothing:** states at relays (edge none, the others a receipt row), states at the sender, timers (O and M2 4, edge 7), new words on the wire, and the lines one has to read to understand one lost message (M2 4,818, edge 2,320 by #1626's page).
 
 ### The same four ways with the server
 
