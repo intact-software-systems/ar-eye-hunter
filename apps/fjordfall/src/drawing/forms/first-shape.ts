@@ -3,31 +3,13 @@ import { originalStarter } from '../../layers/editable-starters.ts';
 import {
     DEFAULT_DEPTH,
     GRID_SIZE,
+    MAX_DEPTH,
     type Sketch
 } from '../extrusion.ts';
-import { floodPixels } from '../outline-regions.ts';
+import { computeDrawnProfile, largestBody } from './compute-drawn-profile.ts';
 import { canAdjustOutlineDepth, computeRoundDepth } from './outline-volume.ts';
 import { roundSketch } from './round-sketch.ts';
 import { taperAccents } from './taper-accents.ts';
-
-// Judge the main body across paint colours so detached accents cannot flatten it.
-function largestBody(grid: readonly number[]) {
-    const seen = new Set<number>();
-    let largest = new Set<number>();
-    for (const [pixel, ink] of grid.entries()) {
-        if (!ink || seen.has(pixel)) {
-            continue;
-        }
-        const body = floodPixels([pixel], (i) => Boolean(grid[i]));
-        for (const member of body) {
-            seen.add(member);
-        }
-        if (body.size > largest.size) {
-            largest = body;
-        }
-    }
-    return largest;
-}
 
 // A long exposed right angle is stronger evidence of a deliberate hard edge than
 // the little steps along a hand-drawn curve. Never wrap a run onto another row.
@@ -64,6 +46,10 @@ export function firstShape(drawing: Drawing, block: Sketch): Sketch {
         return block;
     }
     const body = largestBody(block.grid);
+    const profile = computeDrawnProfile(block, body, MAX_DEPTH);
+    if (profile) {
+        return profile;
+    }
     if (!body.size || hasSquareCorner(body)) {
         return block;
     }

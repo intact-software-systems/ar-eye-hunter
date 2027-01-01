@@ -7,6 +7,7 @@ import {
     GRID_SIZE
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { firstShape } from '../../../../apps/fjordfall/src/drawing/forms/first-shape.ts';
+import { shapePresets } from '../../../../apps/fjordfall/src/drawing/forms/shape-presets.ts';
 import { starterNames, starterVariation } from '../../../../apps/fjordfall/src/layers/editable-starters.ts';
 
 it('respects authored starter depth until the player redraws it', () => {
@@ -19,25 +20,82 @@ it('respects authored starter depth until the player redraws it', () => {
     expect(firstShape(drawn, drawn).depth).toBeGreaterThan(trout.depth);
 });
 
-it('keeps a curved body full when a detached square accent sits above or below it', () => {
-    const paper = createSketch();
-    const centre = 23 * GRID_SIZE + 24;
-    for (const top of [2, 46]) {
-        const grid = paper.grid.map((_, pixel) => {
-            const x = pixel % GRID_SIZE;
-            const y = Math.floor(pixel / GRID_SIZE);
-            if (Math.hypot(x - 24, y - 23) < 10) {
-                return x < 24 ? 2 : 3;
-            }
-            return x < 5 && y >= top && y < top + 5 ? 7 : 0;
-        });
-        const drawing = { ...paper, grid };
-        const shape = firstShape(drawing, drawing);
-        const { cells } = computeVolume(shape);
-        const column = (pixel: number) => Array.from({ length: shape.depth }, (_, z) => cells[z * AREA + pixel]).filter(Boolean);
+it.each([2, 46])('keeps a curved body full beside a detached square accent at row %i', (top) => {
+    const { layers } = shapedDrawing((x, y) => {
+        if (Math.hypot(x - 24, y - 23) < 10) {
+            return x < 24 ? 2 : 3;
+        }
+        return x < 5 && y >= top && y < top + 5 ? 7 : 0;
+    });
+    expect(layers(24, 23).length).toBeGreaterThan(layers(33, 23).length);
+});
 
-        expect(column(centre).length).toBeGreaterThan(column(centre + 9).length);
-        expect(column(centre - 9)).toContain(2);
-        expect(column(top * GRID_SIZE)).toContain(7);
+function shapedDrawing(paint: (x: number, y: number) => number) {
+    const paper = createSketch();
+    const grid = paper.grid.map((_, pixel) => paint(pixel % GRID_SIZE, Math.floor(pixel / GRID_SIZE)));
+    const drawing = { ...paper, grid };
+    const shape = firstShape(drawing, drawing);
+    const { cells } = computeVolume(shape);
+    function layers(x: number, y: number) {
+        return Array.from({ length: shape.depth }, (_, z) => z).filter((z) => cells[z * AREA + y * GRID_SIZE + x]);
+    }
+    expect(grid.map((_, pixel) => {
+        const front = layers(pixel % GRID_SIZE, Math.floor(pixel / GRID_SIZE)).at(-1);
+        return front === undefined ? 0 : cells[front * AREA + pixel];
+    })).toEqual(grid);
+    expect(shapePresets(shape).find((choice) => choice.active)?.sketch).toEqual(shape);
+    return { shape, layers };
+}
+
+it.each([0, 4])('projects the pitched roof on both faces of a filled house with %i pixels of side overhang', (overhang) => {
+    const { shape, layers } = shapedDrawing((x, y) => {
+        if (y < 25) {
+            return Math.abs(x - 30) <= y - 10 ? 3 : 0;
+        }
+        if (!overhang && y === 47 && Math.abs(x - 30) <= 1) {
+            return 4;
+        }
+        if (Math.abs(x - 30) > 14 - overhang || y > 46) {
+            return 0;
+        }
+        return x >= 28 && x <= 32 && y >= 35 ? 4 : 7;
+    });
+    const wall = layers(22, 34);
+    expect(wall.length).toBeGreaterThan(10);
+    expect(layers(30, 44)).toEqual(wall);
+    expect(layers(30, 10)[0]).toBeLessThan(wall[0]);
+    expect(layers(16, 24).at(-1)).toBeGreaterThan(wall.at(-1)!);
+    const active = shapePresets(shape).find((choice) => choice.active)!;
+    const resized = shapePresets({ ...shape, depth: 10, overrides: {} }).find((choice) => choice.name === active.name)!;
+    const { cells } = computeVolume(resized.sketch);
+    expect(cells[24 * GRID_SIZE + 16]).toBe(3);
+    expect(cells[34 * GRID_SIZE + 22]).toBe(0);
+    expect(shapePresets({ ...shape, overrides: { ...shape.overrides, [AREA * shape.depth]: 1 } })).toEqual([]);
+    for (const manual of [{ depth: 4 }, { overrides: { 0: 2 } }, { faceInks: { 0: 2 } }]) {
+        const authored = { ...createSketch(), grid: shape.grid, ...manual };
+        expect(firstShape(authored, authored)).toEqual(authored);
+    }
+});
+
+it('rounds a creature with a square crest and fans its thin curling arms without breaking their roots', () => {
+    const { layers } = shapedDrawing((x, y) => {
+        if (x >= 26 && x <= 35 && y >= 4 && y <= 13) {
+            return 3;
+        }
+        if (Math.hypot(x - 30, y - 22) < 13) {
+            return x === 33 && y === 21 ? 1 : 4;
+        }
+        if (y >= 30 && y <= 50 && [23, 30, 37].includes(x)) {
+            return 4;
+        }
+        return y === 50 && x >= 18 && x < 23 || x === 18 && y >= 46 && y < 50 ? 4 : 0;
+    });
+    expect(layers(30, 22).length).toBeGreaterThan(10);
+    expect(layers(30, 22).length).toBeGreaterThan(layers(19, 22).length);
+    expect(layers(18, 46).length).toBeGreaterThanOrEqual(2);
+    expect(layers(18, 46).length).toBeLessThanOrEqual(4);
+    expect(layers(23, 48).at(-1)).toBeLessThan(layers(37, 48)[0]);
+    for (let y = 30; y <= 50; y++) {
+        expect(layers(23, y).some((z) => layers(23, y - 1).includes(z))).toBe(true);
     }
 });

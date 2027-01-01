@@ -6,6 +6,7 @@ import {
     GRID_SIZE,
     type Sketch
 } from '../extrusion.ts';
+import { computeDrawnProfile, largestBody } from './compute-drawn-profile.ts';
 import { roundSketch } from './round-sketch.ts';
 
 export function toTrimmedSketch(base: Sketch, cells: Uint8Array): Sketch {
@@ -51,6 +52,10 @@ export function shapePresets(sketch: Sketch) {
         add('Round', roundSketch(block));
         add('Puffy', puffySketch(block));
         add('Hollow', toTrimmedSketch(block, computeHollowCells(computeVolume(block).cells, undefined)));
+        const profile = computeDrawnProfile(block, largestBody(block.grid), block.depth);
+        if (profile) {
+            add('Drawn', profile);
+        }
     }
     // Only exact preset matches can be replaced. This also protects edits hidden beyond the current depth.
     return choices.some((choice) => choice.active) ? choices : [];
