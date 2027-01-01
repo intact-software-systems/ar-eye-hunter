@@ -95,19 +95,22 @@ function resolveRoof(rows: readonly BodyRow[]) {
         return;
     }
     const shoulder = aboveBaseline.findLastIndex((row) =>
-        Math.abs(row.left - base.left) > 2 || Math.abs(row.right - base.right) > 2
+        Math.max(Math.abs(row.left - base.left), Math.abs(row.right - base.right)) > 2
     );
-    if (shoulder < 0) {
+    const supported = aboveBaseline.slice(0, -2);
+    if (!supported[shoulder]) {
         return;
     }
 
-    // A flush roof can enter the wall tolerance a couple of steps before reaching full width.
-    const candidates = aboveBaseline.slice(shoulder, shoulder + 4);
+    // Compare the last step before a straight wall to the widest point within the two-cell wobble.
+    // A one-cell slope crosses five rows from two cells inside the wall to two cells beyond it.
+    const lastStep = supported.findLastIndex((row) => row.left !== base.left || row.right !== base.right);
+    const candidates = [...supported.slice(lastStep, lastStep + 2), ...supported.slice(shoulder, shoulder + 6)];
     const eave = candidates.reduce((widest, row) => row.width > widest.width ? row : widest);
     const pitch = rows.slice(0, rows.indexOf(eave) + 1);
     const walls = aboveBaseline.slice(pitch.length);
     // Short runs on a steep triangle can look vertical but never support a substantial wall.
-    if (walls.length < 2 || rows.length - shoulder < 6 || walls.some((row) => row.painted < row.width * .7)) {
+    if (eave.width < base.width || walls.some((row) => row.painted < row.width * .7)) {
         return;
     }
     if (walls.length < pitch.length / 3 && walls.some((row) => row.left !== base.left || row.right !== base.right)) {

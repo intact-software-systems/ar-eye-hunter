@@ -53,7 +53,7 @@ function shapedDrawing(paint: (x: number, y: number) => number): ShapedDrawing {
     return { shape, layers };
 }
 
-it.each([0, 4])('projects the pitched roof on both faces of a filled house with %i pixels of side overhang', (overhang) => {
+it.each([0, 2, 4])('projects the pitched roof on both faces of a filled house with %i pixels of side overhang', (overhang) => {
     const { shape, layers } = shapedDrawing((x, y) => {
         if (y < 25) {
             return Math.abs(x - 30) <= y - 10 ? 3 : 0;
@@ -208,9 +208,42 @@ it('keeps the full straight legs and diagonal of a right triangle equally deep',
     expect(triangle.layers(12, 12)).toEqual(triangle.layers(0, 0));
 });
 
-it('does not mistake the short vertical steps of a tall triangle for house walls', () => {
-    const triangle = shapedDrawing((x, y) => y < 45 && Math.abs(x - 30) <= Math.floor(y / 3) ? 4 : 0);
-    expect(triangle.layers(30, 0).length).toBeLessThan(triangle.layers(30, 32).length);
+it.each([18, 21, 45])('keeps the apex of a %i-row stepped triangle thinner than its body', (height) => {
+    const triangle = shapedDrawing((x, y) => y < height && Math.abs(x - 30) <= Math.floor(y / 3) ? 4 : 0);
+    expect(triangle.layers(30, 0).length).toBeLessThan(triangle.layers(30, height - 5).length);
+});
+
+it('keeps a stepped dome rounded above a short straight middle', () => {
+    const radii = [0, 4, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 7, 6, 5];
+    const { layers } = shapedDrawing((x, y) => Math.abs(x - 30) <= radii[y] ? 3 : 0);
+    expect(layers(30, 0).length).toBeLessThan(layers(30, 8).length);
+});
+
+it('projects the roof on a small house with three distinct steps above the walls', () => {
+    const radii = [1, 2, 3, 4, 4, 4, 4, 4, 4, 4];
+    const { layers } = shapedDrawing((x, y) => Math.abs(x - 30) <= radii[y] ? 3 : 0);
+    expect(layers(30, 3).length).toBeGreaterThan(layers(30, 4).length);
+});
+
+it('keeps both eaves of a steep stepped roof above a short straight wall', () => {
+    const { layers } = shapedDrawing((x, y) => {
+        const radius = y < 26 ? Math.floor(y / 2) : 10;
+        return y < 31 && Math.abs(x - 30) <= radius ? 3 : 0;
+    });
+    expect(layers(18, 25).length).toBeGreaterThan(layers(20, 26).length);
+    expect(layers(42, 25)).toEqual(layers(18, 25));
+});
+
+it('keeps the roof above a wall that wobbles near the top and finishes straight', () => {
+    const { layers } = shapedDrawing((x, y) => {
+        if (y <= 12) {
+            return Math.abs(x - 30) <= y ? 3 : 0;
+        }
+        const left = y === 17 ? 22 : 20;
+        return y < 29 && x >= left && x <= 40 ? 7 : 0;
+    });
+    expect(layers(30, 12).length).toBeGreaterThan(layers(30, 13).length);
+    expect(layers(30, 13)).toEqual(layers(30, 27));
 });
 
 it('offers the Car starter’s Drawn profile without applying it automatically', () => {
