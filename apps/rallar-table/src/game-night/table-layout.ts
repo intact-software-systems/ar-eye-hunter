@@ -18,6 +18,7 @@ import {
     battleshipGame,
     chineseCheckersGame,
     dominoesGame,
+    goGames,
     ludoGame
 } from '../party/games.ts';
 import type { NightGame } from './round.ts';
@@ -54,7 +55,8 @@ const classicGames = [
     backgammonGame.id,
     chessGame.id,
     shogiGame.id,
-    xiangqiGame.id
+    xiangqiGame.id,
+    ...goGames.map(({ id }) => id)
 ] as const;
 
 // The second-table picker and the party picker present the same games in different orders.

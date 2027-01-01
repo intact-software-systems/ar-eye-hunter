@@ -4,12 +4,19 @@ import { toBackgammonAction, toBackgammonRolls } from '../../src/backgammon/is-p
 import { labels } from '../../src/black-hole/black-hole.ts';
 import { holes } from '../../src/chinese-checkers/star.ts';
 import * as Dominoes from '../../src/dominoes/dominoes.ts';
+import {
+    definitionFor,
+    type Action,
+    type Position
+} from '../../src/go/go.ts';
+import { resolveGrid } from '../../src/go/stones.ts';
 import { toHexAction } from '../../src/hex/is-position.ts';
 import { toHnefataflAction } from '../../src/hnefatafl/is-position.ts';
 import * as Ludo from '../../src/ludo/ludo.ts';
 import { toMancalaAction } from '../../src/mancala/is-position.ts';
 import { legalTurns, morris } from '../../src/morris/morris.ts';
 import { toMarketAction } from '../../src/night-market/night-market.ts';
+import type { goGames } from '../../src/party/games.ts';
 import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
 import { isDie } from '../../src/roll-die.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
@@ -22,11 +29,12 @@ const ludoRules = Ludo.ludo.rules(2);
 
 export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
     switch (play.game) {
-        case 'dominoes': {
-            const { position } = play.match;
-            const turns = Dominoes.legalTurns(Dominoes.dominoes.view(position, position.side));
-            return recordedChoice(turns.find((turn) => dominoesRules.describe(turn, position) === move));
-        }
+        case 'dominoes':
+            return toDominoesAction(play.match.position, move);
+        case 'go':
+        case 'go-13':
+        case 'go-19':
+            return toGoAction(play.game, play.match.position, move);
         case 'ludo': {
             const { position } = play.match;
             const pawn = Ludo.legalTurns(position).find((choice) => ludoRules.describe(choice, position) === move);
@@ -76,6 +84,17 @@ export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
         default:
             throw new TypeError('No public move for this game');
     }
+}
+
+function toGoAction(game: typeof goGames[number]['id'], position: Position, move: string) {
+    const rules = definitionFor(game).rules(2);
+    const actions: readonly Action[] = ['pass', 'agree', 'resume', ...resolveGrid(position.board).points];
+    return recordedChoice(actions.find((action) => rules.describe(action, position) === move));
+}
+
+function toDominoesAction(position: Dominoes.Position, move: string) {
+    const turns = Dominoes.legalTurns(Dominoes.dominoes.view(position, position.side));
+    return recordedChoice(turns.find((turn) => dominoesRules.describe(turn, position) === move));
 }
 
 function toSignalAction(move: string) {

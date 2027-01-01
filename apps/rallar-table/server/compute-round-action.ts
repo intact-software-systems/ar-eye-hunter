@@ -6,6 +6,7 @@ import {
     type NightGame
 } from '../src/game-night/round.ts';
 import { rotatingGames } from '../src/game-night/table-layout.ts';
+import { goGames } from '../src/party/games.ts';
 import type { Outcome, Seat } from '../src/table-match.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
@@ -24,6 +25,7 @@ interface RoundDecision {
 
 const strictTurnGames: readonly NightGame[] = [
     ...rotatingGames,
+    ...goGames.map(({ id }) => id),
     'ludo',
     'chinese-checkers',
     'backgammon',
@@ -86,6 +88,9 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
         case 'reversi':
         case 'ludo':
         case 'chinese-checkers':
+        case 'go':
+        case 'go-13':
+        case 'go-19':
         case 'mancala':
             return true;
         default:

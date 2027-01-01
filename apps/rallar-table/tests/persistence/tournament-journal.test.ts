@@ -1,12 +1,20 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import {
+    assert,
+    expect,
+    test,
+    vi
+} from 'vitest';
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
 import { createRoundMatch } from '../../server/round-match.ts';
 import { decodeTournamentSnapshot } from '../../server/tournament/decode-tournament-snapshot.ts';
 import { TournamentJournal } from '../../server/tournament/tournament-journal.ts';
+import { definitionFor } from '../../src/go/go.ts';
+import { createMatch, playTurn } from '../../src/table-match.ts';
+import { openTable } from '../game-night/round-table.ts';
 
 const storage = { game: 'four-in-a-row' as const, tableCount: 2, lobbyId: 'night', closesAt: 1234 };
 
@@ -28,6 +36,71 @@ function savedTournament() {
         cup: { mixedGames: false, game: 'four-in-a-row', tableCount: 2, draw, assignments: [assignment] }
     };
 }
+
+function createLongGoMatch(id: string, stride: number) {
+    const rules = definitionFor('go-19').rules(2);
+    let match = createMatch(rules, id);
+    // Sweep the board twice, revisiting captured points and skipping illegal placements.
+    for (let step = 0; step < 2 * 361 && match.revision < 450; step++) {
+        const action = step * stride % 361;
+        match = playTurn(rules, match, { id, action, revision: match.revision, seat: match.position.side });
+    }
+    expect(match.revision).toBe(450);
+    return match;
+}
+
+test('two full-length 19×19 phone games recover distinct superko histories and continue independently', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'table-go-'));
+    const store = await openTableSnapshots(directory);
+    const closesAt = Date.now() + 60000;
+    try {
+        const game = 'go-19';
+        const saved = savedTournament();
+        const owners = ['organizer', 'visitor', 'player-a', 'player-b'];
+        const entrants = saved.roster.entrants.map((entrant, index) => ({ ...entrant, owner: owners[index] }));
+        const roster = { ...saved.roster, entrants, revision: 912 };
+        const matches = [createLongGoMatch('6/1/1', 3), createLongGoMatch('7/2/1', 17)];
+        const assignments = matches.map((match, index) => ({
+            ...saved.cup.assignments[0],
+            slot: index + 1,
+            table: index + 1,
+            station: null,
+            players: saved.cup.draw.matches[index].players,
+            play: { game, match }
+        }));
+        const cup = { ...saved.cup, game, assignments };
+        expect(await store.save({ lobbyId: 'night', closesAt, expectedRevision: 0, value: JSON.stringify({ roster, cup }) })).toBe(true);
+
+        const { event, tournament } = await openTable(game, { closesAt, snapshots: async () => store });
+        const view = event.view.bind(event);
+        using courts = vi.spyOn(event, 'view').mockImplementation((principalId) => {
+            const current = view(principalId);
+            const [court] = current.courts;
+            return { ...current, courts: [court, { ...court, groupId: 'second' }] };
+        });
+        const recovered = await tournament(owners[0], 0, { type: 'read' });
+        const boards = matches.map(({ id, revision, history, position }) => ({
+            view: { game, match: { id, revision, history, position } }
+        }));
+        expect(recovered).toMatchObject({ view: { cup: { game, assignments: boards } } });
+        for (const [index, match] of matches.entries()) {
+            const slot = index + 1;
+            await tournament(owners[index * 2 + 1], 0, { type: 'read' });
+            const turn = { type: 'turn', slot, attempt: 1, id: match.id, seat: 0, revision: match.revision, action: 'pass' };
+            expect(await tournament(owners[index * 2], 0, turn)).toMatchObject({ error: null });
+        }
+        const persisted = await store.read('night', closesAt);
+        assert(persisted);
+        const restored = decodeTournamentSnapshot(JSON.parse(persisted.value), { ...storage, game, closesAt });
+        expect(restored.cup?.assignments).toMatchObject(matches.map(({ position }) => ({
+            play: { game, match: { revision: 451, position: { ...position, side: 1, passes: 1 } } }
+        })));
+    }
+    finally {
+        await store.close();
+        await rm(directory, { recursive: true, force: true });
+    }
+}, 20000);
 
 test('recovery rejects impossible advancement, wrong event settings, and invalid seats or game state before display', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'table-journal-'));
@@ -87,6 +160,7 @@ test('recovery rejects impossible advancement, wrong event settings, and invalid
         await rm(directory, { recursive: true, force: true });
     }
 }, 20000);
+
 test('a completed replay with swapped finalists retains the champion', () => {
     const { roster, cup } = savedTournament();
     const [first, second, final] = cup.draw.matches;

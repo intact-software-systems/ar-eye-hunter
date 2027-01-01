@@ -4,6 +4,7 @@ import { wonBattleshipGame } from '../battleship/won-battleship-game.ts';
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
 import { chessFinishes } from '../tournament/replay/chess-finishes.ts';
 import { blockedDominoes } from '../tournament/replay/dominoes-round.ts';
+import { goFinishes } from '../tournament/replay/go-finishes.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 import { raceFinishes } from '../tournament/replay/race-finishes.ts';
@@ -14,8 +15,27 @@ const checkmates = {
     xiangqi: { fen: 'rnbakabnr/9/1c7/2p1C1p2/p3C3p/9/P1P1P1P1P/9/9/RNBAKABcR b - - 1 4', checked: true }
 };
 
+export const goScoreReview = {
+    go: scoreReview(9),
+    'go-13': scoreReview(13),
+    'go-19': scoreReview(19)
+};
+
+function scoreReview(size: number) {
+    return {
+        board: [0, 1, ...Array<null>(size * size - 2).fill(null)],
+        history: { length: 3 },
+        passes: 2,
+        agreed: true,
+        dead: [],
+        side: 1,
+        last: 1
+    };
+}
+
 const alternatingFinishes = [
     ...chessFinishes.map((finish) => ({ ...finish, position: checkmates[finish.game] })),
+    ...goFinishes.map((finish) => ({ ...finish, position: goScoreReview[finish.game] })),
     ...hexReversiFinishes,
     ...publicBoardFinishes,
     {

@@ -10,6 +10,7 @@ import { dominoes } from '../src/dominoes/dominoes.ts';
 import { festivalFaces } from '../src/festival-faces/festival-faces.ts';
 import { FestivalPlayer } from '../src/festival-faces/festival-player.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
+import * as Go from '../src/go/choose-turn.ts';
 import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
 import * as Hnefatafl from '../src/hnefatafl/choose-turn.ts';
@@ -33,7 +34,11 @@ import { waypoints } from '../src/waypoints/waypoints.ts';
 import * as WordFerries from '../src/word-ferries/choose-turn.ts';
 import { wordFerries } from '../src/word-ferries/word-ferries.ts';
 import * as Xiangqi from '../src/xiangqi/choose-turn.ts';
-import { computeRoundTurn, type RoundMatch } from './round-match.ts';
+import {
+    computeRoundTurn,
+    type PublicMatch,
+    type RoundMatch
+} from './round-match.ts';
 
 // A forced pass or bonus sow can give the computer consecutive turns.
 export function playComputerTurns(play: RoundMatch, random: () => number): RoundMatch {
@@ -53,62 +58,72 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
     return current;
 }
 
-function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: FestivalPlayer) {
-    switch (game) {
+function chooseTurn(play: RoundMatch, random: () => number, memory: FestivalPlayer) {
+    switch (play.game) {
         case 'dominoes':
-            return Dominoes.chooseTurn(dominoes.view(match.position, 1), 'Easy', random());
-        case 'ludo':
-            return Ludo.chooseTurn(match.position, 'Easy', random());
-        case 'chinese-checkers':
-            return ChineseCheckers.chooseTurn(match.position, 'Easy', random());
-        case 'backgammon':
-            return Backgammon.chooseTurn(match.position, 'Easy', random());
+            return Dominoes.chooseTurn(dominoes.view(play.match.position, 1), 'Easy', random());
         case 'lantern-case':
-            return LanternCase.chooseTurn(lanternCase.view(match.position, 1), 'Easy', random());
+            return LanternCase.chooseTurn(lanternCase.view(play.match.position, 1), 'Easy', random());
         case 'word-ferries':
-            return WordFerries.chooseTurn(wordFerries.view(match.position, 1), 'Easy', random());
-        case 'night-market':
-            return NightMarket.chooseTurn(match.position, 'Easy', random());
+            return WordFerries.chooseTurn(wordFerries.view(play.match.position, 1), 'Easy', random());
         case 'waypoints':
-            return Waypoints.chooseTurn(waypoints.view(match.position, 1), 'Easy', random());
+            return Waypoints.chooseTurn(waypoints.view(play.match.position, 1), 'Easy', random());
         case 'festival-faces':
-            return memory.chooseTurn(festivalFaces.view(match.position, 1), 'Easy', random());
-        case 'ridge-lines':
-            return RidgeLines.chooseTurn(match.position, 'Easy', random());
+            return memory.chooseTurn(festivalFaces.view(play.match.position, 1), 'Easy', random());
         case 'mist-patrol':
-            return MistPatrol.chooseTurn(mistPatrol.view(match.position, 1), 'Easy', random());
+            return MistPatrol.chooseTurn(mistPatrol.view(play.match.position, 1), 'Easy', random());
         case 'signal-runs':
-            return SignalRuns.chooseTurn(signalRuns.view(match.position, 1), 'Easy', random());
+            return SignalRuns.chooseTurn(signalRuns.view(play.match.position, 1), 'Easy', random());
+        case 'battleship':
+            return Battleship.chooseTurn(battleship.view(play.match.position, 1), 'Easy', random);
+    }
+    return choosePublicTurn(play, random());
+}
+
+function choosePublicTurn({ game, match }: PublicMatch, random: number) {
+    switch (game) {
+        case 'go':
+        case 'go-13':
+        case 'go-19':
+            return Go.chooseTurn(match.position, 'Easy', random);
+        case 'ludo':
+            return Ludo.chooseTurn(match.position, 'Easy', random);
+        case 'chinese-checkers':
+            return ChineseCheckers.chooseTurn(match.position, 'Easy', random);
+        case 'backgammon':
+            return Backgammon.chooseTurn(match.position, 'Easy', random);
+        case 'night-market':
+            return NightMarket.chooseTurn(match.position, 'Easy', random);
+        case 'ridge-lines':
+            return RidgeLines.chooseTurn(match.position, 'Easy', random);
         case 'harbor-tiles':
-            return HarborTiles.chooseTurn(match.position, 'Easy', random());
+            return HarborTiles.chooseTurn(match.position, 'Easy', random);
         case 'sugoroku':
-            return Sugoroku.chooseTurn(match.position, 'Easy', random());
+            return Sugoroku.chooseTurn(match.position, 'Easy', random);
         case 'stigespill':
         case 'stigespill-tactical':
-            return Stigespill.chooseTurn(match.position, 'Easy', random());
+            return Stigespill.chooseTurn(match.position, 'Easy', random);
         case 'black-hole':
-            return BlackHole.chooseTurn(match.position, 'Easy', random());
+            return BlackHole.chooseTurn(match.position, 'Easy', random);
         case 'chess':
-            return Chess.chooseTurn(match.position, 'Easy', random());
+            return Chess.chooseTurn(match.position, 'Easy', random);
         case 'shogi':
-            return Shogi.chooseTurn(match.position, 'Easy', random());
+            return Shogi.chooseTurn(match.position, 'Easy', random);
         case 'xiangqi':
-            return Xiangqi.chooseTurn(match.position, 'Easy', random());
+            return Xiangqi.chooseTurn(match.position, 'Easy', random);
         case 'checkers':
-            return Checkers.chooseTurn(match.position, 'Easy', random());
+            return Checkers.chooseTurn(match.position, 'Easy', random);
         case 'hex':
-            return Hex.chooseTurn(match.position, 'Easy', random());
+            return Hex.chooseTurn(match.position, 'Easy', random);
         case 'nine-mens-morris':
-            return Morris.chooseTurn(match.position, 'Easy', random());
+            return Morris.chooseTurn(match.position, 'Easy', random);
         case 'mancala':
-            return Mancala.chooseTurn(match.position, 'Easy', random());
+            return Mancala.chooseTurn(match.position, 'Easy', random);
         case 'hnefatafl':
-            return Hnefatafl.chooseTurn(match.position, 'Easy', random());
+            return Hnefatafl.chooseTurn(match.position, 'Easy', random);
         case 'reversi':
-            return Reversi.chooseTurn(match.position, 'Easy', random());
+            return Reversi.chooseTurn(match.position, 'Easy', random);
         case 'four-in-a-row':
-            return FourInARow.chooseTurn(match.position, 'Easy', random());
-        case 'battleship':
-            return Battleship.chooseTurn(battleship.view(match.position, 1), 'Easy', random);
+            return FourInARow.chooseTurn(match.position, 'Easy', random);
     }
 }

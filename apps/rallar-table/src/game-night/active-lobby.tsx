@@ -147,12 +147,7 @@ function LobbyHeading({ game, view, visit, turnSeconds }: LobbyHeadingProps) {
     return (
         <>
             <h1>Game Night lobby</h1>
-            {turnSeconds && (
-                <p>
-                    {clockLabel(game, turnSeconds)}.{game === 'battleship' && ' Setup is untimed.'}{' '}
-                    The clock runs even if you disconnect.
-                </p>
-            )}
+            {turnSeconds && <p>{clockLabel(game, turnSeconds, 'lobby')}</p>}
             <p>
                 Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}

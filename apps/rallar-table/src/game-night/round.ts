@@ -23,6 +23,7 @@ import {
     shogiGame,
     xiangqiGame
 } from '../games.ts';
+import type * as Go from '../go/go.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
@@ -41,6 +42,10 @@ import {
     blackHoleGame,
     chineseCheckersGame,
     dominoesGame,
+    go13Game,
+    go19Game,
+    goGame,
+    goGames,
     ludoGame,
     stigespillGames,
     sugorokuGame
@@ -76,6 +81,9 @@ export interface PublicPositions {
     readonly xiangqi: Xiangqi.Position;
     readonly shogi: Shogi.Position;
     readonly chess: Chess.Position;
+    readonly go: Go.Position;
+    readonly 'go-13': Go.Position;
+    readonly 'go-19': Go.Position;
     readonly hex: Hex.Position;
     readonly 'nine-mens-morris': Morris.Position;
     readonly mancala: Mancala.Position;
@@ -112,7 +120,10 @@ export const nightGames = {
     [backgammonGame.id]: backgammonGame.name,
     [chessGame.id]: chessGame.name,
     [shogiGame.id]: shogiGame.name,
-    [xiangqiGame.id]: xiangqiGame.name
+    [xiangqiGame.id]: xiangqiGame.name,
+    [goGame.id]: goGame.name,
+    [go13Game.id]: go13Game.name,
+    [go19Game.id]: go19Game.name
 } satisfies Record<
     | keyof PublicPositions
     | 'word-ferries'
@@ -131,8 +142,19 @@ export type NightGame = keyof typeof nightGames;
 export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
-export function clockLabel(game: string, seconds: number) {
-    return seconds + (game === 'battleship' ? ' seconds per shot' : ' seconds per turn');
+export function clockLabel(game: string, seconds: number, placement: 'label' | 'invitation' | 'lobby' = 'label') {
+    const perShot = game === 'battleship';
+    const scoringReview = goGames.some(({ id }) => id === game);
+    if (placement === 'invitation' && !perShot && !scoringReview) {
+        return 'Each turn lasts ' + seconds + ' seconds, even if you disconnect.';
+    }
+
+    const label = seconds + (perShot ? ' seconds per shot' : ' seconds per turn') +
+        (scoringReview ? ', paused during scoring review' : '');
+    if (placement === 'label') {
+        return label;
+    }
+    return label + (perShot ? '. Setup is untimed.' : '.') + ' The clock runs even if you disconnect.';
 }
 
 export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {

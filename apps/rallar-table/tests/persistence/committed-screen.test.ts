@@ -19,7 +19,11 @@ import {
 } from '../tournament/replay/dominoes-round.ts';
 import { mockDice } from '../tournament/replay/mock-dice.ts';
 import { mockDominoesDeal } from '../tournament/replay/mock-dominoes-deal.ts';
-import { pendingDominoesDraw, tournamentFinishes } from './tournament-finishes.ts';
+import {
+    goScoreReview,
+    pendingDominoesDraw,
+    tournamentFinishes
+} from './tournament-finishes.ts';
 
 interface PendingSave {
     readonly saving: Promise<void>;
@@ -27,6 +31,7 @@ interface PendingSave {
 }
 
 const positionsBeforeFinish: Partial<Record<NightGame, object>> = {
+    ...goScoreReview,
     chess: { fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2' },
     shogi: {
         sfen: 'lnsg1ksnl/1r2gB1+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b - 1',

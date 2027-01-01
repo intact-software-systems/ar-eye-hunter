@@ -10,6 +10,12 @@ export const chessGames = [
     ['xiangqi', 'Xiangqi']
 ] as const;
 
+export const goGames = [
+    ['go', '9×9 Go'],
+    ['go-13', '13×13 Go'],
+    ['go-19', '19×19 Go']
+] as const;
+
 export const eventGames = [
     ['checkers', 'Checkers'],
     ['battleship', 'Battleship'],
@@ -34,5 +40,6 @@ export const eventGames = [
     ['mancala', 'Mancala'],
     ['hnefatafl', 'Hnefatafl'],
     ...raceGames,
-    ...chessGames
+    ...chessGames,
+    ...goGames
 ] as const;

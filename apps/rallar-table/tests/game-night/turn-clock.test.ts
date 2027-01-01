@@ -12,6 +12,7 @@ import { nightGames, type NightGame } from '../../src/game-night/round.ts';
 import { goldFleet, navyFleet } from '../battleship/won-battleship-game.ts';
 import { forcedPassOpening } from '../reversi/forced-pass-opening.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
+import { goGames } from './event-games.ts';
 import { openTable, startTable } from './round-table.ts';
 
 afterEach(() => {
@@ -362,7 +363,10 @@ it.each([1, 2] as const)('times only shots on a Battleship court with %i human s
     await vi.advanceTimersByTimeAsync(5000);
     const player = await table.connect('player-a', false);
     const ready = await player.read();
-    expect(ready).toMatchObject({ turnDeadline: Date.now() + 25000, match: { position: { fleet: navyFleet, settingUp: false } } });
+    expect(ready).toMatchObject({
+        turnDeadline: Date.now() + 25000,
+        match: { position: { fleet: navyFleet, settingUp: false } }
+    });
     player.send({ ...turn, revision: 1, action: 50 });
     expect(await player.read()).toEqual(ready);
     player.send({ ...turn, revision: 2, action: 50 });
@@ -375,7 +379,10 @@ it.each([1, 2] as const)('times only shots on a Battleship court with %i human s
     await vi.advanceTimersByTimeAsync(1);
     const final = await player.read();
     expect(final).not.toHaveProperty('turnDeadline');
-    expect(final.match).toMatchObject({ revision: revision + 1, result: { winner: capacity === 1 ? 1 : 0, reason: 'Time expired' } });
+    expect(final.match).toMatchObject({
+        revision: revision + 1,
+        result: { winner: capacity === 1 ? 1 : 0, reason: 'Time expired' }
+    });
     player.send({ ...turn, revision, action: 51 });
     expect(await player.read()).toEqual(final);
     const standings = await table.lobby('visitor', { kind: 'standings' });
@@ -405,14 +412,21 @@ it('commits a Morris mill with its removal before restarting the clock', async (
     await vi.advanceTimersByTimeAsync(5000);
     ivory.send({ ...turn, action: { ...turn.action, remove: null } });
     const unchanged = await ivory.read();
-    expect(unchanged).toMatchObject({ turnDeadline: deadline, match: { revision: 4, history: ['a7', 'c5', 'd7', 'e5'] } });
+    expect(unchanged).toMatchObject({
+        turnDeadline: deadline,
+        match: { revision: 4, history: ['a7', 'c5', 'd7', 'e5'] }
+    });
     const watcher = await table.connect('visitor', true);
     expect(await watcher.read()).toEqual({ ...unchanged, seat: null });
     ivory.send(turn);
     const moved = await watcher.read();
     expect(moved).toMatchObject({
         turnDeadline: Date.now() + 30000,
-        match: { revision: 5, history: ['a7', 'c5', 'd7', 'e5', 'g7×c5'], position: { board: { 2: 0, 16: null }, side: 1 } }
+        match: {
+            revision: 5,
+            history: ['a7', 'c5', 'd7', 'e5', 'g7×c5'],
+            position: { board: { 2: 0, 16: null }, side: 1 }
+        }
     });
 });
 
@@ -441,5 +455,102 @@ it('gives a bonus sow a fresh clock that survives disconnect and rejects stale p
     resumed.send({ ...turn, action: 1 });
     expect(await resumed.read()).toEqual(ready);
     await vi.advanceTimersByTimeAsync(4000);
-    expect(await resumed.read()).toMatchObject({ match: { revision: 2, history: ['Pit 3'], result: { winner: 1, reason: 'Time expired' } } });
+    expect(await resumed.read()).toMatchObject({
+        match: { revision: 2, history: ['Pit 3'], result: { winner: 1, reason: 'Time expired' } }
+    });
+});
+
+it.each(goGames)('%s suspends expiry through review, then gives the resuming player a full turn', async (game) => {
+    const table = await startTimedTable(game, 2);
+    const black = await table.connect('player-a', false);
+    await black.read();
+    const white = await table.connect('player-b', false);
+    const opening = await black.read();
+    assert(isApiJsonObject(opening.match));
+    const turn = { kind: 'turn', id: opening.match.id };
+    const points = { go: 81, 'go-13': 169, 'go-19': 361 }[game];
+    for (const action of [points, 'agree', 'resume', '0']) {
+        black.send({ ...turn, revision: 0, action });
+        expect(await black.read()).toEqual(opening);
+    }
+    black.send({ ...turn, revision: 0, action: 0, winner: 0 });
+    expect(await black.read()).toEqual(opening);
+
+    for (const [revision, action] of [0, 1, 'pass', 'pass', 0, 0, 'agree'].entries()) {
+        await vi.advanceTimersByTimeAsync(1000);
+        const mover = revision % 2 ? white : black;
+        mover.send({ ...turn, revision, action });
+        const view = await black.read();
+        expect(view.match).toMatchObject({ revision: revision + 1 });
+        expect(view.turnDeadline).toBe(revision < 3 ? Date.now() + 30000 : undefined);
+    }
+
+    await vi.advanceTimersByTimeAsync(31000);
+    const returned = await table.connect('player-b', false);
+    const pending = await returned.read();
+    expect(pending).not.toHaveProperty('turnDeadline');
+    expect(pending.match).toMatchObject({ revision: 7, position: { side: 1, dead: [], agreed: true, passes: 2 } });
+    returned.send({ ...turn, revision: 6, action: 'agree' });
+    expect(await returned.read()).toEqual(pending);
+    returned.send({ ...turn, revision: 7, action: 'resume' });
+    const resumed = await returned.read();
+    expect(resumed).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 8, position: { side: 1, agreed: false, passes: 0 } }
+    });
+
+    const spectator = await table.connect('visitor', true);
+    expect(await spectator.read()).toEqual({ ...resumed, seat: null });
+    for (const [index, action] of ['pass', 'pass', 'agree', 'agree'].entries()) {
+        const mover = index % 2 ? black : returned;
+        mover.send({ ...turn, revision: 8 + index, action });
+        const view = await spectator.read();
+        expect(view.turnDeadline).toBe(index === 0 ? Date.now() + 30000 : undefined);
+        if (index === 3) {
+            expect(view.match).toMatchObject({
+                revision: 12,
+                result: { winner: 1, reason: 'Black 1 · White 8.5 · White by 7.5' }
+            });
+        }
+    }
+    const scores = await table.lobby('visitor', { kind: 'standings' });
+    expect(await scores.read()).toMatchObject({ people: [{ wins: 1 }, { losses: 1 }], computer: [] });
+});
+
+it.each(goGames)('%s times the actual position after a Computer pass, dispute and agreement', async (game) => {
+    const table = await startTimedTable(game, 1);
+    const black = await table.connect('player-a', false);
+    const { match } = await black.read();
+    assert(isApiJsonObject(match));
+    const pass = { kind: 'turn', id: match.id, action: 'pass' };
+    await vi.advanceTimersByTimeAsync(1000);
+    black.send({ ...pass, revision: 0 });
+    const reply = await black.read();
+    expect(reply).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 2, position: { side: 0, passes: 0 } }
+    });
+    assert(isApiJsonObject(reply.match) && isApiJsonObject(reply.match.position));
+    const stone = reply.match.position.last;
+    assert(typeof stone === 'number');
+    black.send({ ...pass, revision: 2 });
+    const scoring = await black.read();
+    expect(scoring).not.toHaveProperty('turnDeadline');
+    expect(scoring.match).toMatchObject({ revision: 4, position: { side: 0, passes: 2 } });
+
+    await vi.advanceTimersByTimeAsync(31000);
+    black.send({ ...pass, revision: 4, action: stone });
+    const dispute = await black.read();
+    expect(dispute).toMatchObject({
+        turnDeadline: Date.now() + 30000,
+        match: { revision: 7, position: { side: 0, passes: 0, dead: [] } }
+    });
+    black.send({ ...pass, revision: 7 });
+    expect(await black.read()).not.toHaveProperty('turnDeadline');
+    black.send({ ...pass, revision: 9, action: 'agree' });
+    const final = await black.read();
+    expect(final).not.toHaveProperty('turnDeadline');
+    expect(final.match).toMatchObject({ revision: 11, result: { winner: 1 } });
+    const scores = await table.lobby('visitor', { kind: 'standings' });
+    expect(await scores.read()).toMatchObject({ people: [], computer: [{ losses: 1 }] });
 });

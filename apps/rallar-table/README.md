@@ -570,10 +570,12 @@ In Dominoes, draw until you can play or the stock runs out. Drawing keeps the
 same deadline. A placement or a pass ends the turn. Viewers can see the chain
 and tile counts. Only the player can see their hand on a personal device.
 The same rule applies at a computer table.
-A disconnect does not stop the clock. The player whose turn it is can still
-move if the other player disconnects. Rejoin using **Resume seat**. When
-everyone disconnects, the referee settles an elapsed turn once someone
-reopens the same round.
+
+If your opponent disconnects, you can still move on your turn while the clock
+is running. The deadline stays the same. Both players must be connected for
+untimed play, including Battleship setup and Go scoring review.
+Rejoin using **Resume seat**. If everyone disconnects, the referee settles
+an elapsed turn once someone reopens the same round.
 
 The server decides whether the move arrived in time when it processes the
 verified turn. At the deadline the opponent wins. The display can briefly

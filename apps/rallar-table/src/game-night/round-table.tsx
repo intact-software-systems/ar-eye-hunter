@@ -23,6 +23,8 @@ import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
+import { GoBoard } from '../go/go-board.tsx';
+import * as Go from '../go/go.ts';
 import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
 import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
@@ -57,6 +59,7 @@ import * as Xiangqi from '../xiangqi/xiangqi.ts';
 import {
     nightGames,
     timeExpired,
+    type PublicPositions,
     type RoundView
 } from './round.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
@@ -88,6 +91,9 @@ const sides = {
     shogi: Shogi.colours,
     chess: Chess.colours,
     battleship: battleship.colours(2),
+    go: Go.colours,
+    'go-13': Go.colours,
+    'go-19': Go.colours,
     hex: Hex.colours,
     'nine-mens-morris': Morris.colours,
     mancala: Mancala.colours,
@@ -241,36 +247,51 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     if (!view?.match) {
         return null;
     }
-    const { controls, display, dice } = toRoundControls(view, ended, send);
+    const roundControls = toRoundControls(view, ended, send);
+    const { display } = roundControls;
     switch (view.game) {
         case 'dominoes':
             return <DominoesBoard {...display} position={view.match.position} />;
-        case 'ludo':
-            return <LudoBoard {...dice} watching={display.watching || ended} position={view.match.position} />;
-        case 'chinese-checkers':
-            return <ChineseCheckersBoard {...display} position={view.match.position} />;
-        case 'backgammon':
-            return <BackgammonBoard {...dice} position={view.match.position} />;
         case 'lantern-case':
             return <LanternCaseBoard {...display} position={view.match.position} />;
         case 'word-ferries':
             return <WordFerriesBoard {...display} position={view.match.position} />;
-        case 'night-market':
-            return <NightMarketBoard {...display} position={view.match.position} />;
         case 'waypoints':
             return <WaypointsBoard {...display} position={view.match.position} />;
         case 'festival-faces':
             return <FestivalFacesBoard {...display} position={view.match.position} />;
-        case 'ridge-lines':
-            return <RidgeLinesBoard {...display} position={view.match.position} />;
         case 'mist-patrol':
             return <MistPatrolBoard {...display} position={view.match.position} />;
         case 'signal-runs':
             return <SignalRunsBoard {...display} position={view.match.position} />;
-        case 'harbor-tiles':
-            return <HarborTilesBoard {...display} position={view.match.position} history={view.match.history} />;
         case 'battleship':
             return <NavalBoard {...display} position={view.match.position} />;
+    }
+    return <PublicBoard view={view} {...roundControls} />;
+}
+
+interface PublicBoardProps extends RoundControls {
+    readonly view: Extract<RoundView, { game: keyof PublicPositions; match: object; }>;
+}
+
+function PublicBoard({ view, controls, display, dice }: PublicBoardProps) {
+    switch (view.game) {
+        case 'go':
+        case 'go-13':
+        case 'go-19':
+            return <GoBoard {...controls} position={view.match.position} />;
+        case 'ludo':
+            return <LudoBoard {...dice} watching={display.watching || controls.ended} position={view.match.position} />;
+        case 'chinese-checkers':
+            return <ChineseCheckersBoard {...display} position={view.match.position} />;
+        case 'backgammon':
+            return <BackgammonBoard {...dice} position={view.match.position} />;
+        case 'night-market':
+            return <NightMarketBoard {...display} position={view.match.position} />;
+        case 'ridge-lines':
+            return <RidgeLinesBoard {...display} position={view.match.position} />;
+        case 'harbor-tiles':
+            return <HarborTilesBoard {...display} position={view.match.position} history={view.match.history} />;
         case 'black-hole':
             return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'chess':

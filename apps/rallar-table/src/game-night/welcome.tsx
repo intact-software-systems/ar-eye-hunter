@@ -105,10 +105,7 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                             Join the {nightGames[entry.game]}
                             {entry.secondGame && ' + ' + activityNames[entry.secondGame]} evening started by{' '}
                             <bdi>{entry.host}</bdi>.
-                            {entry.timed && (entry.game === 'battleship'
-                                ? ' ' + clockLabel(entry.game, turnSeconds) +
-                                    '. Setup is untimed. The clock runs even if you disconnect.'
-                                : ' Each turn lasts ' + turnSeconds + ' seconds, even if you disconnect.')}
+                            {entry.timed && ' ' + clockLabel(entry.game, turnSeconds, 'invitation')}
                         </>
                     )}
             </p>
