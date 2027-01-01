@@ -113,7 +113,9 @@ function resolveRoof(rows: readonly BodyRow[]) {
     if (eave.width < base.width || walls.some((row) => row.painted < row.width * .7)) {
         return;
     }
-    if (walls.length < pitch.length / 3 && walls.some((row) => row.left !== base.left || row.right !== base.right)) {
+    const flaresAtBase = rows.slice(-2).some((row) => row.left < base.left && row.right > base.right);
+    const unevenWall = walls.some((row) => row.left !== base.left || row.right !== base.right);
+    if (walls.length < pitch.length / 3 && (unevenWall || flaresAtBase)) {
         return;
     }
     // A dome is already nearly full width halfway down. A pitched roof is still widening.

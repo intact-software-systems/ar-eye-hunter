@@ -208,7 +208,7 @@ it('keeps the full straight legs and diagonal of a right triangle equally deep',
     expect(triangle.layers(12, 12)).toEqual(triangle.layers(0, 0));
 });
 
-it.each([18, 21, 45])('keeps the apex of a %i-row stepped triangle thinner than its body', (height) => {
+it.each([18, 20, 21, 44, 45])('keeps the apex of a %i-row stepped triangle thinner than its body', (height) => {
     const triangle = shapedDrawing((x, y) => y < height && Math.abs(x - 30) <= Math.floor(y / 3) ? 4 : 0);
     expect(triangle.layers(30, 0).length).toBeLessThan(triangle.layers(30, height - 5).length);
 });
