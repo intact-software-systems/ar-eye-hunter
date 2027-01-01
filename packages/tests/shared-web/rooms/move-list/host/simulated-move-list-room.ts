@@ -119,6 +119,8 @@ export class SimulatedMoveListRoom {
     carry: (frame: CarriedFrame) => readonly number[] = () => [LATENCY_MS];
     /** Runs when a page is about to read the room's director. */
     directorRead: () => void = () => {};
+    /** Runs when a page has sent a director command. The server takes it a little later, whether or not the page still waits. */
+    directorCommandSent: () => void = () => {};
     snapshot: GroupSnapshot;
 
     constructor(names: readonly string[], spectators: readonly string[] = []) {
@@ -218,6 +220,25 @@ export class SimulatedMoveListRoom {
         return this.readView();
     }
 
+    private carryDirectorCommand(
+        seat: RoomDirectorSuccessionRuntime.Seat,
+        command: RoomDirectorSuccession.Command,
+        signal: AbortSignal | undefined
+    ): Promise<RoomDirectorOperations.View> {
+        const { promise, resolve, reject } = Promise.withResolvers<RoomDirectorOperations.View>();
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        this.timers.schedule(() => {
+            try {
+                resolve(this.changeDirector(seat, command));
+            }
+            catch (error) {
+                reject(error);
+            }
+        }, LATENCY_MS);
+        this.directorCommandSent();
+        return promise;
+    }
+
     async advance(byMs: number): Promise<void> {
         await settleTasks();
         for (const untilMs = this.timers.nowMs() + byMs; this.timers.nowMs() < untilMs;) {
@@ -269,7 +290,7 @@ export class SimulatedMoveListRoom {
                         watchDirector: () => () => {},
                         changeDirector: async (_room, command, _requestId, { signal } = {}) => {
                             signal?.throwIfAborted();
-                            return this.changeDirector(seat, command);
+                            return await this.carryDirectorCommand(seat, command, signal);
                         }
                     },
                     session: { roomRef: ROOM, snapshot: readSnapshot },

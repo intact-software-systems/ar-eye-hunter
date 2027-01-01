@@ -43,6 +43,19 @@ describe('a hand-over that the app stops', () => {
         await expect(room.answer(handOver)).rejects.toBe(STOPPED);
         await expectStillHosted(room, 2);
     });
+
+    it('comes about when the signal aborts after the appointment was asked for, and the game goes on', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await play(room, ['ada', 'ben', 'cy'], [1, 2]);
+        const controller = new AbortController();
+        room.directorCommandSent = () => controller.abort(STOPPED);
+        const handOver = room.browser('ada').list.handOver({ principalId: 'ben', signal: controller.signal });
+        await expect(room.answer(handOver)).resolves.toEqual({ status: 'handed-over', principalId: 'ben' });
+        await room.advance(8_000);
+        expect(room.hostName).toBe('ben');
+        await play(room, ['ada', 'ben', 'cy'], [3, 5]);
+        expect(valuesOf(room, 'cy')).toEqual(upTo(5));
+    });
 });
 
 describe('a closed list', () => {

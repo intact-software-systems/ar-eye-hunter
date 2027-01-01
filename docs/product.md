@@ -262,7 +262,8 @@ A change can also return `{ status: 'unanswered' }` when no host answered in tim
 A host that loses its connection has 60 seconds to return, and may reload its page meanwhile. That time holds in a room whose
 succession nobody configured before; a room with another succession policy keeps its own time. A host that wants to stop
 calls `moveList.handOver({ principalId })`, or passes `null` to let the list choose among the present players. The list
-changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. A watching
+changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. Its `signal` stops the hand-over until the room is
+asked to change the host; after that the answer tells how it ended. A watching
 host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room, and as the host only after
 the hand-over: a host that just closes leaves the room without one. A closed list takes no further call.
 

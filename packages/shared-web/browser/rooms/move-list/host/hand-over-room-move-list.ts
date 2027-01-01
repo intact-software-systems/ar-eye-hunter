@@ -22,7 +22,8 @@ export interface HandOverRoomMoveListInput {
 /**
  * Stops taking changes, waits until the successor confirms the whole list, and only then changes the appointment. So the
  * next host starts with every accepted move. When it cannot, this browser stays the host. It stays so too, and the promise
- * rejects, when the signal aborts before the appointment changed.
+ * rejects, when the signal aborts before the appointment is asked for. Aborted later, a hand-over that comes about is answered
+ * as one.
  */
 export async function handOverRoomMoveList(input: HandOverRoomMoveListInput): Promise<RoomMoveListPlace.HandOver> {
     const { host, director, signal } = input;

@@ -129,12 +129,15 @@ export class RoomMoveListDirector {
         this.recheckAfter(Math.max(returnsBy - (this.dependencies.nowEpochMs() ?? returnsBy), 0));
     }
 
-    /** Whether the room has this host afterwards. A lost answer is settled by reading the room again. */
+    /**
+     * Whether the room has this host afterwards. A lost answer is settled by reading the room again. Once the appointment
+     * is asked for, `signal` stops nothing: the room may take it, so this browser must know how it ended.
+     */
     async appoint(seat: RoomMoveListDirector.Seat, signal: AbortSignal | undefined): Promise<boolean> {
         const { self, createSuccession } = this.dependencies;
-        const signals = signal ? [this.controller.signal, signal] : [this.controller.signal];
+        const closed = this.controller.signal;
         try {
-            await createSuccession(self()!).appoint(seat, AbortSignal.any(signals));
+            await createSuccession(self()!).appoint(seat, signal ? AbortSignal.any([closed, signal]) : closed, closed);
         }
         catch {
             // The appointment may have been made: the check below reads it.
