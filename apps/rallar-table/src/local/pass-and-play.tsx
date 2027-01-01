@@ -11,6 +11,7 @@ import {
     backgammonGame,
     checkersGame,
     chessGame,
+    fourInARowGame,
     mancalaGame,
     shogiGame,
     xiangqiGame
@@ -123,9 +124,16 @@ function canRotateBoard(id: string, count: number) {
     if (count !== 2) {
         return false;
     }
-    return [checkersGame, chessGame, backgammonGame, mancalaGame, shogiGame, xiangqiGame, ridgeLinesMetadata].some((
-        game
-    ) => game.id === id);
+    return [
+        checkersGame,
+        chessGame,
+        fourInARowGame,
+        backgammonGame,
+        mancalaGame,
+        shogiGame,
+        xiangqiGame,
+        ridgeLinesMetadata
+    ].some((game) => game.id === id);
 }
 
 function SetupScreen(
@@ -368,7 +376,7 @@ function LocalBoard<P extends TurnState<number>, A, V extends TurnState<number>>
     if (isPrivateGame(definition.id) && (waiting || (result && !publicFinish))) {
         return null;
     }
-    const facing = waiting && previous !== undefined ? previous : position.side;
+    const facing = previous ?? position.side;
     const orientation = setup.layout === 'Pass and play' && setup.rotate && facing === 1 ? 1 : 0;
     const seats = colours.map((_, seat) => seat);
     const split = 1 + Math.floor(seats.length / 2);
