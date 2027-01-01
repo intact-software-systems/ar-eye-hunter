@@ -225,9 +225,17 @@ class GameNightNavigation {
         if (!keepPlace && this.active === this.tabOnly['game-night']) {
             this.tabOnly['game-night'] = undefined;
         }
-        this.replace({ library: true, pausedGameNight: this.tabOnly['game-night'], pausedParty: this.tabOnly.party });
-        // A fresh page restores the stored friend login without ending either account.
-        this.browser.location.reload();
+        try {
+            this.replace({
+                library: true,
+                pausedGameNight: this.tabOnly['game-night'],
+                pausedParty: this.tabOnly.party
+            });
+        }
+        finally {
+            // A fresh page restores the stored friend login without ending either account.
+            this.browser.location.reload();
+        }
     }
 
     private replace(destination: Destination, search = '') {

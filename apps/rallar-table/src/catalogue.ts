@@ -47,7 +47,6 @@ export const catalogue = [
     },
     {
         ...morrisGame,
-        name: 'Nine Men’s Morris',
         image: '/morris.webp',
         category: 'Strategy',
         duration: '15–30 min',
@@ -58,7 +57,6 @@ export const catalogue = [
     },
     {
         ...reversiGame,
-        name: 'Reversi',
         image: '/reversi.webp',
         category: 'Strategy',
         duration: '10–20 min',
@@ -69,7 +67,6 @@ export const catalogue = [
     },
     {
         ...fourInARowGame,
-        name: 'Four in a Row',
         image: '/four-in-a-row.webp',
         category: 'Strategy',
         duration: '5–10 min',
@@ -80,7 +77,6 @@ export const catalogue = [
     },
     {
         ...chessGame,
-        name: 'Chess',
         image: '/chess.webp',
         category: 'Strategy',
         duration: '20–45 min',
@@ -91,7 +87,6 @@ export const catalogue = [
     },
     {
         ...hnefataflGame,
-        name: 'Hnefatafl',
         image: '/hnefatafl.webp',
         category: 'Strategy',
         duration: '20–45 min',
@@ -102,7 +97,6 @@ export const catalogue = [
     },
     {
         ...backgammonGame,
-        name: 'Backgammon',
         image: '/backgammon.webp',
         category: 'Strategy',
         duration: '15–30 min',
@@ -113,7 +107,6 @@ export const catalogue = [
     },
     {
         ...mancalaGame,
-        name: 'Mancala',
         image: '/mancala.webp',
         category: 'Strategy',
         duration: '10–20 min',
@@ -124,7 +117,6 @@ export const catalogue = [
     },
     {
         ...ludoGame,
-        name: 'Ludo',
         image: '/ludo.webp',
         category: 'Strategy',
         duration: '20–40 min',
@@ -135,7 +127,6 @@ export const catalogue = [
     },
     {
         ...chineseCheckersGame,
-        name: 'Chinese Checkers',
         image: '/chinese-checkers.webp',
         category: 'Strategy',
         duration: '20–40 min',
@@ -150,7 +141,6 @@ export const catalogue = [
     },
     {
         ...battleshipGame,
-        name: 'Battleship',
         image: '/battleship.webp',
         category: 'Strategy',
         duration: '15–30 min',
@@ -161,7 +151,6 @@ export const catalogue = [
     },
     {
         ...dominoesGame,
-        name: 'Dominoes',
         image: '/dominoes.webp',
         category: 'Strategy',
         duration: '10–20 min',
@@ -173,7 +162,6 @@ export const catalogue = [
     goEntry(goGame),
     {
         ...hexGame,
-        name: 'Hex',
         image: '/hex.webp',
         category: 'Strategy',
         duration: '11×11 board',
@@ -184,7 +172,6 @@ export const catalogue = [
     },
     {
         ...shogiGame,
-        name: 'Shogi',
         image: '/shogi.webp',
         category: 'Strategy',
         duration: '9×9 board',
@@ -196,7 +183,6 @@ export const catalogue = [
     goEntry(go13Game),
     {
         ...xiangqiGame,
-        name: 'Xiangqi',
         image: '/xiangqi.webp',
         category: 'Strategy',
         duration: '9×10 board',
@@ -313,7 +299,6 @@ export const catalogue = [
     },
     {
         ...blackHoleGame,
-        name: 'Black Hole',
         image: '/black-hole.svg',
         category: 'Strategy',
         duration: '5–10 min',
@@ -327,7 +312,6 @@ export const catalogue = [
 function goEntry(game: typeof goGames[number]) {
     return {
         ...game,
-        name: game.size + '×' + game.size + ' Go',
         image: '/go.webp',
         category: 'Strategy',
         duration: game.size === 9 ? '10–25 min' : game.size + '×' + game.size + ' board',

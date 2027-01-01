@@ -95,7 +95,7 @@ test(name + ' league alternates with Checkers and plays at a shared station', as
         }
         await expect(tablet.getByRole('button', { name: 'Deploy patrol' })).toHaveCount(0);
     }
-    await expect(tv.getByText(/Held both beacons/).first()).toBeVisible();
+    await expect(tv.getByText(/held both beacons/).first()).toBeVisible();
     expect(privateFrame).toBe(false);
     await Promise.all([tablet.close(), tv.close()]);
 });

@@ -12,7 +12,10 @@ import type { TriviaState } from './trivia-state.ts';
 
 export interface TriviaRoster {
     readonly participants: readonly RallarGameParticipant[];
+    /** The host, or any seated player while the host cannot act. */
     readonly host: boolean;
+    /** No match is under way, or nobody who played the closed question is here to go on. */
+    readonly lobby: boolean;
     readonly destination: CourtDestination | undefined;
     readonly seats: readonly string[];
     readonly canStart: boolean;
@@ -52,17 +55,22 @@ export function computeTriviaRoster({ snapshot, state, sessionId, now }: Tempora
         }
         players.set(session.principalId, session.sessionId);
     }
-    const host = players.get(group.ownerPrincipalId) === sessionId;
     const seats = [...players.values()].sort();
-    const roster = { participants, host, seats, destination };
+    const playing = state ? seats.filter((seat) => state.players.some((player) => player.sessionId === seat)) : [];
+    const lobby = !state || !destination && state.closed && playing.length === 0;
+    const deciders = lobby || state.result ? seats : playing;
+    const hostSession = players.get(group.ownerPrincipalId);
+    const host = !destination && deciders.includes(sessionId) &&
+        (sessionId === hostSession || !deciders.some((seat) => seat === hostSession));
+    const roster = { participants, host, lobby, seats, destination };
     if (destination) {
         return { ...roster, canStart: !state && seats.length === capacity && seats.includes(sessionId) };
     }
-    if (!host || seats.length < 2 || seats.length > capacity || state && !state.rematch) {
+    if (!host || seats.length < 2 || seats.length > capacity) {
         return { ...roster, canStart: false };
     }
-    if (!state?.rematch) {
-        return { ...roster, canStart: true };
+    if (lobby || !state.rematch) {
+        return { ...roster, canStart: lobby };
     }
     const eligible = evaluateRallarGameRematchStart(state.rematch, {
         completedGameId: state.matchId,

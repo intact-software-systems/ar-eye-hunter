@@ -39,9 +39,14 @@ it('stops on promotion and allows kings to jump back', () => {
     expect(legalTurns(createPosition({ d8: 'redKing', e7: 'ivory' }))).toEqual([['d8', 'f6']]);
 });
 
-it('wins by blocking the last piece', () => {
-    expect(play(createPosition({ a1: 'red', a3: 'ivory', c1: 'red' }), 'a1 b2').result?.winner).toBe(0);
-    expect(createPosition({ b2: 'red', a3: 'ivory', c1: 'red' }, 1).result?.winner).toBe(0);
+it('wins by blocking the last piece, and names the blocked colour to both players', () => {
+    const blocked = { winner: 0, reason: 'Ivory has no legal moves.' };
+    expect(play(createPosition({ a1: 'red', a3: 'ivory', c1: 'red' }), 'a1 b2').result).toEqual(blocked);
+    expect(createPosition({ b2: 'red', a3: 'ivory', c1: 'red' }, 1).result).toEqual(blocked);
+    expect(play(createPosition({ h8: 'ivory', h6: 'red', f8: 'ivory' }, 1), 'h8 g7').result).toEqual({
+        winner: 1,
+        reason: 'Red has no legal moves.'
+    });
 });
 
 it('draws at three occurrences and at 80 quiet king turns', () => {

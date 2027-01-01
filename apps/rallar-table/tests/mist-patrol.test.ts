@@ -102,7 +102,7 @@ it('ends blocked play after the last rival falls and draws if neither side can h
         play('step ' + lane + '2 ' + lane + '3');
         play('step ' + lane + '4 ' + lane + '3');
     }
-    expect(table.read('a').match?.result).toMatchObject({ winner: 0, reason: expect.stringMatching(/blocked/) });
+    expect(table.read('a').match?.result).toEqual({ winner: 0, reason: 'Blue has no units left' });
     const tied = patrol();
     const actions = [
         'deploy LRT',

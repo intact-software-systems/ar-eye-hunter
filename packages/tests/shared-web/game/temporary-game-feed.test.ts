@@ -1,18 +1,30 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { TemporaryGameFeed, type TemporaryGameObservation } from '@shared-web/game/temporary-game-feed.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-const auth = vi.hoisted(() => ({ session: vi.fn(), onChange: vi.fn(), request: vi.fn() }));
+const auth = vi.hoisted(() => ({ session: vi.fn(), onChange: vi.fn((_: () => void) => () => {}), request: vi.fn() }));
 vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { session: auth.session, auth: { onChange: auth.onChange } } }));
 vi.mock('@shared-web/browser/api/send-api-http-request.ts', () => ({ sendApiHttpRequest: auth.request }));
 
-it('clears a private hand on account change and drops an outstanding previous-seat delivery', async () => {
+const roomRef = { applicationId: 'rallar-cards', workspaceId: 'default', groupId: 'room' };
+const sessionId = 'first';
+
+beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('document', new EventTarget());
     vi.stubGlobal('location', { origin: 'https://cards.example' });
-    const roomRef = { applicationId: 'rallar-cards', workspaceId: 'default', groupId: 'room' };
-    const sessionId = 'first';
+    auth.session.mockReturnValue({ sessionId, guestRoom: roomRef });
+    auth.request.mockReset();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
+
+it('clears a private hand on account change and drops an outstanding previous-seat delivery', async () => {
     const visible: { snapshot?: TemporaryGameObservation<ApiJsonValue>['snapshot']; } = {};
     const decoded = new Set<ApiJsonValue>();
     function decodeView(value: ApiJsonValue) {
@@ -23,7 +35,6 @@ it('clears a private hand on account change and drops an outstanding previous-se
         visible.snapshot = snapshot;
     }
     const delivery = Promise.withResolvers<object>();
-    auth.session.mockReturnValue({ sessionId, guestRoom: roomRef });
     let pending: AbortSignal | undefined;
     const changes = new EventTarget();
     auth.onChange.mockImplementation((listener: () => void) => {
@@ -52,7 +63,63 @@ it('clears a private hand on account change and drops an outstanding previous-se
     }
     finally {
         feed.stop();
-        vi.useRealTimers();
-        vi.unstubAllGlobals();
+    }
+});
+
+const hand = { revision: 1, view: 'private' };
+
+async function readAfter(failure: Error) {
+    const published: TemporaryGameObservation<ApiJsonValue>[] = [];
+    auth.request.mockResolvedValueOnce(hand).mockRejectedValue(failure);
+    const feed = new TemporaryGameFeed({
+        seat: { roomRef, sessionId, invitationSecret: undefined },
+        decodeView: (value) => value,
+        publish: (observation) => published.push(observation)
+    });
+    feed.start();
+    await vi.advanceTimersByTimeAsync(10000);
+    return { feed, published };
+}
+
+it.each([
+    ['a network error', new TypeError('Failed to fetch')],
+    ['a server failure', new ApiHttpError('GET', '/api/games', 503, '')]
+])('keeps the game and says that it is retrying through %s', async (_, failure) => {
+    const { feed, published } = await readAfter(failure);
+    try {
+        expect(published.map((observation) => observation.snapshot)).toEqual(published.map(() => hand));
+        expect(published.at(-1)).toMatchObject({ reconnecting: true });
+        auth.request.mockResolvedValue({ revision: 2, view: 'newer' });
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(published.at(-1)).toMatchObject({ snapshot: { revision: 2, view: 'newer' }, reconnecting: false });
+    }
+    finally {
+        feed.stop();
+    }
+});
+
+it('keeps the game when a read gets no answer in time', async () => {
+    const { feed, published } = await readAfter(new TypeError('Failed to fetch'));
+    try {
+        auth.request.mockResolvedValueOnce(hand);
+        await vi.advanceTimersByTimeAsync(10000);
+        auth.request.mockImplementation(({ options }: { options: { signal: AbortSignal; }; }) =>
+            new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)))
+        );
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(published.at(-1)).toMatchObject({ snapshot: hand, reconnecting: true });
+    }
+    finally {
+        feed.stop();
+    }
+});
+
+it.each([401, 403])('removes the private view when the server ends access with %i', async (status) => {
+    const { feed, published } = await readAfter(new ApiHttpError('GET', '/api/games', status, ''));
+    try {
+        expect(published.at(-1)).toMatchObject({ snapshot: undefined });
+    }
+    finally {
+        feed.stop();
     }
 });

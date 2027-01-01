@@ -15,11 +15,26 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { catalogue } from '../catalogue.ts';
 import { FriendDiagnostics } from '../diagnostics/friend.ts';
 import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
-import type { TurnState } from '../table-match.ts';
-import { reconnectTable, watchWaitingRoom, type TableRoom } from '../table-room.ts';
+import {
+    toResultLabel,
+    type Match,
+    type TurnState
+} from '../table-match.ts';
+import { reconnectTable, type TableRoom } from '../table-room.ts';
 import { credentials } from './credentials.ts';
 import type { GroupTableProps } from './group-table.tsx';
 import type { PartyUpdate } from './party-game.ts';
+import { toEndingStatus } from './table-ending.ts';
+import { useClosedRoom } from './use-closed-room.ts';
+
+interface ShownMatch {
+    readonly match?: Match<TurnState<number>>;
+    readonly seat: number;
+}
+
+interface HostedMatch extends ShownMatch {
+    readonly series: string;
+}
 
 interface GroupUpdate extends PartyUpdate<TurnState<number>> {
     readonly game: string;
@@ -46,19 +61,17 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
     const socket = useRef<WebSocket>(null);
     const seriesKey = state?.series ?? '';
     const diagnostics = useFriendDiagnostics({ table, classic, offline, attempt, state, seriesKey });
-    const end = useEffectEvent(() =>
-        onEnd({
-            title: game.name,
-            status: classic && !table.creator
-                ? 'The host is gone. Leave and create a new game.'
-                : 'The table has closed.'
-        })
-    );
-    const waiting = !classic && !state?.match && !offline && !table.creator;
+    // A player-hosted match reaches its players through Rallar. The table server sends every other match itself.
+    const hosted = useRef<HostedMatch>(undefined);
+    function end(status: string) {
+        const shown = hosted.current?.series === seriesKey ? hosted.current : state;
+        onEnd({ title: game.name, result: toResult(shown), status });
+    }
+    const closed = useEffectEvent((reason: string) => end(toEndingStatus(reason, table.count)));
     const wayBack = useFriendSocket({
         table,
         socket,
-        end,
+        closed,
         disconnected: () => setOffline(true),
         returning: () => setFailed(false),
         failed: () => setFailed(true),
@@ -72,16 +85,13 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         setAttempt((n) => n + 1);
         wayBack.current?.resume();
     };
-    const lose = useEffectEvent(() => {
+    function lose() {
         closeSocket(socket.current);
         setOffline(true);
         reconnect();
-    });
-    useEffect(() => {
-        if (waiting) {
-            return watchWaitingRoom(table.room, end, lose);
-        }
-    }, [waiting, table]);
+    }
+    const waiting = !classic && !state?.match && !offline && !table.creator;
+    useClosedRoom({ table, waiting, closed: () => closed(''), lose });
     return {
         state,
         offline,
@@ -91,8 +101,17 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         seriesKey,
         game,
         reconnect,
+        end,
+        showHosted(shown: ShownMatch) {
+            hosted.current = { ...shown, series: seriesKey };
+        },
         ...createTableCommands({ socket, pending, state, setPending })
     };
+}
+
+function toResult(shown: ShownMatch | undefined) {
+    const result = shown?.match?.result;
+    return result && toResultLabel(result, shown.seat) + ' · ' + result.reason;
 }
 
 interface FriendConnectionStatus {
@@ -160,7 +179,7 @@ function createTableCommands({ socket, pending, state, setPending }: TableComman
     };
 }
 
-interface FriendSocket extends Pick<TableConnection, 'table' | 'end' | 'update'> {
+interface FriendSocket extends Pick<TableConnection, 'table' | 'closed' | 'update'> {
     readonly socket: React.RefObject<WebSocket | null>;
     disconnected(): void;
     /** A way back starts. */
@@ -169,7 +188,7 @@ interface FriendSocket extends Pick<TableConnection, 'table' | 'end' | 'update'>
 }
 
 /** Keeps the page at its table. The way back ends when the table has closed or the server refuses the player. */
-function useFriendSocket({ table, socket, end, disconnected, returning, failed, update }: FriendSocket) {
+function useFriendSocket({ table, socket, closed, disconnected, returning, failed, update }: FriendSocket) {
     const admitted = useRef(false);
     const wayBack = useRef<RejoinAfterSuspension>(null);
     const receive = useEffectEvent(update);
@@ -183,12 +202,12 @@ function useFriendSocket({ table, socket, end, disconnected, returning, failed, 
                 table,
                 signal,
                 admitted: admitted.current || !!table.resuming,
-                end,
+                closed,
                 lost: disconnect,
                 connect: (ws) => replaceSocket(socket, ws),
                 update(view: GroupUpdate) {
                     if (!admitted.current && table.resuming && table.resuming.series !== view.series) {
-                        end();
+                        closed('');
                         return;
                     }
                     rememberTable(table, view.series);
@@ -259,14 +278,15 @@ interface TableConnection {
     readonly table: TableRoom;
     readonly signal: AbortSignal;
     connect(socket: WebSocket): void;
-    end(): void;
+    /** The table has closed or the server refuses the player; the server can give the reason. */
+    closed(reason: string): void;
     /** An open connection closed. */
     lost(): void;
     update(view: GroupUpdate): void;
 }
 
 /** Resolves with the table's first view and rejects when there is none. */
-function openTable({ table, signal, connect, end, lost, update, admitted }: TableConnection): Promise<void> {
+function openTable({ table, signal, connect, closed, lost, update, admitted }: TableConnection): Promise<void> {
     signal.throwIfAborted();
     const url = new URL('/table-play', location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -293,7 +313,7 @@ function openTable({ table, signal, connect, end, lost, update, admitted }: Tabl
         }
         if (event.code === 4004 || event.code === 4003) {
             opening.resolve();
-            end();
+            closed(event.reason);
         }
         else if (opened) {
             lost();

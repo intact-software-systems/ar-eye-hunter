@@ -41,8 +41,8 @@ it('explains the opening lead, pass rotation and penalties in the library rules'
     expect(dialog?.textContent).toContain('Crazy Eights');
 });
 
-it('reports progress beside selected cards until the player can confirm a pass', async () => {
-    const dealt = dealHearts(computeDeckOrder(() => 0.5), 1).right!;
+it('sorts the dealt hand by suit and rank and reports progress beside selected cards until the player can confirm a pass', async () => {
+    const dealt = dealHearts(computeDeckOrder(() => 0.25), 1).right!;
     await act(() =>
         root.render(createElement(HeartsRoom, {
             roomRef: { ...scope, groupId: 'room' },
@@ -67,6 +67,14 @@ it('reports progress beside selected cards until the player can confirm a pass',
         }))
     );
     const cards = container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+    const suits = ['clubs', 'diamonds', 'spades', 'hearts'];
+    const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King', 'Ace'];
+    const positions = Array.from(cards, (card) => {
+        const [rank, suit] = card.getAttribute('aria-label')!.split(' of ');
+        return suits.indexOf(suit) * ranks.length + ranks.indexOf(rank);
+    });
+    expect(positions).toHaveLength(13);
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
     const confirm = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Confirm pass');
     for (const [index, count] of [[0, 1], [1, 2], [1, 1], [1, 2], [2, 3]]) {
         await act(() => cards[index].click());

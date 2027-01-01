@@ -177,14 +177,15 @@ export function computeBoard(position: Position, { from, to, scout }: Move) {
 
 export function computeResult(board: Position['board'], next: Seat, turn: number): Outcome | undefined {
     if (beacons.every((index) => board[index]?.seat === next)) {
-        return { winner: next, reason: 'Held both beacons through a full round' };
+        return { winner: next, reason: colours[next] + ' held both beacons through a full round' };
     }
     const survivors = colours.map((_, seat) => board.filter((unit) => unit?.seat === seat).length);
     if (Math.max(...survivors) < 2) {
         return { winner: 'draw', reason: 'Neither patrol can hold both beacons' };
     }
     if (survivors.includes(0)) {
-        return { winner: survivors[0] ? 0 : 1, reason: 'Rival patrol blocked · no units left' };
+        const winner = survivors[0] ? 0 : 1;
+        return { winner, reason: colours[winner === 0 ? 1 : 0] + ' has no units left' };
     }
     if (turn === 42) {
         return { winner: 'draw', reason: 'Dusk after 20 rounds' };
