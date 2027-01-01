@@ -161,3 +161,30 @@ it('preserves an existing policy and allows admin replacement after an invalid c
     expect(readRallarGroupDirectorFromSnapshot(replaced)).toMatchObject({ principalId: 'deputy', epoch: 2 });
     expect(readRoomDirectorSuccession(replaced.group.metadata)?.loss).toBeNull();
 });
+
+it('lets the present director hand its appointment to a present member, and no one after losing it', () => {
+    const appointed = accept(players(), 'owner', appoint, 1);
+    const handOver = { ...appoint, expectedDirectorEpoch: 1, targetPrincipalId: 'other', targetSessionId: 'other' };
+    expect(act(appointed, 'other', handOver, 2)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
+    expect(changeRoomDirectorSuccession({
+        snapshot: appointed,
+        actor: { principalId: 'first', sessionId: 'another-tab' },
+        command: handOver,
+        nowEpochMs: 2
+    })).toHaveProperty('rejectionCode', 'group-mutation-rejected');
+    expect(act(appointed, 'first', { ...handOver, targetSessionId: 'absent' }, 2)).toHaveProperty('rejectionCode');
+    const handedOver = accept(appointed, 'first', handOver, 2);
+    expect(readRallarGroupDirectorFromSnapshot(handedOver)).toMatchObject({ principalId: 'other', epoch: 2 });
+    expect(act(handedOver, 'first', { ...handOver, expectedDirectorEpoch: 2 }, 3)).toHaveProperty('rejectionCode');
+    const lost = { ...appointed, group: { ...appointed.group, metadata: observeRoomDirectorLoss(appointed.group.metadata, 3) } };
+    expect(act(lost, 'first', handOver, 4)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
+});
+
+it('lets a director who is no organizer appoint only a player, and an organizer also a spectator', () => {
+    const appointed = accept(players(), 'owner', appoint, 1);
+    const toSpectator = { ...appoint, expectedDirectorEpoch: 1, targetPrincipalId: 'deputy', targetSessionId: 'deputy' };
+    expect(act(appointed, 'first', toSpectator, 2)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
+    expect(readRallarGroupDirectorFromSnapshot(accept(appointed, 'owner', toSpectator, 2))).toMatchObject({ principalId: 'deputy' });
+    const directingOwner = accept(players(), 'owner', { ...appoint, targetPrincipalId: 'owner', targetSessionId: 'owner' }, 1);
+    expect(readRallarGroupDirectorFromSnapshot(accept(directingOwner, 'owner', toSpectator, 2))).toMatchObject({ principalId: 'deputy' });
+});

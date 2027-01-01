@@ -1,0 +1,831 @@
+{
+  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one.",
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "applicationId": {
+      "env": "RALLAR_BB_MOVELIST_APPLICATION_ID",
+      "default": "api-v1-black-box-{runId}-movelist"
+    },
+    "workspaceId": {
+      "env": "RALLAR_BB_MOVELIST_WORKSPACE_ID",
+      "default": "workspace-movelist-{runId}"
+    },
+    "groupId": {
+      "env": "RALLAR_BB_MOVELIST_GROUP_ID",
+      "default": "movelist-group-{runId}"
+    },
+    "clientPassword": {
+      "env": "RALLAR_BB_MOVELIST_PASSWORD",
+      "default": "api-v1-movelist-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerPlayerA",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/movelist-register-playera-{runId}",
+        "body": {
+          "username": "movelist-playera-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "playera client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginPlayerA",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/movelist-login-playera-{runId}",
+        "body": {
+          "username": "movelist-playera-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playeraClientId": "body.clientId",
+          "playeraSessionId": "body.sessionId",
+          "playeraAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerAAuthHeader",
+      "type": "set",
+      "output": "playeraAuthHeader",
+      "secret": true,
+      "redactAs": "playeraAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playeraAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerPlayerB",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/movelist-register-playerb-{runId}",
+        "body": {
+          "username": "movelist-playerb-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "playerb client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginPlayerB",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/movelist-login-playerb-{runId}",
+        "body": {
+          "username": "movelist-playerb-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playerbClientId": "body.clientId",
+          "playerbSessionId": "body.sessionId",
+          "playerbAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerBAuthHeader",
+      "type": "set",
+      "output": "playerbAuthHeader",
+      "secret": true,
+      "redactAs": "playerbAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playerbAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playerACreatesTheRoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/movelist-create-group-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "groupId": "{groupId}",
+          "displayName": "Move list room {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aPlayerOutsideTheRoomCannotReadTheList",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list?from=1",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "memberAJoins",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{playerbClientId}/requests/movelist-playerb-joins-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "members": [
+            {
+              "principalId": "{playerbClientId}",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "aMemberWhoIsNotPresentCannotOpenAList",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-while-absent-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-one-{runId}",
+          "rulesId": "rules@1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "not-present-player"
+        }
+      }
+    },
+    {
+      "name": "connectPlayerAPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{playeraSessionId}/requests/movelist-playera-connects-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "generationId": "movelist-generation-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "movelist-connection-generation-{runId}",
+          "principalId": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "connectPlayerBPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{playerbSessionId}/requests/movelist-playerb-connects-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "generationId": "movelist-generation-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "movelist-connection-generation-{runId}",
+          "principalId": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aRoomStartsWithoutAList",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list?from=1",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "list": null,
+          "moves": []
+        }
+      }
+    },
+    {
+      "name": "playerAOpensTheListAndTheServerSeatsBothPlayers",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-first-list-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-one-{runId}",
+          "rulesId": "rules@1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "opened",
+          "list": {
+            "listId": "list-one-{runId}",
+            "rulesId": "rules@1",
+            "seats": [
+              {
+                "seat": 1,
+                "principalId": "{playeraClientId}"
+              },
+              {
+                "seat": 2,
+                "principalId": "{playerbClientId}"
+              }
+            ],
+            "openedAtEpochMs": "integer",
+            "lastNumber": 0,
+            "result": null
+          }
+        }
+      }
+    },
+    {
+      "name": "otherRulesForTheSameListAreRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-other-rules-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-one-{runId}",
+          "rulesId": "rules@2"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "rules-differ"
+        }
+      }
+    },
+    {
+      "name": "playerAAppendsTheFirstMove",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-append-first-move-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-one-{runId}",
+          "expectedNumber": 1,
+          "value": {
+            "step": "first"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 1,
+            "seat": 1,
+            "acceptedAtEpochMs": "integer",
+            "value": {
+              "step": "first"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "playerBWithAStaleNumberGetsAConflict",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-append-stale-move-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-one-{runId}",
+          "expectedNumber": 1,
+          "value": {
+            "step": "stale"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "number-conflict"
+        }
+      }
+    },
+    {
+      "name": "playerBAppendsTheSecondMove",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-append-second-move-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-one-{runId}",
+          "expectedNumber": 2,
+          "value": {
+            "step": "second"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 2,
+            "seat": 2,
+            "value": {
+              "step": "second"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "playerARetriesTheFirstMoveAndGetsItsReceipt",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-append-first-move-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-one-{runId}",
+          "expectedNumber": 1,
+          "value": {
+            "step": "first"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 1,
+            "seat": 1,
+            "acceptedAtEpochMs": "integer",
+            "value": {
+              "step": "first"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "playerBReadsBothMovesInOrder",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list?from=1",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "list": {
+            "listId": "list-one-{runId}",
+            "lastNumber": 2,
+            "result": null
+          },
+          "moves": [
+            {
+              "number": 1,
+              "seat": 1,
+              "acceptedAtEpochMs": "integer",
+              "value": {
+                "step": "first"
+              }
+            },
+            {
+              "number": 2,
+              "seat": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "playerAReadsOnlyTheMoveItLacks",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list?from=2",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "list": {
+            "lastNumber": 2
+          },
+          "moves": [
+            {
+              "number": 2,
+              "seat": 2,
+              "value": {
+                "step": "second"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "aRunningListCannotBeReplaced",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-while-running-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-two-{runId}",
+          "rulesId": "rules@1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "list-in-use"
+        }
+      }
+    },
+    {
+      "name": "oneReportLeavesTheResultUnconfirmed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-report-by-player-a-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "report",
+          "listId": "list-one-{runId}",
+          "lastNumber": 2,
+          "value": {
+            "winner": 1,
+            "points": 3
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "reported",
+          "result": {
+            "status": "unconfirmed",
+            "trust": "player-reported",
+            "lastNumber": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "aSeatCannotChangeItsReport",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-report-changed-by-a-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "report",
+          "listId": "list-one-{runId}",
+          "lastNumber": 2,
+          "value": {
+            "winner": 2,
+            "points": 3
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "already-reported"
+        }
+      }
+    },
+    {
+      "name": "equalReportsAgreeWhateverTheirKeyOrder",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-report-by-player-b-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "report",
+          "listId": "list-one-{runId}",
+          "lastNumber": 2,
+          "value": {
+            "points": 3,
+            "winner": 1
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "reported",
+          "result": {
+            "status": "agreed",
+            "trust": "player-agreed",
+            "lastNumber": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "noMoveFollowsAnAgreedResult",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-append-after-result-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-one-{runId}",
+          "expectedNumber": 3,
+          "value": {
+            "step": "late"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "result-final"
+        }
+      }
+    },
+    {
+      "name": "aNewListReplacesTheFinishedOne",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-second-list-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-two-{runId}",
+          "rulesId": "rules@1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "opened",
+          "list": {
+            "listId": "list-two-{runId}",
+            "seats": [
+              {
+                "seat": 1,
+                "principalId": "{playeraClientId}"
+              },
+              {
+                "seat": 2,
+                "principalId": "{playerbClientId}"
+              }
+            ],
+            "lastNumber": 0,
+            "result": null
+          }
+        }
+      }
+    },
+    {
+      "name": "theReplacedMovesAreGone",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list?from=1",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "list": {
+            "listId": "list-two-{runId}",
+            "lastNumber": 0
+          },
+          "moves": []
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 
-import type { RoomGuestRequest } from '../http/room-guest-request.ts';
+import type { RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import { roomGuestTransportSessionId } from '../rallar-system/auth/credentials/room-guest-credential.ts';
 import { groupStateGroupStorageKey } from '../rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import type { ObservedGroupAuthority } from '../rallar-system/group-state/persistence/aggregate/observed-group-authority.ts';

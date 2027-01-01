@@ -1,6 +1,6 @@
 # Updates without an interruption, and a way back
 
-Status: slices 1 ([D1514](../../docs/decisions/alm/d1514.md)) and 3 ([D1517](../../docs/decisions/alm/d1517.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
+Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)) and 3 ([D1517](../../docs/decisions/alm/d1517.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
 
 ## Problem
 
@@ -143,7 +143,7 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 
 | Slice                           | What                                                                                                                                                                               | Accepted when                                                                                   | Tests                                                                        |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 1. Undo button and hold, built  | [D1514](../../docs/decisions/alm/d1514.md) says how. `undo` already refuses a migration that does more than add                                                                    | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone       | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`        |
+| 1. Undo button and hold, built  | [D1516](../../docs/decisions/alm/d1516.md) says how. `undo` already refuses a migration that does more than add                                                                    | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone       | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`        |
 | 2. Migrations keep the way back | A gate check refuses what the rule forbids, unless the file states why. It replaces the narrower rule inside `undo`, which refuses some harmless ones                              | it judges the 29 migrations as a person does                                                    | one for each kind of statement                                               |
 | 3. Shorter stop, built          | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Still open: measured live           | `rollout-stop.test.ts`; the run above, by hand                               |
 | 4. Neighbour check              | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                | those two pairs                                                              |
@@ -153,9 +153,9 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 ## Questions for the maintainer
 
 1. May a button undo the last API release and hold later ones until you release them? **Answered on 2027-01-01: "Yes, undo and hold"**
-   ([D1514](../../docs/decisions/alm/d1514.md)).
+   ([D1516](../../docs/decisions/alm/d1516.md)).
 2. May the server keep the build before the running one? **Answered on 2027-01-01: "Yes, keep it"**, for about 1 GB more disk all the time
-   ([D1514](../../docs/decisions/alm/d1514.md)).
+   ([D1516](../../docs/decisions/alm/d1516.md)).
 3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
    three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.

@@ -7,7 +7,6 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
-import { tableRollout } from './table-rollout.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {
@@ -32,10 +31,7 @@ export function Court({ view, game, rotation = [], event, index, selection, sele
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;
     const canWatch = occupied > 0 && !seated && !visible;
-    const available = rotation.filter((game) =>
-        tableRollout.hostExtraGames || game === 'checkers' || game === court.activity
-    );
-    const canRelease = view.isOrganizer && (occupied > 0 || !fixed && available.length > 1);
+    const canRelease = view.isOrganizer && (occupied > 0 || !fixed && rotation.length > 1);
     const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
@@ -68,7 +64,7 @@ export function Court({ view, game, rotation = [], event, index, selection, sele
                         <ReleaseTable
                             key={occupied ? 'release' : 'change'}
                             court={fixed ? { ...court, activity: undefined } : court}
-                            available={available}
+                            available={rotation}
                             interrupted={interrupted}
                             {...actions}
                         />

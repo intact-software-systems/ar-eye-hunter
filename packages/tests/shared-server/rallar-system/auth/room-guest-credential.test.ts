@@ -36,7 +36,7 @@ describe('room guest credentials', () => {
 
 it('keeps a booking identity across rooms and binds each transport bearer to its own seat without revealing the booking proof', async () => {
     const { toBookingGuestCredential } = await import('@shared-server/rallar-system/auth/credentials/room-guest-credential.ts');
-    const { resolveRoomGuestSeat } = await import('@shared-server/http/room-guest-request.ts');
+    const { resolveRoomGuestSeat } = await import('@shared/api/room-guests/room-guest-seat.ts');
     const { createGroupSnapshot } = await import('../group-state/snapshot/group-state-snapshot-test-fixtures.ts');
     const initial = createGroupSnapshot(1, ['player']);
     const ref = { applicationId: initial.group.applicationId, workspaceId: initial.group.workspaceId, groupId: initial.group.groupId };

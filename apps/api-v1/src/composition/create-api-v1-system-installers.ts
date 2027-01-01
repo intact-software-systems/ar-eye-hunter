@@ -22,6 +22,7 @@ import {
     scheduleWsLifecycleRetry
 } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { ROOM_MOVE_LIST_HOST_TOPIC } from '@shared/api/room-move-lists/room-move-list-host-topic.ts';
 import type { RallarCrdtAdminReadRepository, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { EnqueueResourceEntryController } from '@shared/queuebox/queue-box-types.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
@@ -86,6 +87,13 @@ function installApiV1SystemTopics(
     });
     installRtcDeadLinkReportTopic(runtime.wsQBoxServerService, runtime.rtcDeadLinkReports);
     installApiV1CrdtTopics(input, runtime, ws);
+    ws.defineTopic({
+        topicId: ROOM_MOVE_LIST_HOST_TOPIC,
+        scope: 'room',
+        participation: 'members',
+        fanout: 'live-only',
+        allowsFast: true
+    });
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
     }

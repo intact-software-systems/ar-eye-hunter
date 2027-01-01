@@ -12,8 +12,8 @@ import {
 } from '@shared/api/exact-object-decoding.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 
+import type { RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import { authorizationDenied } from '../http/request-auth-service.ts';
-import type { RoomGuestRequest } from '../http/room-guest-request.ts';
 import type { PSqlSql } from '../postgres/p-sql-sql.ts';
 import type { RallarServerAppInbox } from '../rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxMessageContext } from '../rallar-system/app-inbox/app-inbox-contracts.ts';
