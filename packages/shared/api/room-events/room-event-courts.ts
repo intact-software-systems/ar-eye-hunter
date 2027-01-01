@@ -1,3 +1,4 @@
+import { retainCourtLaunches } from './court-destination.ts';
 import { assertCourtRelease, isCourtResultAccepted, type CourtReceipt } from './court-receipt.ts';
 import { nextCourtActivity } from './court-setup.ts';
 import { opposingSides, resolveOpposingCourt } from './opposing-courts.ts';
@@ -129,7 +130,7 @@ export function acceptCourtResult(event: RoomEvent, receipt: CourtReceipt, now: 
         courts: settled.courts.map((court) => court === finished ? { ...court, seats: claimed } : court),
         queue: [...toCourtParties(finished, unclaimed), ...settled.queue]
     };
-    return { ...offerCourts(accepted, now), revision: event.revision + 1 };
+    return { ...retainCourtLaunches(offerCourts(accepted, now)), revision: event.revision + 1 };
 }
 
 export function removeCourtPlayer(court: RoomEvent.Court, principalId: string): RoomEvent.Court {

@@ -108,3 +108,26 @@ it('changes no seat or queue of a full table', () => {
     const { courts, queue } = accept(waiting);
     expect({ courts, queue }).toEqual({ courts: waiting.courts, queue: waiting.queue });
 });
+
+it('forgets a launch of another table whose last offer ends as the result is accepted', () => {
+    const seated = join(seatPlayers(createEvening([trivia, { groupId: 'cards', activity: 'hearts', capacity: 4 }])), ['first']);
+    const offered = change(seated, 'late', { action: 'propose', activity: 'hearts', partyId: 'with-late', players: ['late'] });
+    const left = decodeRoomEvent({
+        ...offered,
+        destinations: [{
+            destination: {
+                lobby,
+                room: { ...lobby, applicationId: 'cards', groupId: 'hand' },
+                courtId: 'cards',
+                occurrence: 1,
+                matchId: 'hand',
+                activity: 'hearts',
+                returnUrl: 'https://night.test/'
+            },
+            grants: []
+        }]
+    });
+    const accepted = accept(left, 110);
+    expect(accepted.courts[1]).toMatchObject({ occurrence: 2, seats: [] });
+    expect(accepted.destinations).toBeUndefined();
+});
