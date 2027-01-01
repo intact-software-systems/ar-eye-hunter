@@ -45,7 +45,7 @@ export class SpatialInput {
         if (mode === 'Turn') {
             return;
         }
-        const guide = this.stage.view.start(point, item.sketch.depth, mode);
+        const guide = this.stage.view.start(point, item.sketch.depth, mode === 'Pull' ? session.shape : mode);
         if (guide && 'address' in guide) {
             this.stroke = {
                 points: [guide.start],
@@ -101,7 +101,12 @@ export class SpatialInput {
         }
         stroke.lastSample = cell;
         if (stroke.tool === 'Pull' && stroke.shape !== 'Curl') {
-            const { end, hint } = computeSolidDragEnd(stroke.guide.start, cell, stroke.pointerType);
+            const { end, hint } = computeSolidDragEnd({
+                start: stroke.guide.start,
+                previous: stroke.points[1],
+                end: cell,
+                pointerType: stroke.pointerType
+            });
             stroke.points[1] = end;
             session.report(this.stage.trace(stroke) ?? hint);
             return;

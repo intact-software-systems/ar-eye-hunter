@@ -18,9 +18,17 @@ interface SolidPull {
 
 interface SolidDisplacement {
     readonly origin: readonly number[];
+    readonly delta: readonly number[];
     readonly axis: number;
     readonly direction: number;
     readonly size: number;
+}
+
+interface SolidDrag {
+    readonly start: number;
+    readonly previous: number | undefined;
+    readonly end: number;
+    readonly pointerType: string | undefined;
 }
 
 interface SolidDragEnd {
@@ -31,17 +39,25 @@ interface SolidDragEnd {
 const strides = [1, GRID_SIZE, AREA];
 const limits = [GRID_SIZE, GRID_SIZE, MAX_DEPTH];
 
-export function computeSolidDragEnd(start: number, end: number, pointerType: string | undefined): SolidDragEnd {
+const minimumSize = 3;
+
+export function computeSolidDragEnd({ start, previous, end, pointerType }: SolidDrag): SolidDragEnd {
     if (pointerType === undefined) {
         return { end, hint: '' };
     }
-    const { size, direction, axis } = computeSolidDisplacement(start, end);
-    if (size <= MAX_DEPTH) {
-        return { end, hint: '' };
+    const current = computeSolidDisplacement(start, end);
+    const prior = computeSolidDisplacement(start, previous ?? start);
+    // A one-cell lead near a diagonal can come from rounding either coordinate.
+    let axis = current.axis;
+    const along = current.delta[prior.axis] * prior.direction;
+    if (prior.size >= minimumSize && along >= minimumSize && current.size - along <= 1) {
+        axis = prior.axis;
     }
+    const distance = current.delta[axis];
+    const size = Math.abs(distance);
     return {
-        end: start + direction * MAX_DEPTH * strides[axis],
-        hint: `Maximum size ${MAX_DEPTH}. Drag back to shrink.`
+        end: start + Math.sign(distance) * Math.min(size, MAX_DEPTH) * strides[axis],
+        hint: size > MAX_DEPTH ? `Maximum size ${MAX_DEPTH}. Drag back to shrink.` : ''
     };
 }
 
@@ -50,12 +66,12 @@ function computeSolidDisplacement(start: number, end: number): SolidDisplacement
     const delta = toPullCoordinates(end).map((value, i) => value - origin[i]);
     const size = Math.max(...delta.map(Math.abs));
     const axis = delta.findIndex((value) => Math.abs(value) === size);
-    return { origin, axis, direction: Math.sign(delta[axis]), size };
+    return { origin, delta, axis, direction: Math.sign(delta[axis]), size };
 }
 
 export function computeSolidPull({ shape, start, end, backRoom }: SolidPull, volume: Volume) {
     const { origin, size, axis, direction } = computeSolidDisplacement(start, end);
-    if (size < 3) {
+    if (size < minimumSize) {
         return 'Drag farther to pull a solid.';
     }
     if (size > MAX_DEPTH) {

@@ -8,7 +8,7 @@ import {
     MAX_DEPTH,
     type Volume
 } from '../../drawing/extrusion.ts';
-import type { SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
+import type { PullShape } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
 import type { SceneStage } from '../../scene/rendering/scene-stage.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -141,17 +141,18 @@ export class SpatialView {
     start(
         point: CanvasPoint | CanvasPointer,
         depth: number,
-        mode: SpatialStroke['tool']
+        mode: 'Pencil' | 'Brush' | PullShape
     ): DrawingPlane | PullPlane | undefined {
+        const pulling = mode !== 'Pencil' && mode !== 'Brush';
         const pick = (candidate: CanvasPoint) => pickSurface(this.aim(candidate), this.stage.objects);
-        const hit = mode === 'Pull' ? resolveGrab(point, pick) : pick(point);
+        const hit = pulling ? resolveGrab(point, pick) : pick(point);
         // The unadjusted finger ray anchors pullOffset, even when a neighbouring ray found the block.
         const ray = this.gridRay(this.aim(point).ray);
         const normal = ray.direction.clone();
         // When looking at the back, reserve the unused depth behind the model for this stroke.
         const backRoom = normal.z > 0 ? MAX_DEPTH - depth : 0;
         if (!hit) {
-            if (mode === 'Pull') {
+            if (pulling) {
                 return;
             }
             const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, this.centre);
@@ -161,26 +162,27 @@ export class SpatialView {
         }
 
         const { block, face } = hit;
-        const address = block * 6 + face;
         const axis = Math.floor(face / 2);
         const outward = new THREE.Vector3().setComponent(axis, [-1, 1, 1, -1, -1, 1][face]);
         const start = block + backRoom * AREA;
-        if (mode === 'Pull') {
-            const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, cellCentre(block));
-            const pullOffset = cellCentre(block).sub(ray.intersectPlane(plane, new THREE.Vector3())!);
-            return { address, start, plane, backRoom, pullOffset };
+        const origin = cellCentre(block);
+        if (!pulling) {
+            origin.add(outward);
         }
-        const origin = cellCentre(block).add(outward);
         if (cellAt(origin, backRoom) === undefined) {
             return;
         }
 
         const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, origin);
         // At a grazing angle, following the face would stretch a small drag into a long line.
-        if (normal.dot(outward) > -.5) {
-            return { start, plane, backRoom };
+        const followFace = !pulling || (mode === 'Curl' && 'pointerType' in point);
+        const surface = followFace && normal.dot(outward) <= -.5
+            ? new THREE.Plane().setFromNormalAndCoplanarPoint(outward, origin)
+            : undefined;
+        if (pulling) {
+            const pullOffset = origin.sub(ray.intersectPlane(plane, new THREE.Vector3())!);
+            return { address: block * 6 + face, start, plane, surface, backRoom, pullOffset };
         }
-        const surface = new THREE.Plane().setFromNormalAndCoplanarPoint(outward, origin);
         return { start, plane, surface, backRoom };
     }
 
@@ -188,18 +190,22 @@ export class SpatialView {
         const { plane, surface, backRoom } = guide;
         const ray = this.gridRay(this.aim(point).ray);
         const position = ray.intersectPlane(plane, new THREE.Vector3());
-        if (position && 'pullOffset' in guide) {
+        if (!position) {
+            return;
+        }
+        if ('pullOffset' in guide) {
             position.add(guide.pullOffset);
-            // A full-depth model can still grow sideways across its front or back.
-            if (Math.abs(ray.direction.z) >= .5) {
-                position.z = THREE.MathUtils.clamp(position.z, -backRoom, MAX_DEPTH - 1 - backRoom);
-            }
+            ray.origin.add(guide.pullOffset);
         }
         // Keep the screen-facing stroke outside the model when the tilted plane cuts into it.
-        if (position && surface && surface.distanceToPoint(position) < 0) {
-            ray.intersectPlane(surface, position);
+        if (surface && surface.distanceToPoint(position) < 0 && !ray.intersectPlane(surface, position)) {
+            return;
         }
-        return position ? cellAt(position, backRoom) : undefined;
+        // A full-depth model can still grow sideways across its front or back.
+        if ('pullOffset' in guide && Math.abs(ray.direction.z) >= .5) {
+            position.z = THREE.MathUtils.clamp(position.z, -backRoom, MAX_DEPTH - 1 - backRoom);
+        }
+        return cellAt(position, backRoom);
     }
 }
 
