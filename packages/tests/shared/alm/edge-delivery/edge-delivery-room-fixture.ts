@@ -50,6 +50,7 @@ export class EdgeRoom {
     loses: (frame: EdgeRoomFrame) => boolean = () => false;
     private readonly layout: NextHops;
     private readonly readCounts = new Map<string, number>();
+    private readonly endedSessionIds = new Set<string>();
 
     constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets }: EdgeRoomInput) {
         this.layout = layout;
@@ -76,6 +77,26 @@ export class EdgeRoom {
 
     page(sessionId: string): RtcRelayOverlayFixture {
         return this.pages.get(sessionId)!;
+    }
+
+    /** The page's connection ends: it gets nothing any more, and its links carry what it sent before they closed. */
+    async end(sessionId: string): Promise<void> {
+        this.endedSessionIds.add(sessionId);
+        void this.page(sessionId).endConnection();
+        await this.exchange();
+    }
+
+    /** Carries what one page sent another and lets that one take it, while no time passes for it. */
+    async carry(fromPeerId: string, toPeerId: string): Promise<void> {
+        await this.carryFresh(fromPeerId, toPeerId);
+        await advanceSettlingWebCrypto(0);
+    }
+
+    /** Whether the page's own send knows that `recipientId` has it. */
+    isConfirmedBy(sessionId: string, message: ALMessage, recipientId: string): boolean {
+        return this.readReceipts(sessionId, message).some((receipt) =>
+            receipt.kind === 'acknowledgement' && receipt.confirmedRecipientPeerIds.includes(recipientId)
+        );
     }
 
     /** Carries every new frame until no link has one. */
@@ -129,7 +150,7 @@ export class EdgeRoom {
             const frames = messages.map((message) => ({ fromPeerId, toPeerId, message }));
             this.carried.push(...frames);
             this.linkFrameCount += 1;
-            if (!frames.some((frame) => this.loses(frame))) {
+            if (!this.endedSessionIds.has(toPeerId) && !frames.some((frame) => this.loses(frame))) {
                 await this.page(toPeerId).receiveFrame(text, fromPeerId);
             }
         }

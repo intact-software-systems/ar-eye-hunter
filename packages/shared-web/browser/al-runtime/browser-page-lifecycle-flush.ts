@@ -1,3 +1,4 @@
+import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { Unsubscribe } from '@shared/cache/RepositoryInterfaces.ts';
 
@@ -15,23 +16,19 @@ export namespace BrowserPageLifecycleFlush {
         readonly window: BrowserPageLifecycleTarget | undefined;
     }
 
-    export interface Flushable {
-        flush(): void;
-    }
-
     export interface Input {
         readonly page: Page;
         readonly ownership: ALDurableWorkOwnership;
-        /** What the connect holds for a later moment: a checkpoint for each outbound carrier, and its confirmations. */
-        readonly held: readonly Flushable[];
+        /** The connect's checkpoints, one per outbound carrier, as the composition that built them hands them over. */
+        readonly checkpoints: readonly Pick<ALCheckpointPort, 'flush'>[];
     }
 }
 
 /**
- * One connect's page-lifecycle listeners: a hidden, hidden-away or frozen page flushes what the connect
- * holds, since a hidden page's timers are throttled and a frozen one runs none. They listen only
+ * One connect's page-lifecycle listeners: a hidden, hidden-away or frozen page flushes the connect's
+ * checkpoints, since a hidden page's timers are throttled and a frozen one runs none. They listen only
  * while the connect owns the session's work, the only connect whose checkpoints write, and `release()`
- * removes them. The flush is best effort: it starts the writes and sends, and awaits none.
+ * removes them. The flush is best effort: it starts the writes and awaits none.
  */
 export class BrowserPageLifecycleFlush {
     private readonly input: BrowserPageLifecycleFlush.Input;
@@ -56,7 +53,7 @@ export class BrowserPageLifecycleFlush {
 
     flush(): void {
         if (!this.lifetime.signal.aborted && this.input.ownership.isOwned()) {
-            this.input.held.forEach((held) => held.flush());
+            this.input.checkpoints.forEach((checkpoint) => checkpoint.flush());
         }
     }
 

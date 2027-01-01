@@ -290,14 +290,19 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
     });
 
     describe('from a page that is about to go while it holds confirmations', () => {
-        const LONG_HOLD: EdgeDeliveryPolicy = {
-            ...EDGE_DELIVERY_DEFAULT_POLICY,
-            sender: { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, confirmationHoldMs: 5_000 },
-            receiver: { ...EDGE_DELIVERY_DEFAULT_POLICY.receiver, confirmationHoldMs: 5_000 }
-        };
+        /** `b` has two links and `c` one. */
+        const TWO_AND_ONE = { a: ['b', 'c'], b: ['a', 'd'], c: ['a'], d: ['b'] };
+
+        function toHoldPolicy(confirmationHoldMs: number): EdgeDeliveryPolicy {
+            return {
+                ...EDGE_DELIVERY_DEFAULT_POLICY,
+                sender: { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, confirmationHoldMs },
+                receiver: { ...EDGE_DELIVERY_DEFAULT_POLICY.receiver, confirmationHoldMs }
+            };
+        }
 
         it('hears at once of every message the page has, also of those of a burst, and of what it passes on', async () => {
-            const room = new EdgeRoom({ layout: TREE, policy: LONG_HOLD });
+            const room = new EdgeRoom({ layout: TREE, policy: toHoldPolicy(5_000) });
             const first = createRoomSend('a', 'one');
             const second = createRoomSend('a', 'two');
             await room.page('a').enqueue(first, 'hand-over');
@@ -314,6 +319,52 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             for (const message of [first, second]) {
                 expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
             }
+        });
+
+        it.each(
+            [
+                ['one link', 'c', 25],
+                ['one link', 'c', 2_000],
+                ['two links', 'b', 25],
+                ['two links', 'b', 2_000]
+            ] as const
+        )('hears of every message from a page with %s (%s) whose connection ends within a hold of %i ms', async (_links, leaver, confirmationHoldMs) => {
+            const room = new EdgeRoom({ layout: TWO_AND_ONE, policy: toHoldPolicy(confirmationHoldMs) });
+            const [first, second] = [createRoomSend('a', 'one'), createRoomSend('a', 'two')];
+            await room.page('a').enqueue(first);
+            await room.page('a').enqueue(second);
+            await room.carry('a', leaver);
+            expect(room.deliveredIds(leaver)).toEqual([first.id.msgId, second.id.msgId]);
+
+            await room.end(leaver);
+
+            expect([first, second].map((message) => room.isConfirmedBy('a', message, leaver))).toEqual([true, true]);
+        });
+
+        it('hears of a message from a page with two links whose connection ends before the next mark of the join', async () => {
+            const room = new EdgeRoom({ layout: TWO_AND_ONE });
+            const message = createRoomSend('a', 'hello');
+            await room.page('a').enqueue(message);
+            await room.carry('a', 'b');
+            expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
+
+            await room.end('b');
+
+            expect(room.isConfirmedBy('a', message, 'b')).toBe(true);
+        });
+
+        it.each(['b', 'c'])('hears at once of a message that reaches a page (%s) right after it confirmed because it goes', async (leaver) => {
+            const room = new EdgeRoom({ layout: TWO_AND_ONE, policy: toHoldPolicy(2_000) });
+            await room.page('a').enqueue(createRoomSend('a', 'one'));
+            await room.run(100);
+            room.page('b').flushConfirmations();
+            room.page('c').flushConfirmations();
+            const message = createRoomSend('a', 'two');
+            await room.page('a').enqueue(message);
+            await room.exchange();
+
+            expect(room.deliveredIds(leaver)).toContain(message.id.msgId);
+            expect(room.isConfirmedBy('a', message, leaver)).toBe(true);
         });
     });
 

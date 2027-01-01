@@ -126,6 +126,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         },
         readWindow: () => connect.clock.readWindow(),
         readWorkEpochMs: () => connect.clock.readWorkEpochMs(),
+        keepLastReadingFor: (work) => connect.clock.keepLastReadingFor(work),
         close: async (reason) => await connect.clock.close(reason)
     };
     let hearNoneKept: ((report: ALNoneKeptReport) => void) | undefined;

@@ -1,6 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { onTestFinished } from 'vitest';
 
+import { closeBrowserTransportResources } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -87,7 +88,8 @@ import { configureTestCacheRepositories } from '../../configure-test-cache-repos
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
-    type NativeRtcConnectionFixture
+    type NativeRtcConnectionFixture,
+    type SimulatedNativeRtcDataChannel
 } from '../native-rtc-connection-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
@@ -174,8 +176,10 @@ export interface RtcRelayOverlayFixture {
     readonly heard: readonly string[];
     /** Admits a message this session sends, as the browser sender hands it to the RTC carrier; a leg holds by default. */
     enqueue(message: ALMessage, carrierGap?: RtcCarrierGapAdmission): Promise<ALOutboundEnqueueResult>;
-    /** As the browser asks of a page that hides, freezes, goes or leaves its room. */
+    /** As the browser asks of a page that leaves its room. */
     flushConfirmations(): void;
+    /** Ends the session's connection with the function that ends a browser page's; what it sent until then stays readable. */
+    endConnection(): Promise<void>;
     /** Replaces the room this relay sees, as a membership change reaches it. */
     acceptSnapshot(snapshot: GroupSnapshot): void;
     /** Adds another room of this relay, with the layout it holds accepted there. */
@@ -282,6 +286,8 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
+    /** By neighbour, from the end of the connection on, which forgets its peers. */
+    private endedChannels: ReadonlyMap<string, SimulatedNativeRtcDataChannel> = new Map();
 
     constructor(dependencies: RtcRelayOverlaySession.Dependencies) {
         this.dependencies = dependencies;
@@ -365,7 +371,8 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     private getSentFrames(peerId: string): readonly string[] {
-        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map(String);
+        const channel = this.endedChannels.get(peerId) ?? this.dependencies.connection.nativePeer(peerId).channels[0];
+        return channel.sent.map(String);
     }
 
     /** Whether the row is a copy to a neighbour whose channel is closed: the relay holds it until the channel opens. */
@@ -390,6 +397,16 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     flushConfirmations(): void {
         this.dependencies.service.flushConfirmations();
+    }
+
+    async endConnection(): Promise<void> {
+        const { connection, service, multicast, neighbourPeerIds } = this.dependencies;
+        this.endedChannels = new Map(neighbourPeerIds.map((peerId) => [peerId, connection.nativePeer(peerId).channels[0]]));
+        await closeBrowserTransportResources({
+            rtcRxStreamer: service,
+            webRtcConnectionService: connection.service,
+            webRtcOverlayMulticastManager: multicast
+        });
     }
 
     acceptSnapshot(snapshot: GroupSnapshot): void {
