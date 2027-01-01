@@ -10,6 +10,7 @@ import { flushSync } from 'react-dom';
 
 import type { Tile } from '../dominoes/dominoes.ts';
 import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
+import type { Mask } from '../festival-faces/festival-faces.ts';
 import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import { battleshipGame, dominoesGame } from '../party/games.ts';
@@ -20,6 +21,7 @@ import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 export interface PrivateDraft {
     readonly deployment?: { readonly fleet: readonly number[]; readonly ship: number; readonly vertical: boolean; };
     readonly home?: boolean;
+    readonly placement?: { readonly mask: Mask; readonly selected: number; };
     readonly tile?: Tile;
 }
 

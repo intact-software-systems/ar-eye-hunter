@@ -5,6 +5,7 @@ import {
     type ComponentType
 } from 'react';
 
+import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type { SetupProps } from '../game-setup.tsx';
 import { History, MatchActions } from '../game-table.tsx';
 import {
@@ -20,8 +21,11 @@ import {
     shogiGame,
     xiangqiGame
 } from '../games.ts';
+import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import {
+    battleshipGame,
     chineseCheckersGame,
+    dominoesGame,
     goGames,
     ludoGame,
     stigespillGames,
@@ -144,6 +148,10 @@ function canRotateBoard(id: string, count: number) {
         morrisGame,
         reversiGame,
         ...goGames,
+        battleshipGame,
+        dominoesGame,
+        festivalFacesMetadata,
+        mistPatrolMetadata,
         chineseCheckersGame,
         ludoGame,
         ...stigespillGames,
