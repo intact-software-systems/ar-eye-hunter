@@ -4,11 +4,17 @@ import {
     AREA,
     computeVolume,
     createSketch,
-    GRID_SIZE
+    GRID_SIZE,
+    type Sketch
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { firstShape } from '../../../../apps/fjordfall/src/drawing/forms/first-shape.ts';
 import { shapePresets } from '../../../../apps/fjordfall/src/drawing/forms/shape-presets.ts';
 import { starterNames, starterVariation } from '../../../../apps/fjordfall/src/layers/editable-starters.ts';
+
+interface ShapedDrawing {
+    readonly shape: Sketch;
+    layers(x: number, y: number): number[];
+}
 
 it('respects authored starter depth until the player redraws it', () => {
     for (const name of starterNames) {
@@ -30,7 +36,7 @@ it.each([2, 46])('keeps a curved body full beside a detached square accent at ro
     expect(layers(24, 23).length).toBeGreaterThan(layers(33, 23).length);
 });
 
-function shapedDrawing(paint: (x: number, y: number) => number) {
+function shapedDrawing(paint: (x: number, y: number) => number): ShapedDrawing {
     const paper = createSketch();
     const grid = paper.grid.map((_, pixel) => paint(pixel % GRID_SIZE, Math.floor(pixel / GRID_SIZE)));
     const drawing = { ...paper, grid };

@@ -9,6 +9,12 @@ import {
 import { computeDrawnProfile, largestBody } from './compute-drawn-profile.ts';
 import { roundSketch } from './round-sketch.ts';
 
+interface ShapePreset {
+    readonly name: string;
+    readonly sketch: Sketch;
+    readonly active: boolean;
+}
+
 export function toTrimmedSketch(base: Sketch, cells: Uint8Array): Sketch {
     let overrides: Record<number, number> | undefined;
     for (let i = 0; i < cells.length; i++) {
@@ -23,7 +29,7 @@ export function toTrimmedSketch(base: Sketch, cells: Uint8Array): Sketch {
 export function shapePresets(sketch: Sketch) {
     const edits = Object.entries(sketch.overrides);
     const block = { ...sketch, overrides: {} };
-    const choices: { name: string; sketch: Sketch; active: boolean; }[] = [{
+    const choices: ShapePreset[] = [{
         name: 'Block',
         sketch: block,
         active: !edits.length

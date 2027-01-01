@@ -14,6 +14,11 @@ interface BodyRow {
     readonly painted: number;
 }
 
+interface ArmProfile extends ReturnType<typeof computeRoundSections> {
+    readonly rootY: number;
+    readonly centreX: number;
+}
+
 export function computeDrawnProfile(block: Sketch, body: ReadonlySet<number>, depth: number): Sketch | undefined {
     const rows = computeBodyRows(body);
     const roof = resolveRoof(rows);
@@ -113,7 +118,7 @@ function resolveRoof(rows: readonly BodyRow[]) {
 }
 
 // A broad, rounded head narrows into separate strokes. Square decorations may touch the head.
-function resolveArms(rows: readonly BodyRow[], grid: Sketch['grid']) {
+function resolveArms(rows: readonly BodyRow[], grid: Sketch['grid']): ArmProfile | undefined {
     const widest = Math.max(...rows.map((row) => row.painted));
     const head = rows.find((row) => row.painted === widest);
     if (!head || widest < 10) {
