@@ -82,7 +82,10 @@ test('failed artwork leaves game descriptions and launches available', async ({ 
     await expect(checkers).toContainText('crown your kings');
     await expect(checkers.getByRole('link')).toHaveAttribute('href', table);
     await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
-    await expect(page.locator('img')).toHaveCount(0);
+    for (const game of await page.getByRole('article').all()) {
+        await game.scrollIntoViewIfNeeded();
+        await expect(game.locator('img')).toHaveCount(0);
+    }
 });
 
 test('Back restores the same place in the unfiltered catalogue', async ({ page, hasTouch }) => {
