@@ -127,7 +127,7 @@ case "${name}" in
 		fi
 		;;
 	git)
-		if [[ "$*" == *'worktree add '* ]]; then cp -a "$2/." "${@: -2:1}/";
+		if [[ "$*" == *'worktree add '* ]]; then cp -a "$2/." "${@: -2:1}/" && mkdir -p "${@: -2:1}/node_modules";
 		elif [[ "$*" == *'worktree remove '* ]]; then rm -r -- "${@: -1:1}";
 		elif [[ "$*" == *'show '*':package-lock.json' ]]; then cat "$2/package-lock.json";
 		elif [[ "$*" == *'rev-parse --short '* ]]; then printf 'abcdef0\n';
