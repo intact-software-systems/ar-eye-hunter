@@ -9,6 +9,7 @@ import {
 import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
+import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
 
@@ -19,12 +20,23 @@ function isCopy({ message }: EdgeRoomFrame): boolean {
     return message.payload.typeId === AL_EDGE_COPY_TYPE_ID;
 }
 
-/** Makes the page's channel to a neighbour not open until the answered function is called, as while it connects again. */
-function interruptLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
+type LaneHealth = ReturnType<QRtcDataChannel['readHealth']>;
+
+/** Makes the page's channel to a neighbour report other health until the answered function is called. */
+function overrideLaneHealth(room: EdgeRoom, [sessionId, peerId]: readonly [string, string], toHealth: (health: LaneHealth) => LaneHealth): () => void {
     const lane = room.page(sessionId).readLane(peerId);
     const readHealth = lane.readHealth.bind(lane);
-    const interrupted = vi.spyOn(lane, 'readHealth').mockImplementation(() => ({ ...readHealth(), readyState: 'connecting' }));
-    return () => interrupted.mockRestore();
+    const overridden = vi.spyOn(lane, 'readHealth').mockImplementation(() => toHealth(readHealth()));
+    return () => overridden.mockRestore();
+}
+
+/** The channel is not open, as while it connects again. */
+function interruptLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
+    return overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, readyState: 'connecting' }));
+}
+
+function fillLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
+    return overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, bufferedAmount: health.flowControl.highWatermarkBytes }));
 }
 
 describe('a receipted room send over RTC whose two ends own the delivery', () => {
@@ -349,6 +361,52 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
 
             expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
         });
+    });
+
+    describe.each([
+        ['this way', undefined],
+        ['today\'s way', []]
+    ])('over a full channel, %s', (_name, sendingSessionIds) => {
+        async function createFullRoom() {
+            const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
+            await room.page('a').readSent('b');
+            return { room, drain: fillLane(room, 'a', 'b') };
+        }
+
+        it('keeps the message and sends it when there is room, also with a fallback carrier', async () => {
+            const { room, drain } = await createFullRoom();
+            const message = createRoomSend('a', 'hello');
+            const admitted = await room.page('a').enqueue(message, 'hand-over');
+            drain();
+            await room.run(300);
+
+            expect(admitted.verdict.kind).toBe('admitted');
+            expect(room.deliveredIds('b')).toEqual([message.id.msgId]);
+        });
+
+        it('refuses a message whose application asks for that', async () => {
+            const { room, drain } = await createFullRoom();
+            const message: ALMessage = { ...createRoomSend('a', 'hello'), qos: { congestion: { algo: 'reject' } } };
+            const refused = await room.page('a').enqueue(message, 'hand-over');
+            drain();
+
+            expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'congested' });
+        });
+    });
+
+    it('sends a confirmation once its full channel has room, so the message does not go again', async () => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
+        await room.page('b').readSent('a');
+        const drain = fillLane(room, 'b', 'a');
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.exchange();
+        await vi.advanceTimersByTimeAsync(100);
+        drain();
+        await room.run(1_500);
+
+        expect(room.countCopiesTo('b')).toBe(1);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
     });
 
     it('leaves no copy behind a channel that is not open when the time ends and a fallback carrier takes over', async () => {

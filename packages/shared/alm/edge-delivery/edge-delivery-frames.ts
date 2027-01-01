@@ -89,7 +89,7 @@ export interface ToEdgeConfirmationMessageInput {
 
 /** The frame that carries `message` to the recipients `copy` names: a room multicast of its own that asks for no receipt. */
 export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): ALMessage {
-    const { proof: _proof, diagnostics: _diagnostics, qos: _qos, actions, ordering: _ordering, ...envelope } = message;
+    const { proof: _proof, diagnostics: _diagnostics, qos, actions, ordering: _ordering, ...envelope } = message;
     const wire: EdgeCopyWire = {
         at: [copy.stream, copy.position, copy.lowestOpenPosition, copy.number > 1 ? 1 : 0],
         id: toALMessageIdRandomPart(message.id.msgId),
@@ -99,6 +99,8 @@ export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): AL
     };
     return {
         ...envelope,
+        // How a full channel treats the message holds for its copies; the rest of its policy is for its two ends.
+        ...(qos?.congestion === undefined ? {} : { qos: { congestion: qos.congestion } }),
         id: { ...message.id, msgId: copy.frameId },
         targets: message.targets?.mode === 'multicast'
             ? { ...message.targets, recipientPeerIds: copy.recipients }
