@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 
+import { addPageStyle } from '../page-headers/add-page-style.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('keyboard and larger text leave room to back out and place a drawing', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await page.addStyleTag({
-        content: ':root {font-size:20px} button, label, input, summary {font-size:1rem !important}'
-    });
+    await addPageStyle(page, ':root {font-size:20px} button, label, input, summary {font-size:1rem !important}');
     await button(page, 'Ideas').press('Enter');
     await button(page, 'Use starter').press('Enter');
     await button(page, 'More tools').press('Enter');

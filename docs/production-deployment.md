@@ -146,6 +146,30 @@ build and the deploy step:
   cancels a run that is still waiting, and then deploys the older files again.
   Pages opened before it may need a reload.
 
+## Page headers
+
+The builds of Grumpy Town, Dropworks, Rallar Table and Fjordfall write a `_headers` file into `dist`
+([D1498](./decisions/alm/d1498.md)). Cloudflare serves its headers with every published file and never
+serves the file itself. `scripts/page-headers/` owns the policy: Content-Security-Policy with
+`frame-ancestors 'none'`, Permissions-Policy, Referrer-Policy, Strict-Transport-Security and
+X-Content-Type-Options.
+
+- A game that starts to use something new, such as another origin, a device feature or a frame, states it
+  as a need in `createPageHeadersPlugin` in its `vite.config.ts`.
+- The policy names the API that `VITE_RALLAR_API_BASE_URL` gives at build time. Rallar Table reaches
+  the API through its own origin.
+- `vite preview` serves the same headers, so check a change on the built page. `vite dev` serves none.
+  The `page-headers.spec.ts` of each game in `tests/playwright/` fails on whatever the browser refuses.
+  `npx playwright test --config apps/<game>/iphone.config.ts` plays the same journey in WebKit, the engine of
+  Safari, on the screen of an iPhone. It needs `npx playwright install webkit`. The Games Release Gate runs both.
+  WebKit has no camera of its own there, so only Chromium scans an invitation.
+- See what a live page serves with `curl -I` and the page's address.
+- After a change of the policy, open each game on a phone and join a friend; in Rallar Table also scan an invitation. A
+  browser reports what it refuses only in its own console.
+- If something is refused, roll that game's Worker back in the Cloudflare dashboard, which brings back that version's
+  headers too. Then merge a revert before anything else, because the next push to `main` publishes all games again.
+- Fjordfall opens its stored page first, so its players close the game everywhere and open it again to get the change.
+
 ## Game Workers
 
 Table, Game Night, Cards and Party package the built assets and server entry

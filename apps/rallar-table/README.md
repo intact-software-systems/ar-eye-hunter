@@ -425,6 +425,9 @@ See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casu
 Run `npm --workspace rallar-table test`, `npm --workspace rallar-table run build` and
 `npm --workspace rallar-table run test:browser`. The last command needs Playwright Chromium and
 Bun and starts its own API and Vite servers on ports 18281 and 5281.
+`npx playwright test --config apps/rallar-table/built-page.config.ts` tests the built page with the
+[headers](../../docs/production-deployment.md#page-headers) it is deployed with, on the same ports.
+`apps/rallar-table/iphone.config.ts` plays that test in WebKit on the screen of an iPhone, without the camera scan.
 
 ## Rallar diagnostics for field tests
 

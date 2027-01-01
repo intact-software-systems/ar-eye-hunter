@@ -7,7 +7,11 @@ import {
     it
 } from 'vitest';
 
+import dropworksIphone from '../../../apps/dropworks/iphone.config.ts';
+import fjordfallIphone from '../../../apps/fjordfall/iphone.config.ts';
 import fjordfallSmokeConfig from '../../../apps/fjordfall/smoke.config.ts';
+import grumpyTownIphone from '../../../apps/grumpy-town/iphone.config.ts';
+import rallarTableIphone from '../../../apps/rallar-table/iphone.config.ts';
 import rallarTableConfig from '../../../apps/rallar-table/playwright.config.ts';
 
 interface WorkflowStep {
@@ -115,7 +119,7 @@ describe('Games Release Gate lanes', () => {
         const jobs = { ...gamesReleaseGate.jobs, ...fjordfallObservation.jobs };
         const commands = Object.values(jobs).flatMap((job) => job.steps ?? []).filter((step) => step.run?.includes('playwright test --config apps/fjordfall/'));
 
-        expect(commands).toHaveLength(3);
+        expect(commands).toHaveLength(4);
         for (const step of commands) {
             expect(step.shell).toBe('xvfb-run -a bash --noprofile --norc -eo pipefail {0}');
             expect(step.env?.FJORDFALL_CHROMIUM_RENDERER).toBe('mesa');
@@ -128,6 +132,25 @@ describe('Games Release Gate lanes', () => {
         for (const step of Object.values(gamesReleaseGate.jobs).flatMap((job) => job.steps ?? []).filter(isUpload)) {
             expect(step.with?.path).not.toContain('tmp/fjordfall-multiplayer');
         }
+    });
+
+    it.each([
+        { game: 'dropworks', lane: 'e2e-game-rooms', iphone: dropworksIphone },
+        { game: 'grumpy-town', lane: 'e2e-game-rooms', iphone: grumpyTownIphone },
+        { game: 'rallar-table', lane: 'e2e-rallar-table', iphone: rallarTableIphone },
+        { game: 'fjordfall', lane: 'fjordfall-multiplayer', iphone: fjordfallIphone }
+    ])('plays $game in WebKit on an iPhone screen, after its lane installed WebKit', ({ game, lane, iphone }) => {
+        const steps = gamesReleaseGate.jobs[lane].steps ?? [];
+        const install = steps.findIndex((step) => step.run === 'npx playwright install --with-deps webkit');
+        const journey = steps.findIndex((step) => step.run?.includes(`--config apps/${game}/iphone.config.ts`));
+
+        expect(install).toBeGreaterThan(-1);
+        expect(journey).toBeGreaterThan(install);
+        expect(iphone.testMatch).toBe('**/page-headers.spec.ts');
+        expect(iphone.use).toMatchObject({ defaultBrowserType: 'webkit', isMobile: true, hasTouch: true });
+        // Both would keep the journey on Chromium.
+        expect(iphone.use).not.toHaveProperty('browserName');
+        expect(iphone.use).not.toHaveProperty('launchOptions');
     });
 
     it('routes game Bun tests through the split script', () => {
@@ -153,13 +176,17 @@ describe('Games Release Gate lanes', () => {
         ]);
     });
 
-    it('keeps Rallar Table account and code snapshots out of game-room artifacts', () => {
+    it('keeps Rallar Table and Fjordfall account and code snapshots out of game-room artifacts', () => {
         const steps = Object.values(gamesReleaseGate.jobs).flatMap((job) => job.steps ?? []);
         const uploads = steps.filter(isUpload);
         const paths = uploads.flatMap((step) => step.with?.path?.trim().split('\n') ?? []);
-        const snapshot = 'tmp/rallar-table-playwright/friend/error-context.md';
+        const snapshots = [
+            'tmp/rallar-table-playwright/friend/error-context.md',
+            `${rallarTableIphone.outputDir?.replace('../../', '')}/friend/error-context.md`,
+            `${fjordfallIphone.outputDir?.replace('../../', '')}/friend/error-context.md`
+        ];
 
         expect(paths).toContain('tmp/dropworks-playwright');
-        expect(paths.filter((pattern) => path.matchesGlob(snapshot, path.join(pattern, '**')))).toEqual([]);
+        expect(paths.filter((pattern) => snapshots.some((snapshot) => path.matchesGlob(snapshot, path.join(pattern, '**'))))).toEqual([]);
     });
 });

@@ -7,15 +7,14 @@
     <title>Fjordfall · Studio</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon-180.png">
+    <style>
+    body { margin: 0; background: #101820; }
+    #opening { color: #d4fff4; text-align: center; margin: 40vh auto; font: 600 18px system-ui; }
+    </style>
   </head>
-  <body style="margin:0;background:#101820">
+  <body>
     <div id="root">
-      <p
-        role="status"
-        style="color:#d4fff4;text-align:center;margin:40vh auto;font:600 18px system-ui"
-      >
-        Opening Fjordfall…
-      </p>
+      <p id="opening" role="status">Opening Fjordfall…</p>
     </div>
     <script type="module" src="/src/install-random-uuid.ts"></script>
     <script type="module" src="/src/main.tsx"></script>
