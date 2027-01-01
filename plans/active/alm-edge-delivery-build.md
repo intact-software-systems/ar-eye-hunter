@@ -153,7 +153,10 @@ of its own.
 7. **Pages that join, leave, crash, come back and freeze** (built). Two faults of this way found and fixed. See "When the
    room changes".
 
-After that, in this order and not yet in detail: the conformance lane; measuring the hold.
+8. **The conformance lane** (run on the in-memory API before the last changes, one repair open). See "The conformance lane, both
+   ways".
+
+After that, not yet in detail: measuring the hold.
 
 - **A receiver that reloaded too.** Its tab forgot what it had handed its application. It hears a message again if its
   confirmation did not reach the sender, or if the sender hands the message to the server, which gets the whole audience of a
@@ -221,6 +224,82 @@ and gets what is still open for it, and the tab still knows what it had handed o
 **A frozen page that no event told**, as on a laptop that sleeps or behind a long task, keeps its connection: its clock counts what it
 slept, and widens by 2 ms a second. Its neighbours see an open link, and the dead-link report counts closed ones alone. So the
 rows above hold for it. Whether the browser keeps the links that long is not tested.
+
+## The conformance lane, both ways
+
+The lane's own cells run with the setting on through a second Playwright config. It adds one connect option to each page, and
+nothing starts it by itself. The lane's own config and recipes are as they were. The command, and without `--config` the baseline:
+
+```sh
+RALLAR_BLACK_BOX_ALM_CARRIERS=rtc RALLAR_BLACK_BOX_ALM_SCOPE=full npm run test:rallar:full-stack:memory:alm -- \
+  --workers=1 --trace off --config apps/rallar-black-box/playwright.full-stack-edge-delivery.config.ts
+```
+
+A hold or a drop of the lane names a message's type or id, or ACKs. Edge delivery puts both in frames of its own, so at first
+none of them did anything. A scripted fault now meets a copy by the message in it, and a confirmation as an ACK.
+
+Scope `full`, one machine with 4 cores beside other benches, commits `9e91b9126` to `e0533cefb`. Cells that passed:
+
+| Family           | `rtc`, off | `rtc`, on | `rtc-with-ws-fallback`, off | `rtc-with-ws-fallback`, on |
+| ---------------- | ---------- | --------- | --------------------------- | -------------------------- |
+| `two-agent`      | 47 of 47   | 43 of 47  | 42 of 42                    | 37 of 42                   |
+| `addressed`      | 5 of 5     | 5 of 5    | 7 of 7                      | 7 of 7                     |
+| `three-agent`    | 29 of 29   | 24 of 29  | 19 of 19                    | 16 of 19                   |
+| `same-principal` | 5 of 5     | 5 of 5    | 4 of 4                      | 4 of 4                     |
+| `four-role`      | 6 of 6     | 6 of 6    | 6 of 6                      | 6 of 6                     |
+| `same-context`   | 2 of 2     | 1 of 2    | 1 of 1                      | 1 of 1                     |
+
+Twice the whole machine stood still for 27 s and more, and the family stopped there. The cells left over ran on their own, and count
+as that run says. The commits after `e0533cefb` change what is confirmed, how long a copy waits and which sends go this way, so the
+families are to run again on the last one.
+
+**Repaired.** The first was found here and repaired otherwise later. Each has a test that failed before.
+
+| What an application or an operator saw                                                                                                                               | Cell                                              | Repair                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------- |
+| A best-effort message that asks for a receipt waited at a full channel and ended `failed`, `receipt-exhausted`. Today it is refused at once: `rejected`, `congested` | `backpressure-refused`, `backpressure-hands-over` | No best-effort send goes this way any more         |
+| `held-send-expired` named the id of a copy, which no application knows                                                                                               | `deadline-expiry`                                 | It names the message                               |
+| `readUsage().congestionEpisodes` never ended an episode, and `readLinkEstimateDiagnostics()` counted a message sent again as one that needed no resend               | none, found beside the one above                  | The wait and the resends are stated of the message |
+
+**Open: a send while no channel is open.** The time over RTC starts at the send. Today it starts when the first copy leaves, as
+`docs/rallar-api-reference.md` says: until then the handle waits, to the message's deadline if need be. So over `rtc` alone a send ends `failed`
+after 8 s although nothing left the page. If a channel opens later, the message still arrives, after its failure. If the page
+reloads in between, it is lost (`checkpoint-recovery`, whose page holds the message for 17 s before it reloads). The repair belongs in the sender's ledger: until a first copy of the message has
+left, its end is the message's deadline, and the first that leaves starts the 8 s. `EdgeCopyOutcomes` already knows
+of which messages a copy has left. With a fallback carrier nothing changes, as three attempts without a channel hand the message over.
+
+**What fails because the cell looks inside today's way.** Nothing was weakened for these. Where the rest of the cell did not run, a
+copy of the cell without that line ran once, and it passed except where the table says otherwise. For the last row, the events of the
+run itself say it.
+
+| Cell                                                        | The line that cannot hold                                                                     | What the application gets                                                                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `delivery-lifecycle`                                        | The sender admits a control `al.control.ack.v3`; `confirmedHopPeerIds` is not empty           | The same states, and the receiver in `confirmedRecipientPeerIds`                                                                    |
+| `receipted-relay-path` (`rtc`)                              | One confirmed hop beside two confirmed recipients proves the relay                            | Both recipients confirm                                                                                                             |
+| `missing-recipient-retry`                                   | The second copy is a `duplicate` of the first by its id and type                              | The second copy repairs the send                                                                                                    |
+| `not-yet-in-sync-expires`, `fenced-catch-up`                | The receiver refuses a message of the cell's type; the sender admits a `not-yet-in-sync` NACK | The refusal is stated, for a message of type `al.edge.copy` with the same trace. It expires, or arrives once after the roster moved |
+| `unsigned-ack-refused`, `forged-recipient-ack` (`rtc`)      | The ACK is refused as `missing-proof`                                                         | It is refused, as no message waits for an ACK, and counts for nobody                                                                |
+| `checkpoint-recovery`, `flush-on-hide` (`rtc`)              | The restored store claims a row of its work queue                                             | The second delivers after the reload. The first is the open repair above                                                            |
+| `receipt-exhausted-fallback`, `hand-over-reload-checkpoint` | The server's copy is refused as a `duplicate` on arrival                                      | The page admits it, and the application hears the message once                                                                      |
+
+**The same meaning, field by field.** Compared on the same room with both ways: all confirm, one copy lost, a deadline of 5 s, a cancel, a hand-over,
+and a sender that some members no longer hold for a member.
+
+| What is read                                                               | Today                                                                                   | This way                                                                                                          |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `state`, `failure`, `receiptAlgo`                                          |                                                                                         | The same, but for the open repair above                                                                           |
+| `confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`                 |                                                                                         | The same                                                                                                          |
+| `expectedRecipientPeerIds`                                                 | In the order of the audience                                                            | The confirmed first                                                                                               |
+| `confirmedHopPeerIds`, `unconfirmedHopPeerIds`                             | The neighbours                                                                          | Empty, as for a send over WS                                                                                      |
+| `refusedRecipientPeerIds`, `relayRejection`                                | Those that refused in their own word                                                    | Empty: a copy asks for no answer, so a refusal reads as not confirmed. In the cases compared both ways were empty |
+| `outsideAudienceRecipientPeerIds`                                          | Those on a granted topic who have not subscribed                                        | Empty, as such sends go today's way                                                                               |
+| `attempts`                                                                 | One row for each frame and neighbour                                                    | The same; fewer resends in 8 s                                                                                    |
+| `reason` of an ended receipt                                               | "The receipt ran out of retries after 3 of 3."                                          | "1 of 4 recipients did not confirm in time"                                                                       |
+| A receiver that is behind the room                                         | `not-yet-in-sync-exhausted` can hand the message over before the receipt's time is over | It goes to the server when the time over RTC is over                                                              |
+| Outbound `control-admission`, `receipt-confirmation`, `rtc-ack-submission` | One for each ACK                                                                        | None: a confirmation is a message of type `al.edge.confirmation`                                                  |
+| `admission-outcome` of a receiver, and `commit-phases`                     | The message's id and type                                                               | The copy's. The trace is the message's                                                                            |
+
+**Not run:** the PostgreSQL API, the cluster, the severe environment, and `ws`, which has no edge delivery.
 
 ## Saving who confirmed, or sending to everybody again
 
