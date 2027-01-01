@@ -6,7 +6,12 @@ import {
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 import { jsonEquals } from '../../../../packages/shared/repository/state-utils.ts';
 
+import type { Position } from '../../src/go/go.ts';
+import type { goGames } from '../../src/party/games.ts';
+import type { Match } from '../../src/table-match.ts';
+import type { CupAssignment, CupState } from '../../src/tournament/cup.ts';
 import { entrantLimit } from '../../src/tournament/roster.ts';
+import type { RoundMatch } from '../round-match.ts';
 import type { Roster } from './compute-roster.ts';
 import {
     createCup,
@@ -18,8 +23,21 @@ import { decodeDraw } from './decode-draw.ts';
 import { isTournamentCommand } from './is-tournament-command.ts';
 import type { TournamentSnapshot, TournamentStorage } from './tournament-journal.ts';
 
+interface StoredCup extends CupState {
+    readonly assignments: readonly StoredAssignment[];
+}
+
+interface StoredAssignment extends CupAssignment {
+    readonly play: RoundMatch | StoredGo | null;
+}
+
+interface StoredGo {
+    readonly game: typeof goGames[number]['id'];
+    readonly match: Match<Omit<Position, 'history'>>;
+}
+
 // Go's accepted moves reconstruct every superko key. Keep the final board for the replay comparison.
-export function toStoredCup(cup: Cup) {
+export function toStoredCup(cup: Cup): StoredCup {
     const assignments = cup.assignments.map((assignment) => {
         const { play } = assignment;
         if (play?.game !== 'go' && play?.game !== 'go-13' && play?.game !== 'go-19') {

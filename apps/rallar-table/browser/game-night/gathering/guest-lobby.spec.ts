@@ -4,9 +4,14 @@ import {
     type Page
 } from '@playwright/test';
 
-import { checkersTitle, register } from '../players.ts';
-
-import { copyInvitation, createGameNight, expectVisitor, join, openInvitation } from './guest-lobby.ts';
+import { checkersTitle, register } from '../../players.ts';
+import {
+    copyInvitation,
+    createGameNight,
+    expectVisitor,
+    join,
+    openInvitation
+} from '../guest-lobby.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 

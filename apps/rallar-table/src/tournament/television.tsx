@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
+import { RoundBoard } from '../game-night/round-table.tsx';
 import { nightGames } from '../game-night/round.ts';
+import { turnLabel } from '../game-night/turn-label.ts';
 import { InvitationQr } from '../table-invitation.tsx';
 import { equipmentLabel, reportLabel, type AssignmentView, type CupView } from './cup.ts';
 import { screenLabel } from './entrant-label.ts';

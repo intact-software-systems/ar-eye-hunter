@@ -4,18 +4,18 @@ import {
     type Page
 } from '@playwright/test';
 
-import { raceGames } from '../../tests/game-night/event-games.ts';
-import { oceanWin } from '../../tests/tournament/replay/race-finishes.ts';
-import { createGameNight } from '../game-night/guest-lobby.ts';
+import { raceGames } from '../../../tests/game-night/event-games.ts';
+import { oceanWin } from '../../../tests/tournament/replay/race-finishes.ts';
+import { createGameNight } from '../../game-night/guest-lobby.ts';
 import {
     moveMarble,
     playDiceTurn,
     readOpeningRoll,
     readRoll
-} from '../game-night/race-turns.ts';
-import { movesList } from '../game-night/won-rounds.ts';
-import { expectTextContrast } from './expect-text-contrast.ts';
-import { startStationFinal } from './knockout.ts';
+} from '../../game-night/race-turns.ts';
+import { movesList } from '../../game-night/won-rounds.ts';
+import { expectTextContrast } from '../expect-text-contrast.ts';
+import { startStationFinal } from '../knockout.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');

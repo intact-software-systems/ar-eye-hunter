@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { createSeededRandom } from '../../../../packages/shared/random/create-seeded-random.ts';
 
-import { computerLevels } from '../../src/library/difficulty.ts';
+import { computerLevels } from '../../src/library/computer-levels.ts';
 import { chooseTurn } from '../../src/word-ferries/choose-turn.ts';
 import {
     cargo,

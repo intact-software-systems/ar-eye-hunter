@@ -16,7 +16,8 @@ import { createRoundMatch, toVisibleMatch } from '../../../server/round-match.ts
 import * as Backgammon from '../../../src/backgammon/choose-turn.ts';
 import { isPosition } from '../../../src/backgammon/is-position.ts';
 import * as ChineseCheckers from '../../../src/chinese-checkers/choose-turn.ts';
-import { RoundBoard, turnLabel } from '../../../src/game-night/round-table.tsx';
+import { RoundBoard } from '../../../src/game-night/round-table.tsx';
+import { turnLabel } from '../../../src/game-night/turn-label.ts';
 import * as Ludo from '../../../src/ludo/choose-turn.ts';
 import * as diceSource from '../../../src/roll-die.ts';
 import { mockDice } from '../../tournament/replay/mock-dice.ts';

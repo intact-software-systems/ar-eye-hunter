@@ -4,129 +4,47 @@ import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { BackgammonBoard } from '../backgammon/backgammon-board.tsx';
-import * as Backgammon from '../backgammon/backgammon.ts';
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import type { View } from '../battleship/battleship.ts';
-import { battleship } from '../battleship/battleship.ts';
 import { BlackHoleBoard } from '../black-hole/black-hole-board.tsx';
-import * as BlackHole from '../black-hole/black-hole.ts';
 import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
-import * as Checkers from '../checkers/checkers.ts';
 import { ChessBoard } from '../chess/chess-board.tsx';
-import * as Chess from '../chess/chess.ts';
 import { ChineseCheckersBoard } from '../chinese-checkers/chinese-checkers-board.tsx';
-import { chineseCheckers } from '../chinese-checkers/chinese-checkers.ts';
 import { DominoesBoard } from '../dominoes/dominoes-board.tsx';
-import { dominoes } from '../dominoes/dominoes.ts';
 import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
-import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
 import { GoBoard } from '../go/go-board.tsx';
-import * as Go from '../go/go.ts';
 import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
-import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
-import * as Hex from '../hex/hex.ts';
 import { HnefataflBoard } from '../hnefatafl/hnefatafl-board.tsx';
-import * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
 import { SaveTable } from '../install/save-table.tsx';
 import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
 import { LudoBoard } from '../ludo/ludo-board.tsx';
-import { ludo } from '../ludo/ludo.ts';
 import { MancalaBoard } from '../mancala/mancala-board.tsx';
-import * as Mancala from '../mancala/mancala.ts';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
-import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import { MorrisBoard } from '../morris/morris-board.tsx';
-import * as Morris from '../morris/morris.ts';
 import { NightMarketBoard } from '../night-market/night-market-board.tsx';
-import { seatColours } from '../party/seat-colours.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
-import * as Reversi from '../reversi/reversi.ts';
 import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
 import { ShogiBoard } from '../shogi/shogi-board.tsx';
-import * as Shogi from '../shogi/shogi.ts';
 import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
-import * as SignalRuns from '../signal-runs/signal-runs.ts';
-import * as Stigespill from '../stigespill/stigespill.ts';
-import * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { BoardProps, TurnState } from '../table-match.ts';
 import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
 import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
 import { XiangqiBoard } from '../xiangqi/xiangqi-board.tsx';
-import * as Xiangqi from '../xiangqi/xiangqi.ts';
 import {
     nightGames,
     timeExpired,
     type PublicPositions,
     type RoundView
 } from './round.ts';
+import { playerLabel, turnLabel } from './turn-label.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {
     onBack(): void;
-}
-
-const sides = {
-    dominoes: dominoes.colours(2),
-    ludo: ludo.colours(2),
-    backgammon: Backgammon.colours,
-    'chinese-checkers': chineseCheckers.colours(2),
-    'lantern-case': seatColours,
-    'word-ferries': seatColours,
-    'night-market': seatColours,
-    waypoints: seatColours,
-    'festival-faces': seatColours,
-    'ridge-lines': seatColours,
-    'mist-patrol': MistPatrol.colours,
-    'signal-runs': SignalRuns.colours,
-    'harbor-tiles': HarborTiles.colours,
-    sugoroku: Sugoroku.colours,
-    stigespill: Stigespill.colours,
-    'stigespill-tactical': Stigespill.colours,
-    'black-hole': BlackHole.colours,
-    checkers: Checkers.colours,
-    xiangqi: Xiangqi.colours,
-    shogi: Shogi.colours,
-    chess: Chess.colours,
-    battleship: battleship.colours(2),
-    go: Go.colours,
-    'go-13': Go.colours,
-    'go-19': Go.colours,
-    hex: Hex.colours,
-    'nine-mens-morris': Morris.colours,
-    mancala: Mancala.colours,
-    hnefatafl: Hnefatafl.colours,
-    reversi: Reversi.colours,
-    'four-in-a-row': FourInARow.colours
-};
-
-export function turnLabel({ game, seat, match, paused, interrupted }: RoundView) {
-    if (interrupted) {
-        return 'Round interrupted · no winner';
-    }
-    if (!match) {
-        return 'Waiting for opponent';
-    }
-    const winner = match.result?.winner;
-    if (winner === 'draw') {
-        return 'Draw';
-    }
-    if (winner !== undefined && seat === null) {
-        return sides[game][winner] + ' won';
-    }
-    if (winner !== undefined) {
-        return seat === winner ? 'You won' : 'You lost';
-    }
-    if (paused) {
-        return 'Waiting for reconnect…';
-    }
-    if (seat === null) {
-        return sides[game][match.position.side] + ' to move';
-    }
-    return seat === match.position.side ? 'Your turn' : 'Opponent’s turn';
 }
 
 export function OtherTableStatus(props: Omit<RoundConnection, 'watch'>) {
@@ -162,12 +80,11 @@ function TurnClock({ deadline }: { readonly deadline: number; }) {
 
 function RoundStatus({ round, mode }: RoundStatusProps) {
     const { view, status, retry } = round;
-    const player = view?.seat != null ? 'You · ' + sides[view.game][view.seat] : 'Player';
     const label = status === 'online' ? view && turnLabel(view) : connectionLabels[status];
     return (
         <>
             <div className="round-status" role="status">
-                <span>{mode === 'play' ? player : 'Watching'}</span>
+                <span>{mode === 'play' ? playerLabel(view) : 'Watching'}</span>
                 <strong>{label}</strong>
             </div>
             {view?.turnDeadline !== undefined && <TurnClock key={view.turnDeadline} deadline={view.turnDeadline} />}
