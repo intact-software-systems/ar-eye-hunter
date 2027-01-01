@@ -114,9 +114,9 @@ export function resolveEndedTurnAlertsSelector(
     if (isMemberDeparture(command)) {
         return toPlayerTurnAlertsSelector(command.aggregateRef, command.targetPrincipalId);
     }
-    const endsRoom = command.operation === 'updateGroup' && command.input.status !== null &&
+    const endsGroup = command.operation === 'updateGroup' && command.input.status !== null &&
         command.input.status !== 'active';
-    return endsRoom ? toRoomTurnAlertsSelector(command.aggregateRef) : null;
+    return endsGroup ? toRoomTurnAlertsSelector(command.aggregateRef) : null;
 }
 
 type MemberDepartureCommand = Extract<

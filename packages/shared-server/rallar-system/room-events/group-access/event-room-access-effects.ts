@@ -142,8 +142,8 @@ export class EventRoomAccessEffects {
     }
 }
 
-function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, change: RoomChange): GroupMutationCommand {
-    const stamp = computeSha256CanonicalJson({
+function computeRoomChangeStamp(input: EventRoomAccessEffects.Input, roomRef: GroupRef, change: RoomChange): string {
+    return computeSha256CanonicalJson({
         request: input.requestId,
         lobby: input.lobbyRef.groupId,
         group: roomRef.groupId,
@@ -151,6 +151,10 @@ function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, cha
         operation: change.kind,
         principal: 'principal' in change ? change.principal : null
     });
+}
+
+function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, change: RoomChange): GroupMutationCommand {
+    const stamp = computeRoomChangeStamp(input, roomRef, change);
     const requestId = 'event-' + stamp;
     const actor = { actorPrincipalId: input.actor?.principalId, actorSessionId: input.actor?.sessionId, requestId };
     const scope = { scope: roomRef, groupId: roomRef.groupId };

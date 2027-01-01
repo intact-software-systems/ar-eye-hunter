@@ -289,9 +289,9 @@ function toExactReadResult(
     decoders: GroupStateMutationExactReadDecoders
 ): GroupStateMutationExactEntries {
     const group = findSlotSelection(selections, 'group');
-    const summary = findSlotSelection(selections, 'presence-summary');
-    const presenceSummaries = (summary?.entries ?? []).map((entry) => decoders.presenceSummary(entry));
-    const records = (group?.entries ?? []).map((entry) => decoders.group(entry));
+    const presenceSummaries = liveSlotEntries(selections, 'presence-summary')
+        .map((entry) => decoders.presenceSummary(entry));
+    const records = liveSlotEntries(selections, 'group').map((entry) => decoders.group(entry));
     const retirement = records.find((entry) => isRetiredGroupIdentity(entry.value));
     return {
         ...readScheduledEntries(input.aggregateRef, selections),
@@ -382,9 +382,9 @@ function toExactGroupSnapshot(
     return {
         status: 'read',
         snapshot: decoders.groupSnapshot({
-            group: findSlotSelection(selections, 'group')?.entries[0],
+            group: liveSlotEntries(selections, 'group')[0],
             members: liveSlotEntries(selections, 'roster'),
-            summary: findSlotSelection(selections, 'presence-summary')?.entries[0],
+            summary: liveSlotEntries(selections, 'presence-summary')[0],
             sessions: liveSlotEntries(selections, 'sessions'),
             publicationGrants: canonicalStoredPublicationGrants(
                 liveSlotEntries(selections, 'publication-grants'),
