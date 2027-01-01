@@ -30,6 +30,8 @@ type AttemptSettlement = Extract<ALDeliverySettlement, { kind: 'attempt-started'
 export class EdgeCopyOutcomes {
     /** The carrier gave a copy up that it had admitted. */
     readonly refusals: SynchronousNotifications<EdgeCopyOutcomes.FollowedCopy>;
+    /** The id of a message each time a copy of it left the page for a neighbour. */
+    readonly departures: SynchronousNotifications<string>;
     /** A confirmation carries no message, so nobody is told of it; only a page that goes waits for it to leave. */
     readonly confirmations = new EdgeConfirmationsUnderway();
     private readonly settlements: ALDeliverySettlementSink;
@@ -44,6 +46,9 @@ export class EdgeCopyOutcomes {
         this.settlements = settlements;
         this.refusals = new SynchronousNotifications((error) => {
             console.error('Error taking the refusal of an edge delivery copy', error);
+        });
+        this.departures = new SynchronousNotifications((error) => {
+            console.error('Error taking the departure of an edge delivery copy', error);
         });
     }
 
@@ -93,6 +98,7 @@ export class EdgeCopyOutcomes {
         this.frames.set(attempt.msgId, { ...frame, isResend });
         if (attempt.kind === 'attempt-settled' && attempt.outcome === 'sent') {
             this.sentMsgIds.set(msgId, true);
+            this.departures.publishLatest(msgId);
         }
         return {
             ...attempt,

@@ -14,8 +14,8 @@ const MAX_ENDED_SENDS = 4_096;
  */
 const EVERY_WAY_COPY = 3;
 
-/** As often as today's receipts are waited for again, each of which a page that stands still stretches as well. */
-const MAX_STANDSTILLS = 3;
+/** One that is credited and one more that gives time to read. With a third, a page that stops irregularly misses the hand-over more often. */
+const MAX_STANDSTILLS = 2;
 
 /** What the sender waits for from one recipient that has not confirmed. */
 interface OwedConfirmation {
@@ -35,7 +35,8 @@ interface OpenSend<Message> {
     readonly send: EdgeSenderLedger.Send<Message>;
     readonly stream: EdgeSendStream;
     readonly position: number;
-    endsAtMs: number;
+    /** Undefined until a copy left the page: a wait for an open channel takes nothing of the time for confirmations. */
+    endsAtMs: number | undefined;
     /** How often time in which the page stood still was passed over for it. */
     standstills: number;
     /** The carrier still decides on the first copy, and may refuse it: no second one goes before that. */
@@ -91,7 +92,10 @@ export namespace EdgeSenderLedger {
         readonly openFrameIds: readonly string[];
         readonly hasFallback: boolean;
         readonly isSaved: boolean;
-        readonly endsAtMs: number;
+        /** Undefined while no copy has left the page. */
+        readonly endsAtMs: number | undefined;
+        /** How long it waits for its confirmations once a copy has left. */
+        readonly endAfterMs: number;
     }
 
     export interface Statement {
@@ -180,7 +184,7 @@ export class EdgeSenderLedger<Message> {
         const opened: OpenSend<Message> = {
             send,
             ...this.streams.takePosition(send.streamKey, send.msgId),
-            endsAtMs: Math.min(nowMs + send.endAfterMs, send.expiresAtMs),
+            endsAtMs: undefined,
             standstills: 0,
             isAdmitting: state === 'admitting',
             copiesAtMs: [],
@@ -198,6 +202,15 @@ export class EdgeSenderLedger<Message> {
         if (opened !== undefined) {
             opened.isAdmitting = false;
             this.earliestDueAtMs = Math.min(this.earliestDueAtMs, computeEarliestDueAtMs([opened]));
+        }
+    }
+
+    /** A copy of the send left the page. With the first one, the time for its confirmations starts. */
+    acceptDeparture(msgId: string, nowMs: number): void {
+        const opened = this.open.get(msgId);
+        if (opened !== undefined && opened.endsAtMs === undefined) {
+            opened.endsAtMs = Math.min(nowMs + opened.send.endAfterMs, opened.send.expiresAtMs);
+            this.earliestDueAtMs = Math.min(this.earliestDueAtMs, opened.endsAtMs);
         }
     }
 
@@ -317,7 +330,7 @@ export class EdgeSenderLedger<Message> {
      * A page that was frozen, or whose device slept, has yet to read what came meanwhile. That time does not count, as the
      * time without a page does not (D1406): the send ends as much later, and whoever is still missing gets a copy after one
      * more wait. Never two such waits in a row, so that a page whose timers are always that late sends too. A page that
-     * stands still again and again only gets the time to read, a few times, so that the fallback carrier has its turn.
+     * stands still again only gets the time to read, and only once more, so that the fallback carrier has its turn.
      */
     private passOverStandstill(opened: OpenSend<Message>, nowMs: number): void {
         const { maxMs } = this.policy.resendWait;
@@ -327,8 +340,10 @@ export class EdgeSenderLedger<Message> {
         }
         opened.standstills += 1;
         const creditMs = opened.standstills === 1 ? standstillMs : 0;
-        const endsAtMs = Math.max(opened.endsAtMs + creditMs, nowMs + maxMs);
-        opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
+        if (opened.endsAtMs !== undefined) {
+            const endsAtMs = Math.max(opened.endsAtMs + creditMs, nowMs + maxMs);
+            opened.endsAtMs = Math.min(endsAtMs, opened.send.expiresAtMs);
+        }
         for (const [recipient, owed] of opened.owed) {
             if (owed.dueAtMs <= nowMs && owed.dueFor !== 'standstill') {
                 opened.owed.set(recipient, { ...owed, dueAtMs: nowMs + owed.waitMs, dueFor: 'standstill' });
@@ -337,7 +352,7 @@ export class EdgeSenderLedger<Message> {
     }
 
     private takeEnds(nowMs: number): Pick<EdgeSenderLedger.DueWork<Message>, 'unconfirmed' | 'expired'> {
-        const ending = [...this.open.values()].filter(({ endsAtMs }) => endsAtMs <= nowMs);
+        const ending = [...this.open.values()].filter((opened) => getEndsAtMs(opened) <= nowMs);
         const expired = ending.filter(({ send }) => send.expiresAtMs <= nowMs);
         const unconfirmed = ending.filter(({ send }) => send.expiresAtMs > nowMs);
         expired.forEach(({ send }) => this.closeSend(send.msgId));
@@ -473,13 +488,17 @@ function replaceFrames<Message>(
 
 function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): number {
     let earliestMs = Infinity;
-    for (const { owed, endsAtMs, isAdmitting } of sends) {
-        earliestMs = Math.min(earliestMs, endsAtMs);
-        for (const { dueAtMs } of isAdmitting ? [] : owed.values()) {
+    for (const opened of sends) {
+        earliestMs = Math.min(earliestMs, getEndsAtMs(opened));
+        for (const { dueAtMs } of opened.isAdmitting ? [] : opened.owed.values()) {
             earliestMs = Math.min(earliestMs, dueAtMs);
         }
     }
     return earliestMs;
+}
+
+function getEndsAtMs({ endsAtMs, send }: OpenSend<unknown>): number {
+    return endsAtMs ?? send.expiresAtMs;
 }
 
 function toReceipt<Message>(
@@ -493,6 +512,7 @@ function toReceipt<Message>(
         openFrameIds: [...openFrameIds.values()],
         hasFallback: send.hasFallback,
         isSaved: send.isSaved,
-        endsAtMs
+        endsAtMs,
+        endAfterMs: send.endAfterMs
     };
 }

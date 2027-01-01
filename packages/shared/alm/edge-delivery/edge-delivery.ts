@@ -94,7 +94,7 @@ export class EdgeDelivery {
     private readonly receiver: EdgeReceiverLedger;
     /** The rooms this page confirms in, by the key its ledger knows them by. */
     private readonly roomRefs = new Map<string, GroupRef>();
-    private readonly refusals: { unsubscribe(): void; };
+    private readonly outcomes: readonly { unsubscribe(): void; }[];
     private disposed = false;
 
     constructor(dependencies: EdgeDelivery.Dependencies) {
@@ -106,16 +106,22 @@ export class EdgeDelivery {
             newFrameId: () => newALMessageId(dependencies.selfSessionId)
         });
         this.receiver = new EdgeReceiverLedger({ policy: policy.receiver, random });
-        this.refusals = outcomes.refusals.subscribe(({ msgId, number }) => {
-            this.sender.acceptRefusal(msgId, number, dependencies.nowMs());
-            this.wakeAtEarliestDue();
-        });
+        this.outcomes = [
+            outcomes.refusals.subscribe(({ msgId, number }) => {
+                this.sender.acceptRefusal(msgId, number, dependencies.nowMs());
+                this.wakeAtEarliestDue();
+            }),
+            outcomes.departures.subscribe((msgId) => {
+                this.sender.acceptDeparture(msgId, dependencies.nowMs());
+                this.wakeAtEarliestDue();
+            })
+        ];
         queueEngine.includeOnTimeTask(ENGINE_TASK_ID, async () => this.runDueWork());
     }
 
     dispose(): void {
         this.disposed = true;
-        this.refusals.unsubscribe();
+        this.outcomes.forEach((subscription) => subscription.unsubscribe());
         this.dependencies.queueEngine.excludeTask(ENGINE_TASK_ID);
     }
 

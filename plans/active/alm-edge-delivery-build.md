@@ -200,8 +200,9 @@ freeze does not make it forget.
   path of the old one alone, over the page that was gone, until the 15 s of overlap were over. The accepted layout decides now.
 - **A sender that stood still.** At waking all its times had passed, so it ended each message and named everybody, while
   their confirmations waited unread. Those live 8 s, so after 20 s it could not use them either. The time a page stood still
-  does not count now, as time without a page does not (D1406), but only once for each message: a page that stands still again and again
-  gets a short time to read what waits, three times at most, so that the server takes over before the deadline as today. It counts as such when the page is more than 2 s late for a
+  does not count now, as time without a page does not (D1406), but only once for each message. The next time the page only gets 2 s to read
+  what waits, and after that the time counts, so that the server gets its turn. In 4,000 made-up sequences of freezes and a player nobody reaches,
+  43 messages passed their deadline before that, and 694 when a third time was passed over. Today's way loses the hand-over in such cases too. It counts as such when the page is more than 2 s late for a
   send. Nothing goes again at waking: whoever is still missing gets one copy after one more wait. A message past its own
   deadline still ends.
 
@@ -261,12 +262,9 @@ families are to run again on the last one.
 | `held-send-expired` named the id of a copy, which no application knows                                                                                               | `deadline-expiry`                                 | It names the message                               |
 | `readUsage().congestionEpisodes` never ended an episode, and `readLinkEstimateDiagnostics()` counted a message sent again as one that needed no resend               | none, found beside the one above                  | The wait and the resends are stated of the message |
 
-**Open: a send while no channel is open.** The time over RTC starts at the send. Today it starts when the first copy leaves, as
-`docs/rallar-api-reference.md` says: until then the handle waits, to the message's deadline if need be. So over `rtc` alone a send ends `failed`
-after 8 s although nothing left the page. If a channel opens later, the message still arrives, after its failure. If the page
-reloads in between, it is lost (`checkpoint-recovery`, whose page holds the message for 17 s before it reloads). The repair belongs in the sender's ledger: until a first copy of the message has
-left, its end is the message's deadline, and the first that leaves starts the 8 s. `EdgeCopyOutcomes` already knows
-of which messages a copy has left. With a fallback carrier nothing changes, as three attempts without a channel hand the message over.
+**Repaired: a send while no channel is open.** The time over RTC started at the send, so such a send ended `failed` after 8 s and could
+still arrive later. It starts now when the first copy leaves the page, as today, also in the saved row. Until then the message
+waits for as long as it lives.
 
 **What fails because the cell looks inside today's way.** Nothing was weakened for these. Where the rest of the cell did not run, a
 copy of the cell without that line ran once, and it passed except where the table says otherwise. For the last row, the events of the
@@ -451,7 +449,7 @@ and over `rtc` alone it gets none.
 - **Two changes to D1370**: the second resend takes every way, and a frame follows the new layout before the replaced one (D1510).
 - **Players who left.** Over `rtc` alone a message that only misses them ends `failed` and names them, as today. Should it say that they left?
 - **A topic that became granted** while pages stay connected: is "missing" right for a player who has not subscribed, where today's receipt leaves them out?
-- **A sender that stood still.** The time is credited once (D1510). Today's way stretches as well, by its own count of waits.
+- **A sender that stood still.** The time is credited once, and the next time gives 2 s more to read (D1510). Today's way stretches as well, by its own count of waits.
 - **The modes that stay on today's way.** No app uses them over RTC. Only if they move or go can any of today's code go.
 - None other yet. A server write that is added, moved or widened is not planned; if one turns out to be needed, that part
   stops and the question comes here.

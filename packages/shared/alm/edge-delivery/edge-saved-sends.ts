@@ -59,7 +59,8 @@ export class EdgeSavedSends {
 
     /** Replaces the row of a saved send that somebody has not confirmed, and removes that of one that everybody has. */
     acceptReceipt(receipt: EdgeSenderLedger.Receipt<ALMessage>, nowMs: number): void {
-        const { message, confirmed, missing, hasFallback, isSaved, endsAtMs } = receipt;
+        const { message, confirmed, missing, hasFallback, isSaved, endAfterMs } = receipt;
+        const endsAtMs = receipt.endsAtMs ?? nowMs + endAfterMs;
         if (missing.length === 0) {
             this.acceptEnd(receipt);
         }

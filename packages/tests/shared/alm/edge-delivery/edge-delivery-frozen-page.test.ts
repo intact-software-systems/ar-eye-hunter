@@ -81,16 +81,16 @@ describe.each([
         expect(await room.readApplicationsWith(next)).toEqual(EVERYBODY);
     });
 
-    it.each([
-        { frozenMs: 4_000, runsMs: 1_000 },
-        { frozenMs: 10_000, runsMs: 2_000 }
-    ])('hands a message over before its deadline when the sender runs $runsMs ms between freezes of $frozenMs ms', async ({ frozenMs, runsMs }) => {
+    it.each<[string, readonly (readonly [frozenMs: number, runsMs: number])[]]>([
+        ['for 4 s each time', Array.from({ length: 5 }, () => [4_000, 1_000] as const)],
+        ['for 10 s each time', [[10_000, 2_000], [10_000, 2_000]]]
+    ])('hands a message over before its deadline when the sender freezes again and again, %s', async (_name, freezes) => {
         const room = new EdgeRoom({ layout: TREE, sendingSessionIds });
         room.loses = ({ toPeerId }) => toPeerId === 'd';
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message, 'hand-over');
 
-        while (Date.now() < message.constraints!.expiresAtMs! - frozenMs) {
+        for (const [frozenMs, runsMs] of freezes) {
             await room.freeze('a');
             await room.run(frozenMs, 100);
             await room.wake('a', 'timers');

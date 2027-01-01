@@ -61,6 +61,7 @@ function open(
 ): ReturnType<EdgeSenderLedger<string>['openSend']> {
     const opened = ledger.openSend(send, nowMs);
     ledger.acceptAdmission(send.msgId);
+    ledger.acceptDeparture(send.msgId, nowMs);
     return opened;
 }
 
@@ -113,7 +114,8 @@ describe('the sender ledger of edge delivery', () => {
             openFrameIds: ['frame-1'],
             hasFallback: false,
             isSaved: false,
-            endsAtMs: START_MS + 8_000
+            endsAtMs: START_MS + 8_000,
+            endAfterMs: 8_000
         }]);
         expect(last).toEqual([{
             msgId: 'm1',
@@ -123,7 +125,8 @@ describe('the sender ledger of edge delivery', () => {
             openFrameIds: ['frame-1'],
             hasFallback: false,
             isSaved: false,
-            endsAtMs: START_MS + 8_000
+            endsAtMs: START_MS + 8_000,
+            endAfterMs: 8_000
         }]);
         expect(ledger.readReceipt('m1')).toBeUndefined();
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
@@ -167,7 +170,8 @@ describe('the sender ledger of edge delivery', () => {
                 openFrameIds: ['frame-3'],
                 hasFallback: false,
                 isSaved: false,
-                endsAtMs: START_MS + 8_000
+                endsAtMs: START_MS + 8_000,
+                endAfterMs: 8_000
             }
         ]);
         expect(ledger.readReceipt('m1')).toBeUndefined();
@@ -495,6 +499,23 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.hasEnded('m1')).toBe(true);
         });
 
+        it('names who is missing before the message\'s deadline when the page stands still at irregular times', () => {
+            const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
+            open(ledger, toSend('m1', { hasFallback: true }), START_MS);
+
+            let wakesAtMs = START_MS;
+            const unconfirmed: unknown[] = [];
+            for (const [frozenMs, runsMs] of [[6_000, 1_000], [8_000, 750], [5_250, 1_500]] as const) {
+                wakesAtMs += frozenMs;
+                for (let nowMs = wakesAtMs; nowMs <= wakesAtMs + runsMs; nowMs += 50) {
+                    unconfirmed.push(...ledger.takeDueWork(everybodyIsPresent, nowMs).unconfirmed);
+                }
+                wakesAtMs += runsMs;
+            }
+
+            expect(unconfirmed).toMatchObject([{ msgId: 'm1', missing: ROOM }]);
+        });
+
         it('goes on sending, and names who is missing long before the message\'s deadline, when every timer is that late', () => {
             const ledger = createLedger();
             open(ledger, toSend('m1', { expiresAtMs: START_MS + 300_000, hasFallback: true }), START_MS);
@@ -520,6 +541,7 @@ describe('the sender ledger of edge delivery', () => {
         open(ledger, toSend('m1'), START_MS);
 
         const copy = ledger.resumeSend(toSend('before', { endAfterMs: 3_000 }), ['ann', 'cat'], START_MS);
+        ledger.acceptDeparture('before', START_MS);
 
         expect(copy).toMatchObject({ msgId: 'before', position: 2, recipients: ['bob'] });
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 2_000).copies).toMatchObject([
