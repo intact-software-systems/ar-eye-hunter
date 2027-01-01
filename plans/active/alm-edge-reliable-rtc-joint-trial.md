@@ -98,8 +98,8 @@ One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 
 | **Truth in this room, by the rules** |      — | **undecided** | **passes** | **passes** |
 
 - **F stays in the other rooms.** It lost nothing among the pages that were not slowed.
-- **O is undecided, not failed:** one round more with a loss than T (one-sided p 0.50), and more cases of both kinds. 375 of its 469 lost pairs are of round 65303, in which T, EB and the slowed page under F lost messages too. Read so far: nearly all copies arrived at the pages they were sent to, and the players behind the slowed page then lacked the message. Why the server's copies did not reach them in time is traced after the last counted round, for T and O alike.
-- **A fault of `main` that every way shares is to be looked for in that trace.** While a page connects or connects again, only the state cache reads what comes in from the server. A room message sent to it then is confirmed `delivered`, and the application never gets it. Another session found this, with a failing test at 4759ee07f on `claude/alm-narrow-resend-trial`. Misses and wrong `acknowledged` at a page that had just connected again are told apart, counted alike for all ways. The marks stand as they are.
+- **O is undecided, not failed:** one round more with a loss than T (one-sided p 0.50), and more cases of both kinds. 375 of its 469 lost pairs are of round 65303, in which T, EB and the slowed page under F lost messages too. [The trace](#the-losses-with-the-slowed-page-traced) finds the cause at the stalled server, for T and O alike.
+- **A fault of `main` that every way shares was looked for in that trace and plays no part in these losses.** While a page connects or connects again, only the state cache reads what comes in from the server. A room message sent to it then is confirmed `delivered`, and the application never gets it. Another session found this, with a failing test at 4759ee07f on `claude/alm-narrow-resend-trial`.
 - **3 rounds started unlike** (65312, 65314, 65316): the slowed page served shares that differ by more than 0.15 between two ways. Without them the verdicts are the same.
 
 Told, and no mark in this room:
@@ -251,13 +251,52 @@ Told, and no mark:
 - **Told undelivered though all had it, where one had left:** EB 12, the others none.
 - **No channel was ever full** in this room.
 
-## What the rounds say, before the losses are traced
+## The losses with the slowed page, traced
 
-| Way    | Truth                                                     | Collapses          | Not later                | By itself                                 |
-| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | ----------------------------------------- |
-| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided** until its losses are traced |
-| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                 |
-| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking  |
+Read on 2027-01-01 from the raw records and the server's log of each run, after the last counted round. Measured, but where marked.
+
+**The server did not get the copies out in time, under T and O alike.** All 531 lost pairs of the two, 62 and 469, went the same way:
+
+1. The sender got no confirmation through the slowed page and handed the message over after about 8 s, naming the player who lacked it.
+2. The server took the message in (`admitted`), for all 531.
+3. No confirmation of that player ever came back, and the server's own receipt for the message ended as `timed-out`.
+4. The player's connection to the server had been whole all the time.
+
+- **The server was stalled meanwhile.** It runs in one process, with its database inside. In the worst stretch of round 65304 under O it stood still for up to 4.6 s at a time, and its copies came 2 to 18 s after it had taken the messages in. The lost ones then reached the end of their 30 s (inferred: the log does not name the copy that is dropped).
+- **It follows the load of the hand-over.** Nearly the whole room hands over every message while the page is slow:
+
+| A run of the slowed room, mean of 20                        |      T |          O |     F |    EB |
+| ----------------------------------------------------------- | -----: | ---------: | ----: | ----: |
+| Messages handed over                                        |    469 |        463 |   334 |   269 |
+| Copies asked of the server                                  |  3,236 |      3,424 | 2,207 | 1,595 |
+| Seconds the server stood still, in stalls of 0.5 s and more |     38 |         40 |    31 |    18 |
+| … in the rounds that lost pairs                             | 49; 62 | 52; 57; 63 |     — |    66 |
+
+- **Nothing of it is O's own design.** O hands over as often as T, by the same rule, and its server is stalled as long. Its 375 lost pairs of round 65303 fall into its longest stall. Under T, F and EB that round has one of the two longest stalls too.
+- **A long stall alone does not lose a pair.** F had 65 s in round 65302 and lost none. F's copies reach the server after 2 s and not 8, so they have 6 s more until the message ends (the reason is assumed).
+- **Told undelivered though all had it** has the same cause: under T, O and F the server had taken in every one of these messages, and confirmations came too late or not at all. EB's 8 messages and 2 lost pairs are not traced: the log does not show its hand-overs under the message's own id.
+- **The fault of `main` at a page that connects again plays no part in these losses.** No player who lacked a message had lost its connection, and the server had a confirmation for none of them.
+- **What it means outside this machine is open.** A server with a database of its own and processors to itself may stand more (assumed, not measured).
+
+**What came peer to peer in this room,** of all counted pairs, pages that were not slowed:
+
+|                                      |            T |            O |           EB |            _F_ |
+| ------------------------------------ | -----------: | -----------: | -----------: | -------------: |
+| **First copy over RTC**              |       80.3 % |       78.4 % |       84.4 % |       _83.8 %_ |
+| … within 1 s; 3 s; 8 s, of all pairs | 48; 62; 74 % | 45; 59; 72 % | 70; 75; 83 % | _73; 81; 83 %_ |
+| First copy from the server           |       19.6 % |       21.1 % |       15.6 % |       _16.2 %_ |
+| Messages handed over                 |         76 % |         75 % |         43 % |         _54 %_ |
+| … median after the send              |        8.1 s |        8.1 s |        8.0 s |        _2.1 s_ |
+
+**For O's truth:** by the rules it stays undecided, since it has more cases than T. The trace finds no cause of its own. The recommendation to the session that owns the plan is to count it as no worse than today.
+
+## What the rounds say
+
+| Way    | Truth                                                     | Collapses          | Not later                | By itself                                                       |
+| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | --------------------------------------------------------------- |
+| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided by the rules;** the trace finds no cause of its own |
+| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                                       |
+| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking                        |
 
 - **F's collapses: cleared up to 22 %.** The old 2 in 7 is not seen again. In 20 rounds of a room this size and in 20 with a slowed page F lost nothing of the pages that were not slowed.
 - **The two ends on a bad network: better there,** by a small gain on the mobile-like network alone.
