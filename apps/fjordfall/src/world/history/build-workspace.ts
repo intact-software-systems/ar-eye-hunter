@@ -5,7 +5,8 @@ import {
     moveSource,
     transformCollection
 } from '../collection.ts';
-import type { WorldObject } from '../fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../fjord-world.ts';
+import { placementSizes } from '../placement/placement-sizes.ts';
 import { requiredResidentSurface } from '../placement/resident-surface.ts';
 import { findSpot } from '../release/find-spot.ts';
 import {
@@ -56,30 +57,44 @@ export function beginPlacement(tabs: WorkspaceTabs, view: StudioView): Partial<S
         return { notice: 'The drawing changed. Open Draw and try Make 3D again.' };
     }
     const build = open(tabs, 'Build', view);
-    const returning = build.pending?.id === draft.id;
-    let item = returning ? build.pending! : draft;
-    if (!returning && !tabs.shared && requiredResidentSurface(undefined, draft) === 'Water') {
-        const water = findSpot(world, { pending: item }, 'Water');
+    if (build.pending?.id === draft.id) {
+        return build;
+    }
+
+    let item = draft;
+    const needsWater = requiredResidentSurface(undefined, draft) === 'Water';
+    if (!tabs.shared && needsWater) {
+        const water = findSpot(world, { pending: draft }, 'Water');
         if (typeof water !== 'string') {
-            item = withPlacement(item, water);
+            item = withPlacement(draft, water);
         }
     }
     let preview = computePlacementPreview(world, 'new', { pending: item, shared: tabs.shared });
-    // A second drawing starts at the same default position. Never move a returning preview.
-    if (!returning && !tabs.shared && !world.game && preview.invalid && world.objects.length) {
-        const powers = item.abilities?.enabled;
-        const surface = powers?.includes('Fly') ? 'Air' : powers?.includes('Drive') ? 'Land' : undefined;
-        if (surface) {
-            const spot = findSpot(world, { pending: item, preferredSpacing: 5, radius: 8 }, surface);
-            if (typeof spot !== 'string') {
-                preview = computePlacementPreview(world, 'new', { pending: spot });
-            }
-        }
+    if (preview.invalid && !tabs.shared && !world.game && !needsWater && !item.height) {
+        preview = suggestNearbyPlacement(world, item) ?? preview;
     }
     if (!preview.pending) {
         return { notice: preview.notice ?? 'Cannot place this creation.' };
     }
     return { ...build, placement: 'new', tool: 'Move', ...preview };
+}
+
+function suggestNearbyPlacement(world: FjordWorld, item: WorldObject) {
+    const surfaces = item.abilities?.enabled.includes('Fly') ? ['Air'] as const : ['Land', 'Road'] as const;
+    const smaller = placementSizes.filter((size) => size < (item.scale ?? 1)).reverse();
+    for (const scale of [item.scale, ...smaller]) {
+        const pending = { ...item, scale };
+        for (const surface of surfaces) {
+            const spot = findSpot(world, { pending, preferredSpacing: 5, radius: 8 }, surface);
+            if (typeof spot === 'string') {
+                continue;
+            }
+            const preview = computePlacementPreview(world, 'new', { pending: withPlacement(item, spot) });
+            if (preview.pending && !preview.invalid) {
+                return preview;
+            }
+        }
+    }
 }
 
 export function open(tabs: WorkspaceTabs, mode: StudioMode, view: StudioView): Partial<StudioView> {
