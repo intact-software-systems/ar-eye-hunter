@@ -1,6 +1,7 @@
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
+import { changeRound } from './change-round.ts';
 import { EditCommands } from './channels/edit-commands.ts';
 import { receiveSignal } from './channels/receive-signal.ts';
 import { RoomLink } from './channels/room-link.ts';
@@ -57,6 +58,8 @@ export class RoomSession {
     offline = false;
     /** The page cannot return by itself: refused, signed out, replaced by another tab or out of attempts. */
     private lost = false;
+    /** The newest drawing of a room that is lost, with what could not be saved in it. */
+    private copy?: FjordWorld;
     private constructor(
         identity: RoomIdentity,
         document: RoomDocument,
@@ -103,7 +106,8 @@ export class RoomSession {
         this.edits = new RoomEdits(
             () => this.head,
             (proposal) => submitProposal(this, proposal),
-            (change) => this.changed(change)
+            (change) => this.changed(change),
+            this.host ? undefined : () => this.document.arrived
         );
     }
 
@@ -221,16 +225,12 @@ export class RoomSession {
     }
 
     setPlaying(playing: boolean) {
-        if (!this.host) {
-            return;
+        if (this.host) {
+            void changeRound(this, playing);
         }
-        void this.document.onTurn(() => {
-            if (this.closed || this.offline || this.edits.saving) {
-                return;
-            }
-            this.transition(this.round + 1, playing);
-            this.presence.beat();
-        });
+    }
+    tell(notice: string) {
+        this.changed({ notice });
     }
     transition(round: number, playing: boolean) {
         this.leases.clear();
@@ -258,6 +258,11 @@ export class RoomSession {
         });
     }
 
+    /** What the player sees, for their own copy: also what the room has not saved yet. */
+    get world() {
+        return this.copy ?? this.edits.shown;
+    }
+
     get returning() {
         return this.offline && !this.lost && !this.closed;
     }
@@ -271,6 +276,8 @@ export class RoomSession {
     lose() {
         if (!this.closed && !this.lost) {
             this.lost = true;
+            this.copy = this.edits.computeCopy();
+            this.document.stopPublishing();
             this.interrupt('lost');
         }
     }
@@ -283,7 +290,10 @@ export class RoomSession {
         this.reviews.prune();
         this.presence.pendingPulse = undefined;
         this.presence.firstRound.resolve();
-        this.edits.clear();
+        // What the host drew goes out once they are back. The host may refuse a guest's edit meanwhile.
+        if (this.lost || !this.host) {
+            this.edits.clear();
+        }
         const notice = connectionNotice(this.host, interruption);
         // Only the host's page simulates a round, so its round goes on until the room is lost.
         const ended = this.play && (this.lost || !this.host);
@@ -292,7 +302,7 @@ export class RoomSession {
         }
         this.changed({
             ...(ended ? { playing: false } : {}),
-            world: this.head.world,
+            world: this.world,
             resetHistory: true,
             notice
         });
@@ -308,7 +318,7 @@ export class RoomSession {
             this.transition(round, playing);
             return;
         }
-        this.changed({ world: this.head.world, resetHistory: true, notice: 'You are back in the room.' });
+        this.changed({ world: this.world, resetHistory: true, notice: 'You are back in the room.' });
     }
     async close() {
         this.closed = true;

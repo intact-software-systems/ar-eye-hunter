@@ -82,15 +82,8 @@ describe('lane selection by changed path', () => {
         expect(select(changedPath)).toEqual(lanes);
     });
 
-    it('adds only the game lanes that read the public root through the API', () => {
-        expect(select('scripts/public-apps/public-root.ts').filter((lane) => GAME_LANES.some((game) => game === lane))).toEqual([
-            'checks-games',
-            'fjordfall-smoke',
-            'fjordfall-multiplayer',
-            'e2e-rallar-table',
-            'dropworks',
-            'grumpy-town'
-        ]);
+    it('runs every lane but the game servers\' Bun tests when the public addresses change, which every web app reads', () => {
+        expect(select('scripts/public-apps/public-root.ts')).toEqual(everyLaneExcept('bun-games'));
     });
 
     it('adds up the lanes of every changed path, so an app with its own tests needs no rule of its own', () => {

@@ -1,6 +1,8 @@
+import { publicWorker } from '../../scripts/public-apps/public-root.ts';
+
 export default {
     worker: {
-        name: 'rallar-table',
+        ...publicWorker('rallar-table'),
         compatibilityDate: '2026-11-19',
         compatibilityFlags: ['nodejs_compat'],
         entrypoint: './edge/table-referee.ts',

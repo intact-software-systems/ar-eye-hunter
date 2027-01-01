@@ -120,7 +120,7 @@ export class StudioSession {
         }
     }
     get roomCopyStatus() {
-        return this.room && this.solo?.copies.status(this.room.head.revision);
+        return this.room && this.solo?.copies.status(this.room.world);
     }
     get roomCopyNotice() {
         return this.solo?.copies.notice;
