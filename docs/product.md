@@ -276,6 +276,22 @@ alone stays `unconfirmed`. Report on a broken-off game too, because the next rec
 of the seats is present.
 Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
 
+## Agreeing that a room may be viewed
+
+Players can agree that people outside their room may view it. This is the agreement alone: no view leaves the room yet.
+Use `RallarRoomViewing` from `@shared-web/browser/rooms/viewing/rallar-room-viewing.ts` and create
+`new RallarRoomViewing(rallar, roomRef)`. Call `start()` after entering the room and `stop()` when the page leaves it.
+`onChange(listener)` delivers the current state, which the class reads again after a room notice, a reconnect and a change
+of who is in the room.
+
+A present player calls `agree()` or `withdraw()` for themselves. Guests can; spectators cannot, and nobody can agree for
+somebody else. The viewing is open while every present player has agreed. A player who enters without having agreed
+therefore closes it until they agree or leave.
+
+A member reads `{ agreed, agreedCount, playerCount, open, viewingId }`. The counts name nobody. `viewingId` is given to present
+players, and only while the viewing is open. A withdrawal ends that id for good: when the players agree again, the viewing
+has another one. An agreement lasts through a lost connection, and the record is deleted with the room.
+
 ## Temporary games and pickup events
 
 An app can enable private games for players with temporary identities. Starting a game creates the room and seats its creator in one operation. An invitation preview shows the room name and available seats. Joining takes an explicit action. The room has a fixed expiry, an empty-room return window, and an app-configured capacity that includes the creator. Grumpy Town uses four seats by default. Opening the shared link on a different device creates a separate visit.
