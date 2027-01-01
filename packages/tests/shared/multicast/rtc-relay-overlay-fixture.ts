@@ -17,7 +17,7 @@ import {
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
-import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type {
@@ -579,7 +579,7 @@ export function createObservedVolatileInboundPair(namespace: string): ObservedVo
             workQueue: backend.workQueue,
             evictExpired: () => backend.evictExpired(),
             budget: undefined,
-            newestLiveValues: new ALNewestLiveValues(5 * 60_000)
+            newestLiveValues: new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS)
         }
     };
 }

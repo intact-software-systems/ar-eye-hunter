@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
 
 import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../signature/publication-crypto-fixtures.ts';
 import { createFrozenGrantedMulticast, createPublicationRoomSnapshot, signPublication } from './rtc-publication-proof-fixtures.ts';
@@ -47,7 +46,7 @@ describe('a live value that arrives over RTC', () => {
     it('waits for the listener of its type', async () => {
         const heard: string[] = [];
         const page = openRelayingPage(async () => {});
-        page.service.removeInboxMessageCallback(WebRtcRxStreamerService.ALL_IN);
+        page.service.removeInboxMessageCallback('*');
         await page.arrive(await sign(createValue(1)), 'a');
         await vi.waitFor(() => expect(page.getSent('b').map(readText)).toEqual(['1']));
 

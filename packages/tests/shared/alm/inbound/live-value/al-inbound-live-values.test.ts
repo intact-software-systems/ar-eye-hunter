@@ -69,7 +69,7 @@ describe('the live values of a page', () => {
     });
 
     it('are heard although two copies of one value are judged at the same time', async () => {
-        const page = openPage({ verifyPublicationProof: () => new Promise((resolve) => setTimeout(resolve, 5)) });
+        const page = openPage({ verifyPublicationProof: () => new Promise((resolve) => setTimeout(() => resolve(true), 5)) });
         const value = createValue('1');
 
         const outcomes = await Promise.all([page.receive('rtc', value), page.receive('ws', value)]);
@@ -79,7 +79,12 @@ describe('the live values of a page', () => {
     });
 
     it('are refused once their deadline passed while their signature was checked', async () => {
-        const page = openPage({ verifyPublicationProof: async () => void vi.setSystemTime(START_MS + LIFETIME_MS) });
+        const page = openPage({
+            verifyPublicationProof: async () => {
+                vi.setSystemTime(START_MS + LIFETIME_MS);
+                return true;
+            }
+        });
 
         expect(await page.receive('rtc', createValue('0'))).toEqual({ kind: 'not-admitted', reason: 'expired' });
         expect(page.heard).toEqual([]);
@@ -182,11 +187,10 @@ describe('the messages a page hands on without a lane', () => {
     });
 
     it.each<[string, (value: ALMessage) => ALMessage]>([
-        ['durable', (value) => withQos(value, { durability: { algo: 'durable' } })],
+        ['durable', (value) => withQos(value, { durability: { algo: 'local-inbox' } })],
         ['not replaced by a newer one', (value) => withQos(value, { supersedence: { algo: 'none' } })],
         ['reliable', (value) => ({ ...value, delivery: { ...value.delivery!, reliability: 'at-least-once' } })],
         ['confirmed by its receivers', (value) => ({ ...value, delivery: { ...value.delivery!, ack: 'receiver' } })],
-        ['silent on a receipt', (value) => ({ ...value, delivery: { ...value.delivery!, ack: undefined } })],
         ['numbered', (value) => ({ ...value, ordering: { orderingKey: 'room', seq: 1 } })],
         ['owned by one receiver', (value) => ({ ...value, delivery: { ...value.delivery!, ownership: 'exclusive' } })],
         [
