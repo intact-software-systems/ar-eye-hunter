@@ -66,6 +66,20 @@ describe('the reports of a full room', () => {
         }
     });
 
+    it('answers an opening of the list that already holds all of them', async () => {
+        const room = await openRoom(names);
+        for (const name of names) {
+            await room.answer(room.browser(name).report(0, value));
+        }
+        for (const name of names.slice(0, 2)) {
+            const change = { action: 'open', listId: 'list-1', rulesId: 'rules@1' } as const;
+            expect(await room.answer(room.browser(name).change(change, `open-again-by-${name}-00000`))).toMatchObject({
+                status: 'opened',
+                list: { listId: 'list-1', result: { status: 'agreed' } }
+            });
+        }
+    });
+
     it('gives a report that is sent again its first answer', async () => {
         const room = await openRoom(['ada', 'ben', 'cy']);
         const first = await room.answer(room.browser('ben').report(0, 'a draw'));
@@ -80,6 +94,27 @@ it('refuses a report that is sent again after another list replaced its own', as
     expect(await room.answer(room.browser('ada').open('list-2'))).toMatchObject({ status: 'opened' });
     await room.advance(1_000);
     expect(await room.answer(room.browser('ben').report(0, 'a draw'))).toEqual({ status: 'refused', code: 'list-unavailable' });
+});
+
+it('answers an opening that is sent again with its list, and refuses it after another list replaced that one', async () => {
+    const room = await openRoom(['ada', 'ben']);
+    const ben = room.browser('ben');
+    await room.answer(ben.report(0, 'a draw'));
+    expect(await room.answer(ben.open('list-2'))).toMatchObject({ status: 'opened', list: { listId: 'list-2' } });
+    expect(await room.answer(ben.open('list-2'))).toMatchObject({ status: 'opened', list: { listId: 'list-2' } });
+    await room.answer(room.browser('ada').change({ action: 'report', listId: 'list-2', lastNumber: 0, value: 'a draw' }, 'report-list-2-by-ada-0000'));
+    expect(await room.answer(room.browser('ada').open('list-3'))).toMatchObject({ status: 'opened' });
+    await room.advance(1_000);
+    expect(await room.answer(ben.open('list-2'))).toEqual({ status: 'refused', code: 'list-unavailable' });
+    expect(ben.last).toMatchObject({ status: 'current', list: { listId: 'list-3' } });
+});
+
+it('does not answer an opening from a copy that no host confirms', async () => {
+    const room = await openRoom(['ada', 'ben']);
+    room.vanish('ada');
+    await room.advance(1_000);
+    const change = { action: 'open', listId: 'list-1', rulesId: 'rules@1' } as const;
+    expect(await room.answer(room.browser('ben').change(change, 'open-again-by-ben-00000'))).toEqual({ status: 'unanswered' });
 });
 
 describe('a carrier that loses, doubles and reorders', () => {

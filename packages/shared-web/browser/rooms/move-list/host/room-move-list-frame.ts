@@ -30,9 +30,8 @@ export namespace RoomMoveListFrame {
     }
 
     /**
-     * The host's answer to an opening or a refused change. An accepted move or report is answered by its own entry, so an
-     * answer stays small however many reports there are. `outcome` is null when the request ID already belongs to another
-     * change.
+     * The host's answer to a change it refused. An accepted one is answered by the list, so an answer stays small however
+     * many reports there are. `outcome` is null when the request ID already belongs to another change.
      */
     export interface Answer {
         readonly kind: 'answer';

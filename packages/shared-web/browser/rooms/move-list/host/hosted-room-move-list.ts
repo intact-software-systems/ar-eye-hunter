@@ -340,24 +340,29 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         this.watchers.forEach((watcher) => this.deliver(watcher));
     }
 
-    /** A move or report is answered once it is in this browser's copy and in one more, so no single browser can lose it. */
+    /** A change is answered once its list is in this browser's copy and in one more, so no single browser can lose it. */
     private settleAccepted(): void {
         const { participation, role } = this;
         if (participation === null || (role?.kind === 'host' && !role.host.followers.isHeldElsewhere())) {
             return;
         }
-        this.requests.answerAccepted(participation.copy.log, participation.self.principalId);
+        this.requests.answerAccepted(participation.copy.log, participation.self.principalId, this.isCurrent());
+    }
+
+    /** Whether a present host confirmed that this browser's copy is the room's list. */
+    private isCurrent(): boolean {
+        const { role, participation } = this;
+        const isConfirmed = role?.kind === 'host' ? role.host.isServing : role?.peer.isCurrent === true;
+        return isConfirmed && participation?.director.read()?.returnsByEpochMs === null;
     }
 
     private deliver(watcher: Watcher): void {
-        const { participation, role } = this;
-        const appointed = participation?.director.read() ?? null;
-        const isAnswering = role?.kind === 'host' ? role.host.isServing : role?.peer.isCurrent === true;
+        const { participation } = this;
         const next = toHostedRoomMoveListDelivery(watcher.delivery, {
             log: participation?.copy.log ?? null,
             lost: participation?.copy.lost ?? [],
-            isCurrent: isAnswering && appointed?.returnsByEpochMs === null,
-            hostReturnsByEpochMs: appointed?.returnsByEpochMs ?? null,
+            isCurrent: this.isCurrent(),
+            hostReturnsByEpochMs: participation?.director.read()?.returnsByEpochMs ?? null,
             error: participation?.director.error ?? null
         });
         if (next !== watcher.delivery) {

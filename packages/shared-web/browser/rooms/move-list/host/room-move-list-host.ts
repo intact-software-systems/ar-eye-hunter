@@ -41,7 +41,7 @@ export namespace RoomMoveListHost {
     /** `outcome` is null when the request ID already belongs to another change. */
     export interface Answer {
         readonly outcome: RoomMoveListChange.Outcome | null;
-        /** Whether the change is an entry of the list, which then is the player's answer. */
+        /** Whether the change was accepted. The list itself then is the player's answer, however many reports it holds. */
         readonly isInList: boolean;
         /** Whether this call added an entry, which then went to the room. */
         readonly isPublished: boolean;
@@ -171,9 +171,10 @@ export class RoomMoveListHost {
             return undefined;
         }
         const key = JSON.stringify([player.principalId, requestId]);
-        const kept = this.findKeptAnswer(key, player.principalId, requestId);
+        const kept = this.answers.get(key) ??
+            findAcceptedRoomMove(this.dependencies.copy.log, player.principalId, requestId);
         if (kept) {
-            return toAnswer(jsonEquals(kept.change, change) ? kept.outcome : null, false);
+            return toAnswer(jsonEquals(kept.change, change) ? this.toPresentOutcome(kept) : null, false);
         }
         const { outcome, entry } = computeHostedRoomMoveListChange({
             log: this.dependencies.copy.log,
@@ -193,11 +194,11 @@ export class RoomMoveListHost {
         return toAnswer(outcome, entry !== null);
     }
 
-    /** The answer to a report is its entry, so it goes with the list. */
-    private findKeptAnswer(key: string, principalId: string, requestId: string): KeptAnswer | undefined {
-        const { log } = this.dependencies.copy;
-        const kept = this.answers.get(key) ?? findAcceptedRoomMove(log, principalId, requestId);
-        return kept?.outcome.status === 'reported' && kept.change.listId !== log?.list.listId ? undefined : kept;
+    /** What was accepted is answered by its list, so that answer goes when another list replaces it. */
+    private toPresentOutcome({ change, outcome }: KeptAnswer): RoomMoveListChange.Outcome {
+        return outcome.status === 'refused' || change.listId === this.dependencies.copy.log?.list.listId
+            ? outcome
+            : { status: 'refused', code: 'list-unavailable' };
     }
 
     /** A room without a list has nothing to hand over but the appointment. */
@@ -257,5 +258,5 @@ export class RoomMoveListHost {
 }
 
 function toAnswer(outcome: RoomMoveListChange.Outcome | null, isPublished: boolean): RoomMoveListHost.Answer {
-    return { outcome, isInList: outcome?.status === 'appended' || outcome?.status === 'reported', isPublished };
+    return { outcome, isInList: outcome !== null && outcome.status !== 'refused', isPublished };
 }

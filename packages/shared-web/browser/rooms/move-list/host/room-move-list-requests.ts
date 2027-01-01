@@ -1,4 +1,5 @@
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import { toRoomMoveList } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
@@ -59,8 +60,8 @@ export class RoomMoveListRequests {
         }
     }
 
-    /** Answers the appends and reports that are in the list. */
-    answerAccepted(log: RoomMoveListLog | null, principalId: string): void {
+    /** Answers what is in the list. An opening asks for the room's list of now, so only a list that `isCurrent` answers it. */
+    answerAccepted(log: RoomMoveListLog | null, principalId: string, isCurrent: boolean): void {
         for (const [requestId, { change }] of [...this.pending]) {
             if (change.action === 'append') {
                 const accepted = findAcceptedRoomMove(log, principalId, requestId);
@@ -73,6 +74,9 @@ export class RoomMoveListRequests {
                 if (accepted !== undefined) {
                     this.answer(requestId, accepted);
                 }
+            }
+            else if (isCurrent && log?.list.listId === change.listId && log.list.rulesId === change.rulesId) {
+                this.answer(requestId, { status: 'opened', list: toRoomMoveList(log.list) });
             }
         }
     }
