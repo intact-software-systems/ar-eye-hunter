@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { checkersTitle } from '../players.ts';
+import { checkersTitle, register } from '../players.ts';
 
 const codeLabel = 'Invitation code, for a new account';
 
@@ -54,4 +54,5 @@ test('an invitation link brings the code and leaves the address', async ({ page 
     await page.getByRole('button', { name: 'Friend' }).click();
     await expect(page.getByLabel(codeLabel)).toHaveValue('summer-party-2027');
     expect(page.url()).not.toContain('summer-party-2027');
+    await register(page);
 });

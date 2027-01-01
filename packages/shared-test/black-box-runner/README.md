@@ -115,7 +115,7 @@ of your own with links, set it to `mutual-tls`.
 
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the
-  live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender relays
+  session route must provide when a session connects again on another process (D1122, D1254), while a sender relays
   batches of RTC signals and fast messages, the latter to the session and to its whole room, to a session; both are live
   in one room, which each message names (D1256). Below, a message is any of the three. Its
   `lost-notices` scenario also states that a session's older socket, open on a process nobody told, takes no

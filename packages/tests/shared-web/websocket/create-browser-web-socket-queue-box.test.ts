@@ -51,14 +51,14 @@ import '../../setup-browser-indexeddb.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
+import {
+    clientData,
+    openWsClient,
+    readCreatedSocket,
+    resolveWsClientCheckpointStores
+} from './browser-ws-client-fixture.ts';
 
 const diagnosticsPorts = toRallarDiagnosticsPorts(undefined);
-
-const clientData: ClientInfo = {
-    clientId: 'client-1',
-    sessionId: 'session-1',
-    isOnline: true
-};
 
 const readableSession = {
     clientId: clientData.clientId,
@@ -604,74 +604,6 @@ describe('the checkpoint lane on the WS client', () => {
         }
     });
 });
-
-interface OpenWsClientInput {
-    /** Absent, a socket whose address is always at hand. */
-    readonly socket?: JsonWebSocketClient;
-    readonly nowEpochMs?: () => number;
-    readonly workNowEpochMs?: () => number;
-    readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
-    readonly budget: ALVolatileSessionBudget;
-    readonly checkpointStores: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
-    /** Absent, a ledger at the shipped figures. */
-    readonly orderedTrackRate?: ALOrderedTrackRate;
-}
-
-async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientService> {
-    const socket = input.socket ?? new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
-    onTestFinished(() => socket.close(1000, 'test-finished'));
-    const qboxEngine = new InboxOutboxEngine();
-    onTestFinished(() => qboxEngine.stop());
-    const initialized = createBrowserWebSocketQueueBox({
-        onOrderingSkip: () => {},
-        nowEpochMs: input.nowEpochMs ?? Date.now,
-        workNowEpochMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now,
-        durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
-        qosProvider: {},
-        submissionReadinessFaultPort: diagnosticsPorts.submissionReadinessFaultPort,
-        outboundSettlements: () => {},
-        newConnectionRequestId: undefined,
-        qboxEngine,
-        socket,
-        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
-        clientData,
-        serverPeerId: 'server',
-        inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
-        inboundVolatileStores: input.inboundVolatileStores ?? createBrowserALVolatileInboundRuntimeStores(
-            toBrowserSessionALInboundRuntimeStoreId(clientData.sessionId),
-            input.budget,
-            {
-                storage: createPassThroughALStorageEventSink(),
-                nowMs: input.nowEpochMs ?? Date.now,
-                workNowMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now
-            }
-        ),
-        outboundVolatileStores: createBrowserALVolatileOutboundStores(clientData.sessionId, input.budget, {
-            nowMs: input.nowEpochMs ?? Date.now,
-            workNowMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now
-        }).wsClient,
-        orderedTrackRate: input.orderedTrackRate ?? createDefaultOrderedTrackRate(),
-        checkpointStores: input.checkpointStores,
-        connectTimeoutMs: 0
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    readCreatedSocket().open();
-    const service = await initialized;
-    onTestFinished(() => service.close(1000, 'test-finished'));
-    return service;
-}
-
-function readCreatedSocket(): TestWebSocket {
-    const socket = TestWebSocket.instances.at(-1);
-    if (!socket) {
-        throw new Error('Connecting the client must create a WebSocket');
-    }
-    return socket;
-}
-
-function resolveWsClientCheckpointStores(): ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage> {
-    return resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient;
-}
 
 function collectChatArrivals(service: WsQueueBoxClientService): readonly string[] {
     const received: string[] = [];

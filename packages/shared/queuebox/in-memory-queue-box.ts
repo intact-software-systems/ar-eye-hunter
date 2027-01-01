@@ -27,7 +27,7 @@ import { assertObservedRowNumber, InMemoryQueueRowNumbers } from './in-memory/in
 import { InMemoryQueueWorkIndex } from './in-memory/in-memory-queue-work-index.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
-    isIdempotentHandlerFinalizedRelease,
+    isIdempotentRemoteDeliveryRequeue,
     QueueBoxResourceEntryRepository,
     ResourceInboxFairnessReservationInput,
     ResourceInboxFairnessSelection,
@@ -382,7 +382,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
                     current.status !== EntityStatus.RESERVED ||
                     !hasSameResourceEntryValue(current, release.entry)
                 ) &&
-                !isIdempotentHandlerFinalizedRelease({
+                !isIdempotentRemoteDeliveryRequeue({
                     current,
                     reserved: release.entry,
                     disposition: release.disposition,

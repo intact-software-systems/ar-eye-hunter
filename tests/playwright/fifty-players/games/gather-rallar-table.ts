@@ -9,7 +9,7 @@ import {
     wonCheckersGame
 } from '../../../../apps/rallar-table/browser/players.ts';
 import { asPlayer } from '../as-player.ts';
-import { toAccountAddress, type GameRoom, type GameTurn, type GatherRoomInput } from './game-room.ts';
+import { SEATED_WITHIN_MS, toAccountAddress, type GameRoom, type GameTurn, type GatherRoomInput } from './game-room.ts';
 
 /** Two friends play the same game of checkers to its end, and again with the sides changed. */
 export async function gatherRallarTable(
@@ -19,17 +19,19 @@ export async function gatherRallarTable(
     const { link, code } = await asPlayer(1, 'open a table', () =>
         createInvitation(host, checkersTitle, {
             path: toAccountAddress('/', accountInvitationCode),
-            shownWithinMs: 20_000
+            shownWithinMs: SEATED_WITHIN_MS
         }));
     await host.getByRole('button', { name: 'Ready' }).click();
     await asPlayer(2, 'join the table', async () => {
         await guest.goto(toAccountAddress(link, accountInvitationCode));
-        await register(guest);
+        await register(guest, SEATED_WITHIN_MS);
         await guest.getByLabel('Join code').fill(code);
         await guest.getByRole('button', { name: 'Join table' }).click();
         await guest.getByRole('button', { name: 'Ready' }).click();
     });
-    await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByText('Your turn', { exact: true })).toBeVisible({
+        timeout: SEATED_WITHIN_MS
+    });
     let red = 1;
     let turn = 0;
     return {

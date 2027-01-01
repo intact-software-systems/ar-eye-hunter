@@ -2,8 +2,8 @@ import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 
 /**
  * How long the server has to retire a socket once the event that retires it happened: a handover, the resume of a
- * paused process, a logout. The live-delivery plan leaves the reconnect bound to a maintainer ruling; this value
- * only separates "closed on the event" from "never closed".
+ * paused process, a logout. It is no promised bound (D1132 and D1254 have the rulings on a reconnect); this value only
+ * separates "closed on the event" from "never closed".
  */
 export const SESSION_RETIREMENT_BOUND_MS = 5_000;
 

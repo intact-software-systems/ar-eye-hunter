@@ -33,6 +33,7 @@ import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } fr
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient, type OnWebSocketMessageCallback } from '@shared/websocket/json-web-socket-client.ts';
 
+import { toALSlimWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { peekOutboundWorkReadyAt } from '../alm/outbound-runtime-test-fixture.ts';
 import { runTurnsUntil } from '../run-turns-until.ts';
 import { waitForSettledALInboundWork } from '../wait-for-al-inbound-work.ts';
@@ -85,9 +86,11 @@ describe('WS client typed ingress and transport effects', () => {
 
     it.each(['owned', 'shared'] as const)('replays without new ingress when a consumer registers with an %s engine', async (ownership) => {
         const fixture = await createClientIngressFixture();
-        fixture.service.removeAnyInboxMessageCallback('test-observer');
         const message = createIncomingMessage();
-        await fixture.service.acceptIncomingMessage(message);
+        const accepted = fixture.service.acceptIncomingMessage(message);
+        // The consumer that let the message in is gone before the message is handed to it.
+        fixture.service.removeAnyInboxMessageCallback('test-observer');
+        await accepted;
         const keys = await fixture.admission.workQueue.getAllKeys();
         expect(keys).toHaveLength(1);
         expect(await fixture.admission.workQueue.getItem(keys[0])).toMatchObject({ status: 'NEW', dequeueAudit: { attempts: 0 } });
@@ -168,8 +171,8 @@ describe('WS client typed ingress and transport effects', () => {
         expect(fixture.delivered).toEqual(offsetMs < 0 ? [message] : []);
     });
 
-    // Slice 2 step 4 of the live delivery plan (the application event) deletes this test and the two rows after
-    // it, for an event its application sends as immediate.
+    // This test and the two rows after it are a stored event's path. One sent as fast skips the outbox and the
+    // inbound worker (D1426; `browser-fast-message-send.test.ts`, `browser-fast-message-receive.test.ts`).
     it('baseline of the outbox path: writes an application event to an open socket after its admission has returned, before any timer', async () => {
         // Timers are held and never advanced: whatever is written below was written without one.
         vi.useFakeTimers();
@@ -246,6 +249,17 @@ describe('WS client typed ingress and transport effects', () => {
 
         await vi.waitFor(() => expect(fixture.delivered).toEqual([message]));
         expect(fixture.socket.sent).toEqual([]);
+    });
+
+    it('delivers a message its server sent in the slim form', async () => {
+        const fixture = await createClientIngressFixture();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const message = createApplicationEvent('logical-origin', 'self');
+
+        fixture.socket.receive('al5{}');
+        fixture.socket.receive(toALSlimWireText(message));
+
+        await vi.waitFor(() => expect(fixture.delivered).toEqual([JSON.parse(JSON.stringify(message))]));
     });
 
     it('rejects an oversized live serialization before parsing even when its decoded envelope would be small', async () => {

@@ -7,6 +7,7 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS,
     validateSerializedALMessageSize
 } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import {
     parseAuthoritativeClientSnapshot,
@@ -179,7 +180,7 @@ export function acceptLocalWsFrame(input: LocalWsFrameInput): readonly LocalWsMe
     let data: unknown = value;
     if (typeof value === 'string') {
         try {
-            data = JSON.parse(value);
+            data = parseALWireText(value);
         }
         catch {
             if (scope) {

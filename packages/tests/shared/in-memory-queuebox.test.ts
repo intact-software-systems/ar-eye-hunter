@@ -15,8 +15,6 @@ import {
     type ResourceEntry
 } from '@shared/queuebox/ResourceEntry.ts';
 
-import { HANDLER_FINALIZED_SUMMARY_SCENARIOS } from './handler-finalized-summary-test-support.ts';
-
 /** Completed rows a retaining owner keeps until they expire: far more than the live rows a sweep looks for. */
 const RETAINED_COMPLETED_ROWS = 64;
 
@@ -36,38 +34,7 @@ const FIRST_ROW = { id: '1' };
 const SECOND_ROW = { id: '2' };
 const THIRD_ROW = { id: '3' };
 
-/**
- * The queue numbers its rows itself and stores no number a caller sends, so it never holds a row whose identity is
- * invalid: that scenario belongs to the summary contract and to PostgreSQL.
- */
-const STORABLE_SUMMARY_SCENARIOS = HANDLER_FINALIZED_SUMMARY_SCENARIOS.filter(({ entries }) => entries().current.db === undefined);
-
 describe('InMemoryQueueBox', () => {
-    it.each(STORABLE_SUMMARY_SCENARIOS)(
-        'fences handler-finalized summary release: $name',
-        async ({ accepted, entries }) => {
-            const queue = new InMemoryQueueBox();
-            const { reserved, current } = entries();
-            await queue.enqueue(current);
-
-            const release = queue.releaseEntries([{
-                entry: { ...reserved, db: FIRST_ROW },
-                disposition: {
-                    status: EntityStatus.COMPLETED,
-                    delayMs: null
-                }
-            }]);
-
-            if (accepted) {
-                expect(firstValue(await release)).toEqual({ ...current, db: FIRST_ROW });
-            }
-            else {
-                await expect(release).rejects.toMatchObject({
-                    code: 'resource-inbox-lost-reservation'
-                });
-            }
-        }
-    );
     it('returns the existing entry from enqueueIfAbsent without overwriting it', async () => {
         const queue = new InMemoryQueueBox();
         const original = createEntry('presence.state.v1', 'resource-1', {
@@ -114,6 +81,35 @@ describe('InMemoryQueueBox', () => {
         });
 
         expect([...claimed.values()].map((entry) => entry.key.resourceId)).toEqual(['older']);
+    });
+
+    it.each([
+        { typeId: EnqueuedType.WS_OUTBOX, status: EntityStatus.RETRY, accepted: true },
+        { typeId: EnqueuedType.APP_OUTBOX, status: EntityStatus.COMPLETED, accepted: false }
+    ])('takes the late release of a $typeId row already $status: $accepted', async ({ typeId, status, accepted }) => {
+        const queue = new InMemoryQueueBox();
+        await queue.enqueue(createEntry(typeId, 'resource-1'));
+        const reserved = firstValue(
+            await queue.reserveEntries({
+                typeIds: new Set([typeId]),
+                statusIds: new Set([EntityStatus.NEW]),
+                reservationInput: 1
+            })
+        );
+        const settled = await queue.replaceIfObserved(reserved, { ...reserved, status });
+
+        const release = queue.releaseEntries([{
+            entry: reserved,
+            disposition: { status: EntityStatus.COMPLETED, delayMs: null }
+        }]);
+
+        if (accepted) {
+            expect(firstValue(await release)).toEqual(settled);
+        }
+        else {
+            await expect(release).rejects.toMatchObject({ code: 'resource-inbox-lost-reservation' });
+        }
+        expect(await queue.getItem(reserved.key)).toEqual(settled);
     });
 
     it('replaces an entry only while its complete observed value is current', async () => {

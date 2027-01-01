@@ -1,12 +1,3 @@
-import {
-    COALESCED_APP_OUTBOX_WORK_FIELD,
-    isMutableCoalescedStatus,
-    isTerminalCoalescedStatus,
-    tryReadCoalescedAppOutboxWorkEnvelope,
-    type CoalescedAppOutboxWorkData,
-    type CoalescedAppOutboxWorkEnvelope,
-    type CoalescedAppOutboxWorkMetadata
-} from '@shared/queuebox/coalesced-app-outbox-work-envelope.ts';
 import type { Key, ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
@@ -20,6 +11,15 @@ import {
     writeAppOutboxInsertIfAbsent,
     type AppOutboxInsert
 } from './app-outbox-insert.ts';
+import {
+    COALESCED_APP_OUTBOX_WORK_FIELD,
+    isMutableCoalescedStatus,
+    isTerminalCoalescedStatus,
+    tryReadCoalescedAppOutboxWorkEnvelope,
+    type CoalescedAppOutboxWorkData,
+    type CoalescedAppOutboxWorkEnvelope,
+    type CoalescedAppOutboxWorkMetadata
+} from './coalesced-app-outbox-work-envelope.ts';
 
 export {
     COALESCED_APP_OUTBOX_WORK_FIELD,

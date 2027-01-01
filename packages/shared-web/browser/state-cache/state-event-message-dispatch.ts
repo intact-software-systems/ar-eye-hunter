@@ -21,9 +21,6 @@ export interface DispatchStateEventMessageInput {
 export async function dispatchStateEventMessage(
     input: DispatchStateEventMessageInput
 ): Promise<boolean> {
-    if (input.message.payload.typeId === AppTopics.clientStateEvent) {
-        return true;
-    }
     if (input.message.payload.typeId !== AppTopics.groupStateEvent) {
         return false;
     }
