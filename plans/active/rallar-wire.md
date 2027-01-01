@@ -574,9 +574,12 @@ slice's evidence select it.
     - **Release 1 is pull request 1611.** Every product receiver reads both forms; nothing writes the slim one.
     - Before release 2 writes it:
       - the API, the game servers, all pages, the headless agents, the controller and the control server run release 1
-      - these read or match raw text and must read the slim form too: `transport-fault-port.ts`, `product-socket-receive-fault.ts`, the wire
-        meter (else the budgets no longer see the Town row), `append-remote-browser-events.ts`, `observe-raw-web-socket.ts`,
-        `rallar-rtc-provider.ts`, and recipes that match raw text such as `24-view-push-2-agent.json`
+      - the test and measuring tools that match raw text read the slim form too. Built and reviewed on `claude/wire-slim-tools`, a pull request once 1611
+        is merged. Needed first: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
+        green. Tools that fail loudly may wait
+      - the writer makes the slim text after the scripted fault decision, in the carrier's own send. So the fault port keeps reading today's text, and
+        nothing for it goes into the page. Two sends on the socket client (direct and delayed), one on the data channel, which also carries other text
+      - the room-send measurement keeps measuring today's form until its stand-in socket says that it reads the slim one
       - only ALM messages get the slim form; heartbeats and app JSON share the RTC channel. The browser socket sends a stored row's text today
       - `browser/rallar.ts` needs room: a writer with the choice below takes about 460 B (Measured, prototype). PR 1624 takes 1.4 to 2 KiB out of the
         page first (D1506), and must be merged before PR 1611: on `main` at 158beeb2, 1611 alone is 390.2 KiB, both are 388.2 KiB
