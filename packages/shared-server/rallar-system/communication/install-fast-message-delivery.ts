@@ -17,7 +17,7 @@ export interface InstallFastMessageDeliveryInput
 }
 
 /**
- * The delivery of the messages applications send as fast (D1425) and of their live values (D1514). It takes those the links
+ * The delivery of the messages applications send as fast (D1425) and of their live values (D1518). It takes those the links
  * bring at once; the router hands it those of this process's clients, once it checked them against its topics. None of
  * them waits for another.
  */

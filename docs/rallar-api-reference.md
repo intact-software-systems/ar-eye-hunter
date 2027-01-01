@@ -2014,7 +2014,7 @@ second admission at once. No staged value's deadline is renewed.
 
 Over `ws`, and on the WS leg of `rtc-with-ws-fallback`, the server passes a live
 value on at once and stores it nowhere, on every topic and with no entry in the
-topic policy (D1514). A value is stored first, as other messages are, only where
+topic policy (D1518). A value is stored first, as other messages are, only where
 the server has something to do before it may go on: the topic has a `validate` or
 an `authorize`, a proxy rule, publication grants or no fanout, the value is
 addressed to the server or names no room, or the send asks for more than the
@@ -4858,7 +4858,7 @@ Read routes:
   for a read of its room or behind another signal of its pair: how many `messages`, and the memory they take in `bytes`.
   `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
   it let no message pass; fast messages share those reads.
-  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`) and for live values over `ws` (D1514): one message goes to
+  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`) and for live values over `ws` (D1518): one message goes to
   many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
   `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
   for a read of its room until its own deadline, or for a second, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no

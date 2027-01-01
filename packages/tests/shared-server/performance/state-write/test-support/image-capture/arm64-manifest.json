@@ -49,7 +49,7 @@
     },
     {
       "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
-      "digest": "sha256:ebe1d7dcdafa24774fdbf3c821c9cc57d9616d151400694fe1fc73aed2d922ec",
+      "digest": "sha256:ebe1d7dcdafa24774fdbf3c821c9cc57d9616d151800694fe1fc73aed2d922ec",
       "size": 111758159
     },
     {

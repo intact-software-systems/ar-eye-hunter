@@ -598,7 +598,7 @@ On the server:
   gets through logs `Session route notices are published by NOTIFY again`, with the number that failed. That can be much
   later, when no session moves, and what fails until then counts as the same outage and is not logged. `notHere` is normal: of the processes a signal is sent to, all but the recipient's count it; a
   signal to a session connected nowhere shows only there.
-- **Fast messages.** What applications sent with `reliability: 'fast'`, and every live value over `ws` ([D1514](decisions/alm/d1514.md#d1514)), is
+- **Fast messages.** What applications sent with `reliability: 'fast'`, and every live value over `ws` ([D1518](decisions/alm/d1518.md#d1518)), is
   counted in `fastMessages.counts`, beside `rtcSignals` and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
   `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second, or
   within the messages' own shorter `ttlMs`.

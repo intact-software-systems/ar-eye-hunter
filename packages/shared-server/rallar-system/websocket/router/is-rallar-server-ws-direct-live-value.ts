@@ -9,7 +9,7 @@ import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/re
 import type { RallarServerWsTopicRegistry } from './rallar-server-ws-topic-registry.ts';
 
 /**
- * Whether the server passes the message on at once as a live value and stores it nowhere (D1514). That holds on every
+ * Whether the server passes the message on at once as a live value and stores it nowhere (D1518). That holds on every
  * topic whose message needs nothing before its recipients but the check of its room. What the topic's `validate` or
  * `authorize`, a proxy rule, a grant or the server itself must see first takes the stored path, and so does a value that
  * names no room or asks for more than it would get.
