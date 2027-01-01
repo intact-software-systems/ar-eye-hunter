@@ -66,7 +66,8 @@ Known to work with one server away: the gate's proofs stop, freeze and kill one 
 ### Going back
 
 With slice 1, [the handbook](../../docs/server-handbook.md#a-release-made-it-worse) needs two taps. Before it: disable a workflow, cancel its waiting runs, start another
-with the right commit, check, revert, enable again. Going back installs and builds again, because a rollout deletes unused builds.
+with the right commit, check, revert, enable again. The build before the running one stays on the server, so going back
+downloads and builds nothing.
 
 - Run: old servers started on the new database, one after another, and served the same room, sockets and messages. The old build's `prisma migrate
   deploy` ends well on a newer database ("No pending migrations to apply").
@@ -115,7 +116,8 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 
 1. May a button undo the last API release and hold later ones until you release them? **Answered on 2027-01-01: "Yes, undo and hold"**
    ([D1514](../../docs/decisions/alm/d1514.md)).
-2. **May the server keep the build before the running one?** Yes (recommended): undo skips the install; the price is about 1 GB of disk (`node_modules` is 776 MB here). No: undo installs again.
+2. May the server keep the build before the running one? **Answered on 2027-01-01: "Yes, keep it"**, for about 1 GB more disk all the time
+   ([D1514](../../docs/decisions/alm/d1514.md)).
 3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
    three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Yes (recommended): a few more small local requests. No: up to 5 s more at each rollout.
@@ -124,4 +126,4 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 
 ## Not checked
 
-Live servers, a real page or game while one server is replaced, builds with different stored forms, load, and how long an undo takes.
+Live servers, a real page or game while one server is replaced, builds with different stored forms, load, and how long an undo takes there (9 to 15 s in the local run with a kept build).

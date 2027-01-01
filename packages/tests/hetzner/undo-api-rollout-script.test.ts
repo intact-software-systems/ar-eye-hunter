@@ -273,6 +273,20 @@ describe('the hold of the API rollouts', () => {
         expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
     });
 
+    it('stays when the newest commit of main cannot be fetched', async (context) => {
+        const { host } = await createHistory(context, ['good', 'bad']);
+        await host.undo('undo', GOOD_RUN);
+        const held = await host.readRunningBuildDir();
+        await rename(host.sourceDir, `${host.sourceDir}-away`);
+
+        await expect(host.undo('release the hold', GOOD_RUN)).rejects.toMatchObject({
+            stdout: expect.stringContaining('RALLAR_RUN_SUMMARY=The newest commit of `main` could not be fetched. Nothing was changed, and the hold stays.')
+        });
+
+        expect(await host.readRunningBuildDir()).toBe(held);
+        expect(existsSync(path.join(held, 'API-ROLLOUTS-ARE-ON-HOLD'))).toBe(true);
+    });
+
     it('changes nothing when there is no hold to release', async (context) => {
         const { host } = await createHistory(context, ['good']);
         const before = await host.readRunningBuildDir();

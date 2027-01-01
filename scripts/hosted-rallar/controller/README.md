@@ -618,9 +618,9 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
   `git -C /opt/rallar/ar-eye-hunter worktree remove --force --force` with the folder,
   never `rm`. Put nothing of your own at the path of a build: the repair takes it for
   that build, and it goes. `02-deploy-controller.sh` removes older folders in the same way.
-- A build takes about 1 GB. The host keeps the running and the previous one, and one
-  more while the headless workers' unit names an older one.
-- To go back, roll out the older commit. A commit from before the build folders uses
+- A build takes about 1 GB. The host keeps the running and the previous one, on `api` also the one that an undo
+  returned to or would return to (at most three in all), and one more while the headless workers' unit names an older one.
+- To go back on `api`: [Undo API Update](#going-back-on-the-api). Elsewhere, roll out the older commit. A commit from before the build folders uses
   its own scripts, which install in `/opt/rallar/ar-eye-hunter` and run from there.
   The next rollout of a newer commit starts from that state by itself.
 
@@ -1680,11 +1680,15 @@ to a new folder on the VM, waits there up to 30 minutes for the controller lock,
 ./25-undo-api-rollout.sh release the hold
 ```
 
-- **Notes.** `08-rollout-controller.sh` adds the commit of each API rollout that passed its health checks to
+- **Notes.** `08-rollout-controller.sh` adds the build folder of each API rollout that passed its health checks to
   `/var/lib/rallar-controller/completed-api-rollouts`, the running one last, at most 20. A commit that is not on `main` is left out. One that completes
   again ends the list at its old place, so a second undo goes further back.
-- **Undo** takes the commit before the running one in that list, sets the hold, and rolls that commit out with the scripts of that same commit, from the
-  git clone on the VM. It installs and builds again. `roll_out_commit` is the one place that does this.
+- **Undo** takes the commit before the running one in that list, sets the hold, and runs the rollout script of that same commit, from the git clone on the
+  VM, with `--kept-build`. That starts the folder in which the commit ran before, without a download or a build, and needs no network.
+- **Kept build.** A rollout of the API leaves the build before the running one in place, so up to three builds of about 1 GB each lie in
+  `/opt/rallar/releases`. After an undo the build further back stays too, when it is still there. An undo starts a kept build only when the list names its folder,
+  git finds the commit's files unchanged, and the names, modes and sizes of all files of the packages and pages are as they were when the rollout completed.
+  Otherwise it says so, and installs and builds again. The pages keep the settings they were built with.
 - **Hold.** It is the file `API-ROLLOUTS-ARE-ON-HOLD` in the folder of the running build, and names the one commit that may still roll out. The rollout
   script reads it under the controller lock before it changes anything, and carries it into the folder of the build that it lets through. A rollout
   script from before the hold existed refuses it too: git shows the file as a local change of the running build.

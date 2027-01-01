@@ -15,8 +15,8 @@ usage() {
 	cat <<'EOF'
 Usage: ./25-undo-api-rollout.sh <undo | 'release the hold'>
 
-undo               Rolls out the commit whose rollout completed before the running one, and holds every other rollout
-                   of the API. Once more goes one further back.
+undo               Starts the build that completed its rollout before the running one, and holds every other rollout
+                   of the API. Once more goes one further back. It needs no network while the server still has that build.
 release the hold   Ends the hold and rolls out the newest commit of main.
 
 The workflow "Undo API Update" runs this. docs/server-handbook.md says when to use it.
@@ -111,7 +111,10 @@ release_hold() {
 		say_on_run_page 'There is no hold. Nothing was changed.'
 		return 0
 	fi
-	git -C "${RALLAR_CHECKOUT_DIR}" fetch --prune origin
+	if ! git -C "${RALLAR_CHECKOUT_DIR}" fetch --prune origin; then
+		say_on_run_page 'The newest commit of `main` could not be fetched. Nothing was changed, and the hold stays. Try again later.'
+		return 1
+	fi
 	newest_commit="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --verify 'origin/main^{commit}')"
 	release_rallar_api_rollouts "${build_dir}"
 	if ! roll_out_commit "${newest_commit}"; then

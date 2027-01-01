@@ -28,7 +28,7 @@ A message during a rollout or a fault run is expected when a server was away for
 | [Queue](#queue)                                            | an entry due for 60 s                                       | A request waits at most 30 s for its queue entry (`RALLAR_APP_INBOX_WAIT_MAX_ELAPSED_MS`). An entry that waits twice that failed for its player already. A rollout holds entries up for 13 s.                                                                                   |
 | [Database backup](#database-backup)                        | what the backups report, for 3 min; or no report for 10 min | The backups own the limits behind their state and repeat a failed copy by themselves. Their report comes each minute and may take 5.                                                                                                                                            |
 | [Memory](#memory)                                          | 90 % without the cache, for 3 min                           | A rollout builds the pages on the machine and needs more for a short time.                                                                                                                                                                                                      |
-| [Disk](#disk), [files](#inodes)                            | 85 %                                                        | A build takes about 1 GB and about 70,000 files, and a rollout needs room for one more. PostgreSQL must keep room to write, and there must be time to clean up.                                                                                                                 |
+| [Disk](#disk), [files](#inodes)                            | 85 %                                                        | A build takes about 1 GB and about 70,000 files. A rollout needs room for one more, after it removed the oldest; on `api` three lie there. It does not check the space itself. PostgreSQL must keep room to write, and there must be time to clean up.                          |
 | [A machine is silent](#machine-silent), set at the service | 1 ping a minute, 3 minutes of grace                         | A restart of the machine for an update takes about a minute.                                                                                                                                                                                                                    |
 
 Stopping a server that still has work can take up to 70 s: 60 s for the server to finish and 10 s until systemd ends it
@@ -162,8 +162,9 @@ A restore stops the servers and the copying for its time, so it sends messages t
 **Players:** nothing yet. When the disk is full PostgreSQL stops and nobody can play.
 
 1. `du -xh --max-depth=2 / 2>/dev/null | sort -h | tail -20`.
-2. Old builds: `ls /opt/rallar/releases`. A rollout removes those that nothing uses. Never delete the one the
-   units name.
+2. Old builds: `ls /opt/rallar/releases`. A rollout removes those that it does not need. Up to three are normal on `api`, two elsewhere. Never
+   delete the one the units name. On `api` the others are the way back of **Undo API Update**. When nothing else helps, remove one with
+   `git -C /opt/rallar/ar-eye-hunter worktree remove --force --force <folder>`; an undo to it then downloads and builds again.
 3. Logs: `journalctl --vacuum-size=500M`. Test runs: `/tmp/rallar-distributed-runs`.
 4. `/var/lib/postgresql` grows: look for WAL that is kept, `du -sh /var/lib/postgresql/*/main/pg_wal`. Never
    delete files there by hand. Files that wait for the backup storage may take a tenth of the disk: see

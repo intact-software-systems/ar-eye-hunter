@@ -89,6 +89,7 @@ AR Eye Hunter and Relic Hunters make no accounts; [the accounts page](./hosted-a
 
 1. **Undo API Update** with `undo`. It brings back the build that ran before, and holds later ones: merges do not reach the API until you
    release the hold. Every player loses the connection for some seconds, as at each rollout. When another rollout runs, it waits for that one.
+   The server keeps that build, so nothing is downloaded: 9 to 15 s on a test machine. The page says when the build had to be made again; that takes some minutes.
 2. Good is a green run. Its page says from which commit to which the API went. Join a room to check. Still bad: `undo` once more goes one update further back.
 3. Repair `main`: open the faulty pull request, **Revert**, and merge that.
 4. **Undo API Update** with `release the hold`. The newest commit of `main` goes to the API at once, without a distributed test.
@@ -108,13 +109,15 @@ newer release, and a newer page can refuse an older API. Then [take the page bac
 
 ### The API while GitHub is away
 
-Sign in and run the same script. It needs GitHub for nothing but to fetch the repository, so it can still fail while GitHub is down:
+Sign in and run the same script. It needs neither GitHub nor a download while the server still has the build, as it normally has for the last update.
+A second undo right after it mostly has its build too:
 
 ```sh
 ./25-undo-api-rollout.sh undo
 ```
 
-Good is `The API went back from`. Later: `./25-undo-api-rollout.sh release the hold`. `Controller mutation already in progress` means that another
+Good is `The API went back from`. `The server did not have that build any more` means that it must download: then it fails until GitHub and the
+packages can be reached, and the running build goes on. `./25-undo-api-rollout.sh release the hold` needs GitHub, so wait with it. `Controller mutation already in progress` means that another
 rollout runs: wait and start again.
 
 ### The games server
@@ -153,6 +156,7 @@ The rollout's database change did not finish. Roll the same commit out once more
 ## The disk is full
 
 PostgreSQL stops on a full disk, so nobody can play. Sign in, run `df -h /`, and follow [Disk](./hosted-server-alerts-runbook.md#disk).
+On `api` up to three builds of about 1 GB each are normal: the running one, and what an undo returns to.
 When there is room again: `systemctl restart postgresql`, then `./06-restart-controller.sh`. Good is
 `Controller services started.`
 
