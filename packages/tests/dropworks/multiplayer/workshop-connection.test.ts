@@ -404,6 +404,25 @@ describe('a seat is told what it waits for', () => {
         release();
         await settleWorkshop();
         expect(guest.events.waitsFor.at(-1)).toBe('host');
+        await guest.seat.timers.advance(6_000);
+        expect(guest.seat.connects).toBe(1);
+    });
+
+    it('is its own connection when that is lost again while the seat is restored, which then starts over', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        const release = await holdRestore(room, guest.seat);
+        guest.seat.endConnection('server-clock-ended: Browser page suspension invalidated its server clock.');
+        release();
+        await settleWorkshop();
+        expect(guest.connection.isConnected()).toBe(false);
+        expect(guest.events.waitsFor.at(-1)).toBe('connection');
+
+        guest.seat.openSocket();
+        await guest.seat.timers.advance(6_000);
+        await settleWorkshop();
+        expect(guest.seat.connects).toBe(2);
+        expect(guest.connection.isConnected()).toBe(true);
+        expect(guest.events.waitsFor.at(-1)).toBe('host');
     });
 
     it('restores the seat once, however many heartbeats that takes', async () => {
@@ -446,6 +465,16 @@ describe('a guest is told that the seat has ended', () => {
         expect(guest.seat.connects).toBe(0);
         expect(room.sent.slice(sent).filter(({ from }) => from === 'guest')).toEqual([]);
         expect(guest.events.problems).toEqual([]);
+    });
+
+    it('as the last word, also when its connection was lost again while the seat was restored', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        const release = await holdRestore(room, guest.seat);
+        guest.seat.endConnection('server-clock-ended: Browser page suspension invalidated its server clock.');
+        guest.seat.endSession();
+        release();
+        await settleWorkshop();
+        expect(guest.events.seatEnds).toEqual([guest.events.waits]);
     });
 
     it('when the seat ended before the workshop opened', async () => {

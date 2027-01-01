@@ -233,7 +233,7 @@ it('counts messages once per signal type and measures relay times separately fro
 });
 
 it('measures each relay attempt, and the socket writes among them, and counts the envelope once', async () => {
-    const local = { ...relay, operation: 'local-send', durationMs: 7, details: { ...relay.details, recipientCount: 1, sentCount: 1, socketSendMs: 7 } };
+    const local = { ...relay, operation: 'local-send', durationMs: 7, details: { ...relay.details, recipientCount: 1, sentCount: 1 } };
     const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
         { ...relay, operation: 'undelivered', durationMs: 0 },
         local,
@@ -243,15 +243,14 @@ it('measures each relay attempt, and the socket writes among them, and counts th
     ]);
     expect(report.negotiations[0].offer.messages[0].server).toMatchObject([
         { stage: 'undelivered' },
-        { stage: 'local-send', socketSendMs: 7 },
+        { stage: 'local-send', durationMs: 7 },
         { stage: 'link-send' }
     ]);
     expect(report.summary.Offer).toEqual({
         messages: 1,
         outcomes: { 'socket-sent': 1 },
         relayDurationMs: { measured: 3, median: 7, p95: 10, max: 10 },
-        socketSendMs: { measured: 1, median: 7, p95: 7, max: 7 },
-        localSends: 1
+        localSendMs: { measured: 1, median: 7, p95: 7, max: 7 }
     });
 });
 
