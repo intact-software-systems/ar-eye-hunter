@@ -11,7 +11,8 @@ export default defineConfig({
         baseURL,
         actionTimeout: 12000,
         viewport: { width: 1440, height: 900 },
-        // Chromium shows a camera of its own, and the page's headers still decide whether it may be used.
+        // The complete Chromium shows a camera of its own, which its headless shell lacks, and the page's headers still decide whether it may be used.
+        channel: 'chromium',
         permissions: ['camera'],
         launchOptions: { args: [...browserArguments, '--use-fake-device-for-media-stream'] }
     },
