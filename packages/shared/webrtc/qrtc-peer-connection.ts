@@ -272,8 +272,10 @@ interface UnwrittenSignal {
 
 export class QRtcPeerConnection extends RtcNativePeerObservation {
     private readonly MAX_RECONNECT_ATTEMPTS: number = 5;
-    /** The wait before the first ICE restart, and before an unanswered offer is sent again; it doubles each time. */
-    private readonly REPAIR_BASE_DELAY_MS: number = 2_000;
+    /** The wait before the first ICE restart; it doubles each time. */
+    private readonly ICE_RESTART_FIRST_WAIT_MS: number = 2_000;
+    /** The wait before an unanswered offer is first sent again; it doubles each time (D1504). */
+    private readonly OFFER_FIRST_WAIT_MS: number = 3_000;
     private readonly MAX_REPAIR_DELAY_MS: number = 32_000;
     private readonly DISCONNECT_TIMEOUT_MSECS: number = 5000;
 
@@ -581,7 +583,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.offerResendTimer = setTimeout(() => {
             this.sendOffer(pc, offerId, attempt + 1)
                 .catch((caught) => console.warn('RTC offer was not sent again', toError(caught)));
-        }, this.toRepairDelayMs(attempt));
+        }, this.toRepairDelayMs(attempt, this.OFFER_FIRST_WAIT_MS));
         await this.sendSignal(pc, {
             signalType: 'Offer',
             offerId,
@@ -1385,12 +1387,12 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.diagnostics.reconnectAttemptCount++;
         this.status.reconnectTimer = setTimeout(
             () => this.restartIceAfterBackoff(pc),
-            this.toRepairDelayMs(this.status.reconnectAttempts)
+            this.toRepairDelayMs(this.status.reconnectAttempts, this.ICE_RESTART_FIRST_WAIT_MS)
         );
     }
 
-    private toRepairDelayMs(attempt: number): number {
-        return toExponentialBackoffMs(attempt, this.MAX_REPAIR_DELAY_MS, this.REPAIR_BASE_DELAY_MS);
+    private toRepairDelayMs(attempt: number, firstWaitMs: number): number {
+        return toExponentialBackoffMs(attempt, this.MAX_REPAIR_DELAY_MS, firstWaitMs);
     }
 
     private restartIceAfterBackoff(pc: RTCPeerConnection): void {
