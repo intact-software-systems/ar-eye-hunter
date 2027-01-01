@@ -46,6 +46,6 @@ describe('the state of a show', () => {
         ['a broken scene', { ...show, scene: { kind: 'line', line: 'x'.repeat(161) } }],
         ['something else than an invitation', { ...show, invitationSecret: 'short' }]
     ])('refuses %s', (_, payload) => {
-        expect(decodeShowState(payload)).toBeUndefined();
+        expect(decodeShowState(JSON.parse(JSON.stringify(payload)))).toBeUndefined();
     });
 });
