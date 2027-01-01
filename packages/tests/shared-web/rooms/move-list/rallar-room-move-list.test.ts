@@ -34,6 +34,7 @@ function createMoveList(): RallarRoomMoveList {
             compareDeadline: unused,
             deadlineAfter: unused,
             messages: { ...messages, room: unused },
+            rtc: { readyPeerIds: unused },
             ws: { ...ws, status: unused },
             rooms: { ...rooms, session: unused, readDirector: unused, watchDirector: unused, changeDirector: unused }
         },
