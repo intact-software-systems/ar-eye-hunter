@@ -3,16 +3,30 @@ import type { RoomEvent } from '../../../../packages/shared/api/room-events/room
 
 import type { NightGame } from '../../src/game-night/round.ts';
 import type { CupCommand } from '../../src/tournament/cup.ts';
-import type { TournamentCommand, TournamentReply, TournamentView } from '../../src/tournament/roster.ts';
+import type {
+    TournamentCommand,
+    TournamentReply,
+    TournamentView
+} from '../../src/tournament/roster.ts';
 import type { ScreenMode, TournamentScreen } from '../../src/tournament/screen.ts';
 import type { LiveStation } from '../../src/tournament/station-view.ts';
 import { computeRoster, type Roster } from './compute-roster.ts';
-import { computeCup, createCup, type Cup, type CupAccess, type CupActor } from './cup.ts';
+import {
+    computeCup,
+    createCup,
+    type Cup,
+    type CupAccess,
+    type CupActor
+} from './cup.ts';
 import { isStationCommand, isTournamentCommand } from './is-tournament-command.ts';
 import { pilotRestriction } from './pilot.ts';
 import { StationAssignments } from './station-assignments.ts';
 import { toStationView, toTournamentView } from './to-tournament-view.ts';
-import { TournamentJournal, type TournamentSnapshot, type TournamentStorage } from './tournament-journal.ts';
+import {
+    TournamentJournal,
+    type TournamentSnapshot,
+    type TournamentStorage
+} from './tournament-journal.ts';
 
 interface TournamentOptions extends TournamentStorage {
     now(): number;
@@ -45,6 +59,9 @@ export class Tournament {
     recover(snapshot: TournamentSnapshot | undefined) {
         this.roster = snapshot?.roster;
         this.cup = snapshot?.cup ?? undefined;
+        if (this.cup) {
+            this.invitation = null;
+        }
         for (const station of this.stations.unboundStations(this.cup)) {
             this.recall(station);
         }
@@ -117,14 +134,29 @@ export class Tournament {
     }
 
     respond(event: RoomEvent.View, ticket: ApiJsonObject) {
-        return this.journal.run(this, () => this.answer(event, ticket));
+        const rawCommand: unknown = ticket.command;
+        const command = isTournamentCommand(rawCommand) ? rawCommand : undefined;
+        return this.journal.run(this, () => this.answer(event, command, ticket.revision), (reply) => {
+            if (reply.error !== null) {
+                return;
+            }
+            if (command?.type === 'lock') {
+                this.invitation = null;
+            }
+            if (command?.type === 'call') {
+                this.stations.bindCall(command);
+            }
+        });
     }
 
-    private answer(event: RoomEvent.View, ticket: ApiJsonObject): TournamentReply {
-        const { command, revision } = ticket;
+    private answer(
+        event: RoomEvent.View,
+        command: TournamentCommand | undefined,
+        revision: ApiJsonValue | undefined
+    ): TournamentReply {
         const actor = { principalId: event.principalId, organizer: event.isOrganizer, station: null };
         this.seen.set(event.principalId, this.now());
-        const error = isTournamentCommand(command)
+        const error = command
             ? pilotRestriction(command) ?? this.apply(event, command, revision)
             : 'Invalid tournament request.';
         return { error, view: this.project(actor, this.snapshot()) };
@@ -168,7 +200,6 @@ export class Tournament {
             }
             const result = createCup(this.roster, this.game, this.tableCount);
             if (result.right) {
-                this.invitation = null;
                 this.cup = result.right;
                 this.roster = { ...this.roster, revision: this.roster.revision + 1 };
             }
@@ -187,7 +218,6 @@ export class Tournament {
         }
         const result = computeCup(this.cup, command, this.access(this.roster, actor));
         if (result.right && result.right !== this.cup) {
-            this.stations.bindCall(command);
             this.cup = result.right;
             this.roster = { ...this.roster, revision: this.roster.revision + 1 };
         }
@@ -203,7 +233,7 @@ export class Tournament {
             game: this.game,
             tableCount: this.tableCount,
             mode: this.mode,
-            showingInvitation: this.invitation !== null
+            showingInvitation: snapshot.cup === null && this.invitation !== null
         });
     }
 }

@@ -1,5 +1,4 @@
 import type { CupAttempt, CupCommand } from '../../src/tournament/cup.ts';
-
 import type { Cup } from './cup.ts';
 
 // Grant bindings live only on this referee. Reusing a station number never restores the previous grant.
@@ -15,8 +14,8 @@ export class StationAssignments {
         return true;
     }
 
-    bindCall(command: CupCommand) {
-        if (command.type === 'call' && command.station !== null) {
+    bindCall(command: Extract<CupCommand, { type: 'call'; }>) {
+        if (command.station !== null && this.paired.has(command.station)) {
             this.paired.set(command.station, { slot: command.slot, attempt: command.attempt });
         }
     }

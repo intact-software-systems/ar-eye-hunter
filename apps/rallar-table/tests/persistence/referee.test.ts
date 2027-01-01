@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import {
     expect,
     onTestFinished,
-    test
+    test,
+    vi
 } from 'vitest';
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
@@ -23,7 +24,9 @@ test.each(
     const host = 'organizer';
     const tablet = { kind: 'station', key: crypto.randomUUID() };
     try {
-        const { tournament, station } = await startTable(game, { closesAt, snapshots: async () => firstStore });
+        const { tournament, station, display } = await startTable(game, { closesAt, snapshots: async () => firstStore });
+        const tv = { kind: 'display', key: crypto.randomUUID() };
+        await display({ kind: 'pair', code: (await display(tv)).code }, host);
         await tournament(host, 0, { type: 'create', title: 'Recovery' });
         for (const [index, name] of ['Ari', 'Bo', 'Cal', 'Dee'].entries()) {
             await tournament(host, index + 1, { type: 'add', name, publicName: false });
@@ -40,7 +43,20 @@ test.each(
             const command = { ...attempt, type: 'turn', seat: revision % 2, id: '6/1/1', revision, action };
             expect(await station({ ...tablet, command })).toMatchObject({ error: null });
         }
-        expect(await tournament(host, 9 + actions.length, { type: 'call', slot: 2, attempt: 1, station: 1 })).toMatchObject({ error: null });
+        const revision = 9 + actions.length;
+        const next = { type: 'call', slot: 2, attempt: 1, station: 1 };
+        const finished = await station(tablet);
+        expect(finished).toMatchObject({ assignment: { ...attempt, allowed: [], view: { match: { result: { winner: 0 } } } } });
+        vi.spyOn(firstStore, 'save').mockResolvedValueOnce(false);
+        expect(await tournament(host, revision, next)).toEqual({ closed: 4002 });
+        expect.soft(await station(tablet)).toEqual(finished);
+        expect.soft(await display(tv)).toMatchObject({
+            tournament: { view: { revision, cup: { assignments: [], finishes: [finished.assignment] } } }
+        });
+
+        expect(await tournament(host, revision, next)).toMatchObject({ error: null });
+        expect(await station(tablet)).toMatchObject({ assignment: { slot: 2, ready: [] } });
+        expect(await display(tv)).toMatchObject({ tournament: { view: { cup: { finishes: [] } } } });
     }
     finally {
         await firstStore.close();

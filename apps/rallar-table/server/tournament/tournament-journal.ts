@@ -24,11 +24,16 @@ interface SnapshotOwner {
     recover(snapshot: TournamentSnapshot | undefined): void;
 }
 
+interface CommittedTournament {
+    readonly revision: number;
+    readonly snapshot: TournamentSnapshot | undefined;
+}
+
 export class TournamentJournal {
     private readonly storage: TournamentStorage;
     private readonly queue = new KeyedSerialRuns<string>();
-    private committed: TournamentSnapshot | undefined;
-    private storedVersion: number | undefined;
+    private committed: CommittedTournament | undefined;
+    private needsRecovery = true;
 
     constructor(storage: TournamentStorage) {
         this.storage = storage;
@@ -36,32 +41,33 @@ export class TournamentJournal {
 
     // A TV poll runs outside the command queue, including while a candidate awaits persistence.
     getCommitted(owner: SnapshotOwner) {
-        return this.storage.snapshots ? this.committed : owner.snapshot();
+        return this.storage.snapshots ? this.committed?.snapshot : owner.snapshot();
     }
 
-    run<T>(owner: SnapshotOwner, execute: () => T): Promise<T> {
+    run<T>(owner: SnapshotOwner, execute: () => T, afterCommit?: (reply: T) => void): Promise<T> {
         const { snapshots, lobbyId, closesAt } = this.storage;
         return this.queue.run(lobbyId, async () => {
             if (!snapshots) {
-                return execute();
+                const reply = execute();
+                afterCommit?.(reply);
+                return reply;
             }
             // An interrupted grant recall must rehydrate even if opening storage was the failing step.
-            let expectedRevision = this.storedVersion;
-            this.storedVersion = undefined;
+            const recover = this.needsRecovery;
+            this.needsRecovery = true;
             const store = await snapshots();
-            if (expectedRevision === undefined) {
-                const saved = await store.read(lobbyId, closesAt);
-                const snapshot = saved ? decodeTournamentSnapshot(JSON.parse(saved.value), this.storage) : undefined;
-                owner.recover(snapshot);
-                this.committed = snapshot;
-                expectedRevision = saved?.revision ?? 0;
+            if (recover || !this.committed) {
+                const committed = await this.readCommitted(store);
+                owner.recover(committed.snapshot);
+                this.committed = committed;
             }
             const reply = execute();
             const state = owner.snapshot();
-            if (!state || this.committed?.roster.revision === state.roster.revision) {
-                this.storedVersion = expectedRevision;
+            if (!state || this.committed.snapshot?.roster.revision === state.roster.revision) {
+                this.needsRecovery = false;
                 return reply;
             }
+            const expectedRevision = this.committed.revision;
             const saved = await store.save({
                 lobbyId,
                 closesAt,
@@ -71,9 +77,23 @@ export class TournamentJournal {
             if (!saved) {
                 throw new Error('Tournament changed during save.');
             }
-            this.storedVersion = expectedRevision + 1;
-            this.committed = state;
+            this.committed = { revision: expectedRevision + 1, snapshot: state };
+            this.needsRecovery = false;
+            afterCommit?.(reply);
             return reply;
         });
+    }
+
+    private async readCommitted(store: TableSnapshotStore): Promise<CommittedTournament> {
+        const { lobbyId, closesAt } = this.storage;
+        const saved = await store.read(lobbyId, closesAt);
+        if (!saved) {
+            return { revision: 0, snapshot: undefined };
+        }
+        // Only this exact commit can carry the public boards omitted from the durable snapshot.
+        if (saved.revision === this.committed?.revision && saved.value === JSON.stringify(this.committed.snapshot)) {
+            return this.committed;
+        }
+        return { revision: saved.revision, snapshot: decodeTournamentSnapshot(JSON.parse(saved.value), this.storage) };
     }
 }

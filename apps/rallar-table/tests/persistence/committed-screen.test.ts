@@ -1,11 +1,69 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, vi } from 'vitest';
+import {
+    expect,
+    test,
+    vi
+} from 'vitest';
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
+import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
+
+interface PendingSave {
+    readonly saving: Promise<void>;
+    readonly result: PromiseWithResolvers<boolean>;
+}
+
+function deferNextSave(store: TableSnapshotStore): PendingSave {
+    const saving = Promise.withResolvers<void>();
+    const result = Promise.withResolvers<boolean>();
+    vi.spyOn(store, 'save').mockImplementationOnce(() => {
+        saving.resolve();
+        return result.promise;
+    });
+    return { saving: saving.promise, result };
+}
+
+test('the TV keeps the invitation until the draw lock commits', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'table-tv-'));
+    const store = await openTableSnapshots(directory);
+    try {
+        const { display, tournament } = await startTable('four-in-a-row', { closesAt: Date.now() + 60000, snapshots: async () => store });
+        const host = 'organizer';
+        const tv = { kind: 'display', key: crypto.randomUUID() };
+        await display({ kind: 'pair', code: (await display(tv)).code }, host);
+        await tournament(host, 0, { type: 'create', title: 'Friday' });
+        for (const [index, name] of ['Ari', 'Bo', 'Cal', 'Dee'].entries()) {
+            await tournament(host, index + 1, { type: 'add', name, publicName: false });
+        }
+        const invitation = 'a'.repeat(64);
+        await tournament(host, 5, { type: 'screen', mode: 'bracket', invitation });
+        const registration = { tournament: { invitation, view: { revision: 5, showingInvitation: true, cup: null } } };
+        expect(await display(tv)).toMatchObject(registration);
+
+        const { saving, result } = deferNextSave(store);
+        const reply = tournament(host, 5, { type: 'lock' });
+        await saving;
+        const pending = await display(tv);
+        result.resolve(false);
+        expect(await reply).toEqual({ closed: 4002 });
+        expect.soft(pending).toMatchObject(registration);
+        expect.soft(await display(tv)).toMatchObject(registration);
+        expect.soft(await tournament(host, 5, { type: 'read' })).toMatchObject({ view: registration.tournament.view });
+        expect.soft(await display(tv)).toMatchObject(registration);
+
+        const locked = { revision: 6, showingInvitation: false };
+        expect(await tournament(host, 5, { type: 'lock' })).toMatchObject({ error: null, view: locked });
+        expect(await display(tv)).toMatchObject({ tournament: { invitation: null, view: locked } });
+    }
+    finally {
+        await store.close();
+        await rm(directory, { recursive: true, force: true });
+    }
+}, 20000);
 
 test.each(
     [
@@ -61,16 +119,11 @@ test.each(
         }
         const before = await display(tv);
         expect(before).toMatchObject({ tournament: { view: { revision: 9 + actions.length, cup: { finishes: [] } } } });
-        const saving = Promise.withResolvers<void>();
-        const result = Promise.withResolvers<boolean>();
-        vi.spyOn(store, 'save').mockImplementationOnce(() => {
-            saving.resolve();
-            return result.promise;
-        });
+        const { saving, result } = deferNextSave(store);
         const seat = actions.length % 2;
         const winningMove = { ...turn, revision: actions.length, action: last, seat };
         const reply = tournament(players[seat], 0, winningMove);
-        await saving.promise;
+        await saving;
         const pending = await display(tv);
         result.resolve(false);
         expect(await reply).toEqual({ closed: 4002 });
@@ -89,6 +142,14 @@ test.each(
         const restarted = await openTable(game, config);
         expect(await restarted.tournament(host, 0, { type: 'read' })).toMatchObject({
             view: { cup: { finishes: [], assignments: [], draw } }
+        });
+
+        const next = { slot: 2, attempt: 1 };
+        expect(await restarted.tournament(host, revision, { ...next, type: 'physical' })).toMatchObject({ error: null });
+        expect(await tournament(host, revision, { ...next, type: 'call', station: null })).toEqual({ closed: 4002 });
+        await tournament(host, 0, { type: 'read' });
+        expect(await display(tv)).toMatchObject({
+            tournament: { view: { revision: revision + 1, cup: { finishes: [], assignments: [{ ...next, physical: { reports: [null, null] } }] } } }
         });
     }
     finally {
