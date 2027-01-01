@@ -255,10 +255,10 @@ Told, and no mark:
 
 Read on 2027-01-01 from the raw records and the server's log of each run, after the last counted round. Measured, but where marked.
 
-**The server did not get the copies out in time, under T and O alike.** All 531 lost pairs of the two, 62 and 469, went the same way:
+**The server did not get the copies out in time, under T, O and EB alike.** All 533 lost pairs, 62, 469 and 2, went the same way:
 
 1. The sender got no confirmation through the slowed page and handed the message over after about 8 s, naming the player who lacked it.
-2. The server took the message in (`admitted`), for all 531.
+2. The server took the message in (`admitted`), for all 533.
 3. No confirmation of that player ever came back, and the server's own receipt for the message ended as `timed-out`.
 4. The player's connection to the server had been whole all the time.
 
@@ -274,7 +274,7 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 
 - **Nothing of it is O's own design.** O hands over as often as T, by the same rule, and its server is stalled as long. Its 375 lost pairs of round 65303 fall into its longest stall. Under T, F and EB that round has one of the two longest stalls too.
 - **A long stall alone does not lose a pair.** F had 65 s in round 65302 and lost none. F's copies reach the server after 2 s and not 8, so they have 6 s more until the message ends (the reason is assumed).
-- **Told undelivered though all had it** has the same cause: under T, O and F the server had taken in every one of these messages, and confirmations came too late or not at all. EB's 8 messages and 2 lost pairs are not traced: the log does not show its hand-overs under the message's own id.
+- **Told undelivered though all had it** has the same cause: the server had taken in every one of these messages, under all four ways, and confirmations came too late or not at all.
 - **The fault of `main` at a page that connects again plays no part in these losses.** No player who lacked a message had lost its connection, and the server had a confirmation for none of them.
 - **What it means outside this machine is open.** A server with a database of its own and processors to itself may stand more (assumed, not measured).
 
@@ -289,6 +289,14 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 | … median after the send              |        8.1 s |        8.1 s |        8.0 s |        _2.1 s_ |
 
 **For O's truth:** by the rules it stays undecided, since it has more cases than T. The trace finds no cause of its own. The recommendation to the session that owns the plan is to count it as no worse than today.
+
+## The recount
+
+**Somebody who did not know which way is which counted the figures again,** on 2027-01-01, with a script of their own, from the raw records with the ways renamed W1 to W4. One of the four showed itself as another kind by its message types; no name was guessed.
+
+- **Every mark comes out the same:** pairs, missed pairs, shares later than 3 and 8 s, 99th percentiles, collapses, first copies by route, server copies, rows by table, and the differences by round with their p.
+- **One count is written differently.** A message told undelivered that concerned the slowed page and another player stands twice in the tables of that room, once in each. Each message counted once: T 535, O 427, F 241, EB 70.
+- **Seen besides:** the two ways with the most late pairs in the slowed room, T and O, also kept the machine busiest (83 and 80 %, EB 69 %, F 72 %). Cause and effect are not told apart by that.
 
 ## What the rounds say
 
@@ -504,11 +512,32 @@ Up to 8 s T and O then behave as they ship, but for the load of the tries after 
 
 Beside them stand the busiest page's bytes and the bytes for each delivered pair, since more tries can buy delivery. All by round, with the range. **When two ways are close, the simpler one wins.**
 
+### When one way is better, fixed before any figure
+
+T, O, M2 and EB are compared two by two, on each network by itself, by the marks above in their order.
+
+| Mark                                           | Clearly better                                              | Close                                           |
+| ---------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------- |
+| 1. Delivered at 18 s, and at the message's end | 1 point or more, and the whole 95 % range on that side of 0 | The whole range lies within 1 point either way  |
+| 2. Within 1, 3 and 8 s                         | 3 points or more, and the whole range on that side of 0     | The whole range lies within 3 points either way |
+| 3. Truth: rounds with a case, by kind          | Fisher, one-sided, p at most 0.05                           | No way has more than another                    |
+
+- **Everything between is "not settled",** and that word is used. It is not called close.
+- **The first mark that shows a clear difference decides between two ways on that network.** Mark 2 is clear for a way if one of its three shares is and none is clear against it. Mark 3 can also take a way out by itself: clearly more wrong `acknowledged` or messages given twice than T.
+- **If the two networks point opposite ways, neither wins,** and both are told.
+- **Where no mark is clear, the simpler way wins.** Simpler is what changes the product less: T, then O, then M2, then EB.
+- **The price is told beside each result:** the busiest page's bytes, and the bytes for a delivered pair. A way that is clearly better and costs the busiest page more than a quarter more is named as bought.
+- **The ranges** come from 4,000 redraws of the rounds. Rounds are compared one by one only if the ways share the room, as the next part says; else each way's rounds are redrawn by themselves.
+- **Delivered pairs are counted without those that had no way between them,** and with them beside it.
+- **Six pairs of ways are asked on two networks, and no correction is made.** A single clear result near its limit is said to be that.
+
+The 1 point and the 3 points are chosen, not measured: 1 point is about 110 of the 10,900 pairs that 20 poor rounds held, and the ranges of the shares on poor were about 2 to 4 points wide either way.
+
 **Three things to settle before the first counted round:**
 
 - **Do the three run in the same room in the same round?** On the large-room bench rooms drifted apart by way though the seed was equal. How far leavers, joiners and layout agree is stated first, and rounds are compared one by one only if they do.
 - **Pairs without any way between them:** where no link was ever open between the two players while the message lived, over others included, no design can repair. They are counted apart, for all alike.
-- **EB's new try 250 ms after a refused copy,** which T and O lack, stays. The pairs that only this step brought are counted, so that it can be told from the design. If it makes the difference, it is an adjustment that T and O could have too.
+- **EB's new try 250 ms after a refused copy,** which T and O lack, stays. The pairs that only this step brought are counted, so that it can be told from the design. Counted are the pairs of a message whose first copy was refused, if they arrived before the message's first resend after a wait. If it makes the difference, it is an adjustment that T and O could have too.
 
 **Time** (calculated from 2.4 minutes a run): poor 20 rounds of three ways 2.4 hours, mobile-like 12 rounds 1.4 hours, a pilot of one round each a quarter of an hour. **About 4 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit of 18 s, test first.
 
