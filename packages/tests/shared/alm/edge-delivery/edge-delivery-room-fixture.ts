@@ -1,0 +1,133 @@
+import { vi } from 'vitest';
+
+import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+
+import {
+    createOriginOverlay,
+    createOriginSnapshot,
+    ORIGIN_ROOM
+} from '../../multicast/rtc-origin-overlay-fixture.ts';
+import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from '../../multicast/rtc-relay-overlay-fixture.ts';
+
+type NextHops = Readonly<Record<string, readonly string[]>>;
+
+export interface EdgeRoomInput {
+    readonly layout: NextHops;
+    readonly policy?: EdgeDeliveryPolicy;
+    /** The sessions whose own receipted sends go the edge way; absent, all. Each of the others knows the frames too. */
+    readonly sendingSessionIds?: readonly string[];
+    /** The sessions of an older build, which know nothing of the edge frames. */
+    readonly olderSessionIds?: readonly string[];
+}
+
+/** One frame on one link. */
+export interface EdgeRoomFrame {
+    readonly fromPeerId: string;
+    readonly toPeerId: string;
+    readonly message: ALMessage;
+}
+
+/**
+ * Real RTC pages of one room, each with its own ingress, carrier and ledgers, joined by the links of a layout. `loses`
+ * says which frames a link loses; whatever is left arrives at once.
+ */
+export class EdgeRoom {
+    readonly pages: ReadonlyMap<string, RtcRelayOverlayFixture>;
+    readonly carried: EdgeRoomFrame[] = [];
+    loses: (frame: EdgeRoomFrame) => boolean = () => false;
+    private readonly layout: NextHops;
+    private readonly readCounts = new Map<string, number>();
+
+    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [] }: EdgeRoomInput) {
+        this.layout = layout;
+        const snapshot = createOriginSnapshot(Object.keys(layout), 4);
+        this.pages = new Map(
+            Object.entries(layout).map(([sessionId, neighbourPeerIds]) => [
+                sessionId,
+                createRtcRelayOverlayFixture({
+                    selfPeerId: sessionId,
+                    snapshot,
+                    neighbourPeerIds,
+                    initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
+                    edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
+                        sends: sendingSessionIds?.includes(sessionId) ?? true,
+                        policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY
+                    }
+                })
+            ])
+        );
+    }
+
+    page(sessionId: string): RtcRelayOverlayFixture {
+        return this.pages.get(sessionId)!;
+    }
+
+    /** Carries every new frame until no link has one. */
+    async exchange(): Promise<void> {
+        for (let moved = true; moved;) {
+            moved = false;
+            for (const [fromPeerId, neighbourPeerIds] of Object.entries(this.layout)) {
+                for (const toPeerId of neighbourPeerIds) {
+                    moved = await this.carryFresh(fromPeerId, toPeerId) || moved;
+                }
+            }
+        }
+    }
+
+    /** Lets `totalMs` pass in steps of `stepMs`, carrying what is sent after each. Carrying passes some of that time. */
+    async run(totalMs: number, stepMs = 25): Promise<void> {
+        const endsAtMs = Date.now() + totalMs;
+        await this.exchange();
+        while (Date.now() < endsAtMs) {
+            await vi.advanceTimersByTimeAsync(stepMs);
+            await this.exchange();
+        }
+    }
+
+    /** The ids of the messages the page's application got, in order. */
+    deliveredIds(sessionId: string): readonly string[] {
+        return this.page(sessionId).delivered.map(({ id }) => id.msgId);
+    }
+
+    /** What the page's own send was told, without the attempts of its copies. */
+    readReceipts(sessionId: string, message: ALMessage): readonly ALDeliverySettlement[] {
+        return this.page(sessionId).outboundSettlements.filter(({ msgId, kind }) =>
+            msgId === message.id.msgId && (kind === 'acknowledgement' || kind === 'receipt-exhausted')
+        );
+    }
+
+    countCopiesTo(peerId: string): number {
+        return this.carried.filter(({ toPeerId, message }) => toPeerId === peerId && message.payload.typeId === AL_EDGE_COPY_TYPE_ID).length;
+    }
+
+    private async carryFresh(fromPeerId: string, toPeerId: string): Promise<boolean> {
+        const key = `${fromPeerId}>${toPeerId}`;
+        const sent = await this.page(fromPeerId).readSent(toPeerId);
+        const fresh = sent.slice(this.readCounts.get(key) ?? 0);
+        this.readCounts.set(key, sent.length);
+        for (const message of fresh) {
+            const frame = { fromPeerId, toPeerId, message };
+            this.carried.push(frame);
+            if (!this.loses(frame)) {
+                await this.page(toPeerId).receive(message, fromPeerId);
+            }
+        }
+        return fresh.length > 0;
+    }
+}
+
+/** A whole-room send that asks for a receipt from everybody, as a `notification` channel makes it. */
+export function createRoomSend(senderId: string, text: string, ack: ALAckMode = 'all-logical-recipients'): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId,
+        route: { topicId: 'room.chat', contextId: ORIGIN_ROOM.groupId },
+        groupRef: ORIGIN_ROOM,
+        typeId: 'chat.v1',
+        resource: { text },
+        options: { ack, reliability: 'at-least-once', ttlMs: 30_000 }
+    });
+}

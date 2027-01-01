@@ -224,6 +224,9 @@ export class EdgeSenderLedger<Message> {
     ): EdgeSenderLedger.DueWork<Message> {
         const copies: EdgeSenderLedger.Copy<Message>[] = [];
         const unconfirmed: EdgeSenderLedger.Receipt<Message>[] = [];
+        if (nowMs < this.earliestDueAtMs) {
+            return { copies, unconfirmed };
+        }
         for (const opened of [...this.open.values()]) {
             if (opened.endsAtMs <= nowMs) {
                 this.closeSend(opened.send.msgId);

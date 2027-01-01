@@ -19,6 +19,8 @@ import {
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { EdgeCopyOutcomes } from '@shared/alm/edge-delivery/edge-copy-outcomes.ts';
+import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type {
     ALInboundMessageRuntime,
@@ -68,6 +70,7 @@ import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
     createPassThroughTransportFaultPort,
@@ -128,6 +131,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly roomAuthorityRefresh?: shared.WebRtcRxStreamerService.RoomAuthorityRefresh;
     /** Hears what became of each copy the relay received; absent, nothing follows it. */
     readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
+    /** Whether the session's receipted sends go the way their two ends own, and by which times; absent, it knows no such frame. */
+    readonly edgeDelivery?: Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'>;
 }
 
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
@@ -159,6 +164,8 @@ export interface RtcRelayOverlayFixture {
     openEdge(peerId: string): Promise<void>;
     /** The session's lane to `peerId`, as its outbound carrier sends over it. */
     readLane(peerId: string): QRtcDataChannel;
+    /** Cancels a send of this session, as its handle does. */
+    cancel(message: ALMessage): void;
     /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
     resumeStoredWork(): Promise<void>;
     /** Disposes the session's inbound and outbound runtimes, as a page that closes does: a held message is let go. */
@@ -221,6 +228,7 @@ interface RtcRelayOverlayResources {
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly multicast: shared.WebRtcOverlayMulticastManager;
+    readonly edgeOutcomes: EdgeCopyOutcomes;
     readonly selfPeerId: string;
     readonly replacedLayoutOverlapMs: number;
 }
@@ -358,6 +366,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             throw new Error(`No lane to ${peerId}`);
         }
         return lane;
+    }
+
+    cancel(message: ALMessage): void {
+        this.dependencies.service.cancelOutbox(message.id.msgId, message.id.traceId);
     }
 
     async resumeStoredWork(): Promise<void> {
@@ -525,7 +537,8 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         onDataAdmission: input.onDataAdmission,
         inboundDiagnostics: (event) => diagnostics.push(event),
-        onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
+        onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`),
+        edgeDelivery: input.edgeDelivery && createRelayEdgeDelivery(input.selfPeerId, input.edgeDelivery, resources)
     });
     onTestFinished(() => service.dispose());
     return new RtcRelayOverlaySession({
@@ -537,6 +550,28 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         heard,
         neighbourPeerIds: input.neighbourPeerIds,
         openingPeerIds: input.openingPeerIds ?? []
+    });
+}
+
+function createRelayEdgeDelivery(
+    selfSessionId: string,
+    { sends, policy }: Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'>,
+    { multicast, edgeOutcomes }: RtcRelayOverlayResources
+): EdgeDelivery {
+    const queueEngine = new InboxOutboxEngine();
+    queueEngine.start();
+    onTestFinished(() => queueEngine.stop());
+    return new EdgeDelivery({
+        selfSessionId,
+        sends,
+        policy,
+        carrier: multicast,
+        outcomes: edgeOutcomes,
+        settlements: (settlement) => edgeOutcomes.accept(settlement),
+        queueEngine,
+        nowMs: Date.now,
+        random: () => 0,
+        newStreamId: () => crypto.randomUUID()
     });
 }
 
@@ -591,6 +626,7 @@ function createDefaultRelayOverlayResources(
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const outboundSettlements: ALDeliverySettlement[] = [];
+    const edgeOutcomes = new EdgeCopyOutcomes((settlement) => outboundSettlements.push(settlement));
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
         timers: createDeviceTimers(input.deviceAheadMs ?? 0),
@@ -604,7 +640,7 @@ function createDefaultRelayOverlayResources(
         multicasterFactory: (overlayId) => new shared.WebRtcOverlayMulticastService(overlayId, connection.service),
         qosProvider: toALCarrierQosInputProvider(AL_RTC_OVERLAY_CAPABILITIES, input.qosProvider),
         outboundDiagnostics: (event) => outboundDiagnostics.push(event),
-        outboundSettlements: (settlement) => outboundSettlements.push(settlement),
+        outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
         outboundRuntime: outboundResources,
         circuitBreaker: toCircuitBreaker(),
         rateLimiter: toRateLimiter(),
@@ -629,6 +665,7 @@ function createDefaultRelayOverlayResources(
         outboundDiagnostics,
         outboundSettlements,
         multicast,
+        edgeOutcomes,
         selfPeerId: input.selfPeerId,
         replacedLayoutOverlapMs
     };

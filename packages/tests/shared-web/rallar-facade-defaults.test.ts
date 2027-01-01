@@ -12,6 +12,7 @@ import type { MiddlewareInitOptions } from '@shared-web/browser/connection/initi
 import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type * as RefreshStateSnapshotsModule from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
+import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
@@ -281,7 +282,8 @@ describe('Rallar facade default scope behavior', () => {
             rtc: {
                 dataChannelLanes: lanes,
                 maxPeerConnections: 12,
-                rttReportingDegreeLimit: 3
+                rttReportingDegreeLimit: 3,
+                edgeDelivery: EDGE_DELIVERY_DEFAULT_POLICY
             },
             messages: {
                 maxPayloadBytes: 2048
@@ -304,7 +306,8 @@ describe('Rallar facade default scope behavior', () => {
                 timeoutMs: 321,
                 dataChannelLanes: lanes,
                 maxPeerConnections: 12,
-                rttReportingDegreeLimit: 3
+                rttReportingDegreeLimit: 3,
+                edgeDelivery: EDGE_DELIVERY_DEFAULT_POLICY
             })
         );
         expect(mocks.refreshStateSnapshots).toHaveBeenCalledWith(

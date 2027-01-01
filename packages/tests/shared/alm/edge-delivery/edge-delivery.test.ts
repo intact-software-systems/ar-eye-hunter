@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import {
+    AL_EDGE_CONFIRMATION_TYPE_ID,
+    AL_EDGE_COPY_TYPE_ID
+} from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+
+import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
+
+import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
+import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
+
+/** `a` reaches `d` and `e` over the relay `b` alone. */
+const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] };
+
+function isCopy({ message }: EdgeRoomFrame): boolean {
+    return message.payload.typeId === AL_EDGE_COPY_TYPE_ID;
+}
+
+describe('a receipted room send over RTC whose two ends own the delivery', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('reaches everybody once as the message its sender gave, and the sender hears from each', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        const message = createRoomSend('a', 'hello');
+
+        const admitted = await room.page('a').enqueue(message, 'hand-over');
+        await room.run(200);
+
+        expect(admitted.verdict.kind).toBe('admitted');
+        expect(admitted.trackedReceiptAlgo).toBe('receiver');
+        for (const sessionId of ['b', 'c', 'd', 'e']) {
+            expect(room.page(sessionId).delivered).toMatchObject([{
+                id: { msgId: message.id.msgId, senderId: 'a', traceId: message.id.traceId, ts: message.id.ts },
+                route: message.route,
+                delivery: { reliability: 'at-least-once', ack: 'all-logical-recipients' },
+                payload: { typeId: 'chat.v1', resource: message.payload.resource }
+            }]);
+        }
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({
+            kind: 'acknowledgement',
+            mode: 'receiver',
+            complete: true,
+            confirmedRecipientPeerIds: ['b', 'c', 'd', 'e'],
+            unconfirmedRecipientPeerIds: []
+        });
+    });
+
+    it('leaves no receipt row and no receipt frame at the relay', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(200);
+
+        const typeIds = new Set(room.carried.map((frame) => frame.message.payload.typeId));
+        expect(typeIds).toEqual(new Set([AL_EDGE_COPY_TYPE_ID, AL_EDGE_CONFIRMATION_TYPE_ID]));
+        const copy = room.carried.find((frame) => isCopy(frame) && frame.toPeerId === 'b')!.message;
+        expect(await room.page('b').readPendingAck({ msgId: copy.id.msgId, senderId: 'a', fromPeerId: 'd' } as never))
+            .toBeUndefined();
+    });
+
+    it('goes again to the one player who missed it, before anybody else gets a second copy', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        let lost = 0;
+        room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd' && (lost += 1) === 1;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+
+        await room.run(450);
+        expect(room.deliveredIds('d')).toEqual([]);
+        await room.run(500);
+
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        expect(room.countCopiesTo('c')).toBe(1);
+        expect(room.countCopiesTo('e')).toBe(1);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
+    it('asks for a lost message as soon as the next one shows the gap, long before the sender\'s timer', async () => {
+        const { sender, receiver } = EDGE_DELIVERY_DEFAULT_POLICY;
+        const resendWait = { initialMs: 5_000, minMs: 5_000, maxMs: 5_000 };
+        const room = new EdgeRoom({ layout: TREE, policy: { receiver, sender: { ...sender, resendWait } } });
+        const [first, second, third] = ['first', 'second', 'third'].map((text) => createRoomSend('a', text));
+        await room.page('a').enqueue(first!);
+        await room.run(25);
+        room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd';
+        await room.page('a').enqueue(second!);
+        await room.run(25);
+        room.loses = () => false;
+        await room.page('a').enqueue(third!);
+        await room.run(2_000);
+
+        expect(room.deliveredIds('d')).toEqual([first!.id.msgId, third!.id.msgId, second!.id.msgId]);
+    });
+
+    it('does not reach the application twice when only the confirmation was lost', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        let lost = 0;
+        room.loses = ({ fromPeerId, message }) => fromPeerId === 'd' && message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID && (lost += 1) === 1;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+
+        await room.run(1_000);
+
+        expect(room.countCopiesTo('d')).toBe(2);
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
+    it('ends after 8 s and names the player it did not reach, which hands it to the fallback carrier', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+
+        await room.run(7_900, 100);
+        expect(room.readReceipts('a', message).some(({ kind }) => kind === 'receipt-exhausted')).toBe(false);
+        await room.run(200);
+
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({
+            kind: 'receipt-exhausted',
+            cause: 'budget',
+            confirmedPeerIds: ['b', 'c', 'e'],
+            unconfirmedPeerIds: ['d']
+        });
+        const copies = room.countCopiesTo('d');
+        await room.run(3_000, 100);
+        expect(room.countCopiesTo('d')).toBe(copies);
+    });
+
+    it('says that everybody still here has it when the only one missing has left', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = ({ fromPeerId, toPeerId }) => fromPeerId === 'e' || toPeerId === 'e';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(100);
+        room.page('a').acceptSnapshot(toOriginSnapshotAfterLeave(createOriginSnapshot(Object.keys(TREE), 4), 'e'));
+
+        await room.run(8_000, 100);
+
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({
+            kind: 'acknowledgement',
+            complete: true,
+            confirmedRecipientPeerIds: ['b', 'c', 'd'],
+            unconfirmedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: ['e']
+        });
+    });
+
+    it('stops sending a message its sender cancelled', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        room.loses = isCopy;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(100);
+
+        room.page('a').cancel(message);
+        const copies = room.carried.filter(isCopy).length;
+        await room.run(3_000, 100);
+
+        expect(room.carried.filter(isCopy)).toHaveLength(copies);
+    });
+
+    it('keeps today\'s way for a page whose setting is off, which still receives this way', async () => {
+        const room = new EdgeRoom({ layout: TREE, sendingSessionIds: ['a'] });
+        const [edge, today] = [createRoomSend('a', 'edge'), createRoomSend('c', 'today')];
+        await room.page('a').enqueue(edge);
+        await room.page('c').enqueue(today);
+        await room.run(300);
+
+        expect(room.deliveredIds('d')).toEqual([edge.id.msgId, today.id.msgId]);
+        expect(room.readReceipts('c', today).at(-1)).toMatchObject({ complete: true });
+        const fromC = room.carried.filter(({ message }: EdgeRoomFrame) => message.id.senderId === 'c');
+        expect(fromC.filter(isCopy)).toEqual([]);
+    });
+
+    it('never counts a player of an older build as having the message', async () => {
+        const room = new EdgeRoom({ layout: TREE, olderSessionIds: ['e'] });
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(8_200, 100);
+
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({
+            kind: 'receipt-exhausted',
+            unconfirmedPeerIds: ['e']
+        });
+        expect(room.page('e').delivered.some(({ id }: ALMessage) => id.msgId === message.id.msgId)).toBe(false);
+    });
+});

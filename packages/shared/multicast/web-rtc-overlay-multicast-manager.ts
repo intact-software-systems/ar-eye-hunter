@@ -1,4 +1,6 @@
+import { isALRoomSend } from '../al-contracts/al-audience-narrowing.ts';
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
+import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     ALMessageHandlingPlan,
@@ -575,6 +577,41 @@ export class WebRtcOverlayMulticastManager {
                 return isALDeliveryAdmissionFallbackVerdict(result.verdict) ? { ...result, message: msg } : result;
             }
         );
+    }
+
+    /**
+     * The own room send with its frozen audience, when its two ends can own the delivery: a receipt from each recipient,
+     * kept in memory, on a topic every member may publish on, and in no order that the relays keep. Undefined for any other
+     * message, and while this page cannot freeze the audience.
+     */
+    readEdgeSend(msg: ALMessage): ALMessage | undefined {
+        if (this.disposed || !isALRoomSend(msg) || this.#publications.isGrantedPublication(msg)) {
+            return undefined;
+        }
+        const { policy, message } = this.toRtcOriginAdmittedMessage(msg);
+        const { ack, durability, supersedence, ownership } = policy.effective;
+        const isCarried = ack.algo === 'receiver' && durability.algo === 'volatile' && supersedence.algo === 'none' &&
+            ownership.algo === 'shared' && msg.ordering === undefined &&
+            this.computeOriginRefusal({ msg: message, original: msg, policy, storedSend: false, fallbackLeg: false })
+                    .left === undefined;
+        return isCarried && (resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds.length ?? 0) > 0
+            ? message
+            : undefined;
+    }
+
+    /**
+     * A frame that an earlier send or an arrival caused, a copy that goes again or a confirmation. Like a retransmission it
+     * passes the circuit breaker and spends no send quota.
+     */
+    async enqueueUncharged(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
+        const [result] = this.refuseIfCarrierClosed([msg]) ?? await this.enqueueThroughCircuitBreaker([msg], null);
+        return result!;
+    }
+
+    /** Whether the room the message names holds the session, as far as this page knows. */
+    isInRoom(msg: ALMessage, sessionId: string): boolean {
+        const snapshot = this.readOutboundObservation(msg).room;
+        return snapshot !== undefined && isSessionInGroup(snapshot, sessionId);
     }
 
     /**

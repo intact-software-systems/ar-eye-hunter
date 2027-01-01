@@ -178,6 +178,8 @@ export interface InitialiseRtcRxStreamerInput {
     readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
     /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
     readonly appHandOvers?: ALSessionAppHandOvers;
+    /** Absent, the page neither sends nor reads the frames of edge delivery. */
+    readonly edgeDelivery?: WebRtcRxStreamerService.Input['edgeDelivery'];
 }
 
 export function initialiseRtcRxStreamer(
@@ -201,6 +203,7 @@ export function initialiseRtcRxStreamer(
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
         appHandOvers: input.appHandOvers,
+        edgeDelivery: input.edgeDelivery,
         durableWorkOwnership: input.durableWorkOwnership
     });
 }
