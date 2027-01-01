@@ -18,6 +18,7 @@ import { toError } from '../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import type { ALDeliveryAdmissionVerdict, ALDeliverySettlementSink } from '../delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundEnqueueResult } from '../outbound/al-outbound-message-runtime.ts';
+import type { EdgeConfirmationJoin } from './edge-confirmation-join.ts';
 import type { EdgeCopyOutcomes } from './edge-copy-outcomes.ts';
 import {
     decodeEdgeCopiedMessage,
@@ -46,8 +47,6 @@ export namespace EdgeDelivery {
         /** Admits a frame that an earlier send or an arrival caused, which spends no send quota. */
         enqueueUncharged(frame: ALMessage): Promise<ALOutboundEnqueueResult>;
         cancel(frameId: string, traceId: string): void;
-        /** Sends the confirmations that wait for others to one neighbour, the page's own among them. */
-        flushConfirmations(): void;
         /** Undefined while the page does not know who is in the room. */
         readRoomSessionIds(message: ALMessage): ReadonlySet<string> | undefined;
     }
@@ -58,6 +57,8 @@ export namespace EdgeDelivery {
         readonly sends: boolean;
         readonly policy: EdgeDeliveryPolicy;
         readonly carrier: Carrier;
+        /** Where the carrier holds confirmations for one neighbour; undefined when it joins none. */
+        readonly confirmationJoin: Pick<EdgeConfirmationJoin, 'flush'> | undefined;
         /** What the carrier says of each frame; built before the carrier, which reports to it. */
         readonly outcomes: EdgeCopyOutcomes;
         readonly settlements: ALDeliverySettlementSink;
@@ -159,7 +160,7 @@ export class EdgeDelivery {
     /** Says what this page has, and passes on what it holds of others, without a timer: a page that goes may run none again. */
     flushConfirmations(): void {
         const atMs = this.dependencies.nowMs();
-        this.dependencies.carrier.flushConfirmations();
+        this.dependencies.confirmationJoin?.flush();
         this.receiver.takeHeldConfirmations(atMs).forEach((confirmation) => this.sendConfirmation(confirmation, atMs));
     }
 

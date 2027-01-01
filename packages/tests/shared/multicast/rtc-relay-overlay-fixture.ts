@@ -20,7 +20,7 @@ import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { createDefaultEdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
+import { createDefaultEdgeConfirmationJoin, type EdgeConfirmationJoin } from '@shared/alm/edge-delivery/edge-confirmation-join.ts';
 import { EdgeCopyOutcomes } from '@shared/alm/edge-delivery/edge-copy-outcomes.ts';
 import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -255,6 +255,7 @@ interface RtcRelayOverlayResources {
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly multicast: shared.WebRtcOverlayMulticastManager;
     readonly edgeOutcomes: EdgeCopyOutcomes;
+    readonly confirmationJoin: EdgeConfirmationJoin | undefined;
     readonly selfPeerId: string;
     readonly replacedLayoutOverlapMs: number;
 }
@@ -619,7 +620,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
 function createRelayEdgeDelivery(
     selfSessionId: string,
     { sends, policy, otherTaskAnswerMs }: RelayEdgeDeliveryInput,
-    { multicast, edgeOutcomes }: RtcRelayOverlayResources
+    { multicast, edgeOutcomes, confirmationJoin }: RtcRelayOverlayResources
 ): EdgeDelivery {
     const queueEngine = new InboxOutboxEngine();
     const finished = Promise.withResolvers<void>();
@@ -645,6 +646,7 @@ function createRelayEdgeDelivery(
         sends,
         policy,
         carrier: multicast,
+        confirmationJoin,
         outcomes: edgeOutcomes,
         settlements: (settlement) => edgeOutcomes.accept(settlement),
         queueEngine,
@@ -717,6 +719,7 @@ function createDefaultRelayOverlayResources(
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const outboundSettlements: ALDeliverySettlement[] = [];
+    const confirmationJoin = createDefaultEdgeConfirmationJoin(input.edgeDelivery?.policy, Date.now);
     const edgeOutcomes = new EdgeCopyOutcomes((settlement) => {
         outboundSettlements.push(settlement);
         input.onSettlement?.(settlement);
@@ -753,7 +756,7 @@ function createDefaultRelayOverlayResources(
         }),
         topicSubscriptions: input.topicSubscriptions ?? NO_RTC_TOPIC_SUBSCRIPTIONS,
         selfPrincipalId: input.selfPeerId,
-        confirmationJoin: createDefaultEdgeConfirmationJoin(input.edgeDelivery?.policy, Date.now)
+        confirmationJoin
     });
     onTestFinished(() => multicast.dispose());
     return {
@@ -766,6 +769,7 @@ function createDefaultRelayOverlayResources(
         outboundSettlements,
         multicast,
         edgeOutcomes,
+        confirmationJoin,
         selfPeerId: input.selfPeerId,
         replacedLayoutOverlapMs
     };

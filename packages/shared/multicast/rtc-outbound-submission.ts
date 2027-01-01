@@ -101,10 +101,6 @@ export class RtcOutboundSubmission {
             : this.submitPreparedMessage(hop, msg, lifecycle);
     }
 
-    flushConfirmations(): void {
-        this.dependencies.confirmationJoin?.flush();
-    }
-
     /** The channel judges the whole frame by its own limit, when it leaves. */
     private async submitConfirmationFrame(
         hop: RtcSubmissionHop,

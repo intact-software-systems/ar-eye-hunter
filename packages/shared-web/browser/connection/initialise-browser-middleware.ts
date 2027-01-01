@@ -198,7 +198,7 @@ export type BrowserWebSocketCarrier = Pick<
 
 export type BrowserRtcOverlayCarrier = Pick<
     rtcEngine.InitialiseRtcOverlayMulticastManagerInput,
-    'webRtcConnectionService' | 'qboxEngine' | 'replacedLayoutOverlapMs' | 'outboundSettlements'
+    'webRtcConnectionService' | 'qboxEngine' | 'replacedLayoutOverlapMs' | 'outboundSettlements' | 'confirmationJoin'
 >;
 
 export interface BrowserMiddlewareCreation {
@@ -635,8 +635,7 @@ export function toRtcOverlayMulticastManagerInput(
         publicationCrypto: input.publicationCrypto,
         publicationVerifier: input.publicationVerifier,
         topicSubscriptions: input.options.topicSubscriptions,
-        selfPrincipalId: input.clientData.clientId,
-        confirmationJoin: createDefaultEdgeConfirmationJoin(input.options.edgeDelivery, input.workNowEpochMs)
+        selfPrincipalId: input.clientData.clientId
     };
 }
 
@@ -777,17 +776,23 @@ async function initialiseBrowserRtcTransport(
     const { webRtcConnectionService, rtcCaptureReceipt } = connection;
     const acquired: BrowserRtcAcquisitions = { webRtcConnectionService };
     try {
+        const confirmationJoin = createDefaultEdgeConfirmationJoin(input.options.edgeDelivery, input.workNowEpochMs);
         const edgeOutcomes = new EdgeCopyOutcomes(input.linkEstimates.settlements.rtc);
         const webRtcOverlayMulticastManager = rtcEngine.initialiseRtcOverlayMulticastManager(
             toRtcOverlayMulticastManagerInput(input, {
                 webRtcConnectionService,
                 qboxEngine: input.webSocketTransport.qboxEngine,
                 replacedLayoutOverlapMs: input.replacedLayoutOverlapMs,
-                outboundSettlements: (settlement) => edgeOutcomes.accept(settlement)
+                outboundSettlements: (settlement) => edgeOutcomes.accept(settlement),
+                confirmationJoin
             })
         );
         acquired.webRtcOverlayMulticastManager = webRtcOverlayMulticastManager;
-        const edgeDelivery = createBrowserEdgeDelivery(input, webRtcOverlayMulticastManager, edgeOutcomes);
+        const edgeDelivery = createBrowserEdgeDelivery(input, {
+            carrier: webRtcOverlayMulticastManager,
+            confirmationJoin,
+            outcomes: edgeOutcomes
+        });
         const rtcRxStreamer = initialiseBrowserRtcRxStreamer(input, webRtcOverlayMulticastManager, edgeDelivery);
         acquired.rtcRxStreamer = rtcRxStreamer;
         registerBrowserRttEgress(input, rtcRxStreamer);
@@ -843,16 +848,14 @@ function initialiseBrowserRtcRxStreamer(
 /** Every page reads the frames of edge delivery, so a room may hold pages with the setting and without it. */
 function createBrowserEdgeDelivery(
     input: InitialiseBrowserRtcTransportInput,
-    carrier: WebRtcOverlayMulticastManager,
-    outcomes: EdgeCopyOutcomes
+    way: Pick<EdgeDelivery.Dependencies, 'carrier' | 'confirmationJoin' | 'outcomes'>
 ): EdgeDelivery {
     return new EdgeDelivery({
         selfSessionId: input.clientData.sessionId,
         sends: input.options.edgeDelivery !== undefined,
         policy: input.options.edgeDelivery ?? EDGE_DELIVERY_DEFAULT_POLICY,
-        carrier,
-        outcomes,
-        settlements: (settlement) => outcomes.accept(settlement),
+        ...way,
+        settlements: (settlement) => way.outcomes.accept(settlement),
         queueEngine: input.webSocketTransport.qboxEngine,
         nowMs: input.workNowEpochMs,
         random: Math.random,

@@ -629,6 +629,7 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
@@ -682,6 +683,7 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
@@ -899,6 +901,7 @@ describe('the durable work claim a connect hands its carriers', () => {
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
@@ -918,6 +921,7 @@ describe('the transport faults a connect hands its RTC overlay', () => {
         const input = createBrowserTransportInput(SESSION, OPTIONS, TRANSPORT_DEPENDENCIES);
 
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
@@ -937,6 +941,7 @@ describe('the page key a connect hands its RTC overlay', () => {
         const input = createBrowserTransportInput(SESSION, OPTIONS, { ...TRANSPORT_DEPENDENCIES, publicationCrypto });
 
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
@@ -953,6 +958,7 @@ describe('the page key a connect hands its RTC overlay', () => {
         const input = createBrowserTransportInput(SESSION, OPTIONS, TRANSPORT_DEPENDENCIES);
 
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
@@ -983,6 +989,7 @@ describe('the checkpoint stores a connect hands its carriers', () => {
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
+            confirmationJoin: undefined,
             qboxEngine,
             webRtcConnectionService: createConnectionService(),
             replacedLayoutOverlapMs: 15_000,
