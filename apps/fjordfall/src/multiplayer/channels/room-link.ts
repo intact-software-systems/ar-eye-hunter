@@ -92,9 +92,10 @@ export class RoomLink {
         const { roomRef, epoch } = this.identity;
         const packet = { roomRef, epoch, seq: ++this.seq, recipient: to ?? '', data };
         const resourceId = data.kind + '-' + (to ?? 'room');
-        if (data.kind === 'cursor' && to) {
-            // The host decides who sees which marker, and a direct copy reaches every peer.
-            await this.live.sendWs(packet, { resourceId, recipientPeerIds: [to] });
+        if (data.kind === 'cursor') {
+            // The host decides who sees which marker, and a direct copy reaches every peer. Markers for one player and
+            // for the room replace each other, so all go the same way and keep their order.
+            await this.live.sendWs(packet, { resourceId, recipientPeerIds: to ? [to] : undefined });
             return;
         }
         const channels = {
@@ -134,10 +135,7 @@ export class RoomLink {
         this.lastBothWaysAtMs.set(resourceId, nowMs);
         return true;
     }
-    /**
-     * A signal can arrive both ways, and out of order. Only what is newer than the last of its kind counts. What is for
-     * one player and what is for the whole room can take different ways, so neither replaces the other.
-     */
+    /** A signal can arrive both ways, and out of order. Only what is newer than the last of its kind counts. */
     private receive(sender: string, packet: Transmission) {
         const { roomRef, epoch, director, own } = this.identity;
         if (!isTransmission(packet) || !isSameGroupRef(packet.roomRef, roomRef) || packet.epoch !== epoch) {
@@ -150,7 +148,7 @@ export class RoomLink {
         if ((data.kind === 'snapshot' || data.kind === 'pulse') && sender !== director) {
             return;
         }
-        const key = sender + '/' + data.kind + '/' + packet.recipient;
+        const key = sender + '/' + data.kind;
         if (seq <= (this.latest.get(key) ?? -1)) {
             return;
         }

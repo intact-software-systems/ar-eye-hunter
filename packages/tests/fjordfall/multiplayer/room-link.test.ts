@@ -130,13 +130,14 @@ it('a snapshot that leaves out what the one before it told waits for a complete 
     link.close();
 });
 
-it('a signal for one player that comes late through the server counts beside a newer one for the whole room', () => {
-    const { link, received } = openLink('guest');
-    const markers: Signal = { kind: 'cursor', round: 3, revision: 1, markers: [] };
-    page.hearDirect({ peerId: 'host', data: toPacket({ kind: 'cursor', object: 'painted', cell: 4 }, { seq: 2 }) });
-    page.hearServer(toPacket(markers, { seq: 1, recipient: 'guest' }), throughServer('host'));
-    page.hearServer(toPacket(markers, { seq: 1, recipient: 'guest' }), throughServer('host'));
-    expect(received).toEqual(['host cursor', 'host cursor']);
+it.each([undefined, 'guest'])('a pointer goes through the server alone, so its messages keep their order (to %s)', async (to) => {
+    const { link } = openLink('host');
+    page.linked = ['guest', 'other'];
+    await link.send({ kind: 'cursor', object: 'painted', cell: 4 }, to);
+    expect(page.direct).toEqual([]);
+    expect(page.server.map(({ packet, to }) => ({ recipient: packet.recipient, to }))).toEqual([
+        { recipient: to ?? '', to: to && [to] }
+    ]);
     link.close();
 });
 
@@ -147,8 +148,7 @@ it.each(
         ['guest', { kind: 'lease-live', round: 0, token: 'token', stamp: 0 }, undefined],
         ['host', { kind: 'pulse', digest: 'a', revision: 1, round: 0, playing: false }, undefined],
         ['host', { kind: 'announcement', round: 0, phrase: 'Wave', cell: -1, sender: 'guest' }, undefined],
-        ['host', { kind: 'refused' }, 'guest'],
-        ['host', { kind: 'cursor', object: 'fish', cell: 8 }, undefined]
+        ['host', { kind: 'refused' }, 'guest']
     ] as const
 )('a %s sends %o straight and through the server at once, though every direct link takes it', async (own, signal, to) => {
     const { link } = openLink(own);
@@ -159,15 +159,6 @@ it.each(
     expect(page.server).toEqual([
         { packet, to: to ? [to] : page.present.filter((id) => id !== own), stream: `${signal.kind}-${to ?? 'room'}`, lifetimeMs: 1000 }
     ]);
-    link.close();
-});
-
-it('a marker for one player goes to that player alone', async () => {
-    const { link } = openLink('host');
-    page.linked = ['guest', 'other'];
-    await link.send({ kind: 'cursor', round: 0, revision: 1, markers: [] }, 'guest');
-    expect(page.direct).toEqual([]);
-    expect(page.server.map(({ to }) => to)).toEqual([['guest']]);
     link.close();
 });
 
