@@ -83,11 +83,14 @@ import { QueueBoxUtilities } from './queue-box-utilities.ts';
 import type {
     OnDirectWebSocketClientMessageCallback,
     OnInboxMessageCallback,
-    OnOutboxWebSocketMessageCallback
+    OnOutboxWebSocketMessageCallback,
+    SelectiveInboxMessageCallback
 } from './queue-message-callbacks.ts';
 import { toWsQueueBoxClientDispatchPlan } from './ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
 import { WsQueueBoxClientDirectMessages } from './ws-queue-box-client/ws-queue-box-client-direct-messages.ts';
+import { WsQueueBoxClientHeldArrivals } from './ws-queue-box-client/ws-queue-box-client-held-arrivals.ts';
 import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
+import { WsQueueBoxClientUnheardMessages } from './ws-queue-box-client/ws-queue-box-client-unheard-messages.ts';
 
 /** The bytes the browser socket may hold unsent before what an application sends waits or is refused (D184, D1429). */
 export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
@@ -244,12 +247,16 @@ export class WsQueueBoxClientService {
         OnOutboxWebSocketMessageCallback
     >();
 
-    private onAllInboxMessagesCallback: OnInboxMessageCallback | undefined;
+    private onAllInboxMessagesCallback: SelectiveInboxMessageCallback | undefined;
 
     private readonly onAnyInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
 
     private readonly directMessages: WsQueueBoxClientDirectMessages;
     private readonly inboundRuntime: ALInboundMessageRuntime;
+    private readonly heldArrivals: WsQueueBoxClientHeldArrivals;
+    private readonly unheardMessages = new WsQueueBoxClientUnheardMessages({
+        handOver: async (unheard) => await this.handOverUnheardMessage(unheard)
+    });
     private readonly noneKeptReporter: ALNoneKeptReporter;
     private onNoneKept: ((report: ALNoneKeptReport) => void) | undefined;
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
@@ -281,6 +288,11 @@ export class WsQueueBoxClientService {
             send: (report) => this.sendLive(report) === 'sent'
         });
         this.inboundRuntime = this.createInboundRuntime(dependencies.inboundRuntime);
+        this.heldArrivals = new WsQueueBoxClientHeldArrivals({
+            hasConsumer: (message) => this.hasInboxConsumer(message),
+            admit: async (message) =>
+                await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' })
+        });
         this.directMessages = this.createDirectMessages(dependencies.inboundRuntime);
     }
 
@@ -342,7 +354,7 @@ export class WsQueueBoxClientService {
                 orderingObserver: 'addressed',
                 receiptProofs: { kind: 'carrier-authenticated' },
                 planIncomingMessage: (msg, source, observations) => this.planIncomingMessage(msg, source, observations),
-                canDispatchMessage: () => this.hasInboxConsumer(),
+                canDispatchMessage: (message) => this.hasInboxConsumer(message),
                 dispatchInboxEntry: async (entry) => await this.dispatchInboxEntry(entry),
                 sendControlMessages: async (msgs) => {
                     await this.handoffControlMessages(msgs);
@@ -480,7 +492,7 @@ export class WsQueueBoxClientService {
     }
 
     onAllInboxMessagesDo(
-        callback: OnInboxMessageCallback,
+        callback: SelectiveInboxMessageCallback,
         forceUpdate: boolean = false
     ): WsQueueBoxClientService {
         if (!forceUpdate && this.onAllInboxMessagesCallback !== undefined) {
@@ -488,7 +500,7 @@ export class WsQueueBoxClientService {
         }
 
         this.onAllInboxMessagesCallback = callback;
-        this.dependencies.inboundRuntime.queueEngine.wake();
+        this.releaseWaitingMessages();
         return this;
     }
 
@@ -497,8 +509,15 @@ export class WsQueueBoxClientService {
         callback: OnInboxMessageCallback
     ): WsQueueBoxClientService {
         this.onAnyInboxMessageCallbacks.set(id, callback);
-        this.dependencies.inboundRuntime.queueEngine.wake();
+        void this.unheardMessages.release();
+        this.releaseWaitingMessages();
         return this;
+    }
+
+    /** A new consumer may take what was held before its admission, and what was admitted and not handed over yet. */
+    private releaseWaitingMessages(): void {
+        void this.heldArrivals.release();
+        this.dependencies.inboundRuntime.queueEngine.wake();
     }
 
     /**
@@ -552,6 +571,8 @@ export class WsQueueBoxClientService {
 
     async close(code?: number, reason?: string): Promise<void> {
         this.closed = true;
+        this.heldArrivals.clear();
+        this.unheardMessages.clear();
         this.disableReconnect();
         const disposals = [this.outboundRuntime.dispose(), this.inboundRuntime.dispose()];
         const failures: Error[] = [];
@@ -623,9 +644,12 @@ export class WsQueueBoxClientService {
         }
         // No await may come before this: a direct message is handed on in the socket's turn.
         const direct = this.directMessages.acceptIfDirect(message);
-        return direct === undefined
+        if (direct !== undefined) {
+            return Either.ofRight(direct);
+        }
+        return isALControlTypeId(message.payload.typeId)
             ? await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' })
-            : Either.ofRight(direct);
+            : await this.heldArrivals.accept(message);
     }
 
     cancelOutbox(msgId: string, traceId: string): ALOutboundCancelOutcome {
@@ -695,18 +719,38 @@ export class WsQueueBoxClientService {
         return 'sent';
     }
 
-    private hasInboxConsumer(): boolean {
-        return this.onAllInboxMessagesCallback !== undefined || this.onAnyInboxMessageCallbacks.size > 0;
+    private hasInboxConsumer(message: ALMessage): boolean {
+        return this.onAnyInboxMessageCallbacks.size > 0 || this.resolveTakingInboxConsumer(message) !== undefined;
     }
 
-    /** The consumer of all messages, then every any-message consumer; one that throws ends the pass. */
+    private resolveTakingInboxConsumer(message: ALMessage): SelectiveInboxMessageCallback | undefined {
+        const consumer = this.onAllInboxMessagesCallback;
+        return consumer?.takes?.(message) === false ? undefined : consumer;
+    }
+
+    /** The ALL_IN consumer if it takes the message, then every any-message consumer; one that throws ends the pass. */
     private async dispatchInboxEntry(entry: ResourceEntry): Promise<void | 'retry'> {
         const message = decodePersistedALMessage(entry.resource);
         this.requireInboxDeliveryTime(entry, message);
-        await this.onAllInboxMessagesCallback?.onMessage(message, entry);
+        await this.resolveTakingInboxConsumer(message)?.onMessage(message, entry);
+        if (this.onAnyInboxMessageCallbacks.size === 0 && this.onAllInboxMessagesCallback?.takes !== undefined) {
+            this.unheardMessages.keep({ message, entry });
+            return;
+        }
+        await this.unheardMessages.release();
         for (const callback of this.onAnyInboxMessageCallbacks.values()) {
             if (this.closed) {
                 return 'retry';
+            }
+            this.requireInboxDeliveryTime(entry, message);
+            await callback.onMessage(message, entry);
+        }
+    }
+
+    private async handOverUnheardMessage({ message, entry }: WsQueueBoxClientUnheardMessages.Message): Promise<void> {
+        for (const callback of this.onAnyInboxMessageCallbacks.values()) {
+            if (this.closed) {
+                return;
             }
             this.requireInboxDeliveryTime(entry, message);
             await callback.onMessage(message, entry);

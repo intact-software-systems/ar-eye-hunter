@@ -24,6 +24,7 @@ describe('a session\'s none-kept reports', () => {
 
     it('go over the session\'s socket for copies refused on either carrier, as one stream', async () => {
         const { service, native } = await createSession();
+        service.onAnyInboxMessageDo('test', { onMessage: async () => {} });
         for (let elapsedMs = 0; elapsedMs <= 3_000; elapsedMs += 1_000) {
             vi.setSystemTime(START_MS + elapsedMs);
             const value = toExpiredValue(`value-${elapsedMs}`);
@@ -110,6 +111,7 @@ describe('a session\'s none-kept reports', () => {
 
     it('of a reason this session does not know are refused, and the next value is still kept', async () => {
         const { service } = await createSession();
+        service.onAnyInboxMessageDo('test', { onMessage: async () => {} });
         const report = toReport('self');
         const unfamiliar = { ...report, payload: { ...report.payload, resource: report.payload.resource.replace('none-kept', 'made-up') } };
 

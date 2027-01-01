@@ -1534,6 +1534,10 @@ await rallar.messages.ws.send({
 });
 ```
 
+Register listeners before `rallar.connect()`. A WS message that arrives while the page connects waits for them: it is
+handed over when the connect is done, and confirmed no sooner (D1512). So a listener can get a message a little after it
+arrived. A `fast` message does not wait, and one that arrives during the connect is lost.
+
 Typed channels reduce boilerplate when one payload type has one topic/type pair:
 
 ```ts

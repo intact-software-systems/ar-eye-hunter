@@ -1,0 +1,370 @@
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
+import {
+    configureBrowserALRuntimeStores,
+    createBrowserALVolatileInboundRuntimeStores
+} from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
+import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import { BrowserStateCacheLifecycle } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
+import {
+    createBrowserWebSocketInbox,
+    type BrowserWebSocketInbox
+} from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
+import { newALBroadcastMessage, newALEventRoute, newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
+import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
+import { toClientCoMemberView } from '@shared/api/client-types.ts';
+import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
+import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
+import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import type WsQueueBoxClientService from '@shared/services/ws-queue-box-client-service.ts';
+
+import '../../setup-browser-indexeddb.ts';
+
+import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
+import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
+import {
+    createClientSnapshot,
+    createGroupSnapshot,
+    createGroupStateDeltaEnvelope,
+    createWebRtcGroupManager,
+    toSnapshotPageMessages,
+    withGroupCausalRevision
+} from '../state-cache/browser-state-cache-lifecycle-fixtures.ts';
+import {
+    clientData,
+    openWsClient,
+    readCreatedSocket,
+    resolveWsClientCheckpointStores
+} from './browser-ws-client-fixture.ts';
+
+const ROOM = {
+    applicationId: DEFAULT_STATE_APPLICATION_ID,
+    workspaceId: DEFAULT_STATE_WORKSPACE_ID,
+    groupId: 'room-1'
+};
+const SETTLE_MS = 800;
+const CLOCK_STEP_MS = 20;
+/** A pass of the worker reads its three statuses. */
+const READS_PER_PASS = 3;
+/** More rows than two pages of the inbound worker. */
+const WAITING_BACKLOG = 40;
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    configureTestCacheRepositories();
+    const runtimeStorage = new ALRuntimeStorage();
+    onTestFinished(async () => {
+        try {
+            await runtimeStorage.close();
+        }
+        finally {
+            vi.clearAllTimers();
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+            TestWebSocket.instances.length = 0;
+        }
+    });
+    configureBrowserALRuntimeStores(clientData.sessionId, {
+        runtimeStorage,
+        scope: defaultStateScope(),
+        diagnosticsPorts: toRallarDiagnosticsPorts(undefined)
+    });
+});
+
+// A connect installs the state cache's consumer with the socket, and attaches the app's listeners once its snapshots are
+// read (`initialise-browser-middleware.ts`, then the `ws-inbox` step of `browser-lifecycle-composition.ts`).
+describe('the WS inbox while a page connects', () => {
+    it('hands the app a message that arrived before its listeners were attached, and confirms none before', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox();
+        const message = createArrival('first');
+
+        await accept(connecting.service, message);
+        await advance(SETTLE_MS);
+        const confirmedBefore = readConfirmedMsgIds();
+        app.attachTo(connecting.service);
+        await advance(20_000);
+
+        expect({ confirmedBefore, received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({
+            confirmedBefore: [],
+            received: [message.id.msgId],
+            confirmed: [message.id.msgId]
+        });
+    });
+
+    it('hands over an ordered conversation in its order, each message once, also when the server sent copies', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox();
+        const messages = [1, 2, 3, 4].map((seq) => createOrderedArrival(seq));
+
+        for (const message of [messages[0], messages[2], messages[1], messages[2], messages[3], messages[0]]) {
+            await connecting.service.acceptIncomingMessage(message);
+        }
+        await advance(SETTLE_MS);
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({ received: [], confirmed: [] });
+        app.attachTo(connecting.service);
+        await advance(5_000);
+
+        expect(app.received).toEqual(messages.map((message) => message.id.msgId));
+    });
+
+    it('never hands over or confirms a message that expired while it waited, and frees what it held', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox();
+        const expiring = createArrival('expiring', 1_000);
+        const lasting = createArrival('lasting');
+
+        await accept(connecting.service, expiring);
+        await accept(connecting.service, lasting);
+        await advance(1_500);
+        app.attachTo(connecting.service);
+        await advance(60_000);
+
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({
+            received: [lasting.id.msgId],
+            confirmed: [lasting.id.msgId]
+        });
+        expect(connecting.budget.readReport(Date.now()).usage.admissions).toBe(0);
+    });
+
+    it('gives the state cache its snapshots while more app messages wait than the worker reads at once', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox();
+        const waiting = Array.from({ length: WAITING_BACKLOG }, (_, index) => createArrival(`waiting-${index}`));
+        const view = createCoMemberView();
+
+        for (const message of [...waiting, ...createCoMemberViewPages(view)]) {
+            await accept(connecting.service, message);
+        }
+        await advance(SETTLE_MS);
+
+        expect(clientCoMemberViewsRepository.getAllClientCoMemberViews()).toEqual([view]);
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({ received: [], confirmed: [] });
+        app.attachTo(connecting.service);
+        await advance(5_000);
+        expect([...app.received].sort()).toEqual(expect.arrayContaining(waiting.map((message) => message.id.msgId).sort()));
+        expect(new Set(app.received).size).toBe(app.received.length);
+    });
+
+    it('gives a room event to the state cache at once, and to the app once it listens, confirmed a single time', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox(AppTopics.groupStateEvent);
+        const event = createRoomEvent();
+
+        await accept(connecting.service, event);
+        await advance(SETTLE_MS);
+        expect(findGroupStateSnapshotByRef(ROOM)?.causalRevision).toEqual({ groupRevision: 2, presenceRevision: 2 });
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({
+            received: [],
+            confirmed: [event.id.msgId]
+        });
+        app.attachTo(connecting.service);
+        await advance(5_000);
+
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({
+            received: [event.id.msgId],
+            confirmed: [event.id.msgId]
+        });
+    });
+
+    it('leaves the worker idle while a message waits', async () => {
+        const connecting = await openConnectingClient();
+        await accept(connecting.service, createArrival('waiting'));
+        await advance(SETTLE_MS);
+        const reads = vi.spyOn(connecting.workQueue, 'readWorkPage');
+        await advance(10_000);
+        const readsWhileWaiting = reads.mock.calls.length;
+
+        const empty = await openConnectingClient();
+        await advance(SETTLE_MS);
+        const emptyReads = vi.spyOn(empty.workQueue, 'readWorkPage');
+        await advance(10_000);
+
+        expect(readsWhileWaiting).toBeLessThanOrEqual(emptyReads.mock.calls.length + READS_PER_PASS);
+    });
+
+    it('completes and confirms a message of a topic the attached app has no listener for', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox('another.type');
+        const message = createArrival('unheard');
+
+        await accept(connecting.service, message);
+        app.attachTo(connecting.service);
+        await advance(SETTLE_MS);
+
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({
+            received: [],
+            confirmed: [message.id.msgId]
+        });
+    });
+
+    it('confirms nothing of a connect that was cut off, and hands the app the copy the next connect receives', async () => {
+        const cutOff = await openConnectingClient();
+        const app = createAppInbox();
+        const message = createArrival('resent');
+        await accept(cutOff.service, message);
+        await advance(SETTLE_MS);
+        await cutOff.service.close(1000, 'connect-failed');
+        await advance(60_000 - SETTLE_MS * 2);
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({ received: [], confirmed: [] });
+
+        const next = await openConnectingClient();
+        await accept(next.service, message);
+        await advance(SETTLE_MS);
+        expect(readConfirmedMsgIds()).toEqual([]);
+        app.attachTo(next.service);
+        await advance(5_000);
+
+        expect({ received: app.received, confirmed: readConfirmedMsgIds() }).toEqual({
+            received: [message.id.msgId],
+            confirmed: [message.id.msgId]
+        });
+    });
+});
+
+/** Advances the clock in steps and lets the memory IndexedDB, which answers in real turns, answer between them. */
+async function advance(durationMs: number): Promise<void> {
+    for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += CLOCK_STEP_MS) {
+        await vi.advanceTimersByTimeAsync(Math.min(CLOCK_STEP_MS, durationMs - elapsedMs));
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+}
+
+interface ConnectingClient {
+    readonly service: WsQueueBoxClientService;
+    readonly budget: ReturnType<typeof createDefaultVolatileSessionBudget>;
+    readonly workQueue: ReturnType<typeof createBrowserALVolatileInboundRuntimeStores>['workQueue'];
+}
+
+/** A client at the point of a connect where its state cache listens and its app does not yet. */
+async function openConnectingClient(): Promise<ConnectingClient> {
+    const budget = createDefaultVolatileSessionBudget();
+    const inboundVolatileStores = createBrowserALVolatileInboundRuntimeStores(
+        toBrowserSessionALInboundRuntimeStoreId(clientData.sessionId),
+        budget,
+        { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
+    );
+    const qboxEngine = new InboxOutboxEngine();
+    qboxEngine.start();
+    const service = await openWsClient({
+        budget,
+        qboxEngine,
+        inboundVolatileStores,
+        checkpointStores: resolveWsClientCheckpointStores()
+    });
+    new BrowserStateCacheLifecycle().initialise({
+        inbox: service,
+        webRtcGroupManager: createWebRtcGroupManager(),
+        clientData,
+        groupStateDiagnostics: createPassThroughGroupStateSnapshotChangeSink()
+    });
+    return { service, budget, workQueue: inboundVolatileStores.workQueue };
+}
+
+interface AppInbox {
+    readonly received: readonly string[];
+    attachTo(service: WsQueueBoxClientService): void;
+}
+
+/** An app that listens to one message type since before the connect. */
+function createAppInbox(typeId = 'chat.message.v1'): AppInbox {
+    const inbox: BrowserWebSocketInbox = createBrowserWebSocketInbox({ readMiddleware: () => undefined });
+    const received: string[] = [];
+    inbox.subscribe({
+        id: 'messages',
+        order: 20,
+        onMessage: (message) => {
+            if (message.payload.typeId === typeId) {
+                received.push(message.id.msgId);
+            }
+        }
+    });
+    return {
+        received,
+        attachTo: (service) => inbox.attach({ middleware: { webSocketQueueBox: service } } as ApiMiddleware)
+    };
+}
+
+async function accept(service: WsQueueBoxClientService, message: ALMessage): Promise<void> {
+    expect((await service.acceptIncomingMessage(message)).right).toMatchObject({ kind: expect.stringMatching(/^(admitted|pending-admission)$/u) });
+}
+
+function createArrival(resourceId: string, ttlMs = 90_000): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server',
+        route: { topicId: 'chat', resourceId, contextId: 'conversation' },
+        toPeerId: clientData.sessionId,
+        typeId: 'chat.message.v1',
+        resource: {},
+        options: { ttlMs, ack: 'receiver', reliability: 'at-least-once' }
+    });
+}
+
+function createOrderedArrival(seq: number): ALMessage {
+    const message = newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'session-b',
+        route: { topicId: 'chat', resourceId: `ordered-${seq}`, contextId: ROOM.groupId },
+        groupRef: ROOM,
+        typeId: 'chat.message.v1',
+        resource: {},
+        options: { ttlMs: 90_000, ack: 'receiver', reliability: 'at-least-once', orderingKey: 'chat', seq }
+    });
+    // The server records for each recipient what it sent before; none is listed when that is the number before.
+    return { ...message, ordering: { ...message.ordering, priorSeqByRecipient: {} } };
+}
+
+/** The second revision of a room whose first one the state cache holds. */
+function createRoomEvent(): ALMessage {
+    const first = createGroupSnapshot({ ...ROOM, sessionIds: [clientData.sessionId, 'session-b'], snapshotVersion: 1 });
+    setGroupStateSnapshot(first);
+    return newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server',
+        route: newALEventRoute(AppTopics.groupStateEvent, ROOM.groupId, 'event-2'),
+        scope: 'room',
+        typeId: AppTopics.groupStateEvent,
+        resource: createGroupStateDeltaEnvelope(
+            withGroupCausalRevision(first, { groupRevision: 2, presenceRevision: 2 }),
+            first.causalRevision
+        ),
+        options: { groupRef: ROOM, ttlMs: 90_000, ack: 'receiver', reliability: 'at-least-once' }
+    });
+}
+
+function createCoMemberView() {
+    return toClientCoMemberView(createClientSnapshot({
+        principalId: 'bob',
+        sessionId: 'session-b',
+        applicationId: DEFAULT_STATE_APPLICATION_ID,
+        workspaceId: DEFAULT_STATE_WORKSPACE_ID,
+        snapshotVersion: 3
+    }));
+}
+
+function createCoMemberViewPages(view: ReturnType<typeof createCoMemberView>): readonly ALMessage[] {
+    return toSnapshotPageMessages(newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server',
+        route: newALEventRoute(AppTopics.clientStateCoMemberView, 'bob', 'bob'),
+        scope: 'all',
+        typeId: AppTopics.clientStateCoMemberView,
+        resource: view
+    }));
+}
+
+function readConfirmedMsgIds(): readonly string[] {
+    return readCreatedSocket().sent.map((frame) => parseALControlMessage(JSON.parse(frame)))
+        .flatMap((control) => control?.type === 'ack' ? [control.payload.ackedMsgId] : []);
+}

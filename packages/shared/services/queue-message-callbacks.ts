@@ -42,6 +42,12 @@ export interface OnInboxMessageCallback {
     onMessage: (message: ALMessage, entry: ResourceEntry) => Promise<void>;
 }
 
+/** An inbox consumer of some messages alone: one it does not take waits, unconfirmed, for a consumer that does. */
+export interface SelectiveInboxMessageCallback extends OnInboxMessageCallback {
+    /** Absent for a consumer of every message. */
+    takes?: (message: ALMessage) => boolean;
+}
+
 /** Takes a message in the turn it arrived. It is in no store and is not handed on again, whatever this answers. */
 export interface OnDirectWebSocketClientMessageCallback {
     onMessage: (message: ALMessage) => Promise<void>;
