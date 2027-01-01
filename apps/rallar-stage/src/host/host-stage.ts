@@ -1,5 +1,8 @@
 import { isApiAnswer } from '@shared-web/browser/api/read-api-view.ts';
-import type { RallarFacade, RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
+import type { RallarFacade, RallarMessage, RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
+import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { settleAll } from '@shared/resilience/settle-all.ts';
@@ -8,12 +11,17 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { decodeGuestMessage, toGuestMessageChannel } from '../audience/guest-message.ts';
+import { resolveGuestSender, toGuestName } from '../audience/resolve-guest-sender.ts';
 import { enterStage } from '../connection/enter-stage.ts';
 import { StageConnection } from '../connection/stage-connection.ts';
 import { computeRepeatWaitMs, LONGEST_REPEAT_MS } from '../show/compute-repeat-wait-ms.ts';
 import { toNextShow, type ShowState } from '../show/show-state.ts';
 import { SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } from '../show/show-topic.ts';
+import { receiveQuestion } from './guest-questions.ts';
+import type { HostedShow } from './hosted-show.ts';
 import { isInvitationDue } from './is-invitation-due.ts';
+import { receiveVote } from './poll.ts';
 import { resolveMissingTopicRights } from './resolve-missing-topic-rights.ts';
 import {
     readSavedShow,
@@ -25,11 +33,13 @@ import { issueStageInvitation } from './stage-invitation.ts';
 
 /** How long the end waits for its receipts before the room closes. */
 const LAST_MESSAGE_WAIT_MS = 3_000;
+/** Everyone can vote in the same second, and one message then tells it of all. */
+const SHORTEST_SEND_INTERVAL_MS = 250;
 
 export namespace HostStage {
     export interface State {
         readonly roomId: string;
-        readonly show: ShowState;
+        readonly hosted: HostedShow;
         readonly connection: StageConnection.State;
         /** The names of the guests and the big screen that are in the room now. */
         readonly present: readonly string[];
@@ -54,6 +64,7 @@ export class HostStage {
     private readonly hostPrincipalId: string;
     private readonly roomRef: GroupRef;
     private readonly channel: RallarTypedMessageChannel<ShowState>;
+    private readonly guestMessages: RallarTypedMessageChannel<ApiJsonObject>;
     private readonly connection: StageConnection;
     private readonly timers = createDefaultTimers();
     private readonly upkeep: ThrottledFlush;
@@ -77,9 +88,10 @@ export class HostStage {
         this.current = saved;
         this.stored = saved;
         this.channel = rallar.messages.room<ShowState>(toShowChannel(this.roomRef));
+        this.guestMessages = rallar.messages.room<ApiJsonObject>(toGuestMessageChannel(this.roomRef));
         this.upkeep = new ThrottledFlush(
             { timers: this.timers, write: () => this.keepUp() },
-            { minIntervalMs: 0, firstMarkDelayMs: 0 }
+            { minIntervalMs: SHORTEST_SEND_INTERVAL_MS, firstMarkDelayMs: 0 }
         );
         this.connection = new StageConnection({
             ws: rallar.ws,
@@ -93,6 +105,7 @@ export class HostStage {
         this.subscriptions
             .add(() => this.connection.stop())
             .add(() => this.cancelWake())
+            .add(this.guestMessages.onWs((payload, message) => this.receive(payload, message)))
             .add(this.rallar.rooms.onChange(() => {
                 void this.upkeep.mark();
                 this.publishState();
@@ -110,12 +123,14 @@ export class HostStage {
     readonly onChange = (listener: () => void): () => void => this.changes.subscribe(listener).unsubscribe;
     readonly getState = (): HostStage.State => this.state;
 
-    putOnScreen(line: string): void {
-        this.change({ ...this.current, show: toNextShow(this.current.show, { line }) });
+    /** One step of the show, by the host or a guest. The whole result goes out. */
+    update(change: (hosted: HostedShow) => HostedShow): void {
+        const next = change(this.current);
+        this.change(next === this.current ? this.current : { ...this.current, ...next });
     }
 
     end(): void {
-        this.change({ ...this.current, show: toNextShow(this.current.show, { phase: 'ended' }) });
+        this.update((hosted) => ({ ...hosted, show: toNextShow(hosted.show, { phase: 'ended' }) }));
     }
 
     reconnect(): void {
@@ -126,6 +141,27 @@ export class HostStage {
         this.current = next;
         this.sendSoon();
         this.publishState();
+    }
+
+    /**
+     * Listens on the server's connection alone. A phone repeats a message until the show says that the host has it, so
+     * the show also goes out again for one that changes nothing.
+     */
+    private receive(payload: ApiJsonObject, { senderId, raw }: RallarMessage<ApiJsonObject>): void {
+        if (this.current.show.phase === 'ended') {
+            return;
+        }
+        const message = decodeGuestMessage(payload);
+        const messageRoom = readALTargetGroupRef(raw);
+        const guest = resolveGuestSender(this.readRoom(), senderId);
+        if (!message || !guest || !messageRoom || !isSameGroupRef(messageRoom, this.roomRef)) {
+            return;
+        }
+        this.update((hosted) =>
+            message.kind === 'vote'
+                ? receiveVote(hosted, guest.principalId, message)
+                : receiveQuestion(hosted, guest, message)
+        );
     }
 
     private sendSoon(): void {
@@ -297,7 +333,7 @@ export class HostStage {
     private toState(): HostStage.State {
         return {
             roomId: this.current.roomId,
-            show: this.current.show,
+            hosted: this.current,
             connection: this.connection.getState(),
             present: toPresentNames(this.readRoom(), this.hostPrincipalId),
             isBehind: this.isBehind,
@@ -312,6 +348,6 @@ function toPresentNames(room: GroupSnapshot | undefined, hostPrincipalId: string
     );
     return room?.members
         .filter(({ principalId }) => principalId !== hostPrincipalId && present.has(principalId))
-        .map(({ guestLease }) => guestLease?.displayName ?? 'Guest')
+        .map(toGuestName)
         .sort((one, other) => one.localeCompare(other)) ?? [];
 }

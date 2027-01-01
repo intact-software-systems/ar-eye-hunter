@@ -8,6 +8,7 @@ const PAGE_MODULES = `
     const { createRoomGuestSecret, redeemRoomGuestInvitation } =
         await import('${SHARED_WEB}/rooms/entry/redeem-guest-invitation.ts');
     const { STAGE_SCOPE, toShowChannel } = await import('/src/show/show-topic.ts');
+    const { toGuestMessageChannel } = await import('/src/audience/guest-message.ts');
     const fields = new URLSearchParams(location.hash.slice(1));
 `;
 
@@ -22,12 +23,29 @@ export function sendForgedShow(guest: Page, line: string): Promise<SendOutcome> 
         guest,
         `
         const channel = rallar.messages.room(toShowChannel({ ...STAGE_SCOPE, groupId: fields.get('room') }));
-        const show = { revision: 999, phase: 'live', showName: 'Forged', line: values.line,
+        const show = { revision: 999, phase: 'live', showName: 'Forged', scene: { kind: 'line', line: values.line },
             invitationSecret: createRoomGuestSecret() };
         const sent = await channel.send(show, { strategy: 'rtc-with-ws-fallback' });
         const { lifecycle } = await sent.wait({ timeoutMs: 5000 });
         return { state: lifecycle.state, reason: lifecycle.evidence.failure?.reason };`,
         { line }
+    );
+}
+
+/** The same words to the host for a second time, as a new message of the platform. */
+export function repeatToHost(guest: Page): Promise<void> {
+    return runInPage(
+        guest,
+        `
+        const roomRef = { ...STAGE_SCOPE, groupId: fields.get('room') };
+        const { group, activeSessions } = rallar.rooms.session(roomRef).snapshot();
+        const hosts = activeSessions.filter(({ principalId }) => principalId === group.ownerPrincipalId);
+        const [message] = JSON.parse(sessionStorage.getItem('rallar-stage.to-host.' + roomRef.groupId));
+        const sent = await rallar.messages.room(toGuestMessageChannel(roomRef))
+            .sendWs(message, { recipientPeerIds: hosts.map(({ sessionId }) => sessionId) });
+        const { lifecycle } = await sent.wait({ timeoutMs: 5000 });
+        if (lifecycle.state !== 'acknowledged') throw new Error('The repeat ended ' + lifecycle.state);`,
+        {}
     );
 }
 
