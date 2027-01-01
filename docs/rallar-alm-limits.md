@@ -1088,7 +1088,7 @@ whose `sessionStorage` refuses the write or the read back (never signalled; `sta
 stale, and it stays until reloaded by hand), and for a page reloaded onto the same old bundle, which
 is quiet until a later server build or a new tab.
 
-- **Stated limit for 1.0.** A page that writes the slim form of a message (RW30) needs a server that reads it, which every build since #1611 does. An older server drops each message of such a page with one line in its log and sends nothing back; the connection stays open and the page still reads what the server sends.
+- **Stated limit for 1.0.** A page that writes the slim form of a message (RW30) needs a server that reads it, which every build since #1611 does. An older server drops each message of such a page with one line in its log and sends nothing back; the connection stays open and the page still reads what the server sends. An open page gets no signal to reload, because the older server's build is not a newer one: it loses its messages until it is reloaded by hand, also after the pages went back.
   - Applies to: `ws`; a server rolled back behind #1611, or a game server that was not deployed since.
   - Removed by: Nothing planned. Deploy every API and game server first ([upgrade rule](rallar-alm-upgrade-rule.md#the-rule), rule 1).
   - Source: `sendAsJsonString` in [`json-web-socket-client.ts`](../packages/shared/websocket/json-web-socket-client.ts). Run on real sockets with the socket classes of both builds. Two pages need no such order over RTC: each writes the slim form only to one that reads it.
