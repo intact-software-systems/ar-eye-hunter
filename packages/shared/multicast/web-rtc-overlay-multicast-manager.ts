@@ -580,8 +580,9 @@ export class WebRtcOverlayMulticastManager {
     }
 
     /**
-     * The own room send as its two ends deliver it, on a topic that every member may publish on. Undefined for any other
-     * message, and while this page cannot freeze the audience.
+     * The own room send as its two ends deliver it. Undefined for any other message, and while this page cannot freeze the
+     * audience. A granted publication goes today's way: a copy asks for no receipt, so a tab that has not subscribed could
+     * not say so, and would count as having it.
      */
     readEdgeSend(msg: ALMessage): EdgeOwnSend | undefined {
         if (this.disposed || !isALRoomSend(msg) || this.#publications.isGrantedPublication(msg)) {

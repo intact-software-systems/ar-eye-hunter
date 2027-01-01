@@ -12,12 +12,15 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
+import { createRtcGrantedTopicsFixture } from '../../multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginOverlay,
     createOriginSnapshot,
     ORIGIN_ROOM
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
+import { PUBLICATION_TOPIC_ID } from '../../multicast/rtc-publication-proof-fixtures.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from '../../multicast/rtc-relay-overlay-fixture.ts';
+import { createRtcTopicSubscriptionsFixture } from '../../multicast/rtc-topic-subscription-reader-fixtures.ts';
 
 type NextHops = Readonly<Record<string, readonly string[]>>;
 
@@ -25,6 +28,8 @@ export interface EdgeRoomInput {
     readonly layout: NextHops;
     /** The room as every page sees it; absent, one of the layout's sessions, without a leader. */
     readonly snapshot?: GroupSnapshot;
+    /** The sessions whose tab subscribed to `PUBLICATION_TOPIC_ID`, which every page then reads as granted; absent, no topic is granted. */
+    readonly subscribedSessionIds?: readonly string[];
     readonly policy?: EdgeDeliveryPolicy;
     /** The sessions whose own receipted sends go the edge way; absent, all. Each of the others knows the frames too. */
     readonly sendingSessionIds?: readonly string[];
@@ -100,7 +105,17 @@ export class EdgeRoom {
     }
 
     private createPage(sessionId: string, { sends, openingPeerIds, ownership }: EdgeRoomReload): RtcRelayOverlayFixture {
-        const { layout, snapshot, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement, volatileBudgets } = this.input;
+        const {
+            layout,
+            snapshot,
+            subscribedSessionIds,
+            policy,
+            sendingSessionIds,
+            olderSessionIds = [],
+            otherTaskAnswerMs = 0,
+            onSettlement,
+            volatileBudgets
+        } = this.input;
         const neighbourPeerIds = layout[sessionId]!;
         const life = { isOver: false };
         this.lives.set(sessionId, life);
@@ -108,6 +123,8 @@ export class EdgeRoom {
             selfPeerId: sessionId,
             snapshot: snapshot ?? createOriginSnapshot(Object.keys(layout), 4),
             neighbourPeerIds,
+            grantedTopics: subscribedSessionIds && createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+            topicSubscriptions: createRtcTopicSubscriptionsFixture(subscribedSessionIds?.includes(sessionId) ? [PUBLICATION_TOPIC_ID] : []),
             openingPeerIds,
             onSettlement: (settlement) => {
                 if (!life.isOver) {

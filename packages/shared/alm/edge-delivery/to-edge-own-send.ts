@@ -15,16 +15,16 @@ export interface EdgeOwnSend {
 }
 
 /**
- * The send as its two ends deliver it: a receipt from each recipient of its frozen audience, or from the leader alone, kept in memory, which a page may
- * save as `local-checkpoint`, and in no order that the relays keep. Undefined for any other message.
+ * The send as its two ends deliver it: a receipt from each recipient of its frozen audience, or from the leader alone, kept
+ * in memory, which a page may save as `local-checkpoint`, and in no order that the relays keep. Undefined for any other
+ * message. The carrier has refused an exclusive one before.
  */
 export function toEdgeOwnSend(message: ALMessage, effective: ALQosEffectivePolicy): EdgeOwnSend | undefined {
-    const { ack, durability, supersedence, ownership } = effective;
+    const { ack, durability, supersedence } = effective;
     const tracking = toALOutboundAckTrackingPlan(effective, []);
     const isSaved = durability.algo === 'local-checkpoint';
     const isCarried = isALLogicalReceiptMode(ack.algo) && (isSaved || durability.algo === 'volatile') &&
-        supersedence.algo === 'none' &&
-        ownership.algo === 'shared' && message.ordering === undefined &&
+        supersedence.algo === 'none' && message.ordering === undefined &&
         (resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds.length ?? 0) > 0;
     return tracking === undefined || !isCarried
         ? undefined
