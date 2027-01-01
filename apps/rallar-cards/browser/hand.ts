@@ -40,8 +40,9 @@ export async function passCards(players: readonly Page[], offset: 1 | 2 | 3) {
         await expect(player.getByText('Whoever has the 2 of clubs starts')).toBeVisible();
     }
     await expectWholeDeck(players);
-    for (const [index, seat] of (await readSeats(players)).entries()) {
-        const receiver = (await readSeats(players)).indexOf((seat + offset) % 4);
+    const order = await readSeats(players);
+    for (const [index, seat] of order.entries()) {
+        const receiver = order.indexOf((seat + offset) % 4);
         expect(await readHand(players[receiver])).toEqual(expect.arrayContaining([...passed[index]]));
     }
 }

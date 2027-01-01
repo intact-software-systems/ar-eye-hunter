@@ -1,6 +1,6 @@
 # Rallar Cards
 
-Hearts uses temporary accounts for private tables. No registration is required. Reopen the game in the same browser to recover an active seat. Arena publication requires separate consent.
+Hearts uses temporary accounts for private tables. No registration is required. Reopen the game in the same browser to recover an active seat.
 
 ## Play with four people
 
@@ -28,25 +28,21 @@ players are present.
 Reload in the same browser profile to reconnect while your seat is valid.
 The others play on while somebody is away, until it is that player's turn.
 
-The local API uses in-memory storage and fresh credentials on each start.
-For a standalone persistent API, run `bun apps/rallar-cards/server/api.ts` with the
-standard API configuration, strict read authorization, a persistent database and stable credential
-secrets. Configure a temporary room policy for `rallar-cards` with four
-players and `spectatorCapacity` set to 1. Register its room-owned app data
-binding with workspace `default`, namespace `rallar-cards` and store `hearts`.
-Serve the SPA with a same-origin proxy for `/api` and WebSocket upgrades.
+The local API is the one of [Game Night](../rallar-game-night/README.md). It keeps its data in memory and makes new
+credentials on each start, so a restart ends every room. Cards has no server of its own: another Rallar Server needs only a
+temporary room policy for `rallar-cards` with four players and `spectatorCapacity` set to 1, and strict read
+authorization. Serve the SPA with a same-origin proxy for `/api` and WebSocket upgrades.
+
+A temporary room lasts at most four hours, also while a match goes on. The page says so when it ends.
 
 ## Game Night
 
-The local Cards API on port 18381 also serves Table's guest events for the
-cross-origin exercise. Run Table at `http://127.0.0.1:5281` and point its
-API proxy at that server. Keep Cards at `http://127.0.0.1:5381`.
-
-Accept an assigned Hearts offer in Table. Cards exchanges the handoff for
+Accept an assigned Hearts offer in [Game Night](../rallar-game-night/README.md) or in a
+[Table evening](../rallar-table/README.md#checkers-and-hearts-together). Cards exchanges the handoff for
 one destination guest seat. Reloading Cards recovers that seat. Once four
 players are connected, any assigned player can deal. Use **Return to Game
-Night** to go back to the registered host. The host reads the committed
-native result from the assigned room. Another match requires a new offer.
+Night** to go back to the registered host. The host collects the result once all
+four pages confirmed it. Another match requires a new offer.
 
 ## Solo practice
 
@@ -79,39 +75,14 @@ after thirteen tricks and the previous totals in seat order.
 
 - `npm --workspace rallar-cards test` exercises the rules and privacy boundaries.
 - `npm --workspace rallar-cards run build` type-checks and builds the app.
-- `npm --workspace rallar-cards run test:browser` exercises desktop keyboard
-  and phone touch controls and a four-player table with a spectator in Chromium. Set `CHROMIUM_PATH` to use a local
-  executable. Stop the Cards dev server first so the suite can use its port.
-- `CARDS_RECOVERY=1 npm --workspace rallar-cards run test:browser -- match.spec.ts landing.spec.ts`
-  runs the longer recovery exercise. It launches its own file-backed PGlite
-  API with a fixed first deal and preloaded scores near 100. It restarts
-  after the host passes, plays all 13 tricks, drops the final acknowledgement,
-  restarts again and retries the same request before agreeing to a rematch.
-  This test fixture is separate from both playable API entry points.
-- With the Game Night version of Table running on port 5281 and
-  `TABLE_API_TARGET=http://127.0.0.1:18381`, use
-  `CARDS_NIGHT=1 npm --workspace rallar-cards run test:browser`.
-  Leave ports 18381 and 5381 free. This exercise runs two Checkers players
-  alongside four Hearts players, drops Table's confirmation after collection
-  and retries after a restart. It checks that release closes access.
-
-## Public Hearts
-
-Standalone games start private. Game Night courts remain private.
-
-After dealing, all four players must separately sign in under
-**Arena audience** with distinct accounts registered on this server
-and agree to publish this match. Each can opt into alias search.
-The host can then publish and choose Watch and Arena TV independently.
-Neither broadcast uses the private spectator seat. Viewers receive only
-the public trick and hand and match scores. Hands, passes and seat
-identities stay private. Withdraw consent to end publication while play
-continues. Signing out leaves consent unchanged. A rematch starts private.
+- `npm --workspace rallar-cards run test:browser` runs desktop keyboard and phone touch controls, and four players with a
+  watcher in Chromium. They play a match to its end and start another one. On the way the API restarts, an answer gets
+  lost, a phone is locked for 90 seconds and every page reloads. Set `CHROMIUM_PATH` to use a local executable. Stop the
+  Cards dev server and its API first, because the suite uses their ports.
+- Game Night's `test:mixed` plays Hearts as a court beside Checkers.
 
 ## Production Worker
 
 Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
 Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `CARDS_API_TARGET` for an alternate HTTPS API origin.
-
-Hetzner runs Hearts and Crazy Eights on the shared API-v1 replicas.

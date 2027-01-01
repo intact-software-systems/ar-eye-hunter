@@ -27,7 +27,7 @@ const passes = [
     null
 ] as const;
 
-export interface PageAccess {
+interface PageAccess {
     readonly url: string;
     readonly headers: Readonly<Record<string, string>>;
 }
