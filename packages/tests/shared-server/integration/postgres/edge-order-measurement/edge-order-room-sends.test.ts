@@ -18,7 +18,8 @@ import { decodeEdgeOrderWirePayload, toEdgeOrderWireJson } from '@shared-web/bro
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_RECEIPT_TYPE_ID, isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -321,7 +322,7 @@ function observeSocket(room: RoomRun, peer: string, socket: SimulatedWebSocket):
 function readFrame(room: RoomRun, peer: string, data: string, at: number): void {
     let message: ALMessage;
     try {
-        message = decodePersistedALMessage(data);
+        message = decodePersistedALMessageValue(parseALWireText(data));
     }
     catch {
         room.instrument.undecodableFrames += 1;

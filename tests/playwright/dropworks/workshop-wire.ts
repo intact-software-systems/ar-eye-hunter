@@ -6,6 +6,7 @@ import {
     decodeWorkshopPacket,
     type WorkshopPacket
 } from '../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
 import { decodeALMessage } from '../../../packages/shared/al-contracts/al-message-persistence-validation.ts';
 import { isApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
 import type { ApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
@@ -22,7 +23,7 @@ export interface CheckpointUpdate {
 
 /** A workshop packet carried by one room WebSocket frame; other frames read as undefined. */
 export function decodeWorkshopFrame(frame: string | Buffer): WorkshopPacket | undefined {
-    const envelope = decodeALMessage(String(frame)).right;
+    const envelope = decodeALMessage(toALJsonText(String(frame))).right;
     if (envelope === undefined || envelope.route.topicId !== 'room.dropworks') {
         return undefined;
     }

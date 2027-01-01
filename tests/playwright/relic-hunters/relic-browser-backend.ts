@@ -4,6 +4,7 @@ import {
     type Route,
     type WebSocketRoute
 } from '@playwright/test';
+import { toALJsonText } from '@shared-test/shared/to-al-json-text.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import {
@@ -152,7 +153,7 @@ class RelicBrowserBackend {
             socket.send(clockReply);
             return;
         }
-        const message = decodeALMessage(serialized).right;
+        const message = decodeALMessage(toALJsonText(serialized)).right;
         if (!message) {
             return;
         }

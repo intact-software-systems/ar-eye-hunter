@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+
+import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+
 import {
     createDefaultRallarBlackBoxBrowserTestRuntime,
     getRallarBlackBoxEvents,
@@ -6,6 +9,7 @@ import {
     type RallarBlackBoxBrowserRallarConnectionConfig,
     type RallarBlackBoxBrowserRallarRuntime
 } from '../../../shared-test/rallar-bb-test/mod.ts';
+import { toALSlimWireText } from '../../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { createBrowserRallarRequiredMethodsTestDouble } from '../browser-rallar-required-methods-test-double.ts';
 import { BrowserWebSocketFixture } from './browser-websocket-fixture.ts';
 
@@ -60,6 +64,27 @@ describe('rallar-bb runtime sockets', () => {
             data: '{"text":"hello"}'
         });
         expect(getRallarBlackBoxEvents(runtime.state()).some((event) => event.topic === 'rallar.bb.ws.closed')).toBe(true);
+    });
+
+    it('records a received message in the slim form as the JSON text of the same message', async () => {
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+            readSession: () => undefined,
+            webSocketFactory: (url) => new BrowserWebSocketFixture(url, { echoMessages: true })
+        });
+        const message = newALUntargetedMessage({
+            createdAtEpochMs: 1,
+            senderId: 'a',
+            route: newALRoute('room.notes', 'room-1', 'resource-1'),
+            typeId: 'room.notes',
+            resource: { text: 'hello' }
+        });
+
+        await runtime.run({ kind: 'ws.open', commandId: 'ws-open', connection: 'raw', url: 'wss://api.example.test/ws' });
+        await runtime.run({ kind: 'ws.send', commandId: 'ws-send', connection: 'raw', data: toALSlimWireText(message) });
+
+        const [received] = toRallarBlackBoxMessages(runtime.state());
+        expect(received.payload).toEqual({ data: expect.stringContaining('"typeId":"room.notes"') });
+        expect(received.payload).toEqual({ data: expect.stringContaining(`"traceId":"${message.id.traceId}"`) });
     });
 
     it('refuses a ws.send without data before writing to the raw socket or the Rallar signaling', async () => {
