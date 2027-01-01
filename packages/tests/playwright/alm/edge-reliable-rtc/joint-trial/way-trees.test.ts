@@ -59,14 +59,24 @@ beforeEach(() => {
     const patch = `${git('diff')}\n`;
     write(repository, 'packages/shared/kept.ts', 'bundled and narrow\n');
     const narrowPatch = `${git('diff')}\n`;
-    git('checkout', '-q', '--', '.');
+    write(repository, 'packages/shared/kept.ts', 'bundled\n');
+    git('commit', '-qam', 'bundled');
+    write(repository, 'packages/shared/kept.ts', 'bundled with the step\n');
+    const stepPatch = `${git('diff')}\n`;
+    git('reset', '-q', '--hard', 'HEAD~1');
     write(repository, 'plans/o.patch', patch);
     write(repository, 'plans/m.patch', narrowPatch);
+    write(repository, 'plans/step.patch', stepPatch);
     harnessCommit = commit();
     rules = {
         mainCommit,
         productPaths: ['packages/shared', 'apps'],
-        patchPathByWay: { O: 'plans/o.patch', M: 'plans/m.patch', M2: 'plans/m.patch' },
+        patchPathsByWay: {
+            O: ['plans/o.patch'],
+            OPlus: ['plans/o.patch', 'plans/step.patch'],
+            M: ['plans/m.patch'],
+            M2: ['plans/m.patch']
+        },
         importOnMain: { path: 'tests/harness.ts', branch: '@shared/new/rule.ts', main: '@shared/rule.ts' }
     };
 });
@@ -112,6 +122,14 @@ describe('the checkouts of the ways', () => {
 
         expect(hashes[1]).toBe(hashes[2]);
         expect(hashes[1]).not.toBe(hashes[0]);
+    });
+
+    it('lays the patches of a way one on the other, in their order', async () => {
+        const checkout = await open('OPlus');
+
+        expect(execFileSync('cat', [join(checkout, 'packages/shared/kept.ts')], { encoding: 'utf8' })).toBe('bundled with the step\n');
+        expect((await proveWayCheckout({ checkout, commit: harnessCommit, way: 'OPlus', rules })).right).toBeDefined();
+        expect((await proveWayCheckout({ checkout, commit: harnessCommit, way: 'O', rules })).left).toBe('M\tpackages/shared/kept.ts');
     });
 
     it('refuses T in the place of O, and a changed, a new and a deleted file', async () => {

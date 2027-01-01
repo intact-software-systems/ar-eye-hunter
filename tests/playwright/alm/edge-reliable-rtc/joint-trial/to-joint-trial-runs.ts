@@ -4,9 +4,10 @@ import { EDGE_TRIAL_PAGE_PORT, type EdgeTrialArm } from '../edge-trial-contract.
 
 /**
  * T: today. O: today with bundled confirmations. F: today handing over after 2 s. M: O whose resend goes as a new message
- * to the missing alone. M2: M with the sooner wait of EB. EB: the two ends, joining.
+ * to the missing alone. M2: M with the sooner wait of EB. OPlus and M2Plus: O and M2 that hold a first copy until a way
+ * opens, and M2Plus also with the corrected path rule (D1370). EB: the two ends, joining.
  */
-export const JOINT_TRIAL_WAYS = ['T', 'O', 'F', 'M', 'M2', 'EB'] as const;
+export const JOINT_TRIAL_WAYS = ['T', 'O', 'OPlus', 'F', 'M', 'M2', 'M2Plus', 'EB'] as const;
 export type JointTrialWay = typeof JOINT_TRIAL_WAYS[number];
 
 /** How a way sends in a room. */
@@ -50,7 +51,7 @@ export interface JointTrialRunsInput {
 
 const TODAY: JointTrialWaySetting = { arm: 'today-fallback', options: [] };
 const TODAY_SERVER_EARLY: JointTrialWaySetting = { arm: 'today-server-early', options: [] };
-/** T and O, and below M and M2 too, send alike and are told apart by the product of their checkouts. */
+/** T and O, and below M and M2 and the two with the step too, send alike and are told apart by their checkouts. */
 const WITH_SERVER: JointTrialRoom['settingByWay'] = {
     T: TODAY,
     O: TODAY,
@@ -58,6 +59,7 @@ const WITH_SERVER: JointTrialRoom['settingByWay'] = {
     // As judged on the bench, with the product's limit of a full channel in its joining.
     EB: toEndsJoining('--resends 1 --refused-retry 250 --hand-over 8000')
 };
+const M2_ALONE = toTodayOverRtc(' --narrow-resend early --narrow-ends-after 16500');
 /**
  * Over RTC alone, with 8 resends at the most, which is all that the product lets a message ask for. T, O and M then make
  * their last try after 16 s. M2 and EB can make one then too, also a little late, and none after 16.5 s. The links are observed, so that a pair without any way between
@@ -66,8 +68,10 @@ const WITH_SERVER: JointTrialRoom['settingByWay'] = {
 const WITHOUT_SERVER: JointTrialRoom['settingByWay'] = {
     T: toTodayOverRtc(''),
     O: toTodayOverRtc(''),
+    OPlus: toTodayOverRtc(''),
     M: toTodayOverRtc(' --narrow-resend today-times'),
-    M2: toTodayOverRtc(' --narrow-resend early --narrow-ends-after 16500'),
+    M2: M2_ALONE,
+    M2Plus: M2_ALONE,
     EB: toEndsJoining('--resends 8 --refused-retry 250 --hand-over off --last-try 16500 --observe')
 };
 

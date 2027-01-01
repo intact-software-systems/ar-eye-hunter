@@ -111,7 +111,6 @@ describe('the truth of one run', () => {
 
 describe('a wrong undelivered in a room that somebody left', () => {
     const FAILED = { state: 'expired', endedAtMs: TRIAL_SENT_AT_MS + 30_000 };
-    const LEFT = { leftAtMs: TRIAL_SENT_AT_MS + 200 };
     const toConfirmed = (
         sessionId: string,
         afterMs: number,
@@ -125,38 +124,26 @@ describe('a wrong undelivered in a room that somebody left', () => {
         complete: false,
         ...copy
     });
-    const toTruth = (sender: Partial<EdgeTrialParticipant>) =>
+    const toTruth = (sender: Partial<EdgeTrialParticipant>, leftAfterMs = 200) =>
         toFigures([
             createTrialParticipant('a', sender),
             createTrialParticipant('b', { receipts: [toReceipt(100)] }),
-            createTrialParticipant('c', { receipts: [toReceipt(100)], ...LEFT })
+            createTrialParticipant('c', { receipts: [toReceipt(100)], leftAtMs: TRIAL_SENT_AT_MS + leftAfterMs })
         ]).figures.truth;
     const REAL = { undeliveredThoughAllHadItAndStayed: 1, undeliveredThoughAllHadItOneLeft: 0 };
     const APART = { undeliveredThoughAllHadItAndStayed: 0, undeliveredThoughAllHadItOneLeft: 1 };
 
-    it('is a case of its own while a player who had it and stayed was unconfirmed at the end', () => {
+    it('stands apart when anybody on the list had left before the sender was told, whoever was unconfirmed', () => {
         const sends = [createTrialSend(FAILED)];
 
-        expect(toTruth({ sends, settlements: [toConfirmed('c', 150)] })).toMatchObject(REAL);
-        expect(toTruth({ sends, settlements: [toConfirmed('b', 31_000)] })).toMatchObject(REAL);
+        expect(toTruth({ sends })).toMatchObject(APART);
+        expect(toTruth({ sends, settlements: [toConfirmed('c', 150)] })).toMatchObject(APART);
         expect(toTruth({ sends, settlements: [toConfirmed('b', 150)] })).toMatchObject(APART);
+        expect(toTruth({ sends: [createTrialSend({ ...FAILED, msgId: undefined, missing: ['b', 'c'] })] })).toMatchObject(APART);
     });
 
-    it('stands apart when the server, which waited for the leaver, names the others only as the message runs out', () => {
-        const byServer = toConfirmed('b', 30_500, { carrier: 'ws' });
-
-        expect(toTruth({ sends: [createTrialSend(FAILED)], settlements: [byServer] })).toMatchObject(APART);
-        expect(toTruth({
-            sends: [createTrialSend({ ...FAILED, msgId: undefined, serverMsgId: 'copy-1', missing: ['b', 'c'] })],
-            settlements: [{ ...byServer, msgId: 'copy-1' }]
-        })).toMatchObject(APART);
-    });
-
-    it('is read from the ledger of the two ends in the same way', () => {
-        const toEnds = (missing: readonly string[]) => toTruth({ sends: [createTrialSend({ ...FAILED, msgId: undefined, missing })] });
-
-        expect(toEnds(['b', 'c'])).toMatchObject(REAL);
-        expect(toEnds(['c'])).toMatchObject(APART);
+    it('is a case of its own when they left only after the sender was told', () => {
+        expect(toTruth({ sends: [createTrialSend(FAILED)] }, 30_001)).toMatchObject(REAL);
     });
 
     it('is no wrong one, and told without a mark, where only a player who left lacks the message', () => {
@@ -164,14 +151,19 @@ describe('a wrong undelivered in a room that somebody left', () => {
             createTrialParticipant('a', {
                 sends: [
                     createTrialSend({ ...FAILED, msgId: undefined, missing: ['c'] }),
-                    createTrialSend({ ...FAILED, key: 'a-2', msgId: undefined, missing: ['b', 'c'] })
-                ]
+                    createTrialSend({ ...FAILED, key: 'a-2', msgId: undefined, missing: ['b', 'c'] }),
+                    createTrialSend({ ...FAILED, key: 'a-3', msgId: 'message-a-3' })
+                ],
+                // The server, which waited for the leaver, names the others only as the message runs out.
+                settlements: [toConfirmed('b', 30_500, { msgId: 'message-a-3', carrier: 'ws' })]
             }),
-            createTrialParticipant('b', { receipts: [toReceipt(100), toReceipt(100, 'rtc', 'a-2')] }),
-            createTrialParticipant('c', LEFT)
+            createTrialParticipant('b', {
+                receipts: [toReceipt(100), toReceipt(100, 'rtc', 'a-2'), toReceipt(100, 'rtc', 'a-3')]
+            }),
+            createTrialParticipant('c', { leftAtMs: TRIAL_SENT_AT_MS + 200 })
         ]);
 
-        expect(figures.undeliveredOnlyLeaversLackIt).toEqual({ count: 2, withAStayerUnconfirmed: 1 });
+        expect(figures.undeliveredOnlyLeaversLackIt).toEqual({ count: 3, withAStayerUnconfirmed: 1 });
         expect(cases).toEqual([]);
     });
 });

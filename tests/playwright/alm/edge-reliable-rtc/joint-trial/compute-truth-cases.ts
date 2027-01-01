@@ -7,8 +7,8 @@ import {
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
 
 /**
- * The last two are counted apart from the others (D1406): everybody unconfirmed at the end had left, or the leaver may
- * have got the message after its record was read.
+ * The last two are counted apart from the others (D1406): somebody on the list had left before the sender was told, or
+ * the leaver may have got the message after its record was read.
  */
 export type TruthCaseKind =
     | 'missed'
@@ -135,9 +135,9 @@ function findWrongFailure({ outcome, sender, send, audience }: JudgedMessage): r
     }
     const unconfirmed = toUnconfirmed(sender, send);
     const hasLeft = createLeftCheck(send);
-    const isApart = unconfirmed.size > 0 &&
-        audience.filter(({ sessionId }) => unconfirmed.has(sessionId)).every(hasLeft);
-    const kind = isApart ? 'undelivered-though-all-had-it-one-left' : 'undelivered-though-all-had-it-and-stayed';
+    const kind = outcome.falseFailure === 'one-left'
+        ? 'undelivered-though-all-had-it-one-left'
+        : 'undelivered-though-all-had-it-and-stayed';
     const players = audience.filter((player) => unconfirmed.has(player.sessionId) || hasLeft(player));
     return [{ kind, sender, send, players }];
 }

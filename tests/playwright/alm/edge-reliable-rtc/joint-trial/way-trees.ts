@@ -17,19 +17,28 @@ export interface WayTreeRules {
     /** Whose product T runs. */
     readonly mainCommit: string;
     readonly productPaths: readonly string[];
-    /** What makes the branch's product that of a way; F and EB run it as it is. */
-    readonly patchPathByWay: Readonly<Partial<Record<JointTrialWay, string>>>;
+    /** What makes the branch's product that of a way, in this order; F and EB run it as it is. */
+    readonly patchPathsByWay: Readonly<Partial<Record<JointTrialWay, readonly string[]>>>;
     /** The one import of the harness that names a product file which lies elsewhere on `main`. */
     readonly importOnMain: { readonly path: string; readonly branch: string; readonly main: string; };
 }
 
+const PATCHES = 'plans/active/alm-edge-reliable-rtc-joint-trial';
+
 export const JOINT_TRIAL_TREE_RULES: WayTreeRules = {
     mainCommit: '894c8f8a7',
     productPaths: ['packages/shared', 'packages/shared-web', 'packages/shared-server', 'apps'],
-    patchPathByWay: {
-        O: 'plans/active/alm-edge-reliable-rtc-joint-trial/o.patch',
-        M: 'plans/active/alm-edge-reliable-rtc-joint-trial/m.patch',
-        M2: 'plans/active/alm-edge-reliable-rtc-joint-trial/m.patch'
+    patchPathsByWay: {
+        O: [`${PATCHES}/o.patch`],
+        OPlus: [`${PATCHES}/o.patch`, `${PATCHES}/step.patch`],
+        M: [`${PATCHES}/m.patch`],
+        M2: [`${PATCHES}/m.patch`],
+        M2Plus: [
+            `${PATCHES}/m.patch`,
+            `${PATCHES}/step.patch`,
+            `${PATCHES}/step-for-m.patch`,
+            `${PATCHES}/path.patch`
+        ]
     },
     importOnMain: {
         path: 'tests/playwright/alm/edge-reliable-rtc/closed-link/narrow-send-path.ts',
@@ -38,7 +47,7 @@ export const JOINT_TRIAL_TREE_RULES: WayTreeRules = {
     }
 };
 
-/** Which code a run was of. T, O, M and M2 send by the same arm, so nothing in the run itself tells them apart. */
+/** Which code a run was of. All ways but F and EB send by the same arm, so nothing in the run itself tells them apart. */
 export interface WayOrigin {
     readonly way: JointTrialWay;
     /** Of the harness, the same for all ways. */
@@ -103,8 +112,7 @@ async function writeWayTree(git: Git, { commit, way, rules }: Omit<WayCheckoutIn
     if (way === 'T') {
         await putProductOfMain(git, commit, rules);
     }
-    const patchPath = rules.patchPathByWay[way];
-    if (patchPath !== undefined) {
+    for (const patchPath of rules.patchPathsByWay[way] ?? []) {
         await git(['apply', '--cached', '-'], `${await git(['show', `${commit}:${patchPath}`])}\n`);
     }
     return await git(['write-tree']);
