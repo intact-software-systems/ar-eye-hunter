@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 
+import { isBeaconCourse, type BeaconCourse } from '../../rallar-party/beacon-course.ts';
 import { enterEvening, type Entry, type Evening } from './evening.ts';
+import { TypingCourtFields } from './typing-court.tsx';
 
 export interface WelcomeProps {
     readonly entry: Entry;
@@ -14,11 +16,15 @@ export function useEvening({ entry, signal }: WelcomeProps) {
     const [evening, show] = useState<Evening>();
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
-    async function enter(name: string) {
+    async function enter(name: string, course?: BeaconCourse) {
+        const visit = entry.kind === 'host' ? course && { kind: entry.kind, course } : entry;
+        if (!visit) {
+            return;
+        }
         setBusy(true);
         setFailed(false);
         try {
-            const result = await enterEvening(entry, name, signal);
+            const result = await enterEvening(visit, name, signal);
             if (!signal.aborted) {
                 show(result);
                 setFailed(!result);
@@ -46,7 +52,7 @@ export function useEvening({ entry, signal }: WelcomeProps) {
 interface WelcomeFormProps {
     readonly entry: Entry;
     readonly busy: boolean;
-    enter(name: string): Promise<void>;
+    enter(name: string, course?: BeaconCourse): Promise<void>;
 }
 
 export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
@@ -58,7 +64,12 @@ export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
             onSubmit={(event) => {
                 event.preventDefault();
                 if (!busy) {
-                    void enter(String(new FormData(event.currentTarget).get('name')).trim());
+                    const data = new FormData(event.currentTarget);
+                    const course = String(data.get('course'));
+                    void enter(
+                        String(data.get('name')).trim(),
+                        isBeaconCourse(course) ? course : undefined
+                    );
                 }
             }}
         >
@@ -75,6 +86,7 @@ export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
                 {host && <a href="/tv">Show on TV</a>}
             </CatalogueHeading>
             {entry.kind === 'join' && <InvitationPreview invitation={entry.invitation} />}
+            {host && <TypingCourtFields />}
             <div className="catalogue-grid">
                 <CatalogueCard
                     image="/evening.webp"

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('signed-out discovery offers Hearts and Trivia without a launch or live source', async ({ page }) => {
+test('signed-out discovery offers Hearts, Trivia and Beacon Dash without a launch or live source', async ({ page }) => {
     const requests: string[] = [];
     page.on('websocket', (socket) => requests.push(socket.url()));
     page.on('request', (request) => {
@@ -21,6 +21,14 @@ test('signed-out discovery offers Hearts and Trivia without a launch or live sou
     await expect(page).toHaveURL('/?q=hearts');
 
     await search.fill('party');
+    await expect(result).toHaveCount(2);
+    await search.fill('beacon');
+    await expect(result.getByRole('heading')).toHaveText('Beacon Dash');
+    await result.getByRole('button', { name: 'Favorite Beacon Dash' }).click();
+    await expect(result.getByRole('button',{name:'Favorite Beacon Dash'})).toHaveAttribute('aria-pressed','true');
+    await page.reload();
+    await expect(result.getByRole('button', { name: 'Favorite Beacon Dash' })).toHaveAttribute('aria-pressed', 'true');
+    await search.fill('trivia');
     await expect(result).toHaveCount(1);
     await expect(result.getByRole('heading')).toHaveText('Trivia');
     await expect(result).toContainText('Maximum 6 players');

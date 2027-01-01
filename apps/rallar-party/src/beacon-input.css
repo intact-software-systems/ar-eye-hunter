@@ -1,0 +1,80 @@
+.beacon-input {
+    position: relative;
+    text-align: center;
+    padding: clamp(.75rem, 3vmin, 1.25rem);
+    border-radius: 1rem;
+    background: #103943;
+    color: #fff9ee;
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+}
+
+.beacon-spelling {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+}
+
+.beacon-guide {
+    font: 700 clamp(1.25rem, 8.5cqi, 2.5rem)/1.35 ui-monospace, monospace;
+    margin-block: .1em .35em;
+}
+
+.beacon-guide span {
+    color: #ffdb7d;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.beacon-input label {
+    display: block;
+    font-weight: 600;
+    color: #b7ebe3;
+}
+
+.beacon-input input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    border: 2px solid transparent;
+    margin-top: .25rem;
+    padding: .4rem;
+    min-height: 44px;
+    border-radius: .6rem;
+    font: 600 1.3rem/1.25 ui-monospace, monospace;
+    background: #fffaf1;
+    color: #103943;
+    caret-color: #a83d0b;
+    text-align: center;
+}
+
+.beacon-input input[aria-invalid=true] {
+    border: 2px dashed #b52611;
+    background: #ffede5;
+}
+
+.beacon-input label:has(:focus-visible) { outline: none; }
+.beacon-input input:focus { outline: 3px solid #ffdb7d; outline-offset: 2px; }
+.beacon-input input:disabled { opacity: .7; }
+
+.beacon-keys {
+    display: flex;
+    justify-content: center;
+    gap: .65rem;
+    margin-top: .75rem;
+}
+
+.party .beacon-input .beacon-keys button {
+    min-width: 44px;
+    min-height: 44px;
+    border-color: #b7ebe3;
+    color: #103943;
+    background: #b7ebe3;
+    padding: .25rem .75rem;
+}
+
+.party .beacon-input .beacon-keys button:enabled:hover { background: #fffaf1; color: #103943; }
+.beacon-hint { margin-top: .6rem; font-size: .95rem; }
+.beacon-hint strong { color: #ffc5ac; }

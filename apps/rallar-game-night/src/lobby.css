@@ -101,3 +101,15 @@ li bdi { flex: 1 1 10rem; }
     .burst { animation: quiet 2.7s both; }
     @keyframes quiet { 0% { visibility: visible; } 100% { visibility: hidden; } }
 }
+[data-game^="beacon-dash-"] .game-art,
+.illustrated[data-game^="beacon-dash-"]::before {
+    background: url('../../rallar-party/public/beacon-dash.svg') 76% center / cover;
+}
+.typing-court {
+    border: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 1rem auto;
+}
+.typing-court select { min-height: 44px; font: inherit; margin-left: .6rem; }

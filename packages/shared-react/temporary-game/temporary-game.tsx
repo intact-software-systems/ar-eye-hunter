@@ -37,6 +37,7 @@ export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
     readonly revision: number;
     readonly view: T;
+    readonly refresh: () => Promise<void>;
     readonly send: (action: object) => void;
     readonly pending: boolean;
 }
@@ -270,6 +271,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
                         {children({
                             ...state.snapshot,
                             roomRef: seat.roomRef,
+                            refresh: feed.refresh,
                             pending: state.pending || state.retry,
                             send: (action) => feed.send(action)
                         })}

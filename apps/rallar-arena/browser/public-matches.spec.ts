@@ -14,14 +14,27 @@ import { register, signIn } from './register.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off', actionTimeout: 45000 });
 
-const origins = { Hearts: 'http://127.0.0.1:5381', Trivia: 'http://127.0.0.1:5282' };
+const origins = {
+    'Beacon Dash': 'http://127.0.0.1:5282',
+    Hearts: 'http://127.0.0.1:5381',
+    Trivia: 'http://127.0.0.1:5282'
+};
 
 async function publish(page: Page, contexts: readonly BrowserContext[], game: keyof typeof origins) {
     const origin = origins[game];
     const hearts = game === 'Hearts';
     const { players, screen } = await invitePlayers(contexts, game, origin);
     const [host, guest] = players;
-    await host.getByRole('button', { name: hearts ? 'Deal cards' : 'Start game' }).click();
+    if (game === 'Beacon Dash') {
+        for (const player of players) {
+            await player.getByRole('button', { name: 'Keyboard ready' }).click();
+        }
+        await host.getByRole('button', { name: 'Start race' }).click();
+        await expect(screen.getByText('Watching', { exact: true })).toBeVisible();
+    }
+    else {
+        await host.getByRole('button', { name: hearts ? 'Deal cards' : 'Start game' }).click();
+    }
     await expect(screen.getByText(/Arena audience/)).toHaveCount(0);
     const consentCount = (player: Page, count: number) =>
         player.getByText(count + ' of ' + players.length + ' players agreed');
@@ -47,7 +60,7 @@ async function publish(page: Page, contexts: readonly BrowserContext[], game: ke
     return players;
 }
 
-for (const game of ['Hearts', 'Trivia'] as const) {
+for (const game of ['Hearts', 'Trivia', 'Beacon Dash'] as const) {
     test(game + ' needs unanimous consent and separate live audience grants', async ({ browser, page }) => {
         test.setTimeout(420000);
         const hearts = game === 'Hearts';
@@ -82,7 +95,13 @@ for (const game of ['Hearts', 'Trivia'] as const) {
                 await viewer.goto(await link.evaluate((a: HTMLAnchorElement) => a.href));
                 const display = hearts
                     ? viewer.getByLabel('Hand and total scores')
+                    : game === 'Beacon Dash'
+                    ? viewer.getByText(/Windows lit/)
                     : viewer.getByText('Question 1 of 5');
+                if (game === 'Beacon Dash') {
+                    expect(new URL(viewer.url()).pathname).toBe('/beacon-dash');
+                    await expect(viewer.getByTestId('beacon-target')).toHaveCount(0);
+                }
                 await expect(display).toHaveCount(0);
                 const account = await register(viewer.request, origin);
                 await signIn(viewer, account);
@@ -148,6 +167,10 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             await expect(host.getByText(/Arena audience · Private/)).toBeVisible();
             if (hearts) {
                 await expect(host.getByRole('group', { name: 'Your hand' }).getByRole('button')).toHaveCount(13);
+            }
+            else if (game === 'Beacon Dash') {
+                await host.getByText('Next heat').click();
+                await expect(guest.getByText('Heat 2 / 5')).toBeVisible();
             }
             else {
                 await host.getByText('Next question').click();

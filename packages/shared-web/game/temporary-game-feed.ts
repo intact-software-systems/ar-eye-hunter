@@ -64,7 +64,7 @@ export class TemporaryGameFeed<T> {
             intervalMsecs: 1250,
             maxAttempts: 1,
             retryIntervalMsecs: 0,
-            handler: () => this.refresh()
+            handler: this.refresh
         })
             .catch(() => {
                 if (!signal.aborted) {
@@ -127,7 +127,7 @@ export class TemporaryGameFeed<T> {
         }
     }
 
-    private async refresh() {
+    readonly refresh = async () => {
         const session = rallar.session();
         if (
             !session || !this.active() || this.pending || (this.readController && !this.readController.signal.aborted)
@@ -158,7 +158,7 @@ export class TemporaryGameFeed<T> {
                 this.readController = undefined;
             }
         }
-    }
+    };
 
     private receive(value: ApiJsonValue) {
         const snapshot = this.decodeSnapshot(value);

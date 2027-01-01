@@ -17,7 +17,7 @@ Checkers opens Table's library because the game query is part of a room
 invitation. Relic Hunters and AR Eye Hunter open their landing pages. No link forwards
 the search or the referring URL.
 
-Hearts and Trivia are searchable by game or app name. Each shows the game objective
+Hearts, Trivia and Beacon Dash are searchable by game or app name. Each shows the game objective
 and maximum player count. The build reads only
 the [Cards](../rallar-cards/public-description.ts) and
 [Party](../rallar-party/public-description.ts) descriptions. Neither app has
@@ -28,6 +28,12 @@ Run `npm --workspace rallar-arena run test:browser` with Playwright Chromium
 or set `CHROMIUM_EXECUTABLE_PATH` to a local Chromium binary. The tests
 serve the production build on port 5384 and intercept
 external navigation at the approved destinations.
+
+Search for **Beacon Dash** to save it separately from Trivia. In the local
+public matches preview, start a private typing race in Party. All racers must
+consent with separate accounts before the host publishes. Watch and Arena TV
+open `/beacon-dash` with separate grants. Viewers see an anonymous word count
+and the current target. Withdrawal ends viewing while the race continues.
 
 ## Favorite games
 
@@ -148,12 +154,12 @@ the Hearts trick and scores, and Trivia reconnects before and after reveal.
 Arena has no replay source yet. Table's private game records and results
 do not grant playback. Relic Hunters and AR Eye Hunter publish tournament
 decisions, which lack the game history needed to reconstruct play. The
-[publication contract](../../packages/shared/api/game-publication.ts)
-for Hearts and Trivia grants live Watch and exhibition access separately.
+[publication contract](../../packages/shared/api/discovery/game-publication.ts)
+for Hearts, Trivia and Beacon Dash grants live Watch and exhibition access separately.
 Neither grants replay rights. Arena stores no viewer recordings.
 
 The public matches test requests playback with a working exhibition session
-for each game. Both must return 404 and show no replay action. Keep this
+for each game. All must return 404 and show no replay action. Keep this
 boundary until a game can supply redacted history, reproduce the accepted
 outcome and check separate replay consent on every read. Missing history
 or withdrawal must remove discovery and invalidate saved links. A recording

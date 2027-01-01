@@ -28,20 +28,20 @@ export async function startPrivateGames(contexts: readonly BrowserContext[]): Pr
 
 export async function invitePlayers(
     contexts: readonly BrowserContext[],
-    game: 'Hearts' | 'Trivia',
+    game: 'Hearts' | 'Trivia' | 'Beacon Dash',
     origin: string
 ): Promise<PrivateGame> {
     const guests = contexts.slice(0, game === 'Hearts' ? 4 : 2);
     const players = await Promise.all(guests.map((context) => context.newPage()));
     const host = players[0];
-    await host.goto(origin);
+    await host.goto(game === 'Beacon Dash' ? origin + '/beacon-dash' : origin);
     await host.getByRole('button', { name: 'Host ' + game }).click();
     await host.getByText('Invite players').click();
     const invitation = await host.getByLabel('Private link').inputValue();
     for (const player of players.slice(1)) {
         await openInvitation(player, invitation);
         await player.getByRole('button', { name: 'Join game' }).click();
-        await expect(player.getByText(/players connected|Waiting for the host/)).toBeVisible();
+        await expect(player.getByText(/players connected|Waiting for the host|Keyboard ready/)).toBeVisible();
         expect(new URL(player.url()).hash === '').toBe(true);
     }
     await host.getByText('Invite one watcher').click();
