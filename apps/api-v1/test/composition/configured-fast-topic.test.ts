@@ -9,7 +9,10 @@ import {
     createLiveValue,
     FAST_ROOM
 } from '../../../../packages/tests/shared-server/rallar-system/communication/fast-message-fixture.ts';
-import { seedDeadLinkRoom } from '../../../../packages/tests/shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-test-fixtures.ts';
+import {
+    seedDeadLinkRoom,
+    writeRoomPresence
+} from '../../../../packages/tests/shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-test-fixtures.ts';
 import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
 import { createPGliteTracedRallarServer, type PGliteTracedRallarServer } from '../db/pglite-traced-rallar-test-runtime.ts';
 import { recordPGliteStatements } from '../db/record-p-glite-statements.ts';
@@ -45,6 +48,42 @@ test('the composed API passes a live value on directly on a topic nobody configu
     }
 });
 
+test('the composed API passes a live value on to the one player it lists, who came back after the room was read', async () => {
+    const server = await createPGliteTracedRallarServer();
+    const { runtime } = server.rallar;
+    const connected: ConnectedTestSession[] = [];
+    try {
+        const groups = await seedFastRoom(server, ['sender', 'receiver', 'x']);
+        const { current } = await groups.readPresenceSummaryEntries(FAST_ROOM);
+        await writeRoomPresence(groups, FAST_ROOM, (sessions) => sessions.filter(({ sessionId }) => sessionId !== 'x'));
+        for (const sessionId of ['sender', 'receiver', 'x']) {
+            connected.push(await connectTestSession(runtime, sessionId));
+        }
+        const [sender, receiver, x] = connected;
+        const toRoom = JSON.stringify(createLiveValue('1'));
+        void sender.socket.receive(toRoom);
+        await waitUntil('the value for the room to arrive', () => receiver.socket.sent.includes(toRoom));
+        await writeRoomPresence(groups, FAST_ROOM, () => current!.value.activeSessions);
+
+        const toX = JSON.stringify({
+            ...createLiveValue('2'),
+            targets: { mode: 'broadcast', scope: 'room', groupRef: FAST_ROOM, recipientPeerIds: ['x'] }
+        });
+        void sender.socket.receive(toX);
+        await waitUntil(
+            'the value for x to be delivered or dropped',
+            () => runtime.fastMessages.getCounts().accepted === 2 && runtime.fastMessages.getCounts().waiting.messages === 0
+        );
+
+        expect(x.socket.sent.filter((text) => [toRoom, toX].includes(text))).toEqual([toX]);
+        expect(receiver.socket.sent).not.toContain(toX);
+    }
+    finally {
+        connected.forEach(({ forget }) => forget());
+        await server.stop();
+    }
+});
+
 test('the composed API publishes a topic configured to allow fast messages, and delivers one to the other member', async () => {
     const server = await createPGliteTracedRallarServer(
         readApiV1ConfigurationEnvironment({ RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: JSON.stringify([FAST_TOPIC]) }).environmentSource
@@ -70,11 +109,16 @@ test('the composed API publishes a topic configured to allow fast messages, and 
     }
 });
 
-async function seedFastRoom({ sql }: PGliteTracedRallarServer): Promise<void> {
+async function seedFastRoom(
+    { sql }: PGliteTracedRallarServer,
+    sessionIds: readonly string[] = ['sender', 'receiver']
+): Promise<GroupStateRepository> {
+    const groups = new GroupStateRepository(new PSqlRuntimeStateRepository(sql), new InMemoryGroupStateEventStore());
     await seedDeadLinkRoom({
-        groups: new GroupStateRepository(new PSqlRuntimeStateRepository(sql), new InMemoryGroupStateEventStore()),
+        groups,
         groupRef: FAST_ROOM,
-        players: ['sender', 'receiver'].map((sessionId) => ({ principalId: sessionId, sessionId })),
+        players: sessionIds.map((sessionId) => ({ principalId: sessionId, sessionId })),
         nowEpochMs: Date.now()
     });
+    return groups;
 }

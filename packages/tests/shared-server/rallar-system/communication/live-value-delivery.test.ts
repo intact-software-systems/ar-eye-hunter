@@ -75,6 +75,22 @@ describe('a live value', () => {
         expect([one.sent.length, two.sent.length]).toEqual([1, 0]);
     });
 
+    it('reaches the one member its send lists who came back after the room was read', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        const director = await process.connect('director');
+        await process.hand(createLiveValue('before'));
+        process.store.room = createRtcSignalingRoom(['sender', 'one', 'director']);
+        const value: ALMessage = {
+            ...createLiveValue('input'),
+            targets: { mode: 'broadcast', scope: 'room', groupRef: FAST_ROOM, recipientPeerIds: ['director'] }
+        };
+
+        await process.hand(value);
+
+        expect(director.sent).toEqual(textsOf([value]));
+        expectNothingStored(process);
+    });
+
     it('does not pass when its sender is no member of the room, and nobody is told', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['one']));
         const one = await process.connect('one');
