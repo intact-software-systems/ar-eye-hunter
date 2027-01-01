@@ -544,9 +544,11 @@ It performs:
    Ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
    Then put the certificates in place (api/games) or copy the stored runs
-   (control; a failed copy ends the rollout here too), and stop the role's services.
-7. On api: publish static SPA files to /var/www/rallar-black-box.
-8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
+   (control; a failed copy ends the rollout here too).
+7. Do what the old build need not stop for. On api: copy the static SPA files to
+   `/var/www/rallar-black-box.new`, and ask whether a migration of the new build waits. On api/games: apply the database backup settings, unless they restart
+   PostgreSQL. A failure ends the rollout here, with the old build running.
+8. Stop the role's services. On api/games: apply the backup settings that restart PostgreSQL.
 9. Put the systemd units that name the new folder in place, with the store failure
    file of each server on api/games, so that nothing starts as the new build before
    its store is migrated. On games, each game's unit follows right before that
@@ -556,18 +558,28 @@ It performs:
 10. On api/games: retain the validated databases, credentials, and operator
     allowlist, and run `bunx prisma migrate deploy` in the new build's `apps/api-v1`
     as the `rallar` user (api) or per game store (games). It removes the store
-    failure file when it succeeds.
-11. Refresh the role's Caddy reverse-proxy config, start the role's services,
-    reload Caddy, and run the role's local/public health checks. On api, note the commit as completed.
+    failure file when it succeeds. On api this step does not run when step 7 said that none
+    waits; the file then goes at once.
+11. Start the role's services together. While they start: on api, put the copied SPA files in
+    place at `/var/www/rallar-black-box` and write `/etc/rallar/black-box-spa.env` as a
+    non-secret audit file; refresh the role's Caddy reverse-proxy config. When every server
+    answers, reload Caddy, and run the role's other local/public health checks. On api, note
+    the commit as completed.
 12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
 13. Print the role's service status and recent logs.
 ```
 
-The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
-configuration check fails, the services remain running on the previous process. If failure happens after
+The players are away from step 8 until Caddy has reloaded in step 11. That was about 3 s on a test machine when no
+migration waited. Caddy reloads only when every server answers: a Caddy that reloads asks each server at once
+whether it is up, and then only every `health_interval`, so an earlier reload would leave the players out for one more interval.
+In step 7 `prisma migrate status` of the new build says whether a migration waits. When the store does not answer, or a
+migration did not finish, step 10 runs with the servers stopped.
+
+The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build,
+configuration check, or a part of step 7 fails, the services remain running on the previous process. If failure happens after
 the services are stopped, the script attempts to start them again, except a server whose store
 failure file is there. The script writes `/etc/rallar/<server>.store-failure` right before that server's
-unit changes, and the migration removes it when it has succeeded. The script reports it as an `::error::`
+unit changes, and the migration removes it when it has succeeded, or the script does when none was needed. The script reports it as an `::error::`
 (`07-status-controller.sh` shows the API's), and the server stays stopped until a rollout
 succeeds. Each unit carries `ConditionPathExists=!` with that file, so systemd skips
 starting the server at boot or by hand while it exists, also after a rollout that was killed. When the first
@@ -1642,7 +1654,8 @@ fails unless the API then states the commit.
 - It does not wait for the Release Gate of `main`, as a push that selects the manifests
   does not.
 - Each rollout stops all API servers. In nine rollouts of 28 December 2026 the first
-  one answered again 9 to 11 seconds after the stop, and all three after 11 to 13.
+  one answered again 9 to 11 seconds after the stop, and all three after 11 to 13. Since [D1516](../../../docs/decisions/alm/d1516.md)
+  less work lies between the two; that was not measured on the server yet.
 - Each rollout also stops the headless workers, and sets the addresses, origins, room
   and timing that **Deploy Hetzner Controller** was given by hand back to their defaults.
 - The black-box pages are built by the same rollout, but a change of the pages alone

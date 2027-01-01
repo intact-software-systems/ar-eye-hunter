@@ -416,30 +416,30 @@ epoch_ms_now() {
 	echo "${epoch_us%???}"
 }
 
-# Polls a URL until it answers: the given number of tries, one second apart. Arguments after the URL go to curl.
+# Polls a URL until it answers: the given number of tries with the given seconds between them. Arguments after the URL go
+# to curl. Only the error of the last try is printed.
 wait_for_url_attempts() {
-	local attempts="$1"
-	local label="$2"
-	local url="$3"
-	shift 3
-	local delay_seconds=1
+	local attempts="$1" delay_seconds="$2" label="$3" url="$4" error=''
+	shift 4
 
 	echo "Waiting for ${label}: ${url}"
 	for _ in $(seq 1 "${attempts}"); do
-		if curl -fsS "$@" "${url}" >/dev/null; then
+		if error="$(curl -fsS "$@" "${url}" 2>&1 >/dev/null)"; then
 			echo "  ok"
 			return 0
 		fi
 		sleep "${delay_seconds}"
 	done
 
+	echo "${error}" >&2
 	echo "Timed out waiting for ${label}." >&2
 	return 1
 }
 
-# The start and rollout scripts' wait for a service they have just started: 30 tries.
+# The start and rollout scripts' wait for a service they have just started: 30 s. In a rollout the players wait with it,
+# so it asks ten times a second.
 wait_for_url() {
-	wait_for_url_attempts 30 "$@"
+	wait_for_url_attempts 300 0.1 "$@"
 }
 
 run_rallar_controller_role_self_test() {

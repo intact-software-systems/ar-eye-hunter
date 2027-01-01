@@ -276,7 +276,18 @@ prepare_rallar_database_backup() {
 	install_rallar_pgbackrest
 }
 
-# Runs while the servers that use the database are stopped.
+# Whether apply_rallar_database_backup would restart PostgreSQL. Not knowing counts as yes.
+does_rallar_database_backup_restart_postgres() {
+	local settings_files=("${RALLAR_DATABASE_BACKUP_POSTGRES_DIR}"/*/*/conf.d/rallar-database-backup.conf) wanted=on running
+	if ! is_rallar_database_backup_configured; then
+		[[ -e "${settings_files[0]}" ]] || return 1
+		wanted=off
+	fi
+	running="$(read_rallar_postgres_archive_mode)" || return 0
+	[[ "${running}" != "${wanted}" ]]
+}
+
+# Runs while the servers that use the database are stopped, when it restarts PostgreSQL.
 apply_rallar_database_backup() {
 	if ! is_rallar_database_backup_configured; then
 		remove_rallar_database_backup

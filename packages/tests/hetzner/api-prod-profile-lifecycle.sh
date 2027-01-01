@@ -122,6 +122,8 @@ case "${name}" in
 		elif [[ "$*" == *'prisma migrate deploy'* ]]; then
 			printf 'migrated in %s\n' "${PWD}" >>/fixture/commands.log
 			if [[ "${TEST_SCENARIO}" == *migration-fail ]]; then exit 37; fi
+		elif [[ "$*" == *'prisma migrate status' ]]; then
+			exit 1
 		elif [[ "$*" == *' ci' && "${TEST_SCENARIO}" == rollout-install-fail ]]; then
 			exit 38
 		fi

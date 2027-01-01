@@ -28,7 +28,7 @@ cd ~/rallar-controller && export RALLAR_CONTROLLER_ROLE=api
    | [relic.rallar.intactss.com/api/time](https://relic.rallar.intactss.com/api/time)   | Relic Hunters                                                  |
    | [ar-eye.rallar.intactss.com/api/time](https://ar-eye.rallar.intactss.com/api/time) | AR Eye Hunter                                                  |
 
-2. Look under **Actions**. A rollout stops the servers for about 13 seconds: wait for its end.
+2. Look under **Actions**. A rollout stops the servers for some seconds, up to about 13, and longer when it changes the database: wait for its end.
 3. For the API, run the workflow **Deploy Hetzner Controller** with `action` = `inspect` and `ref` = the newest commit on `main`.
 
    | The step "Inspect reviewed source on controller" | It means                                                                                                                                                                            |

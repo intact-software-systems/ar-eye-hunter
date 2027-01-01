@@ -1,6 +1,6 @@
 # Updates without an interruption, and a way back
 
-Status: slice 1 is built ([D1514](../../docs/decisions/alm/d1514.md)). The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
+Status: slices 1 ([D1514](../../docs/decisions/alm/d1514.md)) and 3 ([D1516](../../docs/decisions/alm/d1516.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
 
 ## Problem
 
@@ -17,7 +17,7 @@ At `59d6e29a1`. "Run" means tried here: three API processes, one local PostgreSQ
 server's balancing settings. Six test sockets stood for players and returned at the page's pace (at once, then after 0.5, 1, 2, 4 s). "Old" is `68ce653a3`,
 one day and 212 server files earlier. "Read" means read in code or a record.
 
-### A rollout today
+### A rollout before slice 3
 
 Read, in `08-rollout-controller.sh`: the new build is installed and checked while the old one serves. Then all servers
 stop, the test page is published, the backup settings are applied, the migrations run, and all start. Caddy then waits for its next health check, every 5 s.
@@ -32,6 +32,37 @@ Recorded earlier: 9 to 13 s on the live servers. Up to 79 merges in five days co
 
 Most of the interruption is the work between stop and start. With one server
 replaced at a time, a command failed when it met the closing server (502). Whether a game sends it again was not checked.
+
+### Shorter stop, measured
+
+Run on 2027-01-01 with the whole script in an Ubuntu 24.04 container with systemd: real builds, PostgreSQL 16 with the 29 migrations, three API processes, Caddy with the
+server's Caddyfile. Six signed-in sockets returned at the page's pace; `/api/time` was read about every 50 ms. Two of the five runs and one `undo` are of the final
+script; the others asked about waiting migrations in another way, also before the stop.
+
+| Step between the stop and the players' return, before |         Took | Must it be inside the stop?                                                                             | Now                                          |
+| ----------------------------------------------------- | -----------: | ------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Stop three servers                                    |       0.18 s | yes                                                                                                     | inside                                       |
+| Publish the test page, write its audit file           |       0.15 s | no: only Caddy reads the page, and only later rollouts read the audit file                              | copied before, put in place during the start |
+| Backup settings, which are not set up here            |       0.01 s | only when they restart PostgreSQL                                                                       | before, else inside                          |
+| Environment file, units, `daemon-reload`              |       0.25 s | yes: a server that ends before the stop must start again as the old build                               | inside                                       |
+| Ask the store, `prisma migrate deploy`                |       1.27 s | only when a migration waits: until question 3 is answered no old server may run on a store that changes | not run when none waits; else inside         |
+| Write and check the Caddyfile                         |       0.06 s | no: only Caddy reads it                                                                                 | during the start                             |
+| Start three servers, one command each                 |       0.52 s | yes, but one command loads the units once                                                               | inside, 0.15 s                               |
+| The first server answers                              | 1.1 to 1.7 s | yes                                                                                                     | inside                                       |
+| Caddy asks again whether a server is up               |        4.0 s | no: it had asked while they started, and next asks 5 s later                                            | it reloads when all answer, and asks at once |
+
+| Run                                                       | No answer to a read | Each socket was away                                          |
+| --------------------------------------------------------- | ------------------: | ------------------------------------------------------------- |
+| Before, three runs                                        |        7.6 to 7.7 s | 9.7 to 10.5 s                                                 |
+| After, no migration waits, five runs                      |        1.5 to 1.9 s | 1.6 to 3.7 s                                                  |
+| After, one migration waits                                |               2.6 s | 3.9 to 4.1 s                                                  |
+| After: `undo`, two runs                                   |        1.6 to 1.7 s | 2.8 to 3.7 s                                                  |
+| After: `release the hold`                                 |               1.6 s | 2.6 to 3.1 s                                                  |
+| After, one server of three never starts; the run ends red |               1.3 s | 1.9 to 2.5 s, 0.2 to 0.4 s more when Caddy reloads at the end |
+| After, and Caddy asks every second (question 4), two runs |        1.5 to 1.8 s | 2.7 to 3.7 s                                                  |
+| Before, and Caddy asks every second                       |               3.7 s | 4.8 to 4.9 s                                                  |
+
+When a server answers, a socket still waits for its next try and for a server that has just started. Some sockets moved to another server for about 0.1 s before the last one stopped.
 
 ### What each game loses in about 10 s (read, from earlier runs)
 
@@ -107,7 +138,7 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | 1. Undo button and hold, built  | [D1514](../../docs/decisions/alm/d1514.md) says how. `undo` already refuses a migration that does more than add                                                                    | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone       | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`        |
 | 2. Migrations keep the way back | A gate check refuses what the rule forbids, unless the file states why. It replaces the narrower rule inside `undo`, which refuses some harmless ones                              | it judges the 29 migrations as a person does                                                    | one for each kind of statement                                               |
-| 3. Shorter stop                 | Option 2                                                                                                                                                                           | at most 5 s away in the local run with all steps of the script; then measured live              | order of the steps; the run above with a limit                               |
+| 3. Shorter stop, built          | [D1516](../../docs/decisions/alm/d1516.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Still open: measured live           | `rollout-stop.test.ts`; the run above, by hand                               |
 | 4. Neighbour check              | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                | those two pairs                                                              |
 | 5. One after another            | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on | a broken new build; the four games in a browser; the 502 of a closing server |
 | 6. The page goes back too       | The button also returns the web pages                                                                                                                                              | a page opened after an undo connects                                                            | a new page against the old API                                               |
@@ -120,7 +151,8 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
    ([D1514](../../docs/decisions/alm/d1514.md)).
 3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
    three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.
-4. **May Caddy check the servers' health every second in place of every 5 s?** Yes (recommended): a few more small local requests. No: up to 5 s more at each rollout.
+4. **May Caddy check the servers' health every second in place of every 5 s?** Asked, not answered. Since slice 3 a rollout gains nothing from it
+   (measured above). Yes: when one server ends by itself, or a server starts without a rollout, Caddy notices up to 4 s earlier. No (now recommended): nothing changes.
 5. **Shall servers be replaced one after another when the check allows it?** Decide after slice 3 (recommended): it is the larger part of the work. Yes, now. No: the short stop is enough.
 6. **May slice 1 be tried once on the live server at a quiet time?** Yes (recommended): two restarts. No: the first try is the first emergency.
 

@@ -65,7 +65,7 @@ describe('the undo of an API rollout', () => {
     it('returns to the last completed rollout when the newest one never completed', async (context) => {
         const { host } = await createHistory(context, ['good', 'fine']);
         await host.merge('bad', true);
-        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now rallar-api-v1-2.service' || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
+        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now '*'rallar-api-v1-2.service'* || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
         await writeFile(path.join(host.temporaryDir, 'breaks'), '');
         await expect(host.rollOut({ ...GOOD_RUN, environment: {} })).rejects.toThrow();
         await host.removeTemporaryFile('breaks');
@@ -96,7 +96,7 @@ describe('the undo of an API rollout', () => {
         { case: 'a bad build that never completed', names: ['old', 'good'], isLastCompleted: false }
     ])('completes the same undo when it failed after the units changed, with $case', async ({ names, isLastCompleted }, context) => {
         const { host } = await createHistory(context, names);
-        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now rallar-api-v1-2.service' || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
+        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now '*'rallar-api-v1-2.service'* || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
         await writeFile(path.join(host.temporaryDir, 'breaks'), '');
         if (!isLastCompleted) {
             await host.merge('bad', true);
@@ -136,7 +136,7 @@ describe('the undo of an API rollout', () => {
         { case: 'before the units changed, and the release fails too', releaseFails: true, undoFails: 'early' }
     ])('does not return to the build that an undo left $case, once the hold is released', async ({ releaseFails, undoFails }, context) => {
         const { host } = await createHistory(context, ['older', 'good', 'bad']);
-        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now rallar-api-v1-2.service' || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
+        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now '*'rallar-api-v1-2.service'* || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
         await writeFile(path.join(host.temporaryDir, 'breaks'), '');
         await expect(host.undo('undo', undoFails === 'early' ? { ...GOOD_RUN, check: 'refuses' } : GOOD_RUN)).rejects.toThrow();
         await host.merge('repaired', true);

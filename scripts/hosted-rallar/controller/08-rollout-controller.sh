@@ -600,6 +600,27 @@ install_checked_environment_and_units() {
 	mv -f -- "${env_file}.new" "${env_file}"
 }
 
+RALLAR_BLACK_BOX_PAGES_DIR=/var/www/rallar-black-box
+
+# Copies the new build's pages beside the published ones, so that a full disk ends the rollout with both untouched.
+prepare_rallar_black_box_pages() {
+	local build_dir="$1" new_dir="${RALLAR_BLACK_BOX_PAGES_DIR}.new"
+	rm -rf -- "${new_dir}"
+	install -d -m 0755 -o caddy -g caddy "${new_dir}" "${new_dir}/headless"
+	rsync -a "${build_dir}/apps/rallar-black-box/dist/" "${new_dir}/"
+	rsync -a "${build_dir}/apps/rallar-black-box-headless/dist/" "${new_dir}/headless/"
+	chown -R caddy:caddy "${new_dir}"
+}
+
+# A rollout that was killed between the two renames left no published pages.
+publish_rallar_black_box_pages() {
+	local old_dir="${RALLAR_BLACK_BOX_PAGES_DIR}.old"
+	rm -rf -- "${old_dir}"
+	[[ ! -e "${RALLAR_BLACK_BOX_PAGES_DIR}" ]] || mv -- "${RALLAR_BLACK_BOX_PAGES_DIR}" "${old_dir}"
+	mv -- "${RALLAR_BLACK_BOX_PAGES_DIR}.new" "${RALLAR_BLACK_BOX_PAGES_DIR}"
+	rm -rf -- "${old_dir}"
+}
+
 require_command git
 require_command npm
 require_command bun
@@ -727,29 +748,36 @@ else
 	install_rallar_replica_link_certificates "${staging_dir}"
 fi
 
+# Everything from here to the stop leaves the running build as it is, and everything after the stop is time without a server.
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+	echo "==> Preparing SPA static files"
+	prepare_rallar_black_box_pages "${RALLAR_BUILD_DIR}"
+fi
+
+is_database_backup_applied=0
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == 1 ]] && ! does_rallar_database_backup_restart_postgres; then
+	echo "==> Applying the database backup settings"
+	rallar_playwright_operation_stage "rollout-database-backup"
+	apply_rallar_database_backup
+	is_database_backup_applied=1
+fi
+
+has_every_migration=0
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+	echo "==> Asking whether a migration waits"
+	rallar_playwright_operation_stage "rollout-migration-status"
+	if has_rallar_api_postgres_store_every_migration "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_API_ENV_FILE}")"; then
+		has_every_migration=1
+	fi
+fi
+
 echo "==> Stopping services for publish/start"
 stopped_services=1
 for service in "${services[@]}"; do
 	systemctl stop "${service}"
 done
 
-if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
-	echo "==> Publishing SPA static files"
-	rm -rf /var/www/rallar-black-box/*
-	rsync -a --delete \
-		"${RALLAR_BUILD_DIR}/apps/rallar-black-box/dist/" \
-		/var/www/rallar-black-box/
-	install -d -m 0755 -o caddy -g caddy /var/www/rallar-black-box/headless
-	rsync -a --delete \
-		"${RALLAR_BUILD_DIR}/apps/rallar-black-box-headless/dist/" \
-		/var/www/rallar-black-box/headless/
-	chown -R caddy:caddy /var/www/rallar-black-box
-
-	echo "==> Writing SPA public env audit"
-	write_rallar_black_box_spa_env_file
-fi
-
-if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == 1 && "${is_database_backup_applied}" == 0 ]]; then
 	echo "==> Applying the database backup settings"
 	rallar_playwright_operation_stage "rollout-database-backup"
 	apply_rallar_database_backup
@@ -763,7 +791,11 @@ case "${RALLAR_CONTROLLER_ROLE}" in
 api)
 	rallar_playwright_operation_stage "rollout-postgres-store"
 	install_checked_environment_and_units "${RALLAR_API_ENV_FILE}" "${RALLAR_ROLE_APP_SERVICES[@]}"
-	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_API_ENV_FILE}")"
+	if [[ "${has_every_migration}" == 1 ]]; then
+		rm -f -- "${RALLAR_API_STORE_FAILURE_FILE}"
+	else
+		migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_API_ENV_FILE}")"
+	fi
 	;;
 control)
 	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
@@ -781,15 +813,38 @@ games)
 	;;
 esac
 
+echo "==> Starting services"
+rallar_playwright_operation_stage "rollout-service-start"
+systemctl enable --now "${RALLAR_ROLE_APP_SERVICES[@]}"
+
+# Caddy alone reads these, so they change while the servers start.
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+	echo "==> Publishing SPA static files"
+	publish_rallar_black_box_pages
+	echo "==> Writing SPA public env audit"
+	write_rallar_black_box_spa_env_file
+fi
 echo "==> Writing Caddyfile"
 write_rallar_role_caddyfile
 
-echo "==> Starting services"
-rallar_playwright_operation_stage "rollout-service-start"
-for service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
-	systemctl enable --now "${service}"
-done
+rallar_playwright_operation_stage "rollout-service-health"
+case "${RALLAR_CONTROLLER_ROLE}" in
+api)
+	for api_replica_port in "${RALLAR_API_REPLICA_PORTS[@]}"; do
+		wait_for_url "API-v1 config ${api_replica_port}" "http://127.0.0.1:${api_replica_port}/api/config"
+	done
+	;;
+control)
+	wait_for_url "control health" "http://127.0.0.1:5180/health" -H "x-forwarded-proto: https"
+	;;
+games)
+	wait_for_url "Relic Hunter config" "http://127.0.0.1:${RALLAR_RELIC_PORT}/api/config"
+	wait_for_url "AR Eye Hunter config" "http://127.0.0.1:${RALLAR_AR_EYE_PORT}/api/config"
+	;;
+esac
 
+# A Caddy that starts or reloads asks each server at once whether it is up, and then only every health_interval. So it
+# reloads once they answer: a reload before that leaves the players out for one more interval.
 if [[ "${RALLAR_INCLUDE_CADDY}" == "1" || "${RALLAR_INCLUDE_CADDY}" == "true" ]]; then
 	systemctl start caddy.service
 else
@@ -798,16 +853,13 @@ fi
 stopped_services=0
 trap - ERR
 
-rallar_playwright_operation_stage "rollout-service-health"
 case "${RALLAR_CONTROLLER_ROLE}" in
 api)
 	for api_replica_port in "${RALLAR_API_REPLICA_PORTS[@]}"; do
-		wait_for_url "API-v1 config ${api_replica_port}" "http://127.0.0.1:${api_replica_port}/api/config"
 		wait_for_url "API-v1 docs ${api_replica_port}" "http://127.0.0.1:${api_replica_port}/api/docs"
 	done
 	;;
 control)
-	wait_for_url "control health" "http://127.0.0.1:5180/health" -H "x-forwarded-proto: https"
 	if [[ "${RALLAR_PRESERVE_PUBLIC_SETTINGS:-0}" == 1 ]]; then
 		verify_rallar_control_public_cors >/dev/null 2>&1 || {
 			echo 'Public control CORS verification failed for preserved settings.' >&2
@@ -816,10 +868,6 @@ control)
 	else
 		verify_rallar_control_public_cors
 	fi
-	;;
-games)
-	wait_for_url "Relic Hunter config" "http://127.0.0.1:${RALLAR_RELIC_PORT}/api/config"
-	wait_for_url "AR Eye Hunter config" "http://127.0.0.1:${RALLAR_AR_EYE_PORT}/api/config"
 	;;
 esac
 

@@ -33,9 +33,9 @@ compatibility window"; "no legacy is retained").
      API's code, or that selects the supported manifests, rolls them out
      ([`hetzner-supported-distributed-manifests.yml`](../.github/workflows/hetzner-supported-distributed-manifests.yml));
      **Deploy Hetzner Controller** does it by hand with a ref. On the api server the rollout builds the SPA, stops every API
-     replica, publishes the SPA, and starts every replica from the folder of the new build
+     replica, starts every replica from the folder of the new build, and publishes the SPA while they start
      ([`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh),
-     "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
+     "Stopping services for publish/start"; steps 4, 8, 9 and 11 of "Controlled Rollout" in the
      [controller README](../scripts/hosted-rallar/controller/README.md#controlled-rollout)). So
      the hosted API has no window in which two API builds run side by side.
    - The Cloudflare web apps (`ar-eye-hunter`, `relic-hunters-v1`, `grumpy-town`, `dropworks`)

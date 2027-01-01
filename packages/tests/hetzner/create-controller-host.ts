@@ -41,6 +41,8 @@ export type ControllerRole = keyof typeof APPS_BY_SERVICE;
 export interface ControllerRun {
     /** What the new build answers when it is asked about its configuration. */
     readonly check: 'accepts' | 'refuses' | 'refuses-the-first';
+    /** What the build answers when it is asked whether a migration waits. */
+    readonly migrations: 'may-wait' | 'none-waits';
     /** What the run's npm ci does. A killed one takes the whole run with it. */
     readonly install: 'succeeds' | 'fails' | 'is-killed';
     readonly environment: Readonly<Record<string, string>>;
@@ -108,7 +110,7 @@ export interface HostMigration {
     readonly startable: Readonly<Record<string, string>>;
 }
 
-export const GOOD_RUN: ControllerRun = { check: 'accepts', install: 'succeeds', environment: {} };
+export const GOOD_RUN: ControllerRun = { check: 'accepts', migrations: 'may-wait', install: 'succeeds', environment: {} };
 
 /**
  * A host of one role in one directory, on which a build named `first` runs from the clone. The whole script runs with
@@ -211,7 +213,7 @@ export async function createControllerHost(context: TestContext, role: Controlle
         return await runOwnedTestProcess(context, {
             executable: 'bash',
             args: [path.join(controllerDirectory, script!), ...args],
-            options: { cwd: directory, env: { ...environment, CHECK: run.check, INSTALL: run.install, ...run.environment } }
+            options: { cwd: directory, env: { ...environment, CHECK: run.check, MIGRATIONS: run.migrations, INSTALL: run.install, ...run.environment } }
         });
     };
     return {
@@ -324,12 +326,15 @@ async function writeCommandPorts(directory: string): Promise<void> {
     await writeInstallWithoutOwners(at('bin'), at('owners.log'));
     await rename(at('bin/install'), at('bin/install-without-owners'));
     // The scripts have real system paths as defaults, and a test may run as root.
-    for (const [command, program] of [['install', at('bin/install-without-owners')], ['rm', '/usr/bin/rm']]) {
+    for (const [command, program] of [['install', at('bin/install-without-owners')], ['rm', '/usr/bin/rm'], ['mv', '/usr/bin/mv']]) {
         await writeFile(
             at(`bin/${command}`),
             `#!/bin/bash
 # The pages' folder has no setting; what is published into it is recorded.
-[[ "\${*: -1}" != /var/www/rallar-black-box/* ]] || exit 0
+if [[ "\${*: -1}" == /var/www/rallar-black-box* ]]; then
+	echo "${command} $*" >>"${at('commands.log')}"
+	exit 0
+fi
 for path in $(realpath -m -- "$@"); do
 	[[ "\${path}" == "${directory}"/* || "\${path}" == "${directory}" ]] || {
 		echo "${command} outside the test's host: \${path}" >&2
@@ -380,6 +385,7 @@ systemd-run:*)
 runuser:*' prisma migrate deploy')
 	{ echo "migrated in \${PWD}"; bash "${at('read-startable-builds')}"; } >>"${at('migrations')}"
 	;;
+runuser:*' prisma migrate status') [[ "\${MIGRATIONS}" == none-waits ]] || exit 1 ;;
 runuser:*' -- npm '* | runuser:*' -- env '*) exec "\${@:4}" ;;
 npm:'--prefix '*' ci')
 	rm -rf -- "\${2:?}/node_modules"
