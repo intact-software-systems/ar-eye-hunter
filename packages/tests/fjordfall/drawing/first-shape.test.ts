@@ -105,3 +105,35 @@ it('rounds a creature with a square crest and fans its thin curling arms without
         expect(layers(23, y).some((z) => layers(23, y - 1).includes(z))).toBe(true);
     }
 });
+
+it.each([false, true])('curves a round body from centre to rim with a square corner present = %s', (corner) => {
+    const { shape, layers } = shapedDrawing((x, y) => {
+        if (corner && x >= 18 && x <= 32 && y >= 18 && y <= 32) {
+            return 6;
+        }
+        return Math.hypot(x - 32, y - 32) <= 14 ? 3 : 0;
+    });
+    const centre = layers(32, 32).length;
+    expect(layers(39, 32).length).toBeLessThan(centre);
+    const shoulder = layers(42, 32).length;
+    expect(centre).toBeGreaterThan(12);
+    expect(shoulder).toBeLessThan(centre);
+    expect(shoulder).toBeGreaterThan(centre * .55);
+    expect(layers(45, 32).length).toBeLessThan(shoulder);
+
+    const block = shapePresets(shape).find((choice) => choice.name === 'Block')!.sketch;
+    expect(shapePresets(block).find((choice) => choice.name === 'Drawn')?.sketch).toEqual(shape);
+    const resized = shapePresets({ ...block, depth: 10 }).find((choice) => choice.name === 'Drawn')!.sketch;
+    const { cells } = computeVolume(resized);
+    expect(cells[32 * GRID_SIZE + 32]).toBe(corner ? 6 : 3);
+    expect(cells[32 * GRID_SIZE + 42]).toBe(0);
+    expect(cells[5 * AREA + 32 * GRID_SIZE + 42]).toBe(3);
+});
+
+it('keeps a deliberate box square and a single brush line thin', () => {
+    const box = shapedDrawing((x, y) => x < 24 && y < 24 ? 3 : 0);
+    expect(box.layers(0, 0)).toEqual(box.layers(12, 12));
+    expect(box.shape.depth).toBe(createSketch().depth);
+    const line = shapedDrawing((x, y) => x === 20 && y < 30 ? 2 : 0);
+    expect(line.shape.depth).toBe(1);
+});

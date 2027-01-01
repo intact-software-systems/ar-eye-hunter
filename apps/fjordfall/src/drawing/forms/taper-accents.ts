@@ -1,11 +1,9 @@
 import {
     AREA,
-    computeVolume,
     GRID_SIZE,
     type Sketch
 } from '../extrusion.ts';
 import { floodPixels } from '../outline-regions.ts';
-import { toTrimmedSketch } from './shape-presets.ts';
 
 // A narrow upright stripe between two matching lobes suggests wings.
 // Check the silhouette, not the colours of the two sides. Preserve uneven decoration.
@@ -71,12 +69,12 @@ function dorsalFin(grid: Sketch['grid'], body: ReadonlySet<number>) {
 
 export function taperAccents(rounded: Sketch, body: ReadonlySet<number>) {
     const { grid, depth } = rounded;
-    const volume = computeVolume(rounded);
     const axis = wingAxis(grid, body);
     const fin = axis === undefined ? dorsalFin(grid, body) : undefined;
     if (axis === undefined && !fin) {
         return rounded;
     }
+    const overrides = { ...rounded.overrides };
     for (const pixel of body) {
         const distance = axis !== undefined
             ? Math.abs(pixel % GRID_SIZE - axis)
@@ -89,9 +87,9 @@ export function taperAccents(rounded: Sketch, body: ReadonlySet<number>) {
         // Gradually flare at the root, leaving a shared centre through every painted column.
         const trim = Math.min(Math.floor((depth - 3) / 2), Math.floor(distance));
         for (let z = 0; z < trim; z++) {
-            volume.cells[pixel + z * AREA] = 0;
-            volume.cells[pixel + (depth - 1 - z) * AREA] = 0;
+            overrides[pixel + z * AREA] = 0;
+            overrides[pixel + (depth - 1 - z) * AREA] = 0;
         }
     }
-    return toTrimmedSketch(rounded, volume.cells);
+    return { ...rounded, overrides };
 }

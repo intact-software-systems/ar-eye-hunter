@@ -6,7 +6,7 @@ import {
     GRID_SIZE,
     type Sketch
 } from '../extrusion.ts';
-import { computeDrawnProfile, largestBody } from './compute-drawn-profile.ts';
+import { computeFirstProfile } from './first-shape.ts';
 import { roundSketch } from './round-sketch.ts';
 
 interface ShapePreset {
@@ -58,7 +58,7 @@ export function shapePresets(sketch: Sketch) {
         add('Round', roundSketch(block));
         add('Puffy', puffySketch(block));
         add('Hollow', toTrimmedSketch(block, computeHollowCells(computeVolume(block).cells, undefined)));
-        const profile = computeDrawnProfile(block, largestBody(block.grid), block.depth);
+        const profile = computeFirstProfile(block, block.depth);
         if (profile) {
             add('Drawn', profile);
         }
