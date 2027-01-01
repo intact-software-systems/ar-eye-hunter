@@ -137,3 +137,18 @@ it('keeps a deliberate box square and a single brush line thin', () => {
     const line = shapedDrawing((x, y) => x === 20 && y < 30 ? 2 : 0);
     expect(line.shape.depth).toBe(1);
 });
+
+it('keeps the full straight legs and diagonal of a right triangle equally deep', () => {
+    const triangle = shapedDrawing((x, y) => x + y <= 24 ? 4 : 0);
+    expect(triangle.shape.depth).toBe(6);
+    expect(triangle.layers(12, 12)).toEqual(triangle.layers(0, 0));
+});
+
+it('offers the Car starter’s Drawn profile without applying it automatically', () => {
+    const car = starterVariation('Car', 0);
+    const drawn = shapePresets(firstShape(car, car)).find((choice) => choice.name === 'Drawn');
+    expect(drawn?.active).toBe(false);
+    const choices = shapePresets(drawn!.sketch);
+    expect(choices.find((choice) => choice.active)?.name).toBe('Drawn');
+    expect(choices.find((choice) => choice.name === 'Block')?.sketch).toEqual(car);
+});

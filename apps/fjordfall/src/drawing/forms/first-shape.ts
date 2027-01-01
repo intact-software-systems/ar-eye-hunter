@@ -14,7 +14,7 @@ import { taperAccents } from './taper-accents.ts';
 
 // A long exposed right angle is stronger evidence of a deliberate hard edge than
 // the little steps along a hand-drawn curve. Never wrap a run onto another row.
-function hasMultipleSquareCorners(body: ReadonlySet<number>) {
+function hasAngularOutline(body: ReadonlySet<number>) {
     function filled(x: number, y: number) {
         return x >= 0 && x < GRID_SIZE && body.has(y * GRID_SIZE + x);
     }
@@ -31,16 +31,22 @@ function hasMultipleSquareCorners(body: ReadonlySet<number>) {
         }
         return true;
     }
-    let corners = 0;
+    let corner: number | undefined;
     for (const pixel of body) {
         if (edge(pixel, 1, 1) || edge(pixel, -1, 1) || edge(pixel, 1, -1) || edge(pixel, -1, -1)) {
-            corners++;
-            if (corners >= 2) {
+            if (corner !== undefined) {
                 return true;
             }
+            corner = pixel;
         }
     }
-    return false;
+    if (corner === undefined) {
+        return false;
+    }
+    // A right triangle has only one square corner, but both legs span the whole drawing.
+    const x = corner % GRID_SIZE;
+    const y = Math.floor(corner / GRID_SIZE);
+    return [...body].every((pixel) => filled(pixel % GRID_SIZE, y) && filled(x, Math.floor(pixel / GRID_SIZE)));
 }
 
 export function firstShape(drawing: Drawing, block: Sketch): Sketch {
@@ -54,7 +60,8 @@ export function firstShape(drawing: Drawing, block: Sketch): Sketch {
 }
 
 export function computeFirstProfile(block: Sketch, requestedDepth: number | undefined): Sketch | undefined {
-    if (originalStarter(block.grid)) {
+    const starter = originalStarter(block.grid);
+    if (starter && requestedDepth === undefined) {
         return;
     }
     const body = largestBody(block.grid);
@@ -62,7 +69,7 @@ export function computeFirstProfile(block: Sketch, requestedDepth: number | unde
     if (profile) {
         return profile;
     }
-    if (!body.size || hasMultipleSquareCorners(body)) {
+    if (starter || !body.size || hasAngularOutline(body)) {
         return;
     }
 
