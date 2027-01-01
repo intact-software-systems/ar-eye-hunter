@@ -136,16 +136,31 @@ it('rejects repeated trials without persistence or full aggregate approval befor
     }
 });
 
-const scale = ['--qualify', '50', ...pins, '--peak', '50', '--cloudflare-minutes', '1890', '--allow-15', '--repeat-15', '3', '--allow-25', '--allow-50'];
+const scale = [
+    '--qualify',
+    '50',
+    ...pins,
+    '--peak',
+    '50',
+    '--cloudflare-minutes',
+    '2265',
+    '--allow-15',
+    '--repeat-15',
+    '3',
+    '--allow-25',
+    '--allow-50-25',
+    '--allow-50'
+];
 
-it('requires every size approval and a complete 1,890 minute budget before any dispatch', () => {
+it('requires every size approval and a complete 2,265 minute budget before any dispatch', () => {
     const root = mkdtempSync(join(tmpdir(), 'scale-'));
     try {
         for (
             const args of [
                 scale.slice(0, -1),
                 scale.filter((v) => v !== '--allow-25'),
-                scale.map((v) => v === '1890' ? '1889' : v),
+                scale.filter((v) => v !== '--allow-50-25'),
+                scale.map((v) => v === '2265' ? '2264' : v),
                 scale.map((v, i) => i === 9 ? '49' : v),
                 scale.filter((_, i) => i !== 13 && i !== 14)
             ]
@@ -169,8 +184,10 @@ it.each(['scale', 'partialScale'])('drains paid sessions during %s and admits on
         const complete = scenario === 'scale';
         expect(result.status, JSON.stringify(result.summary)).toBe(complete ? 0 : 1);
         expect(report.passed).toBe(complete);
-        expect(report.reservedMinutes).toBe(complete ? 1890 : 1140);
-        expect(report.attempts.map((item: { planned: number; }) => item.planned)).toEqual(complete ? [2, 10, 30, 30, 30, 50, 100] : [2, 10, 30, 30, 30, 50]);
+        expect(report.reservedMinutes).toBe(complete ? 2265 : 1140);
+        expect(report.attempts.map((item: { planned: number; }) => item.planned)).toEqual(
+            complete ? [2, 10, 30, 30, 30, 50, 75, 100] : [2, 10, 30, 30, 30, 50]
+        );
         if (complete) {
             expect(result.summary).toMatchObject({ planned: 100, measured: 100, acquired: 50, deleted: 50, cleanup: true });
             expect(result.summary.githubPlacement).toHaveLength(5);
@@ -462,7 +479,7 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
         for (const [command, script] of Object.entries({ gh, cf, curl })) {
             writeFileSync(join(root, command), '#!/bin/sh\nset -e\n' + script, { mode: 0o700 });
         }
-        for (const size of args.includes('--allow-50') ? [2, 10, 30, 50, 100] : [2, 10, 30]) {
+        for (const size of args.includes('--allow-50') ? [2, 10, 30, 50, 75, 100] : [2, 10, 30]) {
             writeArtifacts(root, size, scenario);
         }
         if (args.includes('--repeat-15')) {
@@ -550,14 +567,20 @@ function writeReadTimeoutClock(root: string): string[] {
     return ['--import', clock];
 }
 
+/** The 75-browser stage is the one that is not even: 50 on GitHub and 25 on Cloudflare. */
+function toProviderCounts(size: number): { readonly github: number; readonly cloudflare: number; } {
+    return size === 75 ? { github: 50, cloudflare: 25 } : { github: size / 2, cloudflare: size / 2 };
+}
+
 function writeArtifacts(root: string, size: number, scenario: string) {
+    const { github, cloudflare } = toProviderCounts(size);
     const runId = 'mixed-' + size + '-1';
-    const githubPlacement = Array.from({ length: size === 100 ? 5 : size === 50 ? 3 : 1 }, (_, index) => ({
+    const githubPlacement = Array.from({ length: size <= 30 ? 1 : Math.ceil(github / 10) }, (_, index) => ({
         shardIndex: index + 1,
         country: 'unknown',
         edge: 'unknown',
         agentIds: Array.from(
-            { length: size <= 30 ? size / 2 : Math.min(10, size / 2 - 10 * index) },
+            { length: size <= 30 ? github : Math.min(10, github - 10 * index) },
             (_, i) => 'github-' + String(10 * index + i + 1).padStart(2, '0')
         )
     }));
@@ -571,8 +594,8 @@ function writeArtifacts(root: string, size: number, scenario: string) {
         runId,
         githubPlacement,
         ...(size > 30 ? { failedShards: [] } : {}),
-        github: size / 2,
-        cloudflare: size / 2,
+        github,
+        cloudflare,
         cloudflareOwner: 'cli',
         stage: 'complete',
         cleanup: scenario !== 'runnerDirty',
@@ -597,7 +620,8 @@ function writeArtifacts(root: string, size: number, scenario: string) {
 }
 
 function createIceReport(size: number, scenario: string, runId: string) {
-    const fleet = computeMixedFleet(String(size / 2), String(size / 2));
+    const { github, cloudflare } = toProviderCounts(size);
+    const fleet = computeMixedFleet(String(github), String(cloudflare));
     if (!fleet) {
         throw new Error('Invalid mixed qualification fixture');
     }
@@ -618,8 +642,9 @@ function createIceReport(size: number, scenario: string, runId: string) {
 function createFleetReceipt(size: number, scenario: string, observers: readonly { agentId: string; }[]) {
     const disconnected = ['disconnected', 'failedDisconnected'].includes(scenario) && size === 10;
     const targets = disconnected ? [1, 1, 1, 1, 1, 5, 4, 4, 4, 4] : undefined;
+    const { github, cloudflare } = toProviderCounts(size);
     const delivered = (count: number) => ({ planned: count, sent: count, received: count, missing: 0, duplicates: 0 });
-    const cross = delivered(disconnected ? 1 : size * size / 4);
+    const cross = delivered(disconnected ? 1 : github * cloudflare);
     return {
         ...(scenario === 'fleetConflict' ? { githubToCloudflare: false } : {}),
         passed: scenario !== 'loss',
@@ -631,7 +656,9 @@ function createFleetReceipt(size: number, scenario: string, observers: readonly 
         unavailableAgents: [],
         reachableAgents: size,
         oneWayTargets: [],
-        agents: observers.map(({ agentId }, i) => createQualifiedAgent(agentId, scenario === 'impossible' && i < 2 ? [9, 1][i] : targets?.[i] ?? size / 2)),
+        agents: observers.map(({ agentId }, i) =>
+            createQualifiedAgent(agentId, scenario === 'impossible' && i < 2 ? [9, 1][i] : targets?.[i] ?? (i < github ? cloudflare : github))
+        ),
         delivery: {
             githubToGithub: delivered(disconnected ? 4 : 0),
             cloudflareToCloudflare: delivered(disconnected ? 20 : 0),
@@ -706,7 +733,7 @@ run:view)
  if [ "$SCENARIO" = rerun ]; then echo '{"headSha":"${commit}","status":"in_progress","attempt":2}'; exit 0; fi
  if [ "$SCENARIO" = changedHead ]; then sha=private; fi
  echo '{"headSha":"'$sha'","status":"completed","attempt":1,"conclusion":"success"}'
- elif [ "$3" = 50 ] || [ "$3" = 100 ]; then
+ elif [ "$3" = 50 ] || [ "$3" = 75 ] || [ "$3" = 100 ]; then
  read -r jobs < "$PATH/$3jobs"
  echo "$jobs"
  else

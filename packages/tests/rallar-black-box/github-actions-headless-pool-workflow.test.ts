@@ -383,10 +383,13 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
                 expect(allocate('mixed-fleet', String(count * 2), String(count)).status).toBe(2);
                 expect(allocate('mixed-fleet-cli', String(count * 2), String(count - 1)).status).toBe(2);
             }
+            expect(allocate('mixed-fleet-cli', '75', '50').status).toBe(0);
+            expect(allocate('mixed-fleet-cli', '75', '25').status).toBe(2);
+            expect(allocate('mixed-fleet', '75', '50').status).toBe(2);
             expect(allocate('mixed-fleet-cli', '11', '5').status).toBe(2);
             expect(allocate('mixed-fleet', '8', '3').status).toBe(0);
             const sizes = (await readFile(output, 'utf8')).trim().split('\n').map((line) => JSON.parse(line.slice('matrix='.length)).length);
-            expect(sizes).toEqual([1, 1, 3, 3, 5, 5, 1]);
+            expect(sizes).toEqual([1, 1, 3, 3, 5, 5, 5, 1]);
         }
         finally {
             await rm(directory, { recursive: true, force: true });
