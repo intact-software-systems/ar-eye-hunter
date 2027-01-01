@@ -3226,6 +3226,32 @@
       "description": "No-browser API-v1 publication grants over REST: the creator's declared initial grant, an owner's grant read back on the snapshot and named by publication-grant-changed, a change-less grant that writes no revision and no event, a changed-body idempotency conflict and a replay after the revoke that answers the first result, a grant on an unknown group refused 400 group-mutation-rejected, forbidden-role for an admin granting an admin, a member granting itself and a publish grant to a spectator, the 65th topic refused capacity with limit topics-per-principal, a revoke removing the row, and a member who leaves or is banned and rejoins coming back holding no grant."
     },
     {
+      "id": "api-v1-granted-by-name-topic",
+      "recipe": "tests/api-v1/api-v1-granted-by-name-topic.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-granted-by-name-topic",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 room topic that is granted by its name alone (D1515): its id starts with room.granted. and ends with this run's id, so no server configuration can name it. Alice is granted publish and Bob subscribe, and Carol joins with no grant. Carol's send is refused with a no-publish-grant NACK and reaches nobody; Alice's reaches Bob, who subscribed, and not Carol; once Alice's publish is revoked her next send is refused too. The sockets, the grants and the revoke are spread over the three servers of the run when it has three, as in CI."
+    },
+    {
       "id": "api-v1-group-topic-subscriptions",
       "recipe": "tests/api-v1/api-v1-group-topic-subscriptions.json",
       "category": "api-v1-black-box",

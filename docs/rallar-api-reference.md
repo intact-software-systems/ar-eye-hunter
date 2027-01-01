@@ -767,9 +767,10 @@ mutation request id only as the trailing `/requests/{requestId}` path segment
 - `POST /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/subscribe/requests/{requestId}`
 - `POST /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/unsubscribe/requests/{requestId}`
 
-Publication grants decide who publishes on, and who receives, a room topic
-declared `participation: 'granted'` (see `ws.defineTopic` under Server
-Application). A grant is exact: one group, one principal, one `app.*` or
+Publication grants decide who publishes on, and who receives, a granted room
+topic: one whose id starts with `room.granted.`, which needs no server
+configuration, or one declared `participation: 'granted'` (see
+`ws.defineTopic` under Server Application). A grant is exact: one group, one principal, one `app.*` or
 `room.*` topic, never a wildcard, an implicit topic or a role. The grant and
 revoke bodies are `{ topicId, publish, subscribe, reason? }`: `topicId` is one
 exact user topic (`app.` or `room.` followed by letters, digits, `.`, `_`, `:`
@@ -1588,19 +1589,21 @@ resynchronization (see Ordering, Repair And Resynchronization below).
 `access` is required too: `members` lets every active member of the room publish
 and reaches the room's audience; `granted` restricts the channel's topic to the
 room's publication grants (see Group Policy And State Routes above), and the
-server's topic must be declared `participation: 'granted'`. API-v1 defines no
-app topics: it installs its granted topics, with `scope: 'room'`, from the
+topic must be granted on the server. A topic is granted when its id starts with
+`room.granted.`, so an app can create one at run time with no server
+configuration ([D1515](decisions/alm/d1515.md#d1515)), or when
+the server declares it `participation: 'granted'`. API-v1 defines no app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
 exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
 `members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
 each entry exactly `{ topicId, typeId?, fanout, allowsFast? }` (see
-`docs/environment-variables.md`). The server's declaration alone decides
-whether a topic is granted, on every carrier: the page reads it at each connect
-(see Topic Policy below), so a send on a declared granted topic needs `publish`
+`docs/environment-variables.md`). The topic's id and
+the server's declaration alone decide whether a topic is granted, on every
+carrier: the page reads the declarations at each connect (see Topic Policy
+below), so a send on a granted topic needs `publish`
 whether it leaves a granted channel, a `members` channel or a raw lane, and a
-grant on a topic the server does not declare granted restricts nothing. A send
-on a channel declared `granted` whose topic the server does not declare granted
-ends `rejected` at the origin, `refused` `unsupported`, with no attempt. A
+grant on a topic that is not granted restricts nothing. A send on a channel
+declared `granted` whose topic is not granted ends `rejected` at the origin, `refused` `unsupported`, with no attempt. A
 `room.message<T>('name')` binding fills `members`. Any other value is refused
 `$.access` `invalid-access`, and a granted channel without a `topicId`
 `$.topicId` `missing-topic-id`. A granted channel's room multicast, listed or
@@ -2384,12 +2387,13 @@ handed to the other carrier:
   `allowsFast`, one that names no room or addresses the server, one that asks for
   a receipt, an order, a claim, storage, a retry, a repair or a replacement, and
   one whose strategy is `rtc`: `unsupported`, and the reason names the setting;
-- a send on a topic the policy declares `granted` without `publish` in the
+- a send on a granted topic (its id starts with `room.granted.`, or the policy
+  declares it `granted`) without `publish` in the
   page's cached room: `no-publish-grant`, on every carrier, whatever the channel
   or lane declared; one that names no room: `unsupported`;
-- a send on a channel declared `granted` whose topic the policy does not
-  declare `granted`: `unsupported`, on every carrier;
-- a send on a topic the policy declares `scope: 'room'` and not `granted`,
+- a send on a channel declared `granted` whose topic is not granted:
+  `unsupported`, on every carrier;
+- a send on a topic the policy declares `scope: 'room'` that is not granted,
   whose targets carry no room `GroupRef`: `unauthorized`, on every carrier. A
   world send names no room, nor does a unicast that states no `GroupRef`; a
   bare room id is not a room identity. The router refuses the same send
@@ -2438,8 +2442,7 @@ receiver's snapshot, whether its origin marked it granted or the receiver reads
 its topic as granted. It is delivered only from a sender that holds `publish`
 there to a subscribed session, and is otherwise dropped or only forwarded, with
 no answer (`no-publish-grant`). A page that only receives on
-a channel declared `granted` whose topic the server does not declare granted
-gets no signal: it receives the topic as a `members` topic, on both carriers. A
+a channel declared `granted` whose topic is not granted gets no signal: it receives the topic as a `members` topic, on both carriers. A
 page from this build cannot connect to a server that predates `wsTopicPolicy`
 or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
 API before or with the web app. A page from an older build ignores the
@@ -5067,8 +5070,8 @@ The server application exposes:
 - the real app-data owner as `appData`
 - `ws.install()`
 - `ws.defineTopic(definition)`; `participation` is required: `'members'` reaches
-  every live session of the room's active members, as every implicit topic does,
-  and `'granted'`, which requires `scope: 'room'` and `serverProducerIds`, admits
+  every live session of the room's active members, as an implicit topic does unless
+  its id starts with `room.granted.`, and `'granted'`, which requires `scope: 'room'` and `serverProducerIds`, admits
   only principals holding effective `publish`, and the server producers it lists,
   and reaches only the live sessions of principals holding `subscribe` that
   subscribed to the topic, and `'server'`, which requires a reserved topic id
@@ -5084,7 +5087,8 @@ The server application exposes:
   another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
   declared first. A `ws.on` listener hears a fast message after that write, outside
   AppInbox, and nobody waits for it: hand work that must last to AppInbox. Defining
-  one `topicId` with two participations, a granted topic without a room scope,
+  one `topicId` with two participations, an id that starts with `room.granted.` and
+  another participation than `'granted'`, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
   that is not a finite number of bytes at or above 0, throws. Declare
   topics while the server is composed: `/api/config` states the declarations in

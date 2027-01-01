@@ -28,6 +28,23 @@ describe('isRallarServerWsCarriedTopic', () => {
         expect(isRallarServerWsCarriedTopic(DECLARATIONS, createWorldSend('room.chat', 'chat.v1'))).toBe(true);
     });
 
+    it('carries an undeclared id under room.granted. with any type, only while implicit user topics are on', () => {
+        const message = createWorldSend('room.granted.stage.show', 'show.v1');
+
+        expect(isRallarServerWsCarriedTopic(DECLARATIONS, message)).toBe(true);
+        expect(isRallarServerWsCarriedTopic({ ...DECLARATIONS, allowImplicitUserTopics: false }, message)).toBe(false);
+    });
+
+    it('carries only the declared types of an id under room.granted. that a declaration names by type', () => {
+        const declarations: RallarServerWsTopicDeclarations = {
+            ...NO_DECLARATIONS,
+            topics: [{ topicId: 'room.granted.scores', typeId: 'score.v1', participation: 'granted' }]
+        };
+
+        expect(isRallarServerWsCarriedTopic(declarations, createWorldSend('room.granted.scores', 'score.v1'))).toBe(true);
+        expect(isRallarServerWsCarriedTopic(declarations, createWorldSend('room.granted.scores', 'other.v1'))).toBe(false);
+    });
+
     it('does not carry an undeclared topic without a user prefix, nor a peer-only route id', () => {
         expect(isRallarServerWsCarriedTopic(DECLARATIONS, createWorldSend('relic-hunters.authority', 'a.v1')))
             .toBe(false);

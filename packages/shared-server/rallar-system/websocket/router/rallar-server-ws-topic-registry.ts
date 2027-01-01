@@ -1,7 +1,11 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { assertValidRallarWsUserTopicId, isReservedRallarWsTopicId } from '@shared/api/rallar-validation.ts';
-import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-named-granted-rallar-ws-topic-id.ts';
+import {
+    isRallarServerWsDeclaredGrantedTopic,
+    isRallarServerWsGrantedTopic
+} from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
 import { matchesRallarServerWsSelector } from '@shared/api/ws-topic-policy/matches-rallar-server-ws-selector.ts';
 import type {
@@ -88,7 +92,7 @@ export class RallarServerWsTopicRegistry {
             return false;
         }
         const [removed] = this.definitions.splice(index, 1);
-        if (!isRallarServerWsGrantedTopic(this.definitions, removed.topicId)) {
+        if (!isRallarServerWsDeclaredGrantedTopic(this.definitions, removed.topicId)) {
             this.options.grantedTopics.delete(removed.topicId);
         }
         return true;
@@ -156,8 +160,9 @@ export class RallarServerWsTopicRegistry {
     }
 
     /**
-     * Who the message's topic reaches: its definition's access, `members` for an implicit topic. A granted topic id
-     * whose definitions name another type id lists no producer, so nothing publishes the undefined type on it.
+     * Who the message's topic reaches: its definition's access, else `granted` on a granted topic id and `members` on
+     * any other. A topic granted by its name alone, and a type its granted definitions do not name, list no producer,
+     * so the server publishes nothing on it.
      */
     resolveAccess(message: ALMessage): RallarServerWsTopicAccess {
         const definition = this.find(message);
@@ -228,9 +233,10 @@ export class RallarServerWsTopicRegistry {
     }
 
     /**
-     * Grants are per exact room topic, so a granted topic is room-scoped and its topic id has one participation. A
-     * server topic is a reserved live room topic, so no client ingress ever reaches it and no outbox stores it. A
-     * declared payload limit is advertised, so it needs a JSON form a page decodes and binds as the server does.
+     * Grants are per exact room topic, so a granted topic is room-scoped and its topic id has one participation, which
+     * an id granted by its name has from that name. A server topic is a reserved live room topic, so no client ingress
+     * ever reaches it and no outbox stores it. A declared payload limit is advertised, so it needs a JSON form a page
+     * decodes and binds as the server does.
      */
     private assertDefinable<T extends RallarServerWsPayload>(definition: RallarServerWsTopicDefinition<T>): void {
         if (definition.participation === 'server') {
@@ -245,6 +251,9 @@ export class RallarServerWsTopicRegistry {
         }
         else {
             assertValidRallarWsUserTopicId(definition.topicId, '$.topicId');
+        }
+        if (isNamedGrantedRallarWsTopicId(definition.topicId) && definition.participation !== 'granted') {
+            throw new Error(`Rallar WS topic is granted by its name: ${toSelectorKey(definition)}`);
         }
         if (definition.participation === 'granted' && definition.scope !== 'room') {
             throw new Error(`Granted Rallar WS topic must be scoped to a room: ${toSelectorKey(definition)}`);

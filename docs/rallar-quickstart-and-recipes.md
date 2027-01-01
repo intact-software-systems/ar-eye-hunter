@@ -825,7 +825,8 @@ server.ws.defineTopic<{ text: string; }>({
 ```
 
 `participation: 'members'` lets every active member publish and reaches every
-live member session. A room topic that only some members may publish on, or
+live member session. A room topic whose id starts with `room.granted.` is
+granted without a definition. Any other room topic that only some members may publish on, or
 receive, is declared `participation: 'granted'` with the server producers that
 may publish on it; owners and admins then grant members `publish` and
 `subscribe` on that exact topic through the publication-grant routes, the
