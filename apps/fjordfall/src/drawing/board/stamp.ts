@@ -19,11 +19,18 @@ interface StampPoint {
     readonly progress?: number;
 }
 
+export function resolveStrokeWidth(stroke: Stroke, pressure: number | undefined) {
+    if (stroke.tool === 'Pencil') {
+        return 1;
+    }
+    return stroke.size ?? (pressure !== undefined ? 9 : stroke.tool === 'Brush' ? 3 : 1);
+}
+
 function stamp(grid: number[], point: StampPoint, stroke: Stroke) {
     const { x, y, pressure, progress } = point;
-    const size = stroke.size ?? (pressure !== undefined ? 9 : stroke.tool === 'Brush' ? 3 : 1);
+    const size = resolveStrokeWidth(stroke, pressure);
     const taper = progress === undefined ? 1 : Math.min(1, progress * 3, (1 - progress) * 3);
-    const radius = stroke.tool === 'Pencil' ? 0 : Math.round(Math.floor(size / 2) * (pressure ?? 1) * taper);
+    const radius = Math.round(Math.floor(size / 2) * (pressure ?? 1) * taper);
     const ink = stroke.tool === 'Eraser' ? 0 : stroke.ink;
     for (let row = Math.max(0, y - radius); row <= Math.min(GRID_SIZE - 1, y + radius); row++) {
         for (let column = Math.max(0, x - radius); column <= Math.min(GRID_SIZE - 1, x + radius); column++) {
@@ -49,9 +56,9 @@ interface Segment {
     readonly toProgress?: number;
 }
 export function segment(grid: number[], ends: Segment, stroke: Stroke) {
-    const { from: a, to: b, start, end } = ends;
-    const x = a % GRID_SIZE, y = Math.floor(a / GRID_SIZE);
-    const dx = b % GRID_SIZE - x, dy = Math.floor(b / GRID_SIZE) - y;
+    const { from, to, start, end } = ends;
+    const x = from % GRID_SIZE, y = Math.floor(from / GRID_SIZE);
+    const dx = to % GRID_SIZE - x, dy = Math.floor(to / GRID_SIZE) - y;
     const length = Math.max(1, Math.abs(dx), Math.abs(dy));
     for (let i = 0; i <= length; i++) {
         const pressure = start !== undefined && end !== undefined && Number.isFinite(start) && Number.isFinite(end)

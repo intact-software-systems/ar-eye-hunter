@@ -1,5 +1,6 @@
 import { floodPixels, neighbours } from '../outline-regions.ts';
 import { computeOutlineGaps } from './compute-outline-gaps.ts';
+import { computeSnappedStroke } from './compute-snapped-stroke.ts';
 import {
     outline,
     reflections,
@@ -15,6 +16,7 @@ import {
 export const tools = ['Pencil', 'Brush', 'Line', 'Rectangle', 'Ellipse', 'Fill', 'Eraser'] as const;
 export const symmetries = ['Off', 'Left and right', 'Top and bottom', 'Both'] as const;
 export interface Stroke {
+    readonly snap?: boolean;
     readonly steady?: boolean;
     readonly taper?: boolean;
     readonly curve?: boolean;
@@ -28,7 +30,8 @@ export interface Stroke {
     readonly ink: number;
     readonly points: readonly number[];
 }
-export function computeStroke(original: readonly number[], stroke: Stroke): number[] {
+export function computeStroke(original: readonly number[], mark: Stroke): number[] {
+    const stroke = mark.snap ? computeSnappedStroke(mark) : mark;
     const { tool, points, ink } = stroke;
     if (!points.length) {
         return original.slice();

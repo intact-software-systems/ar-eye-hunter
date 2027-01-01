@@ -68,8 +68,8 @@ export function resolveFillInk(drawing: Drawing): number {
     return bestInk;
 }
 
-export function computeRoundDepth(grid: readonly number[]) {
-    const { diameter } = computeRoundSections(grid);
+export function computeRoundDepth(source: readonly number[] | ReturnType<typeof computeRoundSections>) {
+    const { diameter } = 'diameter' in source ? source : computeRoundSections(source);
     return Math.max(1, Math.min(MAX_DEPTH, Math.round(diameter)));
 }
 

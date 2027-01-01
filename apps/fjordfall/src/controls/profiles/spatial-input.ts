@@ -1,46 +1,81 @@
-import type { SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
+import { computeSolidDragEnd } from '../../drawing/sculpt/space/compute-solid-pull.ts';
+import type { PullShape, SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { SpatialStage } from './spatial-stage.ts';
-import type { CanvasPoint, DrawingPlane } from './spatial-view.ts';
+import {
+    computeCanvasMotion,
+    type CanvasPoint,
+    type CanvasPointer,
+    type DrawingPlane
+} from './spatial-view.ts';
 
 export interface DrawingSession {
     readonly mode: SpatialStroke['tool'] | 'Turn';
+    readonly shape: PullShape;
     readonly item: SpatialStroke['item'];
-    readonly offset: number;
     readonly ink: number;
     readonly busy: (active: boolean) => void;
     readonly report: (message: string) => void;
     readonly finish: (stroke: SpatialStroke) => void;
 }
 
-interface ActiveStroke extends SpatialStroke {
+type ActiveStroke = SpatialStroke & {
     readonly points: number[];
     readonly guide: DrawingPlane;
-}
+    lastSample: number;
+};
 
 const edge = 'Edge reached. Turn the model or start closer to the middle.';
+const zoomByKey = new Map([['+', 1.2], ['-', 1 / 1.2]]);
 
 export class SpatialInput {
     private readonly stage: SpatialStage;
-    private readonly pointers = new Map<number, CanvasPoint>();
+    private readonly pointers = new Map<number, CanvasPointer>();
+    private gesture: 'orbit' | 'pending-pull' | 'draw' = 'draw';
     private stroke?: ActiveStroke;
     private keyPoint?: CanvasPoint;
+    private seekingPaint = false;
 
     constructor(stage: SpatialStage) {
         this.stage = stage;
     }
 
-    private begin(point: CanvasPoint, session: DrawingSession) {
+    private begin(point: CanvasPoint | CanvasPointer, session: DrawingSession) {
         session.report('');
         const { mode, item, ink } = session;
         if (mode === 'Turn') {
             return;
         }
-        const guide = this.stage.view.start(point, this.stage.model, item.sketch.depth);
+        const guide = this.stage.view.start(point, item.sketch.depth, mode === 'Pull' ? session.shape : mode);
+        if (guide && 'address' in guide) {
+            this.stroke = {
+                points: [guide.start],
+                item,
+                tool: 'Pull',
+                shape: session.shape,
+                pointerType: 'pointerType' in point ? point.pointerType : undefined,
+                guide,
+                lastSample: guide.start,
+                address: guide.address,
+                backRoom: guide.backRoom
+            };
+            return;
+        }
+        if (mode === 'Pull') {
+            return;
+        }
         if (!guide) {
             session.report(edge);
             return;
         }
-        this.stroke = { points: [guide.start], item, ink, tool: mode, guide, backRoom: guide.backRoom };
+        this.stroke = {
+            points: [guide.start],
+            lastSample: guide.start,
+            item,
+            ink,
+            tool: mode,
+            guide,
+            backRoom: guide.backRoom
+        };
         this.extend(point, session);
         if (this.stroke.points.length === 1) {
             this.stage.trace(this.stroke);
@@ -54,24 +89,45 @@ export class SpatialInput {
         }
         const cell = this.stage.view.project(point, stroke.guide);
         if (cell === undefined) {
+            if (stroke.tool === 'Pull') {
+                this.stroke = undefined;
+                this.stage.clear();
+            }
             session.report(edge);
             return;
         }
-        if (cell !== stroke.points.at(-1)) {
-            stroke.points.push(cell);
-            this.stage.trace(stroke);
+        if (stroke.lastSample === cell) {
+            return;
         }
+        stroke.lastSample = cell;
+        if (stroke.tool === 'Pull' && stroke.shape !== 'Curl') {
+            const { end, hint } = computeSolidDragEnd({
+                start: stroke.guide.start,
+                previous: stroke.points[1],
+                end: cell,
+                pointerType: stroke.pointerType
+            });
+            stroke.points[1] = end;
+            session.report(this.stage.trace(stroke) ?? hint);
+            return;
+        }
+        stroke.points.push(cell);
+        this.stage.trace(stroke);
     }
 
     private release(session: DrawingSession) {
         const stroke = this.stroke;
         this.interrupt(session);
-        if (stroke) {
+        if (stroke && (stroke.tool !== 'Pull' || stroke.points.length > 1)) {
             session.finish(stroke);
         }
     }
 
     interrupt(session: DrawingSession) {
+        if (this.keyPoint) {
+            session.report('');
+        }
+        this.seekingPaint = false;
         this.pointers.clear();
         this.stroke = undefined;
         this.keyPoint = undefined;
@@ -79,26 +135,36 @@ export class SpatialInput {
         this.stage.clear();
     }
 
-    down(id: number, point: CanvasPoint, session: DrawingSession) {
+    down(id: number, point: CanvasPointer, session: DrawingSession) {
         if (this.keyPoint) {
             this.interrupt(session);
         }
         this.pointers.set(id, point);
         session.busy(true);
-        if (this.pointers.size === 1) {
-            this.begin(point, session);
-        }
-        else {
+        this.gesture = ['Turn', 'Pull'].includes(session.mode) ? 'orbit' : 'draw';
+        if (this.pointers.size > 1) {
             // A second finger changes the whole gesture into a camera gesture.
             this.stroke = undefined;
             this.stage.clear();
+            return;
+        }
+        this.begin(point, session);
+        if (this.stroke?.tool === 'Pull') {
+            this.gesture = 'pending-pull';
         }
     }
 
-    move(id: number, point: CanvasPoint, session: DrawingSession) {
+    move(id: number, point: CanvasPointer, session: DrawingSession) {
         const previous = this.pointers.get(id);
         if (!previous) {
             return;
+        }
+        // Keep the original contact until the drag clears tap jitter, even when one pixel spans several cells.
+        if (this.gesture === 'pending-pull') {
+            if (withinTapDistance(previous, point)) {
+                return;
+            }
+            this.gesture = 'draw';
         }
         this.pointers.set(id, point);
         if (this.stroke) {
@@ -106,24 +172,13 @@ export class SpatialInput {
             return;
         }
         const other = [...this.pointers.values()].find((p) => p !== point);
-        if (other) {
-            const distance = (p: CanvasPoint) =>
-                Math.hypot(
-                    (other.x - p.x) * this.stage.view.camera.right,
-                    (other.y - p.y) * this.stage.view.camera.top
-                );
-            const factor = distance(point) / distance(previous);
-            if (Number.isFinite(factor) && factor > 0) {
-                this.stage.view.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
-            }
+        const motion = computeCanvasMotion(previous, point, other);
+        if (motion && (other || this.gesture === 'orbit')) {
+            this.stage.turn(motion.dx, motion.dy, motion.scale);
         }
-        else if (session.mode === 'Turn') {
-            this.stage.view.turn(point.x - previous.x, point.y - previous.y);
-        }
-        this.stage.render();
     }
 
-    up(id: number, point: CanvasPoint, session: DrawingSession) {
+    up(id: number, point: CanvasPointer, session: DrawingSession) {
         if (!this.pointers.has(id)) {
             return;
         }
@@ -146,25 +201,41 @@ export class SpatialInput {
         }
         const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
         const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
-        if (session.mode === 'Turn' || key === '+' || key === '-') {
-            this.stage.view.turn(dx / 12, dy / 12, key === '+' ? 1.2 : key === '-' ? 1 / 1.2 : 1);
-            this.stage.render();
+        const zoom = zoomByKey.get(key) ?? 1;
+        if (session.mode === 'Turn' || zoom !== 1) {
+            this.stage.turn(dx / 12, dy / 12, zoom);
+            return;
         }
-        else if (this.keyPoint && (key === 'Enter' || key === ' ')) {
+        if (this.keyPoint && ['Enter', ' '].includes(key)) {
             this.release(session);
+            return;
         }
-        else {
-            if (!this.keyPoint) {
-                this.keyPoint = { x: .5, y: .5 };
-                session.busy(true);
-                this.begin(this.keyPoint, session);
-            }
-            const camera = this.stage.view.camera;
-            this.keyPoint = {
-                x: this.keyPoint.x + dx / (2 * camera.right),
-                y: this.keyPoint.y + dy / (2 * camera.top)
-            };
+        if (!this.keyPoint) {
+            this.keyPoint = { x: .5, y: .5 };
+            session.busy(true);
+            this.begin(this.keyPoint, session);
+            this.seekingPaint = session.mode === 'Pull' && !this.stroke;
+        }
+        const step = this.stage.view.step();
+        this.keyPoint = {
+            x: this.keyPoint.x + dx * step.x,
+            y: this.keyPoint.y + dy * step.y
+        };
+        if (!this.seekingPaint) {
             this.extend(this.keyPoint, session);
+            return;
         }
+        this.begin(this.keyPoint, session);
+        this.seekingPaint = !this.stroke;
+        session.report(
+            this.seekingPaint
+                ? 'Use arrows to find paint. Enter to reset.'
+                : 'On paint. Use arrows to pull, Enter to finish.'
+        );
     }
+}
+
+function withinTapDistance(previous: CanvasPointer, point: CanvasPointer) {
+    const pullThresholdPixels = previous.pointerType === 'touch' ? 8 : 4;
+    return Math.hypot(point.clientX - previous.clientX, point.clientY - previous.clientY) < pullThresholdPixels;
 }

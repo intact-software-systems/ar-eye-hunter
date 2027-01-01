@@ -29,8 +29,8 @@ export function createLandscape(scene: THREE.Scene): Landscape {
     scene.add(mesh);
 
     const fjord = new LandscapeBlocks();
-    addFjord(fjord, random);
-    scene.add(fjord.createMesh(grain), createWaterSurface());
+    const mountains = addFjord(fjord, random);
+    scene.add(mountains, fjord.createMesh(grain), createWaterSurface());
     return { daylight, shore: new CoveShore(ledges, mesh) };
 }
 

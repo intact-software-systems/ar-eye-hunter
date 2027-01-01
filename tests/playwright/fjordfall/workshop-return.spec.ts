@@ -11,20 +11,20 @@ async function reopenFoldedShape(page: Page) {
     await expect(shape).toHaveAttribute('aria-pressed', 'true');
     await expect(shape).toHaveAttribute('aria-expanded', 'false');
     const touch = button(page, 'Shape by touch');
-    await expect(touch).toBeHidden();
+    await expect(button(page, 'Sculpt')).toBeVisible();
     await shape.click();
     await button(page, 'Edit details').click();
     await expect(touch).toBeVisible();
 }
 
-test('Continue restores the open Shape tray after cancelling a touch preview', async ({ page }) => {
+test('Continue restores the open Shape tray after leaving inline sculpting', async ({ page }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const touch = button(page, 'Shape by touch');
-    await expect(touch).toBeHidden();
-    for (const name of ['Shape', 'Edit details', 'Shape by touch', 'Cancel']) {
+    await expect(button(page, 'Sculpt')).toBeVisible();
+    for (const name of ['Shape', 'Edit details', 'Shape by touch', 'Done']) {
         await button(page, name).click();
     }
     await expect(touch).toBeVisible();
@@ -37,7 +37,8 @@ test('Continue restores the open Shape tray after cancelling a touch preview', a
     await expect(touch).toBeVisible();
     await picture(page, 'resumed-shape');
     await button(page, 'Back one stage').click();
-    await expect(touch).toBeHidden();
+    await expect(button(page, 'Shape')).toHaveAttribute('aria-expanded', 'false');
+    await expect(button(page, 'Sculpt')).toBeVisible();
     await button(page, 'Home screen').click();
     await button(page, 'Continue').click();
     await reopenFoldedShape(page);

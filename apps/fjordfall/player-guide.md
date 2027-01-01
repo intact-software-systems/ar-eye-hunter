@@ -6,7 +6,7 @@ To run the game, see the [README](README.md).
 
 In solo play, choose **Make 3D**. If the game fills a closed loop, choose
 **Openings → Keep open** for a hole, then **Use shape** to continue.
-Open **Draw in 3D**. If a panel is open, choose **Shape → Draw in 3D**. Drag from the fish’s back into the air.
+Choose **Pencil**. If a panel is open, choose **Shape → Draw in 3D**. Drag from the fish’s back into the air.
 **Pencil** leaves a thin line. **Brush** adds a thicker ridge. Choose
 **Colour** to change the next stroke.
 
@@ -16,8 +16,10 @@ Use **Fit** to bring the whole model back into view.
 With the canvas focused, use the arrow keys to draw and Enter to finish
 the stroke. With **Turn** selected, the arrows rotate the model.
 
-**Undo** takes off one stroke. **Redo** puts it back. **Cancel** discards
-this session. **Apply** keeps the strokes together as one edit in your draft.
+Try **Pull** and drag from the model to grow a curl, cube, ball or cylinder.
+**Magic** can smooth, round, sharpen or mirror the shape.
+Each edit saves as you go. **Undo** takes off one stroke. **Redo** puts it back.
+Choose **Done** to return to the other tools.
 Use **Paint** for a flat stripe on an existing surface.
 
 ## Things to try
@@ -962,6 +964,8 @@ Choose **Face** in **Edit six views** to paint just the side facing you. **Clear
 In **Shape → Edit details → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. These tools change only the nearest visible blocks. Choose **Finish** to adjust the appearance of one or more faces. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
 
 Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Camera → Side → Set as front → Done** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus.
+
+Choose **Sculpt** on the workshop toolbar or **Shape → Shape by touch**. Drag up to pull, down to push, or drag beside the model to turn it. Pinch or scroll to zoom. **View** lets you turn the model without shaping it. Choose **Sculpt** to resume. **More** offers other gestures, brush width and mirror controls. On the canvas, use Shift and arrow keys to aim, arrows to adjust and Enter to finish. Each drag or keyboard edit takes one **Undo**. **Done** returns to the workshop tools.
 
 Open Shape → Edit details → Sculpt and try **Pull** to
 draw out a snout. **Push** makes a dent, **Puff** makes a rounded bump and

@@ -10,7 +10,8 @@ import { createRoot } from 'react-dom/client';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 
 import { StudioHeader } from './controls/actions/studio-header.tsx';
-import { StudioNotice } from './controls/actions/studio-notice.tsx';
+import { DraftNotice, StudioNotice } from './controls/actions/studio-notice.tsx';
+import { DrawingModeProvider } from './controls/profiles/spatial-drawing.tsx';
 import { ReturnToPlay } from './controls/return-to-play.ts';
 import { DevicePreferences } from './controls/settings/device-settings.tsx';
 import { SoundBank } from './controls/sound-bank.ts';
@@ -120,14 +121,16 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             )}
             {!view.busy && (!showHome || view.testing) && (
                 <MachineSelection studio={studio} view={view}>
-                    <Workspace
-                        studio={studio}
-                        audio={audio}
-                        view={view}
-                        returnToPlay={returnToPlay}
-                        challengeState={challengeState}
-                        home={() => navigate('Home')}
-                    />
+                    <DrawingModeProvider view={view}>
+                        <Workspace
+                            studio={studio}
+                            audio={audio}
+                            view={view}
+                            returnToPlay={returnToPlay}
+                            challengeState={challengeState}
+                            home={() => navigate('Home')}
+                        />
+                    </DrawingModeProvider>
                 </MachineSelection>
             )}
         </ResidentPreferences>
@@ -180,25 +183,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
                 )}
                 <RevisionPreview studio={studio} />
                 {studio.room && view.mode !== 'Play' && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
-                {view.draftNotice && (
-                    <div
-                        role="status"
-                        className="draft-warning"
-                        style={view.draftSaveFailed && view.mode === 'Create'
-                            ? { top: '24%', bottom: 'auto' }
-                            : undefined}
-                    >
-                        {view.draftNotice}
-                        {view.draftSaveFailed && !view.testing && view.status === 'Saved' && (
-                            <button
-                                disabled={view.draftSaving}
-                                onClick={() => studio.retryWorkspace()}
-                            >
-                                Retry draft save
-                            </button>
-                        )}
-                    </div>
-                )}
+                <DraftNotice studio={studio} />
                 <StudioNotice studio={studio} workshop={false} />
             </div>
         </ChallengeGuide>

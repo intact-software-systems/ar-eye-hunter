@@ -50,3 +50,16 @@ dialog.paint-mixer[open] {
 }
 
 .paint-stage:has(.paint-view [aria-pressed=true]:last-child) .paint-view { order: 1; }
+
+@media (orientation: landscape) and (max-width: 560px) {
+    dialog.paint-mixer[open] {
+        grid-template-columns: minmax(208px,1fr) minmax(0,1.1fr);
+        padding: 4px;
+    }
+    .paint-mixer .paint-view { grid-template-columns: 44px 44px 1fr 1.4fr; gap: 2px; }
+    .paint-mixer .paint-styles { gap: 2px; }
+    .paint-mixer .paint-options .paint-styles { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .paint-mixer .row { gap: 3px; }
+    .paint-mixer > .row button { padding-inline: 3px; }
+    .paint-mixer button { padding-inline: 1px; font-size: 12px; }
+}
