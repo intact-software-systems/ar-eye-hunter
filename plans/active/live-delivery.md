@@ -1717,8 +1717,8 @@ answer.
 
 **What step 1 leaves**, for the steps after it:
 
-- The browser sends an unanswered offer again after about 2 s (#1382,
-  [RTC3](../../docs/decisions/rtc.md#rtc3)). With a page or a build from before RTC3 a lost offer or answer
+- The browser sends an unanswered offer again after about 3 s (#1382,
+  [RTC3](../../docs/decisions/rtc.md#rtc3); 2 s until [D1504](../../docs/decisions/alm/d1504.md#d1504)). With a page or a build from before RTC3 a lost offer or answer
   costs about 30 s at set-up, and a later negotiation is not repaired.
 - A process so busy that it answers no ping for a second loses its links for a moment, and with them the signals sent
   meanwhile. Seen in one of three reconnects of 200 members on a 4-core machine that ran everything; whether a longer silence should
