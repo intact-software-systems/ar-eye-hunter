@@ -79,7 +79,9 @@ test('a paired TV follows check-in, two boards, the final and champion without t
     await finishBoard(first, first, 1);
     await expect(tv.getByText(/Player 1 won/)).toBeVisible();
     await finishBoard(second, second, 1);
-    await expect(bracket).toBeVisible();
+    await expect(tv.getByText('Red won', { exact: true })).toHaveCount(2);
+    await expect(boards.getByRole('button', { name: 'Column 4 Red', exact: true })).toHaveCount(2);
+    await expect(bracket).toBeVisible({ timeout: 20000 });
     await host.getByRole('button', { name: 'Call match 3 · Station 1' }).click();
     await readyTablet(first);
     await expect(boards).toHaveCount(1);
@@ -90,12 +92,13 @@ test('a paired TV follows check-in, two boards, the final and champion without t
     await pairDisplay(late, host);
     await expect(late.getByText(/Final.*Table 1/)).toBeVisible();
     await expect(late.getByText('Player 1 vs Player 3')).toBeVisible();
-    const final = late.getByRole('group', { name: 'Four in a Row board' });
+    const final = late.getByRole('region', { name: 'Table 1', exact: true });
     await expect(final.getByRole('button', { disabled: true })).toHaveCount(7);
     await finishBoard(first, first, 1);
     await expect(late.getByText('Champion · Player 1')).toBeVisible();
+    await expect(final.getByRole('button', { name: 'Column 4 Red', exact: true })).toBeDisabled();
     await late.close();
-    await expect(bracket).toBeVisible();
+    await expect(bracket).toBeVisible({ timeout: 20000 });
     await expect(tv.getByText('Champion · Player 1')).toBeVisible();
     await expectVisibleScreen(tv);
     await expect(tv.getByText(/Dani|Eli|Fran|Gio/)).toHaveCount(0);

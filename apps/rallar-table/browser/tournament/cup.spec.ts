@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
     await page.getByRole('button', { name: 'Lock draw' }).click();
 });
 
-test('four players complete a cup without a phone and leave the station clear between matches', async ({ browser, page }) => {
+test('four players reuse a shared station for the semifinals and final without a phone', async ({ browser, page }) => {
     test.setTimeout(90000);
     const tablet = await browser.newPage();
     await connectTablet(page, tablet);

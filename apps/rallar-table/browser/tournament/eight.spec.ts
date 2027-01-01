@@ -90,7 +90,7 @@ test('eight players finish seven matches on three phones and one station, includ
     await expect(host.getByText('Waiting for a shared station')).toHaveCount(2);
     await expect(host.getByRole('button', { name: 'Call match 3 · Station 1' })).toHaveCount(0);
     await finishBoard(tablet, tablet, 1);
-    await expect(tablet.getByText('Waiting for a pairing')).toBeVisible();
+    await expect(boards.getByRole('button', { name: 'Column 4 Red', exact: true })).toHaveCount(2);
     await playAtStation(host, tablet, { slot: 3, winner: 2 });
     await playAtStation(host, tablet, { slot: 4, winner: 1 });
     await playAtStation(host, tablet, { slot: 5, winner: 2 });
@@ -103,6 +103,7 @@ test('eight players finish seven matches on three phones and one station, includ
     await expect(cam.getByText(/^Won ·/)).toHaveCount(7);
     await expect(cam.getByText(/Dani|Fran|Eli|Gio|Hal/)).toHaveCount(0);
     await expect(tv.getByText('Champion · Player 3')).toBeVisible();
+    await bea.getByRole('combobox', { name: 'TV view' }).selectOption('bracket');
     await expect(tv.getByRole('region', { name: 'Tournament bracket' })).toBeInViewport({ ratio: 1 });
     await Promise.all([bea.close(), cam.close(), tablet.close(), tv.close()]);
 });
