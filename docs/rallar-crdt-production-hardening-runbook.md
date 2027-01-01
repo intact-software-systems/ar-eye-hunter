@@ -71,7 +71,9 @@ Mutations commit through AppInbox. Each takes the request id in the path:
   projection-id settings.
 - `POST /api/crdt/admin/documents/erase/requests/{requestId}` with `destroy-document` removes
   the updates and snapshots and keeps the document row as `destroyed`. `redact-payloads`
-  answers with a redacted bundle and removes nothing.
+  answers with a redacted bundle and removes nothing. An erased document that the lifecycle
+  command opens again starts empty, and edits that build on the erased ones cannot be
+  applied: use a new document instead.
 
 `/api/admin/operations/crdt/*` offers the same integrity, debug-export,
 compact, lifecycle, and erase operations for the admin console.

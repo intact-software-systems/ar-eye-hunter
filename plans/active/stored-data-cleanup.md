@@ -243,17 +243,16 @@ Nobody can enter a room after its owner deleted it, as before.
 retention), and the timer neither archives nor retires these. The shared island is in the room's document alone, unless a player saved it to
 their own library, so this step must never reach a persistent room, and a test holds that.
 
-**Step 2.** Erasing a document removes its updates and snapshots in the AppInbox transaction that marks it `destroyed`. Run on PostgreSQL before the
-change: a document of 80 updates and a snapshot kept all 81 rows, and a reader got all of them. With the change:
+**Step 2.** Erasing a document removes its updates and snapshots in the AppInbox transaction that marks it `destroyed`.
 
 - The row stays with its append position. The counts of updates, snapshots and bytes are zero, because each read compares them with the rows.
 - A reader gets an empty page and no snapshot. A late edit gets `document-destroyed`, as before. The same erase request gets its first
   answer, as before, and a new erase of the same document is accepted, as before.
-- An edit that was accepted before the erase and is sent again as a new command gets `document-destroyed`, where it got `duplicate`: the row
-  that proved it is gone.
+- An edit that was accepted before the erase and is sent again as a new command gets `document-destroyed`: its row is gone.
 - An edit that commits between the read and the write of the erase is a conflict; nothing goes, and the command starts again.
 - `redact-payloads` removes nothing: it is an export without the payloads. The lifecycle command removes nothing either. It can open an
-  erased document again, as before; the document is empty then, and its next edit takes the next append position.
+  erased document again. The document starts empty, and its next edit takes the next append position. Edits that build on the erased
+  ones cannot be applied, so use a new document instead.
 - The commands that carried the edits leave the queue and its results after R, like all finished commands.
 
 | Updates in the document | Transaction before | Transaction now | Read before the transaction |
@@ -269,6 +268,7 @@ no longer builds a debug bundle that only `redact-payloads` returns; with 20,000
 (`room-guest-credential.ts`), so it opens no other room, and it is of no use once its room is gone. When a temporary room retires, the same transaction
 removes the player, the devices and the friends profile of each of its guests, also of those who left earlier. A row that changes between
 the read and the write is a conflict, and the room and its guests stay until the command runs again.
+Removing a room's guests is one transaction: 1,000 guests take 0.6 s and 5,000 about 14 s, against a statement limit of 20 s.
 
 A guest of an event or a booking has one id for several rooms. The member row tells them apart: it names the booked or court seat, and the room of
 an event names its event. Their rows stay. They would have to go with the last of their rooms. A game night

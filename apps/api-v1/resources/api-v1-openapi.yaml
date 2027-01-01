@@ -5249,7 +5249,10 @@ paths:
         - $ref: '#/components/parameters/XRequestId'
       tags: [CRDT]
       summary: Erase or redact a CRDT document
-      description: Requires a CRDT admin auth session.
+      description: |
+        Requires a CRDT admin auth session.
+        `destroy-document` removes all edits and snapshots of the document for good.
+        `redact-payloads` answers with an export without the payloads and removes nothing.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -5996,7 +5999,10 @@ paths:
         - $ref: '#/components/parameters/XRequestId'
       tags: [Admin Operations]
       summary: Erase or redact a CRDT document through the admin operations namespace
-      description: Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      description: |
+        Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+        `destroy-document` removes all edits and snapshots of the document for good.
+        `redact-payloads` answers with an export without the payloads and removes nothing.
       security:
         - bearerAuth: []
           clientIdHeader: []
