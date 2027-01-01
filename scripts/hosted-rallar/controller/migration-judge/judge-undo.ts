@@ -34,10 +34,9 @@ function printUndoJudgement(repository: string, earlier: string, running: string
             `\`${migration.name}\`${obstacle === undefined ? '' : ` (${obstacle})`}`
         );
     }
-    for (const migration of readMigrationsAddedOnMain(repository, earlier)) {
-        const obstacle = crossed.some(({ name }) => name === migration.name)
-            ? undefined
-            : findObstacle(repository, migration, merged, 'only-when-it-names-a-pull-request');
+    const isCrossed = (name: string) => crossed.some((migration) => migration.name === name);
+    for (const migration of readNamingMigrationsOnMain(repository, earlier).filter(({ name }) => !isCrossed(name))) {
+        const obstacle = findObstacle(repository, migration, merged);
         if (obstacle !== undefined) {
             blocking.push(`\`${migration.name}\` (${obstacle})`);
         }
@@ -52,16 +51,14 @@ function printUndoJudgement(repository: string, earlier: string, running: string
 function findObstacle(
     repository: string,
     { name, revision, isChanged }: CrossedMigration,
-    merged: ReadonlySet<number>,
-    asked: 'always' | 'only-when-it-names-a-pull-request' = 'always'
+    merged: ReadonlySet<number>
 ): string | undefined {
     if (isChanged) {
         return 'its file changed after it was made';
     }
     const { breaks, worksSince } = judgeMigrationAt(repository, revision, name);
     const missing = worksSince.filter((pullRequest) => !merged.has(pullRequest));
-    const isStated = worksSince.length > 0;
-    if (breaks.length === 0 || (isStated ? missing.length === 0 : asked !== 'always')) {
+    if (breaks.length === 0 || (worksSince.length > 0 && missing.length === 0)) {
         return undefined;
     }
     return [...breaks, ...missing.map((pullRequest) => `the build before is older than #${pullRequest}`)].join('; ');
@@ -78,9 +75,10 @@ function readCrossedMigrations(repository: string, earlier: string, running: str
 
 /**
  * After an undo the database still has migrations that the running commit does not know, and `main` may have removed their
- * files since. All that ever came to `main` are asked, also when they did not run yet.
+ * files since. Of all that ever came to `main`, also when they did not run yet, those that name a pull request matter here:
+ * the earlier undo refused the others, unless they suit every build.
  */
-function readMigrationsAddedOnMain(repository: string, earlier: string): readonly CrossedMigration[] {
+function readNamingMigrationsOnMain(repository: string, earlier: string): readonly CrossedMigration[] {
     const range = `${earlier}..origin/main`;
     const args = [
         'log',
@@ -98,5 +96,5 @@ function readMigrationsAddedOnMain(repository: string, earlier: string): readonl
         revision = /^[0-9a-f]{40,}$/u.test(line) ? line : revision;
         const name = toMigrationName(line);
         return name === undefined ? [] : [{ name, revision, isChanged: false }];
-    });
+    }).filter((migration) => judgeMigrationAt(repository, migration.revision, migration.name).worksSince.length > 0);
 }

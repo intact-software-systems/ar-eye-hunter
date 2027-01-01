@@ -10,19 +10,23 @@ export interface SqlText {
     readonly comments: readonly string[];
 }
 
-const PARTS: readonly (readonly [kind: 'space' | 'comment' | 'text' | 'name' | 'word' | 'symbol', pattern: RegExp])[] =
-    [
-        ['space', /[ \t\n\r\f\v]+/y],
-        // PostgreSQL also ends a comment at a carriage return.
-        ['comment', /--[^\n\r]*/y],
-        ['text', /[eE]'(?:[^'\\]|\\[\s\S]|'')*'/y],
-        ['text', /'(?:[^']|'')*'/y],
-        ['text', /\$((?:[A-Za-z_]\w*)?)\$[\s\S]*?\$\1\$/y],
-        ['name', /"(?:[^"]|"")+"/y],
-        ['word', /[A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*/y],
-        ['word', /\d[\w.]*/y],
-        ['symbol', /::|[-+*/<>=~!@#%^&|?(),.;:[\]{}]/y]
-    ];
+interface SqlPart {
+    readonly kind: 'space' | 'comment' | 'text' | 'name' | 'word' | 'symbol';
+    readonly text: string;
+}
+
+const PARTS: readonly (readonly [kind: SqlPart['kind'], pattern: RegExp])[] = [
+    ['space', /[ \t\n\r\f\v]+/y],
+    // PostgreSQL also ends a comment at a carriage return.
+    ['comment', /--[^\n\r]*/y],
+    ['text', /[eE]'(?:[^'\\]|\\[\s\S]|'')*'/y],
+    ['text', /'(?:[^']|'')*'/y],
+    ['text', /\$((?:[A-Za-z_]\w*)?)\$[\s\S]*?\$\1\$/y],
+    ['name', /"(?:[^"]|"")+"/y],
+    ['word', /[A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*/y],
+    ['word', /\d[\w.]*/y],
+    ['symbol', /::|[-+*/<>=~!@#%^&|?(),.;:[\]{}]/y]
+];
 
 /** Returns undefined when the end of a text, a quoted name or a comment is missing, or a character has no place in SQL. */
 export function toSqlText(sql: string): SqlText | undefined {
@@ -55,7 +59,7 @@ export function toSqlText(sql: string): SqlText | undefined {
     return { statements: statements.filter((statement) => statement.length > 0), comments };
 }
 
-function readPart(sql: string, index: number) {
+function readPart(sql: string, index: number): SqlPart | undefined {
     // U&"..." spells a name with codes, which this does not decode.
     if (/^U&["']/iu.test(sql.slice(index, index + 3))) {
         return undefined;
@@ -70,7 +74,7 @@ function readPart(sql: string, index: number) {
     return undefined;
 }
 
-function toOneSpelling(kind: string, text: string): string {
+function toOneSpelling(kind: SqlPart['kind'], text: string): string {
     if (kind === 'word') {
         return text.toUpperCase();
     }
