@@ -16882,6 +16882,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Asked on 2026-12-31, after the verdict for the good network up to 100 pages: "Shall I have today's way with bundling prepared as a draft PR, without merging it?" Options: "Prepare the draft PR"; "Wait for bad networks". Decision: "Prepare the draft PR". It is bundled confirmations with one-step handling. Not approved to merge.
 - Asked on 2026-12-31: "If bundling ships, shall it go out in two updates?" Options: "Use two updates", the first only reads the bundled frame and the second sends it; "Ship it in one", with wrong `failed` ends until old tabs are gone. Decision: "Use two updates". It settles how, not whether.
 - Asked on 2026-12-31: "Shall I add this test with the server's help switched off?" Options: "Add the test"; "Not now". Decision: "Add the test". It compares T, O and EB over `rtc` alone, for measurement only.
+- Asked on 2027-01-01: "Shall I have today's way with the edge design's resend built as a trial version?" Options: "Build the trial"; "Not now". Decision: "Build the trial". For measurement only; in the trial alone it departs from D1215, which stays in force.
 - Other database writes outside AppInbox: none.
 - Source: the maintainer in person, from 2026-12-26 to 2026-12-31, in the session that ran the trial.
 
