@@ -332,7 +332,7 @@ and a sender that some members no longer hold for a member.
 
 ## Saving who confirmed, or sending to everybody again
 
-[D1518](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373) allows this for a saved message in this draft: the page also stores who has confirmed, whether a copy left, when the time over
+[D1520](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373) allows this for a saved message in this draft: the page also stores who has confirmed, whether a copy left, when the time over
 RTC ends, when the row was saved and whether the server may take over. It amends D1340 and D1406. It was built before it was asked.
 Anything more in the row is a new question.
 
@@ -358,7 +358,7 @@ counts as time away.
 **Open: the number of copies starts again after a reload.** The third copy takes every way, past a link that is open and loses everything.
 A page that reloads after 1 s and then every 1 to 3.5 s never sends a third one. In a room with such a link its send ended `failed`, and the player never got it,
 where today's way delivered. With one reload it arrived after 5.3 s. Not repaired: either the row saves the number in place of
-`hasLeft`, which D1518 does not name, or the first copy after a reload takes every way, which costs frames.
+`hasLeft`, which D1520 does not name, or the first copy after a reload takes every way, which costs frames.
 
 ## Against today's way
 
@@ -485,7 +485,7 @@ server takes over, and a leaver it counts as outside).
 
 **Narrowed here:** D1370, as the table above says.
 
-**Amended for it:** D1340 and D1406, by [D1518](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373), for saved messages.
+**Amended for it:** D1340 and D1406, by [D1520](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373), for saved messages.
 
 **Would have to be amended if this way replaced today's**, because they describe receipts that relays keep or carry: D25,
 D582, D587, D596, D601, D686, D756, D1126, D1161, D1215, D1218. Nothing of them changes in this pull request.
