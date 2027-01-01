@@ -11,13 +11,26 @@ interface DestinationCourtProps extends EventActions {
     readonly index: number;
 }
 
-const destinations = {
+interface Destination {
+    readonly name: string;
+    readonly app: string;
+    readonly description: string;
+    /** The fewest players a result may hold. Without it the result needs every seat. */
+    readonly minimumPlayers?: number;
+}
+
+const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destination>> = {
     trivia: {
         name: 'Trivia',
         app: 'Party',
-        description: 'All six players must take their seats before opening Trivia in Party.'
+        description: 'Two to six players. Each player opens Trivia in Party from their own seat.',
+        minimumPlayers: 2
     },
-    hearts: { name: 'Hearts', app: 'Cards', description: 'Four players. Each player opens their own hand in Cards.' },
+    hearts: {
+        name: 'Hearts',
+        app: 'Cards',
+        description: 'Four players. Each player opens their own hand in Cards.'
+    },
     checkers: {
         name: 'Checkers',
         app: 'Table',
@@ -31,7 +44,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
     if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
-    const { name, app, description } = destinations[activity];
+    const { name, app, description, minimumPlayers = capacity } = destinations[activity];
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
@@ -39,7 +52,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p>{accepted ? name + ' result accepted' : description}</p>
-            <CourtActions {...props} name={name} app={app} />
+            <CourtActions {...props} name={name} app={app} minimumPlayers={minimumPlayers} />
         </section>
     );
 }
@@ -47,6 +60,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
 interface CourtActionProps extends DestinationCourtProps {
     readonly name: string;
     readonly app: string;
+    readonly minimumPlayers: number;
 }
 
 function useDestination({ event, view, index, disabled, app }: CourtActionProps) {
@@ -82,7 +96,8 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
                 setMessage(
                     action === 'launch'
                         ? 'Could not open ' + app + '. Check your seat and try again.'
-                        : 'No verified result available yet. Finish the match in ' + app + ' and try again.'
+                        : 'Could not collect the result. Once the match in ' + app +
+                            ' is finished, the host can collect it.'
                 );
                 await event.refresh();
             }
@@ -97,10 +112,9 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
 }
 
 function CourtActions(props: CourtActionProps) {
-    const { view, index, name, act } = props;
+    const { view, index, name, act, minimumPlayers } = props;
     const { blocked, message, offer, request } = useDestination(props);
-    const { groupId, occurrence, capacity, availableSeats, accepted, activity, allClaimed } = view.courts[index];
-    const waiting = activity === 'trivia' && !allClaimed;
+    const { groupId, occurrence, capacity, availableSeats, accepted } = view.courts[index];
     const [confirm, setConfirm] = useState(false);
     function release() {
         act('releasing ' + name, {
@@ -116,13 +130,13 @@ function CourtActions(props: CourtActionProps) {
             {offer && !accepted && (
                 <button
                     className="primary"
-                    disabled={blocked || waiting}
+                    disabled={blocked}
                     onClick={() => request('launch')}
                 >
                     Open {name}
                 </button>
             )}
-            {!accepted && !waiting && (view.isOrganizer || offer) && availableSeats === 0 && (
+            {!accepted && (view.isOrganizer || offer) && capacity - availableSeats >= minimumPlayers && (
                 <button
                     disabled={blocked}
                     onClick={() => request('collect')}

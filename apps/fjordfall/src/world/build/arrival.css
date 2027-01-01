@@ -51,7 +51,7 @@
 }
 @media (max-height: 560px) and (orientation: landscape) {
     .studio.build:has(> .placement-arrival) {
-        grid-template-columns: minmax(0, 1fr) clamp(164px, 33vw, 238px);
+        grid-template-columns: minmax(0, 1fr) clamp(160px, 33vw, 238px);
     }
     .build > .placement-arrival {
         grid-area: 2 / 2;
@@ -69,7 +69,6 @@
 }
 .studio.build:has(> .placement-arrival) > header :is(.another-drawing, .enter-world:not(.resume-play)) { display:none; }
 .build > .placement-arrival .primary { color:#0a2633; }
-.build > .placement-arrival .current-powers.primary span { color:inherit; }
 @media (max-width:700px) and (orientation:portrait) {
     .build > .placement-arrival {
         gap:3px;

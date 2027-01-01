@@ -60,7 +60,8 @@ describe('governance gate workflow', () => {
             'check:transaction-writes': 'node scripts/transaction-write-check/check-transaction-writes.mjs',
             'check:direct-writes': 'node scripts/direct-write-check/check-direct-writes.mjs',
             'check:changed-format': 'node scripts/check-changed-format.mjs',
-            'check:decision-records': 'node scripts/decision-records/check-decision-records.ts'
+            'check:decision-records': 'node scripts/decision-records/check-decision-records.ts',
+            'check:migrations': 'node scripts/check-migrations.ts'
         });
     });
 

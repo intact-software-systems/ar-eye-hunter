@@ -1591,6 +1591,98 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list:
+    get:
+      tags: [Group State]
+      summary: Read the room's shared move list
+      description: >-
+        Every current room member may read, spectators and room guests included. A former member receives 403.
+        Returns up to 100 consecutive moves from the asked number on. The list and its moves come from one read.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: from
+          in: query
+          description: The number of the first move wanted.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: The room's current list, or null before the first one, with one page of its moves.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomMoveListRead'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Open a move list, append a move or report a result
+      description: >-
+        One idempotent AppInbox change: a retry with the same request ID and body receives the same outcome. The server
+        fixes the seats from the players present when the list opens, and assigns each move its number, seat and time.
+        It never judges a move, a turn or a result. A refusal is a 200 outcome with a code. An accepted move removes
+        the reports made before it. The players' word is the only basis of a result.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomMoveListChange'
+      responses:
+        '200':
+          description: What the server committed for this request ID.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomMoveListOutcome'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/room-event-alerts/public-key:
     get:
       tags: [Group State]
@@ -3727,6 +3819,11 @@ paths:
         appointment has an active session. This endpoint does not grant
         owner/admin permissions and does not allow generic group metadata
         updates.
+
+        With `succession`, an owner or admin configures the windows and appoints
+        a present session. The present director may also appoint: it hands its
+        own appointment to the present session of another player, not of a
+        spectator, and loses that right once its loss is recorded.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -5917,7 +6014,7 @@ paths:
       tags: [Admin Operations]
       summary: Remove an account and what is stored about the person
       description: >-
-        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party, its match search and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted. History events name the account id until `historyKeptUntilEpochMs`; edits in shared documents and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it within an hour; after that it is refused with 409. One removal of an account runs at a time: a new request takes it over, and the older one is refused with 409, or with 404 once the account is gone. After a 409 that asks for it, send a new request. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party, its match search and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted, and its username is taken off its edits in shared documents. History events name the account id until `historyKeptUntilEpochMs`; the edits themselves, which can hold the account id, and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it within an hour; after that it is refused with 409. One removal of an account runs at a time: a new request takes it over, and the older one is refused with 409, or with 404 once the account is gone. After a 409 that asks for it, send a new request. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -10148,7 +10245,9 @@ components:
           $ref: '#/components/schemas/WsTopicFanout'
         allowImplicitUserTopics:
           type: boolean
-          description: Whether the server carries an undeclared `app.*` or `room.*` topic as a `members` topic.
+          description: >-
+            Whether the server carries an undeclared `app.*` or `room.*` topic. It is a `members` topic, except that an id
+            that starts with `room.granted.` is always `granted`.
         topics:
           type: array
           items:
@@ -10175,7 +10274,8 @@ components:
       type: object
       description: >-
         A declared topic. A declaration without `typeId` meets every type id on its topic; the first declaration a
-        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default.
+        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default. A topic id that
+        starts with `room.granted.` is granted whether or not it is declared.
       required: [topicId, participation, fanout]
       properties:
         topicId:
@@ -11003,6 +11103,162 @@ components:
           oneOf:
             - $ref: '#/components/schemas/RoomCheckpoint'
             - type: 'null'
+
+    RoomMoveListId:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$'
+
+    RoomMoveListSeat:
+      type: object
+      additionalProperties: false
+      required: [seat, principalId]
+      properties:
+        seat: { type: integer, minimum: 1, maximum: 32 }
+        principalId: { type: string, minLength: 1 }
+
+    RoomMove:
+      type: object
+      additionalProperties: false
+      required: [number, seat, acceptedAtEpochMs, value]
+      properties:
+        number: { type: integer, minimum: 1, maximum: 2000 }
+        seat: { type: integer, minimum: 1, maximum: 32 }
+        acceptedAtEpochMs: { type: integer, minimum: 0 }
+        value:
+          description: The player's JSON value of at most 4096 bytes, stored without interpretation.
+
+    RoomMoveListResult:
+      type: object
+      additionalProperties: false
+      required: [status, trust, lastNumber, reports]
+      description: >-
+        `agreed` means that every seat reported equal JSON at the same last move, and is final. `unconfirmed` means that
+        only some seats reported. `disputed` means that two reports differ. The trust value says that players, not the
+        server, made the claim.
+      properties:
+        status: { type: string, enum: [agreed, unconfirmed, disputed] }
+        trust: { type: string, enum: [player-agreed, player-reported] }
+        lastNumber: { type: integer, minimum: 0, maximum: 2000 }
+        reports:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [seat, value]
+            properties:
+              seat: { type: integer, minimum: 1, maximum: 32 }
+              value:
+                description: The seat's JSON result of at most 4096 bytes, stored without interpretation.
+
+    RoomMoveList:
+      type: object
+      additionalProperties: false
+      required: [listId, rulesId, seats, openedAtEpochMs, lastNumber, result]
+      properties:
+        listId: { $ref: '#/components/schemas/RoomMoveListId' }
+        rulesId: { $ref: '#/components/schemas/RoomMoveListId' }
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/RoomMoveListSeat' }
+        openedAtEpochMs: { type: integer, minimum: 0 }
+        lastNumber: { type: integer, minimum: 0, maximum: 2000 }
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/RoomMoveListResult'
+            - type: 'null'
+
+    RoomMoveListRead:
+      type: object
+      additionalProperties: false
+      required: [list, moves]
+      properties:
+        list:
+          oneOf:
+            - $ref: '#/components/schemas/RoomMoveList'
+            - type: 'null'
+        moves:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/RoomMove' }
+
+    RoomMoveListChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, listId, rulesId]
+          description: >-
+            Opens a list for the players present now, or returns the current list when it has this id and rules id. A new
+            id replaces the current list once that has a result or none of its seats is present.
+          properties:
+            action: { type: string, const: open }
+            listId: { $ref: '#/components/schemas/RoomMoveListId' }
+            rulesId: { $ref: '#/components/schemas/RoomMoveListId' }
+        - type: object
+          additionalProperties: false
+          required: [action, listId, expectedNumber, value]
+          properties:
+            action: { type: string, const: append }
+            listId: { $ref: '#/components/schemas/RoomMoveListId' }
+            expectedNumber: { type: integer, minimum: 1 }
+            value:
+              description: JSON of at most 4096 bytes. All moves of a list together hold at most 1048576 bytes.
+        - type: object
+          additionalProperties: false
+          required: [action, listId, lastNumber, value]
+          properties:
+            action: { type: string, const: report }
+            listId: { $ref: '#/components/schemas/RoomMoveListId' }
+            lastNumber: { type: integer, minimum: 0 }
+            value:
+              description: JSON of at most 4096 bytes. Key order does not matter when reports are compared.
+
+    RoomMoveListOutcome:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status, list]
+          properties:
+            status: { type: string, const: opened }
+            list: { $ref: '#/components/schemas/RoomMoveList' }
+        - type: object
+          additionalProperties: false
+          required: [status, move]
+          properties:
+            status: { type: string, const: appended }
+            move: { $ref: '#/components/schemas/RoomMove' }
+        - type: object
+          additionalProperties: false
+          required: [status, result]
+          properties:
+            status: { type: string, const: reported }
+            result: { $ref: '#/components/schemas/RoomMoveListResult' }
+        - type: object
+          additionalProperties: false
+          required: [status, code]
+          properties:
+            status: { type: string, const: refused }
+            code: { $ref: '#/components/schemas/RoomMoveListRefusal' }
+
+    RoomMoveListRefusal:
+      type: string
+      enum:
+        - not-present-player
+        - too-many-players
+        - rules-differ
+        - list-in-use
+        - list-unavailable
+        - not-seated
+        - number-conflict
+        - result-final
+        - already-reported
+        - move-too-large
+        - result-too-large
+        - move-limit
+        - list-too-large
 
     RoomDeadline:
       type: object
@@ -13460,7 +13716,6 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  allClaimed: { const: true, description: Every assigned player has claimed a place. }
                   accepted: { const: true, description: The current court result was collected. }
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.

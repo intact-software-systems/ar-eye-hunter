@@ -323,7 +323,7 @@ export async function renderArenaOperations(arena: ArenaRuntimeTestHarness, root
     if (!current) {
         throw new Error('Arena hook is not mounted');
     }
-    await act(async () => root.render(createElement(ArenaOperations, { arena: current, localColor: '#00ffff', matchRemainingMs: 0 })));
+    await act(async () => root.render(createElement(ArenaOperations, { arena: current, reconnecting: false, localColor: '#00ffff', matchRemainingMs: 0 })));
 }
 
 /** The button in `container` whose whole text is `label`. */

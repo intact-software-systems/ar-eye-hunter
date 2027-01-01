@@ -557,6 +557,24 @@ test('roomScopedWsTopics defaults to empty, decodes the JSON environment value a
     }
 });
 
+test('a topic id under room.granted. is configured granted alone, since its name makes it granted', () => {
+    const granted = validDecodeApiV1ConfigurationInput();
+    setPath(granted.defaultsSource, 'grantedWsTopics', [
+        { topicId: 'room.granted.scores', fanout: 'outbox', serverProducerIds: ['scores'] }
+    ]);
+    assert.deepEqual(decodeApiV1Configuration(granted).grantedWsTopics, [
+        { topicId: 'room.granted.scores', fanout: 'outbox', serverProducerIds: ['scores'] }
+    ]);
+
+    const roomScoped = validDecodeApiV1ConfigurationInput();
+    setPath(roomScoped.defaultsSource, 'roomScopedWsTopics', [{ topicId: 'room.granted.scores', fanout: 'live-only' }]);
+    const error = captureConfigurationError(() => decodeApiV1Configuration(roomScoped));
+    assert.deepEqual(error.issues.map((issue) => [issue.path, issue.code]), [
+        ['roomScopedWsTopics', 'invalid-room-scoped-ws-topic']
+    ]);
+    assert.match(error.issues[0]!.message, /\$\[0\]\.topicId granted-topic/u);
+});
+
 test('allowsFast is taken on a live-only room-scoped topic, and refused beside another fanout, as another type and on a granted topic', () => {
     const live = { topicId: 'app.input', fanout: 'live-only' };
     const input = validDecodeApiV1ConfigurationInput();

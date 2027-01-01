@@ -103,7 +103,9 @@ Deploy clock-aware writers before creating clocks and before permitting raw room
 ## Director-controlled room timelines
 
 A room owner or admin can enable director succession, designate a deputy, or appoint a specific
-present session through `rooms.changeDirector`. An explicitly appointed or designated spectator
+present session through `rooms.changeDirector`. The present director may appoint another
+player's present session in its own place; only an owner or admin may appoint a spectator.
+An explicitly appointed or designated spectator
 can direct the room. `rooms.readDirector` and `rooms.watchDirector` expose the current appointment
 and succession state to a room client. The observer recovers over the existing room WebSocket. It
 reports an appointment, a policy change, a loss, a recovery and a takeover, not the renewals of the
@@ -207,6 +209,72 @@ WebSocket events do not carry the checkpoint, so members read it when they need 
 the room record, which is how it fences the director's appointment, so every member receives one room update per save.
 Pace automatic saves accordingly. The checkpoint is deleted with the room. Deploy checkpoint-aware API processes on
 every writer before saving checkpoints.
+
+## Sharing a move list and agreeing on a result
+
+A turn-based app can keep a room's moves without a server of its own. Use `RallarRoomMoveList` from
+`@shared-web/browser/rooms/move-list/rallar-room-move-list.ts` and create
+`new RallarRoomMoveList(rallar, roomRef, { place: 'server' })`. Rallar Server then runs the list. With `place: 'host'` the browser of the
+room's director runs it by the same rules; see "Running a move list in the host's browser" below.
+A present player calls `moveList.open({ listId, rulesId, requestId })`. The server seats the players present at that moment,
+in the order they joined; spectators get no seat and nobody can name one. `rulesId` names the app's rules and their version.
+Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
+its moves, once it has a result or none of its seats is present.
+
+A seated player calls `moveList.append({ listId, expectedNumber, value, requestId })`. The value is JSON of at
+most 4 KiB, and a list holds up to 2,000 moves and 1 MiB. The server gives the move its number, seat and time. It judges
+neither the move nor the turn: every page replays the list with the same rules and ignores what they do not allow.
+A refusal is a returned value, `{ status: 'refused', code }`. After `number-conflict`, read the list before trying again.
+Retry a change after a lost answer with its original request ID; the server then returns the first answer.
+
+`moveList.watch(listener)` delivers each move once and in order, to spectators and guests too. Start it after
+entering the room and call the returned function to stop it. It reads on a small room notice and after a reconnect, and never
+polls. `moveList.read({ fromNumber })` reads one page of up to 100 moves.
+
+At the end each seated player calls `moveList.report({ listId, lastNumber, value, requestId })` with the
+result it computed. When every seat reports equal JSON for the same last move, the result is `agreed` and final.
+It is `unconfirmed` while some seats are silent, and `disputed` when two reports differ. A seat cannot change its report
+for the same last move. Another move removes the earlier reports, because they described a shorter list.
+The result's `trust` is `player-agreed` or `player-reported`: players made the claim and the server did not check it.
+Do not use it where a player could gain by an agreement between players. Every member can read every move, so
+do not put a secret in one. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
+opening lists.
+
+### Running a move list in the host's browser
+
+With `{ place: 'host' }` the moves go straight between the players' browsers, and over the WebSocket when no direct way is open.
+Rallar Server takes no part in a move and keeps no list. A browser that does not answer twice gets the third and later
+attempts as ordinary messages, which the server's message store holds until they expire, and so does an answer to one of those
+when no direct way is open. The app's calls stay the same, and every page of the room creates the
+list with the same place. The host is the room's appointed director. When the room has none, the page of an
+owner or admin takes the seat.
+
+`watch` delivers these updates:
+
+- `current`: the list and its new moves.
+- `stale`: the page cannot reach the host now, or it only watched and holds a list while the host has none.
+  `hostReturnsByEpochMs` says until when a lost host may return, so the app can show a wait.
+- `ended` with `host-left`: the host also played and left, so the game is over.
+- `diverged`: this page held accepted moves that the host does not have, in `lostMoves`. Show it; do not play on as if nothing happened.
+  The page shows it until another list opens or the host gets the moves back. A reload does not keep it.
+
+A change can also return `{ status: 'unanswered' }` when no host answered in time. Send it again with its original request ID.
+
+A host that loses its connection has 60 seconds to return, and may reload its page meanwhile. That time holds in a room whose
+succession nobody configured before; a room with another succession policy keeps its own time. A host that wants to stop
+calls `moveList.handOver({ principalId })`, or passes `null` to let the list choose among the present players. The list
+changes the host only after the next one confirmed every move, and returns `handed-over` or `refused` with a code. Its `signal` stops the hand-over until the room is
+asked to change the host; after that the answer tells how it ended. A watching
+host that vanishes is replaced, and the list goes on. Call `moveList.close()` when the page leaves the room, and as the host only after
+the hand-over: a host that just closes leaves the room without one. A closed list takes no further call.
+
+To keep the final result on the server, create a second list with `{ place: 'server' }` and open it when the game starts,
+while every player is present. After the game let every seated player report on it with `lastNumber: 0`. The record shows an
+agreed result of a list without moves, because the server saw none. Do not open it after the game: it seats only the
+players present at that moment, so a player left alone would record an `agreed` result. Opened at the start, one report
+alone stays `unconfirmed`. Report on a broken-off game too, because the next record can open only after a report or when none
+of the seats is present.
+Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
 
 ## Temporary games and pickup events
 

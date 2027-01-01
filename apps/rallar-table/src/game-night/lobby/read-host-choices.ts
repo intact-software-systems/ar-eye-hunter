@@ -4,7 +4,6 @@ import { gameNightNavigation } from '../game-night-navigation.ts';
 import type { GameNightChoices } from '../pending-creation.ts';
 import { isNightGame, nightTitle, supportsTurnClock } from '../round.ts';
 import { isCourtGame, matchedNight } from '../table-layout.ts';
-import { tableRollout } from '../table-rollout.ts';
 
 export function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
@@ -17,7 +16,7 @@ export function readHostChoices(form: FormData, displayName: string): GameNightC
     const secondGame = second && second !== game ? second : undefined;
     if (
         secondGame !== undefined && (match || !form.has('twoTables') || form.has('computer') ||
-            !tableRollout.hostExtraGames || !isCourtGame(game) ||
+            !isCourtGame(game) ||
             (!isCourtGame(secondGame) && !(secondGame === 'hearts' && game === 'checkers')))
     ) {
         return 'Choose supported games for two human tables.';

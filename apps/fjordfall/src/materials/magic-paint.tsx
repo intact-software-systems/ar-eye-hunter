@@ -1,13 +1,12 @@
-import { jsonEquals } from '@shared/repository/state-utils.ts';
-
 import { Paintbrush } from 'lucide-react';
 import {
-    useLayoutEffect,
     useMemo,
-    useRef,
     useState
 } from 'react';
 
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
+import { usePlayDialog } from '../controls/session/use-play-dialog.ts';
 import type { PreviewDrawing } from '../controls/stage-renderer.ts';
 import { ModelPreview } from '../controls/tricks/trick-stage.tsx';
 import {
@@ -34,8 +33,15 @@ export function MagicPaint({ studio, item }: RuleFocus) {
     const [open, show] = useState(false);
     return (
         <>
-            <button onClick={() => show(true)}>
-                <Paintbrush />Magic paint
+            <button
+                aria-label="Magic paint"
+                aria-description="Effects for one colour at a time"
+                onClick={() => show(true)}
+            >
+                <Paintbrush aria-hidden="true" />
+                <span>
+                    Magic paint<small>One colour</small>
+                </span>
             </button>
             {open && <PaintMixer studio={studio} item={item} close={() => show(false)} />}
         </>
@@ -48,8 +54,7 @@ interface MixerProps extends RuleFocus {
 
 type PaintView = 'Original' | 'Compare' | 'Draft';
 function PaintMixer({ studio, item, close }: MixerProps) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => dialog.current?.showModal(), []);
+    const dialog = usePlayDialog(undefined);
     const [source] = useState(item);
     const [draftSource] = useState(studio.snapshot().draftSource);
     const targets = useMemo(() => effectTargets(source, draftSource).filter((target) => target.count), [
@@ -62,25 +67,21 @@ function PaintMixer({ studio, item, close }: MixerProps) {
     const [issue, report] = useState('');
     const unchanged = source.surface === draft.surface && jsonEquals(source.surfaceEffects, draft.surfaceEffects) &&
         jsonEquals(source.paintProperties, draft.paintProperties);
-    function dismiss() {
-        dialog.current?.close();
-        close();
-    }
     function keep() {
         const view = studio.snapshot();
         if (view.draft === source && view.draftSource === draftSource && studio.update(draft)) {
-            dismiss();
+            close();
         }
         else {
             report('Could not apply paint. Close and try again.');
         }
     }
     return (
-        <dialog className="paint-mixer" ref={dialog} aria-label="Magic paint" onCancel={dismiss}>
+        <dialog className="paint-mixer" ref={dialog} aria-label="Magic paint" onCancel={close}>
             <div className="row">
                 <strong>Magic paint</strong>
                 <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
-                <button onClick={dismiss}>Cancel</button>
+                <button onClick={close}>Cancel</button>
             </div>
             <PaintChoices
                 {...{ targets, draft, source, mode, show, preview }}
@@ -205,9 +206,9 @@ function PaintChoices({ targets, draft, preview, level, paused, source, mode, sh
                 />
             </div>
             <div className="paint-options">
-                <ShapePreview mode={mode} show={show} draft={draft} apply={apply} />
                 <PaintColour targets={targets} index={index} select={select} />
                 <FinishChoices draft={draft} ink={target.ink} disabled={!!target.protectedBy} apply={apply} />
+                <ShapePreview mode={mode} show={show} draft={draft} apply={apply} />
             </div>
         </>
     );
@@ -325,8 +326,7 @@ function FinishChoices({ draft, ink, disabled, apply }: FinishChoicesProps) {
     const { style } = current.properties;
     return (
         <>
-            <StyleButtons draft={draft} ink={ink} disabled={disabled} apply={apply} choices={moreStyles} />
-            <div className="paint-spells">
+            <div className="paint-spells" role="group" aria-label="Colour effects">
                 {Object.entries(paints).map(([name, finish]) => (
                     <button
                         key={name}
@@ -342,6 +342,7 @@ function FinishChoices({ draft, ink, disabled, apply }: FinishChoicesProps) {
                     </button>
                 ))}
             </div>
+            <StyleButtons draft={draft} ink={ink} disabled={disabled} apply={apply} choices={moreStyles} />
         </>
     );
 }

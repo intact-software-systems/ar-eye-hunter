@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { bundlePageFrameScript } from './bundle-page-frame-script.ts';
 import { observeRtcChannels } from './observe-rtc-channels.ts';
 import {
     toFrameText,
@@ -128,7 +129,7 @@ export class MarkedPageFrames {
     public static async observe(page: Page, input: MarkedPageFramesInput): Promise<MarkedPageFrames> {
         await page.addInitScript({
             content: [
-                toFrameText.toString(),
+                await bundlePageFrameScript(),
                 observeRtcChannels.toString(),
                 observeWebSockets.toString(),
                 `(${installPageFrameLog.toString()})(${JSON.stringify(input)});`

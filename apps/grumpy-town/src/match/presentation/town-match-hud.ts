@@ -3,6 +3,10 @@ import type { PracticePlayer } from '../../practice-rules.ts';
 import type { TownMatchSession } from '../town-match-session.ts';
 import { TOWN_MATCH_RATE, type TownMatchPlayer, type TownMatchState } from '../town-match.ts';
 
+/** The offer to save the game as an app, for the screens that show a finished round. */
+export const SAVE_TOWN_OFFER = '<save-app-offer app="Grumpy Town" without="your seat and sign-in" ' +
+    'note="On iPhone or iPad, invitation links open in the browser, not in the saved app."></save-app-offer>';
+
 export const TOWN_MATCH_MARKUP = `<main class="practice" aria-label="Online Grumpy Town">
           <canvas aria-label="Shared town playfield"></canvas>
           <header class="hud"><div class="brand"><span>PLAYING WITH FRIENDS</span><h1>GRUMPY TOWN</h1></div><button id="ready-next" hidden>Ready for next round</button><button id="extend-round" hidden>Extend by 1 minute</button><button id="leave-round">Leave town</button></header>
@@ -10,7 +14,7 @@ export const TOWN_MATCH_MARKUP = `<main class="practice" aria-label="Online Grum
           <div class="zoom" role="group" aria-label="Camera zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div>
           <div class="play-hint"><span class="you">YOU</span><p id="round-status" role="status"></p></div>
           <div class="controls"><div class="stick-wrap"><div id="joystick" aria-label="Movement joystick"><div id="puck"></div></div><span>MOVE</span></div><button id="dash" aria-label="Dash and drop"><strong>DASH<br>+ DROP</strong></button></div>
-          <section id="round-results" class="pause-overlay" hidden><div><h2 id="round-result-title">Round complete</h2><p id="round-winners"></p><button id="rematch">New round</button><button id="leave-results">Leave match</button><button id="solo-results">Back to solo</button></div></section>
+          <section id="round-results" class="pause-overlay" hidden><div><h2 id="round-result-title">Round complete</h2><p id="round-winners"></p><button id="rematch">New round</button><button id="leave-results">Leave match</button><button id="solo-results">Back to solo</button>${SAVE_TOWN_OFFER}</div></section>
         </main>`;
 
 const TOWN_PLAYER_APPEARANCES = [

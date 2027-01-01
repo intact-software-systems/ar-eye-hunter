@@ -142,7 +142,8 @@ it('lights the paper silhouette without outlining steps inside a rounded belly',
     function edge(block: number, face: number) {
         const index = faces.indexOf(block * 6 + face);
         expect(index).toBeGreaterThanOrEqual(0);
-        return Array.from(mesh.geometry.getAttribute('paintEdge').array.slice(index * 4, index * 4 + 4));
+        const edge = mesh.geometry.getAttribute('paintEdge');
+        return Array.from({ length: 4 }, (_, i) => Number(edge.getX(4 * index + i) > .35));
     }
     expect(edge(peak, 0)).toEqual([0, 0, 0, 0]);
     expect(edge(centre - 1, 0)).toEqual([1, 1, 1, 1]);
@@ -158,7 +159,10 @@ it('lights a punched opening exactly like an opening drawn on paper', () => {
         const { mesh, faces } = createVoxelMesh(computeVolume(sketch), material.clone(), { ...item, sketch });
         const wall = faces.indexOf((centre - 1) * 6 + 1);
         expect(wall).toBeGreaterThanOrEqual(0);
-        expect(Array.from(mesh.geometry.getAttribute('paintEdge').array.slice(4 * wall, 4 * wall + 4))).toEqual([1, 1, 1, 1]);
+        const light = mesh.geometry.getAttribute('paintEdge');
+        for (let i = 0; i < 4; i++) {
+            expect(light.getX(wall * 4 + i)).toBeGreaterThan(.35);
+        }
     }
 });
 

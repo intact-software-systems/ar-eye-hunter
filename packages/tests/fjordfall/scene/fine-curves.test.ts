@@ -1,6 +1,16 @@
-import { MeshLambertMaterial, Raycaster, Vector3 } from 'three';
+import {
+    MeshLambertMaterial,
+    Raycaster,
+    Vector3
+} from 'three';
 import { expect, it } from 'vitest';
-import { AREA, BLOCK_SIZE, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+
+import {
+    AREA,
+    BLOCK_SIZE,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { SurfaceNets } from '../../../../apps/fjordfall/src/scene/creations/surface-nets.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -47,4 +57,67 @@ it('keeps flat paint beside an edge bright on the ordinary rounded surface', () 
     expect(normals[0]).toBeGreaterThan(0);
     expect(normals[0]).toBeLessThan(.11);
     expect(Math.hypot(...normals)).toBeCloseTo(1);
+});
+
+for (const fine of [false, true]) {
+    for (const run of [1, 2]) {
+        it(`smooths a roof rising one cell every ${run} across its silhouette and flank (fine = ${fine})`, () => {
+            const sketch = createSketch();
+            const grid = sketch.grid.map((_, i) => Number(Math.floor(i / 64) >= 63 - Math.floor(i % 64 / run)));
+            const roof = new SurfaceNets(computeVolume({ ...sketch, grid }), fine);
+            // At x=32 the tread and riser meet half a cell either side of the ideal roof.
+            for (const z of [0, 3]) {
+                const y = 32 / run;
+                const positions = [0, y, z, 0, y + 1, z].map((v) => v * BLOCK_SIZE);
+                const normals = [-1, 0, 0, -1, 0, 0];
+                if (run === 2) {
+                    positions.push(BLOCK_SIZE, (y + 1) * BLOCK_SIZE, z * BLOCK_SIZE);
+                    normals.push(0, 1, 0);
+                }
+                roof.round(positions, normals);
+                for (let i = 0; i < positions.length; i += 3) {
+                    expect.soft(Math.abs(positions[i + 1] / BLOCK_SIZE - Math.round(positions[i + 1] / BLOCK_SIZE))).toBeLessThan(.25);
+                    const height = (positions[i + 1] - positions[i] / run) / BLOCK_SIZE;
+                    expect(Math.abs(height - y - .5)).toBeLessThan(run === 1 ? .02 : .14);
+                    expect(Math.abs(normals[i] / normals[i + 1] + 1 / run)).toBeLessThan(.06);
+                }
+            }
+        });
+    }
+}
+
+it('retains a continuous core along a single-layer diagonal arm', () => {
+    const blank = createSketch();
+    const grid = blank.grid.map((_, i) => {
+        const y = 63 - Math.floor(i / 64);
+        return Number(y === i % 64 || y === i % 64 + 1);
+    });
+    const sketch = { ...blank, grid, depth: 1 };
+    const item = { ...createObject(createWorld('art'), 'arm', { x: 0, z: 0 }), sketch, surface: 'Smooth' as const };
+    const material = new MeshLambertMaterial();
+    for (const fineCurves of [false, true]) {
+        const entry = new CreationMesh(item, { material, fineCurves });
+        const { mesh } = entry.pieces[0].surface;
+        for (let x = -2; x <= 2; x += .125) {
+            for (const offset of [-.25, .25]) {
+                const origin = new Vector3(x, x + 32.5 + offset, 2).multiplyScalar(BLOCK_SIZE);
+                const ray = new Raycaster(origin, new Vector3(0, 0, -1));
+                expect(ray.intersectObject(mesh).length).toBeGreaterThan(0);
+            }
+        }
+        entry.dispose();
+    }
+    material.dispose();
+});
+
+it('keeps a flat strip beside an eight-cell wall evenly lit', () => {
+    const blank = createSketch();
+    const grid = blank.grid.map((_, i) => Number(i % 64 < 8 && i < 8 * 64));
+    const slab = new SurfaceNets(computeVolume({ ...blank, grid, depth: 6 }));
+    for (let y = 2; y <= 6; y++) {
+        const normal = [0, 0, 1];
+        slab.round([3 * BLOCK_SIZE, y * BLOCK_SIZE, 3 * BLOCK_SIZE], normal);
+        expect(normal[0]).toBeGreaterThan(0);
+        expect(normal[0]).toBeLessThan(.11);
+    }
 });

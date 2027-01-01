@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
 import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { findInFrame } from './director-frame-capture.ts';
@@ -69,7 +70,7 @@ function observePickupIntentSends(page: Page): PickupIntentSend[] {
     const sends: PickupIntentSend[] = [];
     page.on('websocket', (socket) => {
         socket.on('framesent', ({ payload }) => {
-            const text = payload.toString();
+            const text = toALJsonText(payload.toString());
             const pickupId = findInFrame(
                 text,
                 (candidate) => typeof candidate['pickupId'] === 'string' ? candidate['pickupId'] : undefined

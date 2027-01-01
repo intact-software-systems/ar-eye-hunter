@@ -437,9 +437,26 @@ wait_for_url_attempts() {
 	return 1
 }
 
-# The start and rollout scripts' wait for a service they have just started: 30 tries.
+# The start and rollout scripts' wait for a service they have just started: 30 s, and 2 s for one try, because a server
+# may accept and never answer. In a rollout the players wait with it, so it asks ten times a second. Only the error of
+# the last try is printed. Arguments after the URL go to curl.
 wait_for_url() {
-	wait_for_url_attempts 30 "$@"
+	local label="$1" url="$2" error=''
+	local end_seconds=$((SECONDS + 30))
+	shift 2
+
+	echo "Waiting for ${label}: ${url}"
+	while ((SECONDS < end_seconds)); do
+		if error="$(curl -fsS --max-time 2 "$@" "${url}" 2>&1 >/dev/null)"; then
+			echo "  ok"
+			return 0
+		fi
+		sleep 0.1
+	done
+
+	echo "${error}" >&2
+	echo "Timed out waiting for ${label}." >&2
+	return 1
 }
 
 run_rallar_controller_role_self_test() {

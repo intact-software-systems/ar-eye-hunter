@@ -27,8 +27,10 @@ runs:
         scp -i ~/.ssh/hetzner "${SETTINGS_FILE}" "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller-rollout.env"
         scp -i ~/.ssh/hetzner "${GITHUB_ACTION_PATH}/../../../scripts/hosted-rallar/controller/rallar-public-rollout.sh" \
           "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
+        rollout_output="${RUNNER_TEMP}/rallar-controller-rollout.log"
+        set +e
         ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-          bash -s <<'REMOTE'
+          bash -s <<'REMOTE' | tee "${rollout_output}"
         set -euo pipefail
         trap 'rm -f "${HOME}/rallar-controller-rollout.env"' EXIT
         cd "${HOME}/rallar-controller"
@@ -39,3 +41,7 @@ runs:
         source ./rallar-public-rollout.sh
         run_rallar_public_rollout
         REMOTE
+        exit_code="${PIPESTATUS[0]}"
+        set -e
+        sed -n 's/^RALLAR_RUN_SUMMARY=//p' "${rollout_output}" >> "${GITHUB_STEP_SUMMARY}"
+        exit "${exit_code}"

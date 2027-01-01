@@ -1,4 +1,4 @@
-import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
+import type { RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import { type ALMessage, readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AppTopics } from '@shared/api/api-config.ts';

@@ -1,7 +1,7 @@
 # Cleaning up old stored data
 
 Status: slices 1, 2 and 4 are built. The maintainer chose 90 days, and 2 days for renewals
-([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built, and step 4 waits for an answer.
+([D1472](../../docs/decisions/alm/d1472.md)). Slice 3 is planned in steps: steps 1 to 3 are built. Step 4 needs no work for now: the maintainer keeps the rooms.
 
 ## Problem
 
@@ -165,22 +165,24 @@ Built as slice 4; the choices are in [D1505](../../docs/decisions/alm/d1505.md),
 2. Remove the entry in the friends of others, 50 lists a transaction, and the same friends from the player's own list. The last of them deletes that list.
 3. Leave the party, a match search and the rooms with the existing commands. An owned room goes to another member, or closes.
 4. Remove the personal documents, 5 a transaction.
-5. Remove the principal, devices, a friend list that a closing connection stored again, an unused code for a new password and the account, 100 rows a transaction. The
+5. Take the name off the edits in documents shared with others, 500 a transaction (question 2).
+6. Remove the principal, devices, a friend list that a closing connection stored again, an unused code for a new password and the account, 100 rows a transaction. The
    account and its username go together, last.
 
 A search of every table on PostgreSQL, before and after, for a player with a friend, a party, two owned rooms, a joined room, a personal and a
 shared document:
 
-| Where                                                                                         | Holds                | Goes                                                 |
-| --------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
-| account, principal, devices, friends profile, friends of others, party, personal documents    | name and id          | with the command                                     |
-| `resource_inbox`, `resource_inbox_results`, expiring rows of `runtime_state_store`            | name and id          | by their own expiry, commands and results in about R |
-| `client_state_events`, `group_state_events`                                                   | id                   | after the kept time                                  |
-| room, member, presence-admission and layout rows of `runtime_state_store`                     | id                   | with the room; a lasting room's rows stay            |
-| `crdt_updates` of documents shared with others                                                | name, id and content | **stays**, question 2                                |
-| tournaments and results (read in code, not run)                                               | id                   | **stays**, the default of question 1                 |
-| weekly series and tournaments the player organized (read, not run)                            | id                   | **stays**; nobody can change them afterwards         |
-| device consents of room events: in the event's rows and its seat reservations (read, not run) | id                   | with the seat or the end of the event                |
+| Where                                                                                         | Holds          | Goes                                                 |
+| --------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------- |
+| account, principal, devices, friends profile, friends of others, party, personal documents    | name and id    | with the command                                     |
+| `resource_inbox`, `resource_inbox_results`, expiring rows of `runtime_state_store`            | name and id    | by their own expiry, commands and results in about R |
+| `client_state_events`, `group_state_events`                                                   | id             | after the kept time                                  |
+| room, member, presence-admission and layout rows of `runtime_state_store`                     | id             | with the room; a lasting room's rows stay            |
+| the columns beside each edit in `crdt_updates` of documents shared with others                | name and id    | with the command, question 2                         |
+| the stored edit itself, in the same rows                                                      | id and content | **stays**, question 2                                |
+| tournaments and results (read in code, not run)                                               | id             | **stays**, the default of question 1                 |
+| weekly series and tournaments the player organized (read, not run)                            | id             | **stays**; nobody can change them afterwards         |
+| device consents of room events: in the event's rows and its seat reservations (read, not run) | id             | with the seat or the end of the event                |
 
 The player events are not removed early after R: that would need a second command a day later, and they go after 90 days anyway.
 Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
@@ -226,7 +228,7 @@ bun run black-box-runner/cluster-proofs/account-removal/api-v1-account-removal-p
 | 1. A removed room takes all (built)     | when a temporary room retires, also one that its owner deleted, its shared documents with every update and snapshot, and its layout rows, are gone |
 | 2. An erased document's content (built) | `destroy-document` removes the updates and snapshots; the document row stays as `destroyed`, so a late edit gets `document-destroyed`              |
 | 3. The guests of a removed room (built) | the retirement also removes the principal, device and friends profile of each guest who could play in that room only                               |
-| 4. Rooms that nobody opens any more     | waits for the question below                                                                                                                       |
+| 4. Rooms that nobody opens any more     | answered below: they are kept                                                                                                                      |
 
 **Which rows stayed.** Run at `fe7ddf8d0` on PostgreSQL with three API processes: a temporary room of two guests, and one of two signed-in players
 who drew in a shared document. The rows that do not expire, after each room had retired:
@@ -303,7 +305,7 @@ at Rallar Table is an event, so its guests are among them, at 3.3 KB for each gu
 | 2. After a year without a visit      | a family that returns later finds no island, unless they had saved it | stops growing after a year           |
 | 3. After 90 days without a visit     | the same, much sooner; a school holiday apart is close to it          | smallest                             |
 
-Recommended: keep them while at most 50 invited players are on the servers, and ask again with a measured size. Nothing is removed until there is an answer.
+Answered on 2027-01-01: "Keep them for now". Ask again with a measured size.
 
 The proof of step 1 on three processes, run in `packages/shared-test`; no CI lane runs it:
 
@@ -327,7 +329,8 @@ The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog an
 
 ## Questions for the maintainer about a removed person
 
-The maintainer has not been asked yet. Nothing below is built. Question 1 has a default, question 2 is open.
+Question 1 has not been asked yet and has a default. Question 2 is answered: on 2027-01-01 the maintainer chose option 2, and it is built
+([D1505](../../docs/decisions/alm/d1505.md)).
 
 ### 1. Tournament results
 
@@ -344,16 +347,16 @@ command would look for. Option 2 is a new command that rewrites finished results
 
 ### 2. Edits in documents shared with others
 
-"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Each edit is stored with the username, the
-account id and its content (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
+"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Beside each edit stand the username
+and the account id (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
 
-| Option                                                 | Cost to players                                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                         |
-| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. An administrator can no longer look up who made the edit |
-| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                               |
+| Option                                                 | Cost to players                                                                          |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                 |
+| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. No name can be looked up for the edit afterwards |
+| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                       |
 
-Recommended: 2. It would replace the username and the account id in the stored edits, a page at a time, as one more step of the removal. What the
+**Chosen: 2.** It replaces the username and the account id beside the stored edits, a page at a time, as one more step of the removal. What the
 person wrote stays; if that itself names the person, an administrator erases the document.
 
 The size of the work, measured on 2026-12-31. The username is only in the column `principal_id`. The account id is in the column `actor_id` and, when the
@@ -368,12 +371,12 @@ browser wrote it, also inside the stored edit, which has a hash.
 | the integrity check               | stays `valid` with both replaced (run)                                                           |
 | authorization and audit           | nothing: they use the session and the command (read)                                             |
 
-- **Only the columns** (the name goes, the id stays inside the edits): one more scope of the page command, a read and an update beside the ones for
+- **Only the columns** (the name goes, the id stays inside the edits; built): one more scope of the page command, a read and an update beside the ones for
   personal documents. No document row changes, so nobody's edit meets a conflict.
 - **Also the id inside the edits**: each edit is decoded and written again with a new hash, and the document's stored byte count and revision change
   with it. With the old hash the document cannot be read (run). An edit made at the same time then meets a conflict and is tried again.
-- Time on PostgreSQL 16 with 200,000 made-up edits of 1.4 KB: 500 edits take 20 to 60 ms. Without an index on `actor_id` the last page
-  reads the whole table, 90 ms; an index is a migration and takes 1.4 MB.
+- Time on PostgreSQL 16 with 200,000 made-up edits of 1.4 KB, 4,000 of them by the removed person: a page of 500 edits takes 24 to 38 ms. The last
+  page reads the whole table and takes 95 ms. An index on `actor_id` would be a migration of 1.4 MB, and nothing here needs it.
 
 ## Answered: how long history is kept
 

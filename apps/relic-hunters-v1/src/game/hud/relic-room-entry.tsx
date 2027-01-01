@@ -1,3 +1,4 @@
+import { RoomEntryStatus } from '@shared-react/disconnection/room-entry-status.tsx';
 import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
 import {
@@ -12,8 +13,12 @@ import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-roo
 import { RELIC_ROOM_SCOPE } from '../relic-hunters-browser.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 
-interface RelicRoomEntryProps {
+interface RelicRoomEntryGameProps {
     readonly game: RelicHuntersRuntime.Connection;
+}
+
+interface RelicRoomEntryProps extends RelicRoomEntryGameProps {
+    readonly longReconnect: boolean;
 }
 
 interface RelicRoomEntryDraft {
@@ -22,7 +27,7 @@ interface RelicRoomEntryDraft {
     readonly participation: 'preserve' | 'spectator';
 }
 
-export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
+export function RelicRoomEntry({ game, longReconnect }: RelicRoomEntryProps) {
     const watchBlocked = game.participation === 'player' &&
         hasUnfinishedRelicParticipation(game.snapshot, game.playerId);
     const owner = game.roomEntry;
@@ -72,7 +77,7 @@ export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
                 joining={entry.status === 'joining'}
                 watchBlocked={watchBlocked}
             />
-            <RelicRoomEntryStatus game={game} entry={entry} />
+            <RelicRoomEntryStatus game={game} entry={entry} longReconnect={longReconnect} />
             <RelicRecentRooms game={game} joining={entry.status === 'joining'} />
         </section>
     );
@@ -82,13 +87,14 @@ interface RelicRoomEntryStatusProps extends RelicRoomEntryProps {
     readonly entry: RallarRoomEntry.State;
 }
 
-function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
+function RelicRoomEntryStatus({ game, entry, longReconnect }: RelicRoomEntryStatusProps) {
     const pending = entry.status !== 'idle' && entry.status !== 'entered';
+    const rejoining = game.connectionState === 'rejoining';
     return (
         <>
             {pending && entry.destination && <p>Room destination: {entry.destination.roomRef.groupId}</p>}
             {pending && entry.destination && !game.session && <p>Sign in to enter this room.</p>}
-            {entry.status === 'pending' && game.participation === 'player' && !game.snapshot && (
+            {entry.status === 'pending' && !rejoining && game.participation === 'player' && !game.snapshot && (
                 game.error
                     ? (
                         <div>
@@ -100,9 +106,12 @@ function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
                     )
                     : <p role="status">Checking the current expedition before changing rooms…</p>
             )}
-            {entry.status === 'joining' && <p role="status">Entering the expedition room…</p>}
-            {entry.status === 'entered' && <p aria-live="polite">Entered {entry.destination?.roomRef.groupId}.</p>}
-            {entry.failure && <p role="alert">{entry.failure.message}</p>}
+            <RoomEntryStatus
+                entry={entry}
+                rejoining={rejoining}
+                longReconnect={longReconnect}
+                enteringText="Entering the expedition room…"
+            />
             {pending && (
                 <div className="button-grid">
                     {entry.status === 'failed' && game.session && (
@@ -120,7 +129,7 @@ function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
     );
 }
 
-interface RelicRecentRoomsProps extends RelicRoomEntryProps {
+interface RelicRecentRoomsProps extends RelicRoomEntryGameProps {
     readonly joining: boolean;
 }
 

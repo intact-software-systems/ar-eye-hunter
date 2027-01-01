@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'vitest';
@@ -41,6 +41,8 @@ export type ControllerRole = keyof typeof APPS_BY_SERVICE;
 export interface ControllerRun {
     /** What the new build answers when it is asked about its configuration. */
     readonly check: 'accepts' | 'refuses' | 'refuses-the-first';
+    /** What the build answers when it is asked whether a migration waits. */
+    readonly migrations: 'may-wait' | 'none-waits';
     /** What the run's npm ci does. A killed one takes the whole run with it. */
     readonly install: 'succeeds' | 'fails' | 'is-killed';
     readonly environment: Readonly<Record<string, string>>;
@@ -49,6 +51,10 @@ export interface ControllerRun {
 export interface ControllerHost {
     /** The host's one clone, which the servers ran from before each build had a folder. */
     readonly cloneDir: string;
+    /** The repository that the clone fetches from, with the newest commit checked out. */
+    readonly sourceDir: string;
+    /** Where the controller lock and the notes of the completed API rollouts are. */
+    readonly lockDir: string;
     readonly buildsDir: string;
     readonly unitDir: string;
     readonly authorityDir: string;
@@ -68,8 +74,14 @@ export interface ControllerHost {
     readonly addProcess: (id: number, workDir: string) => Promise<void>;
     /** Merges a build with this name; a build without the check is one from before the servers could be asked. */
     readonly merge: (name: string, hasCheck: boolean) => Promise<string>;
+    /** Writes a file that the next merge brings. */
+    readonly writeSource: (file: string, text: string) => Promise<void>;
+    /** Ends what an intercepted command waits for in the temporary folder. */
+    readonly removeTemporaryFile: (name: string) => Promise<void>;
     readonly restart: (check: ControllerRun['check']) => Promise<OwnedTestProcessOutcome>;
     readonly rollOut: (run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
+    /** What the workflow "Undo API Update" starts on the server. */
+    readonly undo: (action: 'undo' | 'release the hold', run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
     /** Starts the headless workers of this host, as a workflow does after a rollout, or as another role by mistake. */
     /** The worker's environment file, and the files beside it. */
     readonly readWorkerEnvironment: () => Promise<Readonly<Record<string, string>>>;
@@ -98,7 +110,7 @@ export interface HostMigration {
     readonly startable: Readonly<Record<string, string>>;
 }
 
-export const GOOD_RUN: ControllerRun = { check: 'accepts', install: 'succeeds', environment: {} };
+export const GOOD_RUN: ControllerRun = { check: 'accepts', migrations: 'may-wait', install: 'succeeds', environment: {} };
 
 /**
  * A host of one role in one directory, on which a build named `first` runs from the clone. The whole script runs with
@@ -195,8 +207,19 @@ export async function createControllerHost(context: TestContext, role: Controlle
         const unit = await readFile(at(`units/${Object.keys(APPS_BY_SERVICE[role])[0]}`), 'utf8');
         return /^WorkingDirectory=(.*)\/apps\//m.exec(unit)![1]!;
     };
+    const runRollout = async ([script, ...args]: readonly string[], run: ControllerRun) => {
+        await writeFile(at('commands.log'), '');
+        await writeFile(at('migrations'), '');
+        return await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [path.join(controllerDirectory, script!), ...args],
+            options: { cwd: directory, env: { ...environment, CHECK: run.check, MIGRATIONS: run.migrations, INSTALL: run.install, ...run.environment } }
+        });
+    };
     return {
         cloneDir: at('opt/ar-eye-hunter'),
+        sourceDir: at('source'),
+        lockDir: at('lock'),
         buildsDir: at('opt/releases'),
         unitDir: at('units'),
         authorityDir: at('authority'),
@@ -211,6 +234,11 @@ export async function createControllerHost(context: TestContext, role: Controlle
         processDir: at('processes'),
         addProcess,
         merge,
+        writeSource: async (file, text) => {
+            await mkdir(path.dirname(at(`source/${file}`)), { recursive: true });
+            await writeFile(at(`source/${file}`), text);
+        },
+        removeTemporaryFile: (name) => rm(at(`tmp/${name}`)),
         readWorkerEnvironment: async () => {
             const files = Object.entries(await readDirectory(at('env')));
             return Object.fromEntries(files.filter(([name]) => name.includes('worker')));
@@ -242,15 +270,8 @@ export async function createControllerHost(context: TestContext, role: Controlle
                 options: { cwd: directory, env: { ...environment, CHECK: check } }
             });
         },
-        rollOut: async (run) => {
-            await writeFile(at('commands.log'), '');
-            await writeFile(at('migrations'), '');
-            return await runOwnedTestProcess(context, {
-                executable: 'bash',
-                args: [path.join(controllerDirectory, '08-rollout-controller.sh')],
-                options: { cwd: directory, env: { ...environment, CHECK: run.check, INSTALL: run.install, ...run.environment } }
-            });
-        },
+        rollOut: (run) => runRollout(['08-rollout-controller.sh'], run),
+        undo: (action, run) => runRollout(['25-undo-api-rollout.sh', action], run),
         readCommands: async () => (await readFile(at('commands.log'), 'utf8')).trim().split('\n'),
         readStartableBuilds: async () => {
             const result = await runOwnedTestProcess(context, { executable: 'bash', args: [at('read-startable-builds')], options: {} });
@@ -274,11 +295,7 @@ async function writeBuildSource(source: string, name: string, hasCheck: boolean)
     await writeFile(path.join(source, 'build-name'), `${name}\n`);
     await writeFile(path.join(source, '.gitignore'), 'node_modules\n');
     await writeFile(path.join(source, 'package-lock.json'), '{"packages":{"node_modules/playwright":{"version":"1.0.0"}}}\n');
-    await mkdir(path.join(source, 'scripts/hosted-rallar/controller'), { recursive: true });
-    await writeFile(
-        path.join(source, 'scripts/hosted-rallar/controller/rallar-bun-runtime.sh'),
-        'RALLAR_MIN_BUN_VERSION="${RALLAR_MIN_BUN_VERSION:-1.4.4}"\n'
-    );
+    await cp(controllerDirectory, path.join(source, 'scripts/hosted-rallar/controller'), { recursive: true });
     await mkdir(path.join(source, 'apps/rallar-black-box'), { recursive: true });
     await writeFile(path.join(source, 'apps/rallar-black-box/package.json'), '{}\n');
     for (const app of ['api-v1', 'relic-hunter-server-v1', 'ar-eye-hunter-server-v1', 'rallar-black-box-control-server']) {
@@ -309,12 +326,15 @@ async function writeCommandPorts(directory: string): Promise<void> {
     await writeInstallWithoutOwners(at('bin'), at('owners.log'));
     await rename(at('bin/install'), at('bin/install-without-owners'));
     // The scripts have real system paths as defaults, and a test may run as root.
-    for (const [command, program] of [['install', at('bin/install-without-owners')], ['rm', '/usr/bin/rm']]) {
+    for (const [command, program] of [['install', at('bin/install-without-owners')], ['rm', '/usr/bin/rm'], ['mv', '/usr/bin/mv']]) {
         await writeFile(
             at(`bin/${command}`),
             `#!/bin/bash
 # The pages' folder has no setting; what is published into it is recorded.
-[[ "\${*: -1}" != /var/www/rallar-black-box/* ]] || exit 0
+if [[ "\${*: -1}" == /var/www/rallar-black-box* ]]; then
+	echo "${command} $*" >>"${at('commands.log')}"
+	exit 0
+fi
 for path in $(realpath -m -- "$@"); do
 	[[ "\${path}" == "${directory}"/* || "\${path}" == "${directory}" ]] || {
 		echo "${command} outside the test's host: \${path}" >&2
@@ -365,6 +385,7 @@ systemd-run:*)
 runuser:*' prisma migrate deploy')
 	{ echo "migrated in \${PWD}"; bash "${at('read-startable-builds')}"; } >>"${at('migrations')}"
 	;;
+runuser:*' prisma migrate status') [[ "\${MIGRATIONS}" == none-waits ]] || exit 1 ;;
 runuser:*' -- npm '* | runuser:*' -- env '*) exec "\${@:4}" ;;
 npm:'--prefix '*' ci')
 	rm -rf -- "\${2:?}/node_modules"

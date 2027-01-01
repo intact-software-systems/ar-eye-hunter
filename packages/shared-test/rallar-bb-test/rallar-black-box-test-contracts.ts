@@ -564,8 +564,8 @@ export type RallarBlackBoxTestStorageFaultInjectCommand =
 
 /**
  * `close` drops the page's product socket with reconnect disabled; `reopen` opens a new authorised one.
- * `withholdReceived` keeps each frame the socket receives that contains the text from the page, every later copy
- * included, until `receive-all`.
+ * `withholdReceived` keeps each frame the socket receives whose JSON text contains the text from the page, every
+ * later copy included, until `receive-all`.
  */
 export type RallarBlackBoxTestProductSocketFaultInjectCommand =
     & RallarBlackBoxTestCommandBase<'fault.inject'>

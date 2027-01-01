@@ -66,6 +66,7 @@ it('answers the next durable send as superseded, and both stores state it, when 
         onStorageReset: () => {}
     })).close();
     const after = await owner.service.enqueueOutboxIfAbsent(createDurableMessage(sessionId, 'after')).then((sent) => sent.verdict, toFailure);
+    owner.service.onAnyInboxMessageDo('application', { onMessage: async () => {} });
     const incoming = await owner.service.acceptIncomingMessage(createIncomingMessage(sessionId)).then(
         () => 'answered',
         toFailure

@@ -72,11 +72,10 @@ export class RoomPointers {
         if (this.closed || !this.room.available() || !document.head) {
             return;
         }
-        const stamp = this.host ? Math.floor(this.room.now()) : this.pulseStamp;
         const cursor = {
             kind: 'cursor',
             hit,
-            stamp,
+            stamp: Math.floor(this.hostTime()),
             round: this.room.round(),
             revision: document.head.revision
         } as const;
@@ -94,9 +93,9 @@ export class RoomPointers {
         });
     }
 
-    pulse(stamp: number) {
+    pulse(stamp: number, arrivedAt: number) {
         this.pulseStamp = stamp;
-        this.pulseTime = this.room.now();
+        this.pulseTime = arrivedAt;
     }
 
     receive(sender: string, cursor: Cursor) {
@@ -129,8 +128,12 @@ export class RoomPointers {
     }
 
     private display(markers: readonly FaceMarker[]) {
-        const now = this.pulseStamp + this.room.now() - this.pulseTime;
-        displayMarkers(this, markers, now);
+        displayMarkers(this, markers, this.hostTime());
+    }
+
+    /** A guest reckons on from the last heartbeat. That heartbeat was under way, so this runs behind the host. */
+    private hostTime() {
+        return this.host ? this.room.now() : this.pulseStamp + this.room.now() - this.pulseTime;
     }
 
     permissionsChanged() {

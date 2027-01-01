@@ -134,13 +134,16 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     { paths: [/^apps\/relic-hunter-server-v1\/test\//u], lanes: ['postgres-integration', 'bun-games', 'relic'] },
 
     // Browser tests
-    // The unit tests of tests/playwright/fifty-players load these steps
-    { paths: [/^tests\/playwright\/dropworks\/(?:board-browser|join-workshop)\.ts$/u], lanes: ['unit', 'dropworks'] },
+    // Unit tests load these files
+    {
+        paths: [/^tests\/playwright\/dropworks\/(?:board-browser|join-workshop|workshop-wire)\.ts$/u],
+        lanes: ['unit', 'dropworks']
+    },
     {
         paths: [/^tests\/playwright\/fjordfall\/(?:room-session|studio-controls)\.ts$/u],
         lanes: ['unit', ...FJORDFALL_LANES]
     },
-    { paths: [/^tests\/playwright\/grumpy-town\/guest-town\.ts$/u], lanes: ['unit', 'grumpy-town'] },
+    { paths: [/^tests\/playwright\/grumpy-town\/(?:guest-town|match-browser)\.ts$/u], lanes: ['unit', 'grumpy-town'] },
     { paths: [/^tests\/playwright\/dropworks\//u], lanes: ['dropworks'] },
     { paths: [/^tests\/playwright\/fjordfall\//u], lanes: FJORDFALL_LANES },
     { paths: [/^tests\/playwright\/grumpy-town\//u], lanes: ['grumpy-town'] },
@@ -239,6 +242,8 @@ const DECIDED_ROWS: readonly LaneRow[] = [
         paths: [/^packages\/(?:ar-eye-hunter|relic-hunters)\//u, /^packages\/tests\/[^/]+\//u],
         lanes: toLanesWithout('alm-full', ...FJORDFALL_LANES)
     },
+    // The only part of the package that Fjordfall uses.
+    { paths: [/^packages\/shared-react\/app-install\//u], lanes: toLanesWithout() },
     {
         paths: [/^packages\/shared-(?:react|rtc-bench|test)\//u, /^(?:examples|performance-observations|\.agents)\//u],
         lanes: toLanesWithout(...FJORDFALL_LANES)

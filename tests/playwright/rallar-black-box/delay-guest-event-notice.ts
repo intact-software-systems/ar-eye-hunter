@@ -1,4 +1,5 @@
 import { expect, type Page, type Request } from '@playwright/test';
+import { toALJsonText } from '@shared-test/shared/to-al-json-text.ts';
 import { decodeALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_TRACE_ID_HTTP_HEADER } from '@shared/al-contracts/trace/al-trace-id.ts';
 import { decodeViewInvalidationMessage, hasViewInvalidatedTopic } from '@shared/api/views/view-invalidation.ts';
@@ -14,7 +15,7 @@ export async function delayGuestEventNotice(page: Page, apiBaseUrl: string, acti
     });
     await page.routeWebSocket(url => url.host === new URL(apiBaseUrl).host, socket => {
         socket.connectToServer().onMessage(async frame => {
-            const message = command && decodeALMessage(frame.toString()).right;
+            const message = command && decodeALMessage(toALJsonText(frame.toString())).right;
             if (message && message.id.traceId === command?.headers()[AL_TRACE_ID_HTTP_HEADER] && hasViewInvalidatedTopic(message) &&
                 decodeViewInvalidationMessage(message).resource === 'room-event') {
                 received.resolve();

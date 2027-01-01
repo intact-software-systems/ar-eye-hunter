@@ -122,12 +122,14 @@ case "${name}" in
 		elif [[ "$*" == *'prisma migrate deploy'* ]]; then
 			printf 'migrated in %s\n' "${PWD}" >>/fixture/commands.log
 			if [[ "${TEST_SCENARIO}" == *migration-fail ]]; then exit 37; fi
+		elif [[ "$*" == *'prisma migrate status' ]]; then
+			exit 1
 		elif [[ "$*" == *' ci' && "${TEST_SCENARIO}" == rollout-install-fail ]]; then
 			exit 38
 		fi
 		;;
 	git)
-		if [[ "$*" == *'worktree add '* ]]; then cp -a "$2/." "${@: -2:1}/";
+		if [[ "$*" == *'worktree add '* ]]; then cp -a "$2/." "${@: -2:1}/" && mkdir -p "${@: -2:1}/node_modules";
 		elif [[ "$*" == *'worktree remove '* ]]; then rm -r -- "${@: -1:1}";
 		elif [[ "$*" == *'show '*':package-lock.json' ]]; then cat "$2/package-lock.json";
 		elif [[ "$*" == *'rev-parse --short '* ]]; then printf 'abcdef0\n';
@@ -427,8 +429,8 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 		assert_before 'systemctl enable --now rallar-api-v1.service' 'curl -fsS http://127.0.0.1:8080/api/config'
 	else
 		assert_before 'runuser -u rallar -- bunx prisma migrate deploy' 'systemctl enable --now rallar-api-v1.service'
-		assert_before 'systemctl enable --now rallar-api-v1.service' 'curl -fsS http://127.0.0.1:8080/api/config'
-		assert_before 'curl -fsS http://127.0.0.1:8080/api/config' 'jq -n'
+		assert_before 'systemctl enable --now rallar-api-v1.service' 'curl -fsS --max-time 2 http://127.0.0.1:8080/api/config'
+		assert_before 'curl -fsS --max-time 2 http://127.0.0.1:8080/api/config' 'jq -n'
 		[[ -s /fixture/readiness.json ]]
 	fi
 	[[ ! -e /etc/rallar/api-v1.store-failure ]]

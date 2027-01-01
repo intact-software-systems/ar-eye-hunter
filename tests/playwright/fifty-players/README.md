@@ -53,7 +53,10 @@ still for more than 60 s, or when a machine left no file. From 120 s of play on,
 for a player who never acted. WebSocket closes, page errors (name and count), API answers 429 and 5xx and
 clock requests without an answer are listed and do not decide: a page that connects again in time has done its job. Times
 are reported and not judged: of the actions, of the API's answers, and until a room is full. A step into a room may take
-90 s, so that slow servers show in those times.
+90 s, so that slow servers show in those times. For a lost room the report also lists how the links between its pages stood. The report also times what the players
+send each other through the server, from socket to socket. A game message can live for only a second, so a slow way keeps
+a guest from ever reaching the host. Messages seen by no other page are not all losses: a newer value may have replaced one,
+only the server reads some, and a first player may still be alone.
 
 Pictures of the pages of a lost room are in `tmp/fifty-players-lost`. They can show a room code, so they leave the machine
 that took them only in the encrypted file of a live run.

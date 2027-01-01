@@ -247,8 +247,8 @@ manifests target `controller-01` through `controller-50`. Before changing the
 prefix, inspect the manifest role map and `roleAssignments[].agentId` values.
 The workflow preflight fails when the manifest `expectedParticipantCount` differs
 from `target_agent_count`, when a `role-map` manifest's unique IDs do not number
-`target_agent_count`, or when a role ID is not `<agent_prefix>-NN` within
-`1..target_agent_count`. It also requires `barrier.enabled=true` for 10 or more
+`target_agent_count`, or when a role ID is not `<agent_prefix>-NN` (`-NNN` from
+100) within `1..target_agent_count`. It also requires `barrier.enabled=true` for 10 or more
 agents and `metadata.recommendedTerminalTimeoutSeconds` for 60-minute manifests.
 
 ## Prepare Phase

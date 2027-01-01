@@ -29,6 +29,29 @@ export interface AnswerTimes {
     readonly other: readonly number[];
 }
 
+/** What the pages of one room sent each other through the server. */
+export interface MessageTimes {
+    /** From the sender's socket to each receiver's, in ms. */
+    readonly arrivedAfterMs: readonly number[];
+    /**
+     * Messages that reached no other page: their lifetime ended on the way, a newer value replaced them, only the server
+     * reads them, or nobody else was there yet.
+     */
+    readonly unseen: number;
+}
+
+/** One link from a page straight to another player's page. */
+export interface PeerLinkRecord {
+    readonly state: RTCPeerConnectionState;
+    readonly signalingState: RTCSignalingState;
+    /** Null when it never opened. */
+    readonly openedAfterMs: number | null;
+    /** The kinds of way the page found to itself, such as `host`, `srflx` and `relay`. */
+    readonly ownCandidates: readonly string[];
+    /** The kinds of way to the other page. Those the game holds back until the other page's answer are not among them. */
+    readonly otherCandidates: readonly string[];
+}
+
 /** What one player's page went through; the socket closes are those during play. */
 export interface PageRecord {
     readonly socketCloses: number;
@@ -40,9 +63,12 @@ export interface PageRecord {
     readonly unansweredClockRequests: number;
     readonly answersWhileGathering: AnswerTimes;
     readonly answersWhilePlaying: AnswerTimes;
+    /** As its room was lost, otherwise as the page was left. Null when the page did not answer. */
+    readonly peerLinks: readonly PeerLinkRecord[] | null;
 }
 
 export interface RoomRun extends PlayerRoom {
+    readonly messages: { readonly whileGathering: MessageTimes; readonly whilePlaying: MessageTimes; };
     /** From the first page opening until all players were seated, or null when that never came. */
     readonly seatedAfterMs: number | null;
     /** Null when the room never came into play. */

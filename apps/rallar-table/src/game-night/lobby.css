@@ -63,7 +63,7 @@
 .night-round .play { margin: 16px 0 25px; }
 .night-round .history { margin: 18px 0; }
 .night-round .history li { display: list-item; min-height: 0; }
-.night-round > button + button { margin-left: 6px; }
+.night-round > button + button, .night-round > save-app-offer > button { margin-left: 6px; }
 .round-status { font-weight: 600; }
 .round-status strong { font-size: 1rem; }
 .turn-clock {
