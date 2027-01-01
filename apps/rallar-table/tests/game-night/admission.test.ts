@@ -186,3 +186,14 @@ it('an installed Table window can resume its saved visit on a later Cards return
     window.location.hash = '';
     gameNightNavigation.returnToLibrary(false);
 });
+
+it('the library opens on a fresh page even when the browser refuses to write its history', () => {
+    const reload = vi.mocked(window.location.reload);
+    reload.mockClear();
+    const refused = vi.spyOn(window.history, 'replaceState').mockImplementationOnce(() => {
+        throw new DOMException('Too many calls', 'SecurityError');
+    });
+    expect(() => gameNightNavigation.returnToLibrary(false)).toThrow('Too many calls');
+    expect(reload).toHaveBeenCalledOnce();
+    refused.mockRestore();
+});
