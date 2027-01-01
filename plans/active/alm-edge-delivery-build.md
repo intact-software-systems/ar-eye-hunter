@@ -10,20 +10,22 @@ comparison on `claude/alm-large-room-today`.
 
 ## How a message travels
 
-| Step         | What happens                                                                                                                                                                                                     |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Send         | The page freezes the audience as today, opens the message in its ledger at the next position of a stream, and sends a copy that asks for no receipt                                                              |
-| Relay        | Forwards the copy, as any message without a receipt                                                                                                                                                              |
-| Receive      | The page admits the copy, hands the application the original message under its own id, and notes the position                                                                                                    |
-| Confirm      | It states which positions of the stream it has. The first statement goes at once; what arrives within the hold after it shares the next                                                                          |
-| Ask          | A gap that lasts longer than reordering explains (100 to 150 ms) is asked for at once, in the same statement                                                                                                     |
-| Send again   | To the missing only, one shortest path to each (D1370): when asked, or when the measured round trip has passed, each time after twice the wait. A copy that the carrier refused goes again after 250 ms          |
-| End over RTC | 8 s after the send, as today. `rtc-with-ws-fallback` hands over to the server through today's code: same message, same frozen list, only the missing (D1440). `rtc` alone ends `failed` and names them, as today |
+| Step         | What happens                                                                                                                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Send         | The page freezes the audience as today, opens the message in its ledger at the next position of a stream, and sends a copy that asks for no receipt                                                                                                                                        |
+| Relay        | Forwards the copy, as any message without a receipt                                                                                                                                                                                                                                        |
+| Receive      | The page admits the copy, hands the application the original message under its own id, and notes the position                                                                                                                                                                              |
+| Confirm      | It states which positions of the stream it has. The first statement goes at once; what arrives within the hold after it shares the next                                                                                                                                                    |
+| Ask          | A gap that lasts longer than reordering explains (100 to 150 ms) is asked for at once, in the same statement                                                                                                                                                                               |
+| Send again   | To the missing only, one shortest path to each (D1370): when asked, or when the measured round trip has passed, each time after twice the wait, at most 2 s. A copy that the carrier refused goes again after 250 ms. A new copy replaces the one before, which the carrier may still hold |
+| End over RTC | 8 s after the send, as today. `rtc-with-ws-fallback` hands over to the server through today's code: same message, same frozen list, only the missing (D1440). `rtc` alone ends `failed` and names them, as today, also a player that left                                                  |
 
 - **One stream for one audience.** A page numbers the sends to the whole room in one stream and those to a fixed list in
   another. So a gap is a loss, and not a message meant for others.
-- **The application sees no difference.** A receiver gets the same message with the same id on either carrier, so the record
-  that already drops a second copy works across both.
+- **The application sees no difference.** A receiver gets the same message with the same id on either carrier and in every
+  copy, so the record that already drops a second copy works for all of them.
+- **On time.** The page's engine starts the ledger when its time comes, beside a pass whose other tasks still read storage.
+- **No flood.** A frame that no open link leads to its recipient goes to nobody, and the resend repairs it.
 - **Nothing is stored.** The ledger is in memory (D1340), bounded in messages (500) and bytes (2 MiB).
 - **Where the ledger sits.** Behind the RTC carrier's own entry points: admit, cancel, hand over, deliver. So the message
   handle, the fallback, the subscriptions and edge order need no second path.
