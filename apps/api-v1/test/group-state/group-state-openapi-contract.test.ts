@@ -4,6 +4,8 @@ import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 
 import { GROUP_TEXT_LIMITS } from '@shared/api/group-directory/group-text-limits.ts';
+import { ROOM_MOVE_LIST_REFUSALS } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import { installApiDocumentationRoutes } from '../../src/routes/swagger-routes.ts';
 
@@ -107,6 +109,19 @@ const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
         method: 'get',
         status: '200',
         responseSchema: { reference: 'RoomCheckpointRead' }
+    },
+    {
+        path: `${GROUP_ID_PATH}/move-list`,
+        method: 'get',
+        status: '200',
+        responseSchema: { reference: 'RoomMoveListRead' }
+    },
+    {
+        path: `${GROUP_ID_PATH}/move-list`,
+        method: 'post',
+        requestSchema: 'RoomMoveListChange',
+        status: '200',
+        responseSchema: { reference: 'RoomMoveListOutcome' }
     },
     {
         path: `${GROUP_ID_PATH}/events`,
@@ -411,6 +426,15 @@ test('creating and updating a group state the longest name, slug and description
             assert.equal(schema.properties?.[field].maxLength, maxLength, field);
         }
     }
+});
+
+test('the move list documents every refusal, its limits and no trust value that names the server', async () => {
+    const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
+    const { schemas } = (await response.json() as OpenApiDocument).components;
+    assert.deepEqual(schemas.RoomMoveListRefusal.enum, [...ROOM_MOVE_LIST_REFUSALS]);
+    assert.equal(schemas.RoomMove.properties?.number.maximum, ROOM_MOVE_LIST_LIMITS.moves);
+    assert.equal(schemas.RoomMoveListSeat.properties?.seat.maximum, ROOM_MOVE_LIST_LIMITS.seats);
+    assert.deepEqual(schemas.RoomMoveListResult.properties?.trust.enum, ['player-agreed', 'player-reported']);
 });
 
 test('group creation documents closed retention intent and bounded temporary grace', async () => {

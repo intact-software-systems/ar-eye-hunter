@@ -1,8 +1,8 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type { Group, GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import type { RoomOwnedAppData } from '../app-data/room-owned-app-data.ts';
-import { resolveRoomGuestSeat, type RoomGuestRequest } from '../http/room-guest-request.ts';
 import {
     computeObservedGroupAuthority,
     type ObservedGroupAuthority

@@ -3,6 +3,7 @@ import { requireEpoch } from '../exact-object-decoding.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata, readRallarGroupDirectorAppointment } from '../group-director.ts';
 import { readRoomDirectorSuccession, storeRoomDirectorSuccession, type RoomDirectorSuccession } from './room-director-succession-record.ts';
 import { observeRoomDirectorLoss, settleDirectorLeaseLoss } from './room-director-succession-presence.ts';
+import { isGroupSpectator } from '../group-spectating.ts';
 import type { GroupSnapshot } from '../group-types.ts';
 
 
@@ -32,13 +33,13 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
     if (snapshot.group.kind !== 'room' || snapshot.group.status !== 'active' || !actorMember) {
         return { rejectionCode: 'group-mutation-rejected', message: 'Director succession requires active room membership.' };
     }
-    const organizerCommand = command.operation === 'configure' || command.operation === 'appoint';
-    if (organizerCommand && actorMember.role !== 'owner' && actorMember.role !== 'admin') {
-        return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or admin can appoint or configure.' };
+    const isOrganizer = actorMember.role === 'owner' || actorMember.role === 'admin';
+    if (command.operation === 'configure' && !isOrganizer) {
+        return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or admin can configure the succession.' };
     }
     if (command.operation === 'configure') {
         if (command.expectedRevision !== (readRoomDirectorSuccession(snapshot.group.metadata)?.revision ?? 0)) return { rejectionCode: 'room-director-changed', message: 'The succession policy has changed.' };
-        if (command.deputyPrincipalId !== null && command.deputyPrincipalId === previous?.principalId) return { rejectionCode: 'group-mutation-rejected', message: 'Designate someone other than the director as deputy.' };
+        if (command.deputyPrincipalId === previous?.principalId) return { rejectionCode: 'group-mutation-rejected', message: 'Designate someone other than the director as deputy.' };
         if (command.deputyPrincipalId !== null && !snapshot.members.some(member =>
             member.principalId === command.deputyPrincipalId && member.status === 'active')) {
             return { rejectionCode: 'group-mutation-rejected', message: 'The deputy must be an active room member.' };
@@ -51,6 +52,11 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
         return { metadata: previous && !currentSession && !state.loss ? observeRoomDirectorLoss(configured, nowEpochMs) : configured };
     }
     if (command.operation === 'appoint') {
+        const isDirector = state.loss === null && previous?.principalId === actor.principalId && previous.sessionId === actor.sessionId;
+        const target = snapshot.members.find(member => member.principalId === command.targetPrincipalId);
+        if (!isOrganizer && (!isDirector || isGroupSpectator(target))) {
+            return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or an admin can appoint, and the present director a player.' };
+        }
         return appoint(input, state, { principalId: command.targetPrincipalId, sessionId: command.targetSessionId });
     }
     const { loss } = state;
