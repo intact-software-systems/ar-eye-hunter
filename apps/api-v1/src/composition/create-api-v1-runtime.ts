@@ -117,6 +117,7 @@ import {
 import { createApiV1AppInboxCompletionNotices } from '../db/create-postgres-app-inbox-completion-notice-transport.ts';
 import type { ReadDated } from '../db/dated-database-read.ts';
 import type { LocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
+import { createApiDirectMessageRoomReader } from '../group-state/create-api-direct-message-room-reader.ts';
 import {
     readAuthorisedWsConnectionEligibility,
     readAuthorisedWsConnectionIdentity
@@ -134,7 +135,6 @@ import {
     type ApiReplicaLinks,
     type ApiReplicaLinkSettings
 } from '../runtime/start-api-replica-links.ts';
-import { createApiDirectMessageRoomReader } from '../services/create-api-direct-message-room-reader.ts';
 import {
     createApiStateSnapshotReadSelectors,
     type ApiStateSnapshotReadSelectors

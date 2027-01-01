@@ -8,7 +8,7 @@ import {
     createRtcSignalingRoom,
     RTC_SIGNALING_ROOM
 } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
-import { createApiDirectMessageRoomReader } from '../../src/services/create-api-direct-message-room-reader.ts';
+import { createApiDirectMessageRoomReader } from '../../src/group-state/create-api-direct-message-room-reader.ts';
 
 const withData = (preActivationAppData: GroupPreActivationAppData): GroupLifecyclePolicyRead => ({
     status: 'present',

@@ -1,6 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
-import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
 import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
@@ -47,7 +46,10 @@ import {
     publishRallarServerWsMessage,
     type RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
-import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
+import {
+    toRallarServerWsAdmission,
+    toRallarServerWsClientDeliveryPeerIds
+} from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
     RallarServerWsListener,
@@ -369,7 +371,13 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected a fast message on a topic or type of the platform: ${message.route.topicId}`
             }
             : this.decodeIngress(message).left;
-        return rejection === undefined ? { authorized: true } : this.toRefusedAuthorization(rejection);
+        return this.toDirectAuthorization(rejection);
+    }
+
+    private toDirectAuthorization(rejection: RallarServerWsRouter.Rejection | undefined): WsServerInboundAuthorization {
+        return rejection === undefined
+            ? { authorized: true, isPassedOnDirectly: true }
+            : this.toRefusedAuthorization(rejection);
     }
 
     private isDirectLiveValue(message: ALMessage): boolean {
@@ -412,10 +420,7 @@ export class RallarServerWsRouter {
             };
         }
         if (this.isDirectLiveValue(message)) {
-            const rejection = this.decodeIngress(message).left;
-            return rejection === undefined
-                ? { authorized: true, isPassedOnDirectly: true }
-                : this.toRefusedAuthorization(rejection);
+            return this.toDirectAuthorization(this.decodeIngress(message).left);
         }
         const admitted = await this.readAuthorizedIngress({
             message,
@@ -426,17 +431,7 @@ export class RallarServerWsRouter {
         if (admitted.left) {
             return this.toRefusedAuthorization(admitted.left);
         }
-        const audience = admitted.right!.audience;
-        return audience === undefined ? { authorized: true } : {
-            authorized: true,
-            roomAudience: {
-                recipientPeerIds: resolveALAdmittedRoomAudience(
-                    message,
-                    audience.sessions.map((session) => session.sessionId)
-                ),
-                snapshotVersion: audience.snapshotVersion
-            }
-        };
+        return toRallarServerWsAdmission(message, admitted.right!.audience);
     }
 
     private async readAuthorizedIngress(

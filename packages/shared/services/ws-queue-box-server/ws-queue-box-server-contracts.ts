@@ -208,8 +208,8 @@ export type WsServerInboundAuthorization =
         /** Absent when the authorizer resolved no room audience: the target resolver owns delivery. */
         roomAudience?: WsServerRoomAudience;
         /**
-         * The message goes to the fast callback and into no store: a live value the server passes on at once (D1514). Its
-         * room was not asked yet, which that delivery does.
+         * The message, fast (D1425) or a live value (D1514), goes to the fast callback and into no store. Its room was not
+         * asked yet, which that delivery does.
          */
         isPassedOnDirectly?: true;
     }>

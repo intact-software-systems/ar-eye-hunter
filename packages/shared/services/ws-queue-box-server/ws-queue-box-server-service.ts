@@ -904,10 +904,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this;
     }
 
-    /**
-     * Gives what a client sends as fast (D1425), and the live values its authorizer passes on directly (D1514), to
-     * `callback` and not to the inbox; while there is none, they are refused.
-     */
+    /** Gives fast messages (D1425) and live values (D1514) to `callback`, not the inbox; without one both are refused. */
     onFastMessageDo(callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
         this.directCallbacks.setFast(callback);
         return this;

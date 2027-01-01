@@ -5,7 +5,7 @@ import { createRuntimeStateVersionReader } from '@shared-server/runtime-state/po
 
 import type { ApiV1MutationRuntime } from '../composition/create-api-v1-mutation-runtime.ts';
 import type { ReadDated } from '../db/dated-database-read.ts';
-import { toPreActivationAppData } from './ws-topic-room-authorizer.ts';
+import { toPreActivationAppData } from '../services/ws-topic-room-authorizer.ts';
 
 export interface ApiDirectMessageRoomReaderDependencies {
     readonly readDated: ReadDated;
