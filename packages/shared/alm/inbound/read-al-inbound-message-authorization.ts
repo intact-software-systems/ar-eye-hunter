@@ -1,6 +1,7 @@
+import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
 import { isALRoomSend } from '../../al-contracts/al-audience-narrowing.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
@@ -112,6 +113,12 @@ async function readALInboundControlRejection(
     source: ALInboundMessageRuntime.Source,
     receiver: ALInboundReceiver
 ): Promise<ALMessageRejection | undefined> {
+    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+        // A bundle speaks for its envelope's sender to its envelope's target, both bound to the peer channel above.
+        return source.kind === 'rtc-peer'
+            ? decodeALAcks(msg).left
+            : { code: 'unsupported', message: 'AL acknowledgement bundle travels only between RTC peers' };
+    }
     const decoded = decodeALControlMessage(msg);
     if (decoded.left) {
         return decoded.left;

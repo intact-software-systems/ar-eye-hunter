@@ -1,6 +1,8 @@
 import type { ALParsedControlMessage, ALServerControlMessage } from './al-control.ts';
 
 export const AL_CONTROL_ACK_TYPE_ID = 'al.control.ack.v3';
+/** Several ACKs in one RTC frame (`al-ack-bundle.ts`), read by `decodeALAcks` alone: `decodeALControlMessage` refuses it. */
+export const AL_CONTROL_ACK_BUNDLE_TYPE_ID = 'al.control.ack.bundle.v1';
 export const AL_CONTROL_NACK_TYPE_ID = 'al.control.nack.v5';
 export const AL_CONTROL_REPAIR_TYPE_ID = 'al.control.repair.v3';
 export const AL_CONTROL_RECEIPT_TYPE_ID = 'al.control.receipt.v1';
@@ -15,10 +17,16 @@ export const AL_CONTROL_ORDERING_REPORT_TYPE_ID = 'al.control.ordering-report.v1
  */
 export function isALControlTypeId(typeId: string): boolean {
     return typeId === AL_CONTROL_ACK_TYPE_ID ||
+        typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID ||
         typeId === AL_CONTROL_NACK_TYPE_ID ||
         typeId === AL_CONTROL_REPAIR_TYPE_ID ||
         typeId === AL_CONTROL_RECEIPT_TYPE_ID ||
         typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID;
+}
+
+/** A lone ACK's type id, or a bundle's: `decodeALAcks` reads both. */
+export function isALAckTypeId(typeId: string): boolean {
+    return typeId === AL_CONTROL_ACK_TYPE_ID || typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID;
 }
 
 /** The WS server's own word to an origin (a receipt or an ordering report), which no peer may speak or relay. */

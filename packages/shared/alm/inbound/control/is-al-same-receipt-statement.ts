@@ -13,22 +13,31 @@ export interface ALReceiptStatementSubject {
     readonly readSignedContent: () => string;
 }
 
+/** An ACK as such a subject. */
+export type ALReceiptAckSubject = ALReceiptStatementSubject & {
+    readonly control: Extract<ALReceiptControl, Readonly<{ type: 'ack'; }>>;
+};
+
 /** The child controls a relay row admitted before: its ACKs and its outside-audience NACKs. */
 export interface ALReceiptStatementHistory {
-    readonly acks: readonly ALReceiptStatementSubject[];
+    readonly acks: readonly ALReceiptAckSubject[];
     readonly nacks: readonly ALReceiptStatementSubject[];
 }
 
 /** Only an ACK carries `ackedMsgId`; the strict decoders admit no other key. */
 export function toALReceiptStatementSubject(payload: ALAckPayload | ALNackPayload): ALReceiptStatementSubject {
-    return toSubject('ackedMsgId' in payload ? { type: 'ack', payload } : { type: 'nack', payload });
+    return 'ackedMsgId' in payload ? toALReceiptAckSubject(payload) : toSubject({ type: 'nack', payload });
+}
+
+export function toALReceiptAckSubject(payload: ALAckPayload): ALReceiptAckSubject {
+    return toSubject({ type: 'ack', payload });
 }
 
 export function toALReceiptStatementHistory(
     acks: readonly ALAckPayload[],
     nacks: readonly ALNackPayload[]
 ): ALReceiptStatementHistory {
-    return { acks: acks.map(toALReceiptStatementSubject), nacks: nacks.map(toALReceiptStatementSubject) };
+    return { acks: acks.map(toALReceiptAckSubject), nacks: nacks.map(toALReceiptStatementSubject) };
 }
 
 /**
@@ -95,7 +104,7 @@ export function toFirstOfEachALReceiptStatement(controls: readonly ALReceiptCont
     return controls.filter((_control, index) => firsts.has(index));
 }
 
-function toSubject(control: ALReceiptControl): ALReceiptStatementSubject {
+function toSubject<C extends ALReceiptControl>(control: C): ALReceiptStatementSubject & { readonly control: C; } {
     let signedContent: string | undefined;
     return { control, readSignedContent: () => (signedContent ??= toALReceiptProofSigningInput(control)) };
 }
