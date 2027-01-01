@@ -97,5 +97,5 @@ function toRemovalMessage({ username, historyKeptUntilEpochMs, keptRooms }: Admi
         ? ''
         : ` Still listed as a member in: ${keptRooms.map((room) => room.groupId).join(', ')}. Close these rooms.`;
     return `${username} is removed. The history of rooms names its account id until ${history}. ` +
-        `Its edits in shared documents stay.${rooms}`;
+        `Its edits in shared documents stay, without the username.${rooms}`;
 }
