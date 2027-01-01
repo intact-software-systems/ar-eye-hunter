@@ -13,10 +13,13 @@ import {
     runCommand,
     type BackupSite,
     type BackupStatus,
+    type CommandOutcome,
     type ServerMachine
 } from './create-backup-site.ts';
 
 const TEST_MS = 900_000;
+const STATUS_WAIT_MS = 240_000;
+const INTERRUPTED_RESTORE_SECONDS = 120;
 // A WAL file is handed over after at most a minute, and copying it takes time as well.
 const MAX_LOSS_SECONDS = 120;
 const DATABASE_PASSWORD = 'a'.repeat(64);
@@ -50,20 +53,33 @@ async function readMomentAfterNow(machine: ServerMachine): Promise<string> {
     return moment;
 }
 
-/** Waits for a status the machine's own minute job recorded. */
-async function waitForStatus(machine: ServerMachine, isWanted: (status: BackupStatus) => boolean): Promise<BackupStatus> {
-    const deadline = Date.now() + 240_000;
+interface StatusWait {
+    readonly read: () => Promise<BackupStatus | null>;
+    readonly isWanted: (status: BackupStatus) => boolean;
+    readonly pauseMs: number;
+}
+
+async function readUntilStatus({ read, isWanted, pauseMs }: StatusWait): Promise<BackupStatus> {
+    const deadline = Date.now() + STATUS_WAIT_MS;
     while (true) {
-        const read = await machine.run('cat /var/lib/rallar-database-backup/status.json');
-        const status = read.exitCode === 0 ? JSON.parse(read.output) as BackupStatus : null;
+        const status = await read();
         if (status !== null && isWanted(status)) {
             return status;
         }
         if (Date.now() > deadline) {
-            throw new Error(`The status did not come:\n${read.output}`);
+            throw new Error(`The wanted status did not come within ${STATUS_WAIT_MS / 1000} s. The last one:\n${JSON.stringify(status, null, 4)}`);
         }
-        await delay(1_000);
+        await delay(pauseMs);
     }
+}
+
+/** Waits for a status the machine's own minute job recorded. */
+async function waitForStatus(machine: ServerMachine, isWanted: (status: BackupStatus) => boolean): Promise<BackupStatus> {
+    const read = async () => {
+        const file = await machine.run('cat /var/lib/rallar-database-backup/status.json');
+        return file.exitCode === 0 ? JSON.parse(file.output) as BackupStatus : null;
+    };
+    return await readUntilStatus({ read, isWanted, pauseMs: 1_000 });
 }
 
 const isHealthyAfter = (epochMs: number) => (status: BackupStatus) => status.state === 'healthy' && Date.parse(status.newestArchivedWal!.archivedAt) >= epochMs;
@@ -72,10 +88,8 @@ const isHealthyAfter = (epochMs: number) => (status: BackupStatus) => status.sta
 async function copyNow(machine: ServerMachine): Promise<void> {
     const second = Math.floor(Date.now() / 1000) * 1000;
     await machine.expectRun('cd / && runuser -u postgres -- psql -Atqc "SELECT pg_switch_wal()"');
-    while (!isHealthyAfter(second)(await machine.recordStatus())) {
-        // systemd refuses a job that starts more than five times in ten seconds.
-        await delay(3_000);
-    }
+    // systemd refuses a job that starts more than five times in ten seconds.
+    await readUntilStatus({ read: machine.recordStatus, isWanted: isHealthyAfter(second), pauseMs: 3_000 });
 }
 
 async function startCopiedMachine(site: BackupSite, role: 'api' | 'games'): Promise<ServerMachine> {
@@ -149,7 +163,9 @@ describe.concurrent('database backups when a server is lost', () => {
         expect(await machine.query('SELECT count(*) FROM saved')).toBe('0');
         await machine.query('INSERT INTO saved (id) VALUES (3)');
         await copyNow(machine);
-        await expectRestoreGoesOnAfterRecovery(machine);
+        await expectRestoreEndsBeforeNewTimeline(machine);
+        expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });
+        await expectRestoreGoesOnInNewTimeline(machine);
         expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });
 
         // A damaged database cannot say which copies are its own, so the restore names this server too.
@@ -426,30 +442,89 @@ async function expectRefusedRoles(machine: ServerMachine): Promise<void> {
     await expectUntouched(machine);
 }
 
-/** The connection is lost while the files come back. Docker may start a command with this signal ignored, hence env. */
-async function expectInterruptedRestore(machine: ServerMachine): Promise<void> {
-    const interrupted = await machine.run(
-        `env --default-signal=HUP setsid /controller/23-restore-database.sh --old-server-is-off >/restore.log 2>&1 & restore=$!
-        until ls -d /var/lib/postgresql/16/main.before-restore-* >/dev/null 2>&1 && pgrep -x pgbackrest >/dev/null; do sleep 0.05; done
-        kill -HUP -- "-$restore"; status=0; wait "$restore" || status=$?; cat /restore.log; exit "$status"`
+interface RestoreInterruption {
+    readonly signal: 'HUP' | 'INT';
+    readonly options: string;
+    /** A shell condition that holds from the moment on at which the signal comes. */
+    readonly isDue: string;
+}
+
+/** Sends the signal until the restore ends. Docker may start a command with a signal ignored, hence env. */
+async function interruptRestore(machine: ServerMachine, { signal, options, isDue }: RestoreInterruption): Promise<CommandOutcome> {
+    return await machine.run(
+        `env --default-signal=${signal} setsid /controller/23-restore-database.sh ${options} >/restore.log 2>&1 & restore=$!
+        give_up() { echo "$1"; cat /restore.log; ps ax -o pid,etimes,args | grep -E 'postgres|systemctl'; exit 99; }
+        until ${isDue}; do kill -0 "$restore" 2>/dev/null || give_up 'The restore ended before the signal.'; sleep 0.02; done
+        deadline=$((SECONDS + ${INTERRUPTED_RESTORE_SECONDS}))
+        while kill -${signal} -- "-$restore" 2>/dev/null; do
+            ((SECONDS < deadline)) || give_up 'The restore still ran ${INTERRUPTED_RESTORE_SECONDS} s after the signal.'
+            sleep 0.2
+        done
+        status=0; wait "$restore" || status=$?; cat /restore.log; exit "$status"`
     );
+}
+
+/** The connection is lost while the files come back. */
+async function expectInterruptedRestore(machine: ServerMachine): Promise<void> {
+    const interrupted = await interruptRestore(machine, {
+        signal: 'HUP',
+        options: '--old-server-is-off',
+        isDue: '{ ls -d /var/lib/postgresql/16/main.before-restore-* && pgrep -x pgbackrest; } >/dev/null 2>&1'
+    });
     expect(interrupted.exitCode, interrupted.output).toBe(1);
     expect(interrupted.output).toContain('The database is as it was');
     await expectUntouched(machine);
 }
 
-/** Ctrl-C from the moment PostgreSQL leaves recovery: the storage then holds the new timeline, so only going on is safe. */
-async function expectRestoreGoesOnAfterRecovery(machine: ServerMachine): Promise<void> {
-    const interrupted = await machine.run(
-        `env --default-signal=INT setsid /controller/23-restore-database.sh --replace-existing-database >/restore.log 2>&1 & restore=$!
-        recovery=/var/lib/postgresql/16/main/recovery.signal
-        until [[ -e $recovery ]]; do sleep 0.02; done; while [[ -e $recovery ]]; do sleep 0.02; done
-        while kill -INT -- "-$restore" 2>/dev/null; do sleep 0.2; done
-        status=0; wait "$restore" || status=$?; cat /restore.log; exit "$status"`
-    );
+/**
+ * Ctrl-C after PostgreSQL removed recovery.signal and before it is in its new timeline. The storage answers slowly there,
+ * and clients are in the middle of a query that does not end at once.
+ */
+async function expectRestoreEndsBeforeNewTimeline(machine: ServerMachine): Promise<void> {
+    const timeline = await readTimeline(machine);
+    await machine.expectRun(`mv /usr/bin/pgbackrest /usr/bin/pgbackrest.kept
+        cat >/usr/bin/pgbackrest <<'EOF_PGBACKREST'
+#!/bin/bash
+if [[ " $* " == *" archive-get "*".history "* && ! -e /var/lib/postgresql/16/main/recovery.signal ]]; then touch /tmp/ends-recovery; sleep 20; fi
+exec /usr/bin/pgbackrest.kept "$@"
+EOF_PGBACKREST
+        chmod 0755 /usr/bin/pgbackrest
+        cat >/client.sh <<'EOF_CLIENT'
+while true; do psql -Atqc "SELECT md5(repeat(repeat('x', 1000000), 400))"; done
+EOF_CLIENT
+        for client in 1 2; do systemd-run --quiet --unit "client-$client" --uid postgres --property WorkingDirectory=/ bash /client.sh; done`);
+    const interrupted = await interruptRestore(machine, {
+        signal: 'INT',
+        options: '--replace-existing-database',
+        isDue: '[[ -e /tmp/ends-recovery ]]'
+    });
+    await machine.expectRun('systemctl stop client-1 client-2; mv /usr/bin/pgbackrest.kept /usr/bin/pgbackrest');
+    expect(interrupted.exitCode, interrupted.output).toBe(1);
+    expect(interrupted.output).toContain('The database is as it was');
+    expect(await readTimeline(machine)).toBe(timeline);
+    // With a client connected PostgreSQL may never end a smart shutdown that comes while it ends its recovery.
+    expect(await machine.expectRun('cat /var/log/postgresql/postgresql-16-main.log')).not.toContain('received smart shutdown request');
+    await copyNow(machine);
+}
+
+/** Ctrl-C from the moment PostgreSQL is in its new timeline: the storage gets that timeline, so only going on is safe. */
+async function expectRestoreGoesOnInNewTimeline(machine: ServerMachine): Promise<void> {
+    const newTimeline = parseInt(await readTimeline(machine), 16) + 1;
+    const interrupted = await interruptRestore(machine, {
+        signal: 'INT',
+        options: '--replace-existing-database',
+        isDue:
+            `/usr/lib/postgresql/16/bin/pg_controldata /var/lib/postgresql/16/main 2>/dev/null | grep -qE "^Latest checkpoint's TimeLineID: +${newTimeline}$"`
+    });
     expect(interrupted.exitCode, interrupted.output).toBe(0);
+    expect(parseInt(await readTimeline(machine), 16)).toBe(newTimeline);
     expect(await machine.expectRun('systemctl is-active rallar-database-backup.timer rallar-database-backup-status.timer')).toBe('active\nactive');
     await copyNow(machine);
+}
+
+/** The number of the history the database writes, as in the names of its WAL files. */
+async function readTimeline(machine: ServerMachine): Promise<string> {
+    return await machine.query('SELECT substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8)');
 }
 
 /** A shell command that overwrites a few bytes in a stored file. */
