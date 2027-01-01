@@ -74,11 +74,14 @@ it('returns a refusal as a value and rejects the answer to another change', asyn
 });
 
 it('refuses a value that is not JSON before any request', async () => {
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', async (path: string) => {
+        paths.push(path);
+        return Response.json({ status: 'appended', move });
+    });
     const moveList = createMoveList();
     await expect(moveList.append({ listId: 'list-1', expectedNumber: 1, value: { x: Infinity }, requestId })).rejects.toThrow();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(paths).toEqual([]);
 });
 
 it('reads one page from the asked move and rejects a page that starts elsewhere', async () => {
