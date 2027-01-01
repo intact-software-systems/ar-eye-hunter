@@ -106,8 +106,8 @@ Previewing formations or choosing a unit leaves the deadline unchanged.
 Spectators and paired TVs see only markers, public reveals and public moves.
 For a shared Tournament Night station, hand it over before **Ready for turn**.
 The station receives the active seat’s view and covers it between turns.
-The referee replays private orders after a tournament restart and checks
-the entire position before resuming.
+After a restart, the persistent Node referee replays private orders and
+checks the entire position before resuming.
 
 **Signal Runs** is a private tile game for two to four players. Each colour, marked
 A–D, has one signal of each number 1–7. Take five apiece and leave the rest
@@ -480,12 +480,37 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
 
 ```json
 [
-  "checkers", "hex", "festival-faces", "ridge-lines", "night-market",
-  "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
-  "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
-  "four-in-a-row", "reversi", "battleship", "nine-mens-morris", "mancala", "hnefatafl",
-  "ludo", "chinese-checkers", "backgammon", "dominoes", "chess", "shogi", "xiangqi",
-  "go", "go-13", "go-19"
+  "checkers",
+  "hex",
+  "festival-faces",
+  "ridge-lines",
+  "night-market",
+  "waypoints",
+  "lantern-case",
+  "word-ferries",
+  "black-hole",
+  "stigespill",
+  "stigespill-tactical",
+  "sugoroku",
+  "harbor-tiles",
+  "mist-patrol",
+  "signal-runs",
+  "four-in-a-row",
+  "reversi",
+  "battleship",
+  "nine-mens-morris",
+  "mancala",
+  "hnefatafl",
+  "ludo",
+  "chinese-checkers",
+  "backgammon",
+  "dominoes",
+  "chess",
+  "shogi",
+  "xiangqi",
+  "go",
+  "go-13",
+  "go-19"
 ]
 ```
 
@@ -696,8 +721,8 @@ Once both seats confirm, a trusted shared station receives the current player's
 view, including any private preview, goal, evidence, cargo, rack, formation, fleet or hand.
 **Ready for turn** uncovers it locally. Hiding the page or submitting a move
 covers it again. Use separate phones when players need stronger privacy.
-The referee stores the initial deal or deployment orders with the active
-assignment so it can check the position on restart.
+The persistent Node referee stores the initial deal or deployment orders
+with the active assignment so it can check the position on restart.
 
 For a physical board, each phone user reports their own result. Ask each player without
 a phone for their answer and record it separately. Correct any disagreement before
@@ -705,8 +730,8 @@ choosing **Witness agreement**. Two matching phone reports advance immediately.
 
 Set **TV view** to **Auto**, **Bracket**, **Both tables** or a featured table. The final
 takes priority. When no match is active, Auto shows the public final board for
-twelve seconds before returning to the draw. Reusing the table or restarting
-the referee clears the board and keeps the score.
+twelve seconds before returning to the draw. Reusing the table clears the
+board and keeps the score. Restarting the persistent Node referee does the same.
 
 On a phone, **Enable match calls** opts the current entrant into local
 notifications while Tournament Night stays open. A tap focuses the table. Confirm your
@@ -726,7 +751,11 @@ paired TV require the referee to send `cup.finishes`, even when no games have fi
 If you roll back the browser build, keep the current referee running. Open tabs and
 installed apps may still run the newer client.
 
-One referee process owns the private database in `~/.rallar/table/referee-<port>`.
+For tournament recovery after a restart, use the persistent Node referee.
+The Cloudflare Worker keeps tournament state only in memory. Restarting its
+referee loses the bracket, active assignments and accepted results.
+
+One Node referee process owns the private database in `~/.rallar/table/referee-<port>`.
 The referee opens it on demand. Keep the same server account and port for recovery.
 The Rallar guest event must still be active. A restart of the in-memory guest API
 ends those sessions. A referee restart alone requires pairing screens again.
