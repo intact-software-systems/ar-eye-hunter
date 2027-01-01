@@ -27,13 +27,6 @@ export interface AccountRemovalCommandBase {
 export interface CloseAccountCommand extends AccountRemovalCommandBase {
     readonly username: string;
     readonly confirmUsername: string;
-    readonly continuation: AccountRemovalContinuation | null;
-}
-
-/** Closes the account of an unfinished removal once more, under its id: the name may belong to somebody else by then. */
-export interface AccountRemovalContinuation {
-    readonly clientId: string;
-    readonly continuedAtEpochMs: number;
 }
 
 export interface AccountClosed {
@@ -63,7 +56,7 @@ export function decodeCloseAccountCommand(value: unknown): CloseAccountCommand {
     const command = requireRecord(value, label);
     requireExactKeys(
         command,
-        ['administrator', 'requestId', 'capturedAtEpochMs', 'username', 'confirmUsername', 'continuation'],
+        ['administrator', 'requestId', 'capturedAtEpochMs', 'username', 'confirmUsername'],
         label
     );
     requireString(command.username, `${label} username`);
@@ -71,18 +64,8 @@ export function decodeCloseAccountCommand(value: unknown): CloseAccountCommand {
     return {
         ...decodeCommandBase(command, label),
         username: command.username,
-        confirmUsername: command.confirmUsername,
-        continuation: command.continuation === null ? null : decodeContinuation(command.continuation)
+        confirmUsername: command.confirmUsername
     };
-}
-
-function decodeContinuation(value: unknown): AccountRemovalContinuation {
-    const label = 'Close account continuation';
-    const continuation = requireRecord(value, label);
-    requireExactKeys(continuation, ['clientId', 'continuedAtEpochMs'], label);
-    requireString(continuation.clientId, `${label} clientId`);
-    requireEpoch(continuation.continuedAtEpochMs, `${label} continuedAtEpochMs`);
-    return { clientId: continuation.clientId, continuedAtEpochMs: continuation.continuedAtEpochMs };
 }
 
 export function decodeEraseAccountPageCommand(value: unknown): EraseAccountPageCommand {

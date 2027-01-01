@@ -44,6 +44,8 @@ export interface AccountPageRead extends AccountRemovalAuthorityRead {
     /** Whether a party, an invitation or a match search still names the account. */
     readonly stillNamed: boolean;
     readonly account: RuntimeStateEntryValue<PersistedAuthUser> | null;
+    /** The account's own friend list, which each page shortens by its friends, so that no friendship is left half. */
+    readonly ownFriendList: FriendsProfileRead | null;
     /** The friend lists of other people that name the account: this page of them. */
     readonly friendLists: readonly FriendsProfileRead[];
     /** The rows of the account itself: this page of them. */
@@ -134,7 +136,8 @@ export function computeAccountPageErasure(
 
 function toPageWrites({ clientId }: EraseAccountPageCommand, read: AccountPageRead) {
     return [
-        ...read.friendLists.map((friendList) => toFriendListUpdate(friendList, clientId)),
+        ...read.friendLists.map((friendList) => toFriendListUpdate(friendList, [clientId])),
+        ...toOwnFriendListWrites(read),
         ...read.rows.map(({ namespace, key, revision }) => ({
             namespace,
             key,
@@ -149,7 +152,24 @@ export function isNamedInFriendList(profile: FriendsProfile, clientId: string): 
         profile.invitations.some((invitation) => invitation.senderPrincipalId === clientId);
 }
 
-function toFriendListUpdate({ entry, profile }: FriendsProfileRead, clientId: string): RuntimeStateGuardedBatchGuard {
+/** The list itself goes with the last page of friend lists. */
+function toOwnFriendListWrites(
+    { ownFriendList, friendLists, finished }: AccountPageRead
+): readonly RuntimeStateGuardedBatchGuard[] {
+    if (ownFriendList === null || ownFriendList.entry === null) {
+        return [];
+    }
+    if (!finished) {
+        return [toFriendListUpdate(ownFriendList, friendLists.map(({ profile }) => profile.principalId))];
+    }
+    const { key, revision } = ownFriendList.entry;
+    return [{ operation: 'delete', namespace: FRIENDS_PROFILE_NAMESPACE, key, expectedRevision: revision }];
+}
+
+function toFriendListUpdate(
+    { entry, profile }: FriendsProfileRead,
+    removedIds: readonly string[]
+): RuntimeStateGuardedBatchGuard {
     if (entry === null) {
         throw new TypeError('A friend list that names an account is a stored row');
     }
@@ -159,8 +179,8 @@ function toFriendListUpdate({ entry, profile }: FriendsProfileRead, clientId: st
         key: friendsProfileKey(profile.principalId),
         value: JSON.stringify({
             ...profile,
-            contacts: profile.contacts.filter((contact) => contact.principalId !== clientId),
-            invitations: profile.invitations.filter((invitation) => invitation.senderPrincipalId !== clientId)
+            contacts: profile.contacts.filter((contact) => !removedIds.includes(contact.principalId)),
+            invitations: profile.invitations.filter((invitation) => !removedIds.includes(invitation.senderPrincipalId))
         }),
         expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
         expectedRevision: entry.revision

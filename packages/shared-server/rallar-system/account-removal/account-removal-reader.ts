@@ -53,7 +53,10 @@ const NO_ROWS: AccountRowsRead = { rows: { before: [], last: [] }, stillNamed: f
 
 export namespace AccountRemovalReader {
     export interface Dependencies {
-        readonly runtime: Pick<RuntimeStateRepositoryLike, 'readRuntimeStateBatch' | 'findEntriesByPrefixPage'>;
+        readonly runtime: Pick<
+            RuntimeStateRepositoryLike,
+            'readRuntimeStateBatch' | 'findEntry' | 'findEntriesByPrefixPage'
+        >;
         readonly database: PSqlSql;
         readonly users: AuthUserRepository;
         readonly sessions: AuthSessionRepository;
@@ -78,8 +81,7 @@ export class AccountRemovalReader {
 
     async readClosure(command: CloseAccountCommand, traceId: string): Promise<AccountClosureRead> {
         const { users, sessions } = this.dependencies;
-        const clientId = command.continuation?.clientId ??
-            (await users.findByUsername(command.username))?.clientId ?? null;
+        const clientId = (await users.findByUsername(command.username))?.clientId ?? null;
         // Before the sessions: a sign-in that commits after this read then conflicts with the closure.
         const fence = clientId === null ? null : await sessions.findAccountSessionFenceEntry(clientId) ?? null;
         const byClientId = clientId === null ? null : await users.findByClientIdEntry(clientId) ?? null;
@@ -118,6 +120,7 @@ export class AccountRemovalReader {
             removalSession: await this.dependencies.sessions.findSessionBySessionIdEntry(command.removalSessionId) ??
                 null,
             stillNamed,
+            ownFriendList: command.scope === 'friend-lists' ? await this.readOwnFriendList(command.clientId) : null,
             friendLists: friendLists.slice(0, FRIEND_LISTS_PER_PAGE),
             rows: page.rows,
             documents: documents.slice(0, DOCUMENTS_PER_PAGE),
@@ -149,6 +152,13 @@ export class AccountRemovalReader {
             bySession,
             byToken: await sessions.findSessionByAccessTokenDigestEntry(bySession.value.accessTokenDigest) ?? null
         })));
+    }
+
+    private async readOwnFriendList(clientId: string): Promise<FriendsProfileRead> {
+        return decodeFriendsProfileRead(
+            clientId,
+            await this.dependencies.runtime.findEntry(FRIENDS_PROFILE_NAMESPACE, friendsProfileKey(clientId))
+        );
     }
 
     /** One more than a page at most: whether more remain is all the page needs to know. */
@@ -197,6 +207,7 @@ export class AccountRemovalReader {
             )
         );
         const own = await this.readSelections([
+            // A connection that closes after the last page of friend lists stores the empty list again.
             toKeySelector(FRIENDS_PROFILE_NAMESPACE, friendsProfileKey(clientId)),
             toKeySelector(AUTH_PASSWORD_RESETS_NAMESPACE, authClientIdKey(clientId))
         ]);

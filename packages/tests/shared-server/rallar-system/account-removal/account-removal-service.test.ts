@@ -65,19 +65,77 @@ describe('the removal of an account', { timeout: 60_000 }, () => {
         }
     });
 
-    it('continues after an hour with a session that is live again', async () => {
+    it('leaves no half of a friendship when it is interrupted and the account is unblocked', async () => {
         const world = await createRemovalTestWorld();
         try {
+            await world.befriendEveryone();
+            await putAccount(world.users, 'friend-7', 'friend-7');
             world.interruptNextDeparture();
-            const interrupted = await world.remove();
+            expect((await world.remove()).left?.status).toBe(503);
+            await world.unblock();
+
+            expect((await world.changeFriends({ action: 'remove', principalId: 'friend-7' })).right)
+                .toMatchObject({ status: 'refused', code: 'request-unavailable' });
+            expect((await world.changeFriends({ action: 'request', username: 'friend-7' })).right)
+                .toMatchObject({ status: 'applied' });
+        }
+        finally {
+            await world.close();
+        }
+    });
+
+    it('keeps the friendships whole that a stop between two pages of friend lists has not reached', async () => {
+        const world = await createRemovalTestWorld();
+        try {
+            await world.befriendEveryone();
+            await putAccount(world.users, 'friend-0', 'friend-0');
+            world.refuseNextPage(({ scope, page }) => scope === 'friend-lists' && page === 1);
+            expect((await world.remove()).left?.status).toBe(503);
+            await world.unblock();
+
+            expect((await world.changeFriends({ action: 'remove', principalId: 'friend-7' })).right)
+                .toMatchObject({ status: 'applied' });
+            expect((await world.changeFriends({ action: 'request', username: 'friend-0' })).right)
+                .toMatchObject({ status: 'applied' });
+        }
+        finally {
+            await world.close();
+        }
+    });
+
+    it('deletes the friend list that a closing connection stores again during the removal', async () => {
+        const world = await createRemovalTestWorld();
+        try {
+            await world.befriendEveryone();
+            world.observePartyDeparture(world.closeConnection);
+
+            expect((await world.remove()).right?.clientId).toBe('client-player');
+
+            expect(await world.readRowsNaming('client-player')).toEqual([]);
+        }
+        finally {
+            await world.close();
+        }
+    });
+
+    it('asks for a new request after an hour, which runs every page again', async () => {
+        const world = await createRemovalTestWorld();
+        try {
+            await world.befriendEveryone();
+            world.interruptNextDeparture();
+            expect((await world.remove()).left?.status).toBe(503);
+            await world.befriendEveryone();
             world.advanceClock(61 * 60_000);
 
-            const continued = await world.remove();
+            expect((await world.remove()).left).toMatchObject({
+                status: 409,
+                message: expect.stringContaining('Send the removal again')
+            });
+            expect(world.departures).toEqual([]);
+            expect((await world.remove({ requestId: 'new-request' })).right?.clientId).toBe('client-player');
 
-            expect(interrupted.left?.status).toBe(503);
-            expect(continued.right).toMatchObject({ endedSessionCount: 1, removedAtEpochMs: REMOVAL_TEST_NOW });
-            expect(world.departures[0]?.session.expiresAtEpochMs).toBeGreaterThan(REMOVAL_TEST_NOW + 61 * 60_000);
             expect(await world.readRowsNaming('client-player')).toEqual([]);
+            expect((await world.remove()).left?.status).toBe(404);
         }
         finally {
             await world.close();

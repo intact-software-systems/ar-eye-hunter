@@ -69,7 +69,8 @@ interface AccountRemovalWrite {
 
 /**
  * Removes an account in steps that are each one AppInbox command. The first ends every sign-in, so an interrupted
- * removal leaves a blocked account; a repeat of the request resumes it, and gives the first answer once it is done.
+ * removal leaves a blocked account; a repeat of the request resumes it while its session lasts, and gives the first
+ * answer once it is done.
  */
 export class AccountRemovalService {
     private readonly dependencies: AccountRemovalService.Dependencies;
@@ -87,19 +88,21 @@ export class AccountRemovalService {
     async remove(input: AccountRemovalService.Input): Promise<Either<AppInboxFailure, AdminAccountRemovalResponse>> {
         const { traceId, username, confirmUsername } = input;
         const closed = await this.close.submit({
-            command: { ...toCommandBase(input), username, confirmUsername, continuation: null },
+            command: { ...toCommandBase(input), username, confirmUsername },
             traceId
         });
         if (closed.right === undefined) {
             return Either.ofLeft(closed.left!);
         }
         const account = closed.right;
-        const session = await this.openSession(input, account);
-        if (session.right === undefined) {
-            return Either.ofLeft(session.left!);
-        }
         const { administrator, requestId } = input;
-        const departure = { session: session.right, administrator, requestId, traceId };
+        const session = toAccountRemovalSession(account, requestId);
+        const lost = await readLostRemovalSession(this.dependencies, session);
+        // Once the account is gone its pages have their answer, and the session went with the last of them.
+        if (lost !== null && await this.dependencies.reader.isAccountStored(account.clientId)) {
+            return Either.ofLeft(lost);
+        }
+        const departure = { session, administrator, requestId, traceId };
         const keptRooms = await this.leaveOthers(departure);
         // A repeat beside the first delivery can lose its session because the other one finished; it has the answer.
         if (keptRooms.right === undefined && await this.dependencies.reader.isAccountStored(account.clientId)) {
@@ -114,28 +117,6 @@ export class AccountRemovalService {
             historyKeptUntilEpochMs: account.closedAtEpochMs + this.config.historyMs,
             keptRooms: erased.right.keptRooms
         });
-    }
-
-    /** A repeat after the first session ended closes the account again under a new one, unless the account is gone. */
-    private async openSession(
-        input: AccountRemovalService.Input,
-        account: AccountClosed
-    ): Promise<Either<AppInboxFailure, PersistedAuthSession>> {
-        const { requestId, traceId, username, confirmUsername } = input;
-        const { reader, nowEpochMs } = this.dependencies;
-        const session = toAccountRemovalSession(account, requestId);
-        if (
-            await readLostRemovalSession(this.dependencies, session) === null ||
-            !(await reader.isAccountStored(account.clientId))
-        ) {
-            return Either.ofRight(session);
-        }
-        const continuation = { clientId: account.clientId, continuedAtEpochMs: nowEpochMs() };
-        const reopened = await this.close.submit({
-            command: { ...toCommandBase(input), username, confirmUsername, continuation },
-            traceId
-        });
-        return reopened.mapRight((closedAgain) => toAccountRemovalSession(closedAgain, requestId));
     }
 
     /**
@@ -189,19 +170,13 @@ export class AccountRemovalService {
             encodeEnvelope: (command) => ({ data: decodeJsonWireValue(command, 'Close account command') }),
             toBinding: (command) => ({
                 contextId: `administrator=${computeSha256CanonicalJson({ id: command.administrator.clientId })}`,
-                resourceId: command.continuation === null
-                    ? command.requestId
-                    : computeSha256CanonicalJson({
-                        requestId: command.requestId,
-                        continuedAtEpochMs: command.continuation.continuedAtEpochMs
-                    })
+                resourceId: command.requestId
             }),
-            toLogicalCommand: ({ administrator, username, confirmUsername, continuation }) =>
+            toLogicalCommand: ({ administrator, username, confirmUsername }) =>
                 decodeJsonWireValue({
                     administrator: administrator.clientId,
                     username,
-                    confirmUsername,
-                    continuation
+                    confirmUsername
                 }, 'Logical close account command'),
             materialize: (command) => ({ ...command, capturedAtEpochMs: nowEpochMs() }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Closed account'),

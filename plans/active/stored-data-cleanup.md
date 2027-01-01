@@ -162,10 +162,10 @@ Built as slice 4; the choices are in [D1505](../../docs/decisions/alm/d1505.md),
 [hosted accounts](../../docs/hosted-accounts.md#delete-a-players-data). One request runs these steps, each an AppInbox command of its own:
 
 1. Block the account and end its sessions.
-2. Remove the entry in the friends of others, 50 lists a transaction.
+2. Remove the entry in the friends of others, 50 lists a transaction, and the same friends from the player's own list. The last of them deletes that list.
 3. Leave the party, a match search and the rooms with the existing commands. An owned room goes to another member, or closes.
 4. Remove the personal documents, 5 a transaction.
-5. Remove the friends profile, principal, devices, an unused code for a new password and the account, 100 rows a transaction. The
+5. Remove the principal, devices, a friend list that a closing connection stored again, an unused code for a new password and the account, 100 rows a transaction. The
    account and its username go together, last.
 
 A search of every table on PostgreSQL, before and after, for a player with a friend, a party, two owned rooms, a joined room, a personal and a

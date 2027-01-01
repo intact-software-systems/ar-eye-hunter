@@ -135,10 +135,10 @@ phone and needs no step on a server. **Nothing brings the account back.**
 
 1. In the console, open **Advanced** and then **Player accounts**.
 2. Type the username. Type it once more below, in **Type the username again to remove the account**.
-3. Choose **Remove account for good**. If the connection breaks, choose **Continue the removal of** the player, the
-   same day or later. Until it is finished the account is blocked, and the other actions of the panel wait.
-4. If the console says **Send the removal again**, someone else removed the account at the same time, or something still
-   named it. Do step 2 and 3 once more.
+3. Choose **Remove account for good**. If the connection breaks, choose **Continue the removal of** the player within
+   an hour. Until it is finished the account is blocked, and the other actions of the panel wait.
+4. If the console says **Send the removal again**, more than an hour has passed, someone else removed the account at the
+   same time, or something still named it. Do step 2 and 3 once more.
 
 What happens at once:
 

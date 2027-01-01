@@ -12,6 +12,7 @@ import { AccountRemovalService } from '@shared-server/rallar-system/account-remo
 import type { AccountDeparture } from '@shared-server/rallar-system/account-removal/account-room-departure.ts';
 import { toTerminalAppInboxFailure, type AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { authClientIdKey } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import { AUTH_PASSWORD_RESETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/persisted-password-reset.ts';
@@ -19,9 +20,12 @@ import {
     CLIENT_STATE_INSTANCES_NAMESPACE,
     CLIENT_STATE_PRINCIPALS_NAMESPACE
 } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import { FriendsAccountDirectory } from '@shared-server/rallar-system/friends/friends-account-directory.ts';
 import { FRIENDS_PROFILE_NAMESPACE, friendsProfileKey } from '@shared-server/rallar-system/friends/friends-profile.ts';
 import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
+import { FriendsService } from '@shared-server/rallar-system/friends/friends-service.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import type { FriendsRequest } from '@shared/api/friends/friends-request.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -42,6 +46,7 @@ export async function createRemovalTestWorld() {
     const sessions = new AuthSessionRepository(runtime);
     const { inbox, reader } = createRemovalQueue(storage.sql);
     const removal = createObservedRemoval({ database: storage.sql, runtime, users, sessions, inbox });
+    const friends = createFriendsService({ runtime, users, sessions, inbox });
     inbox.start();
     await putAccount(users, 'client-player', 'Player');
     await putAccount(users, 'operator', 'operator');
@@ -58,6 +63,12 @@ export async function createRemovalTestWorld() {
             await putPlayerRow(runtime, { namespace, key: PLAYER_SCOPE_KEY, value: { ...PLAYER_SCOPE, ...value } }),
         putPasswordReset: async (clientId: string) => await putPasswordReset(runtime, clientId),
         befriendEveryone: async () => await befriendEveryone(runtime),
+        /** What a connection of the player stores when it closes: the list as it is now, also when none is stored. */
+        closeConnection: async () => await putFriends(runtime, 'client-player', []),
+        unblock: async () => await putAccount(users, 'client-player', 'Player'),
+        /** One friend action of the player in a new session, which needs an account that may sign in. */
+        changeFriends: async (request: FriendsRequest) =>
+            await runWithQueue(reader, submitFriendsRequest(friends, await putSession(sessions, 'client-player', 'player'), request)),
         readRowsNaming: async (text: string) => await readRowsNaming(storage.sql, text),
         remove: async (changes: Partial<AccountRemovalService.Input> = {}) =>
             await runWithQueue(
@@ -72,6 +83,38 @@ export async function createRemovalTestWorld() {
                 })
             )
     };
+}
+
+function createFriendsService({ runtime, users, sessions, inbox }: Omit<RemovalStorage, 'database'>): FriendsService {
+    return new FriendsService({
+        timing: undefined,
+        appInbox: inbox,
+        profiles: new FriendsRepository(runtime),
+        authSessions: sessions,
+        accounts: new FriendsAccountDirectory(users, []),
+        groups: { readSnapshotWithAuthorityGuard: async () => undefined },
+        nowEpochMs: () => REMOVAL_TEST_NOW
+    }, {
+        serviceId: 'removal-test',
+        finishedRetentionMs: 60_000,
+        partyOffersEnabled: false,
+        maxContacts: FRIEND_COUNT,
+        maxInvitations: 20,
+        invitationLifetimeMs: 60_000
+    });
+}
+
+async function submitFriendsRequest(friends: FriendsService, session: IssuedAuthSession, request: FriendsRequest) {
+    const command = {
+        principalId: session.clientId,
+        sessionId: session.sessionId,
+        sessionIssuedAtEpochMs: session.issuedAtEpochMs,
+        sessionExpiresAtEpochMs: session.expiresAtEpochMs,
+        requestId: crypto.randomUUID(),
+        request,
+        capturedAtEpochMs: null
+    };
+    return await friends.mutate.submit({ command, traceId: 'friends-trace' });
 }
 
 interface RemovalStorage {

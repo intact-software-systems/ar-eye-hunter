@@ -5,7 +5,7 @@ import type { PersistedAuthSession } from '../auth/persistence/persisted-auth-se
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import type { AccountClosed } from './account-removal-command.ts';
 
-/** Long enough for one removal and its retries; the last page deletes the row, and a later repeat opens a new one. */
+/** Long enough for one removal and its retries; the last page deletes the row, and after the hour it takes a new request. */
 const REMOVAL_SESSION_LIFETIME_MS = 60 * 60_000;
 const REMOVAL_SESSION_ID_PREFIX = 'account-removal-';
 export const LOST_REMOVAL_SESSION_MESSAGE =
