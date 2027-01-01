@@ -810,7 +810,7 @@ Neither pilot ranks the ways.
 - **One constant came with it, 4 s:** the queue does not renew its claim on a row near the message's end. So a claim of a held row ends after 4 s and starts again. Without that, a way that opens after about 15 s was used 6 to 8 s late (measured in tests).
 - **A smaller shape was tried,** without the wait in front. It passed the same tests and cost 10 to 20 times the processor time with 40 held messages (about 2 s in 4 s against 0.1 to 0.17 s).
 - **Nothing in the product becomes needless by it.** It adds no state at relays, no timer and no word on the wire.
-- **Reviewed by an agent that did not write it.** It found no fault in the step, and one in M2's clock: the round trip was counted from the send also where the copy left later, so the next message could wait 8 s in place of 0.5 s. **M2+ gets that mended before the counted rounds,** since the edge version counts it from the copy's leaving. M2 stays as it was counted.
+- **Reviewed by an agent that did not write it.** It found no fault in the step, and one in M2's clock: the round trip was counted from the send also where the copy left later, so the next message could wait 8 s in place of 0.5 s. **M2+ has that mended since the pilot** (1bdbd0ba3, 7 lines more, the failing test first), as the edge version counts it from the copy's leaving too. M2 stays as it was counted.
 
 ### The counted test without the server
 
