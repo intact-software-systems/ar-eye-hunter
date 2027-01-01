@@ -62,16 +62,16 @@ export interface MatchmakingFinished extends MatchmakingTicket {
 
 export type MatchmakingSearchIntent =
     & MatchmakingActor
-    & Readonly<{
-        searchId: string;
-        capturedAtEpochMs: number;
-        /** Another session of the account cancels the search of a gathering only once the one that began it has ended. */
-        beganInEndedSession?: boolean;
-    }>
+    & Readonly<{ searchId: string; capturedAtEpochMs: number; }>
     & (
         | Readonly<{ action: 'start-event'; gathering: MatchmakingGathering; }>
         | Readonly<{ action: 'start-party'; party: MatchmakingPartyStart; opponents?: true; }>
-        | Readonly<{ action: 'start' | 'confirm' | 'cancel'; }>
+        | Readonly<{ action: 'start' | 'confirm'; }>
+        | Readonly<{
+            action: 'cancel';
+            /** Another session of the account cancels the search of a gathering only once the one that began it ended. */
+            beganInEndedSession: boolean;
+        }>
     );
 
 export type MatchmakingIntent = Readonly<{ action: 'expire'; }> | MatchmakingSearchIntent;

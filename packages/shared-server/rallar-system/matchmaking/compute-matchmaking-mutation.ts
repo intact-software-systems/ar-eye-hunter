@@ -238,7 +238,10 @@ function toMatchmakingIntent(
         }
         return { ...command.request, ...actor, party };
     }
-    return { ...command.request, ...actor, beganInEndedSession: read.searchBeganInEndedSession };
+    const { action, searchId } = command.request;
+    return action === 'cancel'
+        ? { ...actor, action, searchId, beganInEndedSession: read.searchBeganInEndedSession }
+        : { ...actor, action, searchId };
 }
 
 function computeMatchmakingAuthority(
