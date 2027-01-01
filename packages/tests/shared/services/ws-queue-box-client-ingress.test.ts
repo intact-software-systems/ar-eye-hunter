@@ -86,9 +86,11 @@ describe('WS client typed ingress and transport effects', () => {
 
     it.each(['owned', 'shared'] as const)('replays without new ingress when a consumer registers with an %s engine', async (ownership) => {
         const fixture = await createClientIngressFixture();
-        fixture.service.removeAnyInboxMessageCallback('test-observer');
         const message = createIncomingMessage();
-        await fixture.service.acceptIncomingMessage(message);
+        const accepted = fixture.service.acceptIncomingMessage(message);
+        // The consumer that let the message in is gone before the message is handed to it.
+        fixture.service.removeAnyInboxMessageCallback('test-observer');
+        await accepted;
         const keys = await fixture.admission.workQueue.getAllKeys();
         expect(keys).toHaveLength(1);
         expect(await fixture.admission.workQueue.getItem(keys[0])).toMatchObject({ status: 'NEW', dequeueAudit: { attempts: 0 } });
