@@ -112,7 +112,7 @@ export namespace RoomEvent {
         readonly closed: boolean;
         readonly courts: readonly (CourtSetup & {
             readonly occurrence: number;
-            readonly accepted?: true;
+            readonly accepted?: CourtReceipt['trust'];
             readonly allClaimed?: true;
             readonly availableSeats: number;
         })[];
@@ -171,16 +171,16 @@ export function projectRoomEvent(
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
     const courts = event.courts.map((court) => {
         const { groupId, capacity, activity, occurrence, seats } = court;
-        const accepted = event.receipts?.some(({ destination }) =>
+        const accepted = event.receipts?.find(({ destination }) =>
             destination.courtId === groupId && destination.occurrence === occurrence
-        );
+        )?.trust;
         return {
             groupId,
             capacity,
             ...(activity && { activity }),
             occurrence,
             ...projectCourtReadiness(court, courtDestinations, event.closed),
-            ...(accepted && { accepted: true as const }),
+            ...(accepted && { accepted }),
             availableSeats: event.closed ? 0 : capacity - seats.length
         };
     });

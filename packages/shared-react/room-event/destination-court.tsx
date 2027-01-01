@@ -25,6 +25,11 @@ const destinations = {
     }
 };
 
+const acceptedResults = {
+    'server-validated': ' result accepted',
+    'player-agreed': ' result agreed by the players'
+};
+
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
     const { activity, capacity, availableSeats, accepted } = view.courts[index];
@@ -38,7 +43,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>Table {index + 1} · {name}</span>
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
-            <p>{accepted ? name + ' result accepted' : description}</p>
+            <p>{accepted ? name + acceptedResults[accepted] : description}</p>
             <CourtActions {...props} name={name} app={app} />
         </section>
     );

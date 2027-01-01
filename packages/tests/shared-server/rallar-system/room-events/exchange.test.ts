@@ -1,15 +1,14 @@
 import { issueLaunch, redeemLaunch } from '@shared-server/rallar-system/room-events/launch/exchange.ts';
 import { createRoomEvent, projectRoomEvent } from '@shared/api/room-events/room-event.ts';
+import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
 import { expect, it } from 'vitest';
 const lobby = { applicationId: 'table', workspaceId: 'default', groupId: 'night' };
-const policy = {
+const policy: CourtDestinationPolicy = {
     activity: 'hearts',
     destination: { applicationId: 'cards', workspaceId: 'default' },
     capacity: 4,
     protocol: 'hearts.v1',
-    authority: 'cards',
-    namespace: 'cards',
-    storeName: 'hearts',
+    result: { from: 'room-save', authority: 'cards', namespace: 'cards', storeName: 'hearts' },
     launchUrl: 'https://cards.test/',
     returnUrl: 'https://table.test/'
 };

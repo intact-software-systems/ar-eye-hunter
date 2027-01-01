@@ -67,9 +67,8 @@ function receipt(activity: string, courtId: string, points: Record<string, numbe
     const room = { ...lobby, applicationId: activity, groupId: activity };
     return {
         destination: { lobby, room, matchId: activity, courtId, occurrence: 1, activity, returnUrl: 'https://night.test/' },
-        finishedAtEpochMs: 5,
+        trust: 'server-validated',
         digest: 'a'.repeat(64),
-        idempotencyKey: activity,
         awards: Object.entries(points).map(([principalId, points]) => ({ principalId, points }))
     };
 }

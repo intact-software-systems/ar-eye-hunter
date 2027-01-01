@@ -39,15 +39,14 @@ export function nightEventPolicy(origins: NightOrigins) {
             requireFullCourt: true
         }
     ];
-    const courtDestinations = games.map(({ binding, ...game }) => {
+    const courtDestinations = games.map(({ binding, authority, ...game }) => {
         const { applicationId, workspaceId, namespace, storeName } = binding;
         return {
             ...game,
             activity: storeName,
             destination: { applicationId, workspaceId },
             returnUrl: origins.night + '/',
-            namespace,
-            storeName
+            result: { from: 'room-save', authority, namespace, storeName }
         };
     });
     return decodeGuestEventPolicy({

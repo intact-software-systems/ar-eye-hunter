@@ -58,20 +58,23 @@ describe('private games on the controller API', () => {
                 activity: 'checkers',
                 launchUrl: 'https://table.rallar.app/checkers-court',
                 returnUrl,
-                capacity: 2
+                capacity: 2,
+                result: { from: 'room-save', authority: 'rallar-table', storeName: 'checkers' }
             },
             {
                 activity: 'hearts',
                 launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
-                capacity: 4
+                capacity: 4,
+                result: { from: 'room-save', authority: 'rallar-cards', storeName: 'hearts' }
             },
             {
                 activity: 'trivia',
                 launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
-                requireFullCourt: true
+                requireFullCourt: true,
+                result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
             }
         ]);
     });

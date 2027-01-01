@@ -13715,7 +13715,11 @@ components:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
                   allClaimed: { const: true, description: Every assigned player has claimed a place. }
-                  accepted: { const: true, description: The current court result was collected. }
+                  accepted:
+                    description: >-
+                      The current court result was collected. The value says who vouches for it: the game's server
+                      (`server-validated`), or every player of the match reporting the same (`player-agreed`).
+                    enum: [server-validated, player-agreed]
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.
           type: integer
