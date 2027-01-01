@@ -479,7 +479,7 @@ describe('WsQueueBoxServerService QoS runtime', () => {
             targetResolver: createTargetResolver()
         });
         onTestFinished(() => service.dispose());
-        const expiresAtMs = Date.UTC(2027, 0, 1, 0, 5, 0);
+        const expiresAtMs = Date.now() + 300_000;
         const msg = {
             ...shared.newALUnicastMessage(
                 {
