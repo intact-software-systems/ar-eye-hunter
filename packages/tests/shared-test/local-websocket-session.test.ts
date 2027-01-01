@@ -27,6 +27,7 @@ import {
     createClientSnapshot,
     createGroupSnapshot
 } from '../shared-web/state-cache/browser-state-cache-lifecycle-fixtures.ts';
+import { toALSlimWireText } from '../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { TestWebSocket } from '../shared/websocket/test-web-socket.ts';
 
 const NativeWebSocket = globalThis.WebSocket;
@@ -167,6 +168,19 @@ it('keeps raw pages separate and exposes only the complete validated 1500-sessio
     for (const page of pages) {
         socket.receive(JSON.stringify(page));
     }
+    expect(readCompletedSnapshots()).toHaveLength(1);
+});
+
+it('completes a snapshot whose pages arrive in the slim form', async () => {
+    const socket = await openSession();
+    const [firstText, ...otherTexts] = topologyPages().map(toALSlimWireText);
+    socket.receive(firstText);
+    expect(context.wsMessages.session?.[0].wireFrame).toBe(firstText);
+
+    for (const text of otherTexts) {
+        socket.receive(text);
+    }
+
     expect(readCompletedSnapshots()).toHaveLength(1);
 });
 
