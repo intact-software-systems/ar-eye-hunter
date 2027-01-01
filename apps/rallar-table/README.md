@@ -298,6 +298,9 @@ with the [platform settings](../api-v1/src/configuration/README.md) above.
       { "activity": "hex", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "reversi", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "battleship", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "nine-mens-morris", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "mancala", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "hnefatafl", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
@@ -342,8 +345,7 @@ Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-then select Checkers, Battleship, Black Hole, Stigespill Classic, Stigespill Tactical,
-Sugoroku, Mist Patrol, Signal Runs, Harbor Tiles, Hex, Reversi, Four in a Row or any of the six games above.
+then choose a game. Checkers is selected by default.
 Enter a name and optionally select **Two tables** for four simultaneous players.
 By default, both tables play the same game. To offer a different game at Table 2,
 see [Mixed two-seat tables](#mixed-two-seat-tables). Guests can check the games
@@ -457,7 +459,7 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
   "checkers", "hex", "festival-faces", "ridge-lines", "night-market",
   "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
   "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
-  "four-in-a-row", "reversi", "battleship"
+  "four-in-a-row", "reversi", "battleship", "nine-mens-morris", "mancala", "hnefatafl"
 ]
 ```
 
@@ -540,6 +542,8 @@ choice leaves the deadline unchanged. So does previewing a tile placement.
 In Checkers, finish the entire capture sequence before the deadline.
 In Hex, swapping the opening stone completes the second turn.
 In Reversi, if your opponent has to pass, you get a fresh 30 seconds for your next move.
+In Nine Men’s Morris, finish a mill by removing a piece within the same turn.
+In Mancala, landing in your store earns a fresh clock for the bonus turn if the game continues.
 The same rule applies at a computer table.
 A disconnect does not stop the clock. The player whose turn it is can still
 move if the other player disconnects. Rejoin using **Resume seat**. When
@@ -624,7 +628,8 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-Allow five minutes for Four in a Row and twenty for Stigespill Tactical.
+Allow five minutes for Four in a Row, twenty for Stigespill Tactical and Nine Men’s Morris,
+and thirty for Hnefatafl.
 Black Hole, Stigespill Classic, Sugoroku, Harbor Tiles and Festival Faces allow ten minutes.
 The other games, including Hex, Reversi and Battleship, allow fifteen minutes.
 These are planning assumptions. Players can wait for a station without losing on time.
