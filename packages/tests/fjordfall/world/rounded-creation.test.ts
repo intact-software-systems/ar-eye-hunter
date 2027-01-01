@@ -4,7 +4,7 @@ import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.t
 import { openStudio } from './open-studio.ts';
 
 const paper = createSketch();
-const grid = paper.grid.map((_, i) => Math.hypot(i % 64 - 20, Math.floor(i / 64) - 20) < 10 ? 5 : 0);
+const grid = paper.grid.map<number>((_, i) => Math.hypot(i % 64 - 20, Math.floor(i / 64) - 20) < 10 ? 5 : 0);
 
 it('shows an automatically rounded body smooth and keeps that surface when repainting', async () => {
     const studio = await openStudio();
