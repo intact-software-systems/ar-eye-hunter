@@ -738,7 +738,7 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 
 **Counted again and read by two agents that did not write this.** One counted from the raw records without knowing which way is which: every share and byte figure came out the same and the ranges within 0.5 points, and the cases of truth were told apart as above. The other held the page against the rules, the code and the records. It found the cases with a leaver, the too hard count of the retry, one share taken wrongly (1.7 points, now 2.1), and the bounds of what the stop lost. All are corrected above.
 
-**To repeat it,** as for #1626 beside T: the rounds ran from commit 3a341b1ad, and `open-joint-trial-checkouts.ts` makes each way's checkout of it. Poor is 65000 to 65019, mobile-like 65100 to 65111, seeds and options as `run-joint-trial.ts` has them. Since the rounds are over, the harness of M and M2 and its tests lie in [`m.patch`](alm-edge-reliable-rtc-joint-trial/m.patch) with their product, and no longer on the branch itself, so that the branch passes its type check. The checkouts of M and M2 get the same files as before, compared as whole trees. One line came after that comparison, in the simulated bench alone: its page lacked a function that newer product code of `main` calls.
+**To repeat it,** as for #1626 beside T: the rounds ran from commit 3a341b1ad, and `open-joint-trial-checkouts.ts` makes each way's checkout of it. Poor is 65000 to 65019, mobile-like 65100 to 65111, seeds and options as `run-joint-trial.ts` has them **at that commit.** The step's first pilot ran from 617d629d9. The branch now holds the four ways of the third test alone, and the patches of M and M2 as they were lie in those commits.
 
 ## The third test: today's way with the missing step, beside the complete edge version
 
@@ -766,6 +766,30 @@ Written on 2027-01-01, before anything of it was built or run. Read by an agent 
 - **With a server to hand over to nothing changes:** a send that the server can take goes there at once, as today.
 - **If the hold does not fit an unstored message,** the next smallest shape is a retry with a doubling wait, 250 ms to 2 s. It is then named here with the reason.
 - **Told for O+ and for M2+:** lines added and taken out, of the product and of tests, and what becomes needless.
+
+### How the four ways are built
+
+Built on 2027-01-01. `way-trees.ts` names both commits in one place: the `main` of all ways, e83ba0ea3, and that of #1626, today bf7e875ba. **When #1626 is frozen, `edgeCommit` is the one line that changes;** if its `main` moves, `mainCommit` too, and `print-way-lines.ts` stops when the two do not fit.
+
+| Way  | Its product                                                                                                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T    | That of `main`                                                                                                                                                                                                           |
+| O+   | And [o.patch](alm-edge-reliable-rtc-joint-trial/o.patch), [step.patch](alm-edge-reliable-rtc-joint-trial/step.patch)                                                                                                     |
+| M2+  | O+ and [m2.patch](alm-edge-reliable-rtc-joint-trial/m2.patch), [path-rule.patch](alm-edge-reliable-rtc-joint-trial/path-rule.patch). The files are those of 1bdbd0ba3, with D1370's rule at the place that #1626 gave it |
+| Edge | That of #1626, unchanged, with its own setting `rtc.edgeDelivery` at its default times                                                                                                                                   |
+
+**Product lines, counted alike** by `print-way-lines.ts`: O+ 619 added and 172 removed, M2+ 1,538 and 278, Edge 3,572 and 209. Of M2+'s, 223 and 14 are D1370's rule. Tests and documents are apart. This is count (a) at these commits; count (b) is not made yet.
+
+**The harness is one for all ways.** It looks into Edge's page as into the others', without a change of the product, and notes what Edge tells nobody: refused copies, copies that go again, messages left to today's way, and ends that moved since the page had stood still.
+
+- **Edge's `2750x5` moves its end and nothing else** (read in the code, and on the simulated bench the same 794 copies left at the same times with `2000x8` until after the first message ended, on one poor round). Its message ends 16.5 s after its first copy left.
+- **T, O+ and M2+ carry their receipt setting in each copy of a message, Edge does not:** 108 bytes of about 1,990, which the shipped setting would not cost them. It is told beside the bytes.
+- **With a server every way has the shipped receipt,** which ends 8 s after the first copy left.
+- **A resend of Edge goes to each missing player by their own wait,** so several may leave at about one time. Its "resends of one message" counts them all, M2+'s one for everybody missing.
+- **A first copy of Edge that found no way counts as refused and as held,** until a later copy left. One that had a way and was given up since its channel was not open or full counts as taken, as the other ways keep such a copy waiting. It is told by its reason.
+- **NACKs are counted as bytes of neither kind,** for no way, as in the finished tests.
+- **The slowed page's room has checkouts of its own,** `<way>-oldest-first`, which are the way and order.patch. The driver proves them as it does the others, and the run's `.origin.json` names them.
+- **Nobody sees a mark by chance:** a run writes its figures to `<run>.figures.json`, and `print-void-reasons.ts` tells only what is void.
 
 ### Two pilots, which do not count
 
