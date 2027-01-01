@@ -345,7 +345,11 @@ export class EdgeSenderLedger<Message> {
         if (opened.isAdmitting || ![...opened.owed.values()].some(({ dueAtMs }) => dueAtMs <= nowMs)) {
             return [];
         }
+        this.waitAsMeasured(opened, 'longer');
         const due = [...opened.owed].filter(([, { dueAtMs }]) => dueAtMs <= nowMs + this.policy.shareResendMs);
+        if (!due.some(([, { dueAtMs }]) => dueAtMs <= nowMs)) {
+            return [];
+        }
         for (const [recipient, owed] of due) {
             if (owed.dueFor === 'timeout') {
                 this.roundTrips.acceptMiss(recipient, owed.waitMs);
@@ -354,6 +358,21 @@ export class EdgeSenderLedger<Message> {
             opened.owed.set(recipient, { ...owed, waitMs, dueAtMs: nowMs + waitMs, dueFor: 'timeout' });
         }
         return due.map(([recipient]) => recipient);
+    }
+
+    /**
+     * A copy that left before the page knew how fast its network is waits by what the page knows now: confirmations of the
+     * same message tell a player who missed it from a network that is slow.
+     */
+    private waitAsMeasured(opened: OpenSend<Message>, change: 'longer' | 'shorter'): void {
+        for (const [recipient, owed] of opened.owed) {
+            const waitMs = this.roundTrips.getMeasuredWaitMs(recipient);
+            const isChanged = waitMs !== undefined &&
+                (change === 'longer' ? waitMs > owed.waitMs : waitMs < owed.waitMs);
+            if (owed.dueFor === 'timeout' && isChanged) {
+                opened.owed.set(recipient, { ...owed, waitMs, dueAtMs: owed.dueAtMs - owed.waitMs + waitMs });
+            }
+        }
     }
 
     private sendCopy(
@@ -394,7 +413,12 @@ export class EdgeSenderLedger<Message> {
     private measureRoundTrip(opened: OpenSend<Message>, { recipient, latest, nowMs }: EdgeMeasurement): void {
         const copyAtMs = latest.position === opened.position ? opened.copiesAtMs[latest.copyNumber - 1] : undefined;
         if (copyAtMs !== undefined && copyAtMs + latest.heldMs <= nowMs) {
+            const isFirst = this.roundTrips.getMeasuredWaitMs(recipient) === undefined;
             this.roundTrips.acceptRoundTrip(recipient, nowMs - copyAtMs - latest.heldMs);
+            if (isFirst) {
+                this.open.forEach((send) => this.waitAsMeasured(send, 'shorter'));
+                this.earliestDueAtMs = computeEarliestDueAtMs(this.open.values());
+            }
         }
     }
 }

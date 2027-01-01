@@ -8,8 +8,12 @@ import { EdgeSenderLedger } from '@shared/alm/edge-delivery/edge-sender-ledger.t
 
 const START_MS = 10_000;
 const ROOM = ['ann', 'bob', 'cat'];
-/** No hold, so that a copy waits its resend wait alone. */
-const POLICY: EdgeDeliverySenderPolicy = { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, confirmationHoldMs: 0 };
+/** No hold, so that a copy waits its resend wait alone, which has room here to double. */
+const POLICY: EdgeDeliverySenderPolicy = {
+    ...EDGE_DELIVERY_DEFAULT_POLICY.sender,
+    resendWait: { initialMs: 2_000, minMs: 500, maxMs: 4_000 },
+    confirmationHoldMs: 0
+};
 
 function createLedger(policy: Partial<EdgeDeliverySenderPolicy> = {}): EdgeSenderLedger<string> {
     let streams = 0;
@@ -139,11 +143,11 @@ describe('the sender ledger of edge delivery', () => {
         open(ledger, toSend('m1'), START_MS);
         ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 20);
 
-        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 2_000);
-        const second = ledger.takeDueWork(() => new Set(['bob']), START_MS + 2_000);
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 500);
+        const second = ledger.takeDueWork(() => new Set(['bob']), START_MS + 500);
         expect(second.copies).toMatchObject([{ msgId: 'm1', number: 2, position: 1, recipients: ['bob'] }]);
-        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 6_000);
-        const third = ledger.takeDueWork(everybodyIsPresent, START_MS + 6_000);
+        expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 1_500);
+        const third = ledger.takeDueWork(everybodyIsPresent, START_MS + 1_500);
         expect(third.copies).toMatchObject([{ number: 3, recipients: ['bob', 'cat'] }]);
     });
 
@@ -213,8 +217,8 @@ describe('the sender ledger of edge delivery', () => {
 
     it('answers those who ask for a gap with one shared copy, each once', () => {
         const ledger = createLedger();
-        open(ledger, toSend('m1'), START_MS);
-        open(ledger, toSend('m2'), START_MS + 100);
+        open(ledger, toSend('m1', { audience: ['ann', 'bob'] }), START_MS);
+        open(ledger, toSend('m2', { audience: ['ann', 'bob'] }), START_MS + 100);
 
         ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 200);
         ledger.acceptStatement('bob', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 220);
@@ -262,7 +266,7 @@ describe('the sender ledger of edge delivery', () => {
 
         ledger.acceptStatement('ann', toStatement([[2, 2], [4, 4]], { asksThrough: 2 }), START_MS + 100);
 
-        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 1_999).copies).toEqual([]);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 499).copies).toEqual([]);
     });
 
     it('sends nothing for a gap that did not name the asker', () => {
@@ -272,7 +276,7 @@ describe('the sender ledger of edge delivery', () => {
 
         ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 200);
 
-        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 1_999).copies).toEqual([]);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 499).copies).toEqual([]);
     });
 
     it('waits as long as the measured round trip says, without the time a confirmation was held', () => {
@@ -429,6 +433,27 @@ describe('the sender ledger of edge delivery', () => {
 
         expect(due.map(({ copies }) => copies.length)).toEqual([0, 1, 0, 0]);
         expect(due.at(-1)!.unconfirmed).toMatchObject([{ msgId: 'm1', missing: ['ann'] }]);
+    });
+
+    describe('on the first message of a page, which has measured nothing before', () => {
+        it('goes again soon to who is missing once the others confirm quickly', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1'), START_MS);
+            ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 60);
+
+            expect(ledger.getEarliestDueAtMs()).toBe(START_MS + 500);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 500).copies).toMatchObject([{ recipients: ['bob', 'cat'] }]);
+        });
+
+        it('waits longer for the others once the first confirmation shows that the network is slow', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1'), START_MS);
+            ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 1_100);
+
+            // Three times the one round trip that the page knows.
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 3_299).copies).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 3_300).copies).toMatchObject([{ recipients: ['bob', 'cat'] }]);
+        });
     });
 
     it('opens a send of the page before this one for those alone who had not confirmed, past its own bounds', () => {

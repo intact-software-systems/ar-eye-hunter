@@ -35,6 +35,12 @@ export class EdgeRoundTrips {
         return known?.roundTrip === undefined ? Math.max(known?.waitMs ?? 0, this.getPageWaitMs()) : known.waitMs;
     }
 
+    /** What the measurements alone say, of the recipient or else of the page; undefined before the first. */
+    getMeasuredWaitMs(recipient: string): number | undefined {
+        const roundTrip = this.waits.read(recipient)?.roundTrip ?? this.pageRoundTrip;
+        return roundTrip && this.toWaitMs(roundTrip);
+    }
+
     acceptRoundTrip(recipient: string, measuredMs: number): void {
         const roundTrip = toRoundTripWith(this.waits.read(recipient)?.roundTrip, measuredMs);
         this.waits.set(recipient, { roundTrip, waitMs: this.toWaitMs(roundTrip) });

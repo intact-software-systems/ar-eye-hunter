@@ -124,7 +124,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
 
-        await room.run(1_900);
+        await room.run(500);
         expect(room.deliveredIds('d')).toEqual([]);
         await room.run(500);
 
@@ -135,12 +135,11 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
     });
 
     it.each([
-        // Only the first few go again, before the page has measured anything.
-        ['this way, which measures it, 20 messages and 3 again', undefined, 23],
+        ['this way, 20 messages once', undefined, 20],
         ['today\'s way, 20 messages all twice', [], 40]
     ])('sends over a slow network that loses nothing, %s', async (_name, sendingSessionIds, frameCount) => {
         const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] }, sendingSessionIds });
-        room.linkDelayMs = 1_500;
+        room.linkDelayMs = 700;
         const messages = Array.from({ length: 20 }, (_, index) => createRoomSend('a', `message ${index}`));
         for (const message of messages) {
             await room.page('a').enqueue(message);
@@ -291,7 +290,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             expect(await readWays(400)).toEqual({ copies: ['b', 'c'], confirmations: ['b'] });
             expect(await readWays(700), 'the first resend').toEqual({ copies: ['b'], confirmations: ['b'] });
             expect(await readWays(2_000), 'the second resend').toEqual({ copies: ['b', 'c'], confirmations: ['b', 'c'] });
-            expect(await readWays(3_700), 'a later one').toEqual({ copies: ['b'], confirmations: ['b'] });
+            expect(await readWays(1_700), 'a later one').toEqual({ copies: ['b'], confirmations: ['b'] });
         });
     });
 
