@@ -256,7 +256,10 @@ describe('Hetzner distributed manifest catalog', () => {
             'apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json',
             'apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json',
             'apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json',
-            'apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json'
+            'apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json',
+            'apps/rallar-black-box/manifests/hetzner/35-publication-workload-ws-50-agent-5m-2hz.json',
+            'apps/rallar-black-box/manifests/hetzner/36-publication-workload-ws-75-agent-5m-2hz.json',
+            'apps/rallar-black-box/manifests/hetzner/37-publication-workload-ws-100-agent-5m-2hz.json'
         ]);
         expect(diagnosticPaths.filter((filePath) => !filePath.includes('/matrix/'))).toEqual([
             'apps/rallar-black-box/manifests/hetzner/diagnostic/alm-conformance-6-agent-30s.json',

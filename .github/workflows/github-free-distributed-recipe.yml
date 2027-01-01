@@ -422,7 +422,7 @@ jobs:
           fi
           while IFS= read -r agent_id; do
             [[ -z "${agent_id}" ]] && continue
-            if [[ ! "${agent_id}" =~ ^${AGENT_PREFIX}-[0-9][0-9]$ ]]; then
+            if [[ ! "${agent_id}" =~ ^${AGENT_PREFIX}-([0-9][0-9]|[1-9][0-9][0-9])$ ]]; then
               echo "::error::Role-map agent ${agent_id} must match selected agent_prefix ${AGENT_PREFIX}." >&2
               exit 1
             fi
