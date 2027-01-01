@@ -137,6 +137,51 @@ test('a Checkers host can take a seat at the second table and open Hearts', asyn
     await expect(page.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
 });
 
+test('the Battleship queue follows its game to the other table after release', async ({ page: host, browser }) => {
+    test.setTimeout(120000);
+    await startTwoTables(host, 'checkers', 'battleship');
+    const invitation = await copyInvitation(host);
+    const navy = await browser.newPage();
+    const gold = await browser.newPage();
+    try {
+        await admit(navy, invitation, 'Bea');
+        await admit(gold, invitation, 'Cam');
+        await choose(navy, 'Battleship', 2);
+        await expect(navy.getByText('Waiting for opponent')).toBeVisible();
+        await choose(gold, 'Battleship', 2);
+        await deployFleet(navy);
+        await deployFleet(gold);
+        await navy.getByRole('button', { name: 'Fire A1', exact: true }).click();
+        await expect(gold.getByText('Your turn')).toBeVisible();
+        await expect(gold.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
+
+        await host.getByRole('button', { name: 'Play Battleship' }).click();
+        const waiting = host.getByText('Waiting for a seat · Battleship');
+        await expect(waiting).toBeVisible();
+        const second = host.getByRole('region', { name: 'Table 2', exact: true });
+        await second.getByRole('button', { name: 'Release table' }).click();
+        await second.getByLabel('Next game').selectOption('checkers');
+        await second.getByRole('button', { name: 'Confirm release' }).click();
+        await expect(second.getByText('Table 2 · Checkers')).toBeVisible();
+        await expect(navy.getByRole('region', { name: 'Battleship round' })).toBeHidden();
+        await expect(waiting).toBeVisible();
+
+        const first = host.getByRole('region', { name: 'Table 1', exact: true });
+        await first.getByRole('button', { name: 'Change game' }).click();
+        await first.getByLabel('Next game').selectOption('battleship');
+        await first.getByRole('button', { name: 'Confirm change' }).click();
+        await expect(host.getByText('Your seat is ready at Table 1 · Battleship')).toBeVisible();
+        await host.getByRole('button', { name: 'Take seat' }).click();
+        await expect(host.getByText('Waiting for opponent')).toBeVisible();
+        await choose(gold, 'Battleship', 1);
+        await expect(host.getByRole('button', { name: 'Deploy fleet' })).toBeEnabled();
+        await expect(host.getByText('No moves yet')).toBeVisible();
+    }
+    finally {
+        await Promise.all([navy.close(), gold.close()]);
+    }
+});
+
 test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
     test.setTimeout(300000);
     await startTwoTables(page, 'checkers', 'hex');
@@ -221,20 +266,9 @@ test('both game selectors offer untimed human play without a computer or a Heart
     await page.getByLabel('Two tables').check();
     const first = page.getByRole('combobox', { name: 'Game', exact: true });
     const second = page.getByLabel('Game at Table 2');
-    const clock = page.getByLabel('30 seconds per turn');
+    const clock = page.getByLabel(/30 seconds per (turn|shot)/);
     const computer = page.getByLabel('Computer at Table 2');
-    const games = [
-        'Black Hole',
-        'Stigespill Classic',
-        'Stigespill Tactical',
-        'Sugoroku',
-        'Harbor Tiles',
-        'Mist Patrol',
-        'Signal Runs',
-        'Four in a Row',
-        'Hex',
-        'Reversi'
-    ];
+    const games = (await first.getByRole('option').allTextContents()).filter((game) => game !== 'Checkers');
     for (const [index, game] of games.entries()) {
         await first.selectOption({ label: game });
         await expect(second).toBeVisible();

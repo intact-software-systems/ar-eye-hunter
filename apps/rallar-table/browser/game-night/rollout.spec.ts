@@ -3,13 +3,13 @@ import { expect, test } from '@playwright/test';
 import { play } from '../players.ts';
 import { prepareDevice } from './alerts/prepare-device.ts';
 import { hostParty } from './gathering/households.ts';
+import { takeMatchedSeats } from './gathering/take-matched-seats.ts';
 import {
     copyInvitation,
     createGameNight,
     expectVisitor,
     join,
-    openInvitation,
-    takeSeat
+    openInvitation
 } from './guest-lobby.ts';
 import { toMoveButton, wonRounds } from './won-rounds.ts';
 
@@ -99,40 +99,9 @@ for (const { game, title, moves } of wonRounds) {
                 process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING === 'false',
                 'Requires matching'
             );
-            await hostParty(page, 'Blue house', '192.0.2.11');
-            const games = page.getByRole('combobox', { name: 'Match game' });
-            await expect(games).toHaveValue('checkers');
             const other = await browser.newPage();
             try {
-                await hostParty(other, 'Red house', '192.0.2.12');
-                await games.selectOption({ label: title });
-                await page.getByRole('button', { name: 'Find another party' }).click();
-                await expect(page.getByText(new RegExp('Searching for another party.*' + game))).toBeVisible();
-                await page.reload();
-                await expect(games).toHaveValue(game);
-                await expect(games).toBeDisabled();
-                await other.getByLabel('Match game').selectOption({ label: title });
-                await other.getByRole('button', { name: 'Find another party' }).click();
-                await page.getByRole('button', { name: 'Host matched Game Night' }).click();
-                const confirmation = page.getByText(title + ' on two tables');
-                await expect(confirmation).toBeVisible();
-                await page.reload();
-                await expect(confirmation).toBeVisible();
-                await expect(page.getByRole('combobox')).toHaveCount(0);
-                await page.getByLabel('Display name').fill('Alex');
-                await page.getByRole('button', { name: 'Create', exact: true }).click();
-                for (const host of [page, other]) {
-                    const invitation = host.getByRole('region', { name: 'Party invitation' });
-                    await expect(invitation.getByRole('heading')).toHaveText(title);
-                }
-                await other.getByRole('button', { name: 'Accept invitation' }).click();
-                await other.getByLabel('Player name').fill('Bea');
-                await other.getByRole('button', { name: 'Join Game Night' }).click();
-                await expectVisitor(other, title);
-                await expect(page.getByText('Table 2 · ' + title, { exact: true })).toBeVisible();
-                await takeSeat(page);
-                await expect(page.getByText('Waiting for opponent')).toBeVisible();
-                await takeSeat(other);
+                await takeMatchedSeats(page, other, { game, title });
                 for (const [index, { square, seat }] of moves.entries()) {
                     await play(seat === 1 ? page : other, [toMoveButton(game, square)]);
                     if (index === 0) {
