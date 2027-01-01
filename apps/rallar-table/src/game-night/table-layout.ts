@@ -61,6 +61,7 @@ const classicGames = [
 
 // The second-table picker and the party picker present the same games in different orders.
 export const courtGames = [...classicGames, ...rotatingGames, ...unpairedGames, fourInARowGame.id] as const;
+export const secondTableGames = ['hearts', ...courtGames] as const;
 export const gameNightCapacity = 6;
 export const matchedNight = {
     games: [...classicGames, fourInARowGame.id, ...unpairedGames, ...rotatingGames],
@@ -69,7 +70,7 @@ export const matchedNight = {
 } as const;
 
 export const tableLayouts = {
-    hearts: { capacities: [2, 4], label: 'Checkers and Hearts' },
+    hearts: { capacities: [2, 4], label: 'two seats at Table 1 and four at Table 2' },
     single: { capacities: [2], label: 'one table' },
     double: { capacities: [2, 2], label: 'two tables' },
     mixed: { capacities: [2, 1], label: 'two tables with a computer at Table 2' }
@@ -91,11 +92,11 @@ export function readLayout(capacities: ApiJsonValue | undefined) {
 }
 
 export function supportsCourtActivities(courts: readonly RoomEvent.CourtSetup[]) {
+    if (readLayout(courts.map((court) => court.capacity)) === 'hearts') {
+        return isEventGame(courts[0].activity) && courts[1].activity === 'hearts';
+    }
     if (courts.every((court) => court.activity === undefined)) {
         return true;
-    }
-    if (readLayout(courts.map((court) => court.capacity)) === 'hearts') {
-        return courts[0].activity === 'checkers' && courts[1].activity === 'hearts';
     }
     return courts.length === 2 && courts.every((court) => court.capacity === 2 && isEventGame(court.activity));
 }

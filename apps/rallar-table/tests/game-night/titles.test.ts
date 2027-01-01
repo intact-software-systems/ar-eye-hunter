@@ -62,7 +62,7 @@ it('opens mixed invitations with distinct games in either court order and preser
         timed: false,
         host: 'Bo'
     });
-    expect(readNightTitle('Checkers + Hearts · Bo')).toMatchObject({ secondGame: 'hearts' });
-    expect(readNightTitle('Festival Faces + Hearts · Bo')).toBeUndefined();
+    expect(readNightTitle('Hearts + Festival Faces · Bo')).toBeUndefined();
+    expect(readNightTitle('Festival Faces + Hearts (30s) · Bo')).toBeUndefined();
     expect(readNightTitle('Festival Faces + Festival Faces · Bo')).toBeUndefined();
 });

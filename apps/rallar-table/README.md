@@ -489,7 +489,7 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
 ]
 ```
 
-Keep `hearts` and its destination where Checkers and Hearts is enabled.
+Keep `hearts` and its destination where Table and Hearts play together.
 Mixed two-seat games use two human tables without a turn clock.
 Ludo and Chinese Checkers use two seats in events. Larger groups can still play
 Same Screen or Friend with up to four in Ludo and six in Chinese Checkers.
@@ -501,7 +501,10 @@ If both tables now play the same game, waiting players keep their original
 choice until it returns or they leave the queue. Use **Same as Table 1** when
 hosting to keep the ordinary queue, computer and tournament options.
 
-## Checkers and Hearts together
+## Table and Hearts together
+
+Deploy the Table referee that recognizes all 31 pairings before serving the
+updated picker. Keep it running for open evenings during a client rollback.
 
 For local play, run these three commands in separate terminals at the repository root.
 The Table API serves both games on the port used by Cards.
@@ -521,7 +524,9 @@ the trusted Cards launch URL, Table return URL, Cards scope, server authority,
 protocol and room-owned save binding. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 
-Choose Checkers, **Two tables**, then Hearts.
+Choose any of the 31 Table games, **Two tables**, then Hearts.
+The first table keeps its two seats and original game. Hearts uses all four
+seats at the second table. Neither table rotates to another game.
 Each player chooses **Play Hearts**, **Take seat**
 and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
 reopen the event on the original device and choose **Open Hearts** again.
@@ -535,7 +540,7 @@ fresh seat claims. Cards keeps hands private on Table and on public displays.
 
 The event server verifies Hearts results against the Cards referee’s saved
 match and records each player's award once. The Table referee continues to
-count Checkers wins, draws and losses in Evening standings. This release
+count wins, draws and losses at the first table in Evening standings. This release
 shows Hearts points separately and has no combined ranking.
 
 ## A computer at the second table
@@ -627,8 +632,16 @@ has loaded, play can continue offline.
 
 **Tabletop** keeps the board fixed for players on opposite sides. Choose
 **Couch** when both players face the display. In **Pass and play**, hand the
-device to the named player and wait for them to press **Ready**. Where
-available, **Face the active player** rotates the board after Ready.
+device to the named player and wait for them to press **Ready**.
+With two players, check **Face the active player** to turn the board after
+Ready. Leave it unchecked for a fixed view. The last move stays facing the
+player who made it until the handoff.
+
+Four in a Row shows the other side of the upright rack. Columns keep their
+numbers and discs fall down. In Dominoes, left and right follow the visible
+ends. History uses the original ends. Night Market, Waypoints, Lantern Case,
+Word Ferries and Signal Runs show the active player’s information first
+while the route, words and timeline keep their reading order.
 
 In Festival Faces, Waypoints, Lantern Case, Word Ferries, Mist Patrol, Signal Runs, Battleship and Dominoes, every layout requires **Ready** before revealing
 a player’s private board. Ask everyone else to look away. A shared TV cannot

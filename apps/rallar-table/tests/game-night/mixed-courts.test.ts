@@ -25,8 +25,9 @@ import {
 } from '../../src/game-night/table-layout.ts';
 import { eventGames } from './event-games.ts';
 
+const secondGames = [...eventGames, ['hearts', 'Hearts']] as const;
 const pairs = eventGames.flatMap(([game, first]) =>
-    eventGames.filter(([id]) => id !== game).map(([secondGame, second]) => ({ game, secondGame, first, second }))
+    secondGames.filter(([id]) => id !== game).map(([secondGame, second]) => ({ game, secondGame, first, second }))
 );
 
 function hostForm(game: string, secondGame: string) {
@@ -44,7 +45,8 @@ it.each(pairs)('$first + $second offers a seat and recovers both choices after r
     const name = 'Ada · ';
     const host = name + '🎲'.repeat(64 - prefix.length - name.length);
     const choices = readHostChoices(form, host);
-    assert(typeof choices !== 'string' && choices.layout === 'double');
+    assert(typeof choices !== 'string');
+    expect(choices.layout).toBe(secondGame === 'hearts' ? 'hearts' : 'double');
     expect(choices).toMatchObject({ game, secondGame, displayName: host, timed: false });
     expect(typeof readHostChoices(form, host + 'a')).toBe('string');
     const title = nightTitle(choices.game, host, choices);
@@ -74,6 +76,16 @@ it.each(pairs)('$first + $second offers a seat and recovers both choices after r
 
     const release = { action: 'release', groupId: 'second', occurrence: 1, requeue: false } as const;
     const change = { event: offered, principalId: 'host', nowEpochMs: 3 };
+    if (secondGame === 'hearts') {
+        expect([firstCapacity, secondCapacity]).toEqual([2, 4]);
+        expect(() => changeRoomEvent({ ...change, command: { ...release, activity: game } })).toThrow(TypeError);
+        const released = changeRoomEvent({ ...change, command: release });
+        const resumed = projectRoomEvent(released, 'guest');
+        expect(resumed.offer).toBeNull();
+        expect(resumed.courts.map((court) => court.activity)).toEqual([game, 'hearts']);
+        expect(readRotation(resumed.courts, title)).toEqual([]);
+        return;
+    }
     const third = eventGames.find(([id]) => id !== game && id !== secondGame);
     assert(third);
     expect(() => changeRoomEvent({ ...change, command: { ...release, activity: third[0] } })).toThrow(TypeError);
@@ -84,15 +96,22 @@ it.each(pairs)('$first + $second offers a seat and recovers both choices after r
     expect(readRotation(resumed.courts, title)).toEqual([game, secondGame]);
 });
 
-it('reserves mixed choices for two human tables and Hearts for the four-seat destination', () => {
-    const form = hostForm('mist-patrol', 'signal-runs');
+it.each(['signal-runs', 'hearts'])('requires two human tables when pairing Mist Patrol with %s', (second) => {
+    const form = hostForm('mist-patrol', second);
     form.set('computer', 'on');
     expect(typeof readHostChoices(form, 'Ada')).toBe('string');
     form.delete('computer');
     form.delete('twoTables');
     expect(typeof readHostChoices(form, 'Ada')).toBe('string');
-    expect(typeof readHostChoices(hostForm('mist-patrol', 'hearts'), 'Ada')).toBe('string');
-    expect(readHostChoices(hostForm('checkers', 'hearts'), 'Ada')).toMatchObject({ layout: 'hearts', timed: false });
+});
+
+it('reserves the four-seat court for Hearts and requires a two-seat Table game first', () => {
+    const first = { groupId: 'first', capacity: 2 };
+    const second = { groupId: 'second', capacity: 4 };
+    expect(supportsCourtActivities([first, second])).toBe(false);
+    expect(supportsCourtActivities([{ ...first, activity: 'hearts' }, { ...second, activity: 'hex' }])).toBe(false);
+    expect(supportsCourtActivities([{ ...first, activity: 'hex' }, { ...second, activity: 'chess' }])).toBe(false);
+    expect(typeof readHostChoices(hostForm('hearts', 'hex'), 'Ada')).toBe('string');
 });
 
 it('offers each mixed game once for both courts and untimed party matches', () => {

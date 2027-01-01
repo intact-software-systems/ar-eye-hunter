@@ -64,7 +64,11 @@ import type * as Waypoints from '../waypoints/waypoints.ts';
 import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
 import type * as Xiangqi from '../xiangqi/xiangqi.ts';
-import { courtGames, isEventGame } from './table-layout.ts';
+import {
+    courtGames,
+    isEventGame,
+    secondTableGames
+} from './table-layout.ts';
 
 export interface PublicPositions {
     readonly backgammon: Backgammon.Position;
@@ -173,12 +177,11 @@ export interface NightTitle {
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
-    const hearts = nightTitle('checkers', '', { timed: false, secondGame: 'hearts' });
-    if (value.startsWith(hearts) && value.length > hearts.length) {
-        return { game: 'checkers', secondGame: 'hearts', host: value.slice(hearts.length), timed: false };
-    }
     for (const game of courtGames) {
-        for (const secondGame of courtGames) {
+        if (!value.startsWith(nightGames[game])) {
+            continue;
+        }
+        for (const secondGame of secondTableGames) {
             const prefix = nightTitle(game, '', { timed: false, secondGame });
             if (game !== secondGame && value.startsWith(prefix) && value.length > prefix.length) {
                 return { game, secondGame, host: value.slice(prefix.length), timed: false };

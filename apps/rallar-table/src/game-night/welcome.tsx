@@ -17,7 +17,7 @@ import {
     nightGames,
     turnSeconds
 } from './round.ts';
-import { courtGames } from './table-layout.ts';
+import { secondTableGames } from './table-layout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
@@ -205,9 +205,8 @@ function SecondTableFields({ first, second, setSecond, busy }: SecondTableFields
                         onChange={(event) => setSecond(event.target.value)}
                     >
                         <option value="">Same as Table 1</option>
-                        {first === 'checkers' && <option value="hearts">Hearts</option>}
-                        {courtGames.filter((id) => id !== first).map((id) => (
-                            <option key={id} value={id}>{nightGames[id]}</option>
+                        {secondTableGames.filter((id) => id !== first).map((id) => (
+                            <option key={id} value={id}>{activityNames[id]}</option>
                         ))}
                     </select>
                 </label>

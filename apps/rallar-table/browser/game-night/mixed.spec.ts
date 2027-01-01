@@ -186,6 +186,42 @@ test('a Checkers host can take a seat at the second table and open Hearts', asyn
     await expect(page.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
 });
 
+test('Four in a Row scores a win separately from the fixed Hearts table', async ({ page: host, browser }) => {
+    test.setTimeout(90000);
+    await startTwoTables(host, 'four-in-a-row', 'hearts');
+    const guest = await browser.newPage();
+    try {
+        await openInvitation(guest, await copyInvitation(host));
+        await expect(guest.getByText('Join the Four in a Row + Hearts evening started by Alex.')).toBeVisible();
+        await join(guest, 'Bea');
+        await expectVisitor(guest, 'Four in a Row');
+        await choose(host, 'Four in a Row', 1);
+        await expect(host.getByText('Waiting for opponent')).toBeVisible();
+        await choose(guest, 'Four in a Row', 1);
+        for (const [index, column] of [1, 5, 2, 5, 3, 5, 4].entries()) {
+            await play(index % 2 ? guest : host, ['Column ' + column]);
+        }
+        await expect(host.getByText('You won')).toBeVisible();
+        await host.getByRole('button', { name: 'Evening standings' }).click();
+        const human = host.getByRole('table', { name: 'Human games' });
+        await expect(human.getByRole('cell')).toHaveText(['1', '0', '0', '0', '0', '1']);
+        await expect(host.getByText(/Evening points/)).toHaveCount(0);
+
+        const first = host.getByRole('region', { name: 'Table 1', exact: true });
+        await first.getByRole('button', { name: 'Release table' }).click();
+        await expect(first.getByLabel('Next game')).toHaveCount(0);
+        await first.getByRole('button', { name: 'Confirm release' }).click();
+        await expect(first.getByText('0 of 2 seats taken')).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Change game' })).toHaveCount(0);
+        await claimSeat(host, 'Hearts', 2);
+        await expect(host.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
+        await expect(human.getByRole('row')).toHaveCount(3);
+    }
+    finally {
+        await guest.close();
+    }
+});
+
 test('the Battleship queue follows its game to the other table after release', async ({ page: host, browser }) => {
     test.setTimeout(120000);
     await startTwoTables(host, 'checkers', 'battleship');
@@ -309,7 +345,7 @@ test('a mixed night keeps the game queue and restores clock choices only for a s
     await expect(page.getByText('Waiting for opponent')).toBeVisible();
 });
 
-test('both game selectors offer untimed human play without a computer or a Hearts pairing', async ({ page }) => {
+test('every Table game offers untimed human play with another Table game or Hearts', async ({ page }) => {
     test.setTimeout(90000);
     await openHostForm(page);
     await page.getByLabel('Two tables').check();
@@ -317,14 +353,16 @@ test('both game selectors offer untimed human play without a computer or a Heart
     const second = page.getByLabel('Game at Table 2');
     const clock = page.getByLabel(/30 seconds per (turn|shot)/);
     const computer = page.getByLabel('Computer at Table 2');
-    const games = (await first.getByRole('option').allTextContents()).filter((game) => game !== 'Checkers');
-    for (const [index, game] of games.entries()) {
-        await first.selectOption({ label: game });
-        await expect(second).toBeVisible();
-        await expect(second.getByRole('option', { name: 'Hearts' })).toHaveCount(0);
+    for (const [index, [game]] of eventGames.entries()) {
+        await first.selectOption(game);
+        await expect(second).toHaveValue('');
         await clock.check();
         await computer.check();
-        await second.selectOption({ label: games[(index + 1) % games.length] });
+        await second.selectOption(eventGames[(index + 1) % eventGames.length][0]);
+        await expect(clock).toHaveCount(0);
+        await expect(computer).toHaveCount(0);
+        await second.selectOption('hearts');
+        await expect(page.getByLabel('Two tables · up to six playing at once')).toBeChecked();
         await expect(clock).toHaveCount(0);
         await expect(computer).toHaveCount(0);
     }
