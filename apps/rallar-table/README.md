@@ -1,15 +1,15 @@
 # Rallar Table
 
-Choose a game from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
+Choose a game from the library. Every game offers five computer levels and Rallar friend play.
 
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
-Some games, including Mancala, offer Beginner and Expert. Choose a game to see
-its available levels. The library remembers the level you last played.
-Where a move offers a choice, the level changes the computer’s strategy. Dice stay fair.
+Choose Beginner, Easy, Medium, Hard or Expert. The library remembers the level
+you last played. Dice stay fair. When there is only one legal move, all levels
+play it. In Stigespill Classic every move is forced.
 
 ## Six games for two to four players
 
@@ -426,9 +426,11 @@ PartyMatch. Only the acting seat's view goes to the computer worker. Register th
 server/create-referee.ts as well as the catalogue. Keep server rules independent of browser
 modules. Test private views on initial deal, turns and reconnect, including the move list.
 
-For a new difficulty range, compare fixed tactical positions and games from both seats,
-measure worker latency on representative boards and qualify the game in `src/library/difficulty.ts`.
-Setup and recent games use the same list.
+Implement all five computer levels for every new game. Setup and recent games share
+[`computerLevels`](src/library/difficulty.ts). Compare fixed tactical positions and
+games from both seats. Measure reply times on representative boards with the workers
+shipped in the production build. See [RT71](../../docs/decisions/rallar-table/rt71.md)
+for a seeded comparison.
 
 The shared pan surface and carved-piece renderer live in `src/board/`. The browser
 journeys under `browser/recovery/` interrupt a submitted turn, compare both players’

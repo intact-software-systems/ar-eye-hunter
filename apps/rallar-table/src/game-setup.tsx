@@ -12,7 +12,7 @@ import {
     type ComputerMatchProps,
     type Difficulty
 } from './computer-match.tsx';
-import { levelsFor } from './library/difficulty.ts';
+import { computerLevels } from './library/difficulty.ts';
 import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';
 import { ComputerSetup } from './library/use-record-game.ts';
@@ -161,7 +161,6 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                         }}
                     />
                     <ComputerChoices
-                        id={id}
                         level={level}
                         setLevel={setLevel}
                         colours={colours(count)}
@@ -221,19 +220,18 @@ function OpponentChoice({ friend }: { readonly friend: () => void; }) {
 }
 
 interface ComputerChoicesProps {
-    readonly id: string;
     readonly level: Difficulty;
     readonly colours: readonly string[];
     readonly seat: number;
     setSeat(seat: number): void;
     setLevel(level: Difficulty): void;
 }
-function ComputerChoices({ id, level, setLevel, colours, seat, setSeat }: ComputerChoicesProps) {
+function ComputerChoices({ level, setLevel, colours, seat, setSeat }: ComputerChoicesProps) {
     return (
         <>
             <h2>Difficulty</h2>
             <div className="levels">
-                {levelsFor(id).map((value) => (
+                {computerLevels.map((value) => (
                     <button
                         key={value}
                         aria-pressed={level === value}

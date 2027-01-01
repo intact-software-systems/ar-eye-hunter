@@ -18,6 +18,10 @@ for (const level of ['Beginner', 'Expert']) {
             { game: 'Chinese Checkers', seat: 'Ocean', firstMove: /^Coral · / },
             { game: 'Ludo', seat: 'Gold', firstMove: /^Ruby [1-6] · / },
             { game: 'Nine Men’s Morris', seat: 'Onyx', firstMove: /^[a-g][1-7]$/ },
+            { game: 'Chess', seat: 'Black', firstMove: /^N?[a-h][34]$/ },
+            { game: 'Shogi', seat: 'Gote', firstMove: /^[1-9][a-i][1-9][a-i]$/ },
+            { game: 'Xiangqi', seat: 'Black', firstMove: /^[a-i][0-9][a-i][0-9]$/ },
+            { game: 'Hnefatafl', seat: 'Defenders', firstMove: /^[a-k](?:1[01]|[1-9])–[a-k](?:1[01]|[1-9])$/ },
             { game: '9×9 Go', seat: 'White', firstMove: /^Black · [A-HJ][1-9]$/ },
             { game: '13×13 Go', seat: 'White', firstMove: /^Black · [A-HJ-N](?:1[0-3]|[1-9])$/ },
             { game: '19×19 Go', seat: 'White', firstMove: /^Black · [A-HJ-T](?:1[0-9]|[1-9])$/ }

@@ -8,7 +8,6 @@ import { computeShuffledOrder } from '@shared/random/compute-shuffled-order.ts';
 
 import { createReferee } from '../server/create-referee.ts';
 import { catalogue, playerCounts } from '../src/catalogue.ts';
-import { levelsFor } from '../src/library/difficulty.ts';
 import { isPrivateGame } from '../src/local/private-turn.ts';
 import { chooseTurn } from '../src/signal-runs/choose-turn.ts';
 import { tiles } from '../src/signal-runs/routes.ts';
@@ -92,7 +91,6 @@ it('ends on a full circuit of passes after the final draw and settles tied score
 });
 
 it('qualifies private computer levels from both seats using identical shuffled deals', () => {
-    expect(levelsFor('signal-runs')).toEqual(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert']);
     for (const side of [0, 1]) {
         for (const [level, opponent] of [['Beginner', 'Easy'], ['Expert', 'Hard']] as const) {
             let wins = 0;

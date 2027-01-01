@@ -2,10 +2,21 @@ import { expect, test } from 'vitest';
 
 import { createSeededRandom } from '../../../../packages/shared/random/create-seeded-random.ts';
 
-import { extendedLevels } from '../../src/library/difficulty.ts';
+import { computerLevels } from '../../src/library/difficulty.ts';
 import { chooseTurn } from '../../src/word-ferries/choose-turn.ts';
-import { cargo, delivery, findTiles, toCargoWord } from '../../src/word-ferries/ports.ts';
-import { createWordFerries, isDeal, toFerryAction, toView, wordFerries } from '../../src/word-ferries/word-ferries.ts';
+import {
+    cargo,
+    delivery,
+    findTiles,
+    toCargoWord
+} from '../../src/word-ferries/ports.ts';
+import {
+    createWordFerries,
+    isDeal,
+    toFerryAction,
+    toView,
+    wordFerries
+} from '../../src/word-ferries/word-ferries.ts';
 
 test('accepts ASCII case, requiring the posted vowel, minimum length and each copy of a letter', () => {
     expect(toCargoWord('  SaiL ')).toBe('SAIL');
@@ -74,7 +85,7 @@ test('stronger vocabulary earns more across both seats', () => {
     const random = createSeededRandom(43);
     const sample = Array.from({ length: 12 }, () => wordFerries.rules(2).initial().deal);
     for (const seat of [0, 1]) {
-        const scores = extendedLevels.map((level) => {
+        const scores = computerLevels.map((level) => {
             let total = 0;
             for (const deal of sample) {
                 const rules = createWordFerries([0, 1], () => deal);

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { createFestivalFaces, toView } from '../../src/festival-faces/festival-faces.ts';
 import { FestivalPlayer } from '../../src/festival-faces/festival-player.ts';
-import { extendedLevels } from '../../src/library/difficulty.ts';
+import { computerLevels } from '../../src/library/difficulty.ts';
 
 const targets = [[0, 4, 12, 15, 23], [7, 10, 11, 14, 22], [9, 3, 16, 0, 19]];
 const rules = createFestivalFaces([0, 1], () => targets);
@@ -15,7 +15,7 @@ test('a restarted player guesses without needing the hidden target or a second p
 });
 
 test('both seats improve recall over the same three rounds at stronger levels', () => {
-    const totals = extendedLevels.map((level) => {
+    const totals = computerLevels.map((level) => {
         const player = new FestivalPlayer();
         let position = rules.initial();
         for (let turn = 0; turn < 12; turn++) {

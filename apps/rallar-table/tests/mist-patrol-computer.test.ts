@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 
 import { catalogue, playerCounts } from '../src/catalogue.ts';
-import { levelsFor } from '../src/library/difficulty.ts';
 import { isPrivateGame } from '../src/local/private-turn.ts';
 import { chooseTurn } from '../src/mist-patrol/choose-turn.ts';
 import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
@@ -14,7 +13,6 @@ it('offers a private two-seat table', () => {
 });
 
 it('qualifies five computer levels with legal moves from the acting projection on both sides', () => {
-    expect(levelsFor('mist-patrol')).toEqual(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert']);
     const rules = mistPatrol.rules(2);
     for (const side of [0, 1]) {
         for (const [level, opponent] of [['Beginner', 'Easy'], ['Medium', 'Medium'], ['Expert', 'Hard']] as const) {
