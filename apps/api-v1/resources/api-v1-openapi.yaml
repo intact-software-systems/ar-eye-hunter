@@ -8362,8 +8362,8 @@ components:
             fastMessages:
               type: object
               description: >-
-                What became of the messages applications sent with `reliability: 'fast'` that this API process took,
-                since it started. Process-local and counted in memory: a restart resets it.
+                What became of the messages applications sent with `reliability: 'fast'` and of their live values over
+                WebSocket that this API process took, since it started. Process-local and counted in memory: a restart resets it.
               required: [counts, processLocal]
               properties:
                 counts:

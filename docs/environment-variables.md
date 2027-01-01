@@ -235,7 +235,7 @@ Startup also rejects:
 
 One WebSocket over mutual TLS between each pair of API processes (D1123). The links carry the RTC
 signals (offers, answers and ICE candidates) for a recipient connected to another process, and the notices that a session has
-moved to another process (D1420), and the messages applications send as fast (D1426). Other application messages do not use them. `GET /api/admin/operations/realtime` shows the links under `replicaLinks`, the signals under `rtcSignals` and the fast messages under `fastMessages`.
+moved to another process (D1420), and the messages applications send as fast (D1426) and their live values (D1521). Other application messages do not use them. `GET /api/admin/operations/realtime` shows the links under `replicaLinks`, the signals under `rtcSignals` and the fast messages and live values under `fastMessages`.
 
 With `RALLAR_DB_PUBSUB=postgres`, the default of the `prod` and `prod-hardened` profiles, all six variables are
 required: without its links a process would drop every signal for a recipient on another process. A missing one stops
