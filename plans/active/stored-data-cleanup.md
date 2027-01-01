@@ -347,14 +347,14 @@ command would look for. Option 2 is a new command that rewrites finished results
 
 ### 2. Edits in documents shared with others
 
-"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Each edit was stored with the username,
-the account id and its content (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
+"When a player's data is deleted, what happens to what that player wrote or drew in shared documents?" Beside each edit stand the username
+and the account id (run). One edit cannot be taken out: later edits build on it, and a reader would not notice the gap.
 
-| Option                                                 | Cost to players                                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                         |
-| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. An administrator can no longer look up who made the edit |
-| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                               |
+| Option                                                 | Cost to players                                                                          |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| 1. Keep the edits with the name on them                | none for the others; the person's name stays for as long as the document                 |
+| 2. **Keep the edits, take the name off (recommended)** | none seen; the shared work stays whole. No name can be looked up for the edit afterwards |
+| 3. Delete each document the person edited              | the others lose shared drawings and buildings, also their own part                       |
 
 Recommended: 2. It replaces the username and the account id beside the stored edits, a page at a time, as one more step of the removal. What the
 person wrote stays; if that itself names the person, an administrator erases the document.

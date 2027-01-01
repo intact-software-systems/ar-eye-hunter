@@ -6,6 +6,10 @@ import {
     it
 } from 'vitest';
 
+import {
+    readAccountSharedEdits,
+    removeNameFromSharedEdits
+} from '@shared-server/rallar-system/account-removal/account-shared-edits.ts';
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
 
 import { createRemovalTestWorld, REMOVAL_TEST_NOW } from './create-removal-test-world.ts';
@@ -117,5 +121,16 @@ describe('the edits of a removed account in documents shared with others', { tim
             { actor_id: 'client-namesake', principal_id: 'Player' },
             NAMELESS
         ]);
+    });
+
+    it('leave the name of a friend alone whose edit took the same place after the page was read', async () => {
+        await seedEdits(world.database, PLAYER, { documentId: 'made-anew', count: 1 });
+        const page = await readAccountSharedEdits(world.database, 'client-player', 1);
+        await world.database`delete from crdt_documents`;
+        await seedEdits(world.database, FRIEND, { documentId: 'made-anew', count: 1 });
+
+        await removeNameFromSharedEdits(world.database, page);
+
+        expect(await readEditAuthors(world.database)).toEqual([{ actor_id: 'client-friend', principal_id: 'Friend' }]);
     });
 });

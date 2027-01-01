@@ -1909,7 +1909,21 @@ paths:
                   - type: 'null'
                   - type: object
                     additionalProperties: false
-                    required: [invitationId, status, side, leader, counterpart, matchingCode, lobby, title, available, placesNeeded, observedAtEpochMs, expiresAtEpochMs, admitted]
+                    required: [
+                      invitationId,
+                      status,
+                      side,
+                      leader,
+                      counterpart,
+                      matchingCode,
+                      lobby,
+                      title,
+                      available,
+                      placesNeeded,
+                      observedAtEpochMs,
+                      expiresAtEpochMs,
+                      admitted,
+                    ]
                     properties:
                       invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
                       status: { enum: [pairing, offered, pending, accepted, declined, revoked] }
@@ -2065,10 +2079,10 @@ paths:
         content:
           application/json:
             schema:
-              type: "object"
+              type: 'object'
               additionalProperties: false
-              required: ["handle"]
-              properties: { handle: {"type":"string","pattern":"^[0-9a-f]{64}$"} }
+              required: ['handle']
+              properties: { handle: { 'type': 'string', 'pattern': '^[0-9a-f]{64}$' } }
       responses:
         '200':
           description: Private result scoped to the current request
@@ -2078,12 +2092,12 @@ paths:
           content:
             application/json:
               schema:
-                type: "object"
+                type: 'object'
                 additionalProperties: false
-                required: ["roomRef", "kind"]
+                required: ['roomRef', 'kind']
                 properties:
-                  roomRef: { oneOf: [{"$ref":"#/components/schemas/GroupRef"},{"type":"null"}] }
-                  kind: { enum: ["room","event",null] }
+                  roomRef: { oneOf: [{ '$ref': '#/components/schemas/GroupRef' }, { 'type': 'null' }] }
+                  kind: { enum: ['room', 'event', null] }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
@@ -2111,14 +2125,14 @@ paths:
           content:
             application/json:
               schema:
-                type: "array"
+                type: 'array'
                 items:
-                  type: "object"
+                  type: 'object'
                   additionalProperties: false
-                  required: ["application", "displayName"]
+                  required: ['application', 'displayName']
                   properties:
-                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
-                    displayName: { type: "string", minLength: 1, maxLength: 64 }
+                    application: { type: 'string', pattern: '^[0-9a-f]{64}$' }
+                    displayName: { type: 'string', minLength: 1, maxLength: 64 }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
@@ -2140,12 +2154,12 @@ paths:
         content:
           application/json:
             schema:
-              type: "object"
+              type: 'object'
               additionalProperties: false
-              required: ["guestSecret", "application"]
+              required: ['guestSecret', 'application']
               properties:
-                guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
-                application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                guestSecret: { type: 'string', pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                application: { type: 'string', pattern: '^[0-9a-f]{64}$' }
       responses:
         '200':
           description: Private result scoped to the current request
@@ -2156,16 +2170,16 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - type: "object"
+                  - type: 'object'
                     additionalProperties: false
-                    required: ["status"]
-                    properties: { status: {"enum":["pending","unavailable","declined","cancelled"]} }
-                  - type: "object"
+                    required: ['status']
+                    properties: { status: { 'enum': ['pending', 'unavailable', 'declined', 'cancelled'] } }
+                  - type: 'object'
                     additionalProperties: false
-                    required: ["status", "access"]
+                    required: ['status', 'access']
                     properties:
-                      status: { const: "admitted" }
-                      access: { $ref: "#/components/schemas/RoomGuestAccess" }
+                      status: { const: 'admitted' }
+                      access: { $ref: '#/components/schemas/RoomGuestAccess' }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
@@ -2192,27 +2206,27 @@ paths:
           application/json:
             schema:
               oneOf:
-                - type: "object"
+                - type: 'object'
                   additionalProperties: false
-                  required: ["action", "guestSecret", "displayName", "handle"]
+                  required: ['action', 'guestSecret', 'displayName', 'handle']
                   properties:
-                    action: { const: "request" }
-                    guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
-                    displayName: { type: "string", minLength: 1, maxLength: 64 }
-                    handle: { type: "string", pattern: "^[0-9a-f]{64}$" }
-                - type: "object"
+                    action: { const: 'request' }
+                    guestSecret: { type: 'string', pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    displayName: { type: 'string', minLength: 1, maxLength: 64 }
+                    handle: { type: 'string', pattern: '^[0-9a-f]{64}$' }
+                - type: 'object'
                   additionalProperties: false
-                  required: ["action", "application", "guestSecret"]
+                  required: ['action', 'application', 'guestSecret']
                   properties:
-                    action: { const: "cancel" }
-                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
-                    guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
-                - type: "object"
+                    action: { const: 'cancel' }
+                    application: { type: 'string', pattern: '^[0-9a-f]{64}$' }
+                    guestSecret: { type: 'string', pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                - type: 'object'
                   additionalProperties: false
-                  required: ["action", "application"]
+                  required: ['action', 'application']
                   properties:
-                    action: { enum: ["approve","decline"] }
-                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                    action: { enum: ['approve', 'decline'] }
+                    application: { type: 'string', pattern: '^[0-9a-f]{64}$' }
       responses:
         '200':
           description: Private result scoped to the current request
@@ -2223,17 +2237,17 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - type: "object"
+                  - type: 'object'
                     additionalProperties: false
-                    required: ["status", "application"]
+                    required: ['status', 'application']
                     properties:
-                      status: { const: "pending" }
-                      application: { type: "string", pattern: "^[0-9a-f]{64}$" }
-                  - type: "object"
+                      status: { const: 'pending' }
+                      application: { type: 'string', pattern: '^[0-9a-f]{64}$' }
+                  - type: 'object'
                     additionalProperties: false
-                    required: ["status"]
+                    required: ['status']
                     properties:
-                      status: { enum: ["approved","cancelled","declined","full","unavailable"] }
+                      status: { enum: ['approved', 'cancelled', 'declined', 'full', 'unavailable'] }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
@@ -2519,7 +2533,11 @@ paths:
               properties:
                 invitationSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                expectedParticipation: { type: string, enum: [player, spectator], description: Reject before admission if the invitation grants the other role. }
+                expectedParticipation: {
+                  type: string,
+                  enum: [player, spectator],
+                  description: Reject before admission if the invitation grants the other role.,
+                }
                 displayName: { type: string, minLength: 1, maxLength: 64 }
       responses:
         '200':
@@ -2883,7 +2901,25 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, start-session, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                action: {
+                  type: string,
+                  enum: [
+                    reserve,
+                    withdraw,
+                    wait,
+                    accept-offer,
+                    confirm-standby,
+                    accept-standby,
+                    start-session,
+                    reconfirm,
+                    enable-seat-alerts,
+                    disable-seat-alerts,
+                    claim,
+                    issue-transfer,
+                    cancel-transfer,
+                    redeem-transfer,
+                  ],
+                }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
                 offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
@@ -5913,7 +5949,7 @@ paths:
       tags: [Admin Operations]
       summary: Remove an account and what is stored about the person
       description: >-
-        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party, its match search and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted, and its username is taken off its edits in shared documents. History events name the account id until `historyKeptUntilEpochMs`; the edits themselves and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it within an hour; after that it is refused with 409. One removal of an account runs at a time: a new request takes it over, and the older one is refused with 409, or with 404 once the account is gone. After a 409 that asks for it, send a new request. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+        Cannot be undone. All sessions end and the account cannot sign in. It leaves its party, its match search and its rooms: a room it owns goes to another member, or closes when nobody can take it. Then the account, its player and device rows, its friends, its entry in the friends of others and its personal documents are deleted, and its username is taken off its edits in shared documents. History events name the account id until `historyKeptUntilEpochMs`; the edits themselves, which can hold the account id, and tournament results stay. A removal that was interrupted leaves the account blocked, and the same request continues it within an hour; after that it is refused with 409. One removal of an account runs at a time: a new request takes it over, and the older one is refused with 409, or with 404 once the account is gone. After a 409 that asks for it, send a new request. The account of an administrator, and a `confirmUsername` that differs, are refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -7321,7 +7357,18 @@ components:
         searchId: { type: [string, 'null'] }
         code:
           type: [string, 'null']
-          enum: [null, unauthorized, search-not-current, search-capacity, opponents-unavailable, search-ended, party-required, party-changed, party-leader-required, party-member-away]
+          enum: [
+            null,
+            unauthorized,
+            search-not-current,
+            search-capacity,
+            opponents-unavailable,
+            search-ended,
+            party-required,
+            party-changed,
+            party-leader-required,
+            party-member-away,
+          ]
       oneOf:
         - properties:
             status: { const: applied }
@@ -12330,7 +12377,20 @@ components:
       properties:
         action:
           type: string
-          enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, reconfirm, enable-seat-alerts, disable-seat-alerts, start-session, reschedule, cancel]
+          enum: [
+            reserve,
+            withdraw,
+            wait,
+            accept-offer,
+            confirm-standby,
+            accept-standby,
+            reconfirm,
+            enable-seat-alerts,
+            disable-seat-alerts,
+            start-session,
+            reschedule,
+            cancel,
+          ]
         subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
         offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
         previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }

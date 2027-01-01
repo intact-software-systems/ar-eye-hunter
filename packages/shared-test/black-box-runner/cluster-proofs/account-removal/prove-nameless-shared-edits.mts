@@ -5,7 +5,7 @@ import type { RallarCrdtDocumentRef } from '@shared/crdt/crdt-types.ts';
 
 import type { AccountRemovalPeople, ProofPerson } from './account-removal-people.mts';
 
-/** Every row of these two tables has an end within days. */
+/** The queue and its results end by themselves, so this search leaves them out. */
 const TABLES_THAT_EMPTY_THEMSELVES = ['resource_inbox', 'resource_inbox_results'];
 
 export interface NamelessSharedEditsInput {
