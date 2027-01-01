@@ -416,7 +416,8 @@ export class JsonWebSocketServer {
         // Preserve receiver, method and argument evaluation before stating actual invocation.
         const socket = ctx.socket;
         const send = socket.send;
-        const { text, sentFrame } = ctx.readsSlimForm ? encoded.toSlim() : encoded;
+        const frame = ctx.readsSlimForm ? encoded.toSlim() : encoded;
+        const text = frame.text;
         if (evidence !== undefined) {
             evidence.nativeCall = 'invoked';
         }
@@ -427,7 +428,7 @@ export class JsonWebSocketServer {
         if (evidence !== undefined) {
             evidence.nativeCall = 'returned';
         }
-        this.reportFrameSent(sentFrame);
+        this.reportFrameSent(frame.sentFrame);
     }
 
     trySendEncodedToContext(
@@ -442,12 +443,12 @@ export class JsonWebSocketServer {
             if (context.socket.acceptsOutbound?.(encoded.text) === false) {
                 return false;
             }
-            const { text, sentFrame } = context.readsSlimForm ? encoded.toSlim() : encoded;
-            if (context.socket.send(text) === DROPPED_FRAME) {
+            const frame = context.readsSlimForm ? encoded.toSlim() : encoded;
+            if (context.socket.send(frame.text) === DROPPED_FRAME) {
                 console.error(`WebSocket frame dropped for ${context.id}`);
                 return false;
             }
-            this.reportFrameSent(sentFrame);
+            this.reportFrameSent(frame.sentFrame);
             return true;
         }
         catch (error) {

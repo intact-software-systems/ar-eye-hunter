@@ -1,5 +1,4 @@
 import { decodeALControlMessage, type ALNackPayload } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { toALPublicationProofSigningInput } from '@shared/al-contracts/publication-proof/al-publication-proof.ts';
 import {
     createDefaultInMemoryALInboundRuntimeStores,
@@ -22,6 +21,7 @@ import {
     onTestFinished,
     vi
 } from 'vitest';
+import { decodeSentALMessage } from './al-contracts/wire-form/decode-sent-al-message.ts';
 import { createOutboundRuntimeWithWorkTask, runOutboundWorkTask } from './alm/outbound-runtime-test-fixture.ts';
 import { ALWorkBatchTestObserver } from './alm/work/al-work-batch-test-observer.ts';
 import { signPublication } from './multicast/rtc-publication-proof-fixtures.ts';
@@ -73,7 +73,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         expect(result.verdict).toMatchObject({ kind: 'admitted', durable: false });
         expect(result.entries).toMatchObject([{ status: shared.EntityStatus.COMPLETED }]);
         expect(socket.sentJsonStrings).toHaveLength(1);
-        expect(decodePersistedALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(msg.id.msgId);
+        expect(decodeSentALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(msg.id.msgId);
         expect((await readQueueEntries(outbox)).filter((entry) => entry.status !== shared.EntityStatus.COMPLETED)).toEqual([]);
     });
 
@@ -287,7 +287,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
             return socket.sentJsonStrings.length;
         }).toBe(2);
         expect(socket.sentJsonStrings).toHaveLength(2);
-        expect(decodePersistedALMessage(socket.sentJsonStrings[1]).id.msgId).toBe(msg.id.msgId);
+        expect(decodeSentALMessage(socket.sentJsonStrings[1]).id.msgId).toBe(msg.id.msgId);
     });
 
     it('retransmits missing ordered messages after repair controls arrive', async () => {
@@ -379,7 +379,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         await socket.receive(service, repair);
 
         await expect.poll(() => socket.sentJsonStrings.length).toBe(3);
-        expect(decodePersistedALMessage(socket.sentJsonStrings[2]).id.msgId).toBe(seq1.id.msgId);
+        expect(decodeSentALMessage(socket.sentJsonStrings[2]).id.msgId).toBe(seq1.id.msgId);
     });
 
     it('retains immutable superseded payloads while dispatching only the latest waiting action', async () => {
@@ -470,7 +470,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
 
         // The owner's engine retries on its own schedule once the socket is open again; poll for it.
         await expect.poll(() => socket.sentJsonStrings.length).toBe(1);
-        expect(decodePersistedALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(second.id.msgId);
+        expect(decodeSentALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(second.id.msgId);
     });
 
     it('delivers exclusive inbound messages to the consumer of all messages and then to each listener', async () => {
@@ -787,7 +787,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
 
         await expect.poll(() => socket.sentJsonStrings.length).toBe(2);
         const sentTypeIds = socket.sentJsonStrings
-            .map((serialized) => decodePersistedALMessage(serialized).payload.typeId)
+            .map((serialized) => decodeSentALMessage(serialized).payload.typeId)
             .sort();
 
         expect(sentTypeIds).toEqual([
@@ -945,7 +945,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         // No durable wake reaches the owner: its memory lane reschedules the not-ready attempt itself.
         socket.native.readyState = 1;
         await expect.poll(() => socket.sentJsonStrings.length).toBe(1);
-        expect(decodePersistedALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(msg.id.msgId);
+        expect(decodeSentALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(msg.id.msgId);
     });
 
     it('sends a room send that names its ordering key alone with the track\'s next sequence, from its durable lane', async () => {
@@ -973,7 +973,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
 
         expect(first.verdict).toMatchObject({ kind: 'admitted', durable: true });
         expect(second.verdict).toMatchObject({ kind: 'admitted', durable: true });
-        expect(socket.sentJsonStrings.map((sent) => decodePersistedALMessage(sent).ordering?.seq)).toEqual([1, 2]);
+        expect(socket.sentJsonStrings.map((sent) => decodeSentALMessage(sent).ordering?.seq)).toEqual([1, 2]);
     });
 
     it('admits a handed-over copy below the head: the sequence another carrier\'s admission fixed is never guarded', async () => {
@@ -998,7 +998,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
 
         expect(later.verdict).toMatchObject({ kind: 'admitted' });
         expect(handedOver.verdict).toMatchObject({ kind: 'admitted' });
-        const delivered = socket.sentJsonStrings.map((sent) => decodePersistedALMessage(sent));
+        const delivered = socket.sentJsonStrings.map((sent) => decodeSentALMessage(sent));
         expect(delivered.map((frame) => frame.ordering?.seq)).toEqual([2, 1]);
         expect(delivered[1]!.proof).toEqual(signed.proof);
         expect(toALPublicationProofSigningInput(delivered[1]!)).toBe(toALPublicationProofSigningInput(signed));
@@ -1171,7 +1171,7 @@ function serverRoundEvent(seq: number): shared.ALMessage {
 
 function readSentNacks(sentJsonStrings: readonly string[]): readonly ALNackPayload[] {
     return sentJsonStrings.flatMap((serialized) => {
-        const control = decodeALControlMessage(decodePersistedALMessage(serialized)).right;
+        const control = decodeALControlMessage(decodeSentALMessage(serialized)).right;
         return control?.type === 'nack' ? [control.payload] : [];
     });
 }

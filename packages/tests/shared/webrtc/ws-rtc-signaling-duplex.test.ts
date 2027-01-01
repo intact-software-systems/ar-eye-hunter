@@ -8,7 +8,6 @@ import {
 } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage } from '../../../shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '../../../shared/al-contracts/al-message-persistence-validation.ts';
 import {
     createDefaultIndexedDbALOutboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores
@@ -24,6 +23,7 @@ import {
 import { WsRtcSignalingTransportUsingWsQBox } from '../../../shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 import { JsonWebSocketClient } from '../../../shared/websocket/json-web-socket-client.ts';
 import '../../setup-browser-indexeddb.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 afterEach(() => {
@@ -118,7 +118,7 @@ it.each(['memory', 'indexeddb'])('takes 12 ICE frames while it sends as many thr
     const sent = await Promise.allSettled(sends);
     await vi.waitFor(() => {
         expect(delivered).toHaveLength(12);
-        const wire = socket.sent.map(decodePersistedALMessage).filter((message) => message.payload.typeId === 'rtc');
+        const wire = socket.sent.map(decodeSentALMessage).filter((message) => message.payload.typeId === 'rtc');
         expect(wire).toHaveLength(12);
     });
     expect(new Set(delivered)).toEqual(new Set(incoming.map((message) => message.id.msgId)));

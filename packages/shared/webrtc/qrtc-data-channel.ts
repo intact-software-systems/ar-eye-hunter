@@ -1,4 +1,6 @@
-import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import type { ALMessage } from '../al-contracts/al-contract.ts';
+import { parseALWireText, SLIM_FORM_MARKER } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import { toALSlimWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
 import type { ApiJsonValue } from '../api/api-json-value.ts';
 import { validateJsonMessageSize } from '../api/json-message-validation.ts';
 import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
@@ -229,6 +231,8 @@ export namespace QRtcDataChannel {
 
 export class QRtcDataChannel {
     private nativeObservation: QRtcDataChannel.NativeObservation | undefined;
+    /** Whether the other end of the current channel reads the slim form: it opened the channel saying so, or wrote that form. */
+    private readsSlimForm = false;
 
     public readonly status: QRtcDataChannel.Status;
 
@@ -340,6 +344,11 @@ export class QRtcDataChannel {
         return this.sendRaw(JSON.stringify(data), options);
     }
 
+    /** In the slim form once the other end is known to read it, and as JSON before. */
+    sendMessage(message: ALMessage, options: RtcDataChannelSendOptions = {}): RtcDataChannelSendResult {
+        return this.sendPayloadOrMessage(JSON.stringify(message), options, message);
+    }
+
     sendBinary(
         data: ArrayBuffer | ArrayBufferView<ArrayBuffer>,
         options: RtcDataChannelSendOptions = {}
@@ -350,6 +359,15 @@ export class QRtcDataChannel {
     sendRaw(
         data: RtcDataChannelPayload,
         options: RtcDataChannelSendOptions = {}
+    ): RtcDataChannelSendResult {
+        return this.sendPayloadOrMessage(data, options, undefined);
+    }
+
+    /** `data` is the message's JSON text when a message is sent, which is what a scripted fault reads. */
+    private sendPayloadOrMessage(
+        data: RtcDataChannelPayload,
+        options: RtcDataChannelSendOptions,
+        message: ALMessage | undefined
     ): RtcDataChannelSendResult {
         const initialRejection = this.readSendRejection(options);
         if (initialRejection) {
@@ -370,7 +388,8 @@ export class QRtcDataChannel {
         if (faulted.kind === 'reject') {
             return faulted.result;
         }
-        const sent = faulted.kind === 'send-rewritten' ? faulted.data : data;
+        const slim = message && this.readsSlimForm ? toALSlimWireText(message) : undefined;
+        const sent = faulted.kind === 'send-rewritten' ? faulted.data : slim ?? data;
 
         this.flushQueuedSends();
 
@@ -536,8 +555,13 @@ export class QRtcDataChannel {
         if (isInitiator) {
             this.status.dc = this.peerConnection.createDataChannel(
                 this.input.dataChannelName,
-                this.input.dataChannelInit
+                {
+                    ...this.input.dataChannelInit,
+                    // An accepting end that reads the slim form reads here that this one does too.
+                    protocol: this.input.dataChannelInit?.protocol ?? SLIM_FORM_MARKER
+                }
             );
+            this.readsSlimForm = false;
             this.setupDataChannelCallbacks(this.status.dc, (created) => this.openDataChannel(created));
         }
     }
@@ -556,6 +580,7 @@ export class QRtcDataChannel {
             this.publishNativeCapture(final);
         }
         this.status.dc = event.channel;
+        this.readsSlimForm = event.channel.protocol === SLIM_FORM_MARKER;
         this.status.state = RtcSessionState.Connecting;
         this.setupDataChannelCallbacks(event.channel, (accepted) => this.openAcceptedDataChannel(accepted));
         this.timers.schedule(() => this.closeUnsettledDataChannel(event.channel), ACCEPTED_CHANNEL_SETTLE_MS);
@@ -827,7 +852,9 @@ export class QRtcDataChannel {
         if (typeof data !== 'string') {
             return data;
         }
-        return parseALWireText(data);
+        const value = parseALWireText(data);
+        this.readsSlimForm ||= data.startsWith(SLIM_FORM_MARKER);
+        return value;
     }
 
     private async closeDataChannel(dataChannel: RTCDataChannel): Promise<void> {

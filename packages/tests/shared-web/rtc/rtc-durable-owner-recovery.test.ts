@@ -42,6 +42,7 @@ import { createPassThroughTransportFaultPort, createScriptedTransportFaultPort }
 import '../../setup-browser-indexeddb.ts';
 import { createTestAuthSession } from '../../shared-server/rallar-system/group-state/group-state-test-runtime.ts';
 import { createBrowserTestStorage } from '../../shared-test/browser-test-storage.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { captureOutboundWorkRunnable, peekOutboundWorkReadyAt } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { signPublication } from '../../shared/multicast/rtc-publication-proof-fixtures.ts';
@@ -89,7 +90,7 @@ it('recovers the same IndexedDB room original when its captured RTC edge becomes
     expect(oldNative.sent).toEqual([]);
     expect(fresh.native.sent).toHaveLength(1);
     const wireOriginal = decodePersistedALMessage(JSON.stringify(original));
-    expect(decodePersistedALMessage(String(fresh.native.sent[0]))).toMatchObject({
+    expect(decodeSentALMessage(String(fresh.native.sent[0]))).toMatchObject({
         id: wireOriginal.id,
         targets: wireOriginal.targets,
         payload: wireOriginal.payload,
@@ -145,7 +146,7 @@ it.each(['cancel', 'dispose'] as const)('prevents the current owner writing afte
         const resumed = new RtcRecoveryOwner(fresh.sessionId);
         await resumed.open();
         await resumed.drain();
-        expect(resumed.native.sent.map((frame) => decodePersistedALMessage(String(frame)).id.msgId)).toEqual([original.id.msgId]);
+        expect(resumed.native.sent.map((frame) => decodeSentALMessage(String(frame)).id.msgId)).toEqual([original.id.msgId]);
     }
 });
 
@@ -251,7 +252,7 @@ it('continues its minted sequence when a fresh owner reopens the same session, a
         missingRanges: []
     });
     // The record lists only a recipient whose prior is not `seq - 1`, so an empty one names nobody below it.
-    expect(decodePersistedALMessage(String(fresh.native.sent[0])).ordering?.priorSeqByRecipient).toEqual({});
+    expect(decodeSentALMessage(String(fresh.native.sent[0])).ordering?.priorSeqByRecipient).toEqual({});
 });
 
 it('continues the shared session head on the WS owner after the RTC owner that minted it closes', async () => {

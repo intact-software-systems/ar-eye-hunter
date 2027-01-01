@@ -424,6 +424,7 @@ class ReceiptOwnerFixture {
                 const encoded = encode(value);
                 return {
                     text: encoded.text,
+                    toSlim: encoded.toSlim,
                     // The socket server reads this only once the native send returned.
                     get sentFrame(): never {
                         throw new Error('after native return');

@@ -350,8 +350,8 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         return channel;
     }
 
-    async receiveDataChannel(label: string): Promise<SimulatedNativeRtcDataChannel> {
-        const channel = this.createDataChannel(label);
+    async receiveDataChannel(label: string, init?: RTCDataChannelInit): Promise<SimulatedNativeRtcDataChannel> {
+        const channel = this.createDataChannel(label, init);
         await this.ondatachannel?.call(this, new NativeDataChannelEvent(channel));
         return channel;
     }

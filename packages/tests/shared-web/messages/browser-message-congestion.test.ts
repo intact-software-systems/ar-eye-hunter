@@ -48,6 +48,7 @@ import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 
 const TYPE_ID = 'chat.message.v1';
 
@@ -271,7 +272,7 @@ describe('a best-effort send its carrier holds at the watermark, through the fac
         expect(lifecycle.evidence.carrierFallback).toBeUndefined();
         expect(fixture.rtc.channels.b!.sent).toEqual([]);
         expect(fixture.rtc.channels.c!.sent).toEqual([]);
-        expect(fixture.socket.sent.map((frame) => JSON.parse(frame).id.msgId)).toEqual([handle.msgId]);
+        expect(fixture.socket.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([handle.msgId]);
         const trace = { atMs: expect.any(Number), traceId: 'trace-congested-1', corrId: handle.msgId };
         expect(fixture.readCongestion()).toEqual([
             { kind: 'congestion', carrier: 'rtc', cause: 'backpressured', action: 'drop', priority: 0, msgId: handle.msgId, ...trace },
@@ -369,7 +370,7 @@ describe('an at-least-once send under backpressure, through the facade\'s admiss
 
         expect(lifecycle.state).toBe('transport-accepted');
         expect(lifecycle.evidence.attempts.map((attempt) => attempt.outcome)).toEqual(['sent']);
-        expect(fixture.socket.sent.map((frame) => JSON.parse(frame).id.msgId)).toEqual([handle.msgId]);
+        expect(fixture.socket.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([handle.msgId]);
         expect(new Set(fixture.readCongestion().map((event) => event.action))).toEqual(new Set(['defer']));
     });
 });
@@ -398,7 +399,7 @@ describe('a send to an open neighbour and one whose channel is late, through the
             key: ROOM_PUBLICATION_CRYPTO
         });
         await vi.advanceTimersByTimeAsync(12_500);
-        expect(fixture.socket.sent.map((frame) => JSON.parse(frame).id.msgId)).toEqual([waiting.msgId]);
+        expect(fixture.socket.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([waiting.msgId]);
 
         fixture.rtc.ready.peerIds = ['b', 'c'];
         const later = fixture.send('rtc-with-ws-fallback', 'best-effort');
@@ -424,7 +425,10 @@ describe('a send to an open neighbour and one whose channel is late, through the
         fixture.rtc.ready.peerIds = ['b', 'c'];
         await vi.advanceTimersByTimeAsync(12_500);
 
-        expect(new Set(fixture.socket.sent.map((frame) => JSON.parse(frame).targets.recipientPeerIds.join()))).toEqual(new Set(['c']));
+        expect(fixture.socket.sent).not.toEqual([]);
+        for (const frame of fixture.socket.sent) {
+            expect(decodeSentALMessage(frame).targets).toMatchObject({ recipientPeerIds: ['c'] });
+        }
         expect(fixture.rtc.channels.c!.sent).toEqual([]);
     });
 });

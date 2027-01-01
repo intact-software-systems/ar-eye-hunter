@@ -34,6 +34,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient, type OnWebSocketMessageCallback } from '@shared/websocket/json-web-socket-client.ts';
 
 import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { peekOutboundWorkReadyAt } from '../alm/outbound-runtime-test-fixture.ts';
 import { runTurnsUntil } from '../run-turns-until.ts';
 import { waitForSettledALInboundWork } from '../wait-for-al-inbound-work.ts';
@@ -187,7 +188,7 @@ describe('WS client typed ingress and transport effects', () => {
         const rows = await Promise.all((await fixture.outbox.getAllKeys()).map((key) => fixture.outbox.getItem(key)));
         expect(rows.map((row) => row?.key.topicId).sort()).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
         await runTurnsUntil(() => fixture.socket.sent.length === 1);
-        expect(fixture.socket.sent).toEqual([JSON.stringify(event)]);
+        expect(fixture.socket.sent).toEqual([toALSlimWireText(event)]);
     });
 
     // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
@@ -406,7 +407,7 @@ describe('WS client typed ingress and transport effects', () => {
         expect(fixture.socket.sent).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);
 
-        expect(fixture.socket.sent.map((serialized) => JSON.parse(serialized))).toMatchObject([message]);
+        expect(fixture.socket.sent.map((serialized) => decodeSentALMessage(serialized))).toMatchObject([message]);
         expect(fixture.delivered).toEqual([]);
     });
 
@@ -581,7 +582,7 @@ async function connectClientIngressSocket(beforeMessage: OnWebSocketMessageCallb
 
 /** The payload type of each frame the page wrote to its server. */
 function readSentControlTypeIds(fixture: ClientIngressFixture): readonly string[] {
-    return fixture.socket.sent.map((serialized) => (JSON.parse(serialized) as ALMessage).payload.typeId);
+    return fixture.socket.sent.map((serialized) => decodeSentALMessage(serialized).payload.typeId);
 }
 
 async function readControlWorkStatuses(fixture: ClientIngressFixture): Promise<readonly string[]> {
