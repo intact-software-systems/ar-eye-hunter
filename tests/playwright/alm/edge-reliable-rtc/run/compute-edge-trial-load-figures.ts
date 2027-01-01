@@ -1,4 +1,6 @@
 import {
+    EDGE_DELIVERY_CONFIRMATION_TYPE_IDS,
+    EDGE_DELIVERY_COPY_TYPE_IDS,
     EDGE_TRIAL_CACHE_REQUEST_TYPE_ID,
     EDGE_TRIAL_CACHED_TYPE_ID,
     EDGE_TRIAL_CONFIRMATION_TYPE_ID,
@@ -142,11 +144,12 @@ function sumFrames(
 }
 
 export function isDataType(typeId: string): boolean {
-    return typeId === EDGE_TRIAL_DATA_TYPE_ID;
+    return typeId === EDGE_TRIAL_DATA_TYPE_ID || EDGE_DELIVERY_COPY_TYPE_IDS.includes(typeId);
 }
 
 export function isAckType(typeId: string): boolean {
-    return typeId === EDGE_TRIAL_CONFIRMATION_TYPE_ID || CONTROL_ACK_TYPE.test(typeId);
+    return typeId === EDGE_TRIAL_CONFIRMATION_TYPE_ID || EDGE_DELIVERY_CONFIRMATION_TYPE_IDS.includes(typeId) ||
+        CONTROL_ACK_TYPE.test(typeId);
 }
 
 function isCacheType(typeId: string): boolean {

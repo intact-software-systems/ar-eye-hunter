@@ -10,7 +10,7 @@ import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
 import { runEdgeTrial } from './run-edge-trial.ts';
-import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from './to-edge-trial-repair.ts';
+import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair, toOptionalMs } from './to-edge-trial-repair.ts';
 import { writeWholeFile } from './write-whole-file.ts';
 
 const { values } = parseArgs({
@@ -27,6 +27,7 @@ const { values } = parseArgs({
         'ack-timeout': { type: 'string', default: '2000' },
         resends: { type: 'string', default: '3' },
         ...EDGE_TRIAL_REPAIR_OPTIONS,
+        'narrow-ends-after': { type: 'string', default: 'off' },
         'gap-wait': { type: 'string', default: '300' },
         /** A condition of the severe-environment profile. */
         condition: { type: 'string', default: 'good' },
@@ -76,9 +77,10 @@ const closedLink = values.fault === undefined ? undefined : toClosedLinkPlan({
 });
 await mkdir(values.out, { recursive: true });
 const arms = values.arms.split(',').map((name) => resolveEdgeTrialArm('--arms', name));
+const narrowEndsAfterMs = toOptionalMs(values['narrow-ends-after']);
 const scriptByArm = new Map<EdgeTrialArm, string>();
 for (const arm of arms) {
-    const script = await bundleEdgeTrialPage(arm);
+    const script = await bundleEdgeTrialPage({ arm, narrowEndsAfterMs });
     scriptByArm.set(arm, script);
     if (values.profile) {
         // The profiles name functions by their line in this file.
@@ -108,6 +110,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             ackTimeoutMs: Number(values['ack-timeout']),
             maxResends: Number(values.resends),
             repair: toEdgeTrialRepair(values),
+            narrowEndsAfterMs,
             gapWaitMs: Number(values['gap-wait']),
             lossShare: Number(values.loss),
             cacheForgetShare: Number(values.forget),
@@ -132,6 +135,8 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             }
         }, scriptByArm.get(arm)!);
         await writeWholeFile(join(values.out, `${name}.json`), JSON.stringify(run));
-        console.log(name, JSON.stringify(computeEdgeTrialFigures(run)));
+        // Not printed, since nobody looks at the marks of a trial before its last round.
+        await writeFile(join(values.out, `${name}.figures.json`), JSON.stringify(computeEdgeTrialFigures(run)));
+        console.log(name);
     }
 }

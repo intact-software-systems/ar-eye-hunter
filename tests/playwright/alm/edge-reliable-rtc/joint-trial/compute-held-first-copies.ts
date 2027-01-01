@@ -1,6 +1,7 @@
 import type { EdgeTrialSendRecord } from '../edge-trial-contract.ts';
 import type { EdgeTrialMessageOutcome } from '../run/compute-edge-trial-message-outcomes.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
+import { hasFoundNoWay } from './compute-refused-first-copies.ts';
 
 /** Every time is since the message's send. */
 export interface HeldFirstCopy {
@@ -32,7 +33,10 @@ export interface HeldFirstCopyFigures {
     readonly held: readonly HeldFirstCopy[];
 }
 
-/** The messages that the product held for want of a way: it says so of the message before it tries any copy. */
+/**
+ * The messages that the product held for want of a way: it says so of the message before it tries any copy. Edge delivery
+ * holds none in its carrier. It offers a refused first copy again every 250 ms, which is the same to the message.
+ */
 export function computeHeldFirstCopyFigures(
     { participants }: EdgeTrialRun,
     outcomes: readonly EdgeTrialMessageOutcome[]
@@ -41,11 +45,13 @@ export function computeHeldFirstCopyFigures(
     const held = outcomes.flatMap((outcome): readonly HeldFirstCopy[] => {
         const sender = participantBySession.get(outcome.senderId)!;
         const send = sender.sends.find(({ key }) => key === outcome.key)!;
-        const heldUntilMs = resolveHeldUntilMs(sender, send);
+        const firstCopy = sender.framesSent.find(({ keys }) => keys.includes(send.key));
+        const heldUntilMs = hasFoundNoWay(sender, send)
+            ? findFirstTakenCopyAtMs(sender, send) ?? send.endedAtMs
+            : resolveHeldUntilMs(sender, send);
         if (heldUntilMs === undefined) {
             return [];
         }
-        const firstCopy = sender.framesSent.find(({ keys }) => keys.includes(send.key));
         const wayAtMs = findWayAtMs(sender, participantBySession, {
             fromMs: send.atMs,
             untilMs: firstCopy?.atMs ?? send.endedAtMs ?? Infinity
@@ -68,6 +74,17 @@ export function computeHeldFirstCopyFigures(
         neverLeftDespiteAWay: neverLeft.filter(({ wayAfterMs }) => wayAfterMs !== undefined).length,
         held
     };
+}
+
+/** The first later copy of edge delivery that its carrier took. It numbers them from the first, which is no resend. */
+function findFirstTakenCopyAtMs(
+    { resends, edgeDelivery }: EdgeTrialParticipant,
+    { key, msgId }: EdgeTrialSendRecord
+): number | undefined {
+    const refused = new Set(
+        edgeDelivery?.refusedCopies.filter((copy) => copy.msgId === msgId).map(({ number }) => number)
+    );
+    return resends.filter((resend) => resend.key === key).find((_, index) => !refused.has(index + 2))?.atMs;
 }
 
 function resolveHeldUntilMs(

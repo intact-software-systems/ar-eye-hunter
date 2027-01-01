@@ -46,6 +46,6 @@ function toTodayReceipt(value: string): EdgeTrialRepairInput['todayReceipt'] {
     return { timeoutMs: timeoutMs!, maxAttempts: maxAttempts! };
 }
 
-function toOptionalMs(value: string): number | undefined {
+export function toOptionalMs(value: string): number | undefined {
     return value === 'off' ? undefined : Number(value);
 }

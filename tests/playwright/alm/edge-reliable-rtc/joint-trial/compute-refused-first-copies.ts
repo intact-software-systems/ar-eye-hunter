@@ -1,4 +1,4 @@
-import type { EdgeTrialArm, EdgeTrialSendRecord } from '../edge-trial-contract.ts';
+import type { EdgeTrialArm, EdgeTrialRefusedCopy, EdgeTrialSendRecord } from '../edge-trial-contract.ts';
 import type { EdgeTrialMessageOutcome } from '../run/compute-edge-trial-message-outcomes.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
 
@@ -20,7 +20,8 @@ export interface RefusedFirstCopyFigures {
 
 /**
  * The keys of the messages whose first copy RTC refused, as for `no-route`, before any of it was on a data channel.
- * Today's ways note the refusal with the message, which then has failed; the two ends note the retry that follows it.
+ * Today's ways note the refusal with the message, which then has failed; the two ends note the retry that
+ * follows it. Edge delivery notes its carrier's word, and with a server to hand over to the message as today's ways do.
  * The ways with the step refuse no message for want of a way: they hold it, and `computeHeldFirstCopyFigures` tells it.
  * Undefined when the two ends did not number their resends.
  *
@@ -42,14 +43,38 @@ export function computeRefusedFirstCopyKeys(
     );
 }
 
+/** As `no-route`, and a room whose layout the page does not have yet. */
+const NO_WAY = /"(no-route|not-yet-in-sync)"/;
+
+/** Edge delivery's carrier found no way for the first copy, so that it waits for one as a held copy of the others does. */
+export function hasFoundNoWay(sender: EdgeTrialParticipant, send: EdgeTrialSendRecord): boolean {
+    return NO_WAY.test(findRefusedFirstCopy(sender, send)?.reason ?? '');
+}
+
+/**
+ * Of edge delivery alone. A first copy that waited in the carrier for its channel is none, since the other ways hold such
+ * a copy there too and count it as taken.
+ */
+function findRefusedFirstCopy(
+    { edgeDelivery }: EdgeTrialParticipant,
+    { msgId }: EdgeTrialSendRecord
+): EdgeTrialRefusedCopy | undefined {
+    return edgeDelivery?.refusedCopies.find((copy) => copy.msgId === msgId && copy.number === 1);
+}
+
 function isFirstCopyRefused(
     arm: EdgeTrialArm,
-    { resends, framesSent }: EdgeTrialParticipant,
-    { key, msgId, handedOver }: EdgeTrialSendRecord
+    sender: EdgeTrialParticipant,
+    send: EdgeTrialSendRecord
 ): boolean {
+    if (findRefusedFirstCopy(sender, send) !== undefined) {
+        return true;
+    }
+    const { resends, framesSent } = sender;
+    const { key, msgId, handedOver } = send;
     const isOfEnds = arm.startsWith('ends-');
     const next = isOfEnds ? resends.find((resend) => resend.key === key) : undefined;
-    // A send that failed at the call has no id under today's ways; the two ends never note one.
+    // A send that failed at the call has no id under today's ways and edge delivery; the two ends never note one.
     const isRefused = isOfEnds ? next?.waitsOver === 0 : msgId === undefined || handedOver !== undefined;
     return isRefused && !framesSent.some(({ keys, atMs }) => keys.includes(key) && atMs < (next?.atMs ?? Infinity));
 }

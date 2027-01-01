@@ -6,8 +6,8 @@ import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
 const LIMIT_REASONS = ['rate-limited', 'circuit-open'] as const;
 
 /**
- * Alike for all ways, and for messages alone. The two ends record a limit as the refusal of a copy. In today's arms such a
- * message goes to the server, and only the hand-over names it. A full channel voids nothing: the two ends record each copy
+ * Alike for all ways, and for messages alone. The two ends and edge delivery record a limit as the refusal of a copy. In today's arms such a
+ * message goes to the server, and only the hand-over names it. A full channel voids nothing: they record each copy
  * it refused, today's arms only a message that failed for it. Where the server takes nothing over, an open circuit voids
  * nothing either: more tries open it, and that is the way's own. `compute-alone-figures.ts` tells it there.
  */
@@ -31,5 +31,6 @@ export function computeJointTrialVoidReasons(run: EdgeTrialRun): readonly string
 }
 
 function isWithoutServer({ arm, repair }: EdgeTrialRun['input']): boolean {
-    return arm === 'today' || (arm.startsWith('ends-') && repair.handOverAfterMs === undefined);
+    return arm === 'today' || arm === 'edge-delivery' ||
+        (arm.startsWith('ends-') && repair.handOverAfterMs === undefined);
 }

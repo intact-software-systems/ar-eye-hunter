@@ -1,5 +1,5 @@
 import { EDGE_TRIAL_TTL_MS, type EdgeTrialArm, type EdgeTrialWebSocketDirection } from '../edge-trial-contract.ts';
-import { toPageLoads } from '../run/compute-busiest-page.ts';
+import { toPageLoads, type PageLoad } from '../run/compute-busiest-page.ts';
 import {
     computeEdgeTrialMessageOutcomes,
     type EdgeTrialMessageOutcome
@@ -7,6 +7,7 @@ import {
 import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
 import { computeHeldFirstCopyFigures, type HeldFirstCopyFigures } from './compute-held-first-copies.ts';
 import { computeReachableSessionIds, toLinkSpans } from './compute-link-chains.ts';
+import { toPageLoadsWithoutSetting } from './compute-receipt-setting-bytes.ts';
 import {
     computeRefusedFirstCopyFigures,
     computeRefusedFirstCopyKeys,
@@ -60,12 +61,14 @@ export interface AloneFigures {
     /** Of the ways with the step; the others hold none for want of a way. */
     readonly heldFirstCopies: HeldFirstCopyFigures;
     /**
-     * Sends that the product refused since too many before them had failed. The two ends state each copy here, the other
-     * ways each message. It voids nothing in these rooms.
+     * Sends that the product refused since too many before them had failed. The two ends and Edge state each copy here,
+     * the other ways each message. It voids nothing in these rooms.
      */
     readonly circuitOpenRefusals: number;
     /** Data and confirmations that all pages sent, for each player that got a message, counted pair or not. */
     readonly rtcBytesPerDelivery: number;
+    /** Calculated: the same copies without the bytes of the trial's receipt setting, which Edge does not send. */
+    readonly rtcBytesPerDeliveryWithoutSetting: number;
     /** Undefined in a run that did not count its WebSocket. */
     readonly server: ServerPartFigures | undefined;
     readonly rows: RowFigures | undefined;
@@ -110,9 +113,9 @@ export function computeAloneFigures(run: EdgeTrialRun, rowsNotes: readonly RowsN
             : undefined,
         refusedFirstCopies: refusedKeys && computeRefusedFirstCopyFigures(run, outcomes, refusedKeys),
         heldFirstCopies,
-        circuitOpenRefusals: participants.flatMap(({ refusals }) => Object.entries(refusals))
-            .reduce((sum, [reason, count]) => sum + (reason.includes('circuit-open') ? count : 0), 0),
-        rtcBytesPerDelivery: computeRtcBytesPerDelivery(run),
+        circuitOpenRefusals: countCircuitOpenRefusals(participants),
+        rtcBytesPerDelivery: computeRtcBytesPerDelivery(run, toPageLoads(participants)),
+        rtcBytesPerDeliveryWithoutSetting: computeRtcBytesPerDelivery(run, toPageLoadsWithoutSetting(run)),
         server: computeServerPart(run),
         rows: rowsNotes && computeRowFigures(rowsNotes, run, messages)
     };
@@ -148,8 +151,17 @@ function toReachFigures(pairs: readonly CountedPair[]): ReachFigures {
     };
 }
 
-function computeRtcBytesPerDelivery({ participants }: EdgeTrialRun): number {
-    const bytes = toPageLoads(participants).reduce((sum, { dataBytes, ackBytes }) => sum + dataBytes + ackBytes, 0);
+/** Edge delivery's first copies are among the refusals, and its later ones are noted apart. */
+function countCircuitOpenRefusals(participants: EdgeTrialRun['participants']): number {
+    const isCircuitOpen = (reason: string) => reason.includes('circuit-open');
+    const ofLaterCopies = participants.flatMap(({ edgeDelivery }) => edgeDelivery?.refusedCopies ?? [])
+        .filter(({ number, reason }) => number > 1 && isCircuitOpen(reason)).length;
+    return participants.flatMap(({ refusals }) => Object.entries(refusals))
+        .reduce((sum, [reason, count]) => sum + (isCircuitOpen(reason) ? count : 0), ofLaterCopies);
+}
+
+function computeRtcBytesPerDelivery({ participants }: EdgeTrialRun, loads: readonly PageLoad[]): number {
+    const bytes = loads.reduce((sum, { dataBytes, ackBytes }) => sum + dataBytes + ackBytes, 0);
     const deliveries = participants.reduce(
         (sum, { receipts }) => sum + new Set(receipts.map(({ key }) => key)).size,
         0

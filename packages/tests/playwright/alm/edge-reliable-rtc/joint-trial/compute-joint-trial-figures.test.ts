@@ -221,7 +221,13 @@ describe('the hand-overs and resends of one run', () => {
             createTrialParticipant('c', { receipts: [toReceipt(100), toReceipt(2_190, 'ws', 'a-3')] })
         ]);
 
-        expect(figures.resends).toEqual({ afterWait: 2, afterRefusal: 0 });
+        expect(figures.resends).toEqual({
+            afterWait: 2,
+            afterRefusal: 0,
+            mostOfOneMessage: 1,
+            latestAfterSendMs: 2_000,
+            latestAfterFirstCopyMs: undefined
+        });
         expect(figures.handOvers).toMatchObject({
             count: 3,
             byReason: { 'receipt-exhausted': 1, 'no-route': 1, 'not-ready': 1 },
@@ -246,12 +252,35 @@ describe('the hand-overs and resends of one run', () => {
             createTrialParticipant('c', { leftAtMs: TRIAL_SENT_AT_MS + 1_000 })
         ], { input: { ...createTrialRun([]).input, maxResends: 1 } });
 
-        expect(figures.resends).toEqual({ afterWait: 1, afterRefusal: 2 });
+        expect(figures.resends).toMatchObject({ afterWait: 1, afterRefusal: 2 });
         expect(figures.handOvers).toMatchObject({
             afterWait: { count: 1, needless: 0, onlyForLeavers: 1 },
             refusedAtOnce: { count: 1 },
             refusedLater: { count: 1 }
         });
+    });
+});
+
+describe('a message told complete after the time at which M2Plus and Edge end', () => {
+    it('is counted from its first copy, for every way', () => {
+        const framesSent = ['a-1', 'a-2', 'a-3'].map((key) => ({
+            frameId: key,
+            keys: [key],
+            toSessionId: 'b',
+            atMs: TRIAL_SENT_AT_MS + 1_000,
+            unsentBytes: 0
+        }));
+        const toEnded = (key: string, state: string, afterFirstCopyMs: number) =>
+            createTrialSend({ key, state, audience: ['b'], endedAtMs: TRIAL_SENT_AT_MS + 1_000 + afterFirstCopyMs });
+        const { figures } = toFigures([
+            createTrialParticipant('a', {
+                sends: [toEnded('a-1', 'acknowledged', 16_500), toEnded('a-2', 'acknowledged', 16_501), toEnded('a-3', 'failed', 18_000)],
+                framesSent
+            }),
+            createTrialParticipant('b')
+        ]);
+
+        expect(figures.acknowledgedLaterThan16500Ms).toBe(1);
     });
 });
 
@@ -268,7 +297,7 @@ describe('the resends of a way with more than one', () => {
             { input: { ...createTrialRun([]).input, maxResends: 8 } }
         );
 
-        expect(figures.resends).toEqual({ afterWait: 2, afterRefusal: 2 });
+        expect(figures.resends).toMatchObject({ afterWait: 2, afterRefusal: 2, mostOfOneMessage: 2, latestAfterSendMs: 3_000 });
     });
 
     it('counts a resend that went as a message of its own', () => {
@@ -278,7 +307,7 @@ describe('the resends of a way with more than one', () => {
             createTrialParticipant('b')
         ]);
 
-        expect(figures.resends).toEqual({ afterWait: 1, afterRefusal: 0 });
+        expect(figures.resends).toMatchObject({ afterWait: 1, afterRefusal: 0, latestAfterSendMs: 2_000 });
     });
 });
 
@@ -300,7 +329,13 @@ describe('the price of one run', () => {
             })
         ]);
 
-        expect(figures.busiestPage).toEqual({ name: 'b', bytesPerMessage: 800, processorShare: 0.1, largestProcessorShare: 0.5 });
+        expect(figures.busiestPage).toEqual({
+            name: 'b',
+            bytesPerMessage: 800,
+            bytesPerMessageWithoutSetting: 800,
+            processorShare: 0.1,
+            largestProcessorShare: 0.5
+        });
     });
 
     it('counts the rows inserted from the note nearest to the start of the sending, by table', () => {

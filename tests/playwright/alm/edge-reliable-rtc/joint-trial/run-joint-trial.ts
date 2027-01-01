@@ -17,6 +17,8 @@ import {
     JOINT_TRIAL_TREE_RULES,
     proveWayCheckout,
     runGit,
+    toWayCheckoutName,
+    type WayCheckoutName,
     type WayOrigin
 } from './way-trees.ts';
 
@@ -41,10 +43,10 @@ const MARK = `${process.pid}-${Date.now()}`;
 const { values } = parseArgs({
     options: {
         out: { type: 'string' },
-        /** Holds one checkout for each way, under the way's name. */
+        /** Holds one checkout for each way, under the way's name, and one more for the slowed page's room. */
         checkouts: { type: 'string' },
         /** `poor-alone` and `mobile-like-alone` are those without the server's help. */
-        rooms: { type: 'string', default: 'slowed,poor,mobile-like,good-15' },
+        rooms: { type: 'string', default: JOINT_TRIAL_ROOMS.map(({ name }) => name).join(',') },
         /** The order that turns; a way that is out is left out here. A room takes those of them that it knows. */
         ways: { type: 'string', default: JOINT_TRIAL_WAYS.join(',') },
         /**
@@ -81,9 +83,14 @@ const runs = rooms.flatMap((room, index) =>
     })
 );
 const commit = await runGit(import.meta.dirname, ['rev-parse', 'HEAD']);
-for (const way of new Set(runs.map((run) => run.way))) {
-    const { productHash } = await proveCheckout(way);
-    console.log(`# ${way}: harness ${commit}, product ${productHash}`);
+const proven = new Set<string>();
+for (const run of runs) {
+    const name = toCheckoutName(run);
+    if (!proven.has(name)) {
+        proven.add(name);
+        const { productHash } = await proveCheckout(run);
+        console.log(`# ${name}: harness ${commit}, product ${productHash}`);
+    }
 }
 let isInterrupted = false;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
@@ -105,7 +112,7 @@ async function runOnce(run: JointTrialRun): Promise<void> {
         console.log(`# ${told}: there already`);
         return;
     }
-    const checkout = toCheckout(run.way);
+    const checkout = toCheckout(run);
     console.log(`# ${told}\n(cd ${checkout} && ${[process.execPath, ...command].join(' ')})`);
     if (values.dry) {
         return;
@@ -115,7 +122,7 @@ async function runOnce(run: JointTrialRun): Promise<void> {
         stop(`${told} was not started: somebody listens on port ${busyPorts.join(', ')}. End that and start again`);
     }
     // Once more, since hours lie between the start and the last run.
-    const origin = await proveCheckout(run.way);
+    const origin = await proveCheckout(run);
     await mkdir(run.directory, { recursive: true });
     // Of a run that was broken off: both files are written on from their end.
     await Promise.all(['.rows.jsonl', '.api.log'].map((ending) => rm(toPath(ending), { force: true })));
@@ -147,24 +154,30 @@ async function readFailure(command: readonly string[], checkout: string): Promis
     return exitCode === 0 ? undefined : `exit code ${exitCode}, signal ${signal}\n${errors}`;
 }
 
-async function proveCheckout(way: JointTrialRun['way']): Promise<WayOrigin> {
-    const checkout = toCheckout(way);
+async function proveCheckout(run: JointTrialRun): Promise<WayOrigin> {
+    const checkout = toCheckout(run);
+    const name = toCheckoutName(run);
     if (!existsSync(join(checkout, RUN_SCRIPT))) {
-        stop(`${way} has no checkout at ${checkout}`);
+        stop(`${name} has no checkout at ${checkout}`);
     }
     const foreignPackages = findForeignPackages(checkout);
     if (foreignPackages !== undefined) {
-        stop(`The checkout of ${way} cannot be used: ${foreignPackages}`);
+        stop(`The checkout of ${name} cannot be used: ${foreignPackages}`);
     }
-    const proof = await proveWayCheckout({ checkout, commit, way, rules: JOINT_TRIAL_TREE_RULES });
+    const { way, readsOldestFirst } = run;
+    const proof = await proveWayCheckout({ checkout, commit, way, readsOldestFirst, rules: JOINT_TRIAL_TREE_RULES });
     return proof.fold(
-        (difference) => stop(`The checkout of ${way} is not its code: ${difference}`),
+        (difference) => stop(`The checkout of ${name} is not its code: ${difference}`),
         (origin) => origin
     );
 }
 
-function toCheckout(way: JointTrialRun['way']): string {
-    return resolve(checkouts!, way);
+function toCheckout(run: JointTrialRun): string {
+    return resolve(checkouts!, toCheckoutName(run));
+}
+
+function toCheckoutName({ way, readsOldestFirst }: JointTrialRun): WayCheckoutName {
+    return toWayCheckoutName(way, readsOldestFirst);
 }
 
 /** The run it broke off did not fail by itself: it leaves neither a result nor a failure, and is run again. */

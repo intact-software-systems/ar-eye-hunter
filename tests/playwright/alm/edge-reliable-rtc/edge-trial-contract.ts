@@ -5,26 +5,37 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 
 /**
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
- * WebSocket as its fallback; `today-server-early` is that without a resend over RTC, so the server gets the message for
- * who is missing when the first receipt window closes. `ends-only` is the ledger of the two ends; `ends-and-cache` adds
+ * WebSocket as its fallback. `ends-only` is the ledger of the two ends; `ends-and-cache` adds
  * the relay cache, and `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and
  * the server for who is still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once
  * and hold every other confirmation longer. `ends-joining` is `ends-and-server` whose relays send the confirmations for
- * one neighbour together.
+ * one neighbour together. `edge-delivery` and `edge-delivery-fallback` are `today` and `today-fallback` in a product whose
+ * own two ends deliver (#1626), switched on.
  */
 export const EDGE_TRIAL_ARMS = [
     'today',
     'today-fallback',
-    'today-server-early',
     'ends-only',
     'ends-and-cache',
     'ends-and-server',
     'ends-asking',
-    'ends-joining'
+    'ends-joining',
+    'edge-delivery',
+    'edge-delivery-fallback'
 ] as const;
 
 export type EdgeTrialArm = typeof EDGE_TRIAL_ARMS[number];
 
+export function isEdgeDeliveryArm(arm: EdgeTrialArm): boolean {
+    return arm === 'edge-delivery' || arm === 'edge-delivery-fallback';
+}
+
+/** The frames of the product's own edge delivery: a copy carries one trial message, a confirmation may answer many. */
+export const EDGE_DELIVERY_COPY_TYPE_IDS: readonly string[] = ['al.edge.copy', 'al.edge.copy.every-way'];
+export const EDGE_DELIVERY_CONFIRMATION_TYPE_IDS: readonly string[] = [
+    'al.edge.confirmation',
+    'al.edge.confirmation.other-way'
+];
 export const EDGE_TRIAL_DATA_TYPE_ID = 'edge.trial.data.v1';
 export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';
 export const EDGE_TRIAL_CACHE_REQUEST_TYPE_ID = 'edge.trial.cache-request.v1';
@@ -158,7 +169,8 @@ export interface EdgeTrialResendRecord {
     readonly owed: readonly string[];
     /**
      * How many waits for confirmations had run out by then. A retry of a refused copy adds none, so it is 0 until a first
-     * copy that RTC took went unanswered. Undefined in a run recorded before it was noted.
+     * copy that RTC took went unanswered. Undefined in a run recorded before it was noted. Of edge delivery: how many
+     * copies had left the page by then, since there a copy may also go again at once, when a receiver asks for it.
      */
     readonly waitsOver: number | undefined;
 }
@@ -169,6 +181,39 @@ export interface EdgeTrialNarrowResend {
     readonly msgId: string;
     readonly resendMsgId: string;
     readonly recipients: readonly string[];
+}
+
+/** A copy that the product's carrier did not take. */
+export interface EdgeTrialRefusedCopy {
+    readonly atMs: number;
+    readonly msgId: string;
+    /** From 1, the message's first copy. */
+    readonly number: number;
+    /** The carrier's verdict, as JSON. */
+    readonly reason: string;
+}
+
+/**
+ * A copy that the carrier had taken and that ended there. Nearly always edge delivery took it back itself, when a newer
+ * copy replaced it while it waited for its channel; it was refused by nobody.
+ */
+export interface EdgeTrialWithdrawnCopy {
+    readonly atMs: number;
+    readonly msgId: string;
+    readonly number: number;
+    readonly by: 'newer-copy' | 'carrier';
+    /** For one neighbour; the part for another still waited. */
+    readonly hadLeft: boolean;
+}
+
+/** What the product's own edge delivery keeps to itself. */
+export interface EdgeTrialEdgeDelivery {
+    /** The trial's messages that it left to today's way. */
+    readonly todaysWayMsgIds: readonly string[];
+    readonly refusedCopies: readonly EdgeTrialRefusedCopy[];
+    readonly withdrawnCopies: readonly EdgeTrialWithdrawnCopy[];
+    /** Messages that ended later than their receipt setting says, since their page had stood still meanwhile. */
+    readonly movedEnds: readonly { readonly msgId: string; readonly byMs: number; }[];
 }
 
 /** One data or lent frame this page put on a data channel, its own or one it relayed. */
@@ -284,7 +329,7 @@ export interface EdgeTrialLinkPorts {
     readonly remotePort: number;
 }
 
-/** One answer of the product that a channel is full, to a copy of any type. */
+/** One answer of the product that a channel is full, to a copy of any type. Joined confirmations of edge delivery get one. */
 export interface EdgeTrialFullChannel {
     readonly atMs: number;
     readonly msgId: string;
@@ -321,11 +366,14 @@ export interface EdgeTrialPageRecord {
     readonly lostFrames: number;
     readonly signatures: number;
     readonly verifications: number;
-    /** Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. */
+    /**
+     * Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. Of edge delivery the first copies
+     * alone, since no other way states that a resend was refused; `edgeDelivery` has the later ones.
+     */
     readonly refusals: Readonly<Record<string, number>>;
     /**
-     * The same of the confirmations that the two ends send as messages of their own. Empty in today's arms, whose carrier
-     * confirms by itself and is not asked; undefined in a run recorded before they were told from `refusals`.
+     * The same of the confirmations that the two ends send as messages of their own, edge delivery's among them. Empty in
+     * today's arms, whose carrier confirms by itself and is not asked; undefined in a run recorded before they were told from `refusals`.
      */
     readonly confirmationRefusals: Readonly<Record<string, number>> | undefined;
     readonly resends: readonly EdgeTrialResendRecord[];
@@ -335,8 +383,10 @@ export interface EdgeTrialPageRecord {
     /** Of the trial's messages alone. */
     readonly settlements: readonly EdgeTrialSettlement[];
     readonly fullChannels: readonly EdgeTrialFullChannel[];
-    /** Noted by the ways M and M2 alone, whose patch brings the observer. */
+    /** Undefined where the product sends the same message again. */
     readonly narrowResends: readonly EdgeTrialNarrowResend[] | undefined;
+    /** Undefined in every arm but those of edge delivery. */
+    readonly edgeDelivery: EdgeTrialEdgeDelivery | undefined;
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;
