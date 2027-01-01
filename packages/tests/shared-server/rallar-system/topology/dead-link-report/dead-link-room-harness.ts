@@ -43,6 +43,7 @@ import {
     seedDeadLinkRoom,
     seedLayouts,
     toReportId,
+    writeRoomPresence,
     type DeadLinkRoomPlayer
 } from './rtc-dead-link-report-test-fixtures.ts';
 
@@ -142,7 +143,8 @@ export async function createDeadLinkRoomHarness(
         },
         readPlanWork: () => [...harness.database.outboxEntries.values()].filter((entry) => entry.key.topicId === RTC_TOPOLOGY_OUTBOX_TOPIC),
         ...planning,
-        leave: async (sessionId) => await writePresence(harness.repository, (sessions) => sessions.filter((session) => session.sessionId !== sessionId)),
+        leave: async (sessionId) =>
+            await writeRoomPresence(harness.repository, DEAD_LINK_ROOM, (sessions) => sessions.filter((session) => session.sessionId !== sessionId)),
         startLeaving: async (sessionId) => {
             await writePresenceOf(harness.repository, sessionId, (session) => ({ ...session, drainingAtEpochMs: clock.nowEpochMs }));
         },
@@ -216,32 +218,7 @@ async function writePresenceOf(
     sessionId: string,
     change: (session: GroupPresenceSession) => GroupPresenceSession
 ): Promise<void> {
-    await writePresence(repository, (sessions) => sessions.map((session) => session.sessionId === sessionId ? change(session) : session));
-}
-
-/** Writes the room's presence summary, and the row of every session in it, as presence work does. */
-async function writePresence(
-    repository: GroupStateRepository,
-    change: (sessions: readonly GroupPresenceSession[]) => readonly GroupPresenceSession[]
-): Promise<void> {
-    const summary = (await repository.readPresenceSummaryEntries(DEAD_LINK_ROOM)).current;
-    if (summary === undefined) {
-        throw new Error('Expected the room to have a presence summary');
-    }
-    const activeSessions = change(summary.value.activeSessions);
-    for (const session of activeSessions) {
-        await repository.putPresenceSession(session);
-    }
-    const activePrincipalIds = [...new Set(activeSessions.map((session) => session.principalId))].sort();
-    await repository.updatePresenceSummary({
-        ...summary.value,
-        causalRevision: { ...summary.value.causalRevision, presenceRevision: summary.value.causalRevision.presenceRevision + 1 },
-        activeSessions,
-        activeSessionIds: activeSessions.map((session) => session.sessionId),
-        activeSessionCount: activeSessions.length,
-        activePrincipalIds,
-        activePrincipalCount: activePrincipalIds.length
-    }, summary.entry.revision);
+    await writeRoomPresence(repository, DEAD_LINK_ROOM, (sessions) => sessions.map((session) => session.sessionId === sessionId ? change(session) : session));
 }
 
 function createReportService(harness: AuthorityHarness, clock: DeadLinkRoomHarness['clock'], wakeOwningQueue: () => void): RtcDeadLinkReportInboxService {
