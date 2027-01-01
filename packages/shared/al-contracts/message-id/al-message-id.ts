@@ -5,7 +5,12 @@ const PAGE_MADE_MESSAGE_ID = new RegExp(`^${UUID_PATTERN}(?:\\.|$)`);
 
 /** A new message's id: a random part, then the sender it belongs to. */
 export function newALMessageId(senderId: string): string {
-    return `${crypto.randomUUID()}.${senderId}`;
+    return toALMessageId(crypto.randomUUID(), senderId);
+}
+
+/** The id `newALMessageId` makes of these two parts. */
+export function toALMessageId(randomPart: string, senderId: string): string {
+    return `${randomPart}.${senderId}`;
 }
 
 /** The random part of an id `newALMessageId` made. */
@@ -25,5 +30,5 @@ export function isPageMadeALMessageId(msgId: string): boolean {
 
 /** The id with `senderId` in place of the sender it names; an id that names none stays. For a tool that renames a sender. */
 export function toALMessageIdOfSender(msgId: string, senderId: string): string {
-    return SENDER_NAMING_MESSAGE_ID.test(msgId) ? `${msgId.slice(0, UUID_LENGTH)}.${senderId}` : msgId;
+    return SENDER_NAMING_MESSAGE_ID.test(msgId) ? toALMessageId(toALMessageIdRandomPart(msgId), senderId) : msgId;
 }

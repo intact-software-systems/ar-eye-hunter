@@ -24,11 +24,12 @@ import {
     type BootstrapOverlayPolicyInput,
     type GroupSnapshotRtcSyncPort
 } from '@shared/services/group-snapshot-rtc-sync.ts';
-import type { OnMessageCallback } from '@shared/services/queue-message-callbacks.ts';
+import type { SelectiveInboxMessageCallback } from '@shared/services/queue-message-callbacks.ts';
 import type { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 import * as clientCoMemberViewsRepository from './client-co-member-views-repository.ts';
 import { DeferredOverlayTopologies } from './deferred-overlay-topologies.ts';
 import { isGroupHeartbeatSnapshotRenewal } from './group-heartbeat-snapshot-adoption.ts';
+import { isStateCacheMessage } from './is-state-cache-message.ts';
 import { adoptDeferredOverlayTopology, dispatchOverlayTopologyMessage } from './overlay-topology-message-dispatch.ts';
 import {
     acceptClientStateSnapshots,
@@ -59,7 +60,7 @@ export interface StateCacheScopeOptions {
 
 export interface StateCacheInboxSource {
     onAllInboxMessagesDo(
-        callback: OnMessageCallback,
+        callback: SelectiveInboxMessageCallback,
         forceUpdate?: boolean
     ): void;
 }
@@ -141,6 +142,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
         });
 
         webSocketQueueBox.onAllInboxMessagesDo({
+            takes: isStateCacheMessage,
             onMessage: async (message: ALMessage) => {
                 const scope = this.readActiveStateCacheScope(initialScope);
                 const lifecycleDispatch = {

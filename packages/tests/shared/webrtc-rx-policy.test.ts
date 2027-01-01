@@ -110,6 +110,26 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
         expect(delivered).toEqual([message.id.msgId]);
     });
 
+    // Unlike the WS inbox, whose state cache listens first, no consumer of every message stands before the app's own.
+    it('hands the app a message it confirmed before a consumer of its type was registered, and hands it over once', async () => {
+        const fixture = new RtcReceiveFixture();
+        const message = createUnicast({ acknowledge: true, exclusive: false });
+        fixture.service.onInboxMessageDo('another.type', { onMessage: async () => {} });
+        await fixture.receive(message, 'peer-1');
+        await expect.poll(async () => (await fixture.outboundTo('peer-1')).length).toBe(1);
+        const delivered: string[] = [];
+
+        fixture.service.onInboxMessageDo('tasks.job.v1', {
+            onMessage: async (incoming) => {
+                delivered.push(incoming.id.msgId);
+            }
+        });
+
+        await expect.poll(() => delivered).toEqual([message.id.msgId]);
+        await fixture.receive(message, 'peer-1');
+        expect(delivered).toEqual([message.id.msgId]);
+    });
+
     it('restarts owned delivery without requiring new channel ingress', async () => {
         const fixture = new RtcReceiveFixture();
         const message = createUnicast({ acknowledge: false, exclusive: false });

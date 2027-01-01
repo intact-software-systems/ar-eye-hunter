@@ -3,6 +3,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
@@ -20,7 +21,7 @@ function readFrame(value: string): ALMessage | undefined {
         return undefined;
     }
     try {
-        return decodeALMessageValue(JSON.parse(value)).right;
+        return decodeALMessageValue(parseALWireText(value)).right;
     }
     catch {
         return undefined;

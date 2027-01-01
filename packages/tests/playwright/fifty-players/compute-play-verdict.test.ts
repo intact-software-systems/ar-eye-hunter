@@ -10,7 +10,15 @@ import { toPlayReport } from '../../../../tests/playwright/fifty-players/to-play
 
 const START = 1_000_000;
 const PLAN = { target: 'local', players: 16, playSeconds: 120, shownWithinMs: 15_000, longestPauseMs: 60_000 } as const;
-const QUIET_PAGE: PageRecord = { socketCloses: 0, pageErrors: {}, tooManyRequests: 0, serverErrors: 0 };
+const QUIET_PAGE: PageRecord = {
+    socketCloses: 0,
+    pageErrors: {},
+    tooManyRequests: 0,
+    serverErrors: 0,
+    unansweredClockRequests: 0,
+    answersWhileGathering: { clock: [40], other: [200, 900] },
+    answersWhilePlaying: { clock: [], other: [300] }
+};
 
 /** The run of one machine of two, in which every room played the whole time. */
 function createMachineRun(machine: number): MachineRun {
@@ -22,6 +30,7 @@ function createMachineRun(machine: number): MachineRun {
         processorLoad: { processors: 4, averageBusyShare: 0.5, highestBusyShare: 0.9 },
         rooms: rooms.map((room) => ({
             ...room,
+            seatedAfterMs: 20_000,
             inPlay: { fromEpochMs: START, untilEpochMs: START + 120_000 },
             actions: Array.from({ length: 6 }, (_, index) => ({
                 player: index % room.players + 1,
@@ -56,7 +65,8 @@ describe('computePlayVerdict', () => {
             p50Ms: 200,
             p95Ms: 300,
             worstMs: 300,
-            longestPauseMs: 19_900
+            longestPauseMs: 19_900,
+            slowestSeatedMs: 20_000
         });
     });
 
@@ -139,7 +149,14 @@ describe('computePlayVerdict', () => {
 
     it('reports what the pages went through without failing on it', () => {
         const run = withFirstRoom(createMachineRun(1), {
-            pages: [QUIET_PAGE, { socketCloses: 1, pageErrors: { TypeError: 4 }, tooManyRequests: 2, serverErrors: 3 }]
+            pages: [QUIET_PAGE, {
+                ...QUIET_PAGE,
+                socketCloses: 1,
+                pageErrors: { TypeError: 4 },
+                tooManyRequests: 2,
+                serverErrors: 3,
+                unansweredClockRequests: 5
+            }]
         });
         const verdict = computePlayVerdict([run, createMachineRun(2)]);
         const player = `${run.rooms[0].roomId}, player 2, `;
@@ -148,6 +165,7 @@ describe('computePlayVerdict', () => {
             player + 'WebSocket closes during play: 1',
             player + 'API answers 429: 2',
             player + 'API answers 5xx: 3',
+            player + 'clock requests without an answer: 5',
             player + 'page errors TypeError: 4'
         ]);
     });
@@ -159,7 +177,10 @@ describe('toPlayReport', () => {
         const passed = toPlayReport(computePlayVerdict([...runs]), runs);
         expect(passed).toContain('# 16 players at once: passed');
         expect(passed).toContain('16 of 16 players were in play at the same moment for 120.0 s');
-        expect(passed).toContain('| rallar-table | 2 | 4 | 12 | 200 ms | 300 ms | 300 ms | 19900 ms |');
+        expect(passed).toContain('| rallar-table | 2 | 4 | 12 | 200 ms | 300 ms | 300 ms | 19900 ms | 20000 ms |');
+        expect(passed).toContain('| Clock, while gathering | 16 | 40 ms | 40 ms | 40 ms |');
+        expect(passed).toContain('| Everything else, while gathering | 32 | 200 ms | 900 ms | 900 ms |');
+        expect(passed).toContain('| Clock, during play | 0 | none | none | none |');
         expect(passed).toContain('| 2 of 2 | 3 | 8 | 4 | 50 % | 90 % |');
         expect(passed).toContain('16 of 16 players acted');
         const failed = toPlayReport(computePlayVerdict([runs[0]]), [runs[0]]);

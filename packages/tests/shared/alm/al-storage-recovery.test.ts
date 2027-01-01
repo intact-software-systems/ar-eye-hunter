@@ -201,7 +201,7 @@ async function reserveAll(queue: RecoveryStore['stores']['workQueue'], typeId = 
 function workEntry(expiresAtMs: number | undefined, typeId = WORK_TYPE): ResourceEntry {
     const entry = QueueBoxUtilities.toResourceEntryFromMsg(
         newALUnicastMessage({
-            createdAtEpochMs: Date.now(),
+            createdAtEpochMs: START_MS,
             senderId: 'sender',
             route: newALEventRoute('test', crypto.randomUUID()),
             toPeerId: 'receiver',
@@ -209,7 +209,7 @@ function workEntry(expiresAtMs: number | undefined, typeId = WORK_TYPE): Resourc
             resource: { value: 1 }
         }),
         typeId,
-        Temporal.Now.instant()
+        Temporal.Instant.fromEpochMilliseconds(START_MS)
     );
     return expiresAtMs === undefined
         ? entry

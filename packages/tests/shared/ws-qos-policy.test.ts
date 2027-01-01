@@ -854,6 +854,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
             }).enableDefaultCallbacks()
         );
         onTestFinished(() => service.close());
+        service.onAnyInboxMessageDo('application', { onMessage: async () => {} });
 
         await socket.receive(service, serverRoundEvent(258));
 

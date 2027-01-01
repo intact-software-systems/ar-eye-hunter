@@ -456,9 +456,14 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         const runtime = await startInExpedition();
         const command = Promise.withResolvers<RelicPublicSnapshot>();
         const sendRestCommand = backend.sendRestCommand.bind(backend);
-        backend.sendRestCommand = () => command.promise;
+        const sent = Promise.withResolvers<void>();
+        backend.sendRestCommand = () => {
+            sent.resolve();
+            return command.promise;
+        };
         void runtime.getState()[send]();
-        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBeDefined());
+        await sent.promise;
+        expect(runtime.getState().diagnostics.commandInFlight).toBeDefined();
         const left: string[] = [];
         backend.leaveRoom = async (roomId) => {
             left.push(roomId);
@@ -474,6 +479,30 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         command.reject(new TypeError('Failed to fetch'));
         await leaving;
         await vi.waitFor(() => expect(left).toEqual(['room-1']));
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, snapshot: undefined });
+    });
+
+    it('leaves the room once connected when the connection ended before joinExpedition was sent', async () => {
+        const runtime = await startInExpedition();
+        const told: string[] = [];
+        const sendRestCommand = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = (request) => {
+            told.push(request.command.kind);
+            return sendRestCommand(request);
+        };
+        backend.leaveRoom = async (roomId) => {
+            told.push(roomId);
+        };
+        backend.fetchSnapshot = async () => undefined;
+        void runtime.getState().joinExpedition();
+        const leaving = runtime.getState().leaveRoom();
+        hidePage();
+        expect(told).toEqual([]);
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        setVisibility('visible');
+        await leaving;
+        await vi.waitFor(() => expect(told).toEqual(['join-expedition', 'room-1']));
         expect(runtime.getState()).toMatchObject({ roomId: undefined, snapshot: undefined });
     });
 

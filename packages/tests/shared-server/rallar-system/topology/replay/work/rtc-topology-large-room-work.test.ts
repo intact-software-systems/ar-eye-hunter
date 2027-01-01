@@ -77,7 +77,7 @@ describe('durable topology work for large rooms', () => {
             ...input,
             timing: { ...input.timing, window: { debounceMs: 0, maxWaitMs: 0 } }
         }).entryWrite.entry;
-        const queue = new InMemoryQueueBox();
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(CREATED_AT_MS));
         const reader = new OutboxQueueReader(queue);
         const deliveredRevisions: GroupStateCausalRevision[] = [];
         reader.onOutboxMessageDo(AppOutboxType.RTC_TOPOLOGY_RECOMPUTE, {

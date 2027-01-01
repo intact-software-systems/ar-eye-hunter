@@ -22,6 +22,13 @@ export interface PlayedAction {
     readonly shownAfterMs: number;
 }
 
+/** How long the API took to answer a page's requests, in ms. */
+export interface AnswerTimes {
+    /** `GET /api/time`, which reads no database. A page whose answers are slow does not connect at all. */
+    readonly clock: readonly number[];
+    readonly other: readonly number[];
+}
+
 /** What one player's page went through; the socket closes are those during play. */
 export interface PageRecord {
     readonly socketCloses: number;
@@ -29,9 +36,15 @@ export interface PageRecord {
     readonly pageErrors: Readonly<Record<string, number>>;
     readonly tooManyRequests: number;
     readonly serverErrors: number;
+    /** Clock requests that the page gave up on, or that failed. They have no time to report. */
+    readonly unansweredClockRequests: number;
+    readonly answersWhileGathering: AnswerTimes;
+    readonly answersWhilePlaying: AnswerTimes;
 }
 
 export interface RoomRun extends PlayerRoom {
+    /** From the first page opening until all players were seated, or null when that never came. */
+    readonly seatedAfterMs: number | null;
     /** Null when the room never came into play. */
     readonly inPlay: { readonly fromEpochMs: number; readonly untilEpochMs: number; } | null;
     readonly actions: readonly PlayedAction[];

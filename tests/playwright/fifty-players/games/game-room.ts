@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test';
 
+/**
+ * How long a player may take to get one step further on the way into a room. It is far longer than a person would wait,
+ * so that a slow server shows in the times a run reports and does not end the run before play.
+ */
+export const SEATED_WITHIN_MS = 90_000;
+
 /** One action of one player, ready to be done. */
 export interface GameTurn {
     /** Who acts, counted from 1. */

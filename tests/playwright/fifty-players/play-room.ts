@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { asPlayer } from './as-player.ts';
 import type { PlayedGame, PlayerRoom } from './compute-player-rooms.ts';
 import type { GameOrigins } from './game-origins.ts';
-import type { GameRoom, GameTurn, GatherRoom } from './games/game-room.ts';
+import { SEATED_WITHIN_MS, type GameRoom, type GameTurn, type GatherRoom } from './games/game-room.ts';
 import { gatherDropworks } from './games/gather-dropworks.ts';
 import { gatherFjordfall } from './games/gather-fjordfall.ts';
 import { gatherGrumpyTown } from './games/gather-grumpy-town.ts';
@@ -23,6 +23,8 @@ const GATHER_BY_GAME: Readonly<Record<PlayedGame, GatherRoom>> = {
 /** Outside the output folder: a picture can show a room code. */
 export const LOST_ROOM_PICTURES = 'tmp/fifty-players-lost';
 const GATHERED_WITHIN_MS = 6 * 60_000;
+/** Below the longest pause, so that a click that hangs names its player and step before the whole turn runs out. */
+const CLICKED_WITHIN_MS = 30_000;
 const PAUSE_BETWEEN_ACTIONS_MS = 1_000;
 const CHROMIUM_ARGUMENTS = [
     '--use-angle=swiftshader',
@@ -44,9 +46,15 @@ interface PlayerSeat {
     readonly watch: PageWatch;
 }
 
+interface SeatedRoom {
+    readonly room: PlayerRoom;
+    readonly seats: readonly PlayerSeat[];
+    readonly seatedAfterMs: number | null;
+}
+
 /** A room with its first action ready, or lost on the way there. */
 export type ReadyRoom =
-    & { readonly room: PlayerRoom; readonly seats: readonly PlayerSeat[]; }
+    & SeatedRoom
     & (
         | { readonly game: GameRoom; readonly firstTurn: GameTurn; readonly failure: null; }
         | { readonly failure: string; }
@@ -54,7 +62,7 @@ export type ReadyRoom =
 
 /** A room whose players are seated, or that was lost on the way there. */
 export type GatheredRoom =
-    & { readonly room: PlayerRoom; readonly seats: readonly PlayerSeat[]; }
+    & SeatedRoom
     & ({ readonly game: GameRoom; readonly failure: null; } | { readonly failure: string; });
 
 export interface GatherOptions {
@@ -73,6 +81,7 @@ export async function gatherRoom(
     { origins, accountInvitationCode }: GatherOptions
 ): Promise<GatheredRoom> {
     const seats: PlayerSeat[] = [];
+    const startedAtEpochMs = Date.now();
     try {
         for (let player = 0; player < room.players; player++) {
             const browser = await chromium.launch({ args: CHROMIUM_ARGUMENTS });
@@ -80,16 +89,22 @@ export async function gatherRoom(
                 baseURL: origins[room.game],
                 viewport: room.game === 'fjordfall' ? FJORDFALL_WINDOW : WINDOW
             });
+            page.setDefaultTimeout(SEATED_WITHIN_MS);
             seats.push({ browser, page, watch: watchPage(page) });
         }
         const [first, ...others] = seats.map(({ page }) => page);
         const gathering = GATHER_BY_GAME[room.game]({ pages: [first, ...others], accountInvitationCode });
         const game = await settleWithin(gathering, GATHERED_WITHIN_MS, 'gather');
-        return { room, seats, game, failure: null };
+        const seatedAfterMs = Date.now() - startedAtEpochMs;
+        for (const { page, watch } of seats) {
+            page.setDefaultTimeout(CLICKED_WITHIN_MS);
+            watch.stopGathering();
+        }
+        return { room, seats, game, seatedAfterMs, failure: null };
     }
     catch (error) {
         await pictureLostRoom(room, seats);
-        return { room, seats, failure: `while gathering, ${toPublicReason(error as Error)}` };
+        return { room, seats, seatedAfterMs: null, failure: `while gathering, ${toPublicReason(error as Error)}` };
     }
 }
 
@@ -97,14 +112,14 @@ export async function prepareFirstTurn(gathered: GatheredRoom, { longestPauseMs 
     if (gathered.failure !== null) {
         return gathered;
     }
-    const { room, seats, game } = gathered;
+    const { room, seats, seatedAfterMs, game } = gathered;
     try {
         const firstTurn = await settleWithin(game.prepareTurn(), longestPauseMs, 'prepare the first action');
         return { ...gathered, firstTurn };
     }
     catch (error) {
         await pictureLostRoom(room, seats);
-        return { room, seats, failure: `before play, ${toPublicReason(error as Error)}` };
+        return { room, seats, seatedAfterMs, failure: `before play, ${toPublicReason(error as Error)}` };
     }
 }
 
@@ -113,7 +128,7 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
     if (ready.failure !== null) {
         return closeUnplayedRoom(ready, ready.failure);
     }
-    const { room, seats, game, firstTurn } = ready;
+    const { room, seats, seatedAfterMs, game, firstTurn } = ready;
     const actions: PlayedAction[] = [];
     let { fromEpochMs: untilEpochMs } = window;
     let failure: string | null = null;
@@ -146,15 +161,15 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
         fromEpochMs: window.fromEpochMs,
         untilEpochMs: Math.min(untilEpochMs, window.untilEpochMs)
     };
-    return { ...room, inPlay, actions, pages, failure };
+    return { ...room, seatedAfterMs, inPlay, actions, pages, failure };
 }
 
 /** Ends a room that never came into play. */
 export async function closeUnplayedRoom(
-    { room, seats }: Pick<ReadyRoom, 'room' | 'seats'>,
+    { room, seats, seatedAfterMs }: SeatedRoom,
     failure: string
 ): Promise<RoomRun> {
-    return { ...room, inPlay: null, actions: [], pages: await closeSeats(seats), failure };
+    return { ...room, seatedAfterMs, inPlay: null, actions: [], pages: await closeSeats(seats), failure };
 }
 
 async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages']> {
