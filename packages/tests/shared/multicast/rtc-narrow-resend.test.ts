@@ -83,16 +83,29 @@ describe('the narrow resend of a room message that a newcomer misses', () => {
         ]);
     }, 60_000);
 
-    it('M2 waits twice as long after each copy, and ends at the latest when it is told to', async () => {
-        trial.narrowResend = { wait: { ...M2.wait!, endsAfterMs: 4_000 } };
-        const { sent, message, mesh, sentAtMs } = await sendBeforeUIsPlaced({ before: MESH, after: U_IN_MESH, deafPeerId: 'u' });
+    it.each([{ heldForMs: 0 }, { heldForMs: 1_300 }])(
+        'M2 resends 0.5, 1.5 and 3.5 s after the first copy left and ends 8 s after it, also when a full channel held that copy for $heldForMs ms',
+        async ({ heldForMs }) => {
+            trial.narrowResend = M2;
+            const { sent, message, mesh } = await sendBeforeUIsPlaced({ before: MESH, after: U_IN_MESH, deafPeerId: 'u', heldForMs });
 
-        const resentAfterMs = readResends(sent, message).filter((copy) => toEdge(copy) === 'a>b')
-            .map(({ carriedAtMs }) => Math.floor((carriedAtMs - sentAtMs) / 500) * 500);
-        expect(resentAfterMs).toEqual([500, 1_500, 3_500]);
-        const end = mesh.origin.settlements.find(({ kind }) => kind === 'receipt-exhausted')!;
-        expect(Math.floor((end.atMs - sentAtMs) / 500) * 500).toBe(4_000);
-    }, 60_000);
+            const settlements = mesh.origin.settlements;
+            const leftAtMs =
+                settlements.find(({ kind, msgId, ...rest }) =>
+                    kind === 'attempt-settled' && msgId === message.id.msgId && 'outcome' in rest && rest.outcome === 'sent'
+                )!.atMs;
+            const resendIds = new Set(readResends(sent, message).map(({ message: { id } }) => id.msgId));
+            const triedAtMs = [...resendIds].map((resendId) => settlements.find(({ kind, msgId }) => kind === 'attempt-started' && msgId === resendId)!.atMs);
+            const endedAtMs = settlements.find(({ kind }) => kind === 'receipt-exhausted')!.atMs;
+            expect(leftAtMs - message.id.ts).toBeGreaterThanOrEqual(heldForMs);
+            // The receipt looks for the copy once in each first window, so a held one starts it up to 0.5 s early, as today.
+            const firstWaitMs = triedAtMs[0]! - leftAtMs;
+            expect(firstWaitMs).toBeGreaterThan(heldForMs === 0 ? 450 : 0);
+            expect(firstWaitMs).toBeLessThan(600);
+            expect([...triedAtMs, endedAtMs].map((atMs) => Math.round((atMs - triedAtMs[0]!) / 500) / 2)).toEqual([0, 1, 3, 7.5]);
+        },
+        60_000
+    );
 
     it.each(['cancel', 'hand-over'] as const)('goes out no more after the %s of its message', async (end) => {
         trial.narrowResend = M;
@@ -179,6 +192,8 @@ interface SendBeforeUIsPlacedInput {
     /** How long after the newer layout the deaf peer is heard again; absent, never. */
     readonly hearsAgainMs?: number;
     readonly prepare?: (mesh: LayoutMesh) => void;
+    /** How long a full channel of the origin keeps the first copy. */
+    readonly heldForMs?: number;
     /** Every channel of the origin is full from after the first copy until `endMessage` ran. */
     readonly fillsChannels?: boolean;
     /** How long after the newer layout `endMessage` runs. */
@@ -204,8 +219,12 @@ async function sendBeforeUIsPlaced(input: SendBeforeUIsPlacedInput = {}) {
     input.prepare?.(mesh);
     const sent: TransportCopy[] = [];
     const sentAtMs = Date.now();
+    const { heldForMs = 0 } = input;
+    const release = heldForMs === 0 ? undefined : fillOriginChannels(mesh);
     const { message, verdict } = await mesh.origin.manager.enqueueLegIfAbsent(createReceiverSend(input.options), 'hold');
     expect(verdict.kind).toBe('admitted');
+    await exchangeInto(mesh, { totalMs: heldForMs, stepMs: 50, carried: sent });
+    release?.();
     await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
     for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
         acceptMeshLayout(mesh, sessionId, toPromotedLayout(after));

@@ -4,7 +4,7 @@ export interface NarrowResendWaitPolicy {
     readonly initialMs: number;
     readonly minMs: number;
     readonly maxMs: number;
-    /** The message's last resend is given up and its receipt ends at the latest this long after the send. */
+    /** The receipt ends this long after the first copy left. */
     readonly endsAfterMs: number;
 }
 
