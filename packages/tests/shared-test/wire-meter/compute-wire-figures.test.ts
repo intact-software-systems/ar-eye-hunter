@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 
 import { computeWireFigures, type WireDirectionFigures } from '@shared-test/wire-meter/compute-wire-figures.ts';
 import type { WireExchange, WireFrame, WireMember } from '@shared-test/wire-meter/wire-window.ts';
+import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+
+import { toALSlimWireText } from '../../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 
 const NOTE = toFrameText('room.note', 'note', JSON.stringify(JSON.stringify({ text: 'å' })));
 
@@ -192,4 +195,30 @@ it('names no topic for a message without one, and keeps the words of a frame it 
         { topicId: null, typeId: 'unrecognized', count: 3 },
         { topicId: null, typeId: 'note', count: 1 }
     ]);
+});
+
+it('names the message in the slim form as in today\'s, and counts each form\'s own bytes', async () => {
+    const message = newALUntargetedMessage({
+        createdAtEpochMs: 1,
+        senderId: 'a',
+        route: newALRoute('room.notes', 'room-1', 'resource-1'),
+        typeId: 'room.notes',
+        resource: { text: 'å' }
+    });
+    const text = JSON.stringify(message);
+    const slimText = toALSlimWireText(message);
+
+    const { messages, captured, platformUnnested } = await computeReceived([text, slimText]);
+
+    expect(messages.map(({ topicId, typeId, count, byteLength }) => ({ topicId, typeId, count, byteLength }))).toEqual([{
+        topicId: 'room.notes',
+        typeId: 'room.notes',
+        count: 2,
+        byteLength: Buffer.byteLength(text) + Buffer.byteLength(slimText)
+    }]);
+    expect(captured.plain).toBe(Buffer.byteLength(text) + Buffer.byteLength(slimText));
+    // The slim form has the payload's text as it is, so the platform's level is not in it to undo.
+    expect(platformUnnested.plain).toBe(
+        (await computeReceived([text])).platformUnnested.plain + Buffer.byteLength(slimText)
+    );
 });

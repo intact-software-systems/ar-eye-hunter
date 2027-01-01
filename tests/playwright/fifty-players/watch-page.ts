@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import type { AnswerTimes, PageRecord } from './machine-run.ts';
+import { readPeerLinks, watchPeerLinks } from './watch-peer-links.ts';
 
 export interface PageWatch {
     /** The answers from here until play belong to neither, since the page mostly waits. */
@@ -8,17 +9,21 @@ export interface PageWatch {
     /** Counts the socket closes from here on; before this a page leaves sockets behind as it moves between pages. */
     readonly startPlay: () => void;
     readonly stopPlay: () => void;
-    readonly toRecord: () => PageRecord;
+    /** Keeps the links of a lost room as they are now, since its pages go on until the window ends. */
+    readonly keepPeerLinks: () => Promise<void>;
+    readonly readRecord: () => Promise<PageRecord>;
 }
 
 /** Counts what a player's page meets from now on. */
-export function watchPage(page: Page): PageWatch {
+export async function watchPage(page: Page): Promise<PageWatch> {
+    await watchPeerLinks(page);
     const pageErrors = new Map<string, number>();
     let isPlaying = false;
     let socketCloses = 0;
     let tooManyRequests = 0;
     let serverErrors = 0;
     let unansweredClockRequests = 0;
+    let keptPeerLinks: PageRecord['peerLinks'] | undefined;
     const answersWhileGathering = createAnswerTimes();
     const answersWhilePlaying = createAnswerTimes();
     let answers: typeof answersWhileGathering | undefined = answersWhileGathering;
@@ -54,14 +59,18 @@ export function watchPage(page: Page): PageWatch {
             isPlaying = false;
             answers = undefined;
         },
-        toRecord: () => ({
+        async keepPeerLinks() {
+            keptPeerLinks = await readPeerLinks(page);
+        },
+        readRecord: async () => ({
             socketCloses,
             pageErrors: Object.fromEntries(pageErrors),
             tooManyRequests,
             serverErrors,
             unansweredClockRequests,
             answersWhileGathering,
-            answersWhilePlaying
+            answersWhilePlaying,
+            peerLinks: keptPeerLinks === undefined ? await readPeerLinks(page) : keptPeerLinks
         })
     };
 }

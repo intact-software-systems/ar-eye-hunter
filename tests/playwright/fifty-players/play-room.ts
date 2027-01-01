@@ -90,7 +90,7 @@ export async function gatherRoom(
                 viewport: room.game === 'fjordfall' ? FJORDFALL_WINDOW : WINDOW
             });
             page.setDefaultTimeout(SEATED_WITHIN_MS);
-            seats.push({ browser, page, watch: watchPage(page) });
+            seats.push({ browser, page, watch: await watchPage(page) });
         }
         const [first, ...others] = seats.map(({ page }) => page);
         const gathering = GATHER_BY_GAME[room.game]({ pages: [first, ...others], accountInvitationCode });
@@ -103,7 +103,7 @@ export async function gatherRoom(
         return { room, seats, game, seatedAfterMs, failure: null };
     }
     catch (error) {
-        await pictureLostRoom(room, seats);
+        await recordLostRoom(room, seats);
         return { room, seats, seatedAfterMs: null, failure: `while gathering, ${toPublicReason(error as Error)}` };
     }
 }
@@ -118,7 +118,7 @@ export async function prepareFirstTurn(gathered: GatheredRoom, { longestPauseMs 
         return { ...gathered, firstTurn };
     }
     catch (error) {
-        await pictureLostRoom(room, seats);
+        await recordLostRoom(room, seats);
         return { room, seats, seatedAfterMs, failure: `before play, ${toPublicReason(error as Error)}` };
     }
 }
@@ -152,7 +152,7 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
         ({ untilEpochMs } = window);
     }
     catch (error) {
-        await pictureLostRoom(room, seats);
+        await recordLostRoom(room, seats);
         failure = `while playing, after ${actions.length} actions, ${toPublicReason(error as Error)}`;
     }
     seats.forEach(({ watch }) => watch.stopPlay());
@@ -173,12 +173,13 @@ export async function closeUnplayedRoom(
 }
 
 async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages']> {
-    const pages = seats.map(({ watch }) => watch.toRecord());
+    const pages = await Promise.all(seats.map(({ watch }) => watch.readRecord()));
     await Promise.all(seats.map(({ browser }) => browser.close()));
     return pages;
 }
 
-async function pictureLostRoom({ roomId }: PlayerRoom, seats: readonly PlayerSeat[]): Promise<void> {
+async function recordLostRoom({ roomId }: PlayerRoom, seats: readonly PlayerSeat[]): Promise<void> {
+    await Promise.all(seats.map(({ watch }) => watch.keepPeerLinks()));
     // A page that crashed gives no picture, which the reason already tells.
     await Promise.allSettled(
         seats.map(({ page }, index) =>

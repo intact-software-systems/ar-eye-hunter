@@ -8,6 +8,7 @@ import {
     isArenaTournamentFrameMessage
 } from '../../../packages/ar-eye-hunter/arena-tournament-stream.ts';
 import type { TournamentArena } from '../../../packages/ar-eye-hunter/tournament-arena.ts';
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
 import { decodeALMessage } from '../../../packages/shared/al-contracts/al-message-persistence-validation.ts';
 import { jsonEquals } from '../../../packages/shared/repository/state-utils.ts';
 
@@ -78,7 +79,7 @@ export class TournamentFrameObserver {
         if (!anchor || socket !== this.socket || socket.isClosed()) {
             return;
         }
-        const raw = decodeALMessage(payload.toString()).right;
+        const raw = decodeALMessage(toALJsonText(payload.toString())).right;
         if (!raw || !isArenaTournamentFrameMessage(raw, anchor.binding)) {
             return;
         }

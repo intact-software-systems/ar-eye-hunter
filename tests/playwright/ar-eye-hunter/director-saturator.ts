@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { bundlePageFrameScript } from '../bundle-page-frame-script.ts';
+import { toFrameText } from '../page-frame.ts';
 import { isJsonObject, type JsonObject, type JsonValue } from './director-frame-capture.ts';
 
 /** What the saturator sent from the director's page between its start and its stop. */
@@ -27,8 +29,8 @@ interface SaturatorState {
 
 type SaturatorWindow = Window & { __directorSaturator?: SaturatorState; };
 
-// Runs in the page: the init script carries its source, so it may use only its argument, the page's globals and
-// `isJsonObject`, which the init script defines beside it.
+// Runs in the page: the init script carries its source, so it may use only its argument, the page's globals,
+// `isJsonObject` and `toFrameText`, which the init script defines beside it.
 /**
  * Keeps the last director heartbeat the app wrote on a WebSocket, and once started, writes copies of it on that
  * socket at the configured rate: each a new best-effort room message of the saturator's own type on the director's
@@ -42,11 +44,9 @@ function installDirectorSaturator(config: SaturatorConfig): void {
     const state: SaturatorState = { sent: 0, firstSentAtEpochMs: undefined, start, stop };
     Object.assign(window, { __directorSaturator: state });
     WebSocket.prototype.send = function (this: WebSocket, data: Parameters<WebSocket['send']>[0]) {
-        if (
-            typeof data === 'string' && data.includes(config.heartbeatTypePrefix) &&
-            toCopy(data, Date.now()) !== undefined
-        ) {
-            template = { socket: this, text: data };
+        const text = toFrameText(data);
+        if (text?.includes(config.heartbeatTypePrefix) && toCopy(text, Date.now()) !== undefined) {
+            template = { socket: this, text };
         }
         return nativeSend.call(this, data);
     };
@@ -148,21 +148,21 @@ function installDirectorSaturator(config: SaturatorConfig): void {
  * Prepares the director's page to saturate its own WS send buckets, from before the app's code runs. The returned
  * `start` and `stop` bound the saturation to the measurement window; `stop` reads what was sent.
  */
-export function prepareDirectorSaturator(page: Page, topicId: string, sendsPerSecond: number) {
+export async function prepareDirectorSaturator(page: Page, topicId: string, sendsPerSecond: number) {
     const config: SaturatorConfig = {
         heartbeatTypePrefix: `${topicId}.heartbeat`,
         typeId: `${topicId}.saturator.v1`,
         sendsPerSecond
     };
-    const installed = page.addInitScript({
+    await page.addInitScript({
         content: [
+            await bundlePageFrameScript(),
             isJsonObject.toString(),
             `(${installDirectorSaturator.toString()})(${JSON.stringify(config)});`
         ].join(';\n')
     });
     return {
         start: async (): Promise<void> => {
-            await installed;
             await page.evaluate(() => (window as SaturatorWindow).__directorSaturator?.start());
         },
         stop: async (): Promise<DirectorSaturatorReport> => {

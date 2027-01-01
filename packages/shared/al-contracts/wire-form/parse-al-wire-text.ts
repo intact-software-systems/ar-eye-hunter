@@ -7,7 +7,7 @@ import { toDefaultALMaxStalenessMs } from '../normalize-al-qos-policy.ts';
  * No JSON text and no socket clock text starts with it. A reader restores what the text leaves out from the values in this
  * file, so a change to one of them, or to the envelope version, needs another marker.
  */
-const SLIM_FORM_MARKER = 'al5';
+export const SLIM_FORM_MARKER = 'al5';
 
 /**
  * The delivery the browser's message sender gives a best-effort message that asks for no acknowledgement. The plain message

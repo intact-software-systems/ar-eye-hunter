@@ -367,11 +367,7 @@ it.each([
     { where: 'in an expedition', inRoom: true, text: 'Returning to your expedition' },
     { where: 'in no room, as after its player left,', inRoom: false, text: 'Reconnecting' }
 ])('says of a page $where whose connection ended: $text', async ({ inRoom, text }) => {
-    const listeners = new Set<Parameters<RallarWsFacade['onLifecycle']>[0]>();
-    rallarMock.onWsLifecycle.mockImplementation((listener) => {
-        listeners.add(listener);
-        return () => void listeners.delete(listener);
-    });
+    const loseConnection = observeWsLifecycle();
     writeSession(session());
     if (!inRoom) {
         rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined, shownRoom: undefined };
@@ -383,13 +379,66 @@ it.each([
     // The way back waits while the page is offline.
     vi.stubGlobal('navigator', { ...navigator, onLine: false, locks: navigator.locks });
 
-    await act(async () => {
-        for (const listener of [...listeners]) {
-            await listener({ kind: 'disconnected', reason: 'reconnect-exhausted', atEpochMs: Date.now(), status: WS_STATUS.dropped });
-        }
-    });
+    await loseConnection();
 
     expect(readPhaseText()).toBe(text);
+});
+
+it('says in its entry panel, from the moment its status line says so, that it is still trying while its socket reconnects', async () => {
+    const stillTrying = 'No connection to the room right now. Still trying to connect you…';
+    const ws = new SwitchableWsStatus(WS_STATUS.open);
+    rallarMock.onWsStatus.mockImplementation(ws.onStatus);
+    writeSession(session());
+    const room = new URLSearchParams({ applicationId: 'rallar-server', workspaceId: 'default', groupId: 'room-1', participation: 'preserve' });
+    window.history.replaceState(null, '', `/#rallar-room?${room}`);
+    stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
+    await renderApp();
+    await waitFor(() => sceneMoveButton() !== undefined && container.textContent?.includes('Entered room-1.') === true);
+    await flushBrowserEffects();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+
+    act(() => ws.publish(WS_STATUS.dropped));
+    act(() => void vi.advanceTimersByTime(6_999));
+    expect(container.textContent).toContain('Entered room-1.');
+    act(() => void vi.advanceTimersByTime(1));
+    expect(readPhaseText()).toBe('Returning to your expedition');
+    expect(container.textContent).toContain(stillTrying);
+    expect(container.textContent).not.toContain('Entered room-1.');
+
+    act(() => ws.publish(WS_STATUS.open));
+    expect(container.textContent).toContain('Entered room-1.');
+    expect(container.textContent).not.toContain(stillTrying);
+});
+
+it('says that it is still trying for as long as it tries to return to its room, and what failed once it has given up', async () => {
+    const stillTrying = 'No connection to the room right now. Still trying to connect you…';
+    const noAnswer = 'Could not enter the room. Check your connection and retry.';
+    const loseConnection = observeWsLifecycle();
+    writeSession(session());
+    stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
+    await renderApp();
+    await waitFor(() => sceneMoveButton() !== undefined);
+    await flushBrowserEffects();
+    vi.mocked(rallar.rooms.join).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+        vi.mocked(rallar.rooms.join).mockReset();
+    });
+
+    await loseConnection();
+    // The platform names no room without a connection.
+    rallarMock.roomState = { rooms: [], shownRoom: undefined, members: [] };
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(readPhaseText()).toBe('Returning to your expedition');
+    expect(container.textContent).toContain(stillTrying);
+    expect(container.textContent).not.toContain(noAnswer);
+
+    // Longer than the 15 minutes a page keeps trying, by one wait between attempts.
+    await act(async () => vi.advanceTimersByTimeAsync(15 * 60_000 + 8_000));
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain(noAnswer);
+    expect(container.textContent).not.toContain(stillTrying);
 });
 
 it('asks players whether to restart when online room members no longer match the expedition roster', async () => {
@@ -1064,6 +1113,21 @@ it('summarizes current-room occupants, readiness, and steal pressure', () => {
     });
     expect(summary?.roomOccupants.map((player) => player.username)).toEqual(['Alice', 'Bob']);
 });
+
+/** Answers how a test ends the page's connection for good; the page must be rendered after this. */
+function observeWsLifecycle(): () => Promise<void> {
+    const listeners = new Set<Parameters<RallarWsFacade['onLifecycle']>[0]>();
+    rallarMock.onWsLifecycle.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+    });
+    return async () =>
+        await act(async () => {
+            for (const listener of [...listeners]) {
+                await listener({ kind: 'disconnected', reason: 'reconnect-exhausted', atEpochMs: Date.now(), status: WS_STATUS.dropped });
+            }
+        });
+}
 
 async function renderApp(
     pageReload: PageReloadAtSafePoint = startQuietPageReloadAtSafePoint()

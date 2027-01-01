@@ -1,7 +1,9 @@
+import { toALJsonText } from '@shared-test/shared/to-al-json-text.ts';
+
 export interface ProductSocketReceiveFault {
     /**
-     * The page is handed no frame its product socket receives that contains `text`, until `receiveAll`; a withheld
-     * frame is never handed over. It replaces an earlier text.
+     * The page is handed no frame its product socket receives whose JSON text contains `text`, until `receiveAll`; a
+     * withheld frame is never handed over. It replaces an earlier text.
      */
     withholdReceived(text: string): void;
     receiveAll(): void;
@@ -21,8 +23,8 @@ export function createProductSocketReceiveFault(
             withheldText = undefined;
         },
         isWithheld: (socket, data) =>
-            withheldText !== undefined && typeof data === 'string' && data.includes(withheldText) &&
-            isProductSocket(socket)
+            withheldText !== undefined && typeof data === 'string' && isProductSocket(socket) &&
+            toALJsonText(data).includes(withheldText)
     };
 }
 

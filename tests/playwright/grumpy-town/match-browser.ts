@@ -5,6 +5,7 @@ import {
     TOWN_ROOM_REFRESH_TIMEOUT_MS
 } from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import { decodeTownMatchFrame, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
 import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
 import { decodeALMessage } from '../../../packages/shared/al-contracts/al-message-persistence-validation.ts';
 
@@ -58,6 +59,6 @@ export function decodeMatchWire(message: string | Buffer): TownMatchFrame | unde
 
 /** The ALM message that carries a match frame. */
 export function decodeMatchEnvelope(message: string | Buffer): ALMessage | undefined {
-    const envelope = decodeALMessage(String(message)).right;
+    const envelope = decodeALMessage(toALJsonText(String(message))).right;
     return envelope?.payload.typeId === 'grumpy-town.match.frame' ? envelope : undefined;
 }

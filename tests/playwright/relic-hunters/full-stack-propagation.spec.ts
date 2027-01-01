@@ -5,6 +5,7 @@ import {
 } from '@playwright/test';
 
 import { RELIC_TYPES } from '../../../packages/relic-hunters/src/protocol.ts';
+import { parseALWireText } from '../../../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts';
 
 interface RuntimeHook {
     readonly roomId?: string;
@@ -266,7 +267,7 @@ function observeRoundTransitionFrames(page: Page): RoundTransitionFrame[] {
             if (typeof payload !== 'string' || !payload.includes(RELIC_TYPES.event)) {
                 return;
             }
-            const frame = JSON.parse(payload) as Partial<RoundTransitionFrame>;
+            const frame = parseALWireText(payload) as Partial<RoundTransitionFrame>;
             if (frame.payload?.typeId === RELIC_TYPES.event) {
                 frames.push(frame as RoundTransitionFrame);
             }
