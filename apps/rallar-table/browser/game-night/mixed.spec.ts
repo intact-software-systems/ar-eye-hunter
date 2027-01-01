@@ -5,6 +5,7 @@ import {
 } from '@playwright/test';
 
 import type { NightGame } from '../../src/game-night/round.ts';
+import { eventGames } from '../../tests/game-night/event-games.ts';
 import { deployFleet } from '../battleship/deploy-fleet.ts';
 import { openPromotionChoices, playToPromotion } from '../chess-promotion.ts';
 import { play, readBoard } from '../players.ts';
@@ -15,6 +16,7 @@ import {
     expectVisitor,
     join,
     openInvitation,
+    releaseTable,
     takeSeat
 } from './guest-lobby.ts';
 import { pairDisplay } from './pair-display.ts';
@@ -130,6 +132,51 @@ async function startTwoTables(page: Page, firstGame: NightGame, secondGame: Nigh
     await page.getByLabel('Two tables').check();
     await page.getByLabel('Game at Table 2').selectOption(secondGame);
     await page.getByRole('button', { name: /^Create/ }).click();
+}
+
+// The queue, reconnect and TV scenarios below already seat both players for these five titles.
+const remainingGames = eventGames.filter(([game]) =>
+    !['checkers', 'hex', 'battleship', 'black-hole', 'mist-patrol'].includes(game)
+);
+
+for (let index = 0; index < remainingGames.length; index += 2) {
+    const [firstGame, first] = remainingGames[index];
+    const [secondGame, second] = remainingGames[(index + 1) % remainingGames.length];
+    test(first + ' and ' + second + ' admit the same human pair without clocks', async ({ page: host, browser }) => {
+        test.setTimeout(90000);
+        await startTwoTables(host, firstGame, secondGame);
+        const invitation = await copyInvitation(host);
+        const guest = await browser.newPage();
+        try {
+            await openInvitation(guest, invitation);
+            await join(guest, 'Bea');
+            await expectVisitor(guest, first);
+
+            for (const [title, table] of [[first, 1], [second, 2]] as const) {
+                await choose(host, title, table);
+                await expect(host.getByText('Waiting for opponent')).toBeVisible();
+                await choose(guest, title, table);
+                const court = host.getByRole('region', { name: 'Table ' + table, exact: true });
+                await expect(court.getByText('2 of 2 seats taken')).toBeVisible();
+                await expect(court).not.toContainText(/computer/i);
+                const turns = [];
+                for (const player of [host, guest]) {
+                    const round = player.getByRole('region', { name: title + ' round', exact: true });
+                    const turn = round.getByText(/^(Your turn|Opponent’s turn)$/);
+                    await expect(turn).toBeVisible();
+                    turns.push(await turn.innerText());
+                    await expect(round.getByRole('timer', { name: 'Turn clock' })).toHaveCount(0);
+                }
+                expect(turns.sort()).toEqual(['Opponent’s turn', 'Your turn']);
+                if (table === 1) {
+                    await releaseTable(court);
+                }
+            }
+        }
+        finally {
+            await guest.close();
+        }
+    });
 }
 
 test('a Checkers host can take a seat at the second table and open Hearts', async ({ page }) => {
