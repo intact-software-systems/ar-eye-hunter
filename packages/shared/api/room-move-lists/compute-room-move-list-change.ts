@@ -4,7 +4,13 @@ import type { GroupRef, GroupSnapshot } from '../group-types.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
 import { computePresentRoomPlayers, isPresentRoomPlayer, type RoomPlayerSession } from './present-room-players.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
-import { toRoomMoveList, type RoomMoveListRecord } from './room-move-list-record.ts';
+import {
+    addRoomMove,
+    addRoomReport,
+    computeRoomMoveListValueBytes,
+    toRoomMoveList,
+    type RoomMoveListRecord
+} from './room-move-list-record.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
 
 export interface RoomMoveListState {
@@ -82,7 +88,6 @@ function computeRoomMoveListOpening(
     return { outcome: { status: 'opened', list: toRoomMoveList(opened) }, write: { list: opened, move: null } };
 }
 
-/** An accepted move removes the reports made before it: they judged a shorter list. */
 function computeRoomMoveAppend(
     { list: stored, nowEpochMs }: Pick<RoomMoveListState, 'list' | 'nowEpochMs'>,
     change: RoomMoveListChange.Append,
@@ -99,7 +104,7 @@ function computeRoomMoveAppend(
     if (change.expectedNumber !== list.lastNumber + 1) {
         return toRefusal('number-conflict');
     }
-    const moveBytes = computeJsonBytes(change.value);
+    const moveBytes = computeRoomMoveListValueBytes(change.value);
     if (moveBytes > ROOM_MOVE_LIST_LIMITS.moveBytes) {
         return toRefusal('move-too-large');
     }
@@ -112,10 +117,7 @@ function computeRoomMoveAppend(
     const move = { number: change.expectedNumber, seat, acceptedAtEpochMs: nowEpochMs, value: change.value };
     return {
         outcome: { status: 'appended', move },
-        write: {
-            list: { ...list, lastNumber: move.number, listBytes: list.listBytes + moveBytes, reports: [] },
-            move
-        }
+        write: { list: addRoomMove(list, move), move }
     };
 }
 
@@ -132,7 +134,7 @@ function computeRoomResultReport(
     if (change.lastNumber !== list.lastNumber) {
         return toRefusal('number-conflict');
     }
-    if (computeJsonBytes(change.value) > ROOM_MOVE_LIST_LIMITS.resultBytes) {
+    if (computeRoomMoveListValueBytes(change.value) > ROOM_MOVE_LIST_LIMITS.resultBytes) {
         return toRefusal('result-too-large');
     }
     const earlier = list.reports.find((report) => report.seat === seat);
@@ -141,7 +143,7 @@ function computeRoomResultReport(
     }
     const reported = earlier
         ? list
-        : { ...list, reports: [...list.reports, { seat, value: change.value }] };
+        : addRoomReport(list, { seat, value: change.value });
     const result = computeRoomMoveListResult(reported);
     if (result === null) {
         throw new TypeError('A reported room result needs its report');
@@ -167,8 +169,4 @@ function resolveSeatedList(
 
 function toRoomRef({ group: { applicationId, workspaceId, groupId } }: GroupSnapshot): GroupRef {
     return { applicationId, workspaceId, groupId };
-}
-
-function computeJsonBytes(value: RoomMoveList.Move['value']): number {
-    return new TextEncoder().encode(JSON.stringify(value)).length;
 }

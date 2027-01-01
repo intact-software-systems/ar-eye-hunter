@@ -23,8 +23,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 function createMoveList(): RallarRoomMoveList {
-    const browser = Object.assign(new ViewPushBrowser(() => session), { auth: { onChange: () => () => undefined } });
-    return new RallarRoomMoveList(browser, room);
+    const { messages, rooms, ws } = new ViewPushBrowser(() => session);
+    const unused = () => {
+        throw new Error('A list on the server needs no host.');
+    };
+    return new RallarRoomMoveList(
+        {
+            session: () => session,
+            auth: { onChange: () => () => undefined },
+            compareDeadline: unused,
+            deadlineAfter: unused,
+            messages: { ...messages, room: unused },
+            ws: { ...ws, status: unused },
+            rooms: { ...rooms, session: unused, readDirector: unused, watchDirector: unused, changeDirector: unused }
+        },
+        room,
+        { place: 'server' }
+    );
 }
 
 it('sends each change under its request id with the captured credential and returns the outcome', async () => {
@@ -75,6 +90,10 @@ it('reads one page from the asked move and rejects a page that starts elsewhere'
     await expect(moveList.read()).resolves.toEqual({ list, moves: [move] });
     await expect(moveList.read({ fromNumber: 2 })).rejects.toThrow(/another number/);
     expect(paths).toEqual([`${moveListPath}?from=1`, `${moveListPath}?from=2`]);
+});
+
+it('has no host that could hand the list over', async () => {
+    await expect(createMoveList().handOver({ principalId: null })).resolves.toEqual({ status: 'refused', code: 'not-host' });
 });
 
 it('needs a session, and drops the answer to a session that was replaced meanwhile', async () => {

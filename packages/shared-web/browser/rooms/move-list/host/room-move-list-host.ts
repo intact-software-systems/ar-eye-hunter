@@ -1,0 +1,268 @@
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+
+import { computeHostedRoomMoveListChange } from './compute-hosted-room-move-list-change.ts';
+import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
+import type { RoomMoveListCopy } from './room-move-list-copy.ts';
+import type { RoomMoveListDirector } from './room-move-list-director.ts';
+import { RoomMoveListFollowers } from './room-move-list-followers.ts';
+import type { RoomMoveListFrame } from './room-move-list-frame.ts';
+import type { RoomMoveListLink } from './room-move-list-link.ts';
+import { endsWithoutItsHost, isLaterRoomMoveListPosition, type RoomMoveListLog } from './room-move-list-log.ts';
+
+const GATHER_AGAIN_MS = 1_000;
+/** How long a new host waits for a browser that says nothing, counted from the last answer of any. */
+const GATHER_SILENCE_MS = 5_000;
+const KEPT_ANSWERS = 256;
+
+export namespace RoomMoveListHost {
+    export interface Dependencies {
+        readonly room: GroupRef;
+        readonly epoch: number;
+        readonly self: RoomMoveListDirector.Seat;
+        readonly copy: RoomMoveListCopy;
+        readonly link: Pick<RoomMoveListLink, 'send'>;
+        readonly timers: Timers;
+        readonly readSnapshot: () => GroupSnapshot | undefined;
+        readonly nowEpochMs: () => number | undefined;
+        /** The host became ready to take changes. */
+        readonly served: () => void;
+        /** The host became ready, or another browser confirmed what it holds. */
+        readonly changed: () => void;
+    }
+
+    export type Request = Pick<RoomMoveListFrame.Change, 'requestId' | 'change'>;
+
+    export interface JudgeInput extends Request {
+        readonly player: RoomMoveListDirector.Seat;
+    }
+
+    /** `outcome` is null when the request ID already belongs to another change. */
+    export interface Answer {
+        readonly outcome: RoomMoveListChange.Outcome | null;
+        /** Whether this request was answered before. */
+        readonly isRepeated: boolean;
+    }
+}
+
+interface KeptAnswer {
+    readonly change: RoomMoveListChange;
+    readonly outcome: RoomMoveListChange.Outcome;
+}
+
+/**
+ * Runs the list under one appointment. It first collects what the other browsers hold, then judges each change with the
+ * shared rule, writes it to its own copy and sends it to the room.
+ */
+export class RoomMoveListHost {
+    readonly followers: RoomMoveListFollowers;
+    private readonly dependencies: RoomMoveListHost.Dependencies;
+    private readonly answers = new Map<string, KeptAnswer>();
+    private readonly gathered = new Set<string>();
+    private phase: 'gathering' | 'serving' | 'handing-over' | 'stopped' = 'gathering';
+    private lastAnswerAtMs: number;
+    private cancelGather: (() => void) | null = null;
+
+    constructor(dependencies: RoomMoveListHost.Dependencies) {
+        this.dependencies = dependencies;
+        this.lastAnswerAtMs = dependencies.timers.nowMs();
+        this.followers = new RoomMoveListFollowers({
+            epoch: dependencies.epoch,
+            copy: dependencies.copy,
+            link: dependencies.link,
+            timers: dependencies.timers,
+            readSessionIds: () => this.readOtherSessionIds(),
+            confirmed: dependencies.changed
+        });
+    }
+
+    get isServing(): boolean {
+        return this.phase === 'serving';
+    }
+
+    start(): void {
+        this.readOtherSessionIds().forEach((sessionId) => this.ask({ sessionId, route: 'direct' }));
+        this.gather();
+    }
+
+    stop(): void {
+        this.phase = 'stopped';
+        this.cancelGather?.();
+        this.followers.stop();
+    }
+
+    /** Takes no further change and names the player who shall host next. */
+    startHandOver(successorPrincipalId: string): void {
+        this.phase = 'handing-over';
+        this.nameSuccessor(successorPrincipalId);
+    }
+
+    /** Hosts on after a hand-over that did not come about. */
+    cancelHandOver(): void {
+        if (this.phase === 'handing-over') {
+            this.phase = 'serving';
+            this.nameSuccessor(null);
+        }
+    }
+
+    receiveHave({ have, asks }: RoomMoveListFrame.Have, from: RoomMoveListLink.Address): void {
+        this.lastAnswerAtMs = this.dependencies.timers.nowMs();
+        this.followers.confirm(from.sessionId, have);
+        if (isLaterRoomMoveListPosition(have, this.dependencies.copy.position)) {
+            this.ask(from);
+        }
+        else if (this.phase === 'gathering') {
+            this.gathered.add(from.sessionId);
+            this.serveOnceGathered();
+        }
+        else if (asks) {
+            this.followers.sendNext(from);
+        }
+    }
+
+    /** Another browser sent what this one lacked. */
+    receivePart(part: RoomMoveListFrame.Part, from: RoomMoveListLink.Address): void {
+        this.lastAnswerAtMs = this.dependencies.timers.nowMs();
+        this.dependencies.copy.merge(part, 'later');
+        if (part.hasMore) {
+            this.ask(from);
+        }
+        else if (this.phase === 'gathering') {
+            this.gathered.add(from.sessionId);
+            this.serveOnceGathered();
+        }
+        else if (this.phase === 'serving') {
+            this.takeOver();
+        }
+    }
+
+    receiveChange({ requestId, change }: RoomMoveListFrame.Change, from: RoomMoveListLink.Address): void {
+        const { readSnapshot, link, epoch } = this.dependencies;
+        const session = readSnapshot()?.activeSessions.find((candidate) => candidate.sessionId === from.sessionId);
+        const answer = session && this.judge({ player: session, requestId, change });
+        if (answer === undefined) {
+            return;
+        }
+        if (answer.outcome?.status !== 'appended') {
+            link.send({ kind: 'answer', epoch, requestId, outcome: answer.outcome }, from);
+        }
+        else if (answer.isRepeated) {
+            this.followers.sendNext(from);
+        }
+    }
+
+    judgeOwn(request: RoomMoveListHost.Request): RoomMoveListHost.Answer | undefined {
+        return this.judge({ ...request, player: this.dependencies.self });
+    }
+
+    /** Judges a change once. Undefined when this host cannot judge now: the player asks again. */
+    private judge({ player, requestId, change }: RoomMoveListHost.JudgeInput): RoomMoveListHost.Answer | undefined {
+        const now = this.dependencies.nowEpochMs();
+        if (this.phase !== 'serving' || now === undefined) {
+            return undefined;
+        }
+        const key = JSON.stringify([player.principalId, requestId]);
+        const kept = this.answers.get(key) ??
+            findAcceptedRoomMove(this.dependencies.copy.log, player.principalId, requestId);
+        if (kept) {
+            return { outcome: jsonEquals(kept.change, change) ? kept.outcome : null, isRepeated: true };
+        }
+        const { outcome, entry } = computeHostedRoomMoveListChange({
+            log: this.dependencies.copy.log,
+            snapshot: this.dependencies.readSnapshot() ?? null,
+            nowEpochMs: now,
+            hostPrincipalId: this.dependencies.self.principalId,
+            player: { roomRef: this.dependencies.room, principalId: player.principalId, sessionId: player.sessionId },
+            requestId,
+            change
+        });
+        if (entry?.kind !== 'move') {
+            this.keepAnswer(key, { change, outcome });
+        }
+        if (entry !== null) {
+            this.write(entry);
+        }
+        return { outcome, isRepeated: false };
+    }
+
+    /** A room without a list has nothing to hand over but the appointment. */
+    private nameSuccessor(principalId: string | null): void {
+        if (this.dependencies.copy.log !== null) {
+            this.write({ kind: 'successor', principalId });
+        }
+    }
+
+    private write(change: RoomMoveListLog.Change): void {
+        const { copy, epoch } = this.dependencies;
+        const after = copy.position;
+        const entry = { revision: (after?.revision ?? 0) + 1, epoch, change };
+        copy.add([entry]);
+        this.followers.publish({ after: change.kind === 'opening' ? null : after, entries: [entry], hasMore: false });
+    }
+
+    private gather(): void {
+        if (this.phase !== 'gathering' || this.serveOnceGathered()) {
+            return;
+        }
+        this.cancelGather = this.dependencies.timers.schedule(() => {
+            this.readOtherSessionIds()
+                .filter((sessionId) => !this.gathered.has(sessionId))
+                .forEach((sessionId) => this.ask({ sessionId, route: 'server' }));
+            this.gather();
+        }, GATHER_AGAIN_MS);
+    }
+
+    private serveOnceGathered(): boolean {
+        const silentMs = this.dependencies.timers.nowMs() - this.lastAnswerAtMs;
+        const isGathered = this.readOtherSessionIds().every((sessionId) => this.gathered.has(sessionId));
+        if (!isGathered && silentMs < GATHER_SILENCE_MS) {
+            return false;
+        }
+        this.cancelGather?.();
+        this.phase = 'serving';
+        this.takeOver();
+        this.dependencies.served();
+        this.dependencies.changed();
+        return true;
+    }
+
+    /** Records who runs the list from here on, and tells the room what the list is now. */
+    private takeOver(): void {
+        const { copy, self } = this.dependencies;
+        const { log } = copy;
+        if (log !== null && log.hostPrincipalId !== self.principalId) {
+            this.write({
+                kind: 'host',
+                principalId: self.principalId,
+                isOver: endsWithoutItsHost(log, self.principalId)
+            });
+        }
+        else if (log !== null && log.successorPrincipalId !== null) {
+            this.write({ kind: 'successor', principalId: null });
+        }
+        else {
+            this.followers.publish({ after: copy.position, entries: [], hasMore: false });
+        }
+    }
+
+    private ask(address: RoomMoveListLink.Address): void {
+        const { link, epoch, copy } = this.dependencies;
+        link.send({ kind: 'have', epoch, have: copy.position, asks: true }, address);
+    }
+
+    private keepAnswer(key: string, answer: KeptAnswer): void {
+        this.answers.set(key, answer);
+        if (this.answers.size > KEPT_ANSWERS) {
+            this.answers.delete(this.answers.keys().next().value!);
+        }
+    }
+
+    private readOtherSessionIds(): readonly string[] {
+        const { readSnapshot, self } = this.dependencies;
+        return (readSnapshot()?.activeSessions ?? [])
+            .filter((session) => session.status === 'active' && session.sessionId !== self.sessionId)
+            .map((session) => session.sessionId);
+    }
+}

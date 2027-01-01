@@ -1,31 +1,30 @@
-import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
-import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
-import { captureRoomSession } from '../room-session-fence.ts';
-import { changeRoomMoveList, readRoomMoveListPage } from './room-move-list-http-api.ts';
-import { watchRoomMoveList } from './watch-room-move-list.ts';
+import { createHostedRoomMoveList, type CreateHostedRoomMoveList } from './host/create-hosted-room-move-list.ts';
+import type { RoomMoveListPlace } from './room-move-list-place.ts';
+import { ServerRoomMoveList } from './server-room-move-list.ts';
 
 export namespace RallarRoomMoveList {
     /** What the list needs of the browser object; the `rallar` object fits. */
-    export interface Browser extends SubscribeViewRecovery.RoomBrowser {
-        readonly auth: Pick<RallarAuthFacade, 'onChange'>;
+    export type Browser = ServerRoomMoveList.Browser & CreateHostedRoomMoveList.Browser;
+
+    export interface Options {
+        /**
+         * Where the list runs. `server`: Rallar Server keeps every move. `host`: the browser of the room's director runs
+         * it and the moves go between the players. Every page of one room chooses the same.
+         */
+        readonly place: RoomMoveListPlace.Name;
     }
 
-    export type Update =
-        /** `moves` holds only moves not delivered before. A list with another id or opening time starts again at move one. */
-        | {
-            readonly status: 'current';
-            readonly list: RoomMoveList | null;
-            readonly moves: readonly RoomMoveList.Move[];
-        }
-        /** The list could not be read just now; nothing delivered before is withdrawn. */
-        | { readonly status: 'stale'; readonly error: string | null; };
+    export type Answer<Accepted extends RoomMoveListChange.Outcome['status']> = Promise<
+        | Extract<RoomMoveListChange.Outcome, { status: Accepted; }>
+        | RoomMoveListChange.Refused
+        | RoomMoveListPlace.Unanswered
+    >;
 
     interface ChangeInput {
         readonly listId: string;
@@ -56,77 +55,67 @@ export namespace RallarRoomMoveList {
     }
 }
 
-/** One room's shared move list and the result its players report. The server never judges a move, a turn or a result. */
+/** One room's shared move list and the result its players report. Whoever runs it judges no move, turn or result. */
 export class RallarRoomMoveList {
-    private readonly browser: RallarRoomMoveList.Browser;
-    private readonly room: GroupRef;
+    private readonly place: RoomMoveListPlace;
 
-    constructor(browser: RallarRoomMoveList.Browser, room: GroupRef) {
-        this.browser = browser;
-        this.room = explicitRoomRef(room);
+    constructor(browser: RallarRoomMoveList.Browser, room: GroupRef, { place }: RallarRoomMoveList.Options) {
+        const roomRef = explicitRoomRef(room);
+        this.place = place === 'server'
+            ? new ServerRoomMoveList(browser, roomRef)
+            : createHostedRoomMoveList(browser, roomRef);
     }
 
     /** Opens a list for the room's present players, or returns the list that already has this id. */
-    open(
-        { listId, rulesId, ...options }: RallarRoomMoveList.OpenInput
-    ): Promise<RoomMoveListChange.Opened | RoomMoveListChange.Refused> {
+    open({ listId, rulesId, ...options }: RallarRoomMoveList.OpenInput): RallarRoomMoveList.Answer<'opened'> {
         return this.change({ action: 'open', listId, rulesId }, 'opened', options);
     }
 
     append(
         { listId, expectedNumber, value, ...options }: RallarRoomMoveList.AppendInput
-    ): Promise<RoomMoveListChange.Appended | RoomMoveListChange.Refused> {
+    ): RallarRoomMoveList.Answer<'appended'> {
         return this.change({ action: 'append', listId, expectedNumber, value }, 'appended', options);
     }
 
     /** Reports the result this seat saw after the list's last move. */
     report(
         { listId, lastNumber, value, ...options }: RallarRoomMoveList.ReportInput
-    ): Promise<RoomMoveListChange.Reported | RoomMoveListChange.Refused> {
+    ): RallarRoomMoveList.Answer<'reported'> {
         return this.change({ action: 'report', listId, lastNumber, value }, 'reported', options);
     }
 
-    /** Reads one page of the room's current list. */
-    async read({ fromNumber = 1, signal }: RallarRoomMoveList.ReadOptions = {}): Promise<RoomMoveList.Read> {
-        const fence = captureRoomSession(() => this.requireSession(), signal);
-        const page = await readRoomMoveListPage({ room: this.room, fromNumber, session: fence.session, signal });
-        fence.assertCurrent();
-        return page;
+    /** Reads one page of the room's current list. With a host it is this browser's own copy. */
+    read({ fromNumber = 1, signal }: RallarRoomMoveList.ReadOptions = {}): Promise<RoomMoveList.Read> {
+        return this.place.read(fromNumber, signal);
     }
 
     /** Delivers each move once and in order until the returned function is called. Start it after entering the room. */
     watch(
-        listener: (update: RallarRoomMoveList.Update) => void,
+        listener: (update: RoomMoveListPlace.Update) => void,
         { signal }: { readonly signal?: AbortSignal; } = {}
     ): () => void {
-        return watchRoomMoveList({ browser: this.browser, room: this.room, listener, signal });
+        return this.place.watch(listener, signal);
+    }
+
+    /** The host resigns: another player's browser gets the whole list and then becomes the host. */
+    handOver(input: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver> {
+        return this.place.handOver(input);
+    }
+
+    /** Ends this page's part. A host hands over first; one that only closes leaves the room without its host. */
+    close(): void {
+        this.place.close();
     }
 
     private async change<Accepted extends 'opened' | 'appended' | 'reported'>(
         change: RoomMoveListChange,
         accepted: Accepted,
         { requestId, signal }: Omit<RallarRoomMoveList.OpenInput, 'listId' | 'rulesId'>
-    ): Promise<Extract<RoomMoveListChange.Outcome, { status: Accepted; }> | RoomMoveListChange.Refused> {
-        const fence = captureRoomSession(() => this.requireSession(), signal);
-        const outcome = await changeRoomMoveList({
-            room: this.room,
-            change,
-            requestId,
-            session: fence.session,
-            signal
-        });
-        fence.assertCurrent();
-        if (outcome.status !== accepted && outcome.status !== 'refused') {
+    ): RallarRoomMoveList.Answer<Accepted> {
+        const answer = await this.place.change({ change, requestId, signal });
+        if (answer.status !== accepted && answer.status !== 'refused' && answer.status !== 'unanswered') {
             throw new Error('The room move list answered another change.');
         }
-        return outcome as Extract<RoomMoveListChange.Outcome, { status: Accepted; }> | RoomMoveListChange.Refused;
-    }
-
-    private requireSession(): AuthSession {
-        const session = this.browser.session();
-        if (session === undefined) {
-            throw new Error('A room move list requires an auth session.');
-        }
-        return session;
+        return answer as Awaited<RallarRoomMoveList.Answer<Accepted>>;
     }
 }

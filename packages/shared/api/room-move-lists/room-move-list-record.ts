@@ -16,6 +16,24 @@ export interface RoomMoveListRecord {
     readonly reports: readonly RoomMoveList.Report[];
 }
 
+/** An accepted move removes the reports made before it: they judged a shorter list. */
+export function addRoomMove(list: RoomMoveListRecord, move: RoomMoveList.Move): RoomMoveListRecord {
+    return {
+        ...list,
+        lastNumber: move.number,
+        listBytes: list.listBytes + computeRoomMoveListValueBytes(move.value),
+        reports: []
+    };
+}
+
+export function addRoomReport(list: RoomMoveListRecord, report: RoomMoveList.Report): RoomMoveListRecord {
+    return { ...list, reports: [...list.reports, report] };
+}
+
+export function computeRoomMoveListValueBytes(value: RoomMoveList.Move['value']): number {
+    return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
 export function toRoomMoveList(record: RoomMoveListRecord): RoomMoveList {
     return {
         listId: record.listId,

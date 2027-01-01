@@ -7,20 +7,21 @@ import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidations.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import { notifyListener } from '../../messages/rallar-listener-delivery.ts';
-import type { RallarRoomMoveList } from './rallar-room-move-list.ts';
 import { readRoomMoveListPage } from './room-move-list-http-api.ts';
+import type { RoomMoveListPlace } from './room-move-list-place.ts';
+import type { ServerRoomMoveList } from './server-room-move-list.ts';
 
 export interface WatchRoomMoveListInput {
-    readonly browser: RallarRoomMoveList.Browser;
+    readonly browser: ServerRoomMoveList.Browser;
     readonly room: GroupRef;
-    readonly listener: (update: RallarRoomMoveList.Update) => void;
+    readonly listener: (update: RoomMoveListPlace.Update) => void;
     readonly signal: AbortSignal | undefined;
 }
 
 /** Reads what is missing at the start, on each notice and after a recovery. A quiet list costs no request. */
 export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoomMoveListInput): () => void {
     signal?.throwIfAborted();
-    let last: RallarRoomMoveList.Update = { status: 'stale', error: null };
+    let last: RoomMoveListPlace.Update = toStaleUpdate(null);
     let view: RoomMoveList.Read | null = null;
     let known: RoomMoveList | null = null;
     const resource = new AuthenticatedResource<RoomMoveList.Read, never>({
@@ -48,9 +49,9 @@ export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoom
         }
         view = state.view;
         known = view ? view.list : known;
-        const update: RallarRoomMoveList.Update = view
-            ? { status: 'current', ...view }
-            : { status: 'stale', error: state.error };
+        const update: RoomMoveListPlace.Update = view
+            ? { status: 'current', place: 'server', ...view }
+            : toStaleUpdate(state.error);
         if (!isRepeated(last, update)) {
             last = update;
             notifyListener(listener, update);
@@ -64,6 +65,10 @@ export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoom
     signal?.addEventListener('abort', dispose, { once: true });
     void resource.start();
     return dispose;
+}
+
+function toStaleUpdate(error: string | null): RoomMoveListPlace.Update {
+    return { status: 'stale', place: 'server', error, hostReturnsByEpochMs: null };
 }
 
 /** Every page after the known moves. A replaced list is read from its first move. */
@@ -98,7 +103,7 @@ async function readMovesSince(
 }
 
 function subscribeRoomMoveListNotices(
-    browser: RallarRoomMoveList.Browser,
+    browser: ServerRoomMoveList.Browser,
     room: GroupRef,
     changed: () => Promise<void>
 ): () => void {
@@ -120,7 +125,7 @@ function isSameList(left: RoomMoveList, right: RoomMoveList): boolean {
 }
 
 /** A recovery that found nothing new, or a second failure in a row, tells the listener nothing. */
-function isRepeated(last: RallarRoomMoveList.Update, next: RallarRoomMoveList.Update): boolean {
+function isRepeated(last: RoomMoveListPlace.Update, next: RoomMoveListPlace.Update): boolean {
     return last.status === 'current' && next.status === 'current'
         ? next.moves.length === 0 && jsonEquals(last.list, next.list)
         : jsonEquals(last, next);

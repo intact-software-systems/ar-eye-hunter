@@ -1,0 +1,121 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
+import type { RoomMoveListFrame } from './room-move-list-frame.ts';
+import {
+    addRoomMoveListEntries,
+    computeRoomMoveListEntryDigest,
+    isLaterRoomMoveListPosition,
+    toRoomMoveListLog,
+    type RoomMoveListLog
+} from './room-move-list-log.ts';
+
+/** Under the limit of one realtime message, with room for the envelope. */
+const PART_BYTES = 40_000;
+
+export type RoomMoveListPart = Pick<RoomMoveListFrame.Part, 'after' | 'entries' | 'hasMore'>;
+
+export interface RoomMoveListMerge {
+    /** `gap` when the part does not connect to what this browser holds. */
+    readonly status: 'merged' | 'gap';
+    readonly log: RoomMoveListLog | null;
+    /** Entries this browser held that the other log contradicts, now dropped from `log`. */
+    readonly dropped: readonly RoomMoveListLog.Entry[];
+}
+
+export interface RoomMoveListMergeInput {
+    readonly own: RoomMoveListLog | null;
+    readonly part: RoomMoveListPart;
+    /** `sender`: the host decides. `later`: a recovering host takes only what was written later than its own. */
+    readonly prevails: 'sender' | 'later';
+}
+
+/** Adds what the part holds beyond the own log. A contradiction is never passed over: it is in `dropped`. */
+export function computeRoomMoveListMerge({ own, part, prevails }: RoomMoveListMergeInput): RoomMoveListMerge {
+    const start = findPartStart(own, part);
+    if (start === undefined) {
+        return { status: 'gap', log: own, dropped: [] };
+    }
+    if (part.entries.length === 0) {
+        return { status: 'merged', log: own, dropped: [] };
+    }
+    if (own === null || start === 'other-list') {
+        return toOtherList(own, part.entries);
+    }
+    const known = countKnownEntries(own, part, start);
+    const added = part.entries.slice(known);
+    const contradicted = added.length === 0 ? [] : own.entries.slice(start + known);
+    if (
+        contradicted.length > 0 && prevails === 'later' &&
+        !isLaterRoomMoveListPosition(added.at(-1), contradicted.at(-1))
+    ) {
+        return { status: 'merged', log: own, dropped: [] };
+    }
+    const kept = contradicted.length === 0 ? own : toKeptLog(own, start + known);
+    return {
+        status: 'merged',
+        log: kept ? addRoomMoveListEntries(kept, added) : toRoomMoveListLog(added),
+        dropped: contradicted
+    };
+}
+
+/** The next entries for a browser that holds `have`; from the opening when its log is not the start of this one. */
+export function computeRoomMoveListPart(
+    log: RoomMoveListLog | null,
+    have: RoomMoveListLog.Position | null
+): RoomMoveListPart {
+    if (log === null) {
+        return { after: null, entries: [], hasMore: false };
+    }
+    const held = have === null ? -1 : log.digests.lastIndexOf(have.digest);
+    const entries: RoomMoveListLog.Entry[] = [];
+    let bytes = 0;
+    for (const entry of log.entries.slice(held + 1)) {
+        bytes += computeUtf8ByteLength(JSON.stringify(entry));
+        if (entries.length > 0 && bytes > PART_BYTES) {
+            break;
+        }
+        entries.push(entry);
+    }
+    return { after: held < 0 ? null : have, entries, hasMore: held + 1 + entries.length < log.entries.length };
+}
+
+/** The own index the part starts at; undefined when an entry before the part is missing or differs. */
+function findPartStart(
+    own: RoomMoveListLog | null,
+    { after, entries }: RoomMoveListPart
+): number | 'other-list' | undefined {
+    if (after !== null) {
+        const index = own?.digests.lastIndexOf(after.digest) ?? -1;
+        return index < 0 ? undefined : index + 1;
+    }
+    const isSameList = own !== null && entries.length > 0 &&
+        computeRoomMoveListEntryDigest('', entries[0]) === own.digests[0];
+    return isSameList ? 0 : 'other-list';
+}
+
+/** A list that replaces another opens after the last entry of that one, so it contradicts nothing. */
+function toOtherList(own: RoomMoveListLog | null, entries: readonly RoomMoveListLog.Entry[]): RoomMoveListMerge {
+    if (own !== null && !isLaterRoomMoveListPosition(entries.at(-1), own.entries.at(-1))) {
+        return { status: 'merged', log: own, dropped: [] };
+    }
+    return {
+        status: 'merged',
+        log: toRoomMoveListLog(entries),
+        dropped: own?.entries.filter((entry) => entry.revision >= entries[0].revision) ?? []
+    };
+}
+
+function countKnownEntries(own: RoomMoveListLog, { after, entries }: RoomMoveListPart, start: number): number {
+    let digest = after?.digest ?? '';
+    for (const [index, entry] of entries.entries()) {
+        digest = computeRoomMoveListEntryDigest(digest, entry);
+        if (own.digests[start + index] !== digest) {
+            return index;
+        }
+    }
+    return entries.length;
+}
+
+function toKeptLog(own: RoomMoveListLog, count: number): RoomMoveListLog | null {
+    return count === 0 ? null : toRoomMoveListLog(own.entries.slice(0, count));
+}

@@ -1,0 +1,389 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { MemoryStorage, SimulatedMoveListRoom, type CarriedFrame } from './simulated-move-list-room.ts';
+
+/** The first player opens the room and hosts it, unless a watching host is appointed before the list opens. */
+async function openRoom(names: readonly string[], watching: readonly string[] = []): Promise<SimulatedMoveListRoom> {
+    const room = new SimulatedMoveListRoom([...names, ...watching], watching);
+    await room.advance(7_000);
+    expect(room.hostName).toBe(names[0]);
+    expect(await room.answer(room.browser(names[0]).open('list-1'))).toMatchObject({ status: 'opened' });
+    await room.advance(1_000);
+    return room;
+}
+
+/** Ada watches and hosts; the others play. */
+async function openWatchedRoom(players: readonly string[]): Promise<SimulatedMoveListRoom> {
+    const room = new SimulatedMoveListRoom([...players, 'ada'], ['ada']);
+    await room.advance(7_000);
+    room.changeDirector({ principalId: players[0], sessionId: players[0] }, {
+        operation: 'appoint',
+        expectedDirectorEpoch: 1,
+        targetPrincipalId: 'ada',
+        targetSessionId: 'ada'
+    });
+    await room.advance(7_000);
+    expect(await room.answer(room.browser(players[0]).open('list-1'))).toMatchObject({ status: 'opened' });
+    await room.advance(1_000);
+    return room;
+}
+
+/** The players move in turn, from move `from` up to and including move `to`. */
+async function play(room: SimulatedMoveListRoom, names: readonly string[], [from, to]: readonly [number, number]): Promise<void> {
+    for (let number = from; number <= to; number += 1) {
+        const answer = await room.answer(room.browser(names[number % names.length]).append(number, `move ${number}`));
+        expect(answer).toMatchObject({ status: 'appended', move: { number, value: `move ${number}` } });
+    }
+}
+
+function valuesOf(room: SimulatedMoveListRoom, name: string): readonly unknown[] {
+    return room.browser(name).moves.map((move) => move.value);
+}
+
+const upTo = (count: number): readonly string[] => Array.from({ length: count }, (_, index) => `move ${index + 1}`);
+
+describe('a list that a browser hosts', () => {
+    it('opens, takes the moves of every player and agrees on the result, the same in every browser', async () => {
+        const room = await openRoom(['ada', 'ben'], ['cy']);
+        expect(room.hostName).toBe('ada');
+        await play(room, ['ada', 'ben'], [1, 6]);
+        expect(await room.answer(room.browser('ada').report(6, 'ben won'))).toMatchObject({ result: { status: 'unconfirmed' } });
+        expect(await room.answer(room.browser('ben').report(6, 'ben won'))).toMatchObject({ result: { status: 'agreed' } });
+        await room.advance(1_000);
+        for (const name of ['ada', 'ben', 'cy']) {
+            expect(valuesOf(room, name)).toEqual(upTo(6));
+            expect(room.browser(name).last).toMatchObject({
+                status: 'current',
+                place: 'host',
+                list: { lastNumber: 6, seats: [{ principalId: 'ada' }, { principalId: 'ben' }], result: { status: 'agreed' } }
+            });
+        }
+    });
+
+    it('refuses by the shared rule', async () => {
+        const room = await openRoom(['ada', 'ben'], ['cy']);
+        expect(await room.answer(room.browser('ben').append(3, 'early'))).toEqual({ status: 'refused', code: 'number-conflict' });
+        expect(await room.answer(room.browser('cy').append(1, 'watching'))).toEqual({ status: 'refused', code: 'not-present-player' });
+    });
+
+    it('sends nothing and reads nothing from the server while no one plays', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        await room.advance(5_000);
+        const frames = room.carried.length;
+        await room.advance(300_000);
+        expect(room.carried.length).toBe(frames);
+        // Another player's lease end in this view is long past by now, and the player is still in the room.
+        await play(room, ['ada', 'ben'], [3, 4]);
+    });
+
+    it('answers one request once, however often it is sent', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        const ben = room.browser('ben');
+        const first = await room.answer(ben.append(1, 'once', 'the-same-request-0001'));
+        expect(await room.answer(ben.append(1, 'once', 'the-same-request-0001'))).toEqual(first);
+        await expect(room.answer(ben.append(2, 'other', 'the-same-request-0001'))).rejects.toThrow(/already used/);
+        const refused = await room.answer(ben.append(9, 'early', 'the-same-request-0002'));
+        await play(room, ['ada', 'ben'], [2, 8]);
+        expect(await room.answer(ben.append(9, 'early', 'the-same-request-0002'))).toEqual(refused);
+        expect(valuesOf(room, 'ada')).toEqual(['once', ...upTo(8).slice(1)]);
+    });
+});
+
+describe('a carrier that loses, doubles and reorders', () => {
+    it.each([1, 2, 3, 4, 5])('keeps every browser at the same list (seed %i)', async (seed) => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        const random = createRandom(seed);
+        room.carry = () => {
+            const chance = random();
+            const delay = () => Math.floor(random() * 900);
+            return chance < 0.3 ? [] : chance < 0.5 ? [delay(), delay()] : [delay()];
+        };
+        for (let number = 1; number <= 12; number += 1) {
+            const player = room.browser(['ada', 'ben', 'cy'][number % 3]);
+            let answer = await room.answer(player.append(number, `move ${number}`));
+            while (answer.status === 'unanswered' || (answer.status === 'refused' && answer.code === 'number-conflict')) {
+                answer = await room.answer(player.append(number, `move ${number}`));
+            }
+            expect(answer).toMatchObject({ status: 'appended', move: { number } });
+        }
+        room.carry = () => [10];
+        await room.advance(30_000);
+        for (const name of ['ada', 'ben', 'cy']) {
+            expect(valuesOf(room, name)).toEqual(upTo(12));
+            expect(room.browser(name).last.status).toBe('current');
+        }
+    });
+
+    it('takes the way over the server when the direct way swallows a frame', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        room.carry = ({ route }) => route === 'server' ? [10] : [];
+        await play(room, ['ada', 'ben'], [1, 4]);
+        await room.advance(10_000);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(4));
+    });
+
+    it('tells the player when no host answers, and counts the change once when it is sent again', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        room.carry = ({ from }) => from === 'ada' ? [] : [10];
+        expect(await room.answer(room.browser('ben').append(1, 'move 1'))).toEqual({ status: 'unanswered' });
+        room.carry = () => [10];
+        expect(await room.answer(room.browser('ben').append(1, 'move 1'))).toMatchObject({ status: 'appended' });
+        expect(valuesOf(room, 'ada')).toEqual(upTo(1));
+    });
+
+    it('does not call a move of the host accepted before another browser has it', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        room.carry = ({ from }) => from === 'ada' ? [] : [10];
+        expect(await room.answer(room.browser('ada').append(1, 'move 1'))).toEqual({ status: 'unanswered' });
+        room.carry = () => [10];
+        expect(await room.answer(room.browser('ada').append(1, 'move 1'))).toMatchObject({ status: 'appended' });
+        expect(valuesOf(room, 'ben')).toEqual(upTo(1));
+    });
+
+    it('brings a browser that comes late a list that needs several frames', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        for (let number = 1; number <= 60; number += 1) {
+            await room.answer(room.browser(number % 2 ? 'ben' : 'ada').append(number, `${number} ${'x'.repeat(2_000)}`));
+        }
+        const parts = countParts(room.carried);
+        room.reload('ben', new MemoryStorage());
+        await room.advance(5_000);
+        expect(room.browser('ben').moves).toHaveLength(60);
+        expect(countParts(room.carried) - parts).toBeGreaterThan(2);
+    });
+});
+
+describe('a host that goes away', () => {
+    it('waits a minute for a host that lost its connection, and goes on when it returns', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 3]);
+        room.disconnect('ada');
+        await room.advance(1_000);
+        expect(room.browser('ben').last).toMatchObject({ status: 'stale', hostReturnsByEpochMs: expect.any(Number) });
+        // The direct way still carries, but a host without the server takes no change.
+        expect(await room.answer(room.browser('ben').append(4, 'move 4'))).toEqual({ status: 'unanswered' });
+        await room.advance(40_000);
+        expect(room.hostName).toBe('ada');
+        room.reconnect('ada');
+        await room.advance(6_000);
+        await play(room, ['ada', 'ben'], [4, 6]);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(6));
+    });
+
+    it('resumes after a reload with the copy of its tab', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 3]);
+        const ada = room.reload('ada');
+        await room.advance(6_000);
+        expect(ada.last).toMatchObject({ status: 'current', list: { lastNumber: 3 } });
+        await play(room, ['ada', 'ben'], [4, 5]);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(5));
+    });
+
+    it('resumes after a reload from the other browsers when its tab kept nothing', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 3]);
+        const ada = room.reload('ada', new MemoryStorage());
+        await room.advance(6_000);
+        expect(ada.moves.map((move) => move.value)).toEqual(upTo(3));
+        await play(room, ['ada', 'ben'], [4, 5]);
+    });
+
+    it('ends the game when the host played and stays away for a minute', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await play(room, ['ada', 'ben', 'cy'], [1, 4]);
+        room.vanish('ada');
+        await room.advance(59_000);
+        expect(room.browser('ben').last.status).toBe('stale');
+        await room.advance(10_000);
+        for (const name of ['ben', 'cy']) {
+            expect(room.browser(name).last).toMatchObject({ status: 'ended', reason: 'host-left', list: { lastNumber: 4 } });
+            expect(valuesOf(room, name)).toEqual(upTo(4));
+        }
+        expect(await room.answer(room.browser('ben').append(5, 'move 5'))).toEqual({ status: 'refused', code: 'list-unavailable' });
+        expect(await room.answer(room.browser('ben').open('list-2'))).toMatchObject({
+            status: 'opened',
+            list: { seats: [{ principalId: 'ben' }, { principalId: 'cy' }] }
+        });
+    });
+
+    it('ends the game at once when the host leaves the room', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        room.leave('ada');
+        await room.advance(8_000);
+        expect(room.browser('ben').last).toMatchObject({ status: 'ended', reason: 'host-left' });
+    });
+
+    it('goes on under a new host when the lost host only watched', async () => {
+        const room = await openWatchedRoom(['ben', 'cy', 'dan']);
+        await play(room, ['ben', 'cy', 'dan'], [1, 5]);
+        room.vanish('ada');
+        await room.advance(75_000);
+        expect(room.hostName).not.toBe('ada');
+        await play(room, ['ben', 'cy', 'dan'], [6, 9]);
+        await room.advance(1_000);
+        for (const name of ['ben', 'cy', 'dan']) {
+            expect(valuesOf(room, name)).toEqual(upTo(9));
+        }
+    });
+
+    it('keeps a move that only one other browser got before the watching host vanished', async () => {
+        const room = await openWatchedRoom(['ben', 'cy']);
+        await play(room, ['ben', 'cy'], [1, 2]);
+        room.carry = ({ from, to }) => from === 'ada' && to === 'ben' ? [] : [10];
+        await play(room, ['cy'], [3, 3]);
+        room.vanish('ada');
+        room.carry = () => [10];
+        await room.advance(75_000);
+        await play(room, ['ben', 'cy'], [4, 5]);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(5));
+        expect(valuesOf(room, 'cy')).toEqual(upTo(5));
+    });
+
+    it('still knows a request that the lost host accepted', async () => {
+        const room = await openWatchedRoom(['ben', 'cy']);
+        const accepted = await room.answer(room.browser('ben').append(1, 'move 1', 'the-same-request-0001'));
+        room.vanish('ada');
+        await room.advance(75_000);
+        expect(await room.answer(room.browser('ben').append(1, 'move 1', 'the-same-request-0001'))).toEqual(accepted);
+        expect(valuesOf(room, 'cy')).toEqual(upTo(1));
+    });
+});
+
+describe('a host that resigns', () => {
+    it('gives the whole list to its successor, and the game goes on without it', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await play(room, ['ada', 'ben', 'cy'], [1, 5]);
+        expect(await room.answer(room.browser('ada').list.handOver({ principalId: null }))).toEqual({
+            status: 'handed-over',
+            principalId: 'ben'
+        });
+        expect(room.hostName).toBe('ben');
+        room.leave('ada');
+        await room.advance(8_000);
+        await play(room, ['ben', 'cy'], [6, 9]);
+        expect(valuesOf(room, 'cy')).toEqual(upTo(9));
+        expect(room.browser('cy').last).toMatchObject({ status: 'current', list: { lastNumber: 9 } });
+    });
+
+    it('hands over before any list is open', async () => {
+        const room = new SimulatedMoveListRoom(['ada', 'ben']);
+        await room.advance(7_000);
+        expect(await room.answer(room.browser('ada').list.handOver({ principalId: 'ben' }))).toEqual({
+            status: 'handed-over',
+            principalId: 'ben'
+        });
+        await room.advance(7_000);
+        expect(await room.answer(room.browser('ada').open('list-1'))).toMatchObject({ status: 'opened' });
+        await play(room, ['ada', 'ben'], [1, 2]);
+    });
+
+    it('stays the host when the successor does not confirm the list', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        room.carry = ({ from }) => from === 'ben' ? [] : [10];
+        expect(await room.answer(room.browser('ada').list.handOver({ principalId: 'ben' }))).toEqual({
+            status: 'refused',
+            code: 'successor-behind'
+        });
+        room.carry = () => [10];
+        expect(room.hostName).toBe('ada');
+        await play(room, ['ada', 'ben'], [3, 4]);
+    });
+
+    it('stays the host when the room refuses the appointment', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        await play(room, ['ada', 'ben'], [1, 2]);
+        const refuse = vi.spyOn(room, 'changeDirector').mockImplementation(() => {
+            throw new Error('refused');
+        });
+        expect(await room.answer(room.browser('ada').list.handOver({ principalId: 'ben' }))).toEqual({
+            status: 'refused',
+            code: 'appointment-refused'
+        });
+        refuse.mockRestore();
+        await room.advance(7_000);
+        await play(room, ['ada', 'ben'], [3, 4]);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(4));
+    });
+
+    it('refuses without a successor, and in a browser that does not host', async () => {
+        const room = await openRoom(['ada', 'ben'], ['cy']);
+        expect(await room.answer(room.browser('ben').list.handOver({ principalId: null }))).toMatchObject({ code: 'not-host' });
+        expect(await room.answer(room.browser('ada').list.handOver({ principalId: 'cy' }))).toMatchObject({ code: 'no-successor' });
+    });
+
+    it('takes the next host for the one who left when that one leaves too', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await room.answer(room.browser('ada').list.handOver({ principalId: 'ben' }));
+        await room.advance(8_000);
+        room.leave('ben');
+        await room.advance(8_000);
+        expect(room.browser('cy').last).toMatchObject({ status: 'ended', reason: 'host-left' });
+    });
+});
+
+describe('two appointments', () => {
+    it('lets no page take a move from a host that was replaced and does not know it', async () => {
+        const room = await openRoom(['ada', 'ben', 'cy']);
+        await play(room, ['ada', 'ben', 'cy'], [1, 2]);
+        const ada = room.browser('ada');
+        room.carry = ({ to }) => to === 'ada' ? [] : [10];
+        ada.isDeaf = true;
+        room.changeDirector({ principalId: 'ada', sessionId: 'ada' }, {
+            operation: 'appoint',
+            expectedDirectorEpoch: 1,
+            targetPrincipalId: 'cy',
+            targetSessionId: 'cy'
+        });
+        await room.advance(8_000);
+        expect(await room.answer(ada.append(3, 'too late'))).toEqual({ status: 'unanswered' });
+        expect(room.carried.some(({ from, frame }) =>
+            from === 'ada' && frame.kind === 'part' && frame.epoch === 1 &&
+            frame.entries.some(({ change }) => change.kind === 'move' && change.move.value === 'too late')
+        )).toBe(true);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(2));
+        expect(valuesOf(room, 'cy')).toEqual(upTo(2));
+        ada.isDeaf = false;
+        room.carry = () => [10];
+        ada.events!.connectionReturned();
+        await room.advance(8_000);
+        expect(ada.last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 3, value: 'too late' }] });
+    });
+
+    it('shows a page that holds an accepted move which the host lacks that the lists differ', async () => {
+        const room = await openWatchedRoom(['ben', 'cy']);
+        await play(room, ['ben', 'cy'], [1, 2]);
+        room.carry = ({ from, to }) => from === 'ada' && to === 'ben' ? [] : [10];
+        await play(room, ['cy'], [3, 3]);
+        // Ada and Cy vanish together, and Cy alone had the third move.
+        room.vanish('ada');
+        room.carry = ({ from, to }) => from === 'cy' || to === 'cy' ? [] : [10];
+        room.disconnect('cy');
+        await room.advance(75_000);
+        room.carry = () => [10];
+        expect(await room.answer(room.browser('ben').append(3, 'another move 3'))).toMatchObject({ status: 'appended' });
+        room.reconnect('cy');
+        await room.advance(8_000);
+        expect(room.browser('cy').last).toMatchObject({
+            status: 'diverged',
+            lostMoves: [{ number: 3, value: 'move 3' }],
+            list: { lastNumber: 3 }
+        });
+        expect(valuesOf(room, 'ben')).toEqual(['move 1', 'move 2', 'another move 3']);
+    });
+});
+
+function countParts(carried: readonly CarriedFrame[]): number {
+    return carried.filter(({ frame }) => frame.kind === 'part').length;
+}
+
+function createRandom(seed: number): () => number {
+    let state = seed * 2_654_435_761 % 4_294_967_296;
+    return () => {
+        state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+        return state / 4_294_967_296;
+    };
+}

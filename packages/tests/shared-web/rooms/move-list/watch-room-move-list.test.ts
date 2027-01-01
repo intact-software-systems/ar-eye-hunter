@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
-import { RallarRoomMoveList } from '@shared-web/browser/rooms/move-list/rallar-room-move-list.ts';
+import type { RoomMoveListPlace } from '@shared-web/browser/rooms/move-list/room-move-list-place.ts';
+import { ServerRoomMoveList } from '@shared-web/browser/rooms/move-list/server-room-move-list.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
@@ -45,7 +46,7 @@ class StoredMoveList {
 
 let stored: StoredMoveList;
 let push: ViewPushBrowser;
-let updates: RallarRoomMoveList.Update[];
+let updates: RoomMoveListPlace.Update[];
 let page: EventTarget;
 
 beforeEach(() => {
@@ -66,7 +67,7 @@ afterEach(() => {
 
 function watch(signal?: AbortSignal): () => void {
     const browser = Object.assign(push, { auth: { onChange: () => () => undefined } });
-    return new RallarRoomMoveList(browser, room).watch((update) => updates.push(update), { signal });
+    return new ServerRoomMoveList(browser, room).watch((update) => updates.push(update), signal);
 }
 
 function notify(groupId = room.groupId): void {
@@ -155,7 +156,7 @@ it('starts a replacing list at its first move, also when it is already longer', 
 it('tells a result that came without a move, and a room without a list', async () => {
     stored.exists = false;
     const stop = watch();
-    await vi.waitFor(() => expect(updates).toEqual([{ status: 'current', list: null, moves: [] }]));
+    await vi.waitFor(() => expect(updates).toEqual([{ status: 'current', place: 'server', list: null, moves: [] }]));
     stored.exists = true;
     stored.append(1);
     notify();
