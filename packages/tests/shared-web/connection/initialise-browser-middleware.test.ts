@@ -1314,13 +1314,21 @@ describe('the topic policy a connect reads from /api/config (A7)', () => {
         expect(connected.middleware.wsTopicPolicy).toBe(policy);
     });
 
-    it('gives the RTC overlay a granted reader that follows the connect\'s advertised policy alone', async () => {
+    it('gives the RTC overlay a granted reader that follows the connect\'s advertised policy', async () => {
         const { grantedTopics } = (await connectWithCarrierDoubles(OPTIONS, policy)).overlayInput;
         const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 
         expect(grantedTopics.isGrantedTopic(roomRef, 'room.granted-feed')).toBe(true);
         expect(grantedTopics.isGrantedTopic(undefined, 'room.granted-feed')).toBe(true);
         expect(grantedTopics.isGrantedTopic(roomRef, 'room.members-feed')).toBe(false);
+    });
+
+    it('gives the RTC overlay a granted reader that knows a room.granted. id the advertised policy does not list', async () => {
+        const { grantedTopics } = (await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS)).overlayInput;
+        const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+
+        expect(grantedTopics.isGrantedTopic(roomRef, 'room.granted.stage.show')).toBe(true);
+        expect(grantedTopics.isGrantedTopic(roomRef, 'room.granted-feed')).toBe(false);
     });
 });
 

@@ -620,7 +620,7 @@ export function toRtcOverlayMulticastManagerInput(
         outboundDiagnostics: input.linkEstimates.diagnostics,
         outboundSettlements: input.linkEstimates.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
-        // The advertised policy alone makes a topic granted, whether or not the frame names a room.
+        // A topic's name or the advertised policy makes it granted, whether or not the frame names a room.
         grantedTopics: {
             isGrantedTopic: (_, topicId) => isRallarServerWsGrantedTopic(input.wsTopicPolicy.topics, topicId)
         },
