@@ -1,14 +1,15 @@
 import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts';
 
-import type { EdgeTrialArm, EdgeTrialResendRecord } from '../edge-trial-contract.ts';
-import { computeSenderHistories } from '../resend-wait/compute-message-histories.ts';
+import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeBusiestPage, toPageLoads } from '../run/compute-busiest-page.ts';
 import { computeEdgeTrialFigures, sumCounts } from '../run/compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-message-outcomes.ts';
 import { computeLateShare } from '../run/compute-edge-trial-verdict.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
+import { computeEdgeDeliveryFigures, type EdgeDeliveryFigures } from './compute-edge-delivery-figures.ts';
 import { computeHandOverFigures, type HandOverFigures } from './compute-hand-over-figures.ts';
 import { computeJointTrialVoidReasons } from './compute-joint-trial-void-reasons.ts';
+import { computeResendFigures, type ResendFigures } from './compute-resend-figures.ts';
 import { computeRowFigures, type RowFigures, type RowsNote } from './compute-row-figures.ts';
 import { computeServerConnectionEnds, type ServerConnectionEnd } from './compute-server-connection-ends.ts';
 import {
@@ -32,13 +33,6 @@ export interface TruthFigures {
     readonly undeliveredThoughAllHadItAndStayed: number;
     readonly undeliveredThoughAllHadItOneLeft: number;
     readonly acknowledgedThoughALeaverLacksIt: number;
-}
-
-export interface ResendFigures {
-    /** A receipt wait ran out. */
-    readonly afterWait: number;
-    /** RTC had refused the copy before, so it is no resend by the count of either design. */
-    readonly afterRefusal: number;
 }
 
 /** What the page of the joint trial needs of one run, alike for each of its ways. A missed pair is one that came never. */
@@ -67,6 +61,8 @@ export interface JointTrialFigures {
     readonly isCollapsed: boolean;
     readonly medianMsToAcknowledged: number | undefined;
     readonly resends: ResendFigures;
+    /** Undefined but for the way Edge. */
+    readonly edgeDelivery: EdgeDeliveryFigures | undefined;
     readonly handOvers: HandOverFigures;
     /** Copies of data that the server sent on; undefined for a run recorded before the trial counted them. */
     readonly serverCopiesPerMessage: number | undefined;
@@ -80,11 +76,11 @@ export interface JointTrialFigures {
         readonly largestProcessorShare: number;
     };
     /**
-     * Messages the carrier did not take. The two ends state each copy they send here, today's arms each message in the end,
+     * Messages the carrier did not take. The two ends and Edge state each copy they send here, today's arms each message in the end,
      * so these compare a way with itself alone.
      */
     readonly refusals: Readonly<Record<string, number>>;
-    /** Of the two ends alone: nothing notes a refused confirmation of today's arms. Undefined in an older run. */
+    /** Of the two ends and Edge alone: nothing notes a refused confirmation of today's arms. Undefined in an older run. */
     readonly confirmationRefusals: Readonly<Record<string, number>> | undefined;
     /** Each answer of the product that a channel is full, to a copy of any type and in every way alike. */
     readonly fullChannelAnswers: number | undefined;
@@ -145,6 +141,7 @@ export function computeJointTrialFigures(
                 0.5
             ),
             resends: computeResendFigures(run),
+            edgeDelivery: computeEdgeDeliveryFigures(run),
             handOvers: computeHandOverFigures(run),
             serverCopiesPerMessage: webSocket?.received.dataFramesPerMessage,
             rows: rowsNotes && computeRowFigures(rowsNotes, run, messages),
@@ -209,28 +206,6 @@ function countLostToALeaver({ participants, input: { pairStayMs } }: EdgeTrialRu
             )
         )
     ).length;
-}
-
-/**
- * The ledger of the two ends notes its own resends, and the harness those that go as a message of their own; the others
- * of today's arms are read from what the carrier states.
- */
-function computeResendFigures(run: EdgeTrialRun): ResendFigures {
-    const byLedger = run.participants.flatMap(({ resends }) => [...Map.groupBy(resends, ({ key }) => key).values()]);
-    // A copy that was refused goes again until one is sent, and the ledger counts them all as one resend. The rooms with
-    // one resend at most were recorded without its number.
-    const toWaited = (resends: readonly EdgeTrialResendRecord[]) =>
-        resends.some(({ waitsOver }) => waitsOver === undefined)
-            ? Math.min(resends.length, run.input.maxResends)
-            : new Set(resends.map(({ waitsOver }) => waitsOver).filter((waitsOver) => waitsOver !== 0)).size;
-    const narrowly = run.participants.flatMap(({ narrowResends }) => narrowResends ?? []).length;
-    const byCarrier = computeSenderHistories(run).flatMap(({ messages }) => messages);
-    return {
-        afterWait: narrowly + byLedger.reduce((sum, resends) => sum + toWaited(resends), 0) +
-            byCarrier.reduce((sum, { resends }) => sum + resends.length, 0),
-        afterRefusal: byLedger.reduce((sum, resends) => sum + resends.length - toWaited(resends), 0) +
-            byCarrier.reduce((sum, { repairedAfterMs }) => sum + repairedAfterMs.length, 0)
-    };
 }
 
 /** JSON has no infinity. */

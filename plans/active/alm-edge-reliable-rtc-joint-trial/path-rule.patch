@@ -1,0 +1,871 @@
+diff --git a/packages/shared/al-contracts/audience-path/is-al-session-placed.ts b/packages/shared/al-contracts/audience-path/is-al-session-placed.ts
+new file mode 100644
+index 000000000..79a9c928b
+--- /dev/null
++++ b/packages/shared/al-contracts/audience-path/is-al-session-placed.ts
+@@ -0,0 +1,10 @@
++/**
++ * Whether a layout's adjacency places `peerId`: it has a row with at least one edge. A row with no edges places it
++ * nowhere, since no subtree can hold it (F1).
++ */
++export function isALSessionPlaced(
++    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
++    peerId: string
++): boolean {
++    return Object.hasOwn(nextHopsBySessionId, peerId) && nextHopsBySessionId[peerId]?.length !== 0;
++}
+diff --git a/packages/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.ts b/packages/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.ts
+new file mode 100644
+index 000000000..75a219a96
+--- /dev/null
++++ b/packages/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.ts
+@@ -0,0 +1,196 @@
++import type { ALMessage } from '../al-contract.ts';
++import { resolveALRequestedAckAlgo } from '../normalize-al-qos-policy.ts';
++import type { ALLayoutChildCandidates, ALOverlayAdjacency } from '../resolve-al-owned-child-peer-ids.ts';
++import { isALSessionPlaced } from './is-al-session-placed.ts';
++
++export interface ResolveALAudiencePathPeerIdsInput {
++    readonly msg: ALMessage;
++    readonly recipientPeerIds: readonly string[];
++    /** The accepted layout first, then while its overlap lasts the replaced one. */
++    readonly layouts: readonly ALLayoutChildCandidates[];
++    /** Undefined at the origin. */
++    readonly fromPeerId: string | undefined;
++    /** Undefined or empty when the carrier read no links. */
++    readonly connectedPeerIds: readonly string[] | undefined;
++}
++
++/**
++ * The next hops of a narrow resend, and of an unreceipted multicast that names fewer than half of the sessions its
++ * layout places: one shortest path to each recipient instead of every way there is, which in a mesh is the whole room
++ * (D1370). The accepted layout decides, also whether half of it is named. A replaced one still in force only serves
++ * where the accepted one has no open way: pages that followed both would pass one confirmation on over most of the
++ * mesh. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for
++ * any other message, and when no open neighbour leads to a recipient this peer owes, which leaves the choice to the
++ * caller.
++ */
++export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
++    const { layouts, msg, recipientPeerIds } = input;
++    if (msg.id.resendsMsgId === undefined && (resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
++        return undefined;
++    }
++    const layoutPaths = layouts.flatMap((layout) => toLayoutPaths(msg.id.senderId, recipientPeerIds, layout) ?? []);
++    const [firstPaths] = layoutPaths;
++    if (
++        firstPaths === undefined || (msg.id.resendsMsgId === undefined && isHalfOfLayout(recipientPeerIds, firstPaths))
++    ) {
++        return undefined;
++    }
++    for (const paths of layoutPaths) {
++        const hopPeerIds = resolveLayoutPathPeerIds(input, paths);
++        if (hopPeerIds !== undefined) {
++            return hopPeerIds;
++        }
++    }
++    return undefined;
++}
++
++interface LayoutPaths {
++    readonly ownablePeerIds: readonly string[];
++    readonly adjacency: ALOverlayAdjacency;
++    /** The recipients that the layout places. */
++    readonly placedPeerIds: readonly string[];
++    readonly originTree: ReadonlyMap<string, string>;
++}
++
++/** Undefined when the layout does not place this peer, the origin or any recipient. */
++function toLayoutPaths(
++    originPeerId: string,
++    recipientPeerIds: readonly string[],
++    { ownablePeerIds, adjacency }: ALLayoutChildCandidates
++): LayoutPaths | undefined {
++    if (adjacency === undefined) {
++        return undefined;
++    }
++    const { selfPeerId, nextHopsBySessionId } = adjacency;
++    const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
++    if (
++        !isALSessionPlaced(nextHopsBySessionId, originPeerId) ||
++        !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
++        placedPeerIds.length === 0
++    ) {
++        return undefined;
++    }
++    const originTree = computeShortestPathParents(originPeerId, nextHopsBySessionId, new Set());
++    return {
++        ownablePeerIds,
++        adjacency,
++        placedPeerIds,
++        originTree
++    };
++}
++
++function isHalfOfLayout(recipientPeerIds: readonly string[], { adjacency }: LayoutPaths): boolean {
++    return recipientPeerIds.length * 2 >= Object.keys(adjacency.nextHopsBySessionId).length;
++}
++
++/**
++ * Every page derives the same tree of shortest paths from the origin and serves the recipients below itself, and those
++ * whose own branch the copy shows as never sent to. A copy that shows that it left the tree, around a closed link or
++ * between two layouts, is carried on to every recipient it has not visited, as long as an open way avoids the sessions
++ * it visited. With several recipients it can still end at a session that passed on an earlier copy. Undefined when no
++ * open way leads to a recipient that this peer owes, and empty when it owes nobody.
++ */
++function resolveLayoutPathPeerIds(
++    { msg, fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
++    { ownablePeerIds, adjacency, placedPeerIds, originTree }: LayoutPaths
++): readonly string[] | undefined {
++    const { selfPeerId, nextHopsBySessionId } = adjacency;
++    const onPathPeerIds = new Set(placedPeerIds.flatMap((peerId) => toPathToRoot(originTree, peerId)));
++    const visitedPeerIds = new Set([...msg.diagnostics?.visitedPeerIds ?? [], msg.id.senderId, selfPeerId]);
++    const leftTree = (fromPeerId !== undefined && originTree.get(selfPeerId) !== fromPeerId) ||
++        hasLeftTree({ originTree, selfPeerId, visitedPeerIds, onPathPeerIds });
++    const branches = placedPeerIds.filter((peerId) => !visitedPeerIds.has(peerId))
++        .map((peerId) => ({ recipientPeerId: peerId, ...resolveBranch(originTree, selfPeerId, peerId) }))
++        .filter(({ isBelowSelf, branchPeerId }) => isBelowSelf || leftTree || !visitedPeerIds.has(branchPeerId));
++    const openPeerIds = ownablePeerIds.filter((peerId) =>
++        connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId)
++    );
++    const detours = computeShortestPathParents(
++        selfPeerId,
++        { ...nextHopsBySessionId, [selfPeerId]: openPeerIds },
++        visitedPeerIds
++    );
++    const hopPeerIds = new Set(branches.flatMap(({ recipientPeerId, isBelowSelf, branchPeerId }) => {
++        if (detours.has(recipientPeerId) && !(isBelowSelf && openPeerIds.includes(branchPeerId))) {
++            return [resolveBranch(detours, selfPeerId, recipientPeerId).branchPeerId];
++        }
++        return isBelowSelf ? [branchPeerId] : [];
++    }));
++    return branches.length > 0 && !openPeerIds.some((peerId) => hopPeerIds.has(peerId))
++        ? undefined
++        : ownablePeerIds.filter((peerId) => hopPeerIds.has(peerId));
++}
++
++/**
++ * Each reached session's predecessor on a shortest path from `rootPeerId`. The layout's own order breaks ties, so every
++ * page that holds the layout gets the same tree.
++ */
++function computeShortestPathParents(
++    rootPeerId: string,
++    nextHopsBySessionId: ALOverlayAdjacency['nextHopsBySessionId'],
++    avoidedPeerIds: ReadonlySet<string>
++): ReadonlyMap<string, string> {
++    const parents = new Map<string, string>();
++    const reached = [rootPeerId];
++    for (const peerId of reached) {
++        for (const nextPeerId of nextHopsBySessionId[peerId] ?? []) {
++            if (nextPeerId !== rootPeerId && !parents.has(nextPeerId) && !avoidedPeerIds.has(nextPeerId)) {
++                parents.set(nextPeerId, peerId);
++                reached.push(nextPeerId);
++            }
++        }
++    }
++    return parents;
++}
++
++/** `peerId` and its predecessors, up to the root of the tree. */
++function toPathToRoot(parents: ReadonlyMap<string, string>, peerId: string): readonly string[] {
++    const path = [peerId];
++    for (let parentId = parents.get(peerId); parentId !== undefined; parentId = parents.get(parentId)) {
++        path.push(parentId);
++    }
++    return path;
++}
++
++interface HasLeftTreeInput {
++    readonly originTree: ReadonlyMap<string, string>;
++    readonly selfPeerId: string;
++    /** With this peer. */
++    readonly visitedPeerIds: ReadonlySet<string>;
++    /** Every session on a path to a recipient. */
++    readonly onPathPeerIds: ReadonlySet<string>;
++}
++
++/**
++ * Over the tree a copy visits every predecessor of this peer and the sessions they send to, all of them on a
++ * recipient's path.
++ */
++function hasLeftTree({ originTree, selfPeerId, visitedPeerIds, onPathPeerIds }: HasLeftTreeInput): boolean {
++    const path = toPathToRoot(originTree, selfPeerId);
++    return path.some((peerId) => !visitedPeerIds.has(peerId)) ||
++        [...visitedPeerIds].some((peerId) =>
++            !onPathPeerIds.has(peerId) || !path.includes(originTree.get(peerId) ?? peerId)
++        );
++}
++
++interface RecipientBranch {
++    /** The first session on the recipient's path that is not also on this peer's: whom the fork sends its copy to. */
++    readonly branchPeerId: string;
++    /** The paths part at this peer, so the branch is its own to send to. */
++    readonly isBelowSelf: boolean;
++}
++
++function resolveBranch(
++    parents: ReadonlyMap<string, string>,
++    selfPeerId: string,
++    recipientPeerId: string
++): RecipientBranch {
++    const selfPath = new Set(toPathToRoot(parents, selfPeerId));
++    let branchPeerId = recipientPeerId;
++    let forkPeerId = parents.get(recipientPeerId);
++    while (forkPeerId !== undefined && !selfPath.has(forkPeerId)) {
++        branchPeerId = forkPeerId;
++        forkPeerId = parents.get(forkPeerId);
++    }
++    return { branchPeerId, isBelowSelf: forkPeerId === selfPeerId };
++}
+diff --git a/packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts b/packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts
+index 028b32536..957e0e8f9 100644
+--- a/packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts
++++ b/packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts
+@@ -1,6 +1,8 @@
+ import type { ALMessage } from './al-contract.ts';
+ import { resolveALFrozenMulticastAudience } from './al-frozen-multicast-audience.ts';
+ import type { ALMessagePlanningContext } from './al-policy.ts';
++import { isALSessionPlaced } from './audience-path/is-al-session-placed.ts';
++import { resolveALAudiencePathPeerIds } from './audience-path/resolve-al-audience-path-peer-ids.ts';
+ 
+ /** A layout's whole adjacency, every session's next hops, seen from this peer. */
+ export interface ALOverlayAdjacency {
+@@ -17,6 +19,7 @@ export interface ALOverlayLayout {
+  * A frozen multicast drops a neighbour only when no route from it to a recipient avoids this peer: over its own
+  * layout, or over the union of the layouts in force when a visited path child may have been addressed over the other.
+  * A recipient behind the sender in every layout in force means the layouts disagree, so every neighbour stays.
++ * An unreceipted multicast to a small part of the room takes one path to each recipient instead (D1370).
+  */
+ export function resolveALOwnedChildPeerIds(
+     msg: ALMessage,
+@@ -40,6 +43,16 @@ export function resolveALOwnedChildPeerIds(
+     if (recipientPeerIds.length === 0) {
+         return [];
+     }
++    const pathPeerIds = resolveALAudiencePathPeerIds({
++        msg,
++        layouts,
++        recipientPeerIds,
++        fromPeerId: context.fromPeerId,
++        connectedPeerIds: context.connectedPeerIds
++    });
++    if (pathPeerIds !== undefined) {
++        return pathPeerIds;
++    }
+     const prunedPeerIds = layouts.map((layout) => resolveALLayoutPrunedPeerIds(layout, recipientPeerIds));
+     const fallbackAdjacency = prunedPeerIds.includes(undefined) && layouts.length > 1 &&
+             hasEveryRecipientAPathChildUnlessVisited(
+@@ -59,7 +72,7 @@ export function resolveALOwnedChildPeerIds(
+ }
+ 
+ /** One layout in force: this peer's neighbours in it, those this copy may own, and its adjacency. */
+-interface ALLayoutChildCandidates {
++export interface ALLayoutChildCandidates {
+     readonly neighborPeerIds: readonly string[];
+     readonly ownablePeerIds: readonly string[];
+     readonly adjacency: ALOverlayAdjacency | undefined;
+@@ -225,17 +238,6 @@ export function isEveryALRecipientPlaced(adjacency: ALOverlayAdjacency, recipien
+     );
+ }
+ 
+-/**
+- * Whether a layout's adjacency places `peerId`: it has a row with at least one edge. A row with no edges places it
+- * nowhere, since no subtree can hold it (F1).
+- */
+-export function isALSessionPlaced(
+-    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
+-    peerId: string
+-): boolean {
+-    return Object.hasOwn(nextHopsBySessionId, peerId) && nextHopsBySessionId[peerId]?.length !== 0;
+-}
+-
+ function hasRecipientInSubtree(
+     childPeerId: string,
+     adjacency: ALOverlayAdjacency,
+diff --git a/packages/shared/alm/inbound/README.md b/packages/shared/alm/inbound/README.md
+index 13a7bc027..ee4de0f83 100644
+--- a/packages/shared/alm/inbound/README.md
++++ b/packages/shared/alm/inbound/README.md
+@@ -808,6 +808,18 @@ it again when a copy reaches it again. A hop still completes only on its own
+ terminal ACK, a relay's own terminal names itself, and a session outside the
+ frozen audience is never counted as a recipient.
+ 
++**One path to a small audience (D1370).** A multicast frozen to its recipients that asks for no receipt (`none`) and
++names fewer than half of the sessions its layout places takes one shortest path to each recipient, not every way there
++is. The rules below keep each neighbour with any route to a recipient, which in a mesh is nearly the whole room. Every
++page derives the same tree of shortest paths from the origin's place in the layout, and sends only to its children in
++that tree that lead to a recipient ([`resolveALAudiencePathPeerIds`](../../al-contracts/audience-path/resolve-al-audience-path-peer-ids.ts)).
++A copy goes around a closed link where its carrier knows of an open way. A visited session that is on no path to a
++recipient shows a relay that the copy left the tree, and the relay carries it on, as long as an open way avoids the
++sessions it visited. The accepted layout decides this, also whether half of the room is named. A replaced
++layout that is still sent over only serves where the accepted one has no open way. Where no open neighbour
++leads to a recipient, the rules below apply. In a tree the paths are the ones those rules give. A receipted send, and
++one to half of the room or more, keep every way.
++
+ **Which children a relay owns (R-S2c-ii-8, 8a).** A relay's children are its
+ next hops minus its sender and minus the sender's forwarding set, the siblings
+ that already hold the message from that sender
+diff --git a/packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts b/packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts
+index d9928ccfe..06b382f1e 100644
+--- a/packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts
++++ b/packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts
+@@ -32,6 +32,7 @@ export function computeRtcOriginHopAcceptance(
+     const ownedChildPeerIds = resolveALOwnedChildPeerIds(frozen, {
+         nowMs: availability.context.nowMs,
+         selfPeerId,
++        connectedPeerIds: input.readyPeerIds,
+         ...toALLayoutPlanningContext(availability.admission, availability.context.overlay)
+     });
+     return {
+diff --git a/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts b/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts
+index 6f0c931c4..8f2a381d8 100644
+--- a/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts
++++ b/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts
+@@ -1,6 +1,6 @@
+ import type { ALMessage } from '../../al-contracts/al-contract.ts';
+ import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
+-import { isALSessionPlaced } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
++import { isALSessionPlaced } from '../../al-contracts/audience-path/is-al-session-placed.ts';
+ import type { ALOutboundDispatchPlan } from '../../alm/outbound/al-outbound-message-runtime.ts';
+ import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
+ import type { OverlayInfo } from '../../api/api-config.ts';
+diff --git a/packages/shared/multicast/resolve-rtc-upstream-peer-id.ts b/packages/shared/multicast/resolve-rtc-upstream-peer-id.ts
+index cb28532a8..db617f327 100644
+--- a/packages/shared/multicast/resolve-rtc-upstream-peer-id.ts
++++ b/packages/shared/multicast/resolve-rtc-upstream-peer-id.ts
+@@ -1,7 +1,7 @@
+ import type { ALMessage } from '../al-contracts/al-contract.ts';
+ import { AL_GAP_NACK_RELAY_HOP_LIMIT, computeALGapNackRelayHops } from '../al-contracts/al-message-resource-limits.ts';
++import { isALSessionPlaced } from '../al-contracts/audience-path/is-al-session-placed.ts';
+ import {
+-    isALSessionPlaced,
+     resolveALChildPeerIdsTowardRecipients,
+     resolveALUpstreamPeerId,
+     toALOverlayAdjacency,
+diff --git a/packages/tests/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.test.ts b/packages/tests/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.test.ts
+new file mode 100644
+index 000000000..68ca155b4
+--- /dev/null
++++ b/packages/tests/shared/al-contracts/audience-path/resolve-al-audience-path-peer-ids.test.ts
+@@ -0,0 +1,392 @@
++import { describe, expect, it } from 'vitest';
++
++import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
++import { resolveALOwnedChildPeerIds } from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
++
++type NextHops = Readonly<Record<string, readonly string[]>>;
++
++/** Two equal ways from `o` to `x`, and a longer one over `c`: 8 sessions. */
++const MESH: NextHops = {
++    o: ['a', 'b', 'c'],
++    a: ['o', 'x', 'b'],
++    b: ['o', 'x', 'a'],
++    c: ['o', 'd'],
++    d: ['c', 'x'],
++    x: ['a', 'b', 'd', 'y'],
++    y: ['x', 'z'],
++    z: ['y']
++};
++
++/**
++ * The part of a recorded mesh of 16 where a browser room lost every copy from `p1` to `p16` while the link of `p12` and
++ * `p16` was closed: `p3` and `p10` are neighbours of `p1` as well.
++ */
++const TRACED_MESH: NextHops = {
++    p1: ['p3', 'p10', 'p12'],
++    p3: ['p1', 'p10', 'p12'],
++    p10: ['p1', 'p3', 'p13'],
++    p12: ['p1', 'p3', 'p16'],
++    p13: ['p10', 'p16'],
++    p16: ['p12', 'p13']
++};
++
++describe('the children a peer owns for an unreceipted multicast to a small part of its room', () => {
++    it('sends the origin\'s copy to one neighbour, though three lead to the recipient', () => {
++        expect(resolveChildren({ self: 'o', recipients: ['x'] })).toEqual(['a']);
++    });
++
++    it('passes a relay\'s copy on to the one next hop', () => {
++        expect(resolveChildren({ self: 'a', from: 'o', recipients: ['x'] })).toEqual(['x']);
++    });
++
++    it('leaves a recipient that another branch serves to that branch', () => {
++        expect(resolveChildren({ self: 'o', recipients: ['x', 'd'] })).toEqual(['a', 'c']);
++        expect(resolveChildren({ self: 'a', from: 'o', visited: ['o', 'a', 'c'], recipients: ['x', 'd'] })).toEqual(['x']);
++        expect(resolveChildren({ self: 'x', from: 'a', visited: ['o', 'a', 'c', 'x'], recipients: ['x', 'd'] })).toEqual([]);
++    });
++
++    it('takes another way when the next hop has no open link', () => {
++        expect(resolveChildren({ self: 'o', recipients: ['x'], connected: ['b', 'c'] })).toEqual(['b']);
++    });
++
++    it('keeps a relay\'s next hop whose link is closed when no other way leads to the recipient', () => {
++        expect(resolveChildren({ self: 'x', from: 'a', visited: ['o', 'a', 'x'], recipients: ['y', 'd'], connected: ['a', 'b', 'd'] }))
++            .toEqual(['d', 'y']);
++    });
++
++    it('carries a copy on that reached it another way', () => {
++        expect(resolveChildren({ self: 'b', from: 'o', visited: ['o', 'b'], recipients: ['y'] })).toEqual(['x']);
++        expect(resolveChildren({ self: 'x', from: 'b', visited: ['o', 'b', 'x'], recipients: ['y'] })).toEqual(['y']);
++    });
++
++    it('carries a copy on that came around a closed link through neighbours of its origin', () => {
++        const message = createMulticast(['p16'], 'none', 'p1');
++
++        expect(resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['p1', 'p12', 'p3', 'p10', 'p13'] } }, {
++            nowMs: 0,
++            selfPeerId: 'p13',
++            fromPeerId: 'p10',
++            connectedPeerIds: TRACED_MESH.p13,
++            overlayNeighborPeerIds: TRACED_MESH.p13,
++            overlayNextHopsBySessionId: TRACED_MESH
++        })).toEqual(['p16']);
++    });
++
++    it('carries a copy on that a closed link brought sooner than the one of the page\'s own predecessor', () => {
++        // `c` sends around its closed link to `r`, and its copy is at `x` before the one of `a`.
++        const layout: NextHops = { o: ['a', 'c'], a: ['x', 'o'], c: ['r', 'x', 'o'], x: ['a', 'c', 'r'], r: ['c', 'x'] };
++
++        expect(resolveChildren({ layout, self: 'x', from: 'c', visited: ['o', 'a', 'c'], recipients: ['r', 'x'] })).toEqual(['r']);
++    });
++
++    it('carries a copy on that its own predecessor sent and that crossed from the branch of another recipient', () => {
++        // `d` sends around its closed link to `r`, over `b` and `x`.
++        const layout: NextHops = {
++            o: ['a', 'c'],
++            a: ['b', 'o'],
++            b: ['x', 'a', 'd'],
++            c: ['o', 'd'],
++            d: ['c', 'r', 'b'],
++            x: ['r', 'b'],
++            r: ['x', 'd']
++        };
++
++        expect(resolveChildren({ layout, self: 'x', from: 'b', visited: ['o', 'a', 'c', 'd', 'b'], recipients: ['r', 'x'] })).toEqual(['r']);
++    });
++
++    it('keeps every neighbour with a route to a recipient when the message asks for a receipt', () => {
++        expect(resolveChildren({ self: 'o', recipients: ['x'], ack: 'receiver' })).toEqual(['a', 'b', 'c']);
++    });
++
++    it('keeps every neighbour with a route to a recipient when half of the room is named', () => {
++        expect(resolveChildren({ self: 'o', recipients: ['x', 'y', 'z', 'd'] })).toEqual(['a', 'b', 'c']);
++    });
++
++    // Traced in a room of seven whose relay `gone` had left: three recipients are half of the six that stay, but fewer
++    // than half of the seven of the replaced layout, whose path to `far` led through `gone`.
++    it('keeps the way of the accepted layout to a recipient that only the replaced one reaches through a session that left', () => {
++        const accepted: NextHops = {
++            hub: ['origin', 'far', 'near', 'sub'],
++            origin: ['hub'],
++            far: ['hub'],
++            near: ['hub'],
++            sub: ['leaf', 'hub'],
++            leaf: ['sub']
++        };
++        const replaced: NextHops = {
++            ...accepted,
++            hub: ['gone', 'origin', 'near', 'sub'],
++            gone: ['far', 'hub'],
++            far: ['gone']
++        };
++        const message = createMulticast(['sub', 'far', 'near'], 'none', 'origin');
++
++        expect(
++            resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['origin', 'hub'] } }, {
++                nowMs: 0,
++                selfPeerId: 'hub',
++                fromPeerId: 'origin',
++                connectedPeerIds: ['near', 'sub', 'origin', 'far'],
++                overlayNeighborPeerIds: accepted.hub,
++                overlayNextHopsBySessionId: accepted,
++                previousOverlayLayout: { neighborPeerIds: ['near', 'sub'], nextHopsBySessionId: replaced }
++            }).toSorted()
++        ).toEqual(['far', 'near', 'sub']);
++    });
++
++    it('takes a copy sent over both layouts in force for no detour', () => {
++        const accepted: NextHops = { o: ['a', 'b'], a: ['o', 'x'], b: ['o'], c: [], x: ['a'] };
++        const replaced: NextHops = { o: ['a', 'b'], a: ['o', 'c'], b: ['o', 'x'], c: ['a', 'x'], x: ['b', 'c'] };
++        const message = createMulticast(['x'], 'none');
++
++        expect(resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['o', 'a', 'b'] } }, {
++            nowMs: 0,
++            selfPeerId: 'a',
++            fromPeerId: 'o',
++            connectedPeerIds: ['o', 'x', 'c'],
++            overlayNeighborPeerIds: accepted.a,
++            overlayNextHopsBySessionId: accepted,
++            previousOverlayLayout: { neighborPeerIds: replaced.a!, nextHopsBySessionId: replaced }
++        })).toEqual(['x']);
++    });
++
++    it('takes the path of the replaced layout when the accepted one does not place the recipient', () => {
++        const accepted: NextHops = { o: ['a', 'b'], a: ['o', 'b'], b: ['o', 'a'] };
++
++        expect(resolveALOwnedChildPeerIds(createMulticast(['x'], 'none'), {
++            nowMs: 0,
++            selfPeerId: 'o',
++            overlayNeighborPeerIds: accepted.o,
++            overlayNextHopsBySessionId: accepted,
++            previousOverlayLayout: { neighborPeerIds: MESH.o!, nextHopsBySessionId: MESH }
++        })).toEqual(['a']);
++    });
++
++    it('takes the path of the replaced layout only while the accepted one has no open way', () => {
++        const accepted: NextHops = { o: ['b'], b: ['o', 'x'], x: ['b'], a: [], c: [] };
++        const replaced: NextHops = { o: ['a'], a: ['o', 'x'], x: ['a'], b: [], c: [] };
++        const resolve = (connectedPeerIds: readonly string[]) =>
++            resolveALOwnedChildPeerIds(createMulticast(['x'], 'none'), {
++                nowMs: 0,
++                selfPeerId: 'o',
++                connectedPeerIds,
++                overlayNeighborPeerIds: accepted.o,
++                overlayNextHopsBySessionId: accepted,
++                previousOverlayLayout: { neighborPeerIds: replaced.o!, nextHopsBySessionId: replaced }
++            });
++
++        expect(resolve(['a', 'b'])).toEqual(['b']);
++        expect(resolve(['a'])).toEqual(['a']);
++    });
++});
++
++describe('an unreceipted multicast carried through a mesh of 30', () => {
++    const sessionIds = Array.from({ length: 30 }, (_, index) => `s${index}`);
++    const mesh = createRingMesh(sessionIds);
++
++    it('reaches each single recipient over a shortest path and sends nothing else', () => {
++        for (const recipient of sessionIds.slice(1)) {
++            const carried = carry({ origin: 's0', recipients: [recipient], layoutOf: () => mesh, closed: [] });
++
++            expect(carried.reached.has(recipient)).toBe(true);
++            expect(carried.frames).toBe(computeDistance(mesh, 's0', recipient));
++        }
++    });
++
++    it('sends no session a second copy when it names several recipients', () => {
++        const recipients = ['s4', 's11', 's17', 's23', 's29'];
++        const carried = carry({ origin: 's0', recipients, layoutOf: () => mesh, closed: [] });
++
++        expect(recipients.every((peerId) => carried.reached.has(peerId))).toBe(true);
++        expect(carried.frames).toBe(carried.reached.size - 1);
++    });
++
++    it('follows the accepted one of two layouts in force alone', () => {
++        const older = createRingMesh(sessionIds.map((_, index) => `s${index * 11 % 30}`));
++        for (const recipients of [['s4'], ['s17'], ['s4', 's11', 's17', 's22', 's27']]) {
++            const input = { origin: 's0', recipients, layoutOf: () => mesh, closed: [] };
++
++            expect(carry({ ...input, previousLayoutOf: () => older })).toEqual(carry(input));
++        }
++    });
++
++    it('reaches each recipient around any one closed link', () => {
++        const links = sessionIds.flatMap((left) => mesh[left]!.map((right) => [left, right] as const));
++        const missed = links.flatMap((link) =>
++            sessionIds.slice(1)
++                .filter((recipient) =>
++                    !carry({ origin: 's0', recipients: [recipient], layoutOf: () => mesh, closed: [link] }).reached
++                        .has(recipient)
++                )
++                .map((recipient) => `${link.join('-')}: ${recipient}`)
++        );
++
++        expect(missed).toEqual([]);
++    });
++
++    it('reaches several recipients around any one closed link', () => {
++        const recipients = ['s4', 's11', 's17', 's23', 's29'];
++        const links = sessionIds.flatMap((left) => mesh[left]!.map((right) => [left, right] as const));
++        const missed = links.flatMap((link) => {
++            const { reached } = carry({ origin: 's0', recipients, layoutOf: () => mesh, closed: [link] });
++            return recipients.filter((peerId) => !reached.has(peerId)).map((peerId) => `${link.join('-')}: ${peerId}`);
++        });
++
++        expect(missed).toEqual([]);
++    });
++
++    it('reaches each recipient while half of the room still holds another layout', () => {
++        const other = createRingMesh([...sessionIds].reverse());
++        const layoutOf = (peerId: string) => Number(peerId.slice(1)) % 2 === 0 ? mesh : other;
++        const missed = sessionIds.slice(1).filter((recipient) =>
++            !carry({ origin: 's0', recipients: [recipient], layoutOf, closed: [] }).reached.has(recipient)
++        );
++
++        expect(missed).toEqual([]);
++    });
++});
++
++describe('an unreceipted multicast carried around a closed link of a small mesh', () => {
++    it('misses a single recipient only where the copy would have to turn back', () => {
++        const sessionIds = Object.keys(TRACED_MESH);
++        const links = sessionIds.flatMap((left) => TRACED_MESH[left]!.filter((right) => left < right).map((right) => [left, right] as const));
++        const missed = links.flatMap((link) =>
++            sessionIds.flatMap((origin) =>
++                sessionIds.filter((recipient) =>
++                    !carry({ origin, recipients: [recipient], layoutOf: () => TRACED_MESH, closed: [link] }).reached.has(recipient)
++                ).map((recipient) => `${origin} to ${recipient}, closed ${link.join('-')}`)
++            )
++        );
++
++        // `p13` and `p16` have two links each, so a copy that found the other one closed can only go back.
++        expect(missed.toSorted()).toEqual([
++            'p10 to p16, closed p13-p16',
++            'p12 to p13, closed p13-p16',
++            'p13 to p12, closed p12-p16',
++            'p16 to p10, closed p10-p13'
++        ]);
++    });
++});
++
++describe('an unreceipted multicast carried through a tree of 15', () => {
++    const sessionIds = Array.from({ length: 15 }, (_, index) => `s${index}`);
++    const tree: NextHops = Object.fromEntries(sessionIds.map((peerId, index) => [
++        peerId,
++        sessionIds.filter((_, other) => other !== index && (toParent(other) === index || toParent(index) === other))
++    ]));
++
++    it('crosses the same links as one that asks for a receipt', () => {
++        for (const origin of sessionIds) {
++            for (const recipient of sessionIds.filter((peerId) => peerId !== origin)) {
++                const input = { origin, recipients: [recipient, 's7', 's13'], layoutOf: () => tree, closed: [] };
++
++                expect(carry(input), `${origin} to ${recipient}`).toEqual(carry({ ...input, ack: 'receiver' }));
++            }
++        }
++    });
++});
++
++/** The parent's index in a tree whose sessions have two children each; -1 for the first. */
++function toParent(index: number): number {
++    return index === 0 ? -1 : Math.floor((index - 1) / 2);
++}
++
++interface ChildrenCase {
++    /** `MESH` when absent. */
++    readonly layout?: NextHops;
++    readonly self: string;
++    readonly from?: string;
++    readonly visited?: readonly string[];
++    readonly recipients: readonly string[];
++    readonly connected?: readonly string[];
++    readonly ack?: ALAckMode;
++}
++
++function resolveChildren({ layout = MESH, self, from, visited, recipients, connected, ack }: ChildrenCase): readonly string[] {
++    const message = createMulticast(recipients, ack ?? 'none');
++    return resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: visited ?? [] } }, {
++        nowMs: 0,
++        selfPeerId: self,
++        fromPeerId: from,
++        connectedPeerIds: connected ?? layout[self],
++        overlayNeighborPeerIds: layout[self],
++        overlayNextHopsBySessionId: layout
++    });
++}
++
++interface CarryInput {
++    readonly origin: string;
++    readonly recipients: readonly string[];
++    readonly layoutOf: (peerId: string) => NextHops;
++    /** The layout that a page still sends over beside its accepted one; absent, none. */
++    readonly previousLayoutOf?: (peerId: string) => NextHops;
++    readonly closed: readonly (readonly [string, string])[];
++    readonly ack?: ALAckMode;
++}
++
++/** Carries one message until no page owns a further child. As on the wire, a page forwards its first copy only. */
++function carry({ origin, recipients, layoutOf, previousLayoutOf, closed, ack }: CarryInput) {
++    const isOpen = (left: string, right: string) => !closed.some(([one, other]) => (one === left && other === right) || (one === right && other === left));
++    const message = createMulticast(recipients, ack ?? 'none', origin);
++    const reached = new Set([origin]);
++    const pending = [{ self: origin, from: undefined as string | undefined, visited: [] as readonly string[] }];
++    let frames = 0;
++    for (let copy = pending.shift(); copy !== undefined; copy = pending.shift()) {
++        const { self, from } = copy;
++        const layout = layoutOf(self);
++        const previous = previousLayoutOf?.(self);
++        const linkedPeerIds = new Set([...layout[self]!, ...previous?.[self] ?? []]);
++        const connectedPeerIds = [...linkedPeerIds].filter((peerId) => isOpen(self, peerId));
++        const children = resolveALOwnedChildPeerIds(
++            { ...message, diagnostics: { visitedPeerIds: copy.visited } },
++            {
++                nowMs: 0,
++                selfPeerId: self,
++                fromPeerId: from,
++                connectedPeerIds,
++                overlayNeighborPeerIds: layout[self],
++                overlayNextHopsBySessionId: layout,
++                previousOverlayLayout: previous && { neighborPeerIds: previous[self]!, nextHopsBySessionId: previous }
++            }
++        ).filter((peerId) => connectedPeerIds.includes(peerId));
++        const visited = [...copy.visited, self, ...children];
++        frames += children.length;
++        for (const child of children.filter((peerId) => !reached.has(peerId))) {
++            reached.add(child);
++            pending.push({ self: child, from: self, visited });
++        }
++    }
++    return { reached, frames };
++}
++
++/** Each session linked to the next one and to the one seven further, so four links each. */
++function createRingMesh(sessionIds: readonly string[]): NextHops {
++    const at = (index: number) => sessionIds[(index + sessionIds.length) % sessionIds.length]!;
++    return Object.fromEntries(
++        sessionIds.map((peerId, index) => [peerId, [at(index + 1), at(index - 1), at(index + 7), at(index - 7)]])
++    );
++}
++
++function computeDistance(layout: NextHops, from: string, to: string): number {
++    let reached = new Set([from]);
++    let steps = 0;
++    while (!reached.has(to)) {
++        reached = new Set([...reached].flatMap((peerId) => [peerId, ...layout[peerId]!]));
++        steps += 1;
++    }
++    return steps;
++}
++
++function createMulticast(recipientPeerIds: readonly string[], ack: ALAckMode, senderId = 'o'): ALMessage {
++    const message = newALMulticastMessage({
++        createdAtEpochMs: 0,
++        senderId,
++        route: { topicId: 'chat', resourceId: 'shot', contextId: 'room' },
++        groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
++        typeId: 'chat.v1',
++        resource: {},
++        options: { ack }
++    });
++    return toALFrozenMulticastMessage(message, { recipientPeerIds, snapshotVersion: 1 });
++}
+diff --git a/packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts b/packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts
+index cf7569b3c..751b91e3f 100644
+--- a/packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts
++++ b/packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts
+@@ -14,6 +14,7 @@ import {
+     createOriginSnapshot,
+     createRtcOriginOverlayFixture,
+     ORIGIN_ROOM,
++    toOriginFrozenTargets,
+     type RtcOriginOverlayFixture
+ } from './rtc-origin-overlay-fixture.ts';
+ 
+@@ -78,6 +79,32 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
+         expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: [] });
+     });
+ 
++    it('refuses the closed child that alone leads to one recipient and keeps its copy, beside the open child to another', async () => {
++        const fixture = createLayoutFixture({
++            nextHopsBySessionId: { a: ['b', 'c'], b: ['a', 'x'], c: ['a', 'y'], x: ['b'], y: ['c', 'z'], z: ['y'] },
++            readyPeerIds: ['c']
++        });
++        const message: ALMessage = { ...createLiveFrame('tree'), targets: toOriginFrozenTargets(['x', 'y'], 4) };
++
++        const admitted = await fixture.manager.enqueueLegIfAbsent(message, 'hand-over');
++
++        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
++        expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['c'], refusedPeerIds: ['b'] });
++    });
++
++    it('is admitted over the open child when the first way to the one recipient is closed', async () => {
++        const fixture = createLayoutFixture({
++            nextHopsBySessionId: { a: ['b', 'c'], b: ['a', 'x'], c: ['a', 'x'], x: ['b', 'c'] },
++            readyPeerIds: ['c']
++        });
++        const message: ALMessage = { ...createLiveFrame('mesh'), targets: toOriginFrozenTargets(['x'], 4) };
++
++        const admitted = await fixture.manager.enqueueLegIfAbsent(message, 'hand-over');
++
++        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
++        expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['c'], refusedPeerIds: [] });
++    });
++
+     it.each(['dequeue', 'replan'] as const)('states none on a %s plan, which no admission returns', (stage) => {
+         const fixture = createHopFixture(['b', 'c']);
+ 
+@@ -108,6 +135,22 @@ function createHopFixture(readyPeerIds: readonly string[]): RtcOriginOverlayFixt
+     return fixture;
+ }
+ 
++interface LayoutFixtureInput {
++    /** The accepted layout's whole adjacency, the origin `a` first. */
++    readonly nextHopsBySessionId: Readonly<Record<string, readonly string[]>>;
++    readonly readyPeerIds: readonly string[];
++}
++
++function createLayoutFixture({ nextHopsBySessionId, readyPeerIds }: LayoutFixtureInput): RtcOriginOverlayFixture {
++    const fixture = createRtcOriginOverlayFixture({
++        snapshot: createOriginSnapshot(Object.keys(nextHopsBySessionId), 4),
++        nextHopPeerIds: nextHopsBySessionId.a!,
++        nextHopsBySessionId
++    });
++    fixture.ready.peerIds = readyPeerIds;
++    return fixture;
++}
++
+ /** A best-effort latest-wins frame from the origin `a`, as a live channel sends it, with an optional fan-out limit. */
+ function createLiveFrame(resourceId: string, fanoutLimit?: number): ALMessage {
+     return newALMulticastMessage(
+diff --git a/packages/tests/shared/multicast/rtc-layout-overlap-delivery.test.ts b/packages/tests/shared/multicast/rtc-layout-overlap-delivery.test.ts
+index 624550aeb..e862c1b5e 100644
+--- a/packages/tests/shared/multicast/rtc-layout-overlap-delivery.test.ts
++++ b/packages/tests/shared/multicast/rtc-layout-overlap-delivery.test.ts
+@@ -612,8 +612,7 @@ describe('a multicast frozen to few recipients during the forwarding half', () =
+     const SWAPPED_PREVIOUS: SessionNextHops = { a: ['b'], b: ['a', 'c', 'e'], c: ['b'], e: ['b', 'f'], f: ['e'] };
+     const SWAPPED_PROMOTED: SessionNextHops = { a: ['c'], b: ['c', 'e'], c: ['a', 'b'], e: ['b', 'f'], f: ['e'] };
+ 
+-    // `a` reaches `c` over the accepted edge and `b` over the replaced one, and names both visited, so no neighbour of
+-    // `b` toward `c` is left for `b` to own over either layout.
++    // `a` reaches `c` over the accepted edge, which is open, so nobody sends over the replaced layout.
+     it.each(
+         [
+             {
+@@ -622,17 +621,16 @@ describe('a multicast frozen to few recipients during the forwarding half', () =
+                 previousTree: SWAPPED_PREVIOUS,
+                 promotedTree: SWAPPED_PROMOTED,
+                 recipientPeerIds: ['c'],
+-                edges: ['a>b', 'a>c']
++                edges: ['a>c']
+             },
+-            // The promotion keeps `a-b` and moves `c` from under `b` to under `a`: at `b` the accepted layout puts `c`
+-            // behind its sender and the replaced layout has `c` visited, so neither layout alone tells `b` to own nothing.
++            // The promotion keeps `a-b` and moves `c` from under `b` to under `a`.
+             {
+                 shape: 'the recipient moved to the sender\'s side of a kept edge',
+                 sessionIds: ['a', 'b', 'c', 'e', 'f'],
+                 previousTree: SWAPPED_PREVIOUS,
+                 promotedTree: { a: ['b', 'c'], b: ['a', 'e'], c: ['a'], e: ['b', 'f'], f: ['e'] },
+                 recipientPeerIds: ['c'],
+-                edges: ['a>b', 'a>c']
++                edges: ['a>c']
+             },
+             // Random-k is clamped to the accepted neighbour count and keeps the accepted child first, so the origin
+             // addresses no replaced-layout neighbour that could fall back.
+@@ -651,7 +649,7 @@ describe('a multicast frozen to few recipients during the forwarding half', () =
+                 previousTree: { a: ['b'], b: ['a', 'd', 'e'], c: ['d'], d: ['b', 'c'], e: ['b', 'f'], f: ['e'] },
+                 promotedTree: { a: ['d'], b: ['d', 'e'], c: ['d'], d: ['a', 'b', 'c'], e: ['b', 'f'], f: ['e'] },
+                 recipientPeerIds: ['c'],
+-                edges: ['a>b', 'a>d', 'd>c']
++                edges: ['a>d', 'd>c']
+             },
+             {
+                 shape: 'two recipients in different subtrees, both visited through the other layout',
+@@ -659,7 +657,7 @@ describe('a multicast frozen to few recipients during the forwarding half', () =
+                 previousTree: { a: ['b'], b: ['a', 'c', 'd', 'e'], c: ['b'], d: ['b'], e: ['b', 'f'], f: ['e'] },
+                 promotedTree: { a: ['c', 'd'], b: ['c', 'e'], c: ['a', 'b'], d: ['a'], e: ['b', 'f'], f: ['e'] },
+                 recipientPeerIds: ['c', 'd'],
+-                edges: ['a>b', 'a>c', 'a>d']
++                edges: ['a>c', 'a>d']
+             },
+             // `b` owns `e` toward `f`, so no fallback is decided and `g` gets no copy.
+             {
+@@ -668,7 +666,7 @@ describe('a multicast frozen to few recipients during the forwarding half', () =
+                 previousTree: { a: ['b'], b: ['a', 'c', 'e', 'g'], c: ['b'], e: ['b', 'f'], f: ['e'], g: ['b'] },
+                 promotedTree: { a: ['c'], b: ['c', 'e', 'g'], c: ['a', 'b'], e: ['b', 'f'], f: ['e'], g: ['b'] },
+                 recipientPeerIds: ['c', 'f'],
+-                edges: ['a>b', 'a>c', 'b>e', 'e>f']
++                edges: ['a>c', 'b>e', 'c>b', 'e>f']
+             }
+         ] as readonly FrozenOverlapShape[]
+     )('$shape: every recipient delivers once and no copy reaches a peer off the path to one', async (input) => {

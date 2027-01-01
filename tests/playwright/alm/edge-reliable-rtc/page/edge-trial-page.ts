@@ -24,18 +24,20 @@ import {
     type EdgeTrialReceiptRecord,
     type EdgeTrialRepairInput,
     type EdgeTrialResendRecord,
-    type EdgeTrialSendRecord,
-    type EdgeTrialSettlement
+    type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
 import { EdgeReliableRoomChannel, type EdgeFrameKind } from './edge-reliable-room-channel.ts';
 import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
+import { ObservedEdgeDelivery } from './observe-edge-delivery.ts';
 import { observeFullChannels } from './observe-full-channels.ts';
-import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
+import { observeNarrowResends } from './observe-narrow-resends.ts';
+import { observeOutboundSettlements, toTrialSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { replaceChannelLimit } from './replace-channel-limit.ts';
 import { toSenderPolicy } from './to-sender-policy.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
+import { EDGE_DELIVERY, NARROW_RESENDS } from './way-product.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
 const FORGET_STREAM_AFTER_MS = 60_000;
@@ -54,6 +56,8 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
 const settlements = observeOutboundSettlements();
+const narrowResends = observeNarrowResends(NARROW_RESENDS);
+const edgeDelivery = EDGE_DELIVERY && new ObservedEdgeDelivery(EDGE_DELIVERY);
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
@@ -140,10 +144,13 @@ function toReceiptPolicy(
 function createSend(input: EdgeTrialPageInput): SendTrialMessage {
     switch (input.arm) {
         case 'today':
+        // Its product delivers by its two ends, which the connection is asked for; it sends alike.
+        case 'edge-delivery':
             return createTodaySend(input, 'rtc');
         case 'today-fallback':
         // Its page is bundled with another product value, `../run/server-early-arm-plugin.ts`; it sends alike.
         case 'today-server-early':
+        case 'edge-delivery-fallback':
             return createTodaySend(input, 'rtc-with-ws-fallback');
         case 'ends-only':
         case 'ends-and-cache':
@@ -284,14 +291,16 @@ function readLinkObservation(): EdgeTrialLinkObservation | undefined {
     return linkObserver && { ...linkObserver.readObservation(), ...probed };
 }
 
-/** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
-function readTrialSettlements(): readonly EdgeTrialSettlement[] {
-    const arrived = peerConnections.readRecord().framesArrived.map(({ frameId }) => frameId);
-    const known = new Set<string | undefined>([
-        ...arrived,
-        ...sends.flatMap(({ msgId, serverMsgId }) => [msgId, serverMsgId])
-    ]);
-    return settlements.filter(({ msgId }) => known.has(msgId));
+/** Of the trial's messages alone, whichever ledger sent them. */
+function readResends(): readonly EdgeTrialResendRecord[] {
+    const keyByMessage = new Map(sends.map(({ msgId, key }) => [msgId, key]));
+    return [
+        ...resends,
+        ...(edgeDelivery?.resends ?? []).flatMap(({ atMs, msgId, recipients, departuresBefore }) => {
+            const key = keyByMessage.get(msgId);
+            return key === undefined ? [] : [{ key, atMs, owed: recipients, waitsOver: departuresBefore }];
+        })
+    ];
 }
 
 const page: EdgeTrialPage = {
@@ -310,7 +319,7 @@ const page: EdgeTrialPage = {
             });
         }
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
-        rallar.setDefaults(ROOM_SCOPE);
+        rallar.setDefaults({ ...ROOM_SCOPE, ...(EDGE_DELIVERY && { rtc: EDGE_DELIVERY.rtcDefaults }) });
         await rallar.auth.registerAndLogin({
             username: input.pageName,
             password: 'edge-trial-secret',
@@ -366,20 +375,22 @@ const page: EdgeTrialPage = {
     stopProbe: () => linkFaults!.probe.stopSending(),
     readRecord: () => {
         todaySendEnds.readOpenHandles();
+        const connections = peerConnections.readRecord();
         return {
             linkObservation: readLinkObservation(),
             sessionId,
             sends,
             receipts,
             ...cost,
-            ...peerConnections.readRecord(),
-            settlements: readTrialSettlements(),
+            ...connections,
+            settlements: toTrialSettlements(settlements, { ...connections, sends, narrowResends }),
             fullChannels,
-            narrowResends: undefined,
+            narrowResends,
+            edgeDelivery: edgeDelivery?.readRecord(),
             cache: cacheCounts,
-            refusals,
-            confirmationRefusals,
-            resends,
+            refusals: { ...refusals, ...edgeDelivery?.refusals },
+            confirmationRefusals: { ...confirmationRefusals, ...edgeDelivery?.confirmationRefusals },
+            resends: readResends(),
             longestLedgerDelayMs,
             errors
         };

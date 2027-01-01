@@ -1,4 +1,5 @@
 import {
+    EDGE_DELIVERY_COPY_TYPE_IDS,
     EDGE_TRIAL_CACHED_TYPE_ID,
     EDGE_TRIAL_DATA_TYPE_ID,
     type EdgeTrialFrameArrived,
@@ -12,7 +13,11 @@ const TYPE_ID = /"typeId":"([^"]+)"/;
 const NEXT_HOP = /"nextHopPeerIds":\["([^"]+)"\]/;
 /** The trial's own payload key. The envelope holds the payload as text, so its quotes are escaped. */
 const MESSAGE_KEYS = /\bkey\\*":\\*"(p\d+-\d+)/g;
-const TRACED_TYPES: readonly string[] = [EDGE_TRIAL_DATA_TYPE_ID, EDGE_TRIAL_CACHED_TYPE_ID];
+const TRACED_TYPES: readonly string[] = [
+    EDGE_TRIAL_DATA_TYPE_ID,
+    EDGE_TRIAL_CACHED_TYPE_ID,
+    ...EDGE_DELIVERY_COPY_TYPE_IDS
+];
 
 export interface ObservedPeerConnections {
     /** Starts to sample the round trips to the API at `apiBaseUrl` and to each connected peer. */

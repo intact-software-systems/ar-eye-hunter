@@ -20,7 +20,8 @@ export interface RefusedFirstCopyFigures {
 
 /**
  * The keys of the messages whose first copy RTC refused, as for `no-route`, before any of it was on a data channel.
- * Today's ways note the refusal with the message, which then has failed; the two ends note the retry that follows it.
+ * Today's ways note the refusal with the message, which then has failed; the two ends note the retry that
+ * follows it. Edge delivery notes its carrier's word, and with a server to hand over to the message as today's ways do.
  * The ways with the step refuse no message for want of a way: they hold it, and `computeHeldFirstCopyFigures` tells it.
  * Undefined when the two ends did not number their resends.
  *
@@ -42,14 +43,34 @@ export function computeRefusedFirstCopyKeys(
     );
 }
 
+/**
+ * Edge delivery offered the message again since its carrier had found no way for the first copy, and none of it had left.
+ * One that waited for its channel and was given up is left out: the other ways hold such a copy in the carrier and count
+ * it as taken.
+ */
+export function isOfferedAgain(
+    { edgeDelivery, framesSent }: EdgeTrialParticipant,
+    { key, msgId }: EdgeTrialSendRecord
+): boolean {
+    const refused = edgeDelivery?.refusedCopies.find((copy) =>
+        copy.msgId === msgId && copy.number === 1 && copy.reason !== 'given-up'
+    );
+    return refused !== undefined && !framesSent.some(({ keys, atMs }) => keys.includes(key) && atMs <= refused.atMs);
+}
+
 function isFirstCopyRefused(
     arm: EdgeTrialArm,
-    { resends, framesSent }: EdgeTrialParticipant,
-    { key, msgId, handedOver }: EdgeTrialSendRecord
+    sender: EdgeTrialParticipant,
+    send: EdgeTrialSendRecord
 ): boolean {
+    if (isOfferedAgain(sender, send)) {
+        return true;
+    }
+    const { resends, framesSent } = sender;
+    const { key, msgId, handedOver } = send;
     const isOfEnds = arm.startsWith('ends-');
     const next = isOfEnds ? resends.find((resend) => resend.key === key) : undefined;
-    // A send that failed at the call has no id under today's ways; the two ends never note one.
+    // A send that failed at the call has no id under today's ways and edge delivery; the two ends never note one.
     const isRefused = isOfEnds ? next?.waitsOver === 0 : msgId === undefined || handedOver !== undefined;
     return isRefused && !framesSent.some(({ keys, atMs }) => keys.includes(key) && atMs < (next?.atMs ?? Infinity));
 }

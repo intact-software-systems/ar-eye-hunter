@@ -1,14 +1,33 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALOutboundPreparedSendResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type {
+    ALOutboundPreparedSendResult,
+    ALOutboundSettledSendResult
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { RtcOutboundSubmission } from '@shared/multicast/rtc-outbound-submission.ts';
 
-import type { EdgeTrialFullChannel } from '../edge-trial-contract.ts';
+import { EDGE_DELIVERY_CONFIRMATION_TYPE_IDS, type EdgeTrialFullChannel } from '../edge-trial-contract.ts';
 
 interface RefusedSubmission {
     readonly dependencies: RtcOutboundSubmission.Dependencies;
 }
 
+interface ConfirmationHop {
+    readonly peerId: string;
+    readonly channel: { readHealth(): { readonly readyState: string; readonly bufferedAmount: number; }; };
+}
+
+interface ConfirmationFrame {
+    /** Absent in a frame that joins several. */
+    readonly id?: ALMessage['id'];
+}
+
 interface RefusingPrototype {
+    /** Of edge delivery's product alone: it gives a neighbour's joined confirmations to the channel without the check. */
+    submitConfirmationFrame?: (
+        this: RefusedSubmission,
+        hop: ConfirmationHop,
+        frame: ConfirmationFrame
+    ) => Promise<ALOutboundSettledSendResult>;
     deferBackpressuredSend: (
         this: RefusedSubmission,
         msg: ALMessage,
@@ -36,5 +55,22 @@ export function observeFullChannels(retryAfterMs: number | undefined): readonly 
         const result = deferBackpressuredSend.call(this, msg, peerId);
         return retryAfterMs === undefined ? result : { ...result, retryAfterMs } as ALOutboundPreparedSendResult;
     };
+    const { submitConfirmationFrame } = prototype;
+    if (submitConfirmationFrame !== undefined) {
+        prototype.submitConfirmationFrame = async function (hop, frame) {
+            const result = await submitConfirmationFrame.call(this, hop, frame);
+            const health = hop.channel.readHealth();
+            if (result.status === 'not-ready' && health.readyState === 'open') {
+                refusals.push({
+                    atMs: Date.now(),
+                    msgId: frame.id?.msgId ?? 'joined',
+                    typeId: EDGE_DELIVERY_CONFIRMATION_TYPE_IDS[0]!,
+                    toSessionId: hop.peerId,
+                    unsentBytes: health.bufferedAmount
+                });
+            }
+            return result;
+        };
+    }
     return refusals;
 }

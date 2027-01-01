@@ -13,7 +13,12 @@ export interface RecordedJointTrialRun {
     readonly rowsNotes: readonly RowsNote[] | undefined;
 }
 
-const NO_ORIGIN = { way: 'not recorded', commit: 'not recorded', productHash: 'not recorded' };
+const NO_ORIGIN = {
+    way: 'not recorded',
+    checkout: 'not recorded',
+    commit: 'not recorded',
+    productHash: 'not recorded'
+};
 
 /** Reads what the trial writes or the same packed with Brotli, and what lies beside a run. */
 export function readJointTrialRun(path: string): RecordedJointTrialRun {

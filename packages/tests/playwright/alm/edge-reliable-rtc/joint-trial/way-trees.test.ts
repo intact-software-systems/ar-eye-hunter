@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -8,11 +8,9 @@ import type { JointTrialWay } from '../../../../../../tests/playwright/alm/edge-
 import {
     openWayCheckout,
     proveWayCheckout,
+    toWayCheckoutName,
     type WayTreeRules
 } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/joint-trial/way-trees.ts';
-
-const NEW_IMPORT = `import { rule } from '@shared/new/rule.ts';\n`;
-const MAIN_IMPORT = `import { rule } from '@shared/rule.ts';\n`;
 
 let directory: string;
 let repository: string;
@@ -37,10 +35,20 @@ function commit(): string {
     return git('rev-parse', 'HEAD');
 }
 
-async function open(way: JointTrialWay): Promise<string> {
-    const checkout = join(directory, way);
-    await openWayCheckout({ repository, checkout, commit: harnessCommit, way, rules });
+async function open(way: JointTrialWay, readsOldestFirst = false): Promise<string> {
+    const checkout = join(directory, toWayCheckoutName(way, readsOldestFirst));
+    await openWayCheckout({ repository, checkout, commit: harnessCommit, way, readsOldestFirst, rules });
     return checkout;
+}
+
+async function prove(checkout: string, way: JointTrialWay, readsOldestFirst = false) {
+    return await proveWayCheckout({ checkout, commit: harnessCommit, way, readsOldestFirst, rules });
+}
+
+/** A patch from what is committed to `text` in the file, which then is as `text`. */
+function patch(path: string, text: string): string {
+    write(repository, path, text);
+    return `${git('diff')}\n`;
 }
 
 beforeEach(() => {
@@ -49,35 +57,29 @@ beforeEach(() => {
     mkdirSync(repository);
     git('init', '-q');
     write(repository, 'packages/shared/rule.ts', 'main\n');
-    write(repository, 'packages/shared/kept.ts', 'main\n');
+    write(repository, 'packages/shared/store.ts', 'by key\n');
+    write(repository, 'packages/tests/shared/rule.test.ts', 'main\n');
     const mainCommit = commit();
-    rmSync(join(repository, 'packages/shared/rule.ts'));
-    write(repository, 'packages/shared/new/rule.ts', 'branch\n');
-    write(repository, 'tests/harness.ts', NEW_IMPORT);
-    commit();
-    write(repository, 'packages/shared/kept.ts', 'bundled\n');
-    const patch = `${git('diff')}\n`;
-    write(repository, 'packages/shared/kept.ts', 'bundled and narrow\n');
-    const narrowPatch = `${git('diff')}\n`;
-    write(repository, 'packages/shared/kept.ts', 'bundled\n');
+    write(repository, 'packages/shared/edge.ts', 'edge\n');
+    const edgeCommit = commit();
+    git('reset', '-q', '--hard', mainCommit);
+    const bundling = patch('packages/shared/rule.ts', 'bundled\n');
     git('commit', '-qam', 'bundled');
-    write(repository, 'packages/shared/kept.ts', 'bundled with the step\n');
-    const stepPatch = `${git('diff')}\n`;
-    git('reset', '-q', '--hard', 'HEAD~1');
-    write(repository, 'plans/o.patch', patch);
-    write(repository, 'plans/m.patch', narrowPatch);
-    write(repository, 'plans/step.patch', stepPatch);
+    const step = patch('packages/shared/rule.ts', 'bundled with the step\n');
+    git('reset', '-q', '--hard', mainCommit);
+    const order = patch('packages/shared/store.ts', 'oldest first\n');
+    write(repository, 'packages/shared/rule.ts', 'the branch\'s own\n');
+    write(repository, 'tests/harness.ts', 'harness\n');
+    write(repository, 'plans/o.patch', bundling);
+    write(repository, 'plans/step.patch', step);
+    write(repository, 'plans/order.patch', order);
     harnessCommit = commit();
     rules = {
         mainCommit,
-        productPaths: ['packages/shared', 'apps'],
-        patchPathsByWay: {
-            O: ['plans/o.patch'],
-            OPlus: ['plans/o.patch', 'plans/step.patch'],
-            M: ['plans/m.patch'],
-            M2: ['plans/m.patch']
-        },
-        importOnMain: { path: 'tests/harness.ts', branch: '@shared/new/rule.ts', main: '@shared/rule.ts' }
+        edgeCommit,
+        productPaths: ['packages/shared', 'packages/tests/shared', 'apps'],
+        patchPathsByWay: { OPlus: ['plans/o.patch', 'plans/step.patch'] },
+        oldestFirstPatchPath: 'plans/order.patch'
     };
 });
 
@@ -86,73 +88,58 @@ afterEach(() => {
 });
 
 describe('the checkouts of the ways', () => {
-    it('gives T the product of main and the one import it needs, O the patch, and F and EB the branch', async () => {
-        const read = (checkout: string, path: string) => execFileSync('cat', [join(checkout, path)], { encoding: 'utf8' });
-        const [today, bundled, early, ends] = [await open('T'), await open('O'), await open('F'), await open('EB')];
+    const read = (checkout: string, path: string) => readFileSync(join(checkout, path), 'utf8');
 
-        expect(read(today, 'packages/shared/rule.ts')).toBe('main\n');
-        expect(() => read(today, 'packages/shared/new/rule.ts')).toThrow();
-        expect(read(today, 'tests/harness.ts')).toBe(MAIN_IMPORT);
-        expect([bundled, early, ends].map((checkout) => read(checkout, 'packages/shared/kept.ts')))
-            .toEqual(['bundled\n', 'main\n', 'main\n']);
-        expect(read(ends, 'tests/harness.ts')).toBe(NEW_IMPORT);
+    it('have the product of main, with the patches of the way one on the other, or that of Edge, and one harness', async () => {
+        const checkouts = [await open('T'), await open('OPlus'), await open('Edge')];
+
+        expect(checkouts.map((checkout) => read(checkout, 'packages/shared/rule.ts')))
+            .toEqual(['main\n', 'bundled with the step\n', 'main\n']);
+        expect(checkouts.map((checkout) => existsSync(join(checkout, 'packages/shared/edge.ts')))).toEqual([false, false, true]);
+        expect(checkouts.map((checkout) => read(checkout, 'tests/harness.ts'))).toEqual(['harness\n', 'harness\n', 'harness\n']);
     });
 
-    it('proves each with its commit and the hash of its product, which only F and EB share', async () => {
+    it('are proven with their commit and the hash of their product, which no two share', async () => {
         const origins = [];
-        for (const way of ['T', 'O', 'F', 'EB'] as const) {
-            const proof = await proveWayCheckout({ checkout: await open(way), commit: harnessCommit, way, rules });
-            origins.push(proof.right!);
+        for (const way of ['T', 'OPlus', 'Edge'] as const) {
+            origins.push((await prove(await open(way), way)).right!);
         }
 
-        expect(origins.map(({ way, commit }) => [way, commit])).toEqual(
-            ['T', 'O', 'F', 'EB'].map((way) => [way, harnessCommit])
-        );
-        const hashes = origins.map(({ productHash }) => productHash);
-        expect(new Set(hashes).size).toBe(3);
-        expect(hashes[2]).toBe(hashes[3]);
+        expect(origins.map(({ way, checkout, commit }) => [way, checkout, commit]))
+            .toEqual(['T', 'OPlus', 'Edge'].map((way) => [way, way, harnessCommit]));
+        expect(new Set(origins.map(({ productHash }) => productHash)).size).toBe(3);
     });
 
-    it('gives M and M2 one product, which is not that of O', async () => {
-        const hashes = [];
-        for (const way of ['O', 'M', 'M2'] as const) {
-            const proof = await proveWayCheckout({ checkout: await open(way), commit: harnessCommit, way, rules });
-            hashes.push(proof.right!.productHash);
-        }
+    it('have another store beside the same way where the server reads the oldest first, and are not taken for each other', async () => {
+        const [asShipped, oldestFirst] = [await open('Edge'), await open('Edge', true)];
 
-        expect(hashes[1]).toBe(hashes[2]);
-        expect(hashes[1]).not.toBe(hashes[0]);
+        expect([asShipped, oldestFirst].map((checkout) => read(checkout, 'packages/shared/store.ts'))).toEqual(['by key\n', 'oldest first\n']);
+        expect((await prove(oldestFirst, 'Edge', true)).right).toMatchObject({ way: 'Edge', checkout: 'Edge-oldest-first' });
+        expect((await prove(oldestFirst, 'Edge')).left).toBe('M\tpackages/shared/store.ts');
+        expect((await prove(asShipped, 'Edge', true)).left).toBe('M\tpackages/shared/store.ts');
     });
 
-    it('lays the patches of a way one on the other, in their order', async () => {
-        const checkout = await open('OPlus');
-
-        expect(execFileSync('cat', [join(checkout, 'packages/shared/kept.ts')], { encoding: 'utf8' })).toBe('bundled with the step\n');
-        expect((await proveWayCheckout({ checkout, commit: harnessCommit, way: 'OPlus', rules })).right).toBeDefined();
-        expect((await proveWayCheckout({ checkout, commit: harnessCommit, way: 'O', rules })).left).toBe('M\tpackages/shared/kept.ts');
-    });
-
-    it('refuses T in the place of O, and a changed, a new and a deleted file', async () => {
+    it('are refused as another way, and with a changed, a new or a deleted file', async () => {
         const checkout = await open('T');
-        const prove = async (way: JointTrialWay) => (await proveWayCheckout({ checkout, commit: harnessCommit, way, rules })).left;
+        const findDifference = async (way: JointTrialWay) => (await prove(checkout, way)).left;
 
-        expect(await prove('O')).toContain('packages/shared/kept.ts');
-        write(checkout, 'packages/shared/kept.ts', 'changed\n');
-        expect(await prove('T')).toBe('M\tpackages/shared/kept.ts');
-        write(checkout, 'packages/shared/kept.ts', 'main\n');
+        expect(await findDifference('OPlus')).toBe('M\tpackages/shared/rule.ts');
+        write(checkout, 'packages/shared/rule.ts', 'changed\n');
+        expect(await findDifference('T')).toBe('M\tpackages/shared/rule.ts');
+        write(checkout, 'packages/shared/rule.ts', 'main\n');
         write(checkout, 'apps/new.ts', 'new\n');
-        expect(await prove('T')).toBe('A\tapps/new.ts');
+        expect(await findDifference('T')).toBe('A\tapps/new.ts');
         rmSync(join(checkout, 'apps'), { recursive: true });
         rmSync(join(checkout, 'tests/harness.ts'));
-        expect(await prove('T')).toBe('D\ttests/harness.ts');
+        expect(await findDifference('T')).toBe('D\ttests/harness.ts');
     });
 
-    it('refuses a checkout of another commit', async () => {
-        const checkout = await open('F');
+    it('are refused at another commit', async () => {
+        const checkout = await open('T');
+        const opened = harnessCommit;
         write(repository, 'plans/later.md', 'later\n');
-        const laterCommit = commit();
+        harnessCommit = commit();
 
-        expect((await proveWayCheckout({ checkout, commit: laterCommit, way: 'F', rules })).left)
-            .toBe(`it is at ${harnessCommit} and not at ${laterCommit}`);
+        expect((await prove(checkout, 'T')).left).toBe(`it is at ${opened} and not at ${harnessCommit}`);
     });
 });

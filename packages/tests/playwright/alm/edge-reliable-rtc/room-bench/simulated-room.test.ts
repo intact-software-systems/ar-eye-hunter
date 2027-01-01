@@ -34,6 +34,7 @@ const INPUT: RoomBenchInput = {
         joiningCountsHeld: false,
         asking: { slowConfirmationMs: 0, gapRandomMs: 0, joinMs: 0 }
     },
+    narrowEndsAfterMs: undefined,
     gapWaitMs: 300,
     meshMinSize: 16,
     degreeLimit: 5,

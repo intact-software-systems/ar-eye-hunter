@@ -61,6 +61,11 @@ export interface EdgeTrialRunInput {
     readonly ackTimeoutMs: number;
     readonly maxResends: number;
     readonly repair: EdgeTrialRepairInput;
+    /**
+     * Of the way M2Plus alone, and undefined for the others: its product sends again to the missing alone, and its receipt
+     * ends this long after the first copy left.
+     */
+    readonly narrowEndsAfterMs: number | undefined;
     readonly gapWaitMs: number;
     readonly lossShare: number;
     readonly cacheForgetShare: number;

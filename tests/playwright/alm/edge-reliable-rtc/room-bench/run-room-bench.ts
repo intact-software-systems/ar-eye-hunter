@@ -92,7 +92,7 @@ export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun>
             realm: new SimulatedRealm('server', clock, input.seed),
             log: createServerLog(serverLog)
         }),
-        compileSimulatedPagePrograms(input.arm)
+        compileSimulatedPagePrograms(input)
     ]);
     return { ...await new SimulatedRoom(input, { clock, server, programs }).run(), serverLog };
 }

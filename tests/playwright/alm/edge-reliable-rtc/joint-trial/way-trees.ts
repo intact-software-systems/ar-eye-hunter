@@ -14,42 +14,55 @@ const runFile = promisify(execFile);
 const MOST_OUTPUT_BYTES = 256 * 1024 * 1024;
 
 export interface WayTreeRules {
-    /** Whose product T runs. */
+    /** The product that the ways stand on, and that T runs as it is. */
     readonly mainCommit: string;
+    /** #1626, whose product Edge runs as it is. It has to stand on `mainCommit`. */
+    readonly edgeCommit: string;
+    /** The product and its own tests. Everything else in a checkout is the harness, the same for all ways. */
     readonly productPaths: readonly string[];
-    /** What makes the branch's product that of a way, in this order; F and EB run it as it is. */
+    /** What makes the product of `main` that of a way, in this order. */
     readonly patchPathsByWay: Readonly<Partial<Record<JointTrialWay, readonly string[]>>>;
-    /** The one import of the harness that names a product file which lies elsewhere on `main`. */
-    readonly importOnMain: { readonly path: string; readonly branch: string; readonly main: string; };
+    /** Lets a server read the oldest message first. The product's pages keep their own order under it. */
+    readonly oldestFirstPatchPath: string;
 }
 
 const PATCHES = 'plans/active/alm-edge-reliable-rtc-joint-trial';
 
 export const JOINT_TRIAL_TREE_RULES: WayTreeRules = {
-    mainCommit: '894c8f8a7',
-    productPaths: ['packages/shared', 'packages/shared-web', 'packages/shared-server', 'apps'],
+    mainCommit: 'e83ba0ea35851d30d3ce6412526b24eddf3aeea0',
+    edgeCommit: 'bf7e875ba9b28db73acf96981301fbef49f6cb5a',
+    productPaths: [
+        'apps',
+        'packages/shared',
+        'packages/shared-web',
+        'packages/shared-server',
+        'packages/tests/shared',
+        'packages/tests/shared-web',
+        'packages/tests/shared-server'
+    ],
     patchPathsByWay: {
-        O: [`${PATCHES}/o.patch`],
         OPlus: [`${PATCHES}/o.patch`, `${PATCHES}/step.patch`],
-        M: [`${PATCHES}/m.patch`],
-        M2: [`${PATCHES}/m.patch`],
         M2Plus: [
-            `${PATCHES}/m.patch`,
+            `${PATCHES}/o.patch`,
             `${PATCHES}/step.patch`,
-            `${PATCHES}/step-for-m.patch`,
-            `${PATCHES}/path.patch`
+            `${PATCHES}/m2.patch`,
+            `${PATCHES}/path-rule.patch`
         ]
     },
-    importOnMain: {
-        path: 'tests/playwright/alm/edge-reliable-rtc/closed-link/narrow-send-path.ts',
-        branch: '@shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts',
-        main: '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts'
-    }
+    oldestFirstPatchPath: `${PATCHES}/order.patch`
 };
 
-/** Which code a run was of. All ways but F and EB send by the same arm, so nothing in the run itself tells them apart. */
+/** The code of a way, and whether its server reads the oldest message first. Each has a checkout of its own. */
+export type WayCheckoutName = JointTrialWay | `${JointTrialWay}-oldest-first`;
+
+export function toWayCheckoutName(way: JointTrialWay, readsOldestFirst: boolean): WayCheckoutName {
+    return readsOldestFirst ? `${way}-oldest-first` : way;
+}
+
+/** Which code a run was of. T, OPlus and M2Plus send by the same arm, so nothing in the run itself tells them apart. */
 export interface WayOrigin {
     readonly way: JointTrialWay;
+    readonly checkout: WayCheckoutName;
     /** Of the harness, the same for all ways. */
     readonly commit: string;
     /** Of all files of the product as they lay in the checkout. */
@@ -60,27 +73,27 @@ export interface WayCheckoutInput {
     readonly checkout: string;
     readonly commit: string;
     readonly way: JointTrialWay;
+    readonly readsOldestFirst: boolean;
     readonly rules: WayTreeRules;
 }
 
 /** Makes a worktree at `commit` whose files are those of the way. */
 export async function openWayCheckout(input: WayCheckoutInput & { readonly repository: string; }): Promise<void> {
-    const { repository, checkout, commit, way, rules } = input;
-    const tree = await withOwnIndex(repository, async (git) => await writeWayTree(git, { commit, way, rules }));
+    const { repository, checkout, commit } = input;
+    const tree = await withOwnIndex(repository, async (git) => await writeWayTree(git, input));
     await runGit(repository, ['worktree', 'add', '--detach', checkout, commit]);
     await runGit(checkout, ['read-tree', '-u', '--reset', tree]);
 }
 
 /** Left, when the files are not exactly those of the way: which files differ. New ones count, ignored ones do not. */
-export async function proveWayCheckout(
-    { checkout, commit, way, rules }: WayCheckoutInput
-): Promise<Either<string, WayOrigin>> {
+export async function proveWayCheckout(input: WayCheckoutInput): Promise<Either<string, WayOrigin>> {
+    const { checkout, commit, way, readsOldestFirst, rules } = input;
     const head = await runGit(checkout, ['rev-parse', 'HEAD']);
     if (head !== commit) {
         return Either.ofLeft(`it is at ${head} and not at ${commit}`);
     }
     const [expected, found] = await Promise.all([
-        withOwnIndex(checkout, async (git) => await writeWayTree(git, { commit, way, rules })),
+        withOwnIndex(checkout, async (git) => await writeWayTree(git, input)),
         withOwnIndex(checkout, async (git) => {
             await git(['read-tree', commit]);
             await git(['add', '--all', '--', '.']);
@@ -91,7 +104,12 @@ export async function proveWayCheckout(
         return Either.ofLeft(await runGit(checkout, ['diff', '--name-status', '--no-renames', expected, found]));
     }
     const product = await runGit(checkout, ['ls-tree', found, '--', ...rules.productPaths]);
-    return Either.ofRight({ way, commit, productHash: createHash('sha256').update(product).digest('hex') });
+    return Either.ofRight({
+        way,
+        checkout: toWayCheckoutName(way, readsOldestFirst),
+        commit,
+        productHash: createHash('sha256').update(product).digest('hex')
+    });
 }
 
 /** Undefined when the checkout's packages are its own: those of a borrowed `node_modules` would be another way's code. */
@@ -105,38 +123,28 @@ export function findForeignPackages(checkout: string): string | undefined {
         : `its node_modules lead to ${realpathSync(installed)}`;
 }
 
-type Git = (options: readonly string[], input?: string) => Promise<string>;
+export type Git = (options: readonly string[], input?: string) => Promise<string>;
 
-async function writeWayTree(git: Git, { commit, way, rules }: Omit<WayCheckoutInput, 'checkout'>): Promise<string> {
+async function writeWayTree(git: Git, input: Omit<WayCheckoutInput, 'checkout'>): Promise<string> {
+    const { commit, way, readsOldestFirst, rules } = input;
+    const { mainCommit, edgeCommit, productPaths, patchPathsByWay, oldestFirstPatchPath } = rules;
     await git(['read-tree', commit]);
-    if (way === 'T') {
-        await putProductOfMain(git, commit, rules);
-    }
-    for (const patchPath of rules.patchPathsByWay[way] ?? []) {
-        await git(['apply', '--cached', '-'], `${await git(['show', `${commit}:${patchPath}`])}\n`);
+    await git(['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...productPaths]);
+    const files = await git(['ls-tree', '-r', way === 'Edge' ? edgeCommit : mainCommit, '--', ...productPaths]);
+    await git(['update-index', '--index-info'], `${files}\n`);
+    for (const patchPath of [...patchPathsByWay[way] ?? [], ...(readsOldestFirst ? [oldestFirstPatchPath] : [])]) {
+        await applyPatch(git, commit, patchPath);
     }
     return await git(['write-tree']);
 }
 
-async function putProductOfMain(
-    git: Git,
-    commit: string,
-    { mainCommit, productPaths, importOnMain }: WayTreeRules
-): Promise<void> {
-    await git(['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...productPaths]);
-    const files = await git(['ls-tree', '-r', mainCommit, '--', ...productPaths]);
-    await git(['update-index', '--index-info'], `${files}\n`);
-    const text = await git(['show', `${commit}:${importOnMain.path}`]);
-    if (!text.includes(importOnMain.branch)) {
-        throw new Error(`${importOnMain.path} does not import ${importOnMain.branch}`);
-    }
-    const changed = `${text.replace(importOnMain.branch, importOnMain.main)}\n`;
-    const file = await git(['hash-object', '-w', '--stdin'], changed);
-    await git(['update-index', '--cacheinfo', `100644,${file},${importOnMain.path}`]);
+/** To the files in `git`'s index. The patch is read from `commit`. */
+export async function applyPatch(git: Git, commit: string, patchPath: string): Promise<void> {
+    await git(['apply', '--cached', '-'], `${await git(['show', `${commit}:${patchPath}`])}\n`);
 }
 
 /** The checkout's own index stays as it is. */
-async function withOwnIndex(checkout: string, work: (git: Git) => Promise<string>): Promise<string> {
+export async function withOwnIndex<Result>(checkout: string, work: (git: Git) => Promise<Result>): Promise<Result> {
     const directory = await mkdtemp(join(tmpdir(), 'joint-trial-index-'));
     try {
         return await work(async (options, input) =>
