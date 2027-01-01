@@ -35,7 +35,10 @@ export async function startGuestEvent(lobby: GroupRef, signal: AbortSignal) {
         unsubscribe();
         event.stop();
     }, { once: true });
+    // The first read can take seconds, and the page's tab can be hidden before and during it.
+    const connection = new GuestLobbyConnection({ browser: rallar, lobby, event, signal });
+    connection.returnIfLost();
     await event.start();
     signal.throwIfAborted();
-    return { event, connection: new GuestLobbyConnection({ browser: rallar, lobby, event, signal }) };
+    return { event, connection };
 }

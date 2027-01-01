@@ -10,6 +10,9 @@ import type { RallarRoomEvent } from '../events/rallar-room-event.ts';
 import type { RallarRoomPresenceRestoreEvent } from '../rallar-room-contracts.ts';
 import { RoomConnection } from './room-connection.ts';
 
+/** Ends a connection without naming a fault: the page goes to another room, or the guest's seat has ended. */
+const DISCONNECT_REASON = 'rallar-disconnect';
+
 export namespace GuestLobbyConnection {
     export interface Browser {
         readonly auth: Pick<RallarAuthFacade, 'onChange'>;
@@ -48,6 +51,7 @@ export class GuestLobbyConnection {
     );
     /** The socket has closed, and the platform has not yet confirmed the guest's presence again. */
     private isReopening = false;
+    private returns = 0;
     private state: GuestLobbyConnection.State = { connection: { kind: 'steady' }, isReturning: false, returns: 0 };
 
     constructor(input: GuestLobbyConnection.Input) {
@@ -55,7 +59,16 @@ export class GuestLobbyConnection {
         const { browser } = input;
         const signal = AbortSignal.any([input.signal, this.access.signal]);
         this.room = new RoomConnection({
-            ws: browser.ws,
+            ws: {
+                ...browser.ws,
+                // The way from a released table to the lobby changes the guest's session, and that way goes on.
+                onLifecycle: (listener, options) =>
+                    browser.ws.onLifecycle((event) => {
+                        if (event.reason !== DISCONNECT_REASON || !this.room.isReturning()) {
+                            return listener(event);
+                        }
+                    }, options)
+            },
             signal,
             enterRoom: (attempt) => this.enterRoom(attempt),
             changed: () => this.update()
@@ -101,11 +114,20 @@ export class GuestLobbyConnection {
         }
         if (!isSameGroupRef(room, lobby) && !await this.readSeatedAt(room.groupId, signal)) {
             await event.returnToLobby();
-            return;
         }
-        await browser.connect({ signal });
+        else {
+            await browser.connect({ signal });
+            signal.throwIfAborted();
+            await browser.rooms.join(room, { signal, presenceOnly: true, preserveCurrentMembership: true });
+        }
         signal.throwIfAborted();
-        await browser.rooms.join(room, { signal, presenceOnly: true, preserveCurrentMembership: true });
+        this.confirmPresence();
+    }
+
+    /** The guest is present in the room. If the socket has closed again meanwhile, the platform's word follows. */
+    private confirmPresence(): void {
+        this.isReopening = !this.input.browser.ws.status().isOpen;
+        this.returns += this.isReopening ? 0 : 1;
     }
 
     /** The table may have been released meanwhile. Its room then refuses the guest, whose place in the lobby stands. */
@@ -120,9 +142,13 @@ export class GuestLobbyConnection {
         return view.offer?.deadline === null && view.offer.groupId === groupId;
     }
 
-    private observeSocket({ kind, intentional }: RallarWsLifecycleEvent): void {
+    private observeSocket({ kind, intentional, reason }: RallarWsLifecycleEvent): void {
         if (kind === 'close' && !intentional) {
             this.isReopening = true;
+        }
+        else if (reason === DISCONNECT_REASON && this.isReopening && !this.input.event.getState().busy) {
+            // Not the page's own change of room: the platform found during a cut that the guest's seat has ended.
+            this.reconnect();
         }
         else if (kind === 'connected' || kind === 'disconnected') {
             this.isReopening = false;
@@ -138,8 +164,13 @@ export class GuestLobbyConnection {
         if (status === 'failed') {
             this.reconnect();
         }
-        else if (status !== 'retrying') {
-            this.isReopening = false;
+        else if (status !== 'retrying' && this.isReopening) {
+            if (status === 'restored') {
+                this.confirmPresence();
+            }
+            else {
+                this.isReopening = false;
+            }
             this.update();
         }
     }
@@ -148,8 +179,7 @@ export class GuestLobbyConnection {
         const hasAccess = !this.access.signal.aborted && !this.input.signal.aborted;
         const connection: RoomConnection.State = hasAccess ? this.room.getState() : { kind: 'steady' };
         const isReturning = hasAccess && (this.isReopening || this.room.isReturning());
-        const isBack = hasAccess && this.state.isReturning && !isReturning && connection.kind === 'steady';
-        this.state = { connection, isReturning, returns: this.state.returns + (isBack ? 1 : 0) };
+        this.state = { connection, isReturning, returns: this.returns };
         this.changes.publishLatest(this.state);
     }
 }

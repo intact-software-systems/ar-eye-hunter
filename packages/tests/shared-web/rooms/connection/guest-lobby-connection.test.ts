@@ -133,6 +133,116 @@ it.each([
     expect(open.started.connection.getState().isReturning).toBe(false);
 });
 
+it.each([
+    ['before the lobby could be asked for its contents', (page: GuestLobbyPage) => page.hide(), (page: GuestLobbyPage) => page.show()],
+    ['while the lobby was first read', () => {}, (page: GuestLobbyPage) => {
+        page.hide();
+        page.show();
+    }]
+])('a guest whose tab was hidden %s is back in the lobby', async (_, before, during) => {
+    const page = new GuestLobbyPage(view);
+    page.read = 'unreachable';
+    before(page);
+    const lifetime = new AbortController();
+    onTestFinished(() => lifetime.abort());
+    const starting = startGuestEvent(lobby, lifetime.signal);
+    await passTime(200);
+    during(page);
+    page.read = 'answered';
+    await passTime(SOME_ATTEMPTS_MS);
+    const { connection, event } = await starting;
+    expect(page.joins).toEqual([lobby]);
+    expect(event.getState().view).toEqual(view);
+    expect(connection.getState()).toMatchObject({ connection: { kind: 'steady' }, isReturning: false });
+});
+
+it('ends the way back once the guest is in the room, also when the socket dropped and reopened on the way', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.hide();
+    page.join = 'unreachable';
+    page.show();
+    await passTime(100);
+    page.cut();
+    page.reopen();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.joins).toEqual([lobby]);
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+});
+
+it('waits for the platform when the socket is closed as the guest comes back into the room', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.hide();
+    page.join = 'unreachable';
+    page.show();
+    await passTime(100);
+    page.cut();
+    page.join = 'answered';
+    await passTime(5_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(connection.getState()).toMatchObject({ isReturning: true, returns: 0 });
+    page.reopen();
+    expect(connection.getState()).toMatchObject({ isReturning: false, returns: 1 });
+});
+
+it.each([
+    ['at once', 0],
+    ['after the network failed once more on the way', 2_000]
+])('goes on to the lobby when the table was released on the way back, %s', async (_, failureMs) => {
+    const { page, started: { connection } } = await openLobby();
+    page.enter(court.groupId);
+    const told: string[] = [];
+    connection.onChange(() => told.push(connection.getState().connection.kind));
+    page.cut();
+    page.failReopening();
+    page.connect = 'unreachable';
+    await passTime(failureMs);
+    page.restoreNetwork();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.joins).toEqual([lobby]);
+    expect(rallar.session()?.guestRoom).toEqual(lobby);
+    expect(told).not.toContain('lost');
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+});
+
+it('tells nothing of an old cut once the guest is in the lobby after the table was released', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.enter(court.groupId);
+    page.hide();
+    page.join = 'unreachable';
+    page.view = { ...view, offer: seat };
+    page.show();
+    await passTime(100);
+    page.cut();
+    await passTime(8_000);
+    expect(connection.getState().connection.kind).toBe('returning');
+    page.view = view;
+    page.restoreNetwork();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.joins).toEqual([lobby]);
+    expect(connection.getState()).toMatchObject({ connection: { kind: 'steady' }, isReturning: false });
+});
+
+it('goes to the lobby when the platform ends the seat during a cut', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.enter(court.groupId);
+    page.cut();
+    await passTime(12_000);
+    page.restoreNetwork();
+    page.endSeat();
+    expect(connection.getState().isReturning).toBe(true);
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.joins).toEqual([lobby]);
+    expect(connection.getState()).toMatchObject({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+});
+
+it('tells of no return to a room that no longer lists the guest', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.cut();
+    page.reopenWithoutRoom();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(connection.getState()).toMatchObject({ isReturning: false, returns: 0 });
+});
+
 it('stops at a refusal of the server and says so', async () => {
     const { page, started: { connection } } = await openLobby();
     page.connect = 403;
@@ -144,7 +254,7 @@ it('stops at a refusal of the server and says so', async () => {
 });
 
 // A server outage cuts a whole lobby off at once.
-it('spreads the attempts of 200 guests and bounds those of each', async () => {
+it('spreads the later attempts of 200 guests cut off at once, and bounds those of each', async () => {
     const connects: number[] = [];
     const attemptsMs: number[] = [];
     for (let guest = 0; guest < 200; guest++) {

@@ -44,6 +44,7 @@ export class GuestLobbyPage {
     read: Outcome = 'answered';
     change: Outcome = 'answered';
     connect: Outcome = 'answered';
+    join: Outcome = 'answered';
     onConnect = (): void => {};
     view: RoomEvent.View;
     private readonly lobby: GroupRef;
@@ -65,9 +66,12 @@ export class GuestLobbyPage {
         vi.spyOn(rallar, 'connect').mockImplementation(async () => {
             this.connects += 1;
             this.onConnect();
-            this.answer(this.connect);
-            this.changeStatus(WS_STATUS.open);
-            this.tell({ kind: 'connected' });
+            // A connection that stands is answered at once and without an event, also while its socket is closed.
+            if (this.status.connectState !== 'connected') {
+                this.answer(this.connect);
+                this.changeStatus(WS_STATUS.open);
+                this.tell({ kind: 'connected' });
+            }
             return {} as Awaited<ReturnType<typeof rallar.connect>>;
         });
         this.installSocket();
@@ -88,8 +92,7 @@ export class GuestLobbyPage {
         if (this.status.connectState !== 'connected') {
             return;
         }
-        this.changeStatus(WS_STATUS.notConnected);
-        this.tell({ kind: 'disconnected', reason: SERVER_CLOCK_ENDED_REASON_PREFIX + 'page-hidden', intentional: true });
+        this.disconnect(SERVER_CLOCK_ENDED_REASON_PREFIX + 'page-hidden');
     }
 
     show(): void {
@@ -99,13 +102,13 @@ export class GuestLobbyPage {
 
     /** The network is gone, and the platform starts to reopen the socket by itself. */
     cut(): void {
-        this.read = this.change = this.connect = 'unreachable';
+        this.read = this.change = this.connect = this.join = 'unreachable';
         this.changeStatus(WS_STATUS.dropped);
         this.tell({ kind: 'close', code: 1006, intentional: false });
     }
 
     restoreNetwork(): void {
-        this.read = this.change = this.connect = 'answered';
+        this.read = this.change = this.connect = this.join = 'answered';
     }
 
     /** The platform's own way back after a cut, up to the server's word that the guest is present again. */
@@ -118,21 +121,34 @@ export class GuestLobbyPage {
         this.openSocketAgain('failed');
     }
 
+    /** The socket opens, but the room no longer lists the guest. */
+    reopenWithoutRoom(): void {
+        this.openSocketAgain('ended');
+    }
+
     giveUpReconnecting(): void {
-        this.changeStatus(WS_STATUS.notConnected);
-        this.tell({ kind: 'disconnected', reason: RECONNECT_EXHAUSTED_REASON, intentional: true });
+        this.disconnect(RECONNECT_EXHAUSTED_REASON);
+    }
+
+    /** The platform asked the table's room and heard that the seat is gone, so it ends the connection as a page would. */
+    endSeat(): void {
+        this.disconnect('rallar-disconnect');
     }
 
     openInAnotherTab(): void {
-        this.changeStatus(WS_STATUS.notConnected);
-        this.tell({ kind: 'disconnected', reason: CONNECTION_REPLACED_CLOSE.reason, intentional: true });
+        this.disconnect(CONNECTION_REPLACED_CLOSE.reason);
     }
 
     /** The host removed the guest, or the evening is over: the server takes the seat away. */
     endAccess(): void {
-        this.read = this.change = this.connect = 403;
+        this.read = this.change = this.connect = this.join = 403;
         this.session = undefined;
         this.authentications.forEach((listener) => listener({ authenticated: false, reason: 'unauthorized' }));
+    }
+
+    private disconnect(reason: string): void {
+        this.changeStatus(WS_STATUS.notConnected);
+        this.tell({ kind: 'disconnected', reason, intentional: true });
     }
 
     private openSocketAgain(status: RallarRoomPresenceRestoreEvent['status']): void {
@@ -153,8 +169,7 @@ export class GuestLobbyPage {
         vi.spyOn(rallar.auth, 'onChange').mockImplementation((listener) => subscribe(this.authentications, listener));
         vi.spyOn(rallar.auth, 'activateGuest').mockImplementation(async ({ room }) => {
             if (this.status.connectState === 'connected') {
-                this.changeStatus(WS_STATUS.notConnected);
-                this.tell({ kind: 'disconnected', reason: 'rallar-disconnect', intentional: true });
+                this.disconnect('rallar-disconnect');
             }
             this.session = this.toSession(room as GroupRef);
         });
@@ -164,6 +179,7 @@ export class GuestLobbyPage {
         vi.spyOn(rallar.rooms, 'onPresenceRestore').mockImplementation((listener) => subscribe(this.restores, listener));
         vi.spyOn(rallar.rooms, 'join').mockImplementation(async (room) => {
             const ref = room as GroupRef;
+            this.answer(this.join);
             this.joins.push(ref);
             return createGroupSnapshotFixture({ ...ref, sessionIds: [this.session!.sessionId] });
         });

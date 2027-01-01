@@ -50,6 +50,8 @@ export class RoomConnection {
                 await input.enterRoom(signal);
                 signal.throwIfAborted();
                 this.hasEntered = true;
+                // A socket that closed for long on the way may have been replaced, and then nothing else tells its end.
+                this.isLongReconnect &&= !input.ws.status().isOpen;
                 this.change({ kind: 'steady' });
             },
             failed: (error) => this.change({ kind: 'lost', error })
