@@ -24,7 +24,7 @@ import {
     type HeadlessWorkerRegistrationSnapshot
 } from '../src/headless-worker/headless-worker-runtime.ts';
 import { waitForCloseMarker, writeCloseEvidence, type CloseEvidence } from './headless-worker-close.ts';
-import { writeBrowserClaims } from './postgres-observation/write-browser-claims.ts';
+import { writeBrowserObservation } from './postgres-observation/write-browser-observation.ts';
 
 interface RunningAgent {
     readonly agent: HeadlessWorkerAgentConfig;
@@ -130,7 +130,7 @@ async function openAgent(input: OpenAgentInput): Promise<RunningAgent> {
 
     if (process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE) {
         const { installBrowserObservation } = await import('./postgres-observation/install-browser-observation.ts');
-        await installBrowserObservation(page, config, agent.agentId);
+        await installBrowserObservation(page, config);
     }
     await page.goto(agent.url, {
         waitUntil: 'domcontentloaded',
@@ -428,8 +428,8 @@ async function disconnectAgentPage(runningAgent: RunningAgent): Promise<void> {
 
     async function disconnect(): Promise<CloseEvidence['status']> {
         if (closeEvidenceDirectory && process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE) {
-            await writeBrowserClaims(page, agent.agentId, closeEvidenceDirectory).catch(() => {
-                logger.error(new Error('Failed to persist browser claim evidence'));
+            await writeBrowserObservation(page, agent.agentId, closeEvidenceDirectory).catch(() => {
+                logger.error(new Error('Failed to persist browser observation'));
                 process.exitCode = 1;
             });
         }

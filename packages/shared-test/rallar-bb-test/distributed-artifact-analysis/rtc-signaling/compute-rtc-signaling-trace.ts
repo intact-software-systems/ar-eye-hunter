@@ -21,7 +21,7 @@ import {
 import { traceEndpointGenerations, type EndpointGenerations } from './receiver/endpoint-generations.ts';
 import { RtcAnswerReceivers, type AnswerReceiver } from './receiver/rtc-answer-receivers.ts';
 import { resolveSessionAgent, RtcBrowserDelivery } from './receiver/rtc-browser-delivery.ts';
-import type { SignalInbox } from './receiver/rtc-inbound-timeline.ts';
+import type { SignalHandOvers } from './receiver/rtc-inbound-timeline.ts';
 import { RtcAnswerTiming, type AnswerTiming } from './rtc-answer-timing.ts';
 import { RtcIceApplications, type IceApplications } from './rtc-ice-applications.ts';
 
@@ -29,7 +29,6 @@ export interface RtcSignalingTraceInput {
     readonly runId: string;
     readonly events: readonly ParsedDistributedArtifactJsonlRow[];
     readonly timings: Iterable<ApiJsonObject>;
-    readonly browserClaims?: ReadonlyMap<string, string>;
 }
 
 interface Direction {
@@ -79,7 +78,7 @@ export interface RtcSignalingTrace {
     readonly endpointGenerations: readonly EndpointGenerations[];
     readonly answerReceivers: readonly AnswerReceiver[];
     /** One for each page that took a signal in. */
-    readonly signalInboxes: readonly SignalInbox[];
+    readonly signalHandOvers: readonly SignalHandOvers[];
     readonly summary: Readonly<Record<QRtcSignalingType, SignalSummary>>;
     readonly iceCandidates: readonly TracedIceCandidate[];
     readonly malformedRows: number;
@@ -99,7 +98,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         negotiations: new Map(),
         pairs: new Map()
     };
-    const receivers = new RtcAnswerReceivers(input.browserClaims);
+    const receivers = new RtcAnswerReceivers();
     const delivery = new RtcBrowserDelivery();
     const malformedRows = readBrowserSamples(input, { evidence, receivers, delivery });
     const joins = indexMessages(evidence);
@@ -125,7 +124,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         malformedRows,
         ...coverage,
         answerReceivers,
-        signalInboxes: receivers.readSignalInboxes(),
+        signalHandOvers: receivers.readSignalHandOvers(),
         endpointGenerations,
         iceApplications: evidence.iceApplications.trace(endpointGenerations, exchanges, negotiations),
         iceCandidates,
