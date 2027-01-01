@@ -22,6 +22,7 @@ import { toDirectorAttemptLabel, toDirectorLabel, toShortId } from './to-arena-l
 
 interface ArenaOperationsProps {
     readonly arena: ArenaConnection;
+    readonly reconnecting: boolean;
     readonly localColor: string;
     readonly matchRemainingMs: number;
 }
@@ -38,7 +39,7 @@ interface ArenaAuthFormProps {
 }
 
 export function ArenaOperations(props: ArenaOperationsProps) {
-    const { arena } = props;
+    const { arena, reconnecting } = props;
     const [fields, setFields] = useState<ArenaAuthFields>({
         mode: 'login',
         username: '',
@@ -47,7 +48,7 @@ export function ArenaOperations(props: ArenaOperationsProps) {
     });
     return (
         <section className="hud hud--side" aria-label="Arena operations">
-            <ArenaRoomEntry arena={arena} />
+            <ArenaRoomEntry arena={arena} reconnecting={reconnecting} />
             {arena.session && !arena.session.guestRoom && <ArenaSocialControls arena={arena} />}
             {arena.connectionState === 'signed-out' || !arena.session
                 ? (
@@ -198,7 +199,7 @@ function ArenaAuthForm({ fields, setFields, submit }: ArenaAuthFormProps) {
     );
 }
 
-function ArenaSessionPanel({ arena, localColor, matchRemainingMs }: ArenaOperationsProps) {
+function ArenaSessionPanel({ arena, localColor, matchRemainingMs }: Omit<ArenaOperationsProps, 'reconnecting'>) {
     return (
         <div className="panel stack">
             <div className="profile-row">

@@ -18,9 +18,11 @@ import {
 
 interface ArenaRoomEntryProps {
     readonly arena: ArenaConnection;
+    /** The page's socket has been closed for long while the platform reconnects it into the arena. */
+    readonly reconnecting: boolean;
 }
 
-export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
+export function ArenaRoomEntry({ arena, reconnecting }: ArenaRoomEntryProps) {
     const [entry, setEntry] = useState(arenaRoomEntry.getState());
     const [reference, setReference] = useState('');
     const [code, setCode] = useState('');
@@ -66,7 +68,7 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
                 submit={submit}
                 joining={entry.status === 'joining'}
             />
-            <ArenaRoomEntryStatus arena={arena} entry={entry} />
+            <ArenaRoomEntryStatus arena={arena} entry={entry} reconnecting={reconnecting} />
             <ArenaRecentRooms arena={arena} joining={entry.status === 'joining'} />
         </section>
     );
@@ -76,7 +78,7 @@ interface ArenaRoomEntryStatusProps extends ArenaRoomEntryProps {
     readonly entry: RallarRoomEntry.State;
 }
 
-function ArenaRoomEntryStatus({ arena, entry }: ArenaRoomEntryStatusProps) {
+function ArenaRoomEntryStatus({ arena, entry, reconnecting }: ArenaRoomEntryStatusProps) {
     const destination = entry.destination?.roomRef.groupId;
     return (
         <>
@@ -86,6 +88,7 @@ function ArenaRoomEntryStatus({ arena, entry }: ArenaRoomEntryStatusProps) {
             <RoomEntryStatus
                 entry={entry}
                 rejoining={arena.connectionState === 'rejoining'}
+                longReconnect={reconnecting}
                 enteringText="Entering the arena…"
             />
             {entry.status !== 'idle' && entry.status !== 'entered' && (
@@ -105,7 +108,7 @@ function ArenaRoomEntryStatus({ arena, entry }: ArenaRoomEntryStatusProps) {
     );
 }
 
-interface ArenaRecentRoomsProps extends ArenaRoomEntryProps {
+interface ArenaRecentRoomsProps extends Pick<ArenaRoomEntryProps, 'arena'> {
     readonly joining: boolean;
 }
 
