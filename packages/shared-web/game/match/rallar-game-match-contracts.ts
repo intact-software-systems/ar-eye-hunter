@@ -89,7 +89,7 @@ export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPres
     readonly livePublication?: ALPublicationPolicy;
     /**
      * Receives the fresh director's live values; one no newer than a value already received is dropped. It is called as
-     * each value arrives, also while an earlier call has not ended (D1519).
+     * each value arrives, also while an earlier call has not ended (D1524).
      */
     readonly onLive?: RallarGameEnvelopeListener<TLive>;
 }
