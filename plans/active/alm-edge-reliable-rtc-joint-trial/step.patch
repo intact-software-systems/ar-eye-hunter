@@ -1,0 +1,678 @@
+diff --git a/packages/shared/alm/outbound/README.md b/packages/shared/alm/outbound/README.md
+index 5728f4854..b2c5c92c2 100644
+--- a/packages/shared/alm/outbound/README.md
++++ b/packages/shared/alm/outbound/README.md
+@@ -812,7 +812,7 @@ another that has not arrived is no gap for a live send (below). The leg
+ decides what a gap means at admission. A leg with a fallback carrier (`rtc-with-ws-fallback`) admits through
+ `WebRtcOverlayMulticastManager.enqueueLegIfAbsent(msg, 'hand-over')` and reads a gap `unroutable`/`no-route` at
+ once, so WS takes the send (D56). A leg without one (`rtc`, or the RTC leg of `ws-then-rtc`) passes `'hold'`: a
+-volatile send reads `no-route`, and a durable one is admitted
++volatile send without a receipt or a retry reads `no-route`, one with both waits in memory as a durable one does, and a durable one is admitted
+ with no prepared copy and waits as `dequeue-message` work. Its claim states one `not-ready`
+ attempt when the gap begins and stays reserved while it re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
+ the authority returns, at its 10 s lease end (the next claim states the attempt again, on the same attempt row), or
+@@ -824,6 +824,12 @@ hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan
+ states no `ackTracking` keeps the captured `receiver` set, so a durable RTC send whose provider defaults
+ change during a gap keeps its receipt (D96).
+ 
++**A volatile send without a way.** A receipted volatile send on a `'hold'` leg waits in this hold too, in the volatile
++lane and until its own deadline, and no write of it reaches storage. It waits as well while its layout leaves it no
++neighbour at all, as when the page's only one has left the room and the next layout has not arrived. Each claim of its
++row lasts 4 s, since the queue renews no claim of a row that is about to expire
++([`rtc-unstored-hold.ts`](../../multicast/dispatch-plan/rtc-unstored-hold.ts)).
++
+ **A send while the named layout has not arrived.** A room can name a newer accepted layout before the session has it. The
+ session keeps the one it holds until then, with no fixed end (D1439), and its own volatile room fanout on a `'hold'` leg
+ and other sessions' copies go out over it. The audience is the newest room state's, so a member that left gets nothing. A
+diff --git a/packages/shared/alm/outbound/al-outbound-message-runtime.ts b/packages/shared/alm/outbound/al-outbound-message-runtime.ts
+index 1f4e4d1c1..817b9b240 100644
+--- a/packages/shared/alm/outbound/al-outbound-message-runtime.ts
++++ b/packages/shared/alm/outbound/al-outbound-message-runtime.ts
+@@ -797,8 +797,8 @@ export namespace ALOutboundMessageRuntime {
+  *   memory read), else to the durable lane.
+  * - `cancel(msgId, traceId)`, which states `cancelled` under the caller's trace, and `handOver(msgId)` are
+  *   runtime-wide: one set of send controls serves both lanes.
+- * - Only the durable lane admits foreign dequeue rows. The volatile lane names none and takes no
+- *   browser lock, since Web Locks guard cross-tab IndexedDB commits and memory is per tab.
++ * - The durable lane admits foreign dequeue rows, and the volatile lane its own sends that wait for a way. The
++ *   volatile lane takes no browser lock, since Web Locks guard cross-tab IndexedDB commits and memory is per tab.
+  * - The volatile lane's worker id is `${effectWorkerId}/volatile`, the checkpoint lane's
+  *   `${effectWorkerId}/checkpoint`. Each sweeps its expired rows from its own work round, at most once per
+  *   `AL_VOLATILE_STORE_EVICTION_INTERVAL_MS` of its clock. Every runtime of the session runs its
+diff --git a/packages/shared/alm/outbound/compute-al-outbound-dispatch.ts b/packages/shared/alm/outbound/compute-al-outbound-dispatch.ts
+index 7033c5f11..bff7b5d4a 100644
+--- a/packages/shared/alm/outbound/compute-al-outbound-dispatch.ts
++++ b/packages/shared/alm/outbound/compute-al-outbound-dispatch.ts
+@@ -130,6 +130,7 @@ interface ALOutboundSentRowWrite {
+ 
+ /** How a dispatch with no early exit is routed. */
+ interface ALOutboundRouteInput {
++    readonly awaitPhysicalDispatch: boolean;
+     readonly durable: boolean;
+     readonly completesReceiptAtAdmission: boolean;
+     readonly queuedAttempts: number;
+@@ -161,7 +162,8 @@ export function computeALOutboundDispatch<TPrepared>(
+         completesReceiptAtAdmission
+     });
+     const verdict = computeALOutboundRouteVerdict(read, {
+-        durable: awaitPhysicalDispatch || read.plan.lane !== 'volatile',
++        awaitPhysicalDispatch,
++        durable: read.plan.lane !== 'volatile',
+         completesReceiptAtAdmission,
+         queuedAttempts: writes.durableEffects.filter((effect) => effect.payload.kind === 'send-prepared').length
+     });
+@@ -281,7 +283,7 @@ function toALOutboundComputedResult<TPrepared>(
+ }
+ 
+ /**
+- * A fresh (non-early-exit) dispatch admits the message when it keeps it durably, queues a copy, or completes its
++ * A fresh (non-early-exit) dispatch admits the message when it keeps it, queues a copy, or completes its
+  * receipt at admission; otherwise it has nowhere to route it.
+  */
+ function computeALOutboundRouteVerdict<TPrepared>(
+@@ -289,7 +291,8 @@ function computeALOutboundRouteVerdict<TPrepared>(
+     route: ALOutboundRouteInput
+ ): ALDeliveryAdmissionVerdict {
+     const { durable, queuedAttempts } = route;
+-    return durable || route.completesReceiptAtAdmission || read.plan.preparedMessages.length > 0
++    return durable || route.awaitPhysicalDispatch || route.completesReceiptAtAdmission ||
++            read.plan.preparedMessages.length > 0
+         ? { kind: 'admitted', durable, queuedAttempts }
+         : {
+             kind: 'unroutable',
+diff --git a/packages/shared/alm/outbound/lane/create-al-outbound-store-lanes.ts b/packages/shared/alm/outbound/lane/create-al-outbound-store-lanes.ts
+index 065cd4d3f..fefcfb0ac 100644
+--- a/packages/shared/alm/outbound/lane/create-al-outbound-store-lanes.ts
++++ b/packages/shared/alm/outbound/lane/create-al-outbound-store-lanes.ts
+@@ -34,9 +34,10 @@ export interface ALOutboundStoreLanes<TPrepared> {
+ }
+ 
+ /**
+- * Only the durable lane admits foreign dequeue rows, follows the session's work ownership and hands canonicals over;
+- * each memory lane sweeps its own expired rows under its own worker id. Every lane watches the deadlines of the sends
+- * it released held, except a durable lane whose rows another process claims too.
++ * The durable lane admits foreign dequeue rows, and the volatile one those of its own sends that wait for a way. The
++ * durable lane alone follows the session's work ownership and hands canonicals over; each memory lane sweeps its own
++ * expired rows under its own worker id. Every lane watches the deadlines of the sends it released held, except a durable
++ * lane whose rows another process claims too.
+  */
+ export function createALOutboundStoreLanes<TPrepared>(
+     input: CreateALOutboundStoreLanesInput<TPrepared>
+@@ -85,7 +86,7 @@ function createVolatileLane<TPrepared>(
+         lane: 'volatile',
+         stores,
+         workerId: `${dependencies.effectWorkerId}/volatile`,
+-        dequeueTypes: new Set<string>(),
++        dequeueTypes: dependencies.dequeue.types,
+         durableWorkOwnership: undefined,
+         workHold: undefined,
+         evictExpired: stores.evictExpired,
+diff --git a/packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts b/packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts
+index e9b15a456..a5767b57e 100644
+--- a/packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts
++++ b/packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts
+@@ -180,6 +180,8 @@ export interface IsRtcCarrierGapHeldInput {
+     readonly admission: RtcRoomSnapshotAdmission;
+     readonly handling: ALMessageHandlingPlan;
+     readonly selfPeerId: string;
++    /** Nothing stores the send, and it waits in memory (`isRtcHeldUnstored`). */
++    readonly isHeldUnstored: boolean;
+ }
+ 
+ export function isRtcCarrierGapHeld(input: IsRtcCarrierGapHeldInput): boolean {
+@@ -187,7 +189,7 @@ export function isRtcCarrierGapHeld(input: IsRtcCarrierGapHeldInput): boolean {
+     const recipientsKnown = input.admission.kind === 'authorized';
+     return message.id.senderId === input.selfPeerId &&
+         readALTargetGroupRef(message) !== undefined &&
+-        !handling.dropReason && handling.forwarding.persist &&
++        !handling.dropReason && (handling.forwarding.persist || input.isHeldUnstored) &&
+         (!recipientsKnown || handling.forwarding.nextHopPeerIds.length > 0);
+ }
+ 
+diff --git a/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts b/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts
+index f336d44c1..87fc67bc2 100644
+--- a/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts
++++ b/packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts
+@@ -6,6 +6,7 @@ import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-
+ import type { OverlayInfo } from '../../api/api-config.ts';
+ import type { OverlayMulticastDispatchPlan } from '../overlay-multicast-contracts.ts';
+ import { isRtcAdmissionStage, type RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
++import { isRtcHeldUnstored } from './rtc-unstored-hold.ts';
+ import { toRtcCarrierGapHeldDispatchPlan } from './to-rtc-planned-outbound-dispatch.ts';
+ 
+ export interface ResolveRtcUnplacedAudienceHoldInput {
+@@ -29,8 +30,9 @@ export type RtcUnplacedAudienceHold =
+  * The origin's persisted room send that the plan routes to no ready neighbour, over an accepted layout whose adjacency
+  * leaves a frozen recipient unplaced (F1), waits in the carrier-gap hold: its admission is held, and each dequeue
+  * re-plans it and keeps waiting until a plan routes it toward some recipient, through a layout that places one or a
+- * lane toward a placed one turning ready. Not held: a layout without an adjacency sends to every neighbour, a volatile
+- * send has no hold to wait in, and a re-plan or a hand-over ends as before.
++ * lane toward a placed one turning ready. A receipted send that nothing stores waits there when no neighbour is left to
++ * send to, as when all its own have left the room. Not held: a layout without an adjacency sends to every neighbour, any
++ * other volatile send has no hold to wait in, and a re-plan or a hand-over ends as before.
+  */
+ export function resolveRtcUnplacedAudienceHold(input: ResolveRtcUnplacedAudienceHoldInput): RtcUnplacedAudienceHold {
+     if ((!isRtcAdmissionStage(input.stage) && input.stage !== 'dequeue') || !isRtcUnplacedAudienceHeld(input)) {
+@@ -47,6 +49,9 @@ function isRtcUnplacedAudienceHeld(input: ResolveRtcUnplacedAudienceHoldInput):
+     const isPlannedAgain = effective.durability.algo !== 'local-checkpoint';
+     const { nextHopsBySessionId } = input.overlay;
+     const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds ?? [];
++    if (!dropReason && forwarding.nextHopPeerIds.length === 0 && isRtcHeldUnstored(effective, input.stage)) {
++        return recipientPeerIds.length > 0;
++    }
+     return !dropReason && forwarding.persist &&
+         forwarding.nextHopPeerIds.every((peerId) => isPlannedAgain && input.awaitedPeerIds.includes(peerId)) &&
+         nextHopsBySessionId !== undefined &&
+diff --git a/packages/shared/multicast/dispatch-plan/rtc-unstored-hold.ts b/packages/shared/multicast/dispatch-plan/rtc-unstored-hold.ts
+new file mode 100644
+index 000000000..d43b5a8d2
+--- /dev/null
++++ b/packages/shared/multicast/dispatch-plan/rtc-unstored-hold.ts
+@@ -0,0 +1,60 @@
++import { resolveALOutboundStoreDurability, type ALQosEffectivePolicy } from '../../al-contracts/al-policy.ts';
++import type { ALDeliveryHopAcceptance } from '../../alm/delivery/al-delivery-lifecycle.ts';
++import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
++import type { RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
++
++/**
++ * One claim of a held row lasts so long, less than the half lease after which a claim is renewed: a renewal is refused
++ * from the middle of a message's 30 s on, and the row would then wait for the end of its lease.
++ */
++const RTC_UNSTORED_CLAIM_MS = 4_000;
++
++/**
++ * Whether a send without a way waits for one in memory until its deadline, as a stored one does: it asks for a receipt,
++ * is tried again without one, and nothing stores it. A fallback carrier takes it instead.
++ */
++export function isRtcHeldUnstored(effective: ALQosEffectivePolicy, stage: RtcOutgoingPlanStage): boolean {
++    return (stage === 'admission' || stage === 'dequeue') &&
++        effective.ack.algo !== 'none' && effective.retry.algo !== 'none' &&
++        resolveALOutboundStoreDurability(effective.durability.algo) === 'volatile';
++}
++
++export interface ReadRtcHeldSendAuthorityInput {
++    readonly readEffectivePolicy: () => ALQosEffectivePolicy;
++    readonly readAuthority: () => ALOutboundMessageRuntime.PendingAdmissionAuthority;
++    /** Undefined while the session has no room or layout to send over. */
++    readonly readHopAcceptance: () => ALDeliveryHopAcceptance | undefined;
++    readonly nowMs: () => number;
++}
++
++/** Whether a held send is planned now. One that nothing stores waits on too while its layout leaves it no neighbour. */
++export function readRtcHeldSendAuthority(
++    input: ReadRtcHeldSendAuthorityInput
++): ALOutboundMessageRuntime.DequeuedAdmissionAuthority {
++    const authority = input.readAuthority();
++    if (!isRtcHeldUnstored(input.readEffectivePolicy(), 'dequeue')) {
++        return authority;
++    }
++    const reason = resolveWaitReason(input, authority);
++    const startedAtMs = input.nowMs();
++    return reason === undefined ? authority : {
++        status: 'held',
++        reason,
++        readReleased: async () =>
++            input.nowMs() - startedAtMs >= RTC_UNSTORED_CLAIM_MS ||
++            resolveWaitReason(input, input.readAuthority()) === undefined
++    };
++}
++
++function resolveWaitReason(
++    { readHopAcceptance }: ReadRtcHeldSendAuthorityInput,
++    authority: ALOutboundMessageRuntime.PendingAdmissionAuthority
++): string | undefined {
++    if (authority.status !== 'authorized') {
++        return authority.status === 'not-ready' ? authority.reason : undefined;
++    }
++    const acceptance = readHopAcceptance();
++    return acceptance !== undefined && acceptance.acceptedPeerIds.length + acceptance.refusedPeerIds.length === 0
++        ? 'RTC accepted layout leaves the send no neighbour'
++        : undefined;
++}
+diff --git a/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts b/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
+index 5b8fe006d..b9af82af3 100644
+--- a/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
++++ b/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
+@@ -98,6 +98,7 @@ import {
+     type RtcOutgoingPlanStage
+ } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
+ import { isRtcAwaitedOwnCopy, RtcOwnLateChildren } from './dispatch-plan/rtc-own-late-children.ts';
++import { isRtcHeldUnstored, readRtcHeldSendAuthority } from './dispatch-plan/rtc-unstored-hold.ts';
+ import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
+ import {
+     toRtcCarrierGapHeldDispatchPlan,
+@@ -424,8 +425,7 @@ export class WebRtcOverlayMulticastManager {
+             afterDequeueAdmission: undefined,
+             readPendingAdmissionAuthority: async (message, prepared) =>
+                 this.#dispatchAuthority.readPendingAdmission(message, prepared),
+-            readDequeuedAdmissionAuthority: async (message) =>
+-                this.#dispatchAuthority.readPendingAdmission(message, []),
++            readDequeuedAdmissionAuthority: async (message) => this.readHeldSendAuthority(message),
+             relayForward: createRtcRelayForward(
+                 this,
+                 (msg, fromPeerId) => this.planForwarding(msg, fromPeerId, 'left-out')
+@@ -468,6 +468,16 @@ export class WebRtcOverlayMulticastManager {
+             : await this.#ownLateChildren.readExpectedPeerIds(msg, overlay.nextHopSessionIds);
+     }
+ 
++    private readHeldSendAuthority(msg: ALMessage): ALOutboundMessageRuntime.DequeuedAdmissionAuthority {
++        return readRtcHeldSendAuthority({
++            readEffectivePolicy: () => this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective,
++            readAuthority: () => this.#dispatchAuthority.readPendingAdmission(msg, []),
++            readHopAcceptance: () =>
++                this.#originDispatches.readHopAcceptance(msg, this.readCarrierAvailability(msg, 'hold')),
++            nowMs: () => this.clock.nowMs()
++        });
++    }
++
+     private isHopReceiptMessage(msg: ALMessage): boolean {
+         return isALHopReceiptMode(
+             this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective.ack.algo
+@@ -1141,7 +1151,7 @@ export class WebRtcOverlayMulticastManager {
+             return this.#originDispatches.planDirect(msg, this.planDirectDispatch(msg));
+         }
+         if (availability.kind === 'unavailable') {
+-            return this.planCarrierGap(msg, availability, alreadyOwned);
++            return this.planCarrierGap(msg, availability, stage);
+         }
+         if (availability.kind === 'pending' && alreadyOwned) {
+             throw new NotReadyException(50, availability.reason);
+@@ -1160,11 +1170,14 @@ export class WebRtcOverlayMulticastManager {
+             : toRtcNoRouteDispatchPlan(msg, 'without overlay context');
+     }
+ 
+-    /** The carrier holds a durable origin send until its exact accepted overlay returns; nothing else waits. */
++    /**
++     * The carrier holds a durable origin send until its exact accepted overlay returns, and a receipted one that nothing
++     * stores; nothing else waits.
++     */
+     private planCarrierGap(
+         msg: ALMessage,
+         gap: Extract<RtcOutboundCarrierAvailability, { kind: 'unavailable'; }>,
+-        alreadyOwned: boolean
++        stage: RtcOutgoingPlanStage
+     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+         const handling = planRtcCarrierGapHandling(msg, {
+             admission: gap.admission,
+@@ -1173,20 +1186,22 @@ export class WebRtcOverlayMulticastManager {
+             nowMs: this.clock.nowMs(),
+             qosProvider: this.qosProvider
+         });
++        const { effective } = handling;
+         if (
+             !isRtcCarrierGapHeld({
+                 message: msg,
+                 admission: gap.admission,
+                 handling,
+-                selfPeerId: this.connectionService.input.sessionId
++                selfPeerId: this.connectionService.input.sessionId,
++                isHeldUnstored: isRtcHeldUnstored(effective, stage)
+             })
+         ) {
+             return toRtcNoRouteDispatchPlan(msg, `in a carrier gap: ${gap.reason}`);
+         }
+-        if (alreadyOwned) {
++        if (stage === 'dequeue') {
+             throw new NotReadyException(50, gap.reason);
+         }
+-        return toRtcCarrierGapHeldDispatchPlan(msg, handling.effective);
++        return toRtcCarrierGapHeldDispatchPlan(msg, effective);
+     }
+ 
+     private async sendPreparedMessage(
+diff --git a/packages/tests/shared-web/messages/browser-message-tracked-receipt.test.ts b/packages/tests/shared-web/messages/browser-message-tracked-receipt.test.ts
+index 6365a920a..4983cede1 100644
+--- a/packages/tests/shared-web/messages/browser-message-tracked-receipt.test.ts
++++ b/packages/tests/shared-web/messages/browser-message-tracked-receipt.test.ts
+@@ -345,7 +345,7 @@ describe('the receipt a WS fallback leg tracks reaches its handle (R-S3a-4)', ()
+             registry,
+             carrier: 'rtc',
+             admits: {
+-                rtc: (message) => fixture.manager.enqueueIfAbsent(message),
++                rtc: (message) => fixture.manager.enqueueLegIfAbsent(message, 'hand-over'),
+                 ws: (message) => ws.enqueueOutboxIfAbsent(message)
+             },
+             publication: MEMBERS_PUBLICATION
+diff --git a/packages/tests/shared/multicast/rtc-origin-no-open-neighbour.test.ts b/packages/tests/shared/multicast/rtc-origin-no-open-neighbour.test.ts
+index d39db4631..a7b22f8c8 100644
+--- a/packages/tests/shared/multicast/rtc-origin-no-open-neighbour.test.ts
++++ b/packages/tests/shared/multicast/rtc-origin-no-open-neighbour.test.ts
+@@ -388,13 +388,15 @@ describe('a page\'s own send over RTC alone while no neighbour\'s link is open',
+         }
+     );
+ 
+-    it.each([['g'], []])('has no route in a layout that gives the page no neighbour, with [%s] open', async (...openPeerIds) => {
++    it.each([['g'], []])('holds only a receipted message in a layout that gives the page no neighbour, with [%s] open', async (...openPeerIds) => {
+         const alone: SessionNextHops = { a: [], b: ['d'], d: ['b', 'g'], g: ['d'] };
+         for (const kind of KINDS) {
+             const admitted = await createPage(alone, openPeerIds.filter((peerId) => peerId !== undefined))
+                 .manager.enqueueLegIfAbsent(createFrame({ kind, durability: 'volatile', name: 'message' }), 'hold');
+ 
+-            expect(admitted.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
++            expect(admitted.verdict).toMatchObject(
++                kind === 'none' || kind === 'live' ? { kind: 'unroutable', reason: 'no-route' } : { kind: 'admitted', durable: false }
++            );
+         }
+     });
+ 
+diff --git a/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts b/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts
+index 4e8c751e7..e22a6fa4d 100644
+--- a/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts
++++ b/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts
+@@ -515,7 +515,7 @@ describe('RTC outbound transport results', () => {
+         expect(native.sent).toEqual([]);
+     });
+ 
+-    it('refuses a receiver ack on an RTC unicast that names no room as unsupported and answers a room multicast without room authority no-route', async () => {
++    it('refuses a receiver ack on an RTC unicast that names no room as unsupported and holds a room multicast without room authority', async () => {
+         const channel = createChannel();
+         const resources = createDefaultALOutboundRuntimeResources({ decodePrepared: decodeALOutboundTransportMessage });
+         const manager = createManager([channel], resources);
+@@ -533,7 +533,7 @@ describe('RTC outbound transport results', () => {
+             reason: 'unsupported',
+             detail: 'RTC receipt cannot be verified: the message names no room to key its addressee'
+         });
+-        expect(multicast.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
++        expect(multicast.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 0 });
+     });
+ 
+     it('resubmits an ACK a one-shot drop fault dropped, and keeps it on the page only while a held fault is armed', async () => {
+diff --git a/packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts b/packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts
+index 37a5baba3..b139440de 100644
+--- a/packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts
++++ b/packages/tests/shared/multicast/rtc-unplaced-frozen-audience-dispatch.test.ts
+@@ -136,16 +136,21 @@ describe('the RTC origin\'s first send of a frozen room send its layout cannot r
+         expect(readCopies(origin, 'c', frame)).toBe(0);
+     });
+ 
+-    // A volatile send has no carrier-gap hold to wait in: it ends as a send in a carrier gap does.
+-    it.each(['receiver', 'none'] as const)(
+-        'over a layout that does not place d, finds no route for a volatile %s send frozen to d alone and sends it to no neighbour',
+-        async (ack) => {
++    // Only a receipted volatile send waits for a layout that routes it.
++    it.each(
++        [
++            { ack: 'receiver', verdict: { kind: 'admitted', durable: false } },
++            { ack: 'none', verdict: { kind: 'unroutable', reason: 'no-route' } }
++        ] as const
++    )(
++        'over a layout that does not place d, answers a volatile $ack send frozen to d alone $verdict.kind and sends it to no neighbour',
++        async ({ ack, verdict }) => {
+             const origin = createOrigin(NOT_PLACING_D);
+ 
+             const result = await origin.manager.enqueueLegIfAbsent(createRoomSend({ listed: ['d'], ack }), 'hold');
+             await vi.advanceTimersByTimeAsync(AFTER_FIRST_RETRY_MS);
+ 
+-            expect(result.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
++            expect(result.verdict).toMatchObject(verdict);
+             expect(readCopies(origin, 'b', result.message)).toBe(0);
+             expect(readCopies(origin, 'c', result.message)).toBe(0);
+         }
+diff --git a/packages/tests/shared/multicast/rtc-unstored-hold.test.ts b/packages/tests/shared/multicast/rtc-unstored-hold.test.ts
+new file mode 100644
+index 000000000..03a3676c0
+--- /dev/null
++++ b/packages/tests/shared/multicast/rtc-unstored-hold.test.ts
+@@ -0,0 +1,249 @@
++import { describe, expect, it, vi } from 'vitest';
++
++import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
++import {
++    createDefaultInMemoryALOutboundRuntimeStores,
++    createVolatileALOutboundMemory,
++    createVolatileALOutboundRuntimeStores
++} from '@shared/alm/al-runtime-stores.ts';
++import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
++import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
++
++import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
++import { advanceSettlingWebCrypto } from '../advance-until.ts';
++import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
++import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
++import {
++    acknowledgeAtOrigin,
++    createOriginSnapshot,
++    createRtcOriginOverlayFixture,
++    ORIGIN_ROOM,
++    toOriginSnapshotAfterLeave,
++    useFakeClock,
++    type RtcOriginOverlayFixture
++} from './rtc-origin-overlay-fixture.ts';
++
++/** This page `a` reaches the room through `d` alone, until a later layout gives it `b`. */
++const FIRST_LAYOUT: SessionNextHops = { a: ['d'], b: ['d'], d: ['a', 'b'] };
++const LATER_LAYOUT: SessionNextHops = { a: ['b'], b: ['a', 'd'], d: ['b'] };
++const LIFETIME_MS = 30_000;
++/** A held message leaves, or ends, within this time of its moment. */
++const PROMPT_MS = 200;
++
++interface Page extends RtcOriginOverlayFixture {
++    /** Gives the page a room and a layout in which a link of its own is open. */
++    openWay(): void;
++    /** The neighbour that the page has from then on. */
++    readonly neighbour: 'b' | 'd';
++}
++
++type WithoutWay = 'just joined, with no layout yet' | 'just joined, with no room yet' | 'its only neighbour has left' | 'its only link is closed';
++
++const REFUSED_TODAY = ['just joined, with no layout yet', 'just joined, with no room yet', 'its only neighbour has left'] as const;
++const WITHOUT_WAY: readonly WithoutWay[] = [...REFUSED_TODAY, 'its only link is closed'];
++
++function createPage(withoutWay: WithoutWay): Page {
++    const clocks = { nowMs: Date.now, workNowMs: Date.now };
++    const options = { canonicalScope: 'browser-session:a', decodePrepared: decodeALOutboundTransportMessage } as const;
++    const snapshot = createOriginSnapshot(Object.keys(FIRST_LAYOUT), 4);
++    const fixture = createRtcOriginOverlayFixture({
++        snapshot,
++        nextHopPeerIds: FIRST_LAYOUT.a!,
++        nextHopsBySessionId: FIRST_LAYOUT,
++        circuitBreaker: toCircuitBreaker(),
++        stores: createDefaultInMemoryALOutboundRuntimeStores({ ...options, nowMs: Date.now }),
++        volatileStores: createVolatileALOutboundRuntimeStores({ ...options, ...clocks }, createVolatileALOutboundMemory(clocks, undefined))
++    });
++    fixture.ready.peerIds = [];
++    if (withoutWay === 'just joined, with no room yet') {
++        fixture.groups.delete('room');
++    }
++    if (withoutWay !== 'its only neighbour has left' && withoutWay !== 'its only link is closed') {
++        fixture.overlays.delete('room');
++    }
++    if (withoutWay === 'its only neighbour has left') {
++        fixture.groups.accept('room', toOriginSnapshotAfterLeave(snapshot, 'd'));
++    }
++    return {
++        ...fixture,
++        neighbour: withoutWay === 'its only link is closed' ? 'd' : 'b',
++        openWay: () => {
++            if (withoutWay === 'its only link is closed') {
++                fixture.ready.peerIds = ['d'];
++                return;
++            }
++            const layout = toAcceptedLayout(fixture.groups.read('room') ?? snapshot, toPromotedLayout(LATER_LAYOUT), 'a');
++            fixture.groups.accept('room', layout.snapshot);
++            fixture.acceptOverlay(layout.overlay);
++            fixture.ready.peerIds = ['b'];
++        }
++    };
++}
++
++interface SendInput {
++    readonly name?: string;
++    readonly isReceipted?: boolean;
++}
++
++/** As the page of the joint trial sends: a list of players, a receipt from each, 8 resends, nothing stored. */
++function createSend({ name = 'message', isReceipted = true }: SendInput = {}): ALMessage {
++    return newALBroadcastMessage({
++        createdAtEpochMs: Date.now(),
++        senderId: 'a',
++        route: { topicId: 'room.edge.data', resourceId: name, contextId: 'room' },
++        scope: 'room',
++        typeId: 'edge.trial.data',
++        resource: { name },
++        options: {
++            groupRef: ORIGIN_ROOM,
++            recipientPeerIds: ['b'],
++            ttlMs: LIFETIME_MS,
++            ...(isReceipted
++                ? {
++                    ack: 'all-logical-recipients',
++                    reliability: 'at-least-once',
++                    qos: {
++                        ack: { algo: 'receiver', opts: { timeoutMs: 2_000 } },
++                        retry: { algo: 'exp-backoff', opts: { maxAttempts: 8 } }
++                    }
++                }
++                : { ack: 'none', reliability: 'best-effort' })
++        }
++    });
++}
++
++/** What the page answers a message it received with. */
++function createControl(index: number): ALMessage {
++    return newALAckControlMessage(
++        {
++            v: 4,
++            msgId: `control-${index}`,
++            senderId: 'a',
++            ts: Date.now(),
++            traceId: 'trace-rtc-unstored-hold'
++        },
++        toTestALAckPayload({
++            ackedMsgId: `received-${index}`,
++            fromPeerId: 'a',
++            toPeerId: 'b',
++            originPeerId: 'b',
++            logicalRecipientPeerId: 'a',
++            carrier: 'rtc',
++            status: 'delivered',
++            observedAtEpochMs: Date.now()
++        })
++    );
++}
++
++function readSent(page: Page): readonly string[] {
++    return Object.values(page.channels).flatMap(({ sent }) => sent.map(({ id }) => id.msgId));
++}
++
++/** What ended the message, as its settlement names it. */
++function readEnds(page: Page, { id }: ALMessage): readonly string[] {
++    return page.settlements.filter((settled) =>
++        settled.msgId === id.msgId &&
++        (settled.kind === 'admission' || settled.kind === 'expired' || settled.kind === 'receipt-exhausted' ||
++            (settled.kind === 'acknowledgement' && settled.complete))
++    ).map(({ kind }) => kind);
++}
++
++describe('a receipted message that nothing stores, over RTC alone and without any way', () => {
++    useFakeClock();
++
++    it.each(WITHOUT_WAY.flatMap((withoutWay) => [300, 5_000, 16_000, 29_000].map((opensAfterMs) => ({ withoutWay, opensAfterMs }))))(
++        'leaves once when a way opens after $opensAfterMs ms, and is confirmed: $withoutWay',
++        async ({ withoutWay, opensAfterMs }) => {
++            const page = createPage(withoutWay);
++            const message = createSend();
++            const admitted = await page.manager.enqueueLegIfAbsent(message, 'hold');
++            await vi.advanceTimersByTimeAsync(opensAfterMs);
++            const before = readSent(page);
++            page.openWay();
++            await advanceSettlingWebCrypto(PROMPT_MS);
++            const sent = page.channels[page.neighbour]!.sent.map(({ id }) => id.msgId);
++            await acknowledgeAtOrigin(page.manager, {
++                msgId: message.id.msgId,
++                fromPeerId: page.neighbour,
++                logicalRecipientPeerId: 'b',
++                status: 'delivered',
++                key: ROOM_PUBLICATION_CRYPTO
++            });
++            await vi.advanceTimersByTimeAsync(30_000);
++
++            expect(admitted.verdict).toMatchObject({ kind: 'admitted', durable: false });
++            expect(before).toEqual([]);
++            expect(sent).toEqual([message.id.msgId]);
++            expect(readSent(page)).toEqual(sent);
++            expect(readEnds(page, message)).toEqual(['acknowledgement']);
++        }
++    );
++
++    it.each(WITHOUT_WAY)('ends with its life, and never leaves then: %s', async (withoutWay) => {
++        const page = createPage(withoutWay);
++        const message = createSend();
++        await page.manager.enqueueLegIfAbsent(message, 'hold');
++        await vi.advanceTimersByTimeAsync(LIFETIME_MS - 1);
++        const endsBefore = readEnds(page, message);
++        await advanceSettlingWebCrypto(PROMPT_MS);
++        page.openWay();
++        await vi.advanceTimersByTimeAsync(20_000);
++
++        expect(endsBefore).toEqual([]);
++        expect(readEnds(page, message)).toEqual(['expired']);
++        expect(readSent(page)).toEqual([]);
++    });
++
++    it.each(REFUSED_TODAY)('never stops the page, however many are held and end, or meet a full channel: %s', async (withoutWay) => {
++        const page = createPage(withoutWay);
++        const send = async (name: string) => {
++            await page.manager.enqueueLegIfAbsent(createSend({ name }), 'hold');
++            await vi.advanceTimersByTimeAsync(250);
++        };
++        for (let index = 0; index < 40; index += 1) {
++            await send(`held-${index}`);
++        }
++        // The first half ends with its life, and the second still waits.
++        await vi.advanceTimersByTimeAsync(25_000);
++        const { channel } = page.channels[page.neighbour]!;
++        const health = channel.readHealth();
++        vi.spyOn(channel, 'readHealth').mockReturnValue({ ...health, bufferedAmount: health.flowControl.highWatermarkBytes });
++        page.openWay();
++        for (let index = 0; index < 30; index += 1) {
++            await page.manager.handoffControlMessages([createControl(index)]);
++            await send(`full-${index}`);
++        }
++        const refusals = page.diagnostics.filter(({ kind }) => kind === 'rtc-handoff-refusal');
++        vi.spyOn(channel, 'readHealth').mockReturnValue(health);
++        const next = createSend({ name: 'next' });
++        const admitted = await page.manager.enqueueLegIfAbsent(next, 'hold');
++        await advanceSettlingWebCrypto(PROMPT_MS);
++
++        expect(page.settlements.some(({ kind }) => kind === 'expired')).toBe(true);
++        expect(refusals).toEqual([]);
++        expect(admitted.verdict.kind).toBe('admitted');
++        expect(readSent(page)).toContain(next.id.msgId);
++    }, 20_000);
++
++    it.each(WITHOUT_WAY)('goes to the other carrier at once, as it always did: %s', async (withoutWay) => {
++        const page = createPage(withoutWay);
++        const handedOver = await page.manager.enqueueLegIfAbsent(createSend(), 'hand-over');
++        page.openWay();
++        await advanceSettlingWebCrypto(PROMPT_MS);
++
++        expect(handedOver.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
++        expect(page.settlements).toEqual([]);
++        expect(readSent(page)).toEqual([]);
++    });
++
++    it.each(REFUSED_TODAY)('is refused at once when it asks for no receipt: %s', async (withoutWay) => {
++        const page = createPage(withoutWay);
++        const refused = await page.manager.enqueueLegIfAbsent(createSend({ isReceipted: false }), 'hold');
++        page.openWay();
++        await advanceSettlingWebCrypto(PROMPT_MS);
++
++        expect(refused.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
++        expect(readSent(page)).toEqual([]);
++    });
++});
+diff --git a/packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts b/packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts
+index 21e07bb89..fcfc29295 100644
+--- a/packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts
++++ b/packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts
+@@ -1048,7 +1048,7 @@ describe('the RTC origin verdict when it owns no child (R-S2c-ii-9a)', () => {
+             ? original
+             : toALFrozenMulticastMessage(original, { recipientPeerIds: frozen, snapshotVersion: 4 });
+ 
+-        const admitted = await enqueueAndDrain(fixture.manager, message);
++        const admitted = await fixture.manager.enqueueLegIfAbsent(message, 'hand-over');
+ 
+         expect(admitted.verdict).toMatchObject(verdict);
+     });

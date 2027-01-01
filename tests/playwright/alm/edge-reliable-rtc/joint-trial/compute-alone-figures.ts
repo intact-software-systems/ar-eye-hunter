@@ -5,6 +5,7 @@ import {
     type EdgeTrialMessageOutcome
 } from '../run/compute-edge-trial-message-outcomes.ts';
 import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
+import { computeHeldFirstCopyFigures, type HeldFirstCopyFigures } from './compute-held-first-copies.ts';
 import { computeReachableSessionIds, toLinkSpans } from './compute-link-chains.ts';
 import {
     computeRefusedFirstCopyFigures,
@@ -56,6 +57,8 @@ export interface AloneFigures {
         }
         | undefined;
     readonly refusedFirstCopies: RefusedFirstCopyFigures | undefined;
+    /** Of the ways with the step; the others hold none for want of a way. */
+    readonly heldFirstCopies: HeldFirstCopyFigures;
     /**
      * Sends that the product refused since too many before them had failed. The two ends state each copy here, the other
      * ways each message. It voids nothing in these rooms.
@@ -104,6 +107,7 @@ export function computeAloneFigures(run: EdgeTrialRun, rowsNotes: readonly RowsN
             }
             : undefined,
         refusedFirstCopies: refusedKeys && computeRefusedFirstCopyFigures(run, outcomes, refusedKeys),
+        heldFirstCopies: computeHeldFirstCopyFigures(run, outcomes),
         circuitOpenRefusals: participants.flatMap(({ refusals }) => Object.entries(refusals))
             .reduce((sum, [reason, count]) => sum + (reason.includes('circuit-open') ? count : 0), 0),
         rtcBytesPerDelivery: computeRtcBytesPerDelivery(run),

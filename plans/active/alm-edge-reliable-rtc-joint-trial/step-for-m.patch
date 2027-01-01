@@ -1,0 +1,131 @@
+diff --git a/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts b/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts
+index f1989c417..44d46ce5b 100644
+--- a/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts
++++ b/packages/shared/multicast/narrow-resend/rtc-narrow-resends.ts
+@@ -119,7 +119,10 @@ export class RtcNarrowResends {
+         return send.resendIds;
+     }
+ 
+-    /** A resend keeps no receipt of its own; a first send waits as long as its recipients' round trips ask. */
++    /**
++     * A resend keeps no receipt of its own; a first send waits as long as its recipients' round trips ask. A send that is
++     * held has no copy yet whose round trip could be measured.
++     */
+     toTrackedPlan(input: RtcNarrowResends.TrackedPlanInput): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+         const { plan, effective, isAdmission } = input;
+         const { msg, ackTracking } = plan;
+@@ -131,10 +134,11 @@ export class RtcNarrowResends {
+         }
+         const nowMs = this.#dependencies.clock.nowMs();
+         const known = this.#readSend(msg.id.msgId);
++        const isHeld = plan.preparedMessages.length === 0;
+         const send = known ?? {
+             ...toUnmeasuredSend(msg),
+             firstWaitMs: this.#waits?.readWaitMs(ackTracking.expectedPeerIds, nowMs),
+-            measured: isAdmission ? { sentAtMs: nowMs, peerIds: [] } : undefined
++            measured: isAdmission && !isHeld ? { sentAtMs: nowMs, peerIds: [] } : undefined
+         };
+         if (known === undefined) {
+             this.#setSend(msg.id.msgId, send);
+diff --git a/packages/tests/shared/multicast/rtc-narrow-resend-after-hold.test.ts b/packages/tests/shared/multicast/rtc-narrow-resend-after-hold.test.ts
+new file mode 100644
+index 000000000..e55c62ea5
+--- /dev/null
++++ b/packages/tests/shared/multicast/rtc-narrow-resend-after-hold.test.ts
+@@ -0,0 +1,38 @@
++import { expect, it, vi } from 'vitest';
++
++import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
++
++import { advanceSettlingWebCrypto } from '../advance-until.ts';
++import { createOriginOverlay, createOriginSnapshot, createRtcOriginOverlayFixture, ORIGIN_ROOM, useFakeClock } from './rtc-origin-overlay-fixture.ts';
++
++vi.mock('@shared/alm/outbound/narrow-resend/narrow-resend-setting.ts', () => ({
++    NARROW_RESEND: { wait: { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs: 16_500 } }
++}));
++
++useFakeClock();
++
++it('resends a message that waited for a way as soon after its first copy as any other', async () => {
++    const page = createRtcOriginOverlayFixture({ snapshot: createOriginSnapshot(['a', 'b'], 4), nextHopPeerIds: ['b'] });
++    page.overlays.delete('room');
++    const message = newALMulticastMessage({
++        createdAtEpochMs: Date.now(),
++        senderId: 'a',
++        route: { topicId: 'chat', resourceId: 'held', contextId: 'room' },
++        groupRef: ORIGIN_ROOM,
++        typeId: 'chat.message.v1',
++        resource: {},
++        options: { ack: 'all-logical-recipients', reliability: 'at-least-once', ttlMs: 30_000 }
++    });
++    await page.manager.enqueueLegIfAbsent(message, 'hold');
++    await vi.advanceTimersByTimeAsync(5_000);
++    page.overlays.accept('room', createOriginOverlay(['b']));
++    await advanceSettlingWebCrypto(300);
++    const readSentIds = () => page.channels.b!.sent.map(({ id }) => id.resendsMsgId ?? id.msgId);
++    const first = readSentIds();
++    // Sooner than the 2 s that the message's own receipt waits.
++    await advanceSettlingWebCrypto(1_500);
++
++    expect(first).toEqual([message.id.msgId]);
++    expect(new Set(readSentIds())).toEqual(new Set([message.id.msgId]));
++    expect(page.channels.b!.sent[1]?.id.resendsMsgId).toBe(message.id.msgId);
++});
+diff --git a/packages/tests/shared/multicast/rtc-narrow-resends.test.ts b/packages/tests/shared/multicast/rtc-narrow-resends.test.ts
+index 70e2f0a1e..aa63a0e3f 100644
+--- a/packages/tests/shared/multicast/rtc-narrow-resends.test.ts
++++ b/packages/tests/shared/multicast/rtc-narrow-resends.test.ts
+@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
+ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+ import { resolveALFrozenMulticastAudience, toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+ import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
++import { toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+ import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
+ 
+ const MINUTE_MS = 60_000;
+@@ -40,6 +41,16 @@ describe('how long a sender waits for its recipients', () => {
+         expect(sender.planLast()).toBe(sentMs);
+         expect(sender.send('first-room', ['b'])).toBe(4 * sentMs);
+     });
++
++    it('takes no round trip from a message that waited for a way, whose first copy left later than its send', () => {
++        const sender = createSender();
++        sender.hold('first-room', ['b']);
++        sender.pass(10_000);
++
++        expect(sender.planLast()).toBe(500);
++        sender.confirmLast(ROUND_TRIP_MS);
++        expect(sender.send('first-room', ['b'])).toBe(500);
++    });
+ });
+ 
+ function createSender() {
+@@ -50,14 +61,14 @@ function createSender() {
+         clock: { nowMs: () => nowMs },
+         setting: { wait: { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs: 8_000 } }
+     });
+-    const plan = (msg: ALMessage, isAdmission: boolean): number => {
++    const plan = (msg: ALMessage, isAdmission: boolean, isHeld = false): number => {
+         const expectedPeerIds = resolveALFrozenMulticastAudience(msg.targets)!.recipientPeerIds;
+         return resends.toTrackedPlan({
+             plan: {
+                 msg,
+                 dropReasonCode: undefined,
+                 lane: 'volatile',
+-                preparedMessages: [],
++                preparedMessages: isHeld ? [] : [toALOutboundTransportMessage(msg)],
+                 ackTracking: { enabled: true, mode: 'receiver', nextHopPeerIds: [], expectedPeerIds, timeoutMs: 2_000, maxAttempts: 3 }
+             },
+             effective: normalizeALQosPolicy(msg).effective,
+@@ -73,6 +84,11 @@ function createSender() {
+             last = createRoomMessage(groupId, recipientPeerIds, nowMs);
+             return plan(last, true);
+         },
++        /** As the admission plans a message without a way. */
++        hold: (groupId: string, recipientPeerIds: readonly string[]): void => {
++            last = createRoomMessage(groupId, recipientPeerIds, nowMs);
++            plan(last, true, true);
++        },
+         /** How long it waits when the last message is planned again, as after a `not-yet-in-sync`. */
+         planLast: (): number => plan(last!, false),
+         resendLast: (failedPeerIds: readonly string[]) => {
