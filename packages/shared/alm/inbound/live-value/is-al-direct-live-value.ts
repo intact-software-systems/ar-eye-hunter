@@ -3,7 +3,7 @@ import { findUnsupportedDirectHandOverSetting } from '../../../al-contracts/publ
 import { isALVolatileBestEffortPublication } from '../../../al-contracts/publication/is-al-volatile-best-effort-publication.ts';
 
 /**
- * Whether a page hands the message on as it arrives, as every value of a live channel (D1524). One that asks for more,
+ * Whether a page hands the message on as it arrives, as every value of a live channel (D1527). One that asks for more,
  * such as a receipt, an order or the replacement of a message it names, takes a lane, which can keep that.
  */
 export function isALDirectLiveValue(msg: ALMessage): boolean {

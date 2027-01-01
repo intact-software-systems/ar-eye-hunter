@@ -7364,7 +7364,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1120
 
 - Date: 2026-12-20
-- Status: In force; amended by D1129, D1524
+- Status: In force; amended by D1129, D1527
 - Question: #1195 round 14 rulings. Four questions ruled by the maintainer, each relayed (R-A2 from
   the previous owner's hand-over, Q1 to Q3 by the analysis session through the orchestrator); two
   decisions first made overnight (O1, O2), then ruled by the maintainer in person on 2026-12-20; and

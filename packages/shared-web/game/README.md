@@ -99,7 +99,7 @@ latest values, such as a frame of every player's pose, beside the events that mu
 - A receiving page hands a value to `onLive` only when it targets the match's room, its carrier's
   sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
   snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
-  `onLive` is called as each value arrives, also while an earlier call has not ended (D1524).
+  `onLive` is called as each value arrives, also while an earlier call has not ended (D1527).
 
 ## Match time
 

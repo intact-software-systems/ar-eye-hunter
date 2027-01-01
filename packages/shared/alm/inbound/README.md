@@ -85,7 +85,7 @@ applies a foreign one (`applyForeignCommit()`) as its own: a head read and an un
 WS server and Node keep the always-owned default.
 
 - **A page's live values take no lane.** [`ALInboundLiveValues`](./live-value/al-inbound-live-values.ts) judges each
-  as it arrives, and in that turn hands it to its consumers and to the relay's sender (D1524). It waits for no consumer, and
+  as it arrives, and in that turn hands it to its consumers and to the relay's sender (D1527). It waits for no consumer, and
   writes no row: the newest value of each stream is kept in [`ALNewestLiveValues`](./live-value/al-newest-live-values.ts),
   which both carriers share, and a second copy is known by it and by the tab's record of hand-overs. A value no consumer takes
   waits in memory, one per stream, until `releaseLiveValues()`. Which messages are live values is
