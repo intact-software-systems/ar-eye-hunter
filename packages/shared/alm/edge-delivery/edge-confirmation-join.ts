@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { AL_EDGE_CONFIRMATION_TYPE_ID } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { isALEdgeConfirmation } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { createDefaultTimers, type Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import {
@@ -55,8 +55,8 @@ export class EdgeConfirmationJoin {
     }
 
     /** Whether a frame waits for others. A page with one open link passes nothing on, so its own goes at once. */
-    isHeld({ payload }: ALMessage, openLinkCount: number): boolean {
-        return payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID && openLinkCount > 1;
+    isHeld(message: ALMessage, openLinkCount: number): boolean {
+        return isALEdgeConfirmation(message) && openLinkCount > 1;
     }
 
     /** Holds the confirmation and answers once its frame was written. */

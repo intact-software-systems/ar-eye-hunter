@@ -1,5 +1,5 @@
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { decodeEdgeConfirmationBundle, isEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
@@ -113,7 +113,7 @@ export class EdgeRoom {
     }
 
     countCopiesTo(peerId: string): number {
-        return this.carried.filter(({ toPeerId, message }) => toPeerId === peerId && message.payload.typeId === AL_EDGE_COPY_TYPE_ID).length;
+        return this.carried.filter(({ toPeerId, message }) => toPeerId === peerId && isALEdgeCopy(message)).length;
     }
 
     private async carryFresh(fromPeerId: string, toPeerId: string): Promise<boolean> {

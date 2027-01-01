@@ -7,9 +7,9 @@ import {
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import {
-    AL_EDGE_CONFIRMATION_TYPE_ID,
-    AL_EDGE_COPY_TYPE_ID,
-    isALEdgeDeliveryFrame
+    isALEdgeCopy,
+    isALEdgeDeliveryFrame,
+    isALEdgeEveryWayFrame
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { newALMessageId } from '../../al-contracts/message-id/al-message-id.ts';
 import type { GroupRef } from '../../api/group-types.ts';
@@ -162,7 +162,7 @@ export class EdgeDelivery {
         if (!isALEdgeDeliveryFrame(frame) || !isNamed(frame, this.dependencies.selfSessionId)) {
             return;
         }
-        if (frame.payload.typeId === AL_EDGE_COPY_TYPE_ID) {
+        if (isALEdgeCopy(frame)) {
             this.acceptCopy(frame);
         }
         else {
@@ -174,12 +174,12 @@ export class EdgeDelivery {
 
     /** The type of the message in a copy, or undefined for any other frame and for a copy that no page makes. */
     readCopiedTypeId(frame: ALMessage): string | undefined {
-        return frame.payload.typeId === AL_EDGE_COPY_TYPE_ID ? decodeEdgeCopyHead(frame)?.typeId : undefined;
+        return isALEdgeCopy(frame) ? decodeEdgeCopyHead(frame)?.typeId : undefined;
     }
 
     /** The message in a copy; undefined as for its type. */
     readCopiedMessage(frame: ALMessage): ALMessage | undefined {
-        return frame.payload.typeId === AL_EDGE_COPY_TYPE_ID ? decodeEdgeCopiedMessage(frame) : undefined;
+        return isALEdgeCopy(frame) ? decodeEdgeCopiedMessage(frame) : undefined;
     }
 
     private acceptCopy(frame: ALMessage): void {
@@ -190,7 +190,11 @@ export class EdgeDelivery {
         }
         const roomKey = toALGroupTargetKey(groupRef);
         this.roomRefs.set(roomKey, groupRef);
-        this.receiver.acceptCopy({ ...stamp, roomKey, senderId: frame.id.senderId }, this.dependencies.nowMs());
+        const takesEveryWay = isALEdgeEveryWayFrame(frame);
+        this.receiver.acceptCopy(
+            { ...stamp, roomKey, senderId: frame.id.senderId, takesEveryWay },
+            this.dependencies.nowMs()
+        );
     }
 
     private acceptConfirmation(frame: ALMessage): void {
@@ -214,12 +218,16 @@ export class EdgeDelivery {
         this.wakeAtEarliestDue();
     }
 
-    private sendConfirmation({ roomKey, statements }: EdgeReceiverLedger.Confirmation, atMs: number): void {
+    private sendConfirmation(
+        { roomKey, statements, takesEveryWay }: EdgeReceiverLedger.Confirmation,
+        atMs: number
+    ): void {
         const { selfSessionId, outcomes, policy } = this.dependencies;
         const frames = toEdgeConfirmationMessages({
             selfSessionId,
             groupRef: this.roomRefs.get(roomKey)!,
             statements,
+            takesEveryWay,
             nowMs: atMs,
             // Its sender has given the message up over this carrier by then.
             expiresAtMs: atMs + policy.sender.endAfterMs

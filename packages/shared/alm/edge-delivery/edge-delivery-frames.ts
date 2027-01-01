@@ -9,7 +9,9 @@ import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import {
     AL_EDGE_CONFIRMATION_TYPE_ID,
-    AL_EDGE_COPY_TYPE_ID
+    AL_EDGE_COPY_TYPE_ID,
+    AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID,
+    AL_EDGE_EVERY_WAY_COPY_TYPE_ID
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import {
     isPageMadeALMessageId,
@@ -38,7 +40,6 @@ export interface EdgeCopyStamp {
     readonly stream: string;
     readonly position: number;
     readonly lowestOpenPosition: number;
-    readonly isResend: boolean;
 }
 
 /**
@@ -47,8 +48,7 @@ export interface EdgeCopyStamp {
  * room, is that of the copy's own envelope. Most of a large room's traffic is these two frames, so they name little.
  */
 interface EdgeCopyWire {
-    /** The stream, the position, the lowest open position, and 1 for a copy that goes again. */
-    readonly at: readonly [stream: string, position: number, lowestOpenPosition: number, isResend: 0 | 1];
+    readonly at: readonly [stream: string, position: number, lowestOpenPosition: number];
     /** The random part of the message's id, which names the sender beside it. */
     readonly id: string;
     readonly type: string;
@@ -91,6 +91,7 @@ export interface ToEdgeConfirmationMessageInput {
     readonly selfSessionId: string;
     readonly groupRef: GroupRef;
     readonly statements: readonly EdgeReceiverLedger.Statement[];
+    readonly takesEveryWay: boolean;
     readonly nowMs: number;
     readonly expiresAtMs: number;
 }
@@ -99,7 +100,7 @@ export interface ToEdgeConfirmationMessageInput {
 export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): ALMessage {
     const { proof: _proof, diagnostics: _diagnostics, qos, actions, ordering: _ordering, ...envelope } = message;
     const wire: EdgeCopyWire = {
-        at: [copy.stream, copy.position, copy.lowestOpenPosition, copy.number > 1 ? 1 : 0],
+        at: [copy.stream, copy.position, copy.lowestOpenPosition],
         id: toALMessageIdRandomPart(message.id.msgId),
         type: message.payload.typeId,
         delivery: toStatedDelivery(message.delivery),
@@ -115,7 +116,7 @@ export function toEdgeCopyMessage({ message, copy }: ToEdgeCopyMessageInput): AL
             : message.targets,
         delivery: { reliability: 'best-effort', ack: 'none' },
         payload: {
-            typeId: AL_EDGE_COPY_TYPE_ID,
+            typeId: copy.takesEveryWay ? AL_EDGE_EVERY_WAY_COPY_TYPE_ID : AL_EDGE_COPY_TYPE_ID,
             resource: `[${JSON.stringify(wire)}${HEAD_END}${message.payload.resource}]`
         }
     };
@@ -152,7 +153,7 @@ export function toEdgeConfirmationMessages(input: ToEdgeConfirmationMessageInput
 
 /** One page's statements to the senders it names, in one frame. The publisher's proof signs them as its own word. */
 export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput): ALMessage {
-    const { selfSessionId, groupRef, statements, nowMs, expiresAtMs } = input;
+    const { selfSessionId, groupRef, statements, takesEveryWay, nowMs, expiresAtMs } = input;
     return {
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
@@ -171,7 +172,7 @@ export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput)
         constraints: { expiresAtMs },
         delivery: { reliability: 'best-effort', ack: 'none' },
         payload: {
-            typeId: AL_EDGE_CONFIRMATION_TYPE_ID,
+            typeId: takesEveryWay ? AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID : AL_EDGE_CONFIRMATION_TYPE_ID,
             resource: JSON.stringify(statements.map(toStatementWire))
         }
     };
@@ -183,8 +184,8 @@ export function decodeEdgeCopyHead({ payload }: ALMessage): EdgeCopyHead | undef
     if (wire === undefined) {
         return undefined;
     }
-    const [stream, position, lowestOpenPosition, isResend] = wire.at;
-    return { stamp: { stream, position, lowestOpenPosition, isResend: isResend === 1 }, typeId: wire.type };
+    const [stream, position, lowestOpenPosition] = wire.at;
+    return { stamp: { stream, position, lowestOpenPosition }, typeId: wire.type };
 }
 
 /** The message as its sender gave it, under its own id. Undefined for a frame that no page makes. */
@@ -262,8 +263,8 @@ function isEdgeCopyWire(value: unknown): value is EdgeCopyWire {
 }
 
 function isCopyPlace(value: unknown): value is EdgeCopyWire['at'] {
-    return Array.isArray(value) && value.length === 4 && isStreamId(value[0]) && isPosition(value[1]) &&
-        isPosition(value[2]) && value[2] <= value[1] && isFlag(value[3]);
+    return Array.isArray(value) && value.length === 3 && isStreamId(value[0]) && isPosition(value[1]) &&
+        isPosition(value[2]) && value[2] <= value[1];
 }
 
 function isSharedDelivery(value: unknown): value is ALDelivery {
@@ -283,10 +284,6 @@ function isStatementWire(value: unknown): value is EdgeStatementWire {
         isPositionRanges(value[2]) && isPosition(value[3]) &&
         typeof value[4] === 'number' && Number.isFinite(value[4]) && value[4] >= 0 &&
         (value[5] === 0 || isPosition(value[5]));
-}
-
-function isFlag(value: unknown): value is 0 | 1 {
-    return typeof value === 'number' && (value === 0 || value === 1);
 }
 
 /** Rising ranges that do not touch. */

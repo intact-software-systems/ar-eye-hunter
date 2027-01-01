@@ -183,6 +183,24 @@ describe('the sender ledger of edge delivery', () => {
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 499).copies).toEqual([]);
     });
 
+    it('sends the third copy that leaves for a recipient every way, whatever copies others got, and no other', () => {
+        const ledger = createLedger({ resendWait: { initialMs: 1_000, minMs: 1_000, maxMs: 1_000 } });
+        open(ledger, toSend('m1', { audience: ['ann', 'bob'] }), START_MS);
+        ledger.acceptStatement('bob', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 200);
+        const copies = [250, 1_000, 1_250, 2_000, 2_250, 3_000, 3_250]
+            .flatMap((afterMs) => ledger.takeDueWork(everybodyIsPresent, START_MS + afterMs).copies);
+
+        expect(copies.map(({ recipients, takesEveryWay }) => [recipients.join(), takesEveryWay])).toEqual([
+            ['bob', false],
+            ['ann', false],
+            ['bob', true],
+            ['ann', true],
+            ['bob', false],
+            ['ann', false],
+            ['bob', false]
+        ]);
+    });
+
     it('asks once for a message who is in the room, however many recipients are due, and for none that is not due', () => {
         const ledger = createLedger();
         open(ledger, toSend('m1'), START_MS);

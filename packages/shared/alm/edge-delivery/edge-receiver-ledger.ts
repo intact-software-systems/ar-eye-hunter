@@ -24,6 +24,7 @@ interface ReceivedStream {
 /** What a room's senders are still owed, and when the next frame to them goes. */
 interface OwedRoom {
     readonly streamKeys: Set<string>;
+    answersEveryWay: boolean;
     lastConfirmedAtMs: number;
     dueAtMs: number | undefined;
 }
@@ -35,8 +36,8 @@ export namespace EdgeReceiverLedger {
         readonly stream: string;
         readonly position: number;
         readonly lowestOpenPosition: number;
-        /** Its sender waited in vain for the confirmation of an earlier copy. */
-        readonly isResend: boolean;
+        /** One way brought its sender nothing, so the confirmation takes every way too. */
+        readonly takesEveryWay: boolean;
     }
 
     /** What this page has of one sender's stream, as it states it to that sender. */
@@ -53,6 +54,7 @@ export namespace EdgeReceiverLedger {
     export interface Confirmation {
         readonly roomKey: string;
         readonly statements: readonly Statement[];
+        readonly takesEveryWay: boolean;
     }
 
     export interface Dependencies {
@@ -78,7 +80,7 @@ export class EdgeReceiverLedger {
         this.random = random;
     }
 
-    /** A repeat is owed a confirmation too, and at once: its sender did not get the last one in time. */
+    /** A repeat is owed a confirmation too: its sender did not get the last one in time. */
     acceptCopy(copy: EdgeReceiverLedger.Copy, nowMs: number): void {
         const key = toStreamKey(copy);
         const received = toReceivedStream(copy, this.streams.get(key), nowMs);
@@ -89,7 +91,8 @@ export class EdgeReceiverLedger {
         this.forgetOldestStreams();
         const room = this.getRoom(copy.roomKey);
         room.streamKeys.add(key);
-        const heldUntilMs = copy.isResend ? nowMs : room.lastConfirmedAtMs + this.policy.confirmationHoldMs;
+        room.answersEveryWay ||= copy.takesEveryWay;
+        const heldUntilMs = room.lastConfirmedAtMs + this.policy.confirmationHoldMs;
         room.dueAtMs = Math.min(room.dueAtMs ?? Infinity, Math.max(nowMs, heldUntilMs));
     }
 
@@ -129,10 +132,12 @@ export class EdgeReceiverLedger {
             .map(([roomKey, room]) => {
                 const statements = [...room.streamKeys].flatMap((key) => this.streams.get(key) ?? [])
                     .map((stream) => toStatement(stream, nowMs));
+                const takesEveryWay = room.answersEveryWay;
                 room.streamKeys.clear();
+                room.answersEveryWay = false;
                 room.dueAtMs = undefined;
                 room.lastConfirmedAtMs = nowMs;
-                return { roomKey, statements };
+                return { roomKey, statements, takesEveryWay };
             });
     }
 
@@ -149,8 +154,12 @@ export class EdgeReceiverLedger {
     }
 
     private getRoom(roomKey: string): OwedRoom {
-        const room = this.rooms.get(roomKey) ??
-            { streamKeys: new Set<string>(), lastConfirmedAtMs: -Infinity, dueAtMs: undefined };
+        const room = this.rooms.get(roomKey) ?? {
+            streamKeys: new Set<string>(),
+            answersEveryWay: false,
+            lastConfirmedAtMs: -Infinity,
+            dueAtMs: undefined
+        };
         this.rooms.set(roomKey, room);
         return room;
     }

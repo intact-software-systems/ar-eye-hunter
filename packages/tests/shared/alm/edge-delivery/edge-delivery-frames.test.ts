@@ -43,7 +43,8 @@ function createCopy(message: ALMessage): ALMessage {
             stream: 's1',
             position: 7,
             lowestOpenPosition: 3,
-            recipients: ['bob']
+            recipients: ['bob'],
+            takesEveryWay: false
         }
     });
 }
@@ -57,6 +58,7 @@ function createConfirmation(selfSessionId: string, statement: EdgeReceiverLedger
         selfSessionId,
         groupRef: ORIGIN_ROOM,
         statements: [statement],
+        takesEveryWay: false,
         nowMs: 1_000,
         expiresAtMs: 9_000
     });
@@ -77,7 +79,7 @@ describe('the frames of edge delivery', () => {
         expect(frame.payload.typeId).toBe(AL_EDGE_COPY_TYPE_ID);
         expect(frame.delivery).toEqual({ reliability: 'best-effort', ack: 'none' });
         expect(decodeEdgeCopyHead(frame)).toEqual({
-            stamp: { stream: 's1', position: 7, lowestOpenPosition: 3, isResend: true },
+            stamp: { stream: 's1', position: 7, lowestOpenPosition: 3 },
             typeId: 'chat.v1'
         });
         expect(decodeEdgeCopiedMessage(frame)).toMatchObject({
@@ -108,8 +110,8 @@ describe('the frames of edge delivery', () => {
 
     it.each([
         ['a control as its message', { type: 'al.control.ack.v3' }],
-        ['a lowest open position above its own', { at: ['s1', 2, 3, 0] }],
-        ['a position that is no number', { at: ['s1', '2', 1, 0] }],
+        ['a lowest open position above its own', { at: ['s1', 2, 3] }],
+        ['a position that is no number', { at: ['s1', '2', 1] }],
         ['an id that is not a page\'s', { id: 'somebody-else' }],
         ['an exclusive message', { delivery: { reliability: 'at-least-once', ack: 'receiver', ownership: 'exclusive' } }]
     ])('takes a copy for no message when it has %s', (_name, change) => {
@@ -136,6 +138,7 @@ describe('the frames of edge delivery', () => {
             selfSessionId: 'bob',
             groupRef: ORIGIN_ROOM,
             statements: [STATEMENT, { ...STATEMENT, senderId: 'cat', asksThrough: undefined }],
+            takesEveryWay: false,
             nowMs: 1_000,
             expiresAtMs: 9_000
         });
@@ -156,6 +159,7 @@ describe('the frames of edge delivery', () => {
             selfSessionId: 'bob',
             groupRef: ORIGIN_ROOM,
             statements: [...long, STATEMENT, ...Array.from({ length: 300 }, () => ({ ...STATEMENT, senderId: 'cat' }))],
+            takesEveryWay: false,
             nowMs: 1_000,
             expiresAtMs: 9_000
         });
@@ -217,7 +221,7 @@ describe('the frame that joins confirmations for one link', () => {
         const statements = Array.from({ length: 50 }, (_, index) => ({ ...STATEMENT, senderId: `s${index}`, ranges }));
         const confirmations = Array.from(
             { length: 40 },
-            () => toEdgeConfirmationMessage({ selfSessionId: 'bob', groupRef: ORIGIN_ROOM, statements, nowMs: 1_000, expiresAtMs: 9_000 })
+            () => toEdgeConfirmationMessage({ selfSessionId: 'bob', groupRef: ORIGIN_ROOM, statements, takesEveryWay: false, nowMs: 1_000, expiresAtMs: 9_000 })
         );
 
         const frames = toEdgeConfirmationFrames(confirmations);

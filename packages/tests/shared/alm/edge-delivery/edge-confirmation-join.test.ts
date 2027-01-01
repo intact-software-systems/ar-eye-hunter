@@ -24,7 +24,7 @@ interface WrittenFrame {
 
 function createConfirmation(selfSessionId: string) {
     const statement = { senderId: 'ann', stream: 's', ranges: [[1, 1]], latest: { position: 1, heldMs: 0 }, asksThrough: undefined } as const;
-    return toEdgeConfirmationMessage({ selfSessionId, groupRef: ORIGIN_ROOM, statements: [statement], nowMs: 0, expiresAtMs: 8_000 });
+    return toEdgeConfirmationMessage({ selfSessionId, groupRef: ORIGIN_ROOM, statements: [statement], takesEveryWay: false, nowMs: 0, expiresAtMs: 8_000 });
 }
 
 async function readSettled(result: ALOutboundPreparedSendResult): Promise<ALOutboundSettledSendResult> {

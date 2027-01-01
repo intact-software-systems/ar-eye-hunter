@@ -7,6 +7,12 @@ import { isPositionInRanges, type PositionRange } from './position-ranges.ts';
 /** A page that sends ten messages a second remembers those of almost seven minutes. */
 const MAX_ENDED_SENDS = 4_096;
 
+/**
+ * The copy of a recipient that takes every way there is, its second resend: two that took one way brought no confirmation,
+ * so a link on that way, or on the one back, may be open and lose everything.
+ */
+const EVERY_WAY_COPY = 3;
+
 /** What the sender waits for from one recipient that has not confirmed. */
 interface OwedConfirmation {
     /** The number of the message's last copy that named the recipient. */
@@ -70,6 +76,8 @@ export namespace EdgeSenderLedger {
         /** Nobody waits for a position below it any more, so a receiver forgets what lies there. */
         readonly lowestOpenPosition: number;
         readonly recipients: readonly string[];
+        /** One of the recipients got nothing on the one way, so this copy and the answers to it take every way. */
+        readonly takesEveryWay: boolean;
     }
 
     /** Who of a message's frozen audience has confirmed it, in the audience's order. */
@@ -318,8 +326,6 @@ export class EdgeSenderLedger<Message> {
         nowMs: number
     ): EdgeSenderLedger.Copy<Message> {
         opened.copies += 1;
-        // A receiver holds the confirmation of a first copy only.
-        const heldMs = opened.copies === 1 ? this.policy.confirmationHoldMs : 0;
         for (const recipient of recipients) {
             const waitMs = this.roundTrips.getWaitMs(recipient);
             opened.owed.set(recipient, {
@@ -328,7 +334,7 @@ export class EdgeSenderLedger<Message> {
                 lastCopyAtMs: nowMs,
                 sentCopies: (opened.owed.get(recipient)?.sentCopies ?? 0) + 1,
                 waitMs,
-                dueAtMs: nowMs + heldMs + waitMs,
+                dueAtMs: nowMs + this.policy.confirmationHoldMs + waitMs,
                 dueFor: 'timeout'
             });
         }
@@ -344,7 +350,8 @@ export class EdgeSenderLedger<Message> {
             stream: stream.id,
             position,
             lowestOpenPosition: stream.openMsgIds.keys().next().value ?? position,
-            recipients
+            recipients,
+            takesEveryWay: recipients.some((recipient) => opened.owed.get(recipient)!.sentCopies === EVERY_WAY_COPY)
         };
     }
 

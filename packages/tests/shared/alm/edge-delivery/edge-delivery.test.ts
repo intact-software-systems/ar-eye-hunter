@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     AL_EDGE_CONFIRMATION_TYPE_ID,
-    AL_EDGE_COPY_TYPE_ID
+    AL_EDGE_COPY_TYPE_ID,
+    isALEdgeConfirmation,
+    isALEdgeCopy
 } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 
 import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
@@ -24,8 +26,14 @@ const LATE_RESEND_POLICY: EdgeDeliveryPolicy = {
     sender: { ...EDGE_DELIVERY_DEFAULT_POLICY.sender, resendWait: { initialMs: 5_000, minMs: 5_000, maxMs: 5_000 } }
 };
 
+const SENT_AT_MS = Date.parse('2026-01-01T00:00:00Z');
+
 function isCopy({ message }: EdgeRoomFrame): boolean {
-    return message.payload.typeId === AL_EDGE_COPY_TYPE_ID;
+    return isALEdgeCopy(message);
+}
+
+function isConfirmation({ message }: EdgeRoomFrame): boolean {
+    return isALEdgeConfirmation(message);
 }
 
 type LaneHealth = ReturnType<QRtcDataChannel['readHealth']>;
@@ -50,7 +58,7 @@ function fillLane(room: EdgeRoom, sessionId: string, peerId: string): () => void
 describe('a receipted room send over RTC whose two ends own the delivery', () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        vi.setSystemTime(SENT_AT_MS);
     });
 
     afterEach(() => {
@@ -193,7 +201,6 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
 
     it('counts no confirmation that its author did not sign as it is', async () => {
         const room = new EdgeRoom({ layout: TREE });
-        const isConfirmation = ({ message }: EdgeRoomFrame) => message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID;
         room.loses = (frame) => isConfirmation(frame) && frame.toPeerId === 'a';
         const message = createRoomSend('a', 'hello');
         await room.page('a').enqueue(message);
@@ -225,6 +232,61 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.page('a').diagnostics).toMatchObject([
             { kind: 'undecoded-rejection', carrier: 'rtc', fromPeerId: 'b', rejection: 'malformed' }
         ]);
+    });
+
+    describe('past a link that is open and loses everything', () => {
+        /** `d` has two ways to `a` and takes the one over `b`; `e` and `f` keep the room larger than twice one recipient. */
+        const TWO_WAYS = { a: ['b', 'c', 'e', 'f'], b: ['a', 'd'], c: ['a', 'd'], d: ['b', 'c'], e: ['a'], f: ['a'] };
+        const isBetween = (fromPeerId: string, toPeerId: string) => (frame: EdgeRoomFrame) => frame.fromPeerId === fromPeerId && frame.toPeerId === toPeerId;
+
+        it.each([
+            ['on the way of the confirmation', isBetween('d', 'b')],
+            ['on the way of the copy', (frame: EdgeRoomFrame) => isBetween('b', 'd')(frame) || (isBetween('c', 'd')(frame) && Date.now() < SENT_AT_MS + 400)],
+            ['both ways', (frame: EdgeRoomFrame) => isBetween('b', 'd')(frame) || isBetween('d', 'b')(frame)]
+        ])('confirms a message with the second resend when it is %s', async (_name, loses) => {
+            const room = new EdgeRoom({ layout: TWO_WAYS });
+            room.loses = loses;
+            const message = createRoomSend('a', 'hello');
+            await room.page('a').enqueue(message);
+            await room.run(3_000);
+
+            expect(room.deliveredIds('d')).toContain(message.id.msgId);
+            expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+        });
+
+        it('takes one way for the first resend and for the confirmations before the second, and every way for that', async () => {
+            const room = new EdgeRoom({ layout: TWO_WAYS });
+            room.loses = ({ message }) => isALEdgeConfirmation(message) && message.id.senderId === 'd';
+            await room.page('a').enqueue(createRoomSend('a', 'hello'));
+            const readWays = async (ms: number) => {
+                const before = room.carried.length;
+                await room.run(ms);
+                const carried = room.carried.slice(before);
+                return {
+                    copies: carried.filter((frame) => isCopy(frame) && frame.toPeerId === 'd').map(({ fromPeerId }) => fromPeerId).toSorted(),
+                    confirmations: carried.filter((frame) => isConfirmation(frame) && frame.fromPeerId === 'd').map(({ toPeerId }) => toPeerId).toSorted()
+                };
+            };
+
+            expect(await readWays(400)).toEqual({ copies: ['b', 'c'], confirmations: ['b'] });
+            expect(await readWays(600), 'the first resend').toEqual({ copies: ['b'], confirmations: ['b'] });
+            expect(await readWays(1_000), 'the second resend').toEqual({ copies: ['b', 'c'], confirmations: ['b', 'c'] });
+            expect(await readWays(2_000), 'a later one').toEqual({ copies: ['b'], confirmations: ['b'] });
+        });
+    });
+
+    it('confirms what goes again in few frames, as what came first', async () => {
+        const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
+        room.loses = () => true;
+        for (let index = 0; index < 20; index += 1) {
+            await room.page('a').enqueue(createRoomSend('a', `message ${index}`));
+        }
+        await room.run(100);
+        room.loses = () => false;
+        await room.run(1_500);
+
+        expect(room.deliveredIds('b')).toHaveLength(20);
+        expect(room.carried.filter(isConfirmation).length).toBeLessThan(6);
     });
 
     describe('to a page that joined while earlier messages are still open', () => {

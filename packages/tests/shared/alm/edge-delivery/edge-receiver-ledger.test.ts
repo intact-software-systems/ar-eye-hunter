@@ -23,7 +23,7 @@ function toCopy(position: number, copy: Partial<EdgeReceiverLedger.Copy> = {}): 
         stream: 's',
         position,
         lowestOpenPosition: 1,
-        isResend: false,
+        takesEveryWay: false,
         ...copy
     };
 }
@@ -42,7 +42,8 @@ describe('the receiver ledger of edge delivery', () => {
                 ranges: [[1, 1]],
                 latest: { position: 1, heldMs: 3 },
                 asksThrough: undefined
-            }]
+            }],
+            takesEveryWay: false
         }]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
@@ -63,14 +64,18 @@ describe('the receiver ledger of edge delivery', () => {
         ]);
     });
 
-    it('answers a repeat at once, since its sender waited in vain', () => {
+    it('answers a repeat as it does a first copy, and every way when that came every way', () => {
         const ledger = createLedger();
         ledger.acceptCopy(toCopy(1), START_MS);
         ledger.takeDueConfirmations(START_MS);
 
-        ledger.acceptCopy(toCopy(1, { isResend: true }), START_MS + 50);
+        ledger.acceptCopy(toCopy(1, { takesEveryWay: true }), START_MS + 50);
+        ledger.acceptCopy(toCopy(2), START_MS + 60);
 
-        expect(ledger.takeDueConfirmations(START_MS + 50)).toMatchObject([{ statements: [{ ranges: [[1, 1]] }] }]);
+        expect(ledger.takeDueConfirmations(START_MS + 199)).toEqual([]);
+        expect(ledger.takeDueConfirmations(START_MS + 200)).toMatchObject([{ statements: [{ ranges: [[1, 2]] }], takesEveryWay: true }]);
+        ledger.acceptCopy(toCopy(3), START_MS + 300);
+        expect(ledger.takeDueConfirmations(START_MS + 400)).toMatchObject([{ takesEveryWay: false }]);
     });
 
     it('asks for a gap once it outlasts reordering, and not when the missing copy came meanwhile', () => {

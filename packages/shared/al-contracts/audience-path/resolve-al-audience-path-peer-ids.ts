@@ -1,6 +1,6 @@
 import type { ALMessage } from '../al-contract.ts';
 import type { ALLayoutChildCandidates, ALOverlayAdjacency } from '../resolve-al-owned-child-peer-ids.ts';
-import { isALEdgeDeliveryFrame } from './al-edge-delivery-type-ids.ts';
+import { isALEdgeDeliveryFrame, isALEdgeEveryWayFrame } from './al-edge-delivery-type-ids.ts';
 import { isALSessionPlaced } from './is-al-session-placed.ts';
 
 export interface ResolveALAudiencePathPeerIdsInput {
@@ -20,12 +20,12 @@ export interface ResolveALAudiencePathPeerIdsInput {
  * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
  * left. Beside an open neighbour, one whose link is closed stays in the answer when no other way leads to its recipient.
  * Empty when no open neighbour leads to a recipient this peer owes: the frame's two ends repair that sooner, and cheaper,
- * than every neighbour carrying it. Undefined for any other message, and where no layout places a recipient, which leaves
- * the choice to the caller.
+ * than every neighbour carrying it. Undefined for any other message, for a frame that is to take every way, and where no
+ * layout places a recipient, which leaves the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { layouts, msg, recipientPeerIds } = input;
-    if (!isALEdgeDeliveryFrame(msg)) {
+    if (!isALEdgeDeliveryFrame(msg) || isALEdgeEveryWayFrame(msg)) {
         return undefined;
     }
     const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id.senderId, recipientPeerIds, layout));
