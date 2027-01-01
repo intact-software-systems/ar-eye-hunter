@@ -1,6 +1,6 @@
 import type { ALMessage } from '../al-contract.ts';
 import type { ALLayoutChildCandidates, ALOverlayAdjacency } from '../resolve-al-owned-child-peer-ids.ts';
-import { isALEdgeDeliveryFrame, isALEdgeEveryWayFrame } from './al-edge-delivery-type-ids.ts';
+import { isALEdgeCopy, isALEdgeDeliveryFrame, isALEdgeEveryWayFrame } from './al-edge-delivery-type-ids.ts';
 import { isALSessionPlaced } from './is-al-session-placed.ts';
 
 export interface ResolveALAudiencePathPeerIdsInput {
@@ -15,9 +15,9 @@ export interface ResolveALAudiencePathPeerIdsInput {
 }
 
 /**
- * The next hops of an edge delivery frame that names fewer than half of the sessions its layout places: one shortest
- * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
- * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
+ * The next hops of an edge delivery frame: one shortest path to each recipient instead of every way there is, which in a
+ * mesh is the whole room (D1370). A copy that names half or more of the sessions its layout places takes every way, as
+ * today's sends to the room do; a confirmation takes its paths however many senders it names. The accepted layout decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
  * left. Beside an open neighbour, one whose link is closed stays in the answer when no other way leads to its recipient.
  * Empty when no open neighbour leads to a recipient this peer owes: the frame's two ends repair that sooner, and cheaper,
  * than every neighbour carrying it. Undefined for any other message, for a frame that is to take every way, and where no
@@ -28,7 +28,7 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
     if (!isALEdgeDeliveryFrame(msg) || isALEdgeEveryWayFrame(msg)) {
         return undefined;
     }
-    const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id.senderId, recipientPeerIds, layout));
+    const layoutPaths = layouts.map((layout) => toLayoutPaths(msg, recipientPeerIds, layout));
     const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.pathPeerIds ?? []));
     const [acceptedPathPeerIds, replacedPathPeerIds] = layoutPaths.map((paths) =>
         paths && resolveLayoutPathPeerIds(input, paths, onPathPeerIds)
@@ -46,19 +46,20 @@ interface LayoutPaths {
     readonly pathPeerIds: readonly string[];
 }
 
-/** Undefined when the layout does not place this peer, the origin or any recipient, or when half of it or more is named. */
+/** Undefined when the layout does not place this peer, the origin or any recipient, or when a copy names half of it or more. */
 function toLayoutPaths(
-    originPeerId: string,
+    msg: ALMessage,
     recipientPeerIds: readonly string[],
     { ownablePeerIds, adjacency }: ALLayoutChildCandidates
 ): LayoutPaths | undefined {
     if (adjacency === undefined) {
         return undefined;
     }
+    const originPeerId = msg.id.senderId;
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
     if (
-        recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length ||
+        (isALEdgeCopy(msg) && recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length) ||
         !isALSessionPlaced(nextHopsBySessionId, originPeerId) ||
         !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
         placedPeerIds.length === 0

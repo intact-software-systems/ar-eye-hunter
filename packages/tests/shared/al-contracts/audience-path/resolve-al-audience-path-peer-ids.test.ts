@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import {
+    AL_EDGE_CONFIRMATION_TYPE_ID,
+    AL_EDGE_COPY_TYPE_ID,
+    AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID,
+    AL_EDGE_EVERY_WAY_COPY_TYPE_ID
+} from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { resolveALOwnedChildPeerIds } from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
 
 type NextHops = Readonly<Record<string, readonly string[]>>;
@@ -198,6 +203,24 @@ describe('an unreceipted multicast carried through a mesh of 30', () => {
         expect(recipients.every((peerId) => carried.reached.has(peerId))).toBe(true);
         expect(carried.frames).toBe(carried.reached.size - 1);
     });
+
+    it.each([7, 15, 29])('carries a confirmation that names %i senders over paths alone', (count) => {
+        const recipients = sessionIds.slice(1, count + 1);
+        const carried = carry({ origin: 's0', recipients, layoutOf: () => mesh, closed: [], typeId: AL_EDGE_CONFIRMATION_TYPE_ID });
+
+        expect(recipients.every((peerId) => carried.reached.has(peerId))).toBe(true);
+        expect(carried.frames).toBe(carried.reached.size - 1);
+    });
+
+    it.each([AL_EDGE_EVERY_WAY_COPY_TYPE_ID, AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID])(
+        'carries a frame of the type %s on every way, as any other message',
+        (typeId) => {
+            const input = { origin: 's0', recipients: ['s11'], layoutOf: () => mesh, closed: [] };
+
+            expect(carry({ ...input, typeId })).toEqual(carry({ ...input, typeId: 'chat.v1' }));
+            expect(carry({ ...input, typeId }).frames).toBeGreaterThan(carry(input).frames);
+        }
+    );
 
     it('reaches each recipient around any one closed link', () => {
         const links = sessionIds.flatMap((left) => mesh[left]!.map((right) => [left, right] as const));
