@@ -170,7 +170,7 @@ describe('the children a peer owns for an edge delivery frame to a small part of
         })).toEqual(['x']);
     });
 
-    it('leaves the choice to the wider rule when the accepted layout does not place the recipient', () => {
+    it('takes the path of the replaced layout when the accepted one does not place the recipient', () => {
         const accepted: NextHops = { o: ['a', 'b'], a: ['o', 'b'], b: ['o', 'a'] };
 
         expect(resolveALOwnedChildPeerIds(createMulticast(['x'], AL_EDGE_COPY_TYPE_ID), {
@@ -179,7 +179,7 @@ describe('the children a peer owns for an edge delivery frame to a small part of
             overlayNeighborPeerIds: accepted.o,
             overlayNextHopsBySessionId: accepted,
             previousOverlayLayout: { neighborPeerIds: MESH.o!, nextHopsBySessionId: MESH }
-        })).toEqual(['a', 'b', 'c']);
+        })).toEqual(['a']);
     });
 });
 
@@ -220,17 +220,62 @@ describe('an unreceipted multicast carried through a mesh of 30', () => {
         expect(carried.frames).toBeGreaterThan(carry(input).frames);
     });
 
-    it('carries the answer to it on one other way, past any link that loses the first one or the copies to its author', () => {
-        const linksOf = (origin: string, recipient: string, typeId?: string) =>
-            carry({ origin, recipients: [recipient], layoutOf: () => mesh, closed: [], typeId }).links;
+    it('carries the answer to it on two ways, past any one link that is open and loses everything and any such page', () => {
         for (const author of sessionIds.slice(1)) {
-            const answer = linksOf(author, 's0', AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID);
-            const first = [...linksOf(author, 's0', AL_EDGE_CONFIRMATION_TYPE_ID), ...linksOf('s0', author)];
+            const input = { origin: author, recipients: ['s0'], layoutOf: () => mesh, closed: [], typeId: AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID };
+            const answer = carry(input);
+            expect(answer.frames).toBeLessThanOrEqual(2 * computeDistance(mesh, author, 's0') + 4);
 
-            expect(answer.at(-1)).toMatch(/>s0$/);
-            expect(answer.length).toBeLessThanOrEqual(computeDistance(mesh, author, 's0') + 4);
-            expect(answer.filter((link) => first.includes(link) || first.includes(link.split('>').toReversed().join('>')))).toEqual([]);
+            const isLost = (loses: (link: string) => boolean) => !carry({ ...input, loses }).reached.has('s0');
+            expect(answer.links.filter((lost) => isLost((link) => link === lost))).toEqual([]);
+            const relays = [...answer.reached].filter((peerId) => peerId !== author && peerId !== 's0');
+            expect(relays.filter((relay) => isLost((link) => link.startsWith(`${relay}>`)))).toEqual([]);
         }
+    });
+
+    it('carries an answer that names several senders to each of them past any one such link', () => {
+        const input = {
+            origin: 's0',
+            recipients: ['s3', 's11', 's16', 's25'],
+            layoutOf: () => mesh,
+            closed: [],
+            typeId: AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
+        };
+        const missed = carry(input).links.flatMap((lost) => {
+            const { reached } = carry({ ...input, loses: (link) => link === lost });
+            return input.recipients.filter((peerId) => !reached.has(peerId)).map((peerId) => `${peerId} without ${lost}`);
+        });
+
+        expect(missed).toEqual([]);
+    });
+
+    describe('while two layouts are in force', () => {
+        const older = createRingMesh(sessionIds.map((_, index) => `s${index * 11 % 30}`));
+        /** Confirms from `s0` to each other page; of every four pages, `knowOlderAlone` have not heard of the accepted layout. */
+        const confirmToEach = (knowOlderAlone: number) =>
+            sessionIds.slice(1).map((recipient) => {
+                const isBehind = (peerId: string) => Number(peerId.slice(1)) % 4 < knowOlderAlone;
+                const { reached, frames } = carry({
+                    origin: 's0',
+                    recipients: [recipient],
+                    layoutOf: (peerId) => isBehind(peerId) ? older : mesh,
+                    previousLayoutOf: (peerId) => isBehind(peerId) ? undefined : older,
+                    closed: [],
+                    typeId: AL_EDGE_CONFIRMATION_TYPE_ID
+                });
+                return { isReached: reached.has(recipient), frames, distance: computeDistance(mesh, 's0', recipient) };
+            });
+
+        it('takes the shortest way of the accepted one alone', () => {
+            expect(confirmToEach(0).filter(({ isReached, frames, distance }) => !isReached || frames !== distance)).toEqual([]);
+        });
+
+        it.each([1, 2, 3])('still takes few links when %i of 4 pages know only the older one', (knowOlderAlone) => {
+            const confirmed = confirmToEach(knowOlderAlone);
+
+            expect(confirmed.filter(({ isReached }) => !isReached).length).toBeLessThanOrEqual(1);
+            expect(confirmed.reduce((sum, { frames }) => sum + frames, 0) / confirmed.length).toBeLessThan(8);
+        });
     });
 
     it.each([AL_EDGE_COPY_TYPE_ID, AL_EDGE_CONFIRMATION_TYPE_ID, AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID])(
@@ -362,12 +407,15 @@ interface CarryInput {
     readonly origin: string;
     readonly recipients: readonly string[];
     readonly layoutOf: (peerId: string) => NextHops;
+    readonly previousLayoutOf?: (peerId: string) => NextHops | undefined;
     readonly closed: readonly (readonly [string, string])[];
+    /** The links, as `from>to`, that are open and lose what is sent. */
+    readonly loses?: (link: string) => boolean;
     readonly typeId?: string;
 }
 
 /** Carries one message until no page owns a further child. As on the wire, a page forwards its first copy only. */
-function carry({ origin, recipients, layoutOf, closed, typeId }: CarryInput) {
+function carry({ origin, recipients, layoutOf, previousLayoutOf, closed, loses, typeId }: CarryInput) {
     const isOpen = (left: string, right: string) => !closed.some(([one, other]) => (one === left && other === right) || (one === right && other === left));
     const message = createMulticast(recipients, typeId ?? AL_EDGE_COPY_TYPE_ID, origin);
     const reached = new Set([origin]);
@@ -376,7 +424,9 @@ function carry({ origin, recipients, layoutOf, closed, typeId }: CarryInput) {
     for (let copy = pending.shift(); copy !== undefined; copy = pending.shift()) {
         const { self, from } = copy;
         const layout = layoutOf(self);
-        const connectedPeerIds = layout[self]!.filter((peerId) => isOpen(self, peerId));
+        const previous = previousLayoutOf?.(self);
+        const neighbourPeerIds = [...new Set([...layout[self]!, ...previous?.[self] ?? []])];
+        const connectedPeerIds = neighbourPeerIds.filter((peerId) => isOpen(self, peerId));
         const children = resolveALOwnedChildPeerIds(
             { ...message, diagnostics: { visitedPeerIds: copy.visited } },
             {
@@ -385,12 +435,13 @@ function carry({ origin, recipients, layoutOf, closed, typeId }: CarryInput) {
                 fromPeerId: from,
                 connectedPeerIds,
                 overlayNeighborPeerIds: layout[self],
-                overlayNextHopsBySessionId: layout
+                overlayNextHopsBySessionId: layout,
+                previousOverlayLayout: previous && { neighborPeerIds: previous[self]!, nextHopsBySessionId: previous }
             }
         ).filter((peerId) => connectedPeerIds.includes(peerId));
         const visited = [...copy.visited, self, ...children];
         links.push(...children.map((child) => `${self}>${child}`));
-        for (const child of children.filter((peerId) => !reached.has(peerId))) {
+        for (const child of children.filter((peerId) => !reached.has(peerId) && !loses?.(`${self}>${peerId}`))) {
             reached.add(child);
             pending.push({ self: child, from: self, visited });
         }
