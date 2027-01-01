@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RallarMessageHandle, RallarTypedWsSendOptions } from '@shared-web/browser/rallar-core.ts';
-import type { RallarRoomRealtimeSendResult } from '@shared-web/browser/rallar-realtime.ts';
+import type {
+    RallarRealtimeListener,
+    RallarRealtimeMessage,
+    RallarRoomRealtimeSendResult
+} from '@shared-web/browser/rallar-realtime.ts';
 
 import { computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 import { TOWN_MATCH_BUILD, TOWN_MATCH_PROTOCOL, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
@@ -52,6 +56,11 @@ function recordWs(
             return send(attempts.length);
         }
     };
+}
+
+function createRtcMessage(content: object): RallarRealtimeMessage<string> {
+    const data = JSON.stringify(content);
+    return { peerId: 'bob', laneId: 'realtime', data, event: new MessageEvent('message', { data }), receivedAtEpochMs: 0 };
 }
 
 describe('RTC-first game transport with scoped WS fallback', () => {
@@ -180,17 +189,101 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         transport.stop();
     });
 
-    it('keeps checkpoint agreement on WS even when RTC is ready', async () => {
+    it('gives agreement to RTC alone for a peer it hears there, and repeats it over both', async () => {
+        let nowMs = 0;
+        let receiveRtc: RallarRealtimeListener<string> = () => {};
         const attempts: WsAttempt[] = [];
-        const checkpoint: TownMatchFrame = { ...frame, action: { kind: 'commit', digest: 'a'.repeat(64), proposalSequence: 4 } };
+        const rtcKeys: (string | undefined)[] = [];
+        const transport = new TownMatchTransport({
+            timers: { nowMs: () => nowMs },
+            messages: recordWs(attempts, admittedWs),
+            realtime: {
+                on: (listener) => {
+                    receiveRtc = listener;
+                    return () => {};
+                },
+                send: async (_wire, options) => {
+                    rtcKeys.push(options?.key);
+                    return sent;
+                }
+            }
+        });
+        const nextAck: TownMatchFrame = { ...ack, sequence: 6, action: { kind: 'ack', digest: 'b'.repeat(64), proposalSequence: 5 } };
+        transport.start(async () => {});
+        await receiveRtc(createRtcMessage(frame));
+        await transport.write(ack, ['bob']);
+        await transport.write(nextAck, ['bob', 'carol']);
+        expect(attempts).toEqual([
+            { wire: JSON.stringify(nextAck), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 2000, reliability: 'best-effort', ack: 'none' } }
+        ]);
+        expect(new Set(rtcKeys).size).toBe(2);
+
+        nowMs = 999;
+        await transport.write(ack, ['bob']);
+        expect(rtcKeys).toHaveLength(2);
+        nowMs = 1000;
+        await transport.write(ack, ['bob']);
+        expect(rtcKeys).toHaveLength(3);
+        expect(attempts.slice(1).map(({ wire, options }) => [wire, options?.recipientPeerIds])).toEqual([[JSON.stringify(ack), ['bob']]]);
+        transport.stop();
+    });
+
+    it('gives agreement to both carriers for a peer whose link takes it but has been silent', async () => {
+        let nowMs = 0;
+        let receiveRtc: RallarRealtimeListener<string> = () => {};
+        const attempts: WsAttempt[] = [];
+        const transport = new TownMatchTransport({
+            timers: { nowMs: () => nowMs },
+            messages: recordWs(attempts, admittedWs),
+            realtime: {
+                on: (listener) => {
+                    receiveRtc = listener;
+                    return () => {};
+                },
+                send: async () => sent
+            }
+        });
+        transport.start(async () => {});
+        const nextAck = (proposalSequence: number): TownMatchFrame => ({ ...ack, action: { kind: 'ack', digest: 'a'.repeat(64), proposalSequence } });
+        await transport.write(nextAck(1), ['bob']);
+        expect(attempts).toHaveLength(1);
+        await receiveRtc(createRtcMessage(frame));
+        nowMs = 2000;
+        await transport.write(nextAck(2), ['bob']);
+        expect(attempts).toHaveLength(1);
+        nowMs = 2001;
+        // One WS send serves the silent peer and the peer RTC does not take it for: the server counts sends (D1237).
+        await transport.write(nextAck(3), ['bob', 'carol']);
+        expect(attempts.map(({ options }) => options?.recipientPeerIds)).toEqual([['bob'], ['bob', 'carol']]);
+        transport.stop();
+    });
+
+    it('receives every kind of frame over RTC from the peer the link belongs to, for the room the frame names', async () => {
+        let receiveRtc: RallarRealtimeListener<string> = () => {};
+        const receptions: TownMatchTransport.Reception[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            messages: recordWs(attempts, unavailableWs),
-            realtime: { on: () => () => {}, send: async () => sent }
+            messages: recordWs([], admittedWs),
+            realtime: {
+                on: (listener) => {
+                    receiveRtc = listener;
+                    return () => {};
+                },
+                send: async () => sent
+            }
         });
-        await expect(transport.write(checkpoint, ['bob'])).rejects.toThrow('WS unavailable');
-        expect(attempts[0].options?.ttlMs).toBe(2000);
-        expect(JSON.parse(attempts[0].wire)).toEqual(checkpoint);
+        transport.start(async (reception) => {
+            receptions.push(reception);
+        });
+        for (const received of [ack, frame, {}]) {
+            await receiveRtc(createRtcMessage(received));
+        }
+        expect(receptions).toEqual([ack, frame].map((received) => ({
+            frame: received,
+            senderId: 'bob',
+            targetRoomRef: frame.roomRef,
+            transport: 'rtc'
+        })));
         transport.stop();
     });
 
@@ -212,7 +305,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
                         : { kind: 'failed', detail: 'offline' }
                 ).handle;
             }),
-            realtime: { on: () => () => {}, send: async () => sent }
+            realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
         });
 
         await expect(transport.write(ack, ['bob'])).rejects.toThrow();
@@ -229,7 +322,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const transport = new TownMatchTransport({
             timers: { nowMs: () => now },
             messages: recordWs(attempts, (attempt) => attempt === 1 ? pending.handle : admittedWs()),
-            realtime: { on: () => () => {}, send: async () => sent }
+            realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
         });
         const pump = transport.write(ack, ['bob']);
         const outcome = await Promise.race([
@@ -262,7 +355,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const transport = new TownMatchTransport({
             timers: { nowMs: () => now },
             messages: recordWs(attempts, admittedWs),
-            realtime: { on: () => () => {}, send: async () => sent }
+            realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
         });
         async function pump(sequence: number, recipients: readonly string[]) {
             await transport.write({ ...ack, sequence }, recipients);

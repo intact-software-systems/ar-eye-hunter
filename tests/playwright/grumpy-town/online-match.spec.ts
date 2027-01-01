@@ -21,6 +21,7 @@ import {
     registerPlayer,
     startTownMatch
 } from './match-browser.ts';
+import { keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 interface MatchTrafficFrame {
     readonly player: number;
@@ -99,6 +100,7 @@ for (const departure of ['temporary', 'expired', 'voluntary']) {
     test(`a reopened player browser respects a ${departure} departure`, async ({ browser }) => {
         test.setTimeout(90000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+        await Promise.all(contexts.map(keepMatchOnWebSocket));
         const [alice, bob, carol] = await Promise.all(contexts.map((context) => context.newPage()));
         const traffic: string[] = [];
         let expiredSeatProposed = false;
@@ -188,6 +190,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
                     hasTouch: true
                 })
             ));
+            await Promise.all(contexts.map(keepMatchOnWebSocket));
             const pages = await Promise.all(contexts.map((context) => context.newPage()));
             const [alice, bob, carol] = pages;
             let offline = false;
@@ -316,6 +319,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
 test('the same match continues after its host briefly disconnects with a proposal outstanding', async ({ browser }) => {
     test.setTimeout(60000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const [alice, bob] = pages;
     const traffic: string[] = [];
@@ -385,6 +389,7 @@ for (const missed of ['the opening of a new round', 'that nobody else saw the ro
     test(`a host that missed ${missed} joins the lobby of the player who took over`, async ({ browser }) => {
         test.setTimeout(120000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+        await Promise.all(contexts.map(keepMatchOnWebSocket));
         const pages = await Promise.all(contexts.map((context) => context.newPage()));
         const [alice, bob] = pages;
         const cutAtStart = missed === 'that nobody else saw the round start';
@@ -494,6 +499,7 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
     test.setTimeout(120000);
     const first = await browser.newContext();
     const second = await browser.newContext();
+    await keepMatchOnWebSocket(second);
     let dropMatchMessages = false;
     let dropped = 0;
     await second.routeWebSocket(/\/api\/ws\//, (socket) => {
@@ -576,6 +582,7 @@ for (const fault of ['silent network loss', 'a lost last confirmation', 'browser
     test(`a host returning from ${fault} preserves a shared interrupted outcome`, async ({ browser }) => {
         test.setTimeout(90000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+        await Promise.all(contexts.map(keepMatchOnWebSocket));
         const pages = await Promise.all(contexts.map((context) => context.newPage()));
         const [alice, bob] = pages;
         const traffic: string[] = [];
@@ -663,6 +670,7 @@ for (const fault of ['silent network loss', 'a lost last confirmation', 'browser
 test('an old host returns as an observer after two survivors appoint a replacement', async ({ browser }) => {
     test.setTimeout(90000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const [alice, bob, carol] = pages;
     const traffic: string[] = [];
@@ -732,6 +740,7 @@ test('an old host returns as an observer after two survivors appoint a replaceme
 test('two surviving players continue the same round after the appointed host closes', async ({ browser }) => {
     test.setTimeout(90000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const [alice, bob, carol] = pages;
     const traffic: string[] = [];
@@ -854,6 +863,7 @@ for (const roomRead of ['stalled', 'missing'] as const) {
         test.setTimeout(90000);
         const first = await browser.newContext();
         const second = await browser.newContext();
+        await keepMatchOnWebSocket(second);
         let dropMatchMessages = false;
         let stalledReads = 0;
         await second.routeWebSocket(/\/api\/ws\//, (socket) => {
@@ -902,6 +912,7 @@ for (const roomRead of ['stalled', 'missing'] as const) {
 test('a stalled recovery read does not prevent live peers from confirming the same round', async ({ browser }) => {
     test.setTimeout(60000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const [alice, bob] = await Promise.all(contexts.map((context) => context.newPage()));
     let withholdFrames = false;
     let stalledReads = 0;
@@ -952,6 +963,7 @@ test('a stalled recovery read does not prevent live peers from confirming the sa
 test('a missed commit settles when a newcomer arrives before the next checkpoint is ready', async ({ browser }) => {
     test.setTimeout(60000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const [alice, bob, charlie] = await Promise.all(contexts.map((context) => context.newPage()));
     const traffic: string[] = [];
     [alice, bob, charlie].forEach((page, index) => recordMatchTraffic(page, index, traffic));

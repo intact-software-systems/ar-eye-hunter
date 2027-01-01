@@ -139,7 +139,10 @@ and compact host poses are published at up to 20 Hz, or at most 10 Hz while any
 recipient needs WebSocket, because the server drops a player's messages above 20 a second
 and the checkpoints need their share (D1237). A guest addresses its controls to the host
 only. Poses do not wait for checkpoint acknowledgements. The host still decides all gameplay. Scores, town
-interactions, results and recovery remain on acknowledged WS checkpoints.
+interactions, results and recovery remain on acknowledged checkpoints. Their messages, and a player's readiness,
+take the same way as live movement, so a slow server does not hold up a town whose players are connected directly.
+RTC neither repeats what it loses nor tells that a link is dead, so such a message goes over both RTC and WebSocket
+when it is repeated after a second, and to a player not heard over RTC for two seconds.
 Receiver checks bind every frame to the full room, current host epoch, match and
 session. Pose sequences/ticks cannot rewind; stale poses expire after 250 ms.
 Local prediction now uses live host movement/dash state as its base, with a 300 ms
@@ -278,7 +281,7 @@ physical Safari behavior. The development server's HTTPS/proxy options follow
 - `online/online-match.ts`: current-room match lifetime, ready/start controls and gameplay mount.
 - `match/match-room.ts`: current room sessions, authority relay, bounded refresh and eligible appointment.
 - `match/match-session.ts`: authenticated room traffic, checkpoint exchange and recovery lifecycle.
-- `match/match-transport.ts`: RTC-first live frames, missing-recipient WS fallback and subscriptions; agreement remains WS.
+- `match/match-transport.ts`: RTC-first frames, missing-recipient WS fallback, agreement repeats and subscriptions.
 - `match/match-live-poses.ts`: bounded latest host pose observation, independent of confirmed state.
 - `match/match-peer-presentation.ts`: Rallar Motion interpolation and collision-constrained remote poses.
 - `match/match-presentation.ts`: bounded local movement/dash prediction.

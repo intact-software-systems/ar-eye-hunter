@@ -1,5 +1,6 @@
 import type { RallarDirectorStatus } from '@shared-web/browser/director/rallar-director-facade.ts';
 import type { RallarMessage, RallarTypedPayloadListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarRealtimeListener } from '@shared-web/browser/rallar-realtime.ts';
 import type { RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { isRallarGroupDirectorSessionActive, readRallarGroupDirectorFromSnapshot } from '@shared/api/group-director.ts';
@@ -45,6 +46,7 @@ export type TownOutage = 'closed' | 'silent';
 interface TownPage {
     readonly match: TownMatchSession;
     readonly messageListeners: Set<RallarTypedPayloadListener<string>>;
+    readonly realtimeListeners: Set<RallarRealtimeListener<string>>;
     readonly socketListeners: Set<RallarWsLifecycleListener>;
     room: GroupSnapshot;
     outage: TownOutage | undefined;
@@ -52,10 +54,10 @@ interface TownPage {
 }
 
 /**
- * A town on simulated time: every page runs the game's own match session over WebSocket, and one room keeps presence
- * leases and appoints hosts by the server's succession rules. Simpler than the real one: a lost player leaves the room
- * only when its lease ends, pages hear of a room change at the same instant, and hosts send no heartbeat. A player's id
- * is also its session's.
+ * A town on simulated time: every page runs the game's own match session over WebSocket, or over direct links once a
+ * test opens them, and one room keeps presence leases and appoints hosts by the server's succession rules. Simpler than
+ * the real one: a lost player leaves the room only when its lease ends, pages hear of a room change at the same instant,
+ * and hosts send no heartbeat. A player's id is also its session's.
  */
 export class SimulatedTown {
     private readonly timers = createManualTimers(1_000_000);
@@ -70,6 +72,8 @@ export class SimulatedTown {
     private readonly extraDelaysMs = new Map<string, number>();
     private readonly roomNewsDelaysMs = new Map<string, number>();
     private readonly lastArrivals = new Map<string, number>();
+    private links: 'none' | 'open' | 'dead' = 'none';
+    private readonly linkDelaysMs = new Map<string, number>();
 
     constructor(owner: string) {
         this.room = createGroupSnapshotFixture({ ...ROOM, sessionIds: [owner] });
@@ -86,9 +90,10 @@ export class SimulatedTown {
             this.room = { ...this.room, members: [...this.room.members, member] };
         }
         const messageListeners = new Set<RallarTypedPayloadListener<string>>();
+        const realtimeListeners = new Set<RallarRealtimeListener<string>>();
         const socketListeners = new Set<RallarWsLifecycleListener>();
         const match = new TownMatchSession({
-            browser: this.createBrowser(player, messageListeners, socketListeners),
+            browser: this.createBrowser(player, { messageListeners, realtimeListeners, socketListeners }),
             timers: this.timers,
             subtle: crypto.subtle,
             newMatchId: () => `match-${this.matches += 1}`
@@ -96,6 +101,7 @@ export class SimulatedTown {
         this.pages.set(player, {
             match,
             messageListeners,
+            realtimeListeners,
             socketListeners,
             room: this.room,
             outage: undefined,
@@ -158,7 +164,17 @@ export class SimulatedTown {
         this.deliveryDelaysMs = delaysMs;
     }
 
-    /** What this player sends arrives this much later. */
+    /** `dead`: every direct link still takes what a page sends, and nothing of it arrives. */
+    setLinks(links: 'open' | 'dead'): void {
+        this.links = links;
+    }
+
+    /** What the sender gives its direct link to this recipient arrives after this long, instead of 30 ms. */
+    delayLink(sender: string, recipient: string, delayMs: number): void {
+        this.linkDelaysMs.set(`${sender}>${recipient}`, delayMs);
+    }
+
+    /** What this player sends through the server arrives this much later. */
     slowDown(player: string, delayMs: number): void {
         this.extraDelaysMs.set(player, delayMs);
     }
@@ -168,7 +184,7 @@ export class SimulatedTown {
         this.roomNewsDelaysMs.set(player, delayMs);
     }
 
-    /** This share of the messages never arrives. Which ones looks random and is the same in every run of a `seed`. */
+    /** This share of what goes through the server never arrives; which messages looks random and repeats for a `seed`. */
     loseDeliveries(share: number, seed: number): void {
         let state = seed;
         this.isLost = () => {
@@ -327,6 +343,27 @@ export class SimulatedTown {
         };
     }
 
+    /** Gives the message to the direct link of every other player, and answers whose link took it. */
+    private deliverDirectly(sender: string, payload: string): readonly string[] {
+        const reachable = this.links === 'none' ? [] : [...this.pages.keys()].filter((player) => player !== sender);
+        for (const recipient of this.links === 'open' ? reachable : []) {
+            this.timers.schedule(async () => {
+                const page = this.pageOf(recipient);
+                if (!page.outage) {
+                    const message = {
+                        peerId: sender,
+                        laneId: 'realtime',
+                        data: payload,
+                        event: new MessageEvent<string>('message', { data: payload }),
+                        receivedAtEpochMs: this.timers.nowMs()
+                    };
+                    await Promise.all([...page.realtimeListeners].map((listener) => listener(message)));
+                }
+            }, this.linkDelaysMs.get(`${sender}>${recipient}`) ?? 30);
+        }
+        return reachable;
+    }
+
     private deliver(sender: string, payload: string, recipients: readonly string[]): void {
         this.sent.push(payload);
         if (decodeTownMatchFrame(payload).right?.action.kind === this.nextLost) {
@@ -373,8 +410,7 @@ export class SimulatedTown {
 
     private createBrowser(
         player: string,
-        messageListeners: Set<RallarTypedPayloadListener<string>>,
-        socketListeners: Set<RallarWsLifecycleListener>
+        { messageListeners, realtimeListeners, socketListeners }: Pick<TownPage, 'messageListeners' | 'realtimeListeners' | 'socketListeners'>
     ) {
         const requireNetwork = () => {
             if (this.pageOf(player).outage) {
@@ -419,7 +455,20 @@ export class SimulatedTown {
                     }
                 })
             },
-            realtime: { room: () => ({ on: () => () => {}, send: async () => ({ results: [] }) }) },
+            realtime: {
+                room: () => ({
+                    on: (listener: RallarRealtimeListener<string>) => {
+                        realtimeListeners.add(listener);
+                        return () => realtimeListeners.delete(listener);
+                    },
+                    send: async (payload: string) => {
+                        const peerIds = this.pageOf(player).outage ? [] : this.deliverDirectly(player, payload);
+                        return {
+                            results: peerIds.map((peerId) => ({ peerId, laneId: 'realtime', result: { status: 'sent', bufferedAmount: 0 } }))
+                        };
+                    }
+                })
+            },
             rtc: { disconnectPeer() {} },
             ws: {
                 onLifecycle: (listener: RallarWsLifecycleListener) => {

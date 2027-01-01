@@ -5,6 +5,7 @@ import {
     registerPlayer,
     startTownMatch
 } from './match-browser.ts';
+import { keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 test('a foreground host keeps the same round after two heartbeat timeouts', async ({ browser }) => {
     test.setTimeout(60000);
@@ -85,6 +86,7 @@ test('a ready choice survives another player joining before the host can receive
     const charlie = await browser.newPage();
     let withholdReady = true;
     let held = false;
+    await keepMatchOnWebSocket(bob);
     await bob.routeWebSocket(/\/api\/ws\//, (socket) => {
         const server = socket.connectToServer();
         socket.onMessage((message) => {

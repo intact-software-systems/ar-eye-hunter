@@ -2,6 +2,8 @@ import { chromium, expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
 import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
+import { slowServerMessages } from '../slow-server-messages.ts';
+import { joinGuestTown, openGuestTown, startGuestRound } from './guest-town.ts';
 import { decodeMatchEnvelope, decodeMatchWire } from './match-browser.ts';
 import { installGrumpyTownRtcTrial } from './match-rtc-browser.ts';
 
@@ -366,6 +368,31 @@ test('a visiting guest reconnects its existing room after browser clock suspensi
         await expect.poll(async () => Number(await game.getAttribute('data-tick')), { timeout: 15000 })
             .toBeGreaterThan(previousTick + 35);
         await expect(phone.getByRole('button', { name: 'Dash and drop' })).toBeEnabled();
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+test('two players play together while the server takes longer to deliver than a match message lives', async ({ page, browser }) => {
+    test.setTimeout(120000);
+    const guest = await browser.newContext();
+    try {
+        const friend = await guest.newPage();
+        await slowServerMessages(page, 2500);
+        await slowServerMessages(friend, 2500);
+        const invitation = await openGuestTown(page);
+        await page.getByRole('button', { name: 'Host match', exact: true }).click();
+        await joinGuestTown(friend, invitation);
+        await startGuestRound(page, [page, friend]);
+
+        const hostGame = page.locator('#online-game');
+        const friendX = Number(await hostGame.getAttribute('data-peer-x'));
+        await friend.keyboard.down('KeyD');
+        await expect.poll(async () => Number(await hostGame.getAttribute('data-peer-x'))).toBeGreaterThan(friendX + 0.2);
+        await friend.keyboard.up('KeyD');
+        await friend.getByRole('button', { name: 'Dash and drop', exact: true }).click();
+        await expect(friend.locator('#online-game')).toHaveAttribute('data-dashes', '1');
     }
     finally {
         await guest.close();

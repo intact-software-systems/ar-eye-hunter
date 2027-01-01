@@ -68,6 +68,8 @@ export class TownMatchCheckpoints {
     private authority: TownMatchAuthority;
     private pending: TownMatchCheckpoints.Pending | undefined;
     private committed: TownCheckpoint | undefined;
+    /** Each player's latest acknowledgement of a proposal not seen here yet: direct links keep no order between senders. */
+    private readonly earlyAcknowledgements = new Map<string, TownCheckpointIdentity>();
     private recoverySessions = new Set<string>();
     private recoveryRequired = false;
     private retainedProposals: readonly TownCheckpoint[] = [];
@@ -120,7 +122,10 @@ export class TownMatchCheckpoints {
             return decision;
         }
         this.retainPendingProposal();
-        this.pending = { checkpoint, acknowledgements: [], commitReceived: false };
+        const acknowledgements = [...this.earlyAcknowledgements]
+            .filter(([, acknowledged]) => sameCheckpoint(acknowledged, checkpoint))
+            .map(([sessionId]) => sessionId);
+        this.pending = { checkpoint, acknowledgements, commitReceived: false };
         return Either.ofRight(true);
     }
 
@@ -132,6 +137,10 @@ export class TownMatchCheckpoints {
             return Either.ofRight(false);
         }
         if (!this.pending || !sameCheckpoint(this.pending.checkpoint, checkpoint)) {
+            const earlier = this.earlyAcknowledgements.get(senderId);
+            if (!earlier || isLaterCheckpoint(checkpoint, earlier)) {
+                this.earlyAcknowledgements.set(senderId, checkpoint);
+            }
             return Either.ofLeft('The acknowledgement does not name the outstanding checkpoint.');
         }
         this.pending = {
@@ -174,6 +183,7 @@ export class TownMatchCheckpoints {
         this.waitForReports.restart();
         this.authority = authority;
         this.retainPendingProposal();
+        this.earlyAcknowledgements.clear();
         this.recoverySessions.clear();
         this.recoveryCheckpoint = this.recoveryCheckpoint ?? this.committed;
         this.recoveryCommitWitness = false;
