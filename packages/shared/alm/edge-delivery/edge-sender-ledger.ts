@@ -98,7 +98,7 @@ export namespace EdgeSenderLedger {
 
     export interface DueWork<Message> {
         readonly copies: readonly Copy<Message>[];
-        /** The open sends that fell due for somebody, also for one who is not in the room and gets no copy. */
+        /** The sends whose times moved: due for somebody, also for one who is not in the room, or passed over a standstill. */
         readonly dueMsgIds: readonly string[];
         /** The sends whose time over this carrier is over, with who still owes a confirmation. */
         readonly unconfirmed: readonly Receipt<Message>[];
@@ -313,11 +313,13 @@ export class EdgeSenderLedger<Message> {
         if (nowMs < this.earliestDueAtMs) {
             return { copies: [], dueMsgIds: [], unconfirmed: [], expired: [] };
         }
-        this.open.forEach((opened) => passOverEdgeStandstill(opened, this.policy.resendWait.maxMs, nowMs));
+        const passedOver = [...this.open.values()]
+            .filter((opened) => passOverEdgeStandstill(opened, this.policy.resendWait.maxMs, nowMs))
+            .map(({ send }) => send.msgId);
         const ends = this.takeEnds(nowMs);
-        const resends = this.takeResends(readRoomSessionIds, nowMs);
+        const { copies, dueMsgIds } = this.takeResends(readRoomSessionIds, nowMs);
         this.earliestDueAtMs = computeEarliestEdgeDueAtMs(this.open.values());
-        return { ...resends, ...ends };
+        return { copies, dueMsgIds: [...passedOver, ...dueMsgIds], ...ends };
     }
 
     private takeEnds(nowMs: number): Pick<EdgeSenderLedger.DueWork<Message>, 'unconfirmed' | 'expired'> {

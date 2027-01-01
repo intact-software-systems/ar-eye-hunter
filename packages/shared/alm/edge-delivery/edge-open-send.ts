@@ -96,14 +96,15 @@ export function waitAsEdgeMeasured<Message>(
  * time without a page does not (D1406): the send ends as much later, and whoever is still missing gets a copy after one
  * more wait. Never two such waits in a row, so that a page whose timers are always that late sends too. A page that
  * stands still again only gets the time to read, and only once more, so that the fallback carrier has its turn.
+ * Answers whether the send's times moved.
  */
-export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, maxMs: number, nowMs: number): void {
+export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, maxMs: number, nowMs: number): boolean {
     if (opened.endsAtMs === undefined) {
-        return;
+        return false;
     }
     const standstillMs = nowMs - computeEarliestEdgeDueAtMs([opened]);
     if (standstillMs <= maxMs || opened.standstills === MAX_STANDSTILLS) {
-        return;
+        return false;
     }
     opened.standstills += 1;
     const creditMs = opened.standstills === 1 ? standstillMs : 0;
@@ -114,6 +115,7 @@ export function passOverEdgeStandstill<Message>(opened: EdgeOpenSend<Message>, m
             opened.owed.set(recipient, { ...owed, dueAtMs: nowMs + owed.waitMs, dueFor: 'standstill' });
         }
     }
+    return true;
 }
 
 /** Notes the frame of the newest copy, and answers those that no recipient waits for since. */

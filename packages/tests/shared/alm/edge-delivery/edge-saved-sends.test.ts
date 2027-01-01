@@ -186,6 +186,23 @@ describe('a saved room send over RTC whose page reloads', () => {
             expect(Math.abs(end!.atMs - sentAtMs - 8_000)).toBeLessThan(500);
         });
 
+        it('ends as if there was no reload when the page froze and reloads soon after it woke', async () => {
+            const room = createSavingRoom(sendingSessionIds);
+            room.loses = isSentByA;
+            const message = createSavedSend('hello');
+            const sentAtMs = Date.now();
+            await room.page('a').enqueue(message);
+            await room.freeze('a');
+            await room.run(6_000, 100);
+            await room.wake('a', 'timers');
+            await room.run(1_900, 100);
+            await room.reload('a');
+            await room.run(9_000, 100);
+
+            const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(Math.abs(end!.atMs - sentAtMs - 12_350)).toBeLessThan(500);
+        });
+
         it('has all its time still when the page reloads again and again before a copy could leave', async () => {
             const room = createSavingRoom(sendingSessionIds);
             await room.reload('a', { openingPeerIds: ['b', 'c'] });
