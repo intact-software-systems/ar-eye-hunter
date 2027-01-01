@@ -4,6 +4,7 @@ import {
     type RoomMoveListChange
 } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
+import type { RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
 
 import { availableGuestSnapshot } from '../../http/available-guest-snapshot.ts';
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
@@ -12,7 +13,6 @@ import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-r
 import { readRuntimeStateObservationsCurrent } from '../../runtime-state/postgres/read-runtime-state-observations-current.ts';
 import { writeRuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
-import type { RuntimeStateEntry } from '../../runtime-state/runtime-state-repository.ts';
 import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
 import { writeAppOutboxInserts } from '../app-outbox/app-outbox-insert.ts';
 import { validateComputedProjection } from '../computed-data-validation.ts';
@@ -23,7 +23,11 @@ import type { GroupStateRepository } from '../group-state/persistence/group-stat
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { computeRoomMoveListMutation, type RoomMoveListMutation } from './compute-room-move-list-mutation.ts';
-import { decodeRoomMoveListCommand, type RoomMoveListCommand } from './room-move-list-command.ts';
+import {
+    decodeRoomMoveListCommand,
+    toAdmittedRoomMoveListCommand,
+    type RoomMoveListCommand
+} from './room-move-list-command.ts';
 import type { RoomMoveListRepository } from './room-move-list-repository.ts';
 
 export namespace RoomMoveListService {
@@ -38,6 +42,8 @@ export namespace RoomMoveListService {
         >;
         readonly moveLists: RoomMoveListRepository;
         readonly nowEpochMs: () => number;
+        /** From 0 up to but not including 1. Nobody may be able to foresee it, because it shuffles what a deal hides. */
+        readonly random: () => number;
     }
 
     export interface Config {
@@ -56,8 +62,10 @@ export interface RoomMoveListRead {
         readonly session: RuntimeStateEntryValue<GroupPresenceSession> | null;
     } | null;
     readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
-    /** The moves of the list that this command would replace. */
-    readonly replacedMoves: readonly RuntimeStateEntry[];
+    /** The shares of the deal that a pass or a proof names. */
+    readonly shares: RuntimeStateEntryValue<RoomSharesRecord> | null;
+    /** The moves and shares of the list that this command would replace. */
+    readonly replacedRows: readonly RoomMoveListRepository.ReplacedRow[];
 }
 
 /** The room's shared move list and its players' result. The service orders, bounds and stores; it judges no move. */
@@ -80,7 +88,7 @@ export class RoomMoveListService {
             // The session is left out: a player who signs in again retries the same request.
             toLogicalCommand: ({ roomRef, principalId, requestId, change }) =>
                 encodeJsonWireValue({ roomRef, principalId, requestId, change }),
-            materialize: (command) => command,
+            materialize: (command) => toAdmittedRoomMoveListCommand(command, dependencies.random),
             encodeResult: (outcome) => encodeJsonWireValue(outcome),
             decodeResult: (outcome) => decodeRoomMoveListOutcome(outcome),
             writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
@@ -113,7 +121,10 @@ export class RoomMoveListService {
         const { moveLists, nowEpochMs } = this.dependencies;
         const { roomRef, change } = command;
         const room = await this.readRoom(roomRef, command.sessionId);
-        const list = await moveLists.findList(roomRef);
+        const deal = resolveNamedDeal(change);
+        const { list, shares } = deal === null
+            ? { list: await moveLists.findList(roomRef), shares: null }
+            : await moveLists.findListWithShares(roomRef, deal);
         const replaces = change.action === 'open' && list !== null && list.value.listId !== change.listId;
         return {
             command,
@@ -121,7 +132,8 @@ export class RoomMoveListService {
             nowEpochMs: nowEpochMs(),
             room,
             list,
-            replacedMoves: replaces ? await moveLists.readMoveEntries(roomRef) : []
+            shares,
+            replacedRows: replaces ? await moveLists.readReplacedRows(roomRef) : []
         };
     }
 
@@ -148,6 +160,18 @@ export class RoomMoveListService {
             group: { ...group, snapshot: { ...snapshot, activeSessions: sessions.map(({ value }) => value) } },
             session: sessions.find(({ value }) => value.sessionId === sessionId) ?? null
         };
+    }
+}
+
+/** The number of the deal whose shares decide about the change. */
+function resolveNamedDeal(change: RoomMoveListChange): number | null {
+    switch (change.action) {
+        case 'pass':
+            return change.deal;
+        case 'append':
+            return change.proof?.deal ?? null;
+        default:
+            return null;
     }
 }
 
