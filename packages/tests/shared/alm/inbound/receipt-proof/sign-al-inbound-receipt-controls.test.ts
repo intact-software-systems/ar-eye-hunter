@@ -451,7 +451,7 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         await fixture.runtime.ready();
 
         expect((await fixture.runtime.admitIncomingMessage(createReceiverUnicast('ws'), INBOUND_TEST_SOURCE)).right)
-            .toEqual({ kind: 'admitted' });
+            .toEqual({ kind: 'admitted', forwardsOnly: true });
 
         await readOwnControl(fixture, isOwnAck('subtree-complete-not-subscribed'));
         const controls = readSentControls(fixture).map(({ control }) => control);

@@ -96,7 +96,9 @@ export namespace ALInboundMessageRuntime {
     }
 
     export type Acceptance =
-        | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        | { readonly kind: 'resync-required' | 'disposed' | 'pending-admission'; }
+        /** `forwardsOnly`: this peer's own application does not get the message. */
+        | { readonly kind: 'admitted'; readonly forwardsOnly?: true; }
         /**
          * `own-echo`: at a WS client, its own message the server echoed back, which it never plans. `handed-on`: a copy
          * of a direct message the session's record of hand-overs still names.

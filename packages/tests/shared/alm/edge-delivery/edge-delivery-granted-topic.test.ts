@@ -142,3 +142,30 @@ describe.each(BOTH_SETTINGS)('a receipted send on a granted topic, which goes to
         expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'unsupported' });
     });
 });
+
+describe('a receipted send of a page that connected before its topic was granted, and sends it as on an open topic', () => {
+    function createLateGrantRoom(subscribedSessionIds: readonly string[]): EdgeRoom {
+        return new EdgeRoom({ layout: TREE, snapshot: createGrantedSnapshot(GRANTS), subscribedSessionIds, connectedBeforeGrantSessionIds: ['a'] });
+    }
+
+    it('reaches and counts everybody who subscribed', async () => {
+        const room = createLateGrantRoom(SESSION_IDS);
+        const message = createPublication('feed');
+        await room.page('a').enqueue(message);
+        await room.run(300);
+
+        expect(room.carried.some(({ message: frame }) => isALEdgeCopy(frame))).toBe(true);
+        expect(SESSION_IDS.map((sessionId) => room.deliveredIds(sessionId).length)).toEqual([0, 1, 1, 1, 1]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
+    it.each(['b', 'd'])('never counts a player (%s) whose application did not get it as having it', async (player) => {
+        const room = createLateGrantRoom(SESSION_IDS.filter((sessionId) => sessionId !== player));
+        const message = createPublication('feed');
+        await room.page('a').enqueue(message);
+        await room.run(9_000, 100);
+
+        expect(room.deliveredIds(player)).toEqual([]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ kind: 'receipt-exhausted', unconfirmedPeerIds: [player] });
+    });
+});

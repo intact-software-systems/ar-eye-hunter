@@ -3,7 +3,6 @@ import {
     toALGroupTargetKey,
     type ALMessage
 } from '../../al-contracts/al-contract.ts';
-import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import {
     isALEdgeCopy,
@@ -243,9 +242,9 @@ export class EdgeDelivery {
         this.dependencies.savedSends.remove(msgId);
     }
 
-    /** Takes a frame that the page's ingress admitted for itself. Any other message is not this ledger's. */
+    /** Takes a frame that the page's ingress admitted for its own application. Any other message is not this ledger's. */
     acceptFrame(frame: ALMessage): void {
-        if (!isALEdgeDeliveryFrame(frame) || !isNamed(frame, this.dependencies.selfSessionId)) {
+        if (!isALEdgeDeliveryFrame(frame)) {
             return;
         }
         if (isALEdgeCopy(frame)) {
@@ -426,10 +425,6 @@ function isPayloadWithRoomForStamp({ payload }: ALMessage): boolean {
 /** A leader receipt is always asked for by the message itself, never by a default of the page. */
 function toReceiptMode(message: ALMessage): 'leader' | 'receiver' {
     return resolveALRequestedAckAlgo(message) === 'leader' ? 'leader' : 'receiver';
-}
-
-function isNamed(frame: ALMessage, sessionId: string): boolean {
-    return resolveALFrozenMulticastAudience(frame.targets)?.recipientPeerIds.includes(sessionId) ?? false;
 }
 
 function toCapacityRefusal(message: ALMessage, limit: EdgeSenderLedger.Limit): ALOutboundEnqueueResult {

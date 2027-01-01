@@ -381,7 +381,9 @@ export class WebRtcRxStreamerService {
             endTurn();
             if (acceptance?.kind === 'admitted') {
                 this.multicast.acceptAdmission(message, arrivalContext);
-                this.dependencies.edgeDelivery?.acceptFrame(message);
+                if (!acceptance.forwardsOnly) {
+                    this.dependencies.edgeDelivery?.acceptFrame(message);
+                }
             }
             if (
                 !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||

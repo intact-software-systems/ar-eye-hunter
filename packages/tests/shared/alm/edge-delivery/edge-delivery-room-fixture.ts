@@ -30,6 +30,8 @@ export interface EdgeRoomInput {
     readonly snapshot?: GroupSnapshot;
     /** The sessions whose tab subscribed to `PUBLICATION_TOPIC_ID`, which every page then reads as granted; absent, no topic is granted. */
     readonly subscribedSessionIds?: readonly string[];
+    /** The sessions that connected before `PUBLICATION_TOPIC_ID` was granted and still read it as open; absent, none. */
+    readonly connectedBeforeGrantSessionIds?: readonly string[];
     readonly policy?: EdgeDeliveryPolicy;
     /** The sessions whose own receipted sends go the edge way; absent, all. Each of the others knows the frames too. */
     readonly sendingSessionIds?: readonly string[];
@@ -109,6 +111,7 @@ export class EdgeRoom {
             layout,
             snapshot,
             subscribedSessionIds,
+            connectedBeforeGrantSessionIds = [],
             policy,
             sendingSessionIds,
             olderSessionIds = [],
@@ -123,7 +126,8 @@ export class EdgeRoom {
             selfPeerId: sessionId,
             snapshot: snapshot ?? createOriginSnapshot(Object.keys(layout), 4),
             neighbourPeerIds,
-            grantedTopics: subscribedSessionIds && createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+            grantedTopics: subscribedSessionIds &&
+                createRtcGrantedTopicsFixture(connectedBeforeGrantSessionIds.includes(sessionId) ? [] : [PUBLICATION_TOPIC_ID]),
             topicSubscriptions: createRtcTopicSubscriptionsFixture(subscribedSessionIds?.includes(sessionId) ? [PUBLICATION_TOPIC_ID] : []),
             openingPeerIds,
             onSettlement: (settlement) => {
