@@ -1,4 +1,4 @@
-:root { font-family: 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif; color: #2d332c; background: #d8d0b7; font-synthesis: none; }
+:root { font-family: 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif; color: #2d332c; background: #d8d0b7; font-synthesis: none; --save-app-paper: #e9e3cd; --save-app-ink: #2d332c; }
 * { box-sizing: border-box; }
 body { margin: 0; overscroll-behavior: none; }
 button, a { -webkit-tap-highlight-color: transparent; }

@@ -42,7 +42,8 @@ export function advanceFrame({ playback, seconds, driving, reunion }: FrameInput
 
 export function pollPlayerInput(input: PlayerInput, seconds: number, paused: boolean) {
     const dialog = document.querySelector('dialog[open]');
-    if (paused || dialog?.hasAttribute('data-block-gameplay')) {
+    // The offer to save the app is shared with other games, so its dialog has no mark of this game's own.
+    if (paused || dialog?.matches('[data-block-gameplay], save-app-offer dialog')) {
         input.clear();
     }
     else if (document.hidden || !document.hasFocus() || dialog) {

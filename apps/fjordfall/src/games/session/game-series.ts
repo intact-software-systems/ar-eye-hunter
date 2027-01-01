@@ -1,6 +1,12 @@
 import type { Score } from '../game-definition.ts';
 
 const pauseTicks = 180;
+const nextRound = ' · Next round in ';
+
+/** A result also stands between two rounds. A guest in a room sees the status alone, so the text itself has to tell. */
+export function hasGameEnded(result: string): boolean {
+    return result !== '' && !result.includes(nextRound);
+}
 
 export class GameSeries {
     private readonly points = new Map<string, number>();
@@ -52,7 +58,7 @@ export class GameSeries {
             return '';
         }
         if (this.round < this.rounds) {
-            return winner + ' · Next round in ' + Math.ceil((this.endTick + pauseTicks - tick) / 60);
+            return winner + nextRound + Math.ceil((this.endTick + pauseTicks - tick) / 60);
         }
         const [first, second] = this.finished;
         if (!first || first.points === second?.points) {
