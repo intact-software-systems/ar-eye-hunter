@@ -1,47 +1,7 @@
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { describe, expect, it, vi } from 'vitest';
 
+import { openRoom, openWatchedRoom, play, upTo, valuesOf } from './play-simulated-move-list.ts';
 import { MemoryStorage, SimulatedMoveListRoom, type CarriedFrame } from './simulated-move-list-room.ts';
-
-/** The first player opens the room and hosts it, unless a watching host is appointed before the list opens. */
-async function openRoom(names: readonly string[], watching: readonly string[] = []): Promise<SimulatedMoveListRoom> {
-    const room = new SimulatedMoveListRoom([...names, ...watching], watching);
-    await room.advance(7_000);
-    expect(room.hostName).toBe(names[0]);
-    expect(await room.answer(room.browser(names[0]).open('list-1'))).toMatchObject({ status: 'opened' });
-    await room.advance(1_000);
-    return room;
-}
-
-/** Ada watches and hosts; the others play. */
-async function openWatchedRoom(players: readonly string[]): Promise<SimulatedMoveListRoom> {
-    const room = new SimulatedMoveListRoom([...players, 'ada'], ['ada']);
-    await room.advance(7_000);
-    room.changeDirector({ principalId: players[0], sessionId: players[0] }, {
-        operation: 'appoint',
-        expectedDirectorEpoch: 1,
-        targetPrincipalId: 'ada',
-        targetSessionId: 'ada'
-    });
-    await room.advance(7_000);
-    expect(await room.answer(room.browser(players[0]).open('list-1'))).toMatchObject({ status: 'opened' });
-    await room.advance(1_000);
-    return room;
-}
-
-/** The players move in turn, from move `from` up to and including move `to`. */
-async function play(room: SimulatedMoveListRoom, names: readonly string[], [from, to]: readonly [number, number]): Promise<void> {
-    for (let number = from; number <= to; number += 1) {
-        const answer = await room.answer(room.browser(names[number % names.length]).append(number, `move ${number}`));
-        expect(answer).toMatchObject({ status: 'appended', move: { number, value: `move ${number}` } });
-    }
-}
-
-function valuesOf(room: SimulatedMoveListRoom, name: string): readonly ApiJsonValue[] {
-    return room.browser(name).moves.map((move) => move.value);
-}
-
-const upTo = (count: number): readonly string[] => Array.from({ length: count }, (_, index) => `move ${index + 1}`);
 
 describe('a list that a browser hosts', () => {
     it('opens, takes the moves of every player and agrees on the result, the same in every browser', async () => {

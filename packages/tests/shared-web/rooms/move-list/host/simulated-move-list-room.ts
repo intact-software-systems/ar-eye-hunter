@@ -157,8 +157,20 @@ export class SimulatedMoveListRoom {
     /** The page loads again in the same tab: it keeps its session and, unless told otherwise, the tab's storage. */
     reload(name: string, storage?: MemoryStorage): SimulatedBrowser {
         const kept = this.vanish(name);
+        return this.return(name, storage ?? kept);
+    }
+
+    /** A page of a member that was away opens again. */
+    return(name: string, storage: MemoryStorage): SimulatedBrowser {
         this.openSession(name);
-        return this.enter(name, storage ?? kept);
+        return this.enter(name, storage);
+    }
+
+    /** Someone becomes a player of the room now. */
+    join(name: string): SimulatedBrowser {
+        const [member] = createGroupSnapshotFixture({ ...ROOM, sessionIds: [name] }).members;
+        this.snapshot = { ...this.snapshot, members: [...this.snapshot.members, { ...member, role: 'member' }] };
+        return this.return(name, new MemoryStorage());
     }
 
     /** The page lives on without the server. Its direct ways to the others may still carry. */
