@@ -17,7 +17,11 @@ import {
 } from './ludo.ts';
 import './ludo.css';
 
-export function LudoBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, number, number>) {
+interface LudoBoardProps extends BoardProps<Position, number, number> {
+    readonly watching?: boolean;
+}
+
+export function LudoBoard({ position, seat, disabled, ended, onTurn, watching }: LudoBoardProps) {
     const { pawns, side, die } = position;
     const count = pawns.length;
     const home = corner(count, seat);
@@ -57,7 +61,7 @@ export function LudoBoard({ position, seat, disabled, ended, onTurn }: BoardProp
                         <span role="img" aria-label={'Die ' + die}>{String.fromCodePoint(0x267f + die)}</span>
                         {ludo.colours(count)[side]} rolled {die}
                     </div>
-                    {moves.includes(pass)
+                    {!watching && (moves.includes(pass)
                         ? <button onClick={() => onTurn(pass)}>Pass</button>
                         : pawns[seat].map((step, pawn) => (
                             <button
@@ -67,7 +71,7 @@ export function LudoBoard({ position, seat, disabled, ended, onTurn }: BoardProp
                             >
                                 Pawn {pawn + 1} <small>{squareLabel(step)}</small>
                             </button>
-                        ))}
+                        )))}
                 </div>
             )}
         </div>

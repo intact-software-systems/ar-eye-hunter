@@ -1,9 +1,14 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
+import { createBackgammon } from '../src/backgammon/backgammon.ts';
+import * as Backgammon from '../src/backgammon/is-position.ts';
+import type { Action } from '../src/backgammon/legal-turns.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
+import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';
@@ -18,6 +23,7 @@ import * as Hex from '../src/hex/is-position.ts';
 import { hnefatafl } from '../src/hnefatafl/hnefatafl.ts';
 import * as Hnefatafl from '../src/hnefatafl/is-position.ts';
 import * as LanternCase from '../src/lantern-case/lantern-case.ts';
+import { createLudo, ludo } from '../src/ludo/ludo.ts';
 import * as Mancala from '../src/mancala/is-position.ts';
 import { mancala } from '../src/mancala/mancala.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
@@ -60,6 +66,7 @@ interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly match: Match<P>;
 }
 
+const marbleRules = ChineseCheckers.createChineseCheckers([0, 1] as const);
 const lanternRules = LanternCase.createLanternCase([0, 1] as const);
 const ferryRules = WordFerries.createWordFerries([0, 1] as const);
 const marketRules = createNightMarket([0, 1] as const);
@@ -82,8 +89,14 @@ export type RoundMatch =
     | EventMatch<'signal-runs', ReturnType<typeof signalRules.initial>>
     | EventMatch<'battleship', ReturnType<typeof navalRules.initial>>;
 
-export function createRoundMatch(game: NightGame, id: string): RoundMatch {
+export function createRoundMatch(game: NightGame, id: string, roll = rollDie): RoundMatch {
     switch (game) {
+        case 'ludo':
+            return { game, match: createMatch(createLudo([0, 1] as const, roll), id) };
+        case 'backgammon':
+            return { game, match: createMatch(createBackgammon(roll), id) };
+        case 'chinese-checkers':
+            return { game, match: createMatch(marbleRules, id) };
         case 'lantern-case':
             return { game, match: createMatch(lanternRules, id) };
         case 'word-ferries':
@@ -103,11 +116,11 @@ export function createRoundMatch(game: NightGame, id: string): RoundMatch {
         case 'harbor-tiles':
             return { game, match: createMatch(harborRules, id) };
         case 'sugoroku':
-            return { game, match: createMatch(createSugoroku([0, 1] as const, rollDie), id) };
+            return { game, match: createMatch(createSugoroku([0, 1] as const, roll), id) };
         case 'stigespill':
         case 'stigespill-tactical': {
             const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
-            return { game, match: createMatch(createStigespill(variant, [0, 1] as const, rollDie), id) };
+            return { game, match: createMatch(createStigespill(variant, [0, 1] as const, roll), id) };
         }
         case 'black-hole':
             return { game, match: createMatch(blackHole.rules(2), id) };
@@ -166,8 +179,25 @@ function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
     return { game: play.game, match };
 }
 
+function isMarbleMove(value: unknown): value is ChineseCheckers.Action {
+    return ChineseCheckers.chineseCheckers.isAction(value) && hasExactKeys(value, ['from', 'to']);
+}
+
+function isBackgammonTurn(value: unknown): value is Action {
+    return Backgammon.isAction(value) && value.every((step) => hasExactKeys(step, ['from', 'to', 'die']));
+}
+
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     switch (play.game) {
+        case 'ludo':
+            return applyRoundTurn(play, turn, {
+                rules: createLudo([0, 1] as const, roll),
+                isAction: ludo.isAction
+            });
+        case 'backgammon':
+            return applyRoundTurn(play, turn, { rules: createBackgammon(roll), isAction: isBackgammonTurn });
+        case 'chinese-checkers':
+            return applyRoundTurn(play, turn, { rules: marbleRules, isAction: isMarbleMove });
         case 'lantern-case':
             return applyRoundTurn(play, turn, { rules: lanternRules, isAction: LanternCase.lanternCase.isAction });
         case 'word-ferries':

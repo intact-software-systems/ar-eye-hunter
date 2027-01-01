@@ -24,6 +24,9 @@ interface RoundDecision {
 
 const strictTurnGames: readonly NightGame[] = [
     ...rotatingGames,
+    'ludo',
+    'chinese-checkers',
+    'backgammon',
     'mist-patrol',
     'signal-runs',
     'harbor-tiles',
@@ -77,6 +80,8 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
         case 'ridge-lines':
         case 'harbor-tiles':
         case 'reversi':
+        case 'ludo':
+        case 'chinese-checkers':
         case 'mancala':
             return true;
         default:

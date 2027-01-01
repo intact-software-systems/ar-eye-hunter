@@ -1,7 +1,9 @@
+import * as Backgammon from '../src/backgammon/choose-turn.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import * as Battleship from '../src/battleship/choose-turn.ts';
 import * as BlackHole from '../src/black-hole/choose-turn.ts';
 import * as Checkers from '../src/checkers/choose-turn.ts';
+import * as ChineseCheckers from '../src/chinese-checkers/choose-turn.ts';
 import { festivalFaces } from '../src/festival-faces/festival-faces.ts';
 import { FestivalPlayer } from '../src/festival-faces/festival-player.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
@@ -10,6 +12,7 @@ import * as Hex from '../src/hex/choose-turn.ts';
 import * as Hnefatafl from '../src/hnefatafl/choose-turn.ts';
 import * as LanternCase from '../src/lantern-case/choose-turn.ts';
 import { lanternCase } from '../src/lantern-case/lantern-case.ts';
+import * as Ludo from '../src/ludo/choose-turn.ts';
 import * as Mancala from '../src/mancala/choose-turn.ts';
 import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
 import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
@@ -47,6 +50,12 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: FestivalPlayer) {
     switch (game) {
+        case 'ludo':
+            return Ludo.chooseTurn(match.position, 'Easy', random());
+        case 'chinese-checkers':
+            return ChineseCheckers.chooseTurn(match.position, 'Easy', random());
+        case 'backgammon':
+            return Backgammon.chooseTurn(match.position, 'Easy', random());
         case 'lantern-case':
             return LanternCase.chooseTurn(lanternCase.view(match.position, 1), 'Easy', random());
         case 'word-ferries':

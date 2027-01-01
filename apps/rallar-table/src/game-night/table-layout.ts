@@ -2,6 +2,7 @@ import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-valu
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
 import {
+    backgammonGame,
     checkersGame,
     fourInARowGame,
     hexGame,
@@ -10,7 +11,11 @@ import {
     morrisGame,
     reversiGame
 } from '../games.ts';
-import { battleshipGame } from '../party/games.ts';
+import {
+    battleshipGame,
+    chineseCheckersGame,
+    ludoGame
+} from '../party/games.ts';
 import type { NightGame } from './round.ts';
 
 export const rotatingGames = [
@@ -38,7 +43,10 @@ const classicGames = [
     battleshipGame.id,
     morrisGame.id,
     mancalaGame.id,
-    hnefataflGame.id
+    hnefataflGame.id,
+    ludoGame.id,
+    chineseCheckersGame.id,
+    backgammonGame.id
 ] as const;
 
 // The second-table picker and the party picker present the same games in different orders.

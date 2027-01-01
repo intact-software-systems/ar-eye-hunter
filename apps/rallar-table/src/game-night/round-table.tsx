@@ -3,13 +3,18 @@ import { useEffect, useState } from 'react';
 import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { BackgammonBoard } from '../backgammon/backgammon-board.tsx';
+import * as Backgammon from '../backgammon/backgammon.ts';
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
+import type { View } from '../battleship/battleship.ts';
 import { battleship } from '../battleship/battleship.ts';
 import { BlackHoleBoard } from '../black-hole/black-hole-board.tsx';
 import * as BlackHole from '../black-hole/black-hole.ts';
 import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers.ts';
+import { ChineseCheckersBoard } from '../chinese-checkers/chinese-checkers-board.tsx';
+import { chineseCheckers } from '../chinese-checkers/chinese-checkers.ts';
 import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
@@ -21,6 +26,8 @@ import * as Hex from '../hex/hex.ts';
 import { HnefataflBoard } from '../hnefatafl/hnefatafl-board.tsx';
 import * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
 import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
+import { LudoBoard } from '../ludo/ludo-board.tsx';
+import { ludo } from '../ludo/ludo.ts';
 import { MancalaBoard } from '../mancala/mancala-board.tsx';
 import * as Mancala from '../mancala/mancala.ts';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
@@ -36,6 +43,7 @@ import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
 import * as SignalRuns from '../signal-runs/signal-runs.ts';
 import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
+import type { BoardProps } from '../table-match.ts';
 import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
 import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
 import {
@@ -50,6 +58,9 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    ludo: ludo.colours(2),
+    backgammon: Backgammon.colours,
+    'chinese-checkers': chineseCheckers.colours(2),
     'lantern-case': seatColours,
     'word-ferries': seatColours,
     'night-market': seatColours,
@@ -224,7 +235,14 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const watching = seat === null;
     const lastMove = watching ? match.history.at(-1) : undefined;
     const display = { ...controls, watching, lastMove };
+    const dice = { ...controls, ended: ended && match.result?.reason !== timeExpired };
     switch (view.game) {
+        case 'ludo':
+            return <LudoBoard {...dice} watching={watching || ended} position={view.match.position} />;
+        case 'chinese-checkers':
+            return <ChineseCheckersBoard {...display} position={view.match.position} />;
+        case 'backgammon':
+            return <BackgammonBoard {...dice} position={view.match.position} />;
         case 'lantern-case':
             return <LanternCaseBoard {...display} position={view.match.position} />;
         case 'word-ferries':
@@ -264,11 +282,16 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
         case 'four-in-a-row':
             return <FourInARowBoard {...controls} position={view.match.position} />;
     }
-    const { position } = view.match;
-    if (seat === null || !('fleet' in position)) {
-        return <PublicWaters position={position} ended={ended} />;
+    return <NavalBoard {...display} position={view.match.position} />;
+}
+
+interface NavalBoardProps extends BoardProps<View | Omit<View, 'fleet'>, ApiJsonValue> {
+    readonly watching: boolean;
+}
+
+function NavalBoard({ position, watching, ...controls }: NavalBoardProps) {
+    if (watching || !('fleet' in position)) {
+        return <PublicWaters position={position} ended={controls.ended} />;
     }
-    return (
-        <BattleshipBoard position={position} seat={seat} disabled={disabled} ended={ended} onTurn={controls.onTurn} />
-    );
+    return <BattleshipBoard {...controls} position={position} />;
 }

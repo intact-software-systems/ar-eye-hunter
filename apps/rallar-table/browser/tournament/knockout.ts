@@ -1,5 +1,20 @@
 import { expect, type Page } from '@playwright/test';
 
+import { pairDisplay } from '../game-night/pair-display.ts';
+
+export async function startStationFinal(host: Page, tablet: Page, tv: Page) {
+    await pairDisplay(tv, host);
+    await host.getByRole('button', { name: 'Tournament Night' }).click();
+    await host.getByRole('button', { name: 'Open registration' }).click();
+    await host.getByLabel('Tournament format').selectOption('winner-stays');
+    await addPlayers(host, ['Ari', 'Bo']);
+    await connectTablet(host, tablet);
+    await host.getByRole('button', { name: 'Lock draw' }).click();
+    await host.getByLabel('TV view').selectOption('1');
+    await host.getByRole('button', { name: 'Call match 1 · Station 1' }).click();
+    await readyTablet(tablet);
+}
+
 export async function addPlayers(host: Page, names: readonly string[]) {
     const entry = host.getByLabel('Player without a device');
     for (const name of names) {

@@ -32,6 +32,9 @@ const leagueEstimates = [
     { game: 'battleship', minutes: 45, pace: '15' },
     { game: 'nine-mens-morris', minutes: 55, pace: '15 or 20' },
     { game: 'mancala', minutes: 45, pace: '15' },
+    { game: 'ludo', minutes: 75, pace: '15 or 30' },
+    { game: 'chinese-checkers', minutes: 75, pace: '15 or 30' },
+    { game: 'backgammon', minutes: 55, pace: '15 or 20' },
     { game: 'hnefatafl', minutes: 75, pace: '15 or 30' }
 ] as const;
 

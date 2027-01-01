@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { raceGames } from '../../tests/game-night/event-games.ts';
 import { play } from '../players.ts';
 import { prepareDevice } from './alerts/prepare-device.ts';
 import { hostParty } from './gathering/households.ts';
@@ -46,7 +47,8 @@ test('a host can choose a timed game and open two human tables', async ({ page }
             'Four in a Row',
             'Nine Men’s Morris',
             'Mancala',
-            'Hnefatafl'
+            'Hnefatafl',
+            ...raceGames.map(([, title]) => title)
         ]
     );
     await games.selectOption('four-in-a-row');

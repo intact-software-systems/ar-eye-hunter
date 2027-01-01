@@ -1,10 +1,31 @@
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { matchesOutcome } from '../online/matches-outcome.ts';
-import { backgammon, finishTurn, opening } from './backgammon.ts';
-import { bar, legalTurns, off, type Action, type Position } from './legal-turns.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
-function isDie(value: unknown): value is number {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 6;
+import { matchesOutcome } from '../online/matches-outcome.ts';
+import { isDie } from '../roll-die.ts';
+import {
+    backgammon,
+    finishTurn,
+    opening
+} from './backgammon.ts';
+import {
+    bar,
+    legalTurns,
+    off,
+    type Action,
+    type Position
+} from './legal-turns.ts';
+
+function isDice(value: ApiJsonValue): value is Position['dice'] {
+    return Array.isArray(value) && value.length === 2 && isDie(value[0]) && isDie(value[1]);
+}
+
+export function toBackgammonRolls(history: readonly string[], dice: ApiJsonValue) {
+    const spent = history.map((move): Position['dice'] => [Number(move[0]), Number(move[2])]);
+    const rolls = [...spent, dice];
+    if (!rolls.every(isDice) || rolls[0][0] === rolls[0][1]) {
+        return;
+    }
+    return rolls;
 }
 
 export function isAction(value: unknown): value is Action {
@@ -28,33 +49,28 @@ function matchesCounts(value: ApiJsonValue | undefined, expected: readonly numbe
         expected.every((count, index) => value[index] === count);
 }
 
+export function toBackgammonAction(move: string, before: Position) {
+    return legalTurns(before).find((turn) => backgammon.describe(turn, before) === move);
+}
+
 export function isPosition(value: unknown, history: readonly string[]): value is Position {
-    if (!isApiJsonObject(value) || !Array.isArray(value.dice) || value.dice.length !== 2) {
+    if (!isApiJsonObject(value)) {
         return false;
     }
-    const [first, second] = value.dice;
-    if (!isDie(first) || !isDie(second)) {
+    const rolls = toBackgammonRolls(history, value.dice);
+    if (!rolls) {
         return false;
     }
-    const dice: Position['dice'] = [first, second];
-    let expected: Position | undefined;
-    for (const move of history) {
-        const roll: Position['dice'] = [Number(move[0]), Number(move[2])];
-        if (!isDie(roll[0]) || !isDie(roll[1]) || (!expected && roll[0] === roll[1])) {
-            return false;
-        }
-        const before: Position = expected ? { ...expected, dice: roll } : opening(roll);
-        const action = legalTurns(before).find((turn) => backgammon.describe(turn, before) === move);
+    let expected = opening(rolls[0]);
+    for (const [index, move] of history.entries()) {
+        const before = { ...expected, dice: rolls[index] };
+        const action = toBackgammonAction(move, before);
         if (!action) {
             return false;
         }
         expected = finishTurn(before, action);
     }
-    if (!expected && first === second) {
-        return false;
-    }
-    expected ??= opening(dice);
     return value.side === expected.side && matchesCounts(value.points, expected.points) &&
         matchesCounts(value.bar, expected.bar) && matchesCounts(value.off, expected.off) &&
-        (!expected.result || matchesCounts(dice, expected.dice)) && matchesOutcome(value.result, expected.result);
+        (!expected.result || matchesCounts(value.dice, expected.dice)) && matchesOutcome(value.result, expected.result);
 }

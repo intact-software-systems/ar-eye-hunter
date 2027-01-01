@@ -101,7 +101,8 @@
     border-radius: 9px;
     font: inherit;
 }
-.night-round :is(.morris-guide, .mancala > p, .tafl-count, .hex, .reversi-score) {
+.night-round :is(.morris-guide, .mancala > p, .tafl-count, .hex, .reversi-score),
+.night-round :is(.ludo-roll, .star-guide, .gammon-guide, .gammon-tray) {
     color: var(--ink);
 }
 .night-round[data-game="battleship"] .play {

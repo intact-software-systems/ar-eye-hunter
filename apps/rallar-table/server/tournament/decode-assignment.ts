@@ -30,7 +30,11 @@ import {
 import type { Roster } from './compute-roster.ts';
 import type { Assignment, Cup } from './cup.ts';
 import { createPhysicalReport } from './physical.ts';
-import { toRecordedAction, toRecordedDie } from './to-recorded-action.ts';
+import {
+    toRecordedAction,
+    toRecordedDice,
+    toRecordedDie
+} from './to-recorded-action.ts';
 
 export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assignment {
     const { slot, attempt, table, station, ready, play, physical } = requireRecord(value, 'Assignment');
@@ -102,6 +106,7 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     requirePositiveInteger(revision, 'Match start');
     if (
         id !== [revision, binding.slot, binding.attempt].join('/') || !Array.isArray(history) ||
+        !history.every((move): move is string => typeof move === 'string' && move.length > 0) ||
         revision + history.length >= binding.revision || (!binding.started && history.length > 0)
     ) {
         throw new TypeError('Invalid tournament match');
@@ -111,18 +116,28 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
         throw new TypeError('Invalid position');
     }
     const orders = toPrivateOrders(game, position, history.length);
-    let play = decodeOpening(game, position, id);
+    const dice = toRecordedDice(game, position, history)?.values();
+    const roll = () => {
+        const face = dice?.next().value;
+        if (face === undefined) {
+            throw new TypeError('Missing recorded die');
+        }
+        return face;
+    };
+    let play = dice ? createRoundMatch(game, id, roll) : decodeOpening(game, position, id);
     for (const [revision, move] of history.entries()) {
-        requireString(move, 'Move');
         const action = orders ? orders[revision] : toRecordedAction(play, move);
         play = computeRoundTurn(
             play,
             { seat: play.match.position.side, id, revision, action },
-            () => toRecordedDie(move)
+            dice ? roll : () => toRecordedDie(move)
         );
         if (play.match.result || play.match.revision !== revision + 1) {
             throw new TypeError('Invalid active match history');
         }
+    }
+    if (dice && !dice.next().done) {
+        throw new TypeError('Unused recorded dice');
     }
     return play;
 }

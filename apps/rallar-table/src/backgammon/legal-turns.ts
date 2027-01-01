@@ -1,3 +1,5 @@
+import type { ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+
 import type { TurnState } from '../table-match.ts';
 export const bar = -1;
 export const off = 24;
@@ -10,7 +12,7 @@ export interface Position extends TurnState {
     readonly dice: readonly [number, number];
 }
 
-export interface Step {
+export interface Step extends ApiJsonObject {
     readonly from: number;
     readonly to: number;
     readonly die: number;

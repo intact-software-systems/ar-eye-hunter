@@ -3,14 +3,17 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import { ludoGame } from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { rollDie } from '../roll-die.ts';
-import type { TableRules, TurnState } from '../table-match.ts';
+import type {
+    TableRules,
+    TurnState
+} from '../table-match.ts';
 
 interface Capture {
     readonly seat: number;
     readonly pawn: number;
 }
 
-export interface Position extends TurnState<number> {
+export interface Position<S extends number = number> extends TurnState<S> {
     readonly pawns: readonly (readonly number[])[];
     readonly die: number;
 }
@@ -25,7 +28,7 @@ export const ludo: PartyGame<Position, number, Position> = {
         return Array.from({ length: count }, (_, seat) => colours[corner(count, seat)]);
     },
     rules(count) {
-        return createLudo(count, rollDie);
+        return createLudo(Array.from({ length: count }, (_, seat) => seat), rollDie);
     },
     view(position) {
         return position;
@@ -35,12 +38,16 @@ export const ludo: PartyGame<Position, number, Position> = {
     }
 };
 
-export function createLudo(count: number, roll: () => number): TableRules<Position, number> {
+export function createLudo<S extends number>(
+    seats: readonly S[],
+    roll: () => number
+): TableRules<Position<S>, number> {
+    const count = seats.length;
     const names = ludo.colours(count);
     return {
         ...ludoGame,
         initial() {
-            return { side: 0, die: roll(), pawns: Array.from({ length: count }, () => [-1, -1, -1, -1]) };
+            return { side: seats[0], die: roll(), pawns: seats.map(() => [-1, -1, -1, -1]) };
         },
         apply(position, pawn) {
             if (!legalTurns(position).includes(pawn)) {
@@ -56,7 +63,7 @@ export function createLudo(count: number, roll: () => number): TableRules<Positi
                     result: { winner: side, reason: names[side] + ' brought all four pawns home.' }
                 });
             }
-            return Either.ofRight({ side: die === 6 ? side : (side + 1) % count, pawns, die: roll() });
+            return Either.ofRight({ side: die === 6 ? side : seats[(side + 1) % count], pawns, die: roll() });
         },
         describe(pawn, position) {
             const { side, die, pawns } = position;

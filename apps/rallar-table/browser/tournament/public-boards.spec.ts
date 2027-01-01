@@ -6,7 +6,6 @@ import {
 
 import { wonReversiGame } from '../../tests/reversi/won-reversi-game.ts';
 import { createGameNight } from '../game-night/guest-lobby.ts';
-import { pairDisplay } from '../game-night/pair-display.ts';
 import {
     expectPublicFinish,
     movesList,
@@ -15,11 +14,7 @@ import {
 } from '../game-night/won-rounds.ts';
 import { clickSquare } from '../players.ts';
 import { expectTextContrast } from './expect-text-contrast.ts';
-import {
-    addPlayers,
-    connectTablet,
-    readyTablet
-} from './knockout.ts';
+import { startStationFinal } from './knockout.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -49,16 +44,7 @@ for (const round of games) {
             const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
             const tablet = await browser.newPage();
             try {
-                await pairDisplay(tv, host);
-                await host.getByRole('button', { name: 'Tournament Night' }).click();
-                await host.getByRole('button', { name: 'Open registration' }).click();
-                await host.getByLabel('Tournament format').selectOption('winner-stays');
-                await addPlayers(host, ['Ari', 'Bo']);
-                await connectTablet(host, tablet);
-                await host.getByRole('button', { name: 'Lock draw' }).click();
-                await host.getByLabel('TV view').selectOption('1');
-                await host.getByRole('button', { name: 'Call match 1 · Station 1' }).click();
-                await readyTablet(tablet);
+                await startStationFinal(host, tablet, tv);
                 for (const screen of [tablet, host, tv]) {
                     await expectTextContrast(screen.getByText(openingLabels[game], { exact: true }));
                 }

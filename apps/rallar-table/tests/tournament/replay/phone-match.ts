@@ -73,7 +73,12 @@ export function play(cup: Cup, seat: Seat, action: ApiJsonValue) {
 }
 
 export function restart(cup: Cup, recorded: RecordedCup = cup) {
-    const saved = JSON.parse(JSON.stringify({ roster: { ...roster, revision: 200 }, cup: recorded }));
+    const saved = JSON.parse(
+        JSON.stringify({
+            roster: { ...roster, revision: roster.revision + 3 + (cup.assignments[0]?.play?.match.revision ?? 0) },
+            cup: recorded
+        })
+    );
     const storage = { game: cup.game, lobbyId: 'cup', closesAt: 100000, tableCount: 1 };
     const recovered = decodeTournamentSnapshot(saved, storage);
     assert(recovered.cup);

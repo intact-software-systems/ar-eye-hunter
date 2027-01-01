@@ -1,19 +1,39 @@
-import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
+import type { ApiJsonObject, ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
+import { toBackgammonAction, toBackgammonRolls } from '../../src/backgammon/is-position.ts';
 import { labels } from '../../src/black-hole/black-hole.ts';
+import { holes } from '../../src/chinese-checkers/star.ts';
 import { toHexAction } from '../../src/hex/is-position.ts';
 import { toHnefataflAction } from '../../src/hnefatafl/is-position.ts';
+import * as Ludo from '../../src/ludo/ludo.ts';
 import { toMancalaAction } from '../../src/mancala/is-position.ts';
 import { legalTurns, morris } from '../../src/morris/morris.ts';
 import { toMarketAction } from '../../src/night-market/night-market.ts';
 import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
+import { isDie } from '../../src/roll-die.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
 import { toWaypointAction } from '../../src/waypoints/waypoints.ts';
 import { toFerryAction } from '../../src/word-ferries/word-ferries.ts';
 import type { RoundMatch } from '../round-match.ts';
 
+const ludoRules = Ludo.ludo.rules(2);
+
 export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
     switch (play.game) {
+        case 'ludo': {
+            const { position } = play.match;
+            const pawn = Ludo.legalTurns(position).find((choice) => ludoRules.describe(choice, position) === move);
+            return recordedChoice(pawn);
+        }
+        case 'backgammon':
+            return recordedChoice(toBackgammonAction(move, play.match.position));
+        case 'chinese-checkers': {
+            const [, , from, , to] = move.split(' ');
+            return {
+                from: holes.findIndex((hole) => hole.label === from),
+                to: holes.findIndex((hole) => hole.label === to)
+            };
+        }
         case 'hex':
             return recordedChoice(toHexAction(move, play.match.position));
         case 'nine-mens-morris': {
@@ -64,6 +84,24 @@ function recordedChoice(action: ApiJsonValue | undefined): ApiJsonValue {
         throw new TypeError('Invalid recorded choice');
     }
     return action;
+}
+
+// Each move records the roll it spent. The final pending roll belongs to the active position.
+export function toRecordedDice(game: RoundMatch['game'], position: ApiJsonObject, history: readonly string[]) {
+    if (game === 'ludo') {
+        const faces = history.map((move) => Number(move.split(' ')[1]));
+        if (!faces.every(isDie) || !isDie(position.die)) {
+            throw new TypeError('Invalid Ludo die');
+        }
+        return [...faces, position.die];
+    }
+    if (game === 'backgammon') {
+        const rolls = toBackgammonRolls(history, position.dice);
+        if (!rolls) {
+            throw new TypeError('Invalid Backgammon dice');
+        }
+        return rolls.flat();
+    }
 }
 
 export function toRecordedDie(move: string) {

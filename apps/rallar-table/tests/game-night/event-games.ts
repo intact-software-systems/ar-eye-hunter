@@ -1,3 +1,9 @@
+export const raceGames = [
+    ['ludo', 'Ludo'],
+    ['chinese-checkers', 'Chinese Checkers'],
+    ['backgammon', 'Backgammon']
+] as const;
+
 export const eventGames = [
     ['checkers', 'Checkers'],
     ['four-in-a-row', 'Four in a Row'],
@@ -6,6 +12,7 @@ export const eventGames = [
     ['nine-mens-morris', 'Nine Men’s Morris'],
     ['mancala', 'Mancala'],
     ['hnefatafl', 'Hnefatafl'],
+    ...raceGames,
     ['battleship', 'Battleship'],
     ['festival-faces', 'Festival Faces'],
     ['ridge-lines', 'Ridge Lines'],

@@ -17,8 +17,12 @@ import {
 } from './star.ts';
 import './chinese-checkers.css';
 
+interface ChineseCheckersBoardProps extends BoardProps<Position, Action, number> {
+    readonly watching?: boolean;
+}
+
 export function ChineseCheckersBoard(
-    { position, seat, onTurn, disabled, ended, onActionPending }: BoardProps<Position, Action, number>
+    { position, seat, onTurn, disabled, ended, onActionPending, watching }: ChineseCheckersBoardProps
 ) {
     const [selected, setSelected] = useState<number>();
     const camps = starts(position.count);
@@ -42,7 +46,7 @@ export function ChineseCheckersBoard(
         <div className="star-race" role="group" aria-label="Chinese Checkers board">
             <div className="board-frame">
                 <div className="board">
-                    <Star goalCamp={goal(position.count, seat)} />
+                    <Star goalCamp={watching ? undefined : goal(position.count, seat)} />
                     <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
                     {pieces.map((piece, index) => (
                         <Marble
@@ -58,7 +62,7 @@ export function ChineseCheckersBoard(
                     ))}
                 </div>
             </div>
-            {!ended && <TurnGuide disabled={disabled} from={from} choices={choices} choose={choose} />}
+            {!watching && !ended && <TurnGuide disabled={disabled} from={from} choices={choices} choose={choose} />}
         </div>
     );
 }
@@ -122,7 +126,7 @@ function Marble({ index, piece, selected, selectable, destination, flat, choose 
     );
 }
 
-function Star({ goalCamp }: { readonly goalCamp: number; }) {
+function Star({ goalCamp }: { readonly goalCamp: number | undefined; }) {
     return (
         <svg aria-hidden="true" viewBox="-7.5 -7.5 15 15">
             <polygon

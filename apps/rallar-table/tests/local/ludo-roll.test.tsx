@@ -10,7 +10,7 @@ it('a double click enters a pawn without spending the bonus roll', ({ onTestFini
     const board = document.createElement('div');
     const root = createRoot(board);
     onTestFinished(() => root.unmount());
-    const rules = createLudo(4, () => 2);
+    const rules = createLudo([0, 1, 2, 3], () => 2);
     let position = { ...rules.initial(), die: 6 };
     function play(pawn: number) {
         position = rules.apply(position, pawn).right!;

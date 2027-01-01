@@ -122,13 +122,11 @@ export class TableRound {
         const players = current.filter((peer) => peer.access.offerRevision !== null);
         if (!this.play && !this.interrupted && players.length === this.config.capacity) {
             this.roster = players.map((peer) => peer.access).sort(compareSeats);
-            this.play = createRoundMatch(this.config.game, this.config.newMatchId());
-            this.updateTurn(this.play);
         }
         const connected = players.map((player) => resolveSeat(this.roster, player.access)).filter((seat) =>
             seat !== null
         );
-        if (this.play && this.config.capacity === 1) {
+        if (this.roster.length && this.config.capacity === 1) {
             connected.push(1);
         }
         const seat = command && players.includes(command.sender)
@@ -142,21 +140,21 @@ export class TableRound {
     }
 
     private advanceRound(connected: readonly Seat[], seat: Seat | null, action?: ApiJsonValue) {
-        if (!this.play || this.interrupted || this.play.match.result) {
+        if (!this.roster.length || this.interrupted || this.play?.match.result) {
             return;
         }
         const previous = this.play;
-        const next = computeRoundAction(this.play, {
+        const play = previous ?? createRoundMatch(this.config.game, this.config.newMatchId());
+        const next = computeRoundAction(play, {
             seat,
-            paused: isRoundPaused(this.play, connected, this.config.timed),
+            paused: isRoundPaused(play, connected, this.config.timed),
             action,
             turnDeadline: this.turnDeadline,
             now: this.config.timers.nowMs()
         });
         this.play = this.config.capacity === 1 ? playComputerTurns(next.play, this.config.random) : next.play;
         this.interrupted = next.interrupted;
-        const turnPassed = completedTurn(previous, next.play);
-        if (this.interrupted || this.play.match.result || turnPassed) {
+        if (!previous || this.interrupted || this.play.match.result || completedTurn(previous, next.play)) {
             this.updateTurn(this.play);
         }
     }

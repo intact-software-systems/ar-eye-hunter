@@ -550,6 +550,9 @@ In Hex, swapping the opening stone completes the second turn.
 In Reversi, if your opponent has to pass, you get a fresh 30 seconds for your next move.
 In Nine Men’s Morris, finish a mill by removing a piece within the same turn.
 In Mancala, landing in your store earns a fresh clock for the bonus turn if the game continues.
+In Ludo, a bonus roll starts a fresh clock. In Chinese Checkers, choose the
+destination of the entire jump sequence within the turn. In Backgammon,
+play all required dice before the deadline. Resetting a preview keeps the same roll and clock.
 The same rule applies at a computer table.
 A disconnect does not stop the clock. The player whose turn it is can still
 move if the other player disconnects. Rejoin using **Resume seat**. When

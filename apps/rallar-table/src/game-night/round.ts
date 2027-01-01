@@ -1,12 +1,15 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
+import type * as Backgammon from '../backgammon/legal-turns.ts';
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
+import type * as ChineseCheckers from '../chinese-checkers/chinese-checkers.ts';
 import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import {
+    backgammonGame,
     checkersGame,
     fourInARowGame,
     hexGame,
@@ -21,6 +24,7 @@ import type * as Hex from '../hex/hex.ts';
 import type * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
 import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import type * as LanternCase from '../lantern-case/lantern-case.ts';
+import type * as Ludo from '../ludo/ludo.ts';
 import type * as Mancala from '../mancala/mancala.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
@@ -30,6 +34,8 @@ import type * as NightMarket from '../night-market/night-market.ts';
 import {
     battleshipGame,
     blackHoleGame,
+    chineseCheckersGame,
+    ludoGame,
     stigespillGames,
     sugorokuGame
 } from '../party/games.ts';
@@ -48,6 +54,9 @@ import type * as WordFerries from '../word-ferries/word-ferries.ts';
 import { courtGames, isEventGame } from './table-layout.ts';
 
 export interface PublicPositions {
+    readonly backgammon: Backgammon.Position;
+    readonly ludo: Ludo.Position<Seat>;
+    readonly 'chinese-checkers': ChineseCheckers.Position<Seat>;
     readonly 'night-market': NightMarket.Position<Seat>;
     readonly 'ridge-lines': RidgeLines.Position<Seat>;
     readonly 'harbor-tiles': HarborTiles.Position<Seat>;
@@ -85,7 +94,10 @@ export const nightGames = {
     [fourInARowGame.id]: fourInARowGame.name,
     [morrisGame.id]: morrisGame.name,
     [mancalaGame.id]: mancalaGame.name,
-    [hnefataflGame.id]: hnefataflGame.name
+    [hnefataflGame.id]: hnefataflGame.name,
+    [ludoGame.id]: ludoGame.name,
+    [chineseCheckersGame.id]: chineseCheckersGame.name,
+    [backgammonGame.id]: backgammonGame.name
 } satisfies Record<
     | keyof PublicPositions
     | 'word-ferries'

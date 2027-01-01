@@ -9,7 +9,7 @@ import type { NightGame, nightGames } from '../../src/game-night/round.ts';
 import { wonCheckersGame } from '../../tests/checkers/won-checkers-game.ts';
 import { play } from '../players.ts';
 
-type TableSetup = 1 | 2 | 'mixed' | 'timed';
+type TableSetup = 1 | 2 | 'mixed' | 'timed' | 'timed-mixed';
 
 export async function createGameNight(page: Page, setup?: TableSetup, game?: NightGame) {
     await page.goto('/');
@@ -26,19 +26,19 @@ export async function hostGameNight(page: Page, setup: TableSetup = 1, game: Nig
     if (game !== 'checkers') {
         await selector.selectOption(game);
     }
-    if (setup === 'timed') {
+    if (setup === 'timed' || setup === 'timed-mixed') {
         const name = game === 'battleship' ? '30 seconds per shot' : '30 seconds per turn';
         const timed = page.getByRole('checkbox', { name });
         await expect(timed).toBeVisible();
         await expect(timed).not.toBeChecked();
         await timed.check();
     }
-    else if (setup !== 1) {
+    if (setup !== 1 && setup !== 'timed') {
         const choice = page.getByRole('checkbox', { name: 'Two tables' });
         await expect(choice).toBeVisible();
         await expect(choice).not.toBeChecked();
         await choice.check();
-        if (setup === 'mixed') {
+        if (setup === 'mixed' || setup === 'timed-mixed') {
             const computer = page.getByRole('checkbox', { name: 'Computer at Table 2' });
             await expect(computer).not.toBeChecked();
             await computer.check();

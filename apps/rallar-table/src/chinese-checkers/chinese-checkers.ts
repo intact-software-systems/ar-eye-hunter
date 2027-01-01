@@ -1,17 +1,27 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../packages/shared/api/api-json-value.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import { chineseCheckersGame } from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
-import type { TurnState } from '../table-match.ts';
-import { goal, holes, names, neighbours, starts } from './star.ts';
+import type { TableRules, TurnState } from '../table-match.ts';
+import {
+    goal,
+    holes,
+    names,
+    neighbours,
+    starts
+} from './star.ts';
 
-export interface Position extends TurnState<number> {
+export interface Position<S extends number = number> extends TurnState<S> {
     readonly board: readonly number[];
     readonly count: number;
 }
 
-export interface Action {
+export interface Action extends ApiJsonObject {
     readonly from: number;
     readonly to: number;
 }
@@ -22,42 +32,7 @@ export const chineseCheckers: PartyGame<Position, Action, Position> = {
         return starts(count).map((camp) => names[camp]);
     },
     rules(count) {
-        const camps = starts(count);
-        return {
-            ...chineseCheckersGame,
-            initial() {
-                return { count, side: 0, board: holes.map((hole) => camps.indexOf(hole.camp)) };
-            },
-            apply(position, { from, to }) {
-                if (!destinations(position, from).includes(to)) {
-                    return Either.ofLeft('Choose a legal destination.');
-                }
-                const { side } = position;
-                const board = position.board.with(from, position.board[to]).with(to, side);
-                const target = goal(count, side);
-                if (holes.every((hole, i) => hole.camp !== target || board[i] === side)) {
-                    return Either.ofRight({
-                        count,
-                        board,
-                        side,
-                        result: { winner: side, reason: names[camps[side]] + ' filled the opposite camp.' }
-                    });
-                }
-                return Either.ofRight(advance({ count, board, side }));
-            },
-            describe({ from, to }, position, after) {
-                const move = names[camps[position.side]] + ' · ' + holes[from].label +
-                    (position.board[to] === -1 ? ' → ' : ' ⇄ ') + holes[to].label;
-                if (!after || after.result) {
-                    return move;
-                }
-                const notes = [move];
-                for (let seat = (position.side + 1) % count; seat !== after.side; seat = (seat + 1) % count) {
-                    notes.push(names[camps[seat]] + ' passes');
-                }
-                return notes.join(' · ');
-            }
-        };
+        return createChineseCheckers(Array.from({ length: count }, (_, seat) => seat));
     },
     view(position) {
         return position;
@@ -67,10 +42,50 @@ export const chineseCheckers: PartyGame<Position, Action, Position> = {
     }
 };
 
-function advance(position: Position): Position {
+export function createChineseCheckers<S extends number>(seats: readonly S[]): TableRules<Position<S>, Action> {
+    const count = seats.length;
+    const camps = starts(count);
+    return {
+        ...chineseCheckersGame,
+        initial() {
+            return { count, side: seats[0], board: holes.map((hole) => camps.indexOf(hole.camp)) };
+        },
+        apply(position, { from, to }) {
+            if (!destinations(position, from).includes(to)) {
+                return Either.ofLeft('Choose a legal destination.');
+            }
+            const { side } = position;
+            const board = position.board.with(from, position.board[to]).with(to, side);
+            const target = goal(count, side);
+            if (holes.every((hole, i) => hole.camp !== target || board[i] === side)) {
+                return Either.ofRight({
+                    count,
+                    board,
+                    side,
+                    result: { winner: side, reason: names[camps[side]] + ' filled the opposite camp.' }
+                });
+            }
+            return Either.ofRight(advance({ count, board, side }, seats));
+        },
+        describe({ from, to }, position, after) {
+            const move = names[camps[position.side]] + ' · ' + holes[from].label +
+                (position.board[to] === -1 ? ' → ' : ' ⇄ ') + holes[to].label;
+            if (!after || after.result) {
+                return move;
+            }
+            const notes = [move];
+            for (let seat = (position.side + 1) % count; seat !== after.side; seat = (seat + 1) % count) {
+                notes.push(names[camps[seat]] + ' passes');
+            }
+            return notes.join(' · ');
+        }
+    };
+}
+
+function advance<S extends number>(position: Position<S>, seats: readonly S[]): Position<S> {
     const { count, board, side } = position;
     for (let offset = 1; offset <= count; offset++) {
-        const next = { count, board, side: (side + offset) % count };
+        const next = { count, board, side: seats[(side + offset) % count] };
         if (board.some((player, index) => player === next.side && destinations(next, index).length > 0)) {
             return next;
         }
