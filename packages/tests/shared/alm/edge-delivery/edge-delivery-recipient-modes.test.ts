@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';
-import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { isALEdgeConfirmation, isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 
 import { createOriginSnapshot, ORIGIN_PRINCIPAL_REF, ORIGIN_ROOM, toOriginDirectedSnapshot } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import { createRoomSend, EdgeRoom, type EdgeRoomInput } from './edge-delivery-room-fixture.ts';
@@ -54,6 +56,20 @@ describe.each(BOTH_WAYS)('a send to the leader of the room, over %s', (way, send
             confirmedRecipientPeerIds: ['d'],
             complete: true
         });
+    });
+
+    it('shows nobody else a gap in what the page sends to the whole room', async () => {
+        const room = createLedRoom('d');
+        room.linkDelayMs = 50;
+        for (let index = 0; index < 2; index += 1) {
+            await room.page('a').enqueue(createRoomSend('a', `shot ${index}`, 'group-leader'));
+            await room.page('a').enqueue(createRoomSend('a', `hello ${index}`));
+            await room.run(400, 50);
+        }
+
+        const asks = room.carried.filter(({ message }) => isALEdgeConfirmation(message))
+            .flatMap(({ message }) => decodeEdgeStatements(message, 'a')).filter(({ asksThrough }) => asksThrough !== undefined);
+        expect(asks).toEqual([]);
     });
 
     it('goes again to the one who led the room when it was sent, and not to the next leader', async () => {
@@ -143,13 +159,24 @@ describe.each(BOTH_WAYS)('the audience of a room send, over %s', (way, sendingSe
     });
 });
 
-/** Their receipts or their order are about the relays by meaning, or about one owner or one latest value. */
+/**
+ * Their receipts or their order are about the relays by meaning, or about one owner or one latest value. Or their policy
+ * says something of the relays that the two ends would not keep, or their payload leaves no room for a copy's stamp.
+ */
 describe.each<[string, (send: ALMessage) => ALMessage]>([
     ['a receipt of each hop', (send) => ({ ...send, qos: { ack: { algo: 'hop' } } })],
     ['a receipt of each subtree', (send) => ({ ...send, qos: { ack: { algo: 'subtree' } } })],
     ['an order that the relays keep', (send) => ({ ...send, ordering: { orderingKey: 'moves', epoch: 1, seq: 1 } })],
     ['one owner', (send) => ({ ...send, delivery: { reliability: 'at-least-once', ack: 'receiver', ownership: 'exclusive' } })],
-    ['a latest value', (send) => ({ ...send, qos: { supersedence: { algo: 'latest-wins' } } })]
+    ['a latest value', (send) => ({ ...send, qos: { supersedence: { algo: 'latest-wins' } } })],
+    ['a limit on how many a page passes it on to', (send) => ({ ...send, qos: { fanout: { algo: 'limit', opts: { limit: 1 } } } })],
+    ['no resend', (send) => ({ ...send, qos: { retry: { algo: 'none' } } })],
+    ['a queue in the browser\'s store', (send) => ({ ...send, qos: { durability: { algo: 'local-outbox' } } })],
+    ['a payload of almost the largest size', (send) => ({
+        ...send,
+        payload: { ...send.payload, resource: JSON.stringify('x'.repeat(AL_MESSAGE_RESOURCE_LIMITS.payloadBytes - 1_000)) }
+    })],
+    ['one player as its target', (send) => ({ ...send, targets: { mode: 'unicast', toPeerId: 'c', groupRef: ORIGIN_ROOM } })]
 ])('a room send with %s', (_mode, toMessage) => {
     /** What its sender and its players saw of the message, by the wall clock of the room and without its id. */
     async function readOutcome(sendingSessionIds: readonly string[] | undefined, misses: (toPeerId: string) => boolean) {

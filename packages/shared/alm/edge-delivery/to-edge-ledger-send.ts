@@ -1,5 +1,6 @@
 import type { ALMessage, ALTargets } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
+import { resolveALRequestedAckAlgo } from '../../al-contracts/normalize-al-qos-policy.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { EdgeSavedSend } from './edge-saved-sends.ts';
 import type { EdgeSenderLedger } from './edge-sender-ledger.ts';
@@ -14,7 +15,7 @@ export function toEdgeLedgerSend(
 ): EdgeSenderLedger.Send<ALMessage> {
     return {
         ...toMessageFacts(message),
-        streamKey: toStreamKey(original.targets),
+        streamKey: toStreamKey(message, original.targets),
         endAfterMs: receiptWaitMs,
         hasFallback,
         isSaved
@@ -33,7 +34,7 @@ export function toEdgeResumedLedgerSend(
 ): EdgeSenderLedger.Send<ALMessage> {
     return {
         ...toMessageFacts(message),
-        streamKey: toStreamKey(message.targets),
+        streamKey: toStreamKey(message, message.targets),
         endAfterMs: endsAtMs - Math.min(nowMs, savedAtMs + longestWaitMs),
         hasFallback,
         isSaved: true
@@ -46,14 +47,24 @@ function toMessageFacts(
     return {
         msgId: message.id.msgId,
         message,
-        audience: resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds ?? [],
+        audience: readFrozenAudience(message),
         byteLength: computeUtf8ByteLength(message.payload.resource),
         expiresAtMs: message.constraints?.expiresAtMs ?? Infinity
     };
 }
 
-/** Sends that name their audience in the same words share a stream; what the page knew of the room when it sent does not matter. */
-function toStreamKey(targets: ALTargets | undefined): string {
+function readFrozenAudience({ targets }: ALMessage): readonly string[] {
+    return resolveALFrozenMulticastAudience(targets)?.recipientPeerIds ?? [];
+}
+
+/**
+ * Sends that name their audience in the same words share a stream; what the page knew of the room when it sent does not
+ * matter. One to the leader names the room and goes to one player, so each leader has a stream of their own.
+ */
+function toStreamKey(message: ALMessage, targets: ALTargets | undefined): string {
+    if (resolveALRequestedAckAlgo(message) === 'leader') {
+        return JSON.stringify([readFrozenAudience(message), targets?.groupRef]);
+    }
     if (targets?.mode !== 'multicast' && targets?.mode !== 'broadcast') {
         return '';
     }
