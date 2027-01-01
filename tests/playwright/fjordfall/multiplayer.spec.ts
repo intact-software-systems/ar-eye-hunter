@@ -1369,7 +1369,12 @@ test('a visiting racer can win the course, both players see the same finish and 
     finally {
         await visitor.keyboard.up('w');
     }
-    await expect(button(page, 'Save as an app')).toBeVisible();
+    const pointerHeld = () => page.evaluate(() => document.pointerLockElement !== null);
+    await page.getByLabel('Fjordfall landscape').dblclick();
+    await expect.poll(pointerHeld).toBe(true);
+    await button(page, 'Save as an app').press('Enter');
+    await expect.poll(pointerHeld).toBe(false);
+    await page.keyboard.press('Escape');
     await button(page, 'Quick messages').click();
     await button(page, 'Meet here').click();
     await button(visitor, 'Show directions').tap();

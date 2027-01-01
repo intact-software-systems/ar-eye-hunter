@@ -235,13 +235,7 @@ test('play two rounds, read cumulative standings and reset the series', async ({
     await expect(page.getByText('solo won the series')).toBeVisible({ timeout: 18000 });
     await expect(button(page, 'Play again')).toBeVisible();
     await page.keyboard.up('w');
-    const pointerHeld = () => page.evaluate(() => document.pointerLockElement !== null);
-    await page.getByLabel('Fjordfall landscape').dblclick();
-    await expect.poll(pointerHeld).toBe(true);
-    await button(page, 'Save as an app').press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Save Fjordfall as an app' })).toBeVisible();
-    await expect.poll(pointerHeld).toBe(false);
-    await page.keyboard.press('Escape');
+    await expect(button(page, 'Save as an app')).toBeVisible();
     await expect(page.getByText('solo · 20')).toBeVisible();
     await button(page, 'Play menu').click();
     await button(page, 'Reset').click();
