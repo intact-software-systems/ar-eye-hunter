@@ -248,7 +248,7 @@ describe('the hand-overs and resends of one run', () => {
                     createTrialSend({ key: 'a-2', msgId: undefined, handedOver: toHandOver('first-copy-refused', 12) }),
                     createTrialSend({ key: 'a-3', msgId: undefined, handedOver: toHandOver('resend-refused', 8_000) })
                 ],
-                resends: [500, 760, 1_010].map((afterMs) => ({ key: 'a-3', atMs: TRIAL_SENT_AT_MS + afterMs, owed: ['b'] }))
+                resends: [500, 760, 1_010].map((afterMs) => ({ key: 'a-3', atMs: TRIAL_SENT_AT_MS + afterMs, owed: ['b'], waitsOver: undefined }))
             }),
             createTrialParticipant('b', { receipts: [toReceipt(100, 'first-copy')] }),
             createTrialParticipant('c', { leftAtMs: TRIAL_SENT_AT_MS + 1_000 })
@@ -260,6 +260,33 @@ describe('the hand-overs and resends of one run', () => {
             refusedAtOnce: { count: 1 },
             refusedLater: { count: 1 }
         });
+    });
+});
+
+describe('the resends of a way with more than one', () => {
+    it('tells the retries of a refused copy from the resends after a wait, a refused first copy among them', () => {
+        const resends = [[250, 0], [1_000, 1], [1_250, 1], [3_000, 2]].map(([afterMs, waitsOver]) => ({
+            key: 'a-1',
+            atMs: TRIAL_SENT_AT_MS + afterMs!,
+            owed: ['b'],
+            waitsOver
+        }));
+        const { figures } = toFigures(
+            [createTrialParticipant('a', { sends: [createTrialSend({ audience: ['b'] })], resends }), createTrialParticipant('b')],
+            { input: { ...createTrialRun([]).input, maxResends: 8 } }
+        );
+
+        expect(figures.resends).toEqual({ afterWait: 2, afterRefusal: 2 });
+    });
+
+    it('counts a resend that went as a message of its own', () => {
+        const narrowResends = [{ atMs: TRIAL_SENT_AT_MS + 2_000, msgId: 'message-a-1', resendMsgId: 'resend', recipients: ['b'] }];
+        const { figures } = toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend({ audience: ['b'] })], narrowResends }),
+            createTrialParticipant('b')
+        ]);
+
+        expect(figures.resends).toEqual({ afterWait: 1, afterRefusal: 0 });
     });
 });
 
