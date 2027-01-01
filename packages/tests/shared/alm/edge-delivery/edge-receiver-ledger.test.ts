@@ -41,7 +41,7 @@ describe('the receiver ledger of edge delivery', () => {
                 stream: 's',
                 ranges: [[1, 1]],
                 latest: { position: 1, heldMs: 3 },
-                asks: false
+                asksThrough: undefined
             }]
         }]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
@@ -85,9 +85,20 @@ describe('the receiver ledger of edge delivery', () => {
 
         expect(ledger.takeDueConfirmations(START_MS + 599)).toEqual([]);
         expect(ledger.takeDueConfirmations(START_MS + 600)).toMatchObject([
-            { statements: [{ ranges: [[1, 3], [5, 5]], asks: true }] }
+            { statements: [{ ranges: [[1, 3], [5, 5]], asksThrough: 5 }] }
         ]);
         expect(ledger.takeDueConfirmations(START_MS + 1_000)).toEqual([]);
+    });
+
+    it('goes on asking for an old gap, such as a cancelled message leaves, and not for what only comes late after it', () => {
+        const ledger = createLedger();
+        [1, 3].forEach((position) => ledger.acceptCopy(toCopy(position), START_MS));
+        ledger.takeDueConfirmations(START_MS + 100);
+        ledger.acceptCopy(toCopy(5), START_MS + 1_000);
+
+        expect(ledger.takeDueConfirmations(START_MS + 1_000)).toMatchObject([
+            { statements: [{ ranges: [[1, 1], [3, 3], [5, 5]], asksThrough: 3 }] }
+        ]);
     });
 
     it('leaves a gap to the timer of the sender where the page does not ask', () => {
@@ -96,7 +107,7 @@ describe('the receiver ledger of edge delivery', () => {
         ledger.acceptCopy(toCopy(3), START_MS);
 
         expect(ledger.takeDueConfirmations(START_MS + 1_000)).toMatchObject([
-            { statements: [{ ranges: [[1, 1], [3, 3]], asks: false }] }
+            { statements: [{ ranges: [[1, 1], [3, 3]], asksThrough: undefined }] }
         ]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
@@ -108,7 +119,7 @@ describe('the receiver ledger of edge delivery', () => {
         ledger.acceptCopy(toCopy(8, { lowestOpenPosition: 8 }), START_MS + 10);
 
         expect(ledger.takeDueConfirmations(START_MS + 1_000)).toMatchObject([
-            { statements: [{ ranges: [[8, 8]], asks: false }] }
+            { statements: [{ ranges: [[8, 8]], asksThrough: undefined }] }
         ]);
     });
 

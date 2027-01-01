@@ -252,7 +252,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
                 },
                 readAsks: () =>
                     room.carried.filter(({ fromPeerId, message }) => fromPeerId === 'e' && message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID)
-                        .flatMap(({ message }) => decodeEdgeStatements(message, 'a')).filter(({ asks }) => asks)
+                        .flatMap(({ message }) => decodeEdgeStatements(message, 'a')).filter(({ asksThrough }) => asksThrough !== undefined)
             };
         }
 
@@ -394,7 +394,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         const statements = room.carried.flatMap(({ message }) =>
             message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID ? decodeEdgeStatements(message, 'a') : []
         );
-        expect(statements.filter(({ asks }) => asks)).toEqual([]);
+        expect(statements.filter(({ asksThrough }) => asksThrough !== undefined)).toEqual([]);
         expect(statements.at(-1)).toMatchObject({ ranges: [[1, 2]] });
     });
 

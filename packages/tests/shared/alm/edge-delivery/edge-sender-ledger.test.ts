@@ -42,7 +42,7 @@ function toStatement(
         stream: 'stream-1',
         ranges,
         latest: { position: ranges.at(-1)?.[1] ?? 1, heldMs: 0 },
-        asks: false,
+        asksThrough: undefined,
         ...statement
     };
 }
@@ -140,12 +140,22 @@ describe('the sender ledger of edge delivery', () => {
         ledger.openSend(toSend('m1'), START_MS);
         ledger.openSend(toSend('m2'), START_MS + 100);
 
-        ledger.acceptStatement('ann', toStatement([[2, 2]], { asks: true }), START_MS + 200);
-        ledger.acceptStatement('bob', toStatement([[2, 2]], { asks: true }), START_MS + 220);
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 200);
+        ledger.acceptStatement('bob', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 220);
         const answer = ledger.takeDueWork(everybodyIsPresent, START_MS + 250).copies;
         expect(answer).toMatchObject([{ msgId: 'm1', number: 2, recipients: ['ann', 'bob'] }]);
 
-        ledger.acceptStatement('ann', toStatement([[2, 2]], { asks: true }), START_MS + 260);
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 260);
+        expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 499).copies).toEqual([]);
+    });
+
+    it('sends nothing for a copy that is missing above what the recipient asks for, as it may only come late', () => {
+        const ledger = createLedger();
+        ['m1', 'm2', 'm3', 'm4'].forEach((msgId) => ledger.openSend(toSend(msgId), START_MS));
+        ledger.closeSend('m1');
+
+        ledger.acceptStatement('ann', toStatement([[2, 2], [4, 4]], { asksThrough: 2 }), START_MS + 100);
+
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 499).copies).toEqual([]);
     });
 
@@ -154,7 +164,7 @@ describe('the sender ledger of edge delivery', () => {
         ledger.openSend(toSend('m1', { audience: ['bob'] }), START_MS);
         ledger.openSend(toSend('m2'), START_MS);
 
-        ledger.acceptStatement('ann', toStatement([[2, 2]], { asks: true }), START_MS + 200);
+        ledger.acceptStatement('ann', toStatement([[2, 2]], { asksThrough: 2 }), START_MS + 200);
 
         expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 300).copies).toEqual([]);
     });

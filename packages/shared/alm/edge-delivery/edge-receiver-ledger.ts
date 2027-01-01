@@ -45,7 +45,8 @@ export namespace EdgeReceiverLedger {
         readonly stream: string;
         readonly ranges: readonly PositionRange[];
         readonly latest: { readonly position: number; readonly heldMs: number; };
-        readonly asks: boolean;
+        /** It misses positions up to here, longer than reordering explains, and wants them now. */
+        readonly asksThrough: number | undefined;
     }
 
     /** The statements that one frame carries to senders in one room. */
@@ -192,12 +193,13 @@ function toLastPosition({ ranges, askedThroughPosition }: ReceivedStream): numbe
 function toStatement(stream: ReceivedStream, nowMs: number): EdgeReceiverLedger.Statement {
     const { senderId, ranges, latest, lowestOpenPosition, firstPosition, askedThroughPosition } = stream;
     const from = Math.max(lowestOpenPosition, firstPosition);
+    const isGapOpen = hasPositionGap(ranges.filter(([start]) => start <= askedThroughPosition), from);
     return {
         senderId,
         stream: stream.stream,
         ranges,
         latest: { position: latest.position, heldMs: nowMs - latest.arrivedAtMs },
-        asks: hasPositionGap(ranges.filter(([start]) => start <= askedThroughPosition), from)
+        asksThrough: isGapOpen ? askedThroughPosition : undefined
     };
 }
 

@@ -80,8 +80,8 @@ export namespace EdgeSenderLedger {
         readonly ranges: readonly PositionRange[];
         /** The position that came last, and how long the recipient held its confirmation. */
         readonly latest: { readonly position: number; readonly heldMs: number; };
-        /** The recipient misses positions between the ranges and wants them now. */
-        readonly asks: boolean;
+        /** The recipient wants the positions it misses up to here now; undefined when it asks for none. */
+        readonly asksThrough: number | undefined;
     }
 
     export interface DueWork<Message> {
@@ -203,7 +203,8 @@ export class EdgeSenderLedger<Message> {
                 opened.owed.delete(recipient);
                 receipts.push(toReceipt(opened));
             }
-            else if (statement.asks && isAskedFor(opened, owed, statement)) {
+            else if (owed.sentCopies === 1 && opened.position <= (statement.asksThrough ?? 0)) {
+                // A later ask for it waits for the timer: the answer may still be under way.
                 const dueAtMs = Math.min(owed.dueAtMs, nowMs + this.policy.shareResendMs);
                 opened.owed.set(recipient, { ...owed, dueAtMs, dueFor: 'ask' });
                 this.earliestDueAtMs = Math.min(this.earliestDueAtMs, dueAtMs);
@@ -348,18 +349,6 @@ interface EdgeConfirmedPosition {
     readonly owed: OwedConfirmation;
     readonly statement: EdgeSenderLedger.Statement;
     readonly nowMs: number;
-}
-
-/**
- * A position below the last one that the recipient has, whose one copy is not followed by a second yet. A later ask for
- * it waits for the timer: the answer may still be under way.
- */
-function isAskedFor<Message>(
-    { position }: OpenSend<Message>,
-    { sentCopies }: OwedConfirmation,
-    { ranges }: EdgeSenderLedger.Statement
-): boolean {
-    return sentCopies === 1 && position < (ranges.at(-1)?.[1] ?? 0);
 }
 
 function computeEarliestDueAtMs<Message>(sends: Iterable<OpenSend<Message>>): number {

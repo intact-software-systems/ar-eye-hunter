@@ -57,14 +57,17 @@ interface EdgeCopyWire {
     readonly actions?: ALActions;
 }
 
-/** A statement on the wire: the sender answered, its stream, the ranges, the last arrival with its hold, and 1 for an ask. */
+/**
+ * A statement on the wire: the sender answered, its stream, the ranges, the last arrival with its hold, and the position
+ * up to which it asks, 0 for no ask.
+ */
 type EdgeStatementWire = readonly [
     senderId: string,
     stream: string,
     ranges: readonly PositionRange[],
     latestPosition: number,
     heldMs: number,
-    asks: 0 | 1
+    asksThrough: number
 ];
 
 /** JSON text that JSON.stringify writes holds no line break, so the first one in a copy ends its head. */
@@ -221,13 +224,19 @@ export function decodeEdgeStatements(
 }
 
 function toStatementWire(statement: EdgeReceiverLedger.Statement): EdgeStatementWire {
-    const { senderId, stream, ranges, latest, asks } = statement;
-    return [senderId, stream, ranges, latest.position, latest.heldMs, asks ? 1 : 0];
+    const { senderId, stream, ranges, latest, asksThrough } = statement;
+    return [senderId, stream, ranges, latest.position, latest.heldMs, asksThrough ?? 0];
 }
 
 function toStatement(wire: EdgeStatementWire): EdgeReceiverLedger.Statement {
-    const [senderId, stream, ranges, latestPosition, heldMs, asks] = wire;
-    return { senderId, stream, ranges, latest: { position: latestPosition, heldMs }, asks: asks === 1 };
+    const [senderId, stream, ranges, latestPosition, heldMs, asksThrough] = wire;
+    return {
+        senderId,
+        stream,
+        ranges,
+        latest: { position: latestPosition, heldMs },
+        asksThrough: asksThrough === 0 ? undefined : asksThrough
+    };
 }
 
 function parseJson(text: string): JsonValue | undefined {
@@ -272,7 +281,8 @@ function isActions(value: unknown): value is ALActions {
 function isStatementWire(value: unknown): value is EdgeStatementWire {
     return Array.isArray(value) && value.length === 6 && typeof value[0] === 'string' && isStreamId(value[1]) &&
         isPositionRanges(value[2]) && isPosition(value[3]) &&
-        typeof value[4] === 'number' && Number.isFinite(value[4]) && value[4] >= 0 && isFlag(value[5]);
+        typeof value[4] === 'number' && Number.isFinite(value[4]) && value[4] >= 0 &&
+        (value[5] === 0 || isPosition(value[5]));
 }
 
 function isFlag(value: unknown): value is 0 | 1 {

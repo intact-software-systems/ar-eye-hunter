@@ -28,7 +28,7 @@ const STATEMENT: EdgeReceiverLedger.Statement = {
     stream: 's1',
     ranges: [[1, 4], [6, 6]],
     latest: { position: 6, heldMs: 12 },
-    asks: true
+    asksThrough: 6
 };
 
 function createCopy(message: ALMessage): ALMessage {
@@ -135,7 +135,7 @@ describe('the frames of edge delivery', () => {
         const frame = toEdgeConfirmationMessage({
             selfSessionId: 'bob',
             groupRef: ORIGIN_ROOM,
-            statements: [STATEMENT, { ...STATEMENT, senderId: 'cat', asks: false }],
+            statements: [STATEMENT, { ...STATEMENT, senderId: 'cat', asksThrough: undefined }],
             nowMs: 1_000,
             expiresAtMs: 9_000
         });
