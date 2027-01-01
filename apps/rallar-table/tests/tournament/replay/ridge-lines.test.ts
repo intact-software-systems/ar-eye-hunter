@@ -4,13 +4,13 @@ import { assert, expect, test } from 'vitest';
 
 import { toCupView } from '../../../server/tournament/cup.ts';
 import { RoundBoard } from '../../../src/game-night/round-table.tsx';
+import { ridgeLinesActions } from './party-actions.ts';
 import { observer, play, restart, startMatch } from './phone-match.ts';
 
 test('replays public orders and publishes the last ridge score on TV after eight rounds', () => {
     let cup = startMatch('ridge-lines');
     // Red reaches Snow via Pine in round two. Blue always reinforces camp.
-    const orders = [4, 1, 1, 8, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0];
-    for (const [index, action] of orders.entries()) {
+    for (const [index, action] of ridgeLinesActions.entries()) {
         cup = play(cup, action === 1 ? 1 : 0, action);
         if (index === 3) {
             cup = restart(cup);

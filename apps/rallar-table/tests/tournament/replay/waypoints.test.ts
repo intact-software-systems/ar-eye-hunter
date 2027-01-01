@@ -5,6 +5,7 @@ import { assert, expect, test } from 'vitest';
 import { toCupView } from '../../../server/tournament/cup.ts';
 import { RoundBoard } from '../../../src/game-night/round-table.tsx';
 import { GameBoard } from '../../../src/tournament/game-board.tsx';
+import { waypointsActions } from './party-actions.ts';
 import { observer, phones, play, restart, startMatch, station } from './phone-match.ts';
 
 test('replays a project against the dealt goals, disclosing only the two assigned goals at settlement', () => {
@@ -12,8 +13,7 @@ test('replays a project against the dealt goals, disclosing only the two assigne
     const game = cup.assignments[0].play;
     assert(game?.game === 'waypoints');
     const goals = game.match.position.deal.slice(0, 2);
-    const actions = [1, 1, 2, 2, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    for (const [revision, action] of actions.entries()) {
+    for (const [revision, action] of waypointsActions.entries()) {
         cup = play(cup, revision % 2 ? 1 : 0, action);
         if (revision === 5) {
             cup = restart(cup);
