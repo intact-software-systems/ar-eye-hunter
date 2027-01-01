@@ -1,11 +1,11 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { SAVE_TOWN_OFFER } from '../match/presentation/town-match-hud.ts';
 import type { TownMatchResult } from '../match/town-match.ts';
 import { townPageReload } from '../town-page-reload.ts';
 import { TownConnectionNotice } from './connection/town-connection-notice.ts';
-import { TownConnection } from './connection/town-connection.ts';
 import { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
 import { forgetGuestVisit, type AdmittedGuestVisit } from './guest-visit.ts';
 import { OnlineMatch } from './online-match.ts';
@@ -80,10 +80,10 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         }
     }, { emitCurrent: false });
     const connectionNotice = new TownConnectionNotice(root, () => connection.reconnect());
-    const connection = new TownConnection({
+    const connection = new RoomConnection({
         ws: rallar.ws,
         signal,
-        enterTown,
+        enterRoom: enterTown,
         changed: (state) => {
             if (state.kind !== 'steady') {
                 status.textContent = '';
