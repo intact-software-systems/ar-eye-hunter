@@ -1,4 +1,5 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 
@@ -66,6 +67,10 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             ) {
                 return;
             }
+            // A guest that directs the room may hand its own appointment over; the succession rule checks the epoch.
+            if (mode === 'room' && command.input.succession?.operation === 'appoint' && isDirector(read, session)) {
+                return;
+            }
             break;
         case 'updateGroup':
             if (temporaryManager && command.input.guestInvitationVerifier !== undefined) return;
@@ -85,4 +90,9 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             break;
     }
     throw new GroupMutationAuthorizationError('Guest room operation is unavailable.');
+}
+
+function isDirector(read: GroupMutationRead, { clientId, sessionId }: PersistedAuthSession): boolean {
+    const appointment = readRallarGroupDirectorAppointment(read.group?.value.metadata);
+    return appointment?.principalId === clientId && appointment.sessionId === sessionId;
 }
