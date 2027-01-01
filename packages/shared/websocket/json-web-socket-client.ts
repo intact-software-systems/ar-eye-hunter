@@ -1,5 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import { toALSlimWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { toError } from '../resilience/to-error.ts';
 import type {
@@ -285,6 +286,10 @@ export class JsonWebSocketClient {
         return this.faultPort.decideBackpressure('ws', message);
     }
 
+    /**
+     * Sends JSON text. A scripted fault reads that text. A message then leaves in the slim form, which every server reads,
+     * and any other value as it is.
+     */
     sendAsJsonString(data: string): void {
         const decision = this.faultPort.decideSend('ws', data);
         if (decision.kind === 'drop') {
@@ -295,7 +300,7 @@ export class JsonWebSocketClient {
             return;
         }
 
-        this.requireOpenSocket().send(data);
+        this.requireOpenSocket().send(toWireText(data));
     }
 
     private requireOpenSocket(): WebSocket {
@@ -308,7 +313,7 @@ export class JsonWebSocketClient {
     /** A delayed frame settles quietly if the socket closed while it was waiting. */
     private writeToSocketIfOpen(data: string): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(data);
+            this.ws.send(toWireText(data));
         }
     }
 
@@ -318,4 +323,8 @@ export class JsonWebSocketClient {
         this.ws = undefined;
         this.connectPromise = undefined;
     }
+}
+
+function toWireText(data: string): string {
+    return toALSlimWireText(JSON.parse(data)) ?? data;
 }

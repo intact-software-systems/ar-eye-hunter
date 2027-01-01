@@ -7,7 +7,7 @@ import { SLIM_FORM_MARKER, toSlimFormDefaults, type FieldDefaults } from './pars
  * The slim form of a message, which `parseALWireText` restores to what the message's JSON text parses to. `undefined` for a
  * value that is no message or that the form cannot carry: its sender writes the JSON text.
  */
-export function toALSlimWireText(value: object): string | undefined {
+export function toALSlimWireText(value: unknown): string | undefined {
     if (!isSlimFormMessage(value)) {
         return undefined;
     }
@@ -28,8 +28,8 @@ export function toALSlimWireText(value: object): string | undefined {
 }
 
 /** `null` in the header says that a field is absent, so a value with a null of its own is not carried. */
-function isSlimFormMessage(value: object): value is ALMessage {
-    const { id, route, payload, qos = {} } = value as Partial<ALMessage>;
+function isSlimFormMessage(value: unknown): value is ALMessage {
+    const { id, route, payload, qos = {} }: Partial<ALMessage> = Object(value);
     return [value, id, route, payload, qos].every((section) =>
         isApiJsonObject(section) && !Object.values(section).includes(null)
     ) && typeof id?.msgId === 'string' && typeof payload?.resource === 'string';

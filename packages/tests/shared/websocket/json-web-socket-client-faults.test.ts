@@ -1,11 +1,12 @@
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALSlimWireText } from '@shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TestWebSocket } from './test-web-socket.ts';
 
-/** The WS outbox writes `JSON.stringify(ALMessage)`, whose typeId sits under `payload`. */
+/** The text a row of the WS outbox holds, which a fault matches; the socket sends its message in the slim form. */
 function alFrame(msgId: string, typeId: string): string {
     return JSON.stringify(newALUntargetedMessage(
         {
@@ -59,7 +60,7 @@ describe('JsonWebSocketClient fault port', () => {
         expect(socket.sent).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(100);
-        expect(socket.sent).toEqual([statusFrame]);
+        expect(socket.sent).toEqual([toALSlimWireText(JSON.parse(statusFrame))]);
         expect(faults.getObservations().map((observation) => observation.decision)).toEqual([
             'drop',
             'delay'
