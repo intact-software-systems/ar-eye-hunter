@@ -32,13 +32,18 @@ let turnAlerts: RoomTurnAlertRepository;
 beforeEach(async () => {
     world = await createRetentionDatabaseFixture();
     turnAlerts = new RoomTurnAlertRepository(world.runtime);
+    await createRoom('create-room');
+});
+afterEach(async () => await world.storage.close());
+
+async function createRoom(requestId: string): Promise<void> {
     const created = await prepareMutation(
         world,
         mutationDescriptor({
             ...scope,
             operation: 'createGroup',
             request: {
-                requestId: 'create-room',
+                requestId,
                 groupId: ROOM.groupId,
                 displayName: 'Account room',
                 kind: 'room',
@@ -49,8 +54,7 @@ beforeEach(async () => {
         })
     );
     await commitMutation(world, requireMutationWrite(created.computed));
-});
-afterEach(async () => await world.storage.close());
+}
 
 async function prepareUpdate(change: UpdateGroupRequest) {
     return await prepareMutation(
@@ -77,6 +81,17 @@ describe('the turn alerts of every player of a room without retention', () => {
     it.each(['archived', 'deleted'] as const)('go in the transaction that makes the room %s, and no other room\'s', async (status) => {
         await update({ status });
         expect((await world.repository.findGroup(ROOM))?.status).toBe(status);
+        expect(await turnAlerts.readRoom(ROOM)).toEqual([]);
+        expect(await world.runtime.findAllEntries(ROOM_TURN_ALERTS_NAMESPACE)).toHaveLength(1);
+    });
+
+    it('go in the transaction that creates a room with the id of one whose purge time passed, and no other room\'s', async () => {
+        const group = (await world.repository.findGroup(ROOM))!;
+        await world.repository.putGroup({ ...group, purgeAfterEpochMs: Date.now() - 1 });
+        expect(await world.repository.findGroup(ROOM)).toBeUndefined();
+        expect(await turnAlerts.readRoom(ROOM)).toHaveLength(2);
+        await createRoom('create-room-again');
+        expect((await world.repository.findGroup(ROOM))?.status).toBe('active');
         expect(await turnAlerts.readRoom(ROOM)).toEqual([]);
         expect(await world.runtime.findAllEntries(ROOM_TURN_ALERTS_NAMESPACE)).toHaveLength(1);
     });

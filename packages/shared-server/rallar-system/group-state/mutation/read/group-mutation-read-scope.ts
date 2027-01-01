@@ -106,7 +106,8 @@ export function readsTargetPublicationGrant(command: GroupMutationCommand): bool
 
 /**
  * The turn alert rows are deleted in the batch that ends them: the target's with its departure, and every player's with
- * the room, because nothing visits the rows of a room without retention again. Null for every other command.
+ * the room, because nothing visits the rows of a room without retention again. A create ends the alerts of an expired
+ * incarnation, as it does with the creator's publication grant (D494). Null for every other command.
  */
 export function resolveEndedTurnAlertsSelector(
     command: GroupMutationCommand
@@ -114,9 +115,9 @@ export function resolveEndedTurnAlertsSelector(
     if (isMemberDeparture(command)) {
         return toPlayerTurnAlertsSelector(command.aggregateRef, command.targetPrincipalId);
     }
-    const endsGroup = command.operation === 'updateGroup' && command.input.status !== null &&
-        command.input.status !== 'active';
-    return endsGroup ? toRoomTurnAlertsSelector(command.aggregateRef) : null;
+    const endsIncarnation = command.operation === 'createGroup' ||
+        (command.operation === 'updateGroup' && command.input.status !== null && command.input.status !== 'active');
+    return endsIncarnation ? toRoomTurnAlertsSelector(command.aggregateRef) : null;
 }
 
 type MemberDepartureCommand = Extract<
