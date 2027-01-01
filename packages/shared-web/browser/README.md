@@ -200,7 +200,7 @@ body with the same `readApiErrorBody`.
 
 [start-save-app-offer.ts](./app-install/start-save-app-offer.ts) is apart from the runtime: the element with which
 Grumpy Town, Dropworks, Fjordfall and Rallar Table offer to be saved as an app
-([D1513](../../../docs/decisions/alm/d1513.md#d1513)). No runtime entry point imports it.
+([D1514](../../../docs/decisions/alm/d1514.md#d1514)). No runtime entry point imports it.
 
 The browser transport storage and WebSocket owners are feature-colocated:
 
