@@ -521,6 +521,7 @@ async function joinRoom(
     const attached = Promise.withResolvers<(change: RoomChange) => void>();
     openSession.mockResolvedValueOnce({
         head: { world, revision: 1, author: 'host' },
+        world,
         leases,
         edits: { edit, saving: false },
         attach: attached.resolve,
@@ -1397,6 +1398,20 @@ it('keeps one detached project per accepted room revision through concurrent sav
     expect(copy.objects[0].libraryVersion).toBeUndefined();
     await studio.files.switchWorld(copy.id);
     expect(studio.snapshot().world).toEqual(copy);
+    await studio.dispose();
+});
+
+it('keeps a second copy of what was drawn since the first and is not confirmed yet', async () => {
+    const studio = await openStudio();
+    await joinRoom(studio, createWorld('shared'));
+    await studio.saveRoomCopy();
+    const { room } = studio;
+    Object.assign(room!, { world: { ...room!.head.world, name: 'Drawn since' }, edits: { edit: vi.fn(), saving: true } });
+    expect(studio.roomCopyStatus).toBe('Available');
+    await studio.saveRoomCopy();
+    expect(studio.roomCopyStatus).toBe('Saved');
+    await studio.leave();
+    expect(studio.snapshot().worlds.at(-1)?.name).toContain('Drawn since');
     await studio.dispose();
 });
 

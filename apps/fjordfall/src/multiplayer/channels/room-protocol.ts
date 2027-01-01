@@ -98,6 +98,7 @@ export type Signal =
         lookX: number;
         lookY: number;
     };
+export type Cursor = Extract<Signal, { kind: 'cursor'; }>;
 export interface Transmission {
     readonly epoch: number;
     readonly recipient: string;

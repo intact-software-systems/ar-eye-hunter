@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 
+import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { preparePGliteTracedRallarServer } from '../db/pglite-traced-rallar-test-runtime.ts';
 
 const input = createApiProcessConfigurationInput();
+const workers = ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party'];
 const environment = {
     ...REPLICA_LINK_ENVIRONMENT,
     RALLAR_API_CONFIGURATION_PROFILE: 'prod',
@@ -15,8 +17,7 @@ const environment = {
     RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: crypto.randomUUID(),
     RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS: 'test-operator',
     DATABASE_URL: 'postgres://test:test@127.0.0.1:5432/test',
-    CORS_ORIGINS: ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party']
-        .map((worker) => 'https://' + worker + '.intact-software-systems.workers.dev').join(',')
+    CORS_ORIGINS: workers.flatMap(publicOrigins).join(',')
 };
 
 function read(overrides: Record<string, string> = {}) {
@@ -51,23 +52,23 @@ describe('private games on the controller API', () => {
             });
         }
         const event = group.guestEventPoliciesByApplication['rallar-game-night'];
-        const returnUrl = 'https://rallar-game-night.intact-software-systems.workers.dev/';
+        const returnUrl = 'https://gamenight.rallar.app/';
         expect(event.courtDestinations).toMatchObject([
             {
                 activity: 'checkers',
-                launchUrl: 'https://rallar-table.intact-software-systems.workers.dev/checkers-court',
+                launchUrl: 'https://table.rallar.app/checkers-court',
                 returnUrl,
                 capacity: 2
             },
             {
                 activity: 'hearts',
-                launchUrl: 'https://rallar-cards.intact-software-systems.workers.dev/',
+                launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
                 capacity: 4
             },
             {
                 activity: 'trivia',
-                launchUrl: 'https://rallar-party.intact-software-systems.workers.dev/',
+                launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
                 requireFullCourt: true
@@ -82,7 +83,11 @@ describe('private games on the controller API', () => {
 
     it('refuses incompatible private game configuration before opening a database', async () => {
         await expect(read({ RALLAR_STATE_STRICT_READ_AUTH: 'false' })).rejects.toThrow('strict state reads');
-        await expect(read({ CORS_ORIGINS: 'https://example.test' })).rejects.toThrow('Worker origin');
+        const origins = workers.flatMap(publicOrigins);
+        for (const missing of origins) {
+            const others = origins.filter((origin) => origin !== missing).join(',');
+            await expect(read({ CORS_ORIGINS: others }), missing).rejects.toThrow('Worker origin');
+        }
         await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
         await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('room policy');
         await expect(read({ RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('event policy');

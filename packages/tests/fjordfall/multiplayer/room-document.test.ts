@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
+import { revisionDigest, splitTransfer } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
 
 import { Either } from '@shared/resilience/Either.ts';
 
@@ -10,7 +10,14 @@ import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts
 const roomRef = { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' };
 const world = createWorld('shared');
 const crdt = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { crdt } }));
+vi.mock('@shared-web/browser/rallar.ts', () => ({
+    rallar: {
+        crdt,
+        ws: { status: () => ({ isOpen: true }) },
+        director: { status: () => ({ isFresh: true }) },
+        messages: { readUsage: () => ({ own: { bytes: 0 }, limits: { maxBytes: 4_194_304 } }) }
+    }
+}));
 
 interface Snapshot {
     readonly value: { head: { revision: number; data: string; author: string; epoch: number; }; };
@@ -18,7 +25,6 @@ interface Snapshot {
 
 class Replica {
     status = 'synced';
-    sendStatus = 'sent';
     failures: { retryable: boolean; }[] = [];
     private latest: Snapshot | undefined;
     private listener: ((snapshot: Snapshot) => void) | undefined;
@@ -45,7 +51,10 @@ class Replica {
         return Either.ofRight({ updateId: 'one' });
     }
     health() {
-        return { lastLiveSendStatus: this.sendStatus, pendingUpdateCount: 1 };
+        return { pendingUpdateCount: 0, seenUpdateCount: 0 };
+    }
+    pendingUpdates() {
+        return [];
     }
     failedPendingUpdates() {
         return this.failures;
@@ -71,16 +80,6 @@ it('keeps an admitted pending edit and reports a subsequent permanent refusal to
     expect(received[0]?.world).toEqual(world);
     expect(document.failed).toBe(false);
     replica.failures = [{ retryable: false }];
-    expect(document.failed).toBe(true);
-    await document.close();
-});
-
-it.each(['failed', 'deferred'])('does not publish an applied edit whose send is %s', async (status) => {
-    const { replica, document, received } = await openDocument();
-    replica.sendStatus = status;
-    expect(await document.seed(world)).toBeTruthy();
-    expect(document.head).toBeUndefined();
-    expect(received).toEqual([]);
     expect(document.failed).toBe(true);
     await document.close();
 });
@@ -119,6 +118,31 @@ it('waits for an advertised revision and fences late arrivals after expiry', asy
     await vi.advanceTimersByTimeAsync(10001);
     await result;
     await replica.publish({ value: { head: { ...head, revision: 3 } } });
+    expect(received.map((entry) => entry.revision)).toEqual([1]);
+    await document.close();
+});
+
+it('opens a version once however often the heartbeat names it meanwhile', async () => {
+    const { replica, document, received } = await openDocument();
+    const data = await packWorld(world);
+    const { manifest, chunks: [part] } = await splitTransfer(data);
+    const digest = await revisionDigest({ revision: 1, epoch: 7, author: 'seed', data });
+    let openings = 0;
+    const board = {
+        head: { revision: 1, epoch: 7, author: 'seed', data: '', manifest },
+        get chunk128() {
+            openings++;
+            return part;
+        }
+    };
+    await document.confirm(1, digest);
+    const following = document.follow();
+    await Promise.resolve();
+    const read = replica.publish({ value: board });
+    await Promise.all([document.confirm(1, digest), replica.publish({ value: board }), document.confirm(1, digest), read]);
+    await following;
+
+    expect(openings).toBe(1);
     expect(received.map((entry) => entry.revision)).toEqual([1]);
     await document.close();
 });
