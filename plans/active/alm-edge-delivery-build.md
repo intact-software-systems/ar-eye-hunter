@@ -207,7 +207,9 @@ freeze does not make it forget.
   server takes over when the page first runs after the 8 s. That may cost one message too many at the server, which then brings it to everybody whose confirmation the page has not read. Today's way spares that after 20 s. Nothing is lost by it. Three other rules were measured.
   With no credit at all, a send over RTC alone ended `failed` after a freeze of 10 s although everybody had the message. With none after
   a reload, one ended `failed` after 10 s away although it then arrived. A count of the credits, saved or not, ended sends over RTC alone that
-  could still arrive. Without saving it, a page that froze and reloaded again and again kept the server out until the deadline. A message past its own
+  could still arrive. Without saving it, a page that froze and reloaded again and again kept the server out until the deadline.
+  **Where this is worse than today's way:** over RTC alone, a page that freezes again and again goes on for a message with a long deadline of its own, with one copy each
+  time it wakes, and holds its place in the ledger. Today's way ends it `failed` after four waits: 24 s at freezes of 5 s, 240 s at freezes of 59 s. Without a deadline of its own a message lives 30 s. A message past its own
   deadline still ends.
 
 **What differs from today.**
