@@ -60,15 +60,15 @@ const WITH_SERVER: JointTrialRoom['settingByWay'] = {
 };
 /**
  * Over RTC alone, with 8 resends at the most, which is all that the product lets a message ask for. T, O and M then make
- * their last try after 16 s, so no other way tries later. The links are observed, so that a pair without any way between
+ * their last try after 16 s. M2 and EB can make one then too, also a little late, and none after 16.5 s. The links are observed, so that a pair without any way between
  * its players can be told.
  */
 const WITHOUT_SERVER: JointTrialRoom['settingByWay'] = {
     T: toTodayOverRtc(''),
     O: toTodayOverRtc(''),
     M: toTodayOverRtc(' --narrow-resend today-times'),
-    M2: toTodayOverRtc(' --narrow-resend early --narrow-ends-after 16000'),
-    EB: toEndsJoining('--resends 8 --refused-retry 250 --hand-over off --last-try 16000 --observe')
+    M2: toTodayOverRtc(' --narrow-resend early --narrow-ends-after 16500'),
+    EB: toEndsJoining('--resends 8 --refused-retry 250 --hand-over off --last-try 16500 --observe')
 };
 
 const POOR = toRoom({

@@ -5,6 +5,9 @@ import {
     JOINT_TRIAL_WAYS,
     toJointTrialRuns
 } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/joint-trial/to-joint-trial-runs.ts';
+import { EdgeSenderStream } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-sender-stream.ts';
+import { toSenderPolicy } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/page/to-sender-policy.ts';
+import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/run/to-edge-trial-repair.ts';
 
 function toRuns(roomName: string, ways: readonly typeof JOINT_TRIAL_WAYS[number][] = JOINT_TRIAL_WAYS) {
     const room = JOINT_TRIAL_ROOMS.find(({ name }) => name === roomName)!;
@@ -68,7 +71,7 @@ describe('the rooms without the server\'s help', () => {
         expect(toRuns('mobile-like-alone', ['T', 'O', 'M2', 'EB']).slice(0, 8).map(({ way }) => way).join(' ')).toBe('T O M2 EB O M2 EB T');
     });
 
-    it('give every way rtc alone, up to eight resends and no try after 16 s, and observe its links', () => {
+    it('give every way rtc alone, up to eight resends and the same last try, and observe its links', () => {
         const toOwn = ({ options }: ReturnType<typeof toRuns>[number]) =>
             [options[1], ...options.slice(options.indexOf('--churn') + 2, options.indexOf('--port'))].join(' ');
 
@@ -76,9 +79,9 @@ describe('the rooms without the server\'s help', () => {
             T: 'today --today-receipt 2000x8 --observe',
             O: 'today --today-receipt 2000x8 --observe',
             M: 'today --today-receipt 2000x8 --narrow-resend today-times --observe',
-            M2: 'today --today-receipt 2000x8 --narrow-resend early --narrow-ends-after 16000 --observe',
+            M2: 'today --today-receipt 2000x8 --narrow-resend early --narrow-ends-after 16500 --observe',
             EB: 'ends-joining --ack-timeout 500 --min-wait 500 --max-wait 8000 --resends 8 --refused-retry 250 --hand-over off ' +
-                '--last-try 16000 --observe --ack-delay 50 --confirmation-ttl 30000 --joining-counts-held on'
+                '--last-try 16500 --observe --ack-delay 50 --confirmation-ttl 30000 --joining-counts-held on'
         });
     });
 
@@ -86,5 +89,31 @@ describe('the rooms without the server\'s help', () => {
         const [today] = toRuns('poor-alone');
 
         expect([today!.directory, today!.name]).toEqual(['/out/poor-alone/T', 'poor-7p-4000ms-65000-today']);
+    });
+
+    it('let EB try at 16 s as T does, also with a timer that runs a few ms late', () => {
+        const { options } = toRuns('poor-alone').find(({ way }) => way === 'EB')!;
+        const readOption = (name: string) => options[options.indexOf(`--${name}`) + 1]!;
+        const defaults = Object.fromEntries(Object.entries(EDGE_TRIAL_REPAIR_OPTIONS).map(([name, option]) => [name, option.default]));
+        const repair = toEdgeTrialRepair({
+            ...defaults as Parameters<typeof toEdgeTrialRepair>[0],
+            'hand-over': readOption('hand-over'),
+            'last-try': readOption('last-try')
+        });
+        // Waits of 8 s, the longest, as on a link whose round trips are slow.
+        const sender = new EdgeSenderStream<string>(toSenderPolicy({ arm: 'ends-joining', ackTimeoutMs: 8_000, maxResends: 8, repair }));
+        sender.openMessage({ payload: 'hello', audience: ['b'], ttlMs: 30_000 }, new Map(), 0);
+        const triedAtMs: number[] = [];
+        for (;;) {
+            const atMs = sender.readEarliestDueAtMs()! + 3;
+            const { resends, ends } = sender.takeDueWork(new Map(), atMs);
+            if (ends.length > 0) {
+                expect(ends).toMatchObject([{ state: 'failed' }]);
+                break;
+            }
+            triedAtMs.push(...resends.map(() => atMs));
+        }
+
+        expect(triedAtMs).toEqual([8_003, 16_006]);
     });
 });

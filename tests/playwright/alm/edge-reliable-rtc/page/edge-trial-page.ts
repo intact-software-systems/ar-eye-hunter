@@ -26,7 +26,6 @@ import {
     type EdgeTrialResendRecord,
     type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
-import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
 import { EdgeReliableRoomChannel, type EdgeFrameKind } from './edge-reliable-room-channel.ts';
 import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
 import { observeFullChannels } from './observe-full-channels.ts';
@@ -35,12 +34,12 @@ import { observeOutboundSettlements, toTrialSettlements } from './observe-outbou
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { replaceChannelLimit } from './replace-channel-limit.ts';
+import { toSenderPolicy } from './to-sender-policy.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
 const FORGET_STREAM_AFTER_MS = 60_000;
 const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer: 64 };
-const MAX_OPEN_MESSAGES = 1_000;
 /** More than any trial room has pages, so a newcomer finds a place beside one that just left. RTC takes 256 recipients. */
 const MAX_ROOM_MEMBERS = 257;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
@@ -227,29 +226,6 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
         else {
             recordByPosition.set(position, record);
         }
-    };
-}
-
-function toSenderPolicy({ arm, ackTimeoutMs, maxResends, repair }: EdgeTrialPageInput): EdgeSenderPolicy {
-    const shared = { maxResends, maxOpenMessages: MAX_OPEN_MESSAGES };
-    if (arm === 'ends-only' || arm === 'ends-and-cache') {
-        return {
-            ...shared,
-            wait: { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs },
-            refusedRetryMs: undefined,
-            handOverAfterMs: undefined,
-            lastTryAfterMs: undefined,
-            asking: undefined
-        };
-    }
-    const { minWaitMs, maxWaitMs, refusedRetryMs, handOverAfterMs, lastTryAfterMs } = repair;
-    return {
-        ...shared,
-        wait: { initialMs: ackTimeoutMs, minMs: minWaitMs, maxMs: maxWaitMs },
-        refusedRetryMs,
-        handOverAfterMs,
-        lastTryAfterMs,
-        asking: arm === 'ends-asking' ? repair.asking : undefined
     };
 }
 

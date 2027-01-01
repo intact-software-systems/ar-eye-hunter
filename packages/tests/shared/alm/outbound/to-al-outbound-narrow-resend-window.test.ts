@@ -11,6 +11,8 @@ describe('the windows of a receipt whose resends wait twice as long each time', 
         { firstWaitMs: 500, resends: 8, endsAfterMs: 18_000, resentAtMs: [500, 1_500, 3_500, 7_500, 15_500], endAtMs: 18_000 },
         { firstWaitMs: 500, resends: 1, endsAfterMs: 8_000, resentAtMs: [500], endAtMs: 8_000 },
         { firstWaitMs: 3_000, resends: 3, endsAfterMs: 8_000, resentAtMs: [3_000], endAtMs: 8_000 },
+        // A try at 16 s, as that of today's times, needs a limit past it.
+        { firstWaitMs: 8_000, resends: 8, endsAfterMs: 16_500, resentAtMs: [8_000, 16_000], endAtMs: 16_500 },
         { firstWaitMs: 3_000, resends: 3, endsAfterMs: 30_000, resentAtMs: [3_000, 9_000, 17_000], endAtMs: 30_000 }
     ])('$resends resends at most after $firstWaitMs ms, $endsAfterMs ms in all', ({ firstWaitMs, resends, endsAfterMs, resentAtMs, endAtMs }) => {
         expect(runReceipt({ firstWaitMs, resends, endsAfterMs })).toEqual({ resentAtMs, endAtMs });
