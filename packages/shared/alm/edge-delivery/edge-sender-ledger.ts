@@ -72,7 +72,7 @@ export namespace EdgeSenderLedger {
         /** Nobody waits for a position below it any more, so a receiver forgets what lies there. */
         readonly lowestOpenPosition: number;
         readonly recipients: readonly string[];
-        /** One of the recipients got nothing on the one way, so this copy and the answers to it take every way. */
+        /** One of the recipients got nothing on the one way, so this copy takes every way, and the answers to it another one. */
         readonly takesEveryWay: boolean;
     }
 

@@ -254,7 +254,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
             expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
         });
 
-        it('takes one way for the first resend and for the confirmations before the second, and every way for that', async () => {
+        it('takes one way for the first resend and for the confirmations before the second, every way for that, and the other way for its answer', async () => {
             const room = new EdgeRoom({ layout: TWO_WAYS });
             room.loses = ({ message }) => isALEdgeConfirmation(message) && message.id.senderId === 'd';
             await room.page('a').enqueue(createRoomSend('a', 'hello'));
@@ -270,7 +270,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
 
             expect(await readWays(400)).toEqual({ copies: ['b', 'c'], confirmations: ['b'] });
             expect(await readWays(600), 'the first resend').toEqual({ copies: ['b'], confirmations: ['b'] });
-            expect(await readWays(1_000), 'the second resend').toEqual({ copies: ['b', 'c'], confirmations: ['b', 'c'] });
+            expect(await readWays(1_000), 'the second resend').toEqual({ copies: ['b', 'c'], confirmations: ['c'] });
             expect(await readWays(2_000), 'a later one').toEqual({ copies: ['b'], confirmations: ['b'] });
         });
     });

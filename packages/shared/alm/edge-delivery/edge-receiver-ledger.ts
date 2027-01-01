@@ -24,7 +24,7 @@ interface ReceivedStream {
 /** What a room's senders are still owed, and when the next frame to them goes. */
 interface OwedRoom {
     readonly streamKeys: Set<string>;
-    answersEveryWay: boolean;
+    answersOtherWay: boolean;
     lastConfirmedAtMs: number;
     dueAtMs: number | undefined;
 }
@@ -36,7 +36,7 @@ export namespace EdgeReceiverLedger {
         readonly stream: string;
         readonly position: number;
         readonly lowestOpenPosition: number;
-        /** One way brought its sender nothing, so the confirmation takes every way too. */
+        /** One way brought its sender nothing, so the confirmation takes another one too. */
         readonly takesEveryWay: boolean;
     }
 
@@ -54,7 +54,7 @@ export namespace EdgeReceiverLedger {
     export interface Confirmation {
         readonly roomKey: string;
         readonly statements: readonly Statement[];
-        readonly takesEveryWay: boolean;
+        readonly takesOtherWay: boolean;
     }
 
     export interface Dependencies {
@@ -91,7 +91,7 @@ export class EdgeReceiverLedger {
         this.forgetOldestStreams();
         const room = this.getRoom(copy.roomKey);
         room.streamKeys.add(key);
-        room.answersEveryWay ||= copy.takesEveryWay;
+        room.answersOtherWay ||= copy.takesEveryWay;
         const heldUntilMs = room.lastConfirmedAtMs + this.policy.confirmationHoldMs;
         room.dueAtMs = Math.min(room.dueAtMs ?? Infinity, Math.max(nowMs, heldUntilMs));
     }
@@ -132,12 +132,12 @@ export class EdgeReceiverLedger {
             .map(([roomKey, room]) => {
                 const statements = [...room.streamKeys].flatMap((key) => this.streams.get(key) ?? [])
                     .map((stream) => toStatement(stream, nowMs));
-                const takesEveryWay = room.answersEveryWay;
+                const takesOtherWay = room.answersOtherWay;
                 room.streamKeys.clear();
-                room.answersEveryWay = false;
+                room.answersOtherWay = false;
                 room.dueAtMs = undefined;
                 room.lastConfirmedAtMs = nowMs;
-                return { roomKey, statements, takesEveryWay };
+                return { roomKey, statements, takesOtherWay };
             });
     }
 
@@ -156,7 +156,7 @@ export class EdgeReceiverLedger {
     private getRoom(roomKey: string): OwedRoom {
         const room = this.rooms.get(roomKey) ?? {
             streamKeys: new Set<string>(),
-            answersEveryWay: false,
+            answersOtherWay: false,
             lastConfirmedAtMs: -Infinity,
             dueAtMs: undefined
         };

@@ -7,9 +7,12 @@ import type { ALMessage } from '../al-contract.ts';
 export const AL_EDGE_COPY_TYPE_ID = 'al.edge.copy';
 export const AL_EDGE_CONFIRMATION_TYPE_ID = 'al.edge.confirmation';
 
-/** The same two for a repair that one way did not bring: a relay passes it on every way there is. */
+/**
+ * The same two for a repair that one way did not bring. A relay passes the one copy on every way there is. The answers to
+ * it, one from each recipient, would flood a mesh that way, so each takes one way that shares no link with its first.
+ */
 export const AL_EDGE_EVERY_WAY_COPY_TYPE_ID = 'al.edge.copy.every-way';
-export const AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID = 'al.edge.confirmation.every-way';
+export const AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID = 'al.edge.confirmation.other-way';
 
 export function isALEdgeDeliveryFrame(message: ALMessage): boolean {
     return isALEdgeCopy(message) || isALEdgeConfirmation(message);
@@ -20,9 +23,13 @@ export function isALEdgeCopy({ payload: { typeId } }: ALMessage): boolean {
 }
 
 export function isALEdgeConfirmation({ payload: { typeId } }: ALMessage): boolean {
-    return typeId === AL_EDGE_CONFIRMATION_TYPE_ID || typeId === AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID;
+    return typeId === AL_EDGE_CONFIRMATION_TYPE_ID || typeId === AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID;
 }
 
-export function isALEdgeEveryWayFrame({ payload: { typeId } }: ALMessage): boolean {
-    return typeId === AL_EDGE_EVERY_WAY_COPY_TYPE_ID || typeId === AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID;
+export function isALEdgeEveryWayCopy({ payload: { typeId } }: ALMessage): boolean {
+    return typeId === AL_EDGE_EVERY_WAY_COPY_TYPE_ID;
+}
+
+export function isALEdgeOtherWayConfirmation({ payload: { typeId } }: ALMessage): boolean {
+    return typeId === AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID;
 }

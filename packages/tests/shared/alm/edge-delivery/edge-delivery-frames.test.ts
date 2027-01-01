@@ -58,7 +58,7 @@ function createConfirmation(selfSessionId: string, statement: EdgeReceiverLedger
         selfSessionId,
         groupRef: ORIGIN_ROOM,
         statements: [statement],
-        takesEveryWay: false,
+        takesOtherWay: false,
         nowMs: 1_000,
         expiresAtMs: 9_000
     });
@@ -138,7 +138,7 @@ describe('the frames of edge delivery', () => {
             selfSessionId: 'bob',
             groupRef: ORIGIN_ROOM,
             statements: [STATEMENT, { ...STATEMENT, senderId: 'cat', asksThrough: undefined }],
-            takesEveryWay: false,
+            takesOtherWay: false,
             nowMs: 1_000,
             expiresAtMs: 9_000
         });
@@ -159,7 +159,7 @@ describe('the frames of edge delivery', () => {
             selfSessionId: 'bob',
             groupRef: ORIGIN_ROOM,
             statements: [...long, STATEMENT, ...Array.from({ length: 300 }, () => ({ ...STATEMENT, senderId: 'cat' }))],
-            takesEveryWay: false,
+            takesOtherWay: false,
             nowMs: 1_000,
             expiresAtMs: 9_000
         });
@@ -221,7 +221,7 @@ describe('the frame that joins confirmations for one link', () => {
         const statements = Array.from({ length: 50 }, (_, index) => ({ ...STATEMENT, senderId: `s${index}`, ranges }));
         const confirmations = Array.from(
             { length: 40 },
-            () => toEdgeConfirmationMessage({ selfSessionId: 'bob', groupRef: ORIGIN_ROOM, statements, takesEveryWay: false, nowMs: 1_000, expiresAtMs: 9_000 })
+            () => toEdgeConfirmationMessage({ selfSessionId: 'bob', groupRef: ORIGIN_ROOM, statements, takesOtherWay: false, nowMs: 1_000, expiresAtMs: 9_000 })
         );
 
         const frames = toEdgeConfirmationFrames(confirmations);

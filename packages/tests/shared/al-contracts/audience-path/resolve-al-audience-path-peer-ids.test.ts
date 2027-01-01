@@ -5,8 +5,8 @@ import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multi
 import {
     AL_EDGE_CONFIRMATION_TYPE_ID,
     AL_EDGE_COPY_TYPE_ID,
-    AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID,
-    AL_EDGE_EVERY_WAY_COPY_TYPE_ID
+    AL_EDGE_EVERY_WAY_COPY_TYPE_ID,
+    AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
 } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { resolveALOwnedChildPeerIds } from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
 
@@ -212,15 +212,33 @@ describe('an unreceipted multicast carried through a mesh of 30', () => {
         expect(carried.frames).toBe(carried.reached.size - 1);
     });
 
-    it.each([AL_EDGE_EVERY_WAY_COPY_TYPE_ID, AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID])(
-        'carries a frame of the type %s on every way, as any other message',
-        (typeId) => {
-            const input = { origin: 's0', recipients: ['s11'], layoutOf: () => mesh, closed: [] };
+    it('carries the copy for a repair that one way did not bring on every way, as any other message', () => {
+        const input = { origin: 's0', recipients: ['s11'], layoutOf: () => mesh, closed: [] };
+        const carried = carry({ ...input, typeId: AL_EDGE_EVERY_WAY_COPY_TYPE_ID });
 
-            expect(carry({ ...input, typeId })).toEqual(carry({ ...input, typeId: 'chat.v1' }));
-            expect(carry({ ...input, typeId }).frames).toBeGreaterThan(carry(input).frames);
+        expect(carried).toEqual(carry({ ...input, typeId: 'chat.v1' }));
+        expect(carried.frames).toBeGreaterThan(carry(input).frames);
+    });
+
+    it('carries the answer to it on one other way, past any link that loses the first one or the copies to its author', () => {
+        const linksOf = (origin: string, recipient: string, typeId?: string) =>
+            carry({ origin, recipients: [recipient], layoutOf: () => mesh, closed: [], typeId }).links;
+        for (const author of sessionIds.slice(1)) {
+            const answer = linksOf(author, 's0', AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID);
+            const first = [...linksOf(author, 's0', AL_EDGE_CONFIRMATION_TYPE_ID), ...linksOf('s0', author)];
+
+            expect(answer.at(-1)).toMatch(/>s0$/);
+            expect(answer.length).toBeLessThanOrEqual(computeDistance(mesh, author, 's0') + 4);
+            expect(answer.filter((link) => first.includes(link) || first.includes(link.split('>').toReversed().join('>')))).toEqual([]);
         }
-    );
+    });
+
+    it('answers on the first way where there is no other', () => {
+        const line: NextHops = { a: ['b'], b: ['a', 'c'], c: ['b'] };
+
+        expect(carry({ origin: 'c', recipients: ['a'], layoutOf: () => line, closed: [], typeId: AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID }).links)
+            .toEqual(['c>b', 'b>a']);
+    });
 
     it('reaches each recipient around any one closed link', () => {
         const links = sessionIds.flatMap((left) => mesh[left]!.map((right) => [left, right] as const));
@@ -340,7 +358,7 @@ function carry({ origin, recipients, layoutOf, closed, typeId }: CarryInput) {
     const message = createMulticast(recipients, typeId ?? AL_EDGE_COPY_TYPE_ID, origin);
     const reached = new Set([origin]);
     const pending = [{ self: origin, from: undefined as string | undefined, visited: [] as readonly string[] }];
-    let frames = 0;
+    const links: string[] = [];
     for (let copy = pending.shift(); copy !== undefined; copy = pending.shift()) {
         const { self, from } = copy;
         const layout = layoutOf(self);
@@ -357,13 +375,13 @@ function carry({ origin, recipients, layoutOf, closed, typeId }: CarryInput) {
             }
         ).filter((peerId) => connectedPeerIds.includes(peerId));
         const visited = [...copy.visited, self, ...children];
-        frames += children.length;
+        links.push(...children.map((child) => `${self}>${child}`));
         for (const child of children.filter((peerId) => !reached.has(peerId))) {
             reached.add(child);
             pending.push({ self: child, from: self, visited });
         }
     }
-    return { reached, frames };
+    return { reached, links, frames: links.length };
 }
 
 /** Each session linked to the next one and to the one seven further, so four links each. */

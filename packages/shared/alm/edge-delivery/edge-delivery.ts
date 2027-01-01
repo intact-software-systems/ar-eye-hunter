@@ -9,7 +9,7 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resour
 import {
     isALEdgeCopy,
     isALEdgeDeliveryFrame,
-    isALEdgeEveryWayFrame
+    isALEdgeEveryWayCopy
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { newALMessageId } from '../../al-contracts/message-id/al-message-id.ts';
 import type { GroupRef } from '../../api/group-types.ts';
@@ -207,7 +207,7 @@ export class EdgeDelivery {
         }
         const roomKey = toALGroupTargetKey(groupRef);
         this.roomRefs.set(roomKey, groupRef);
-        const takesEveryWay = isALEdgeEveryWayFrame(frame);
+        const takesEveryWay = isALEdgeEveryWayCopy(frame);
         this.receiver.acceptCopy(
             { ...stamp, roomKey, senderId: frame.id.senderId, takesEveryWay },
             this.dependencies.nowMs()
@@ -236,7 +236,7 @@ export class EdgeDelivery {
     }
 
     private sendConfirmation(
-        { roomKey, statements, takesEveryWay }: EdgeReceiverLedger.Confirmation,
+        { roomKey, statements, takesOtherWay }: EdgeReceiverLedger.Confirmation,
         atMs: number
     ): void {
         const { selfSessionId, outcomes } = this.dependencies;
@@ -244,7 +244,7 @@ export class EdgeDelivery {
             selfSessionId,
             groupRef: this.roomRefs.get(roomKey)!,
             statements,
-            takesEveryWay,
+            takesOtherWay,
             nowMs: atMs,
             expiresAtMs: atMs + CONFIRMATION_LIFETIME_MS
         });

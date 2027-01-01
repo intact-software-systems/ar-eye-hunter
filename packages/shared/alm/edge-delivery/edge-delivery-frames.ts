@@ -10,8 +10,8 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resour
 import {
     AL_EDGE_CONFIRMATION_TYPE_ID,
     AL_EDGE_COPY_TYPE_ID,
-    AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID,
-    AL_EDGE_EVERY_WAY_COPY_TYPE_ID
+    AL_EDGE_EVERY_WAY_COPY_TYPE_ID,
+    AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import {
     isPageMadeALMessageId,
@@ -91,7 +91,7 @@ export interface ToEdgeConfirmationMessageInput {
     readonly selfSessionId: string;
     readonly groupRef: GroupRef;
     readonly statements: readonly EdgeReceiverLedger.Statement[];
-    readonly takesEveryWay: boolean;
+    readonly takesOtherWay: boolean;
     readonly nowMs: number;
     readonly expiresAtMs: number;
 }
@@ -154,7 +154,7 @@ export function toEdgeConfirmationMessages(input: ToEdgeConfirmationMessageInput
 
 /** One page's statements to the senders it names, in one frame. The publisher's proof signs them as its own word. */
 export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput): ALMessage {
-    const { selfSessionId, groupRef, statements, takesEveryWay, nowMs, expiresAtMs } = input;
+    const { selfSessionId, groupRef, statements, takesOtherWay, nowMs, expiresAtMs } = input;
     return {
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
@@ -173,7 +173,7 @@ export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput)
         constraints: { expiresAtMs },
         delivery: { reliability: 'best-effort', ack: 'none' },
         payload: {
-            typeId: takesEveryWay ? AL_EDGE_EVERY_WAY_CONFIRMATION_TYPE_ID : AL_EDGE_CONFIRMATION_TYPE_ID,
+            typeId: takesOtherWay ? AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID : AL_EDGE_CONFIRMATION_TYPE_ID,
             resource: JSON.stringify(statements.map(toStatementWire))
         }
     };

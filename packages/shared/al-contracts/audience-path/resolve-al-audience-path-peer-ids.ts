@@ -1,6 +1,11 @@
 import type { ALMessage } from '../al-contract.ts';
 import type { ALLayoutChildCandidates, ALOverlayAdjacency } from '../resolve-al-owned-child-peer-ids.ts';
-import { isALEdgeCopy, isALEdgeDeliveryFrame, isALEdgeEveryWayFrame } from './al-edge-delivery-type-ids.ts';
+import {
+    isALEdgeCopy,
+    isALEdgeDeliveryFrame,
+    isALEdgeEveryWayCopy,
+    isALEdgeOtherWayConfirmation
+} from './al-edge-delivery-type-ids.ts';
 import { isALSessionPlaced } from './is-al-session-placed.ts';
 
 export interface ResolveALAudiencePathPeerIdsInput {
@@ -17,18 +22,23 @@ export interface ResolveALAudiencePathPeerIdsInput {
 /**
  * The next hops of an edge delivery frame: one shortest path to each recipient instead of every way there is, which in a
  * mesh is the whole room (D1370). A copy that names half or more of the sessions its layout places takes every way, as
- * today's sends to the room do; a confirmation takes its paths however many senders it names. The accepted layout decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
- * left. Beside an open neighbour, one whose link is closed stays in the answer when no other way leads to its recipient.
+ * today's sends to the room do; a confirmation takes its paths however many senders it names, and the other way when it
+ * answers such a copy. The accepted layout decides. A replaced one still in force only adds its path, as its way to a
+ * recipient may lead through a session that left. Beside an open neighbour, one whose link is closed stays in the answer when no other way leads to its recipient.
  * Empty when no open neighbour leads to a recipient this peer owes: the frame's two ends repair that sooner, and cheaper,
- * than every neighbour carrying it. Undefined for any other message, for a frame that is to take every way, and where no
+ * than every neighbour carrying it. Undefined for any other message, for a copy that is to take every way, and where no
  * layout places a recipient, which leaves the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { layouts, msg, recipientPeerIds } = input;
-    if (!isALEdgeDeliveryFrame(msg) || isALEdgeEveryWayFrame(msg)) {
+    if (!isALEdgeDeliveryFrame(msg) || isALEdgeEveryWayCopy(msg)) {
         return undefined;
     }
     const layoutPaths = layouts.map((layout) => toLayoutPaths(msg, recipientPeerIds, layout));
+    if (isALEdgeOtherWayConfirmation(msg)) {
+        const hopPeerIds = layoutPaths.flatMap((paths) => paths ? resolveOtherWayPeerIds(input, paths) : []);
+        return layoutPaths[0] && [...new Set(hopPeerIds)];
+    }
     const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.pathPeerIds ?? []));
     const [acceptedPathPeerIds, replacedPathPeerIds] = layoutPaths.map((paths) =>
         paths && resolveLayoutPathPeerIds(input, paths, onPathPeerIds)
@@ -66,7 +76,7 @@ function toLayoutPaths(
     ) {
         return undefined;
     }
-    const originTree = computeShortestPathParents(originPeerId, nextHopsBySessionId, new Set());
+    const originTree = computeShortestPathParents(originPeerId, nextHopsBySessionId, () => false);
     return {
         ownablePeerIds,
         adjacency,
@@ -100,7 +110,7 @@ function resolveLayoutPathPeerIds(
     const detours = computeShortestPathParents(
         selfPeerId,
         { ...nextHopsBySessionId, [selfPeerId]: openPeerIds },
-        visitedPeerIds
+        (_, nextPeerId) => visitedPeerIds.has(nextPeerId)
     );
     const hopPeerIds = new Set(branches.flatMap(({ recipientPeerId, isBelowSelf, branchPeerId }) => {
         if (detours.has(recipientPeerId) && !(isBelowSelf && openPeerIds.includes(branchPeerId))) {
@@ -114,19 +124,57 @@ function resolveLayoutPathPeerIds(
 }
 
 /**
+ * The next hops on each recipient's other way: the shortest one that shares no link with the first way between the two, in
+ * either direction. Every page that holds the layout gets the same. Where there is none, as in a tree, the first way again.
+ */
+function resolveOtherWayPeerIds(
+    { msg, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
+    { ownablePeerIds, adjacency, placedPeerIds, originTree }: LayoutPaths
+): readonly string[] {
+    const { selfPeerId, nextHopsBySessionId } = adjacency;
+    const originPeerId = msg.id.senderId;
+    const hopPeerIds = new Set(placedPeerIds.map((recipientPeerId) => {
+        const firstWay = toPathToRoot(originTree, recipientPeerId).toReversed();
+        const recipientTree = computeShortestPathParents(recipientPeerId, nextHopsBySessionId, () => false);
+        const usedLinks = new Set([firstWay, toPathToRoot(recipientTree, originPeerId)].flatMap(toLinks));
+        const otherTree = computeShortestPathParents(
+            originPeerId,
+            nextHopsBySessionId,
+            (peerId, nextPeerId) => usedLinks.has(toLink(peerId, nextPeerId))
+        );
+        const way = otherTree.has(recipientPeerId)
+            ? toPathToRoot(otherTree, recipientPeerId).toReversed()
+            : firstWay;
+        return way.includes(selfPeerId) ? way[way.indexOf(selfPeerId) + 1] : undefined;
+    }));
+    return ownablePeerIds.filter((peerId) =>
+        hopPeerIds.has(peerId) && (connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId))
+    );
+}
+
+function toLinks(path: readonly string[]): readonly string[] {
+    return path.slice(1).map((peerId, index) => toLink(path[index]!, peerId));
+}
+
+/** The same for both directions. */
+function toLink(left: string, right: string): string {
+    return left < right ? `${left}>${right}` : `${right}>${left}`;
+}
+
+/**
  * Each reached session's predecessor on a shortest path from `rootPeerId`. The layout's own order breaks ties, so every
  * page that holds the layout gets the same tree.
  */
 function computeShortestPathParents(
     rootPeerId: string,
     nextHopsBySessionId: ALOverlayAdjacency['nextHopsBySessionId'],
-    avoidedPeerIds: ReadonlySet<string>
+    isAvoided: (peerId: string, nextPeerId: string) => boolean
 ): ReadonlyMap<string, string> {
     const parents = new Map<string, string>();
     const reached = [rootPeerId];
     for (const peerId of reached) {
         for (const nextPeerId of nextHopsBySessionId[peerId] ?? []) {
-            if (nextPeerId !== rootPeerId && !parents.has(nextPeerId) && !avoidedPeerIds.has(nextPeerId)) {
+            if (nextPeerId !== rootPeerId && !parents.has(nextPeerId) && !isAvoided(peerId, nextPeerId)) {
                 parents.set(nextPeerId, peerId);
                 reached.push(nextPeerId);
             }

@@ -43,7 +43,7 @@ describe('the receiver ledger of edge delivery', () => {
                 latest: { position: 1, heldMs: 3 },
                 asksThrough: undefined
             }],
-            takesEveryWay: false
+            takesOtherWay: false
         }]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
     });
@@ -64,7 +64,7 @@ describe('the receiver ledger of edge delivery', () => {
         ]);
     });
 
-    it('answers a repeat as it does a first copy, and every way when that came every way', () => {
+    it('answers a repeat as it does a first copy, and the other way when that came every way', () => {
         const ledger = createLedger();
         ledger.acceptCopy(toCopy(1), START_MS);
         ledger.takeDueConfirmations(START_MS);
@@ -73,9 +73,9 @@ describe('the receiver ledger of edge delivery', () => {
         ledger.acceptCopy(toCopy(2), START_MS + 60);
 
         expect(ledger.takeDueConfirmations(START_MS + 199)).toEqual([]);
-        expect(ledger.takeDueConfirmations(START_MS + 200)).toMatchObject([{ statements: [{ ranges: [[1, 2]] }], takesEveryWay: true }]);
+        expect(ledger.takeDueConfirmations(START_MS + 200)).toMatchObject([{ statements: [{ ranges: [[1, 2]] }], takesOtherWay: true }]);
         ledger.acceptCopy(toCopy(3), START_MS + 300);
-        expect(ledger.takeDueConfirmations(START_MS + 400)).toMatchObject([{ takesEveryWay: false }]);
+        expect(ledger.takeDueConfirmations(START_MS + 400)).toMatchObject([{ takesOtherWay: false }]);
     });
 
     it('asks for a gap once it outlasts reordering, and not when the missing copy came meanwhile', () => {

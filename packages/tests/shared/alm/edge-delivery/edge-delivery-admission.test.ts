@@ -20,6 +20,7 @@ it('sends no second copy while the carrier still decides on the first, whose pos
         selfSessionId: 'a',
         sends: true,
         policy: EDGE_DELIVERY_DEFAULT_POLICY,
+        confirmationJoin: undefined,
         carrier: {
             readEdgeSend: (message) => ({ message, receiptWaitMs: 8_000 }),
             enqueueLegIfAbsent: (frame) => {
