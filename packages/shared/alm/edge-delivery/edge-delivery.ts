@@ -23,7 +23,7 @@ import type { EdgeCopyOutcomes } from './edge-copy-outcomes.ts';
 import {
     decodeEdgeCopy,
     decodeEdgeStatements,
-    toEdgeConfirmationMessage,
+    toEdgeConfirmationMessages,
     toEdgeCopyMessage,
     type EdgeDecodedCopy
 } from './edge-delivery-frames.ts';
@@ -226,16 +226,15 @@ export class EdgeDelivery {
 
     private sendConfirmation({ roomKey, statements }: EdgeReceiverLedger.Confirmation, atMs: number): void {
         const { selfSessionId, outcomes, policy } = this.dependencies;
-        const { collectionEntries } = AL_MESSAGE_RESOURCE_LIMITS;
-        for (let from = 0; from < statements.length; from += collectionEntries) {
-            const frame = toEdgeConfirmationMessage({
-                selfSessionId,
-                groupRef: this.roomRefs.get(roomKey)!,
-                statements: statements.slice(from, from + collectionEntries),
-                nowMs: atMs,
-                // Its sender has given the message up over this carrier by then.
-                expiresAtMs: atMs + policy.sender.endAfterMs
-            });
+        const frames = toEdgeConfirmationMessages({
+            selfSessionId,
+            groupRef: this.roomRefs.get(roomKey)!,
+            statements,
+            nowMs: atMs,
+            // Its sender has given the message up over this carrier by then.
+            expiresAtMs: atMs + policy.sender.endAfterMs
+        });
+        for (const frame of frames) {
             outcomes.followFrame(frame.id.msgId, 'confirmation');
             this.sendFrame(frame, undefined);
         }

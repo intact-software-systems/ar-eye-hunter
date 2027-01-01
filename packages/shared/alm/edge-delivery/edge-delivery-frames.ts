@@ -17,6 +17,7 @@ import {
     toALMessageIdRandomPart
 } from '../../al-contracts/message-id/al-message-id.ts';
 import type { GroupRef } from '../../api/group-types.ts';
+import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
 import type { EdgeSenderLedger } from './edge-sender-ledger.ts';
 import type { PositionRange } from './position-ranges.ts';
@@ -119,6 +120,27 @@ function toStatedDelivery(delivery: ALDelivery | undefined): ALDelivery | undefi
         : { reliability, ack };
 }
 
+/** One page's statements in as many frames as carry them, so that no sender's fill the frame of another's. */
+export function toEdgeConfirmationMessages(input: ToEdgeConfirmationMessageInput): readonly ALMessage[] {
+    const { collectionEntries, payloadBytes } = AL_MESSAGE_RESOURCE_LIMITS;
+    const frames: EdgeReceiverLedger.Statement[][] = [];
+    let bytes = 0;
+    for (const statement of input.statements) {
+        // With the comma after it, or the bracket.
+        const addedBytes = computeUtf8ByteLength(JSON.stringify(toStatementWire(statement))) + 1;
+        const last = frames.at(-1);
+        if (last === undefined || last.length >= collectionEntries || bytes + addedBytes > payloadBytes) {
+            frames.push([statement]);
+            bytes = 1 + addedBytes;
+        }
+        else {
+            last.push(statement);
+            bytes += addedBytes;
+        }
+    }
+    return frames.map((statements) => toEdgeConfirmationMessage({ ...input, statements }));
+}
+
 /** One page's statements to the senders it names, in one frame. The publisher's proof signs them as its own word. */
 export function toEdgeConfirmationMessage(input: ToEdgeConfirmationMessageInput): ALMessage {
     const { selfSessionId, groupRef, statements, nowMs, expiresAtMs } = input;
@@ -182,11 +204,9 @@ export function decodeEdgeStatements(
         : [];
 }
 
-/** A statement holds so many ranges only behind a very bad link; the sender repeats what the left out ones confirmed. */
 function toStatementWire(statement: EdgeReceiverLedger.Statement): EdgeStatementWire {
     const { senderId, stream, ranges, latest, asks } = statement;
-    const stated = ranges.slice(-AL_MESSAGE_RESOURCE_LIMITS.repairRanges);
-    return [senderId, stream, stated, latest.position, latest.heldMs, asks ? 1 : 0];
+    return [senderId, stream, ranges, latest.position, latest.heldMs, asks ? 1 : 0];
 }
 
 function toStatement(wire: EdgeStatementWire): EdgeReceiverLedger.Statement {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import {
     EDGE_DELIVERY_DEFAULT_POLICY,
     type EdgeDeliveryReceiverPolicy
@@ -119,6 +120,16 @@ describe('the receiver ledger of edge delivery', () => {
 
         expect(ledger.takeHeldConfirmations(START_MS + 60)).toMatchObject([{ statements: [{ ranges: [[1, 2]] }] }]);
         expect(ledger.getEarliestDueAtMs()).toBeUndefined();
+    });
+
+    it('keeps the newest ranges of a stream that never joins up, as many as one statement may name', () => {
+        const ledger = createLedger({ gapAsk: undefined });
+        const positions = Array.from({ length: 1_000 }, (_, index) => 2 * index + 1);
+        positions.forEach((position) => ledger.acceptCopy(toCopy(position), START_MS));
+
+        const [confirmation] = ledger.takeDueConfirmations(START_MS);
+        expect(confirmation!.statements[0]!.ranges)
+            .toEqual(positions.slice(-AL_MESSAGE_RESOURCE_LIMITS.repairRanges).map((position) => [position, position]));
     });
 
     it('keeps the streams heard last when there are more than its bound', () => {

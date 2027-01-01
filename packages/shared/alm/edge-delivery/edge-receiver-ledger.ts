@@ -1,3 +1,4 @@
+import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { EdgeDeliveryReceiverPolicy } from './edge-delivery-policy.ts';
 import {
     hasPositionGap,
@@ -10,6 +11,7 @@ interface ReceivedStream {
     readonly roomKey: string;
     readonly senderId: string;
     readonly stream: string;
+    /** The newest ones, as many as one statement may name; the sender repeats what the others confirmed. */
     readonly ranges: readonly PositionRange[];
     readonly lowestOpenPosition: number;
     /** The page may have joined just before it, so what lies below it is not asked for. */
@@ -173,7 +175,8 @@ function toReceivedStream(
         roomKey: copy.roomKey,
         senderId: copy.senderId,
         stream: copy.stream,
-        ranges: toRangesFrom(toRangesWith(known?.ranges ?? [], copy.position), lowestOpenPosition),
+        ranges: toRangesFrom(toRangesWith(known?.ranges ?? [], copy.position), lowestOpenPosition)
+            .slice(-AL_MESSAGE_RESOURCE_LIMITS.repairRanges),
         lowestOpenPosition,
         firstPosition: known?.firstPosition ?? copy.position,
         latest: { position: copy.position, arrivedAtMs: nowMs },

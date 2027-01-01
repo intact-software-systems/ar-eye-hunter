@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_EDGE_COPY_TYPE_ID } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import {
@@ -11,6 +12,7 @@ import {
     decodeEdgeCopy,
     decodeEdgeStatements,
     toEdgeConfirmationMessage,
+    toEdgeConfirmationMessages,
     toEdgeCopyMessage
 } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import type { EdgeReceiverLedger } from '@shared/alm/edge-delivery/edge-receiver-ledger.ts';
@@ -104,6 +106,29 @@ describe('the frames of edge delivery', () => {
 
         expect(decodeEdgeStatements(frame, 'ann')).toEqual([STATEMENT]);
         expect(decodeEdgeStatements(frame, 'eve')).toEqual([]);
+    });
+
+    it('spreads statements over frames that every carrier takes, so a long one never costs another sender its own', () => {
+        const from = Number.MAX_SAFE_INTEGER - 1_000;
+        const long = Array.from({ length: 30 }, (_, stream): EdgeReceiverLedger.Statement => ({
+            ...STATEMENT,
+            senderId: 'eve',
+            stream: `long-${stream}`,
+            ranges: Array.from({ length: 128 }, (_range, index) => [from + index * 2, from + index * 2])
+        }));
+        const frames = toEdgeConfirmationMessages({
+            selfSessionId: 'bob',
+            groupRef: ORIGIN_ROOM,
+            statements: [...long, STATEMENT, ...Array.from({ length: 300 }, () => ({ ...STATEMENT, senderId: 'cat' }))],
+            nowMs: 1_000,
+            expiresAtMs: 9_000
+        });
+
+        expect(frames.map((frame) => decodeALMessageValue(frame).left)).toEqual(frames.map(() => undefined));
+        const heardBy = (sender: string) => frames.flatMap((frame) => decodeEdgeStatements(frame, sender));
+        expect(heardBy('ann')).toEqual([STATEMENT]);
+        expect(heardBy('eve')).toEqual(long);
+        expect(heardBy('cat')).toHaveLength(300);
     });
 
     it.each([
