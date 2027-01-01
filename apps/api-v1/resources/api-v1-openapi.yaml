@@ -11314,6 +11314,13 @@ components:
             action: { type: string, const: open }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
             rulesId: { $ref: '#/components/schemas/RoomMoveListId' }
+            seatCount:
+              type: integer
+              minimum: 1
+              maximum: 32
+              description: >-
+                Opens only while exactly this many players are present. Fewer are refused as `players-missing` and more
+                as `too-many-players`. Without it the list seats whoever is present.
         - type: object
           additionalProperties: false
           required: [action, listId, expectedNumber, value]

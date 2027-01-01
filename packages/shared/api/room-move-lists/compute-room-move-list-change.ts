@@ -86,13 +86,13 @@ function computeRoomMoveListOpening(
     if (match && change.listId !== match.matchId) {
         return toRefusal('another-match');
     }
-    if (match && players.length !== snapshot.group.maxMembers) {
+    if (match && players.length !== snapshot.group.maxMembers || players.length < (change.seatCount ?? 0)) {
         return toRefusal('players-missing');
     }
     if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
         return toRefusal('list-in-use');
     }
-    if (players.length > ROOM_MOVE_LIST_LIMITS.seats) {
+    if (players.length > (change.seatCount ?? ROOM_MOVE_LIST_LIMITS.seats)) {
         return toRefusal('too-many-players');
     }
     const opened: RoomMoveListRecord = {

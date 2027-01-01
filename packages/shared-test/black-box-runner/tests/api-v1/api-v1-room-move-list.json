@@ -1471,6 +1471,33 @@
       }
     },
     {
+      "name": "aListForTwoSeatsWaitsForTheAbsentPlayer",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-for-two-seats-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-three-{runId}",
+          "rulesId": "rules@1",
+          "seatCount": 2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "players-missing"
+        }
+      }
+    },
+    {
       "name": "aRoomThatIsNoCourtOpensAListWhileAPlayerIsAway",
       "type": "http",
       "connection": "api",

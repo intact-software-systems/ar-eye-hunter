@@ -21,6 +21,7 @@ import {
     decodeRoomMove,
     decodeRoomMoveList,
     decodeRoomMoveListResult,
+    ROOM_MOVE_LIST_LIMITS,
     type RoomMoveList
 } from './room-move-list.ts';
 
@@ -29,6 +30,8 @@ export namespace RoomMoveListChange {
         readonly action: 'open';
         readonly listId: string;
         readonly rulesId: string;
+        /** Opens only while exactly this many players are present. Absent: with whoever is present. */
+        readonly seatCount?: number;
     }
 
     export interface Append {
@@ -124,8 +127,7 @@ export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
     const listId = decodeRoomMoveListId(change.listId, 'Room move list id');
     switch (action) {
         case 'open':
-            requireExactKeys(change, ['action', 'listId', 'rulesId'], 'Room move list opening');
-            return { action, listId, rulesId: decodeRoomMoveListId(change.rulesId, 'Room move list rules id') };
+            return { action, listId, ...decodeOpening(change) };
         case 'append':
             return { action, listId, ...decodeAppend(change) };
         case 'deal':
@@ -139,6 +141,25 @@ export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
             requireEpoch(change.lastNumber, 'Reported last room move number');
             return { action, listId, lastNumber: change.lastNumber, value: decodeJsonPayload(change.value, 'result') };
     }
+}
+
+function decodeOpening(value: unknown): Omit<RoomMoveListChange.Open, 'action' | 'listId'> {
+    const change = requireRecord(value, 'Room move list opening');
+    requireExactOptionalKeys({
+        value: change,
+        required: ['action', 'listId', 'rulesId'],
+        optional: ['seatCount'],
+        label: 'Room move list opening'
+    });
+    const rulesId = decodeRoomMoveListId(change.rulesId, 'Room move list rules id');
+    if (change.seatCount === undefined) {
+        return { rulesId };
+    }
+    requirePositiveInteger(change.seatCount, 'Room move list seat count');
+    if (change.seatCount > ROOM_MOVE_LIST_LIMITS.seats) {
+        throw new TypeError('Room move list seat count is too large');
+    }
+    return { rulesId, seatCount: change.seatCount };
 }
 
 function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' | 'listId'> {
