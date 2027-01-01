@@ -288,7 +288,29 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 | Messages handed over                 |         76 % |         75 % |         43 % |         _54 %_ |
 | … median after the send              |        8.1 s |        8.1 s |        8.0 s |        _2.1 s_ |
 
-**For O's truth:** by the rules it stays undecided, since it has more cases than T. The trace finds no cause of its own. The recommendation to the session that owns the plan is to count it as no worse than today.
+**For O's truth: undecided by count; traced, one cause shared with today, none of its own.** So the session that owns the plan put it on 2027-01-01, and the rule stands as committed.
+
+### How much of the server's load was needless
+
+A hand-over is needless when everybody it names already had the message and only the confirmation was missing. Measured, means of a run:
+
+| With one slowed page, 10 pages        |     T |     O |    EB |     _F_ |
+| ------------------------------------- | ----: | ----: | ----: | ------: |
+| Messages handed over                  |   469 |   463 |   269 |   _334_ |
+| … needless as a whole                 |  39 % |  44 % |  40 % |  _42 %_ |
+| **Copies asked of the server**        | 3,236 | 3,424 | 1,595 | _2,207_ |
+| … **for a player who already had it** |  51 % |  53 % |  38 % |  _44 %_ |
+| … for a player who lacked it          | 1,576 | 1,620 |   983 | _1,227_ |
+
+| Needless copies asked, other rooms |        T |        O |       EB |        _F_ |
+| ---------------------------------- | -------: | -------: | -------: | ---------: |
+| Poor: player had it; had left      |  31; 4 % |  34; 5 % |  47; 6 % |  _32; 2 %_ |
+| Mobile-like: had it; had left      | 19; 17 % | 18; 20 % | 18; 42 % | _32; 11 %_ |
+| Good, 15 pages: had it; had left   |  8; 15 % |  5; 14 % | 32; 14 % |  _6; 10 %_ |
+
+- **When one page is in trouble, half of what T and O ask of the server is not needed.** The copies came over RTC, and the confirmations did not get back through the slow page.
+- **EB asks for half as many copies as T there.** Without a slowed page its needless share is higher on poor and at 15 pages, while it asks for fewer copies on poor (328 a run against 481) and about as many at 15 pages (100 against 102).
+- **The API of this trial runs in one process with its database inside.** So the load is measured, and what a server of its own would make of it is not.
 
 ## A fault in EB's confirmations
 
@@ -313,11 +335,11 @@ Read on 2027-01-01 from the raw records and the server's log of each run, after 
 
 ## What the rounds say
 
-| Way    | Truth                                                     | Collapses          | Not later                | By itself                                                       |
-| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | --------------------------------------------------------------- |
-| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided by the rules;** the trace finds no cause of its own |
-| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                                       |
-| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking                        |
+| Way    | Truth                                                     | Collapses          | Not later                | By itself                                                                    |
+| ------ | --------------------------------------------------------- | ------------------ | ------------------------ | ---------------------------------------------------------------------------- |
+| **O**  | Passes in three rooms, **undecided** with the slowed page | Held               | Holds in all three rooms | **Undecided by count;** traced, one cause shared with today, none of its own |
+| **EB** | Passes in all four rooms                                  | Held               | Holds in all three rooms | **Holds**                                                                    |
+| **F**  | Passes in all four rooms                                  | Cleared up to 22 % | Holds in all three rooms | **Holds.** It stands outside the ranking                                     |
 
 - **F's collapses: cleared up to 22 %.** The old 2 in 7 is not seen again. In 20 rounds of a room this size and in 20 with a slowed page F lost nothing of the pages that were not slowed.
 - **The two ends on a bad network: better there,** by a small gain on the mobile-like network alone.
@@ -523,7 +545,7 @@ Up to 8 s T and O then behave as they ship, but for the load of the tries after 
 2. The shares within 1, 3 and 8 s.
 3. Truth: given twice, wrong `acknowledged`, told undelivered though all had it. A missed pair is expected here and fails no way by itself.
 
-Beside them stand the busiest page's bytes and the bytes for each delivered pair, since more tries can buy delivery. All by round, with the range. **When two ways are close, the simpler one wins.**
+Beside them stand the busiest page's bytes and the bytes for each delivered pair, since more tries can buy delivery. All by round, with the range. **When two of T, O and M2 are close, the simpler one wins.**
 
 ### When one way is better, fixed before any figure
 
@@ -538,7 +560,7 @@ T, O, M2 and EB are compared two by two, on each network by itself, by the marks
 - **Everything between is "not settled",** and that word is used. It is not called close.
 - **The first mark that shows a clear difference decides between two ways on that network.** Mark 2 is clear for a way if one of its three shares is and none is clear against it. Mark 3 can also take a way out by itself: clearly more wrong `acknowledged` or messages given twice than T.
 - **If the two networks point opposite ways, neither wins,** and both are told.
-- **Where no mark is clear, the simpler way wins.** Simpler is what changes the product less: T, then O, then M2, then EB.
+- **Where no mark is clear between T, O and M2, the simpler one wins.** Ordered is only what can be measured now: T before O before M2, each being the one before it plus code. **EB has no place in that order.** As an algorithm it may be the simpler one, and its real size and what it would let the product delete come from the complete edge version (#1626). Where EB is not clearly better or worse than another way, the answer is "close; simplicity is settled when #1626 stands", or "not settled" with the same words, and no winner is named.
 - **The price is told beside each result:** the busiest page's bytes, and the bytes for a delivered pair. A way that is clearly better and costs the busiest page more than a quarter more is named as bought.
 - **The ranges** come from 4,000 redraws of the rounds. Rounds are compared one by one only if the ways share the room, as the next part says; else each way's rounds are redrawn by themselves.
 - **Delivered pairs are counted without those that had no way between them,** and with them beside it.
