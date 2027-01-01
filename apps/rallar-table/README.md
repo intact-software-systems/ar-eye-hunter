@@ -341,8 +341,9 @@ Start the local API as above and launch the browser with
 then select Checkers, Battleship, Black Hole, Stigespill Classic, Stigespill Tactical,
 Sugoroku, Mist Patrol, Signal Runs, Harbor Tiles, Hex, Reversi, Four in a Row or any of the six games above.
 Enter a name and optionally select **Two tables** for four simultaneous players.
-The game applies to both tables for the evening. A guest can check
-the game before joining, then accept or decline the seat separately. The short code by
+By default, both tables play the same game. To offer a different game at Table 2,
+see [Mixed two-seat tables](#mixed-two-seat-tables). Guests can check the games
+before joining, then accept or decline a seat separately. The short code by
 each guest's name helps the host distinguish guests who chose the same name.
 Share the participant QR or copied link. Visitors choose a name
 and tap **Join**. The link admits anyone who has it, so share it privately.
@@ -372,7 +373,10 @@ interrupted even if they were still waiting for the second player.
 The development API allows six people and up to two tables. Set `TABLE_GAME_NIGHT_API=false`
 when launching that API to exercise disabled hosting. Other deployments must explicitly include
 `"rallar-table":{"workspaceId":"default","defaultCapacity":6,"maximumCapacity":6,"maximumCourts":2}` in their
-complete `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` object and restart the API.
+complete `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` object.
+For mixed games, add the `courtActivities` list from
+[Mixed two-seat tables](#mixed-two-seat-tables) to this entry.
+Restart the API after updating the policy.
 This policy restricts creation to the default workspace. The front-end switch controls visibility, while
 the API controls guest creation. Use trusted HTTPS on a shared network for camera access.
 
