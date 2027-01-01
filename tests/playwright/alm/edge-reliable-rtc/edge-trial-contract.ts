@@ -335,7 +335,7 @@ export interface EdgeTrialPageRecord {
     /** Of the trial's messages alone. */
     readonly settlements: readonly EdgeTrialSettlement[];
     readonly fullChannels: readonly EdgeTrialFullChannel[];
-    /** Empty where the product sends the same message again; undefined in a run recorded before they were noted. */
+    /** Noted by the ways M and M2 alone, whose patch brings the observer. */
     readonly narrowResends: readonly EdgeTrialNarrowResend[] | undefined;
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */

@@ -428,8 +428,7 @@ function toTrackRead(conversation: ALSessionConversation): ALInboundOrderingTrac
         nacks: [],
         controlOwners: undefined,
         storedMessage: undefined,
-        liveIdMarker: undefined,
-        firstSent: undefined
+        liveIdMarker: undefined
     };
     return { observations, nowMs: Date.now(), orderingTrackTtlMs: 60_000 };
 }

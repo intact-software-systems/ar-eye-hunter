@@ -37,7 +37,6 @@ const INPUT: RoomBenchInput = {
     gapWaitMs: 300,
     meshMinSize: 16,
     degreeLimit: 5,
-    narrowResend: undefined,
     senders: 'every-page',
     closedLink: undefined,
     observesLinks: false,

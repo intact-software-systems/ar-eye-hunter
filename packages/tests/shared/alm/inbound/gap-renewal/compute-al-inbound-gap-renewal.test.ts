@@ -162,8 +162,7 @@ describe('the work that keeps the message it names retained', () => {
             nacks: [],
             controlOwners: undefined,
             storedMessage: undefined,
-            liveIdMarker: undefined,
-            firstSent: undefined
+            liveIdMarker: undefined
         },
         mutations: [{
             kind: 'set-msg-owner',

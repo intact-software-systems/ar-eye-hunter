@@ -9,6 +9,7 @@ It answers two questions with the same rounds:
 
 ## In short
 
+- **Both tests have run.** With the server's help: [what the rounds say](#what-the-rounds-say). Without it: [what the two networks say](#what-the-two-networks-say-together). The points below are from before the first run.
 - **Before the trial two of the four ways had run in browser rooms: T and O.** EB had not, and F had no code. Since then [all four stand on one `main`](#the-build).
 - **45 rounds** are needed to see 2 in 7 against 1 in 14 in 8 of 10 trials, 58 for 9 of 10 (calculated). For all four ways that is 7.1 and 9.1 hours at 15 pages alone.
 - **It can be had for less:** 20 rounds of all four, and rounds 21 to 45 of T and F only if F collapsed twice or more by then. That is 3.1 to 5.1 hours.
@@ -619,7 +620,7 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 
 ### The poor network without the server
 
-20 rounds of T, O, M2 and EB, 80 runs, on 2027-01-01 (harness 3a341b1ad, [figures](alm-edge-reliable-rtc-joint-trial/poor-alone.jsonl)). No run failed and none was void. No room message reached the server. All figures are measured. Shares are of all counted pairs of a way, about 10,800. Brackets hold 95 % of 4,000 redraws.
+20 rounds of T, O, M2 and EB, 80 runs, on 2027-01-01 (harness 3a341b1ad, [figures](alm-edge-reliable-rtc-joint-trial/poor-alone.jsonl)). No run failed and none was void. No room message reached the server. Figures are measured; ranges and shares counted another way are calculated. Shares are of all counted pairs of a way, about 10,800. Brackets hold 95 % of 4,000 redraws.
 
 **The ways did not share the room,** worked out before any mark was read: at most 2 of 20 rounds had the same players, and 11 to 15 % of the link time was common. So each way's rounds are redrawn by themselves.
 
@@ -640,11 +641,16 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 | EB and O                           | 22.0 (17.3–26.8) | 10.0 (7.1–13.2) |  13.9 (8.5–19.6) | Mark 1: **EB clearly better**         |
 | EB and M2                          |    4.3 (0.3–8.2) |  2.0 (-0.1–4.2) |   3.9 (-1.7–9.5) | Mark 1: **EB better, near the limit** |
 
-- **Truth:** nothing was given twice and no `acknowledged` was wrong, in any way. So none is taken out. Undelivered though all had it and stayed: T 723, O 691, M2 934, EB 596 cases, in nearly every round of every way.
-- **O and T are decided by one share near its limit,** within 3 s. At 18 s and at the end it is not settled.
-- **Without the messages whose first copy never left** (T 12, O 9, M2 13, EB 95 messages) every result above is the same, and EB is then clearly better than M2 at the end too.
-- **But EB's retry after 250 ms can be what sets EB apart from M2.** It alone brought 272 pairs, 2.5 % of EB's. With those counted as lost, EB is 1.7 points ahead at 18 s (-2.8 to 5.8) and 0.5 behind at the end (-3.1 to 2.1): not settled. Leaving the messages out favours EB, since many of its worst moments go with them. Counting them as lost is hard on it, since a later resend might have brought some. So between EB and M2 these rounds do not tell the design from the step. Against T and O EB stays clearly better in either count (19 to 22 points at 18 s).
+- **Truth:** nothing was given twice and no `acknowledged` was wrong, in any way. So none is taken out. Told undelivered though all had it and had stayed: T 516, O 516, M2 710, EB 419 cases, in 20, 20, 20 and 18 of 20 rounds, so the ways are not told apart by rounds. Where somebody on the list had left: T 215, O 206, M2 274, EB 271.
+- **O and T are decided by one share near its limit,** within 3 s. At 1 s (2.7 points, 0.8 to 4.7), at 8 s (4.6, -0.6 to 9.8), at 18 s and at the end it is not settled. For no other two ways do the shares within 1 and 8 s change the answer.
+- **EB and M2 are nearer to the limit than one range shows:** over 12 series of redraws the lower end at 18 s lay between 0.0 and 0.4, never below 0.
 - **Pairs without any way between them:** none, in any way.
+
+**Is it EB's retry after 250 ms that sets EB apart from M2?** The fixed rule's test says no, and the test is not a fair one. So design and step are not told apart here.
+
+- **The fixed test:** without the messages whose first copy never left (T 12, O 9, M2 13, EB 95 messages) every result above stays, and EB is then clearly better than M2 at the end too. This favours EB, since many of its worst moments go out with them.
+- **Added after the figures:** the retry alone brought 272 pairs, 2.5 % of EB's. With all of them counted as lost, EB is 2.1 points ahead of M2 at 18 s (-2.0 to 6.2) and 0.5 behind at the end (-3.1 to 2.1): not settled. This is far too hard on EB. Without the step it would still send such a message again after its ordinary wait, and 270 of the 272 pairs are from pages that the product had stopped, most likely because of these retries.
+- **Against T and O EB stays clearly better in either count** (20 to 23 points at 18 s).
 
 **The price:**
 
@@ -658,11 +664,20 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 - **No way bought its result:** M2 and EB deliver more with fewer bytes.
 - **EB's and M2's bytes hold the fault of D1370's rule** described above: confirmations passed on over both layouts. Without it they would send less (not measured here).
 
-**The product's stop after too many refusals (`circuit-open`)** met EB alone, in 19 of 20 rounds: 36 pages, 5,439 copies and 748 confirmations refused. T, O and M2 never met it. **What was lost by it:** at most 156 of EB's 210 undelivered pairs, 1.5 % of all its pairs. Those are the pairs whose sender was a stopped page. Such pages sent 28 % of the messages and had 74 % of the undelivered pairs. The records do not say at which moment a page was stopped or which copy was refused. So how many of the 156 the stop lost, and how many the bad link would have lost anyway, cannot be told. Copies that were only late by it are not counted either.
+**The product's stop after too many refusals (`circuit-open`)** met EB alone: 36 pages in 19 of 20 rounds. 5,439 tries to send and 748 confirmations were refused. T, O and M2 never met it.
+
+**What was lost by it: between 68 and 140 of EB's 210 undelivered pairs,** 0.6 to 1.3 % of all its pairs (calculated from the tries in the records).
+
+- **68 pairs, 14 messages:** every try over 16 s was refused and no copy ever left the page.
+- **72 pairs:** some copies left and some were refused. Whether the stop or the link lost them cannot be told.
+- **16 pairs** of stopped pages had no copy refused, and 54 pairs were of pages that were never stopped. The stop did not lose these.
+- **Messages that a stopped page passes on are not stopped.** The product's way of passing on does not ask this check, and stopped pages went on doing it.
+- **The cause is most likely EB's own retry,** not proved: of the first eleven tries refused on each stopped page 301 of 390 were themselves retries, and the product stops a page after more than 10 failures in 10 s. Refused confirmations count there too.
+- **Pairs that were only late by it** are not counted.
 
 ### The mobile-like network without the server
 
-12 rounds of the four ways, 48 runs, on 2027-01-01 (harness 3a341b1ad, [figures](alm-edge-reliable-rtc-joint-trial/mobile-like-alone.jsonl)). No run failed and none was void. The container was restarted during run 65104 of O. That run left no result and was run again under its own number. No room message reached the server. All figures are measured. Shares are of about 19,600 counted pairs a way.
+12 rounds of the four ways, 48 runs, on 2027-01-01 (harness 3a341b1ad, [figures](alm-edge-reliable-rtc-joint-trial/mobile-like-alone.jsonl)). No run failed and none was void. The container was restarted during run 65104 of O. That run left no result and was run again under its own number. No room message reached the server. Figures are measured; ranges and shares counted another way are calculated. Shares are of about 19,600 counted pairs a way.
 
 **The ways did not share the room:** no round had the same players, and 7 to 14 % of the link time was common. So each way's rounds are redrawn by themselves.
 
@@ -680,13 +695,14 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 | M2 and T                           |  4.0 (1.2–7.3) |  0.8 (0.0–1.7) | 23.5 (10.8–36.9) | Mark 1: **M2 clearly better**                            |
 | EB and T                           |  4.8 (2.1–8.0) |  1.6 (0.9–2.4) | 23.5 (10.8–37.1) | Mark 1: **EB clearly better**                            |
 | M2 and O                           | 0.1 (-0.4–0.5) | 0.1 (-0.4–0.5) |   1.9 (-2.0–6.3) | **Not settled** (mark 1 is close): O is kept for now     |
-| EB and O                           |  0.9 (0.6–1.2) |  0.9 (0.6–1.2) |   2.0 (-2.1–6.6) | Marks 1 and 2 not settled; mark 3: **EB clearly better** |
+| EB and O                           |  0.9 (0.6–1.2) |  0.9 (0.6–1.2) |   2.0 (-2.1–6.6) | **Not settled;** simplicity is settled when #1626 stands |
 | EB and M2                          |  0.8 (0.5–1.2) |  0.8 (0.5–1.2) |   0.1 (-2.7–2.7) | **Not settled;** simplicity is settled when #1626 stands |
 
 - **Truth:** nothing was given twice and no `acknowledged` was wrong, in any way. So none is taken out.
-- **Mark 3 decides between EB and O:** told undelivered though all had it and had stayed, in 5 of 12 rounds under O (14 cases) and in none under EB (p 0.019). T: 9 rounds, 648 cases. M2: 1 round, 1 case.
+- **Mark 3 decides nothing between EB, O and M2:** told undelivered though all had it and had stayed happened under T alone, in 9 rounds (356 cases).
+- **Corrected after the recount.** This page first said that truth decides for EB against O here, with 14 cases in 5 rounds under O and none under EB. In each of the 14 a player on the list had left before the sender was told, and the fixed rule counts such a case apart. The harness keeps it in where a player who stayed was unconfirmed too, which D1406 allows as well. **Read that way, EB would be better than O here too** (p 0.019). The fixed rule's own words decide, so it is not settled. Counted apart, by that rule: T 330, O 30, M2 29, EB 60. The first trial's tables are not touched: none of its cases had a leaver.
 - **EB lost no pair at all** and is 0.8 to 0.9 points ahead of O and M2. The whole range lies on its side, but the gain is less than the 1 point that the rules ask for.
-- **That lead is the retry after 250 ms.** Without the messages whose first copy never left (T 43, O 35, M2 39, EB 72 messages) M2 delivers all its pairs too, and O 99.8 %: close by the rules. The 154 pairs that M2 lost are exactly those of its 39 messages. EB's retry brought 208 pairs, 1.1 %. Counted as lost, they put EB 0.2 to 0.3 points behind O and M2 (-1.0 to 0.4).
+- **That lead comes from sending a refused first copy again at all,** which T, O and M2 never do. Without the messages whose first copy never left (T 43, O 35, M2 39, EB 72 messages) M2 delivers all its pairs too, and O 99.8 %: mark 1 is then close. The 154 pairs that M2 lost are exactly those of its 39 messages. Of EB's 301 such pairs the retry after 250 ms brought 208 and its ordinary resends the other 93. Whether EB would do as well with its ordinary wait alone is not measured. With the 208 counted as lost, which is too hard as above, EB is 0.2 to 0.3 points behind O and M2 (-1.0 to 0.4).
 - **Pairs without any way between them:** none, in any way.
 - **T collapsed in 2 of 12 rounds** (more than 1,000 pairs later than 3 s), no other way did. It is no mark here.
 
@@ -700,23 +716,29 @@ One round of each network on 2027-01-01, rounds 65540 and 65550, harness 3a341b1
 | A full channel answered, times    |   1.4 m |              0.15 m |              0.05 m |              0.04 m |
 
 - **No way bought its result.** The fault of D1370's rule is in EB's and M2's bytes here too.
-- **`circuit-open`** met EB alone again: one page in each of 3 of 12 rounds, 822 copies and 121 confirmations refused. **Nothing was lost by it,** since EB lost nothing. Whether it made copies late cannot be told from the records.
+- **`circuit-open`** met EB alone again: one page in each of 3 of 12 rounds, 822 tries and 121 confirmations refused. **Nothing was lost by it,** since EB lost nothing. What was late by it is not worked out.
 
 ### What the two networks say together
 
-| The two ways | Poor                                       | Mobile-like              | Together                                                                                                             |
-| ------------ | ------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| O and T      | O better, by one share near its limit      | O better                 | **O is better**                                                                                                      |
-| M2 and T     | M2 better                                  | M2 better                | **M2 is better**                                                                                                     |
-| EB and T     | EB better                                  | EB better                | **EB is better**                                                                                                     |
-| M2 and O     | M2 better                                  | Not settled, O kept      | **M2 is better on poor.** Nothing speaks against it on mobile-like                                                   |
-| EB and O     | EB better                                  | EB better, by truth only | **EB is better**                                                                                                     |
-| EB and M2    | EB better near the limit, perhaps by retry | Not settled              | **EB is better on poor, weakly.** Whether by design or by the retry is open. Simplicity is settled when #1626 stands |
+| The two ways | Poor                                  | Mobile-like         | Together                                                                                                               |
+| ------------ | ------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| O and T      | O better, by one share near its limit | O better            | **O is better**                                                                                                        |
+| M2 and T     | M2 better                             | M2 better           | **M2 is better**                                                                                                       |
+| EB and T     | EB better                             | EB better           | **EB is better**                                                                                                       |
+| M2 and O     | M2 better                             | Not settled, O kept | **M2 is better on poor.** On mobile-like the simpler O is kept for now                                                 |
+| EB and O     | EB better                             | Not settled         | **EB is better on poor.** On mobile-like simplicity is settled when #1626 stands                                       |
+| EB and M2    | EB better, near the limit             | Not settled         | **EB is better on poor, near the limit.** Design and retry are not told apart. Simplicity is settled when #1626 stands |
 
 - **The aimed and sooner resend brings most of the gain on the poor network:** O to M2 is 18 points at 18 s, M2 to EB 4.
-- **The retry of a refused first copy is an adjustment that T, O and M2 could have too.** On mobile-like it makes the whole difference between M2 and EB in what is delivered. What it would bring to them is not measured.
-- **It has a price:** EB alone meets the product's stop after too many refusals, in 22 of 32 rounds. Its 250 ms retries are the likely cause, which is not proved.
-- **Without the server no way is enough on a poor network:** the best brought 93 % within 18 s and 40 % within 3 s.
+- **Sending a refused first copy again is an adjustment that T, O and M2 could have too.** On mobile-like it is all that sets EB apart from M2 in what is delivered. What it would bring to them is not measured.
+- **At 250 ms it has a price:** EB alone meets the product's stop after too many refusals, in 22 of 32 rounds, most likely by these retries. On poor that lost 68 to 140 pairs. A longer wait may avoid it, which is not measured.
+- **Without the server on a poor network** the best way brought 93 % within 18 s and 40 % within 3 s.
+- **Rows at the server,** inserted for a message: poor 14.5, 14.1, 14.3, 14.0 and mobile-like 4.4, 4.5, 4.5, 4.4 (T, O, M2, EB). With the server's help T had 24.9 and 7.1. So this test wrote less there, as assumed.
+- **Six pairs of ways were asked on two networks without a correction,** so a single result near its limit, as of O and T or EB and M2 on poor, is weak.
+
+**Counted again and read by two agents that did not write this.** One counted from the raw records without knowing which way is which: every share and byte figure came out the same and the ranges within 0.5 points, and the cases of truth were told apart as above. The other held the page against the rules, the code and the records. It found the cases with a leaver, the too hard count of the retry, one share taken wrongly (1.7 points, now 2.1), and the bounds of what the stop lost. All are corrected above.
+
+**To repeat it,** as for #1626 beside T: the rounds ran from commit 3a341b1ad, and `open-joint-trial-checkouts.ts` makes each way's checkout of it. Poor is 65000 to 65019, mobile-like 65100 to 65111, seeds and options as `run-joint-trial.ts` has them. Since the rounds are over, the harness of M and M2 and its tests lie in [`m.patch`](alm-edge-reliable-rtc-joint-trial/m.patch) with their product, and no longer on the branch itself, so that the branch passes its type check. The checkouts of M and M2 get the same files as before, compared as whole trees. One line came after that comparison, in the simulated bench alone: its page lacked a function that newer product code of `main` calls.
 
 ## Writes outside AppInbox
 

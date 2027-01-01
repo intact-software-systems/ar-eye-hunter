@@ -2671,3 +2671,1387 @@ index a1ce1b161..370f561fa 100644
      private isCurrentPeer(peer: WebRtcConnectionService.Peer): boolean {
          return !this.disposed && this.peersByPeerId.get(peer.peerId) === peer;
      }
+diff --git b/packages/tests/playwright/alm/edge-reliable-rtc/narrow-resend-plugin.test.ts a/packages/tests/playwright/alm/edge-reliable-rtc/narrow-resend-plugin.test.ts
+new file mode 100644
+index 000000000..84e4845d4
+--- /dev/null
++++ a/packages/tests/playwright/alm/edge-reliable-rtc/narrow-resend-plugin.test.ts
+@@ -0,0 +1,34 @@
++import { describe, expect, it } from 'vitest';
++
++import { bundleEdgeTrialPage } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts';
++import {
++    toNarrowlyResendingProduct,
++    toNarrowResendSetting
++} from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/narrow-resend-plugin.ts';
++
++describe('the page of the ways that resend to the missing alone', () => {
++    it.each([
++        { way: 'off', value: /var NARROW_RESEND = void 0;/ },
++        { way: 'today-times', value: /var NARROW_RESEND = \{\s*\};/ },
++        {
++            way: 'early',
++            value: /var NARROW_RESEND = \{\s*"wait": \{\s*"initialMs": 500,\s*"minMs": 500,\s*"maxMs": 8e3,\s*"endsAfterMs": 18e3\s*\}\s*\};/
++        }
++    ])('is built with the setting of $way', async ({ way, value }) => {
++        const setting = toNarrowResendSetting({ 'narrow-resend': way, 'narrow-ends-after': '18000' });
++        expect(await bundleEdgeTrialPage('today-fallback', setting)).toMatch(value);
++    }, 60_000);
++
++    // The checkouts of the ways T and O have the same harness and a product without the resend.
++    it('reads nothing of the resend in a page that does not resend narrowly', async () => {
++        const observed = 'RtcNarrowResends.prototype.toResend = ';
++
++        expect(await bundleEdgeTrialPage('today-fallback', undefined)).not.toContain(observed);
++        expect(await bundleEdgeTrialPage('today-fallback', { wait: undefined })).toContain(observed);
++    }, 60_000);
++
++    it('refuses a setting it does not know, and a product that no longer states it', () => {
++        expect(() => toNarrowResendSetting({ 'narrow-resend': 'on', 'narrow-ends-after': '8000' })).toThrow('not on');
++        expect(() => toNarrowlyResendingProduct('export const other = 1;', { wait: undefined })).toThrow('does not state');
++    });
++});
+diff --git b/packages/tests/playwright/alm/edge-reliable-rtc/observe-narrow-resends.test.ts a/packages/tests/playwright/alm/edge-reliable-rtc/observe-narrow-resends.test.ts
+new file mode 100644
+index 000000000..03cce9810
+--- /dev/null
++++ a/packages/tests/playwright/alm/edge-reliable-rtc/observe-narrow-resends.test.ts
+@@ -0,0 +1,84 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
++import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
++import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
++import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
++
++import { observeNarrowResends } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/observe-narrow-resends.ts';
++import { toTrialSettlements } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/observe-outbound-settlements.ts';
++
++const NOW_MS = 50_000;
++
++describe('what the trial notes of the product\'s narrow resends', () => {
++    beforeEach(() => {
++        vi.useFakeTimers({ toFake: ['Date'], now: NOW_MS });
++    });
++    afterEach(() => {
++        vi.useRealTimers();
++    });
++
++    it('names each resend with its first message and its recipients, and none where nothing goes out', () => {
++        const { toResend } = RtcNarrowResends.prototype;
++        const noted = observeNarrowResends();
++        try {
++            const msg = createRoomMessage();
++            const resends = new RtcNarrowResends({ selfPeerId: 'a', clock: { nowMs: () => NOW_MS }, setting: { wait: undefined } });
++            const resendTo = (failedPeerIds: readonly string[]) =>
++                resends.toResend({
++                    msg,
++                    effective: normalizeALQosPolicy(msg).effective,
++                    request: {
++                        trigger: 'ack-timeout',
++                        failedPeerIds,
++                        refusedPeerIds: [],
++                        confirmedPeerIds: [],
++                        completedHopPeerIds: [],
++                        missingRanges: [],
++                        repair: { enabled: false, algo: 'none', maxAttempts: 0 }
++                    },
++                    isRecipientAdmitted: (peerId) => peerId !== 'gone'
++                });
++            const resend = resendTo(['c', 'gone']);
++            expect(resendTo(['gone'])).toBe('none');
++
++            expect(resend).toBeTypeOf('object');
++            expect(noted).toEqual([{
++                atMs: NOW_MS,
++                msgId: msg.id.msgId,
++                resendMsgId: typeof resend === 'object' ? resend.id.msgId : undefined,
++                recipients: ['c']
++            }]);
++        }
++        finally {
++            RtcNarrowResends.prototype.toResend = toResend;
++        }
++    });
++
++    it('keeps the tries of a resend beside those of the trial\'s own messages, and no other', () => {
++        const refusedTry = { atMs: 1, carrier: 'rtc', kind: 'attempt-settled', outcome: 'not-ready' } as const;
++        const settlements = ['first', 'first-over-ws', 'passed-on', 'resend', 'control'].map((msgId) => ({ ...refusedTry, msgId }));
++
++        const kept = toTrialSettlements(settlements, {
++            sends: [{ msgId: 'first', serverMsgId: 'first-over-ws' }, { msgId: undefined, serverMsgId: undefined }],
++            framesArrived: [{ frameId: 'passed-on' }],
++            narrowResends: [{ resendMsgId: 'resend' }]
++        });
++        expect(kept.map(({ msgId }) => msgId)).toEqual(['first', 'first-over-ws', 'passed-on', 'resend']);
++    });
++});
++
++function createRoomMessage() {
++    return toALFrozenMulticastMessage(
++        newALMulticastMessage({
++            createdAtEpochMs: NOW_MS,
++            senderId: 'a',
++            route: { topicId: 'chat', resourceId: 'feed', contextId: 'room' },
++            groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
++            typeId: 'chat.message.v1',
++            resource: {},
++            options: { ack: 'receiver', reliability: 'at-least-once', ttlMs: 30_000 }
++        }),
++        { recipientPeerIds: ['b', 'c', 'gone'], snapshotVersion: 1 }
++    );
++}
+diff --git b/packages/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-room.test.ts a/packages/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-room.test.ts
+index 252a6563d..9329ff6a4 100644
+--- b/packages/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-room.test.ts
++++ a/packages/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-room.test.ts
+@@ -37,6 +37,7 @@ const INPUT: RoomBenchInput = {
+     gapWaitMs: 300,
+     meshMinSize: 16,
+     degreeLimit: 5,
++    narrowResend: undefined,
+     senders: 'every-page',
+     closedLink: undefined,
+     observesLinks: false,
+diff --git b/packages/tests/playwright/alm/edge-reliable-rtc/server-early-arm-plugin.test.ts a/packages/tests/playwright/alm/edge-reliable-rtc/server-early-arm-plugin.test.ts
+index b98963b43..5531d4d8d 100644
+--- b/packages/tests/playwright/alm/edge-reliable-rtc/server-early-arm-plugin.test.ts
++++ a/packages/tests/playwright/alm/edge-reliable-rtc/server-early-arm-plugin.test.ts
+@@ -9,7 +9,7 @@ describe('the page of the way in which the server takes over early', () => {
+         { arm: 'today-server-early', value: '0' },
+         { arm: 'today-fallback', value: 'void 0' }
+     ])('sets the resends of the RTC leg to $value for $arm', async ({ arm, value }) => {
+-        expect(await bundleEdgeTrialPage(arm)).toContain(`var FALLBACK_LEG_MAX_RECEIPT_RESENDS = ${value};`);
++        expect(await bundleEdgeTrialPage(arm, undefined)).toContain(`var FALLBACK_LEG_MAX_RECEIPT_RESENDS = ${value};`);
+     }, 60_000);
+ 
+     it('is not built when the product no longer states the value', () => {
+diff --git b/packages/tests/shared/alm/inbound/al-inbound-narrow-resend.test.ts a/packages/tests/shared/alm/inbound/al-inbound-narrow-resend.test.ts
+new file mode 100644
+index 000000000..afd34a96d
+--- /dev/null
++++ a/packages/tests/shared/alm/inbound/al-inbound-narrow-resend.test.ts
+@@ -0,0 +1,247 @@
++import 'fake-indexeddb/auto';
++import { describe, expect, it, onTestFinished, vi } from 'vitest';
++
++import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
++import { toALFrozenMulticastMessage, toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
++import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
++import { toALNarrowResendMessage } from '@shared/al-contracts/narrow-resend/al-narrow-resend.ts';
++import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
++import { toRtcPublicationHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
++import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
++import { Either } from '@shared/resilience/Either.ts';
++
++import {
++    createInboundTestBackendStores,
++    createInboundTestRuntime,
++    INBOUND_TEST_SELF_PEER_ID,
++    INBOUND_TEST_SENDER_PEER_ID,
++    runInboundWorkDueNow,
++    type CreateInboundTestRuntimeInput,
++    type InboundTestRuntime,
++    type InboundTestStorage
++} from '../inbound-runtime-test-fixture.ts';
++
++const RTC: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
++const WS: ALInboundMessageRuntime.Source = { kind: 'trusted-server' };
++
++const STORAGES = [{ storage: 'memory' }, { storage: 'indexeddb' }] as const;
++
++type Copy = 'original' | 'resend' | 'secondResend' | 'server';
++type Backend = ReturnType<typeof createInboundTestBackendStores>['backend'];
++
++describe('a recipient that a message reaches as its first copy, its narrow resend and the server\'s copy', () => {
++    const orders: readonly (readonly Copy[])[] = [
++        ['original', 'resend', 'server'],
++        ['resend', 'original', 'server'],
++        ['resend', 'server', 'original'],
++        ['server', 'resend', 'original']
++    ];
++
++    it.each(
++        (['memory', 'indexeddb'] as const).flatMap((storage) => orders.flatMap((order) => [false, true].map((reloads) => ({ storage, order, reloads }))))
++    )('hands it on once under its first id and confirms each copy: $order ($storage, reloads: $reloads)', async ({ storage, order, reloads }) => {
++        const { backend, stores } = createStores(storage);
++        const copies = createCopies();
++        const before: Collected[] = [];
++        let page = await openPage(stores);
++        for (const copy of order) {
++            await admit(page, copies, copy);
++            await drain(page);
++            if (reloads) {
++                before.push(collect(page));
++                page = await openPage(stores);
++            }
++        }
++        const all = [...before, collect(page)];
++        const delivered = all.flatMap((part) => part.delivered);
++        const confirmed = all.flatMap((part) => part.confirmed);
++
++        expect(backend).toBeDefined();
++        expect(delivered.map(({ id }) => id)).toEqual([copies.original.id]);
++        expect(confirmed.toSorted()).toEqual(order.map((copy) => copies[copy].id.msgId).toSorted());
++    });
++
++    it.each(
++        [
++            { before: undefined, slow: 'original', quick: 'resend', readCount: 5 },
++            { before: undefined, slow: 'resend', quick: 'original', readCount: 5 },
++            { before: undefined, slow: 'resend', quick: 'server', readCount: 5 },
++            { before: undefined, slow: 'server', quick: 'resend', readCount: 5 },
++            { before: 'original', slow: 'resend', quick: 'secondResend', readCount: 8 },
++            { before: 'resend', slow: 'original', quick: 'server', readCount: 7 },
++            // The first copy is taken in and not handed on, so the record that the slow copy reads last moves.
++            { before: 'original', notSubscribedBefore: true, slow: 'resend', quick: 'secondResend', readCount: 8 }
++        ] as const
++    )('hands it on once whichever read of the $slow copy the $quick one is stored after: $before before', async ({ readCount, ...crossing }) => {
++        // All in one millisecond, so that a row that is written again is not told by its expiry.
++        vi.useFakeTimers({ toFake: ['Date'] });
++        onTestFinished(() => {
++            vi.useRealTimers();
++        });
++        let crossedReads = 0;
++        while (await isHandedOnceWhenCrossed(crossing, crossedReads + 1)) {
++            crossedReads += 1;
++        }
++        expect(crossedReads).toBe(readCount);
++    });
++});
++
++interface Crossing {
++    readonly before: Copy | undefined;
++    readonly notSubscribedBefore?: true;
++    readonly slow: Copy;
++    readonly quick: Copy;
++}
++
++/** False when the slow copy makes fewer reads than `reads`, so that nothing crossed it. */
++async function isHandedOnceWhenCrossed({ before, notSubscribedBefore, slow, quick }: Crossing, reads: number): Promise<boolean> {
++    const { backend, stores } = createStores('memory');
++    const copies = createCopies();
++    const earlier = await openPage(stores, notSubscribedBefore && toNotSubscribedPlan);
++    if (before !== undefined) {
++        await admit(earlier, copies, before);
++        await drain(earlier);
++    }
++    const page = await openPage(stores);
++    const committed = vi.fn(async () => await admit(page, copies, quick));
++    commitAfterRead(backend, reads, committed);
++    await admit(page, copies, slow);
++    await drain(page);
++    await drain(page);
++
++    const [first, rest] = [collect(earlier), collect(page)];
++    if (committed.mock.calls.length === 0) {
++        return false;
++    }
++    expect([...first.delivered, ...rest.delivered].map(({ id }) => id.msgId), `after read ${reads}`).toEqual([copies.original.id.msgId]);
++    expect(rest.confirmed.toSorted(), `after read ${reads}`).toEqual([copies[slow].id.msgId, copies[quick].id.msgId].toSorted());
++    return true;
++}
++
++describe('a resend or a copy of a message whose id this peer has seen', () => {
++    it.each(STORAGES)('hands on a resend whose first copy it took in without handing it on ($storage)', async ({ storage }) => {
++        const { stores } = createStores(storage);
++        const copies = createCopies();
++        const answered = await openPage(stores, toNotSubscribedPlan);
++        await admit(answered, copies, 'original');
++        await drain(answered);
++        const page = await openPage(stores);
++        await admit(page, copies, 'resend');
++        await drain(page);
++
++        expect(collect(answered).delivered).toEqual([]);
++        const { delivered, confirmed } = collect(page);
++        expect(delivered.map(({ id }) => id)).toEqual([copies.original.id]);
++        expect(confirmed).toEqual([copies.resend.id.msgId]);
++    });
++
++    it.each(STORAGES)('confirms no message of another sender under the same id, which it does not hand on ($storage)', async ({ storage }) => {
++        const { stores } = createStores(storage);
++        const original = { ...createCopies().original, id: { ...createCopies().original.id, msgId: 'order-1' } };
++        const ofAnother = { ...original, id: { ...original.id, senderId: 'another' } };
++        const page = await openPage(stores);
++        await page.overRtc.runtime.admitIncomingMessage(original, RTC);
++        await drain(page);
++        await page.overRtc.runtime.admitIncomingMessage(ofAnother, RTC);
++        await drain(page);
++
++        const { delivered, confirmed } = collect(page);
++        expect(delivered.map(({ id }) => id)).toEqual([original.id]);
++        expect(confirmed).toEqual(['order-1']);
++    });
++});
++
++interface Page {
++    readonly overRtc: InboundTestRuntime;
++    readonly overWs: InboundTestRuntime;
++}
++
++interface Collected {
++    readonly delivered: readonly ALMessage[];
++    readonly confirmed: readonly string[];
++}
++
++function createStores(storage: InboundTestStorage) {
++    return createInboundTestBackendStores({
++        namespace: `narrow-resend-${crypto.randomUUID()}`,
++        storage,
++        observer: createPassThroughIndexedDbOperationObserver()
++    });
++}
++
++/** Absent, `plan` leaves the policy's own plan. */
++async function openPage(stores: ReturnType<typeof createStores>['stores'], plan?: CreateInboundTestRuntimeInput['plan']): Promise<Page> {
++    const overRtc = createInboundTestRuntime({ carrier: 'rtc', stores, effectWorkerId: 'al-inbound:resend-rtc', plan });
++    const overWs = createInboundTestRuntime({ carrier: 'ws', stores, effectWorkerId: 'al-inbound:resend-ws', plan });
++    await overRtc.runtime.ready();
++    await overWs.runtime.ready();
++    return { overRtc, overWs };
++}
++
++function toNotSubscribedPlan(plan: ALMessageHandlingPlan): ALMessageHandlingPlan {
++    return toRtcPublicationHandlingPlan(plan, Either.ofRight({ delivery: 'forward-not-subscribed' }), INBOUND_TEST_SENDER_PEER_ID);
++}
++
++function createCopies(): Readonly<Record<Copy, ALMessage>> {
++    const original = toALFrozenMulticastMessage(
++        newALMulticastMessage({
++            createdAtEpochMs: Date.now(),
++            senderId: INBOUND_TEST_SENDER_PEER_ID,
++            route: { topicId: 'room.chat', resourceId: 'resent', contextId: 'room' },
++            groupRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' },
++            typeId: 'chat.message.v1',
++            resource: { text: 'resent' },
++            options: { reliability: 'at-least-once', ack: 'receiver', ttlMs: 30_000 }
++        }),
++        { recipientPeerIds: ['confirmed', INBOUND_TEST_SELF_PEER_ID], snapshotVersion: 4 }
++    );
++    return {
++        original,
++        resend: toALNarrowResendMessage(original, [INBOUND_TEST_SELF_PEER_ID]),
++        secondResend: toALNarrowResendMessage(original, [INBOUND_TEST_SELF_PEER_ID]),
++        server: toALMissingRecipientsMessage(original, ['confirmed'])
++    };
++}
++
++async function admit({ overRtc, overWs }: Page, copies: Readonly<Record<Copy, ALMessage>>, copy: Copy): Promise<void> {
++    const admitted = copy === 'server'
++        ? await overWs.runtime.admitIncomingMessage(copies[copy], WS)
++        : await overRtc.runtime.admitIncomingMessage(copies[copy], RTC);
++    expect(['admitted', 'duplicate', 'pending-admission']).toContain(admitted.right?.kind);
++}
++
++async function drain({ overRtc, overWs }: Page): Promise<void> {
++    await runInboundWorkDueNow(overRtc);
++    await runInboundWorkDueNow(overWs);
++}
++
++function collect({ overRtc, overWs }: Page): Collected {
++    return {
++        delivered: [overRtc, overWs].flatMap(({ deliveredMessages }) => deliveredMessages),
++        confirmed: [overRtc, overWs].flatMap(({ controlSends }) => controlSends.flat()).map(parseALControlMessage)
++            .flatMap((control) => control?.type === 'ack' && control.payload.status === 'delivered' ? [control.payload.ackedMsgId] : [])
++    };
++}
++
++/** Runs `commit` once, after row read `readCount` of the backend's next read session. */
++function commitAfterRead(backend: Backend, readCount: number, commit: () => Promise<void>): void {
++    const readWithin = backend.readWithin.bind(backend);
++    let reads = 0;
++    vi.spyOn(backend, 'readWithin').mockImplementationOnce((read) =>
++        readWithin((session) =>
++            read({
++                read: async (key, decode) => {
++                    const value = await session.read(key, decode);
++                    reads += 1;
++                    if (reads === readCount) {
++                        await commit();
++                    }
++                    return value;
++                },
++                list: (prefix, decode) => session.list(prefix, decode),
++                readWork: (key) => session.readWork(key)
++            })
++        )
++    );
++}
+diff --git b/packages/tests/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.test.ts a/packages/tests/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.test.ts
+index 3c55374f2..1c8c84126 100644
+--- b/packages/tests/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.test.ts
++++ a/packages/tests/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.test.ts
+@@ -162,7 +162,8 @@ describe('the work that keeps the message it names retained', () => {
+             nacks: [],
+             controlOwners: undefined,
+             storedMessage: undefined,
+-            liveIdMarker: undefined
++            liveIdMarker: undefined,
++            firstSent: undefined
+         },
+         mutations: [{
+             kind: 'set-msg-owner',
+diff --git b/packages/tests/shared/alm/inbound/session-conversation/al-session-notice-teller.test.ts a/packages/tests/shared/alm/inbound/session-conversation/al-session-notice-teller.test.ts
+index 97b02cc8d..52235676d 100644
+--- b/packages/tests/shared/alm/inbound/session-conversation/al-session-notice-teller.test.ts
++++ a/packages/tests/shared/alm/inbound/session-conversation/al-session-notice-teller.test.ts
+@@ -428,7 +428,8 @@ function toTrackRead(conversation: ALSessionConversation): ALInboundOrderingTrac
+         nacks: [],
+         controlOwners: undefined,
+         storedMessage: undefined,
+-        liveIdMarker: undefined
++        liveIdMarker: undefined,
++        firstSent: undefined
+     };
+     return { observations, nowMs: Date.now(), orderingTrackTtlMs: 60_000 };
+ }
+diff --git b/packages/tests/shared/alm/inbound/validate-al-inbound-admission-mutation.test.ts a/packages/tests/shared/alm/inbound/validate-al-inbound-admission-mutation.test.ts
+index ce368b0a5..2666c1f47 100644
+--- b/packages/tests/shared/alm/inbound/validate-al-inbound-admission-mutation.test.ts
++++ a/packages/tests/shared/alm/inbound/validate-al-inbound-admission-mutation.test.ts
+@@ -31,7 +31,8 @@ function toBundle(): ALInboundCommitBundle {
+         nacks: [],
+         controlOwners: undefined,
+         storedMessage: undefined,
+-        liveIdMarker: undefined
++        liveIdMarker: undefined,
++        firstSent: undefined
+     };
+     return {
+         admissionExpiresAtMs: null,
+diff --git b/packages/tests/shared/alm/outbound/to-al-outbound-narrow-resend-window.test.ts a/packages/tests/shared/alm/outbound/to-al-outbound-narrow-resend-window.test.ts
+new file mode 100644
+index 000000000..9fa6d7075
+--- /dev/null
++++ a/packages/tests/shared/alm/outbound/to-al-outbound-narrow-resend-window.test.ts
+@@ -0,0 +1,58 @@
++import { describe, expect, it } from 'vitest';
++
++import { computeALOutboundAttemptDeadline } from '@shared/alm/outbound/attempt-deadline/compute-al-outbound-attempt-deadline.ts';
++import { toALOutboundNarrowResendWindow } from '@shared/alm/outbound/narrow-resend/to-al-outbound-narrow-resend-window.ts';
++
++const FIRST_COPY_LEFT_AT_MS = 70_000;
++
++describe('the windows of a receipt whose resends wait twice as long each time', () => {
++    it.each([
++        { firstWaitMs: 500, resends: 3, endsAfterMs: 8_000, resentAtMs: [500, 1_500, 3_500], endAtMs: 8_000 },
++        { firstWaitMs: 500, resends: 8, endsAfterMs: 18_000, resentAtMs: [500, 1_500, 3_500, 7_500, 15_500], endAtMs: 18_000 },
++        { firstWaitMs: 500, resends: 1, endsAfterMs: 8_000, resentAtMs: [500], endAtMs: 8_000 },
++        { firstWaitMs: 3_000, resends: 3, endsAfterMs: 8_000, resentAtMs: [3_000], endAtMs: 8_000 },
++        // A try at 16 s, as that of today's times, needs a limit past it.
++        { firstWaitMs: 8_000, resends: 8, endsAfterMs: 16_500, resentAtMs: [8_000, 16_000], endAtMs: 16_500 },
++        { firstWaitMs: 3_000, resends: 3, endsAfterMs: 30_000, resentAtMs: [3_000, 9_000, 17_000], endAtMs: 30_000 }
++    ])('$resends resends at most after $firstWaitMs ms, $endsAfterMs ms in all', ({ firstWaitMs, resends, endsAfterMs, resentAtMs, endAtMs }) => {
++        expect(runReceipt({ firstWaitMs, resends, endsAfterMs })).toEqual({ resentAtMs, endAtMs });
++    });
++
++    it('leaves a wait for copies that have not left, and an end, as they are', () => {
++        const pending = { timeoutMs: 500, attempts: 0, maxAttempts: 3 };
++        for (const deadline of [{ kind: 'exhausted' }, { kind: 'wait', next: { attempts: 0, deadlineAtMs: 900 } }] as const) {
++            expect(toALOutboundNarrowResendWindow({ deadline, pending, wait: toWait(8_000), nowMs: 400 })).toEqual(deadline);
++        }
++    });
++});
++
++interface ReceiptRun {
++    readonly firstWaitMs: number;
++    readonly resends: number;
++    readonly endsAfterMs: number;
++}
++
++/** The times after the first copy left at which nobody having confirmed leads to a resend, and to the end. */
++function runReceipt({ firstWaitMs, resends, endsAfterMs }: ReceiptRun) {
++    const resentAtMs: number[] = [];
++    let pending = { timeoutMs: firstWaitMs, attempts: 0, maxAttempts: resends };
++    let nowMs = FIRST_COPY_LEFT_AT_MS + firstWaitMs;
++    for (;;) {
++        const deadline = toALOutboundNarrowResendWindow({
++            deadline: computeALOutboundAttemptDeadline({ budget: pending, held: false, nowMs }),
++            pending,
++            wait: toWait(endsAfterMs),
++            nowMs
++        });
++        if (deadline.kind === 'exhausted') {
++            return { resentAtMs, endAtMs: nowMs - FIRST_COPY_LEFT_AT_MS };
++        }
++        resentAtMs.push(nowMs - FIRST_COPY_LEFT_AT_MS);
++        pending = { ...pending, attempts: deadline.next.attempts };
++        nowMs = deadline.next.deadlineAtMs;
++    }
++}
++
++function toWait(endsAfterMs: number) {
++    return { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs };
++}
+diff --git b/packages/tests/shared/multicast/rtc-narrow-resend.test.ts a/packages/tests/shared/multicast/rtc-narrow-resend.test.ts
+new file mode 100644
+index 000000000..b7e96568c
+--- /dev/null
++++ a/packages/tests/shared/multicast/rtc-narrow-resend.test.ts
+@@ -0,0 +1,296 @@
++import 'fake-indexeddb/auto';
++import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
++
++import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import type { NarrowResendSetting } from '@shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
++import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
++
++import {
++    acceptMeshLayout,
++    createLayoutMesh,
++    exchangeInto,
++    LATE_PLACED_U_SESSION_IDS,
++    toOpenEdgePeerIds,
++    toPromotedLayout,
++    type LayoutMesh,
++    type SessionNextHops,
++    type TransportCopy
++} from './rtc-layout-mesh-fixture.ts';
++import { createOriginSnapshot, ORIGIN_ROOM, useFakeClock } from './rtc-origin-overlay-fixture.ts';
++
++const trial = vi.hoisted(() => ({ narrowResend: undefined as NarrowResendSetting | undefined }));
++
++vi.mock('@shared/alm/outbound/narrow-resend/narrow-resend-setting.ts', () => ({
++    get NARROW_RESEND() {
++        return trial.narrowResend;
++    }
++}));
++
++const M: NarrowResendSetting = { wait: undefined };
++const M2: NarrowResendSetting = { wait: { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs: 8_000 } };
++const SETTLE_MS = 12_000;
++const EVERYBODY = ['b', 'c', 'd', 'u'];
++
++const C_BELOW_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c'], c: ['b'], d: ['a'] };
++const U_BELOW_C: SessionNextHops = { ...C_BELOW_B, c: ['b', 'u'], u: ['c'] };
++/** Everybody but the newcomer next to everybody. */
++const MESH: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'd'], c: ['b', 'd'], d: ['a', 'b', 'c'] };
++const U_IN_MESH: SessionNextHops = { ...MESH, c: ['b', 'd', 'u'], u: ['c'] };
++
++describe('the narrow resend of a room message that a newcomer misses', () => {
++    useFakeClock();
++    beforeEach(() => {
++        trial.narrowResend = undefined;
++    });
++
++    it('as shipped, a newcomer below a confirmed relay gets no resend', async () => {
++        const { mesh } = await sendBeforeUIsPlaced();
++
++        expect(readDelivered(mesh, 'u')).toEqual([]);
++        expect(readLastReceipt(mesh)).toMatchObject({ complete: false, unconfirmedRecipientPeerIds: ['u'] });
++    }, 60_000);
++
++    it.each([{ name: 'M', setting: M, atMs: 2_000 }, { name: 'M2', setting: M2, atMs: 500 }])(
++        '$name: it gets the message once along one path, the receipt completes, and no other page gets a copy',
++        async ({ setting, atMs }) => {
++            trial.narrowResend = setting;
++            const { mesh, sent, message, sentAtMs } = await sendBeforeUIsPlaced();
++
++            expect(readDelivered(mesh, 'u')).toEqual([message.id.msgId]);
++            expect(EVERYBODY.map((peerId) => readDelivered(mesh, peerId).length)).toEqual([1, 1, 1, 1]);
++            const resends = sent.filter(({ message: { id } }) => id.resendsMsgId === message.id.msgId);
++            expect(resends.map(({ fromPeerId, toPeerId }) => `${fromPeerId}>${toPeerId}`)).toEqual(['a>b', 'b>c', 'c>u']);
++            expect(resends[0]!.carriedAtMs - sentAtMs).toBeGreaterThanOrEqual(atMs);
++            expect(resends[0]!.carriedAtMs - sentAtMs).toBeLessThan(atMs + 400);
++            expect(readLastReceipt(mesh)).toMatchObject({ complete: true, unconfirmedRecipientPeerIds: [] });
++            expect(mesh.origin.settlements.filter(({ kind }) => kind === 'receipt-exhausted')).toEqual([]);
++        },
++        60_000
++    );
++
++    it('in a mesh, each resend goes one way to the one that is missing, whoever else it could go through', async () => {
++        trial.narrowResend = M;
++        const { sent, message, mesh } = await sendBeforeUIsPlaced({ before: MESH, after: U_IN_MESH, deafPeerId: 'u' });
++
++        const resendIds = [...new Set(readResends(sent, message).map(({ message: { id } }) => id.msgId))];
++        expect(resendIds).toHaveLength(3);
++        for (const resendId of resendIds) {
++            expect(readResends(sent, message).filter(({ message: { id } }) => id.msgId === resendId).map(toEdge))
++                .toEqual(['a>b', 'b>c', 'c>u']);
++        }
++        expect(mesh.origin.settlements.filter(({ kind }) => kind === 'receipt-exhausted')).toEqual([
++            expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
++        ]);
++    }, 60_000);
++
++    it.each([{ heldForMs: 0 }, { heldForMs: 1_300 }])(
++        'M2 resends 0.5, 1.5 and 3.5 s after the first copy left and ends 8 s after it, also when a full channel held that copy for $heldForMs ms',
++        async ({ heldForMs }) => {
++            trial.narrowResend = M2;
++            const { sent, message, mesh } = await sendBeforeUIsPlaced({ before: MESH, after: U_IN_MESH, deafPeerId: 'u', heldForMs });
++
++            const settlements = mesh.origin.settlements;
++            const leftAtMs =
++                settlements.find(({ kind, msgId, ...rest }) =>
++                    kind === 'attempt-settled' && msgId === message.id.msgId && 'outcome' in rest && rest.outcome === 'sent'
++                )!.atMs;
++            const resendIds = new Set(readResends(sent, message).map(({ message: { id } }) => id.msgId));
++            const triedAtMs = [...resendIds].map((resendId) => settlements.find(({ kind, msgId }) => kind === 'attempt-started' && msgId === resendId)!.atMs);
++            const endedAtMs = settlements.find(({ kind }) => kind === 'receipt-exhausted')!.atMs;
++            expect(leftAtMs - message.id.ts).toBeGreaterThanOrEqual(heldForMs);
++            // The receipt looks for the copy once in each first window, so a held one starts it up to 0.5 s early, as today.
++            const firstWaitMs = triedAtMs[0]! - leftAtMs;
++            expect(firstWaitMs).toBeGreaterThan(heldForMs === 0 ? 450 : 0);
++            expect(firstWaitMs).toBeLessThan(600);
++            expect([...triedAtMs, endedAtMs].map((atMs) => Math.round((atMs - triedAtMs[0]!) / 500) / 2)).toEqual([0, 1, 3, 7.5]);
++        },
++        60_000
++    );
++
++    it.each(['cancel', 'hand-over'] as const)('goes out no more after the %s of its message', async (end) => {
++        trial.narrowResend = M;
++        const { sent, message, mesh } = await sendBeforeUIsPlaced({
++            fillsChannels: true,
++            endMessage: async (ending, message) => await endAtOrigin(ending, message, end)
++        });
++
++        expect(readResends(sent, message)).toEqual([]);
++        expect(readDelivered(mesh, 'u')).toEqual([]);
++    }, 60_000);
++
++    it.each([
++        { end: 'completes', setting: M, hearsAgainMs: 2_400, fullForMs: 2_400 },
++        { end: 'completes', setting: M2, hearsAgainMs: 2_400, fullForMs: 2_400 },
++        { end: 'runs out', setting: M, hearsAgainMs: undefined, fullForMs: 9_500 },
++        { end: 'runs out', setting: M2, hearsAgainMs: undefined, fullForMs: 9_500 }
++    ])('goes out no more once the receipt $end while it waits for a full channel ($setting)', async ({ setting, hearsAgainMs, fullForMs }) => {
++        trial.narrowResend = setting;
++        const ends: string[] = [];
++        const { sent, message, freedAtMs } = await sendBeforeUIsPlaced({
++            before: U_IN_MESH,
++            after: U_IN_MESH,
++            deafPeerId: 'u',
++            hearsAgainMs,
++            fillsChannels: true,
++            fullForMs,
++            endMessage: async ({ origin }) => {
++                ends.push(
++                    ...origin.settlements.filter((settlement) =>
++                        settlement.kind === 'receipt-exhausted' ||
++                        (settlement.kind === 'acknowledgement' && settlement.complete)
++                    ).map(({ kind }) => kind)
++                );
++            }
++        });
++
++        expect(ends).toContain(hearsAgainMs === undefined ? 'receipt-exhausted' : 'acknowledgement');
++        expect(readResends(sent, message).filter(({ carriedAtMs }) => carriedAtMs >= freedAtMs)).toEqual([]);
++    }, 60_000);
++
++    it.each(['cancel', 'hand-over'] as const)('is not made when the %s comes between the read of its message and its plan', async (end) => {
++        trial.narrowResend = M;
++        const planResend = RtcNarrowResends.prototype.toResend;
++        const spy = vi.spyOn(RtcNarrowResends.prototype, 'toResend');
++        onTestFinished(() => spy.mockRestore());
++        const { sent, message } = await sendBeforeUIsPlaced({
++            prepare: (mesh) => {
++                spy.mockImplementationOnce(function (this: RtcNarrowResends, input) {
++                    void endAtOrigin(mesh, input.msg, end);
++                    return planResend.call(this, input);
++                });
++            }
++        });
++
++        expect(spy).toHaveBeenCalled();
++        expect(readResends(sent, message)).toEqual([]);
++    }, 60_000);
++
++    it.each(
++        [
++            { kind: 'an ordered message', options: { ordering: { orderingKey: 'feed', seq: 1 } } },
++            { kind: 'a value that a newer one replaces', options: { qos: { supersedence: { algo: 'latest-wins' } } } }
++        ] as const
++    )('leaves $kind to today\'s resend and its times, in M and M2', async ({ options }) => {
++        const readTimes = async (setting: NarrowResendSetting | undefined) => {
++            trial.narrowResend = setting;
++            const { sent, message, mesh, sentAtMs } = await sendBeforeUIsPlaced({ options });
++            expect(readResends(sent, message)).toEqual([]);
++            const copies = sent.filter((copy) => toEdge(copy) === 'a>b' && copy.message.id.msgId === message.id.msgId);
++            expect(copies.length).toBeGreaterThan(1);
++            const end = mesh.origin.settlements.find(({ kind }) => kind === 'receipt-exhausted')!;
++            return [...copies.map(({ carriedAtMs }) => carriedAtMs), end.atMs].map((atMs) => Math.round((atMs - sentAtMs) / 500));
++        };
++        const today = await readTimes(undefined);
++
++        expect(await readTimes(M)).toEqual(today);
++        expect(await readTimes(M2)).toEqual(today);
++    }, 60_000);
++});
++
++async function endAtOrigin({ origin: { manager } }: LayoutMesh, { id }: ALMessage, end: 'cancel' | 'hand-over'): Promise<void> {
++    await (end === 'cancel' ? manager.cancel(id.msgId, id.traceId) : manager.handOver(id.msgId));
++}
++
++interface SendBeforeUIsPlacedInput {
++    readonly before?: SessionNextHops;
++    readonly after?: SessionNextHops;
++    /** Whose confirmations are lost. */
++    readonly deafPeerId?: string;
++    readonly options?: Partial<Parameters<typeof newALBroadcastMessage>[0]['options']>;
++    /** How long after the newer layout the deaf peer is heard again; absent, never. */
++    readonly hearsAgainMs?: number;
++    readonly prepare?: (mesh: LayoutMesh) => void;
++    /** How long a full channel of the origin keeps the first copy. */
++    readonly heldForMs?: number;
++    /** Every channel of the origin is full from after the first copy until `endMessage` ran. */
++    readonly fillsChannels?: boolean;
++    /** How long after the newer layout `endMessage` runs. */
++    readonly fullForMs?: number;
++    /** Runs while the first resend waits. */
++    readonly endMessage?: (mesh: LayoutMesh, message: ALMessage) => Promise<void>;
++}
++
++async function sendBeforeUIsPlaced(input: SendBeforeUIsPlacedInput = {}) {
++    const { before = C_BELOW_B, after = U_BELOW_C, deafPeerId, fillsChannels, fullForMs = 2_400, hearsAgainMs = fullForMs, endMessage } = input;
++    const created = createLayoutMesh({
++        snapshot: createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4),
++        initialTree: before,
++        sessionIds: LATE_PLACED_U_SESSION_IDS,
++        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [before, after]),
++        copyBudget: 400
++    });
++    const edges = new Map(created.edges);
++    const mesh = { ...created, edges };
++    if (deafPeerId !== undefined) {
++        edges.set(deafPeerId, []);
++    }
++    input.prepare?.(mesh);
++    const sent: TransportCopy[] = [];
++    const sentAtMs = Date.now();
++    const { heldForMs = 0 } = input;
++    const release = heldForMs === 0 ? undefined : fillOriginChannels(mesh);
++    const { message, verdict } = await mesh.origin.manager.enqueueLegIfAbsent(createReceiverSend(input.options), 'hold');
++    expect(verdict.kind).toBe('admitted');
++    await exchangeInto(mesh, { totalMs: heldForMs, stepMs: 50, carried: sent });
++    release?.();
++    await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
++    for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
++        acceptMeshLayout(mesh, sessionId, toPromotedLayout(after));
++    }
++    const freeChannels = fillsChannels ? fillOriginChannels(mesh) : undefined;
++    await exchangeInto(mesh, { totalMs: hearsAgainMs, stepMs: 50, carried: sent });
++    if (deafPeerId !== undefined && input.hearsAgainMs !== undefined) {
++        edges.set(deafPeerId, created.edges.get(deafPeerId)!);
++    }
++    await exchangeInto(mesh, { totalMs: fullForMs - hearsAgainMs, stepMs: 50, carried: sent });
++    await endMessage?.(mesh, message);
++    const freedAtMs = Date.now();
++    freeChannels?.();
++    await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
++    return { mesh, sent, message, sentAtMs, freedAtMs };
++}
++
++function fillOriginChannels(mesh: LayoutMesh): () => void {
++    const healths = Object.values(mesh.origin.channels).map(({ channel }) => {
++        const health = channel.readHealth();
++        vi.mocked(channel.readHealth).mockReturnValue({ ...health, bufferedAmount: health.flowControl.highWatermarkBytes });
++        return { channel, health };
++    });
++    return () => healths.forEach(({ channel, health }) => vi.mocked(channel.readHealth).mockReturnValue(health));
++}
++
++function readResends(sent: readonly TransportCopy[], { id: { msgId } }: ALMessage): readonly TransportCopy[] {
++    return sent.filter(({ message: { id } }) => id.resendsMsgId === msgId);
++}
++
++function toEdge({ fromPeerId, toPeerId }: TransportCopy): string {
++    return `${fromPeerId}>${toPeerId}`;
++}
++
++function readDelivered(mesh: LayoutMesh, peerId: string): readonly string[] {
++    return mesh.peers.get(peerId)!.delivered.map(({ id }) => id.msgId);
++}
++
++function readLastReceipt(mesh: LayoutMesh) {
++    return mesh.origin.settlements.findLast(({ kind }) => kind === 'acknowledgement');
++}
++
++function createReceiverSend(options: SendBeforeUIsPlacedInput['options'] = {}): ALMessage {
++    return newALBroadcastMessage({
++        createdAtEpochMs: Date.now(),
++        senderId: 'a',
++        route: { topicId: 'chat', resourceId: 'feed-1', contextId: ORIGIN_ROOM.groupId },
++        scope: 'room',
++        typeId: 'chat.message.v1',
++        resource: {},
++        options: {
++            ack: 'all-logical-recipients',
++            reliability: 'at-least-once',
++            ttlMs: 30_000,
++            traceId: 'trace-feed-1',
++            groupRef: ORIGIN_ROOM,
++            recipientPeerIds: EVERYBODY,
++            ...options
++        }
++    });
++}
+diff --git b/packages/tests/shared/multicast/rtc-narrow-resends.test.ts a/packages/tests/shared/multicast/rtc-narrow-resends.test.ts
+new file mode 100644
+index 000000000..70e2f0a1e
+--- /dev/null
++++ a/packages/tests/shared/multicast/rtc-narrow-resends.test.ts
+@@ -0,0 +1,130 @@
++import { describe, expect, it } from 'vitest';
++
++import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import { resolveALFrozenMulticastAudience, toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
++import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
++import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
++
++const MINUTE_MS = 60_000;
++const ROUND_TRIP_MS = 1_000;
++
++describe('how long a sender waits for its recipients', () => {
++    it('remembers the round trip of a room while it sends in another', () => {
++        const sender = createSender();
++        sender.send('first-room', ['b']);
++        sender.confirmLast(ROUND_TRIP_MS);
++        const measuredMs = sender.send('first-room', ['b']);
++        expect(measuredMs).toBeGreaterThan(ROUND_TRIP_MS);
++
++        expect(sender.send('second-room', ['x'])).toBe(500);
++        expect(sender.send('first-room', ['b'])).toBe(measuredMs);
++    });
++
++    it('forgets a round trip ten minutes after the last answer', () => {
++        const sender = createSender();
++        sender.send('first-room', ['b']);
++        sender.confirmLast(ROUND_TRIP_MS);
++
++        sender.pass(9 * MINUTE_MS);
++        expect(sender.send('first-room', ['b'])).toBeGreaterThan(ROUND_TRIP_MS);
++        sender.pass(2 * MINUTE_MS);
++        expect(sender.send('first-room', ['b'])).toBe(500);
++    });
++
++    it('plans a message again with the wait it was sent with, however often it was resent', () => {
++        const sender = createSender();
++        const sentMs = sender.send('first-room', ['b']);
++        sender.resendLast(['b']);
++        sender.resendLast(['b']);
++
++        expect(sender.planLast()).toBe(sentMs);
++        expect(sender.send('first-room', ['b'])).toBe(4 * sentMs);
++    });
++});
++
++function createSender() {
++    let nowMs = 1_000_000;
++    let last: ALMessage | undefined;
++    const resends = new RtcNarrowResends({
++        selfPeerId: 'a',
++        clock: { nowMs: () => nowMs },
++        setting: { wait: { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs: 8_000 } }
++    });
++    const plan = (msg: ALMessage, isAdmission: boolean): number => {
++        const expectedPeerIds = resolveALFrozenMulticastAudience(msg.targets)!.recipientPeerIds;
++        return resends.toTrackedPlan({
++            plan: {
++                msg,
++                dropReasonCode: undefined,
++                lane: 'volatile',
++                preparedMessages: [],
++                ackTracking: { enabled: true, mode: 'receiver', nextHopPeerIds: [], expectedPeerIds, timeoutMs: 2_000, maxAttempts: 3 }
++            },
++            effective: normalizeALQosPolicy(msg).effective,
++            isAdmission
++        }).ackTracking!.timeoutMs;
++    };
++    return {
++        pass: (ms: number) => {
++            nowMs += ms;
++        },
++        /** How long the receipt of a new message waits. */
++        send: (groupId: string, recipientPeerIds: readonly string[]): number => {
++            last = createRoomMessage(groupId, recipientPeerIds, nowMs);
++            return plan(last, true);
++        },
++        /** How long it waits when the last message is planned again, as after a `not-yet-in-sync`. */
++        planLast: (): number => plan(last!, false),
++        resendLast: (failedPeerIds: readonly string[]) => {
++            const resend = resends.toResend({
++                msg: last!,
++                effective: normalizeALQosPolicy(last!).effective,
++                request: {
++                    trigger: 'ack-timeout',
++                    repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
++                    failedPeerIds,
++                    refusedPeerIds: [],
++                    confirmedPeerIds: [],
++                    completedHopPeerIds: [],
++                    missingRanges: []
++                },
++                isRecipientAdmitted: () => true
++            });
++            expect(resend).toMatchObject({ id: { resendsMsgId: last!.id.msgId } });
++        },
++        confirmLast: (afterMs: number) => {
++            nowMs += afterMs;
++            resends.acceptSettlement({
++                kind: 'acknowledgement',
++                msgId: last!.id.msgId,
++                traceId: last!.id.traceId,
++                carrier: 'rtc',
++                atMs: nowMs,
++                mode: 'receiver',
++                confirmedHopPeerIds: [],
++                unconfirmedHopPeerIds: [],
++                expectedRecipientPeerIds: ['b'],
++                confirmedRecipientPeerIds: ['b'],
++                unconfirmedRecipientPeerIds: [],
++                refusedRecipientPeerIds: [],
++                outsideAudienceRecipientPeerIds: [],
++                complete: true
++            });
++        }
++    };
++}
++
++function createRoomMessage(groupId: string, recipientPeerIds: readonly string[], createdAtEpochMs: number): ALMessage {
++    return toALFrozenMulticastMessage(
++        newALMulticastMessage({
++            createdAtEpochMs,
++            senderId: 'a',
++            route: { topicId: 'chat', resourceId: 'feed', contextId: groupId },
++            groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId },
++            typeId: 'chat.message.v1',
++            resource: {},
++            options: { ack: 'receiver', reliability: 'at-least-once', ttlMs: 30_000 }
++        }),
++        { recipientPeerIds, snapshotVersion: 1 }
++    );
++}
+diff --git b/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts a/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts
+index d2135c532..ba096471d 100644
+--- b/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts
++++ a/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts
+@@ -1,6 +1,7 @@
+ import { Temporal } from '@js-temporal/polyfill';
+ import { onTestFinished } from 'vitest';
+ 
++import { decodeALAckBundle } from '@shared/al-contracts/al-ack-bundle.ts';
+ import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
+ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+ import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
+@@ -143,6 +144,8 @@ export interface RtcRelayOverlayFixture {
+     /** What the session asked `peerId` for, in send order. */
+     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[];
+     receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void>;
++    /** The frames themselves on the channel to `peerId`: `getSent` takes the ACKs out of a bundle, as the neighbour does. */
++    getSentFrames(peerId: string): readonly ALMessage[];
+     /** The ACKs and NACKs this session sent `peerId`, in send order. */
+     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
+     /** The messages this session delivered to its own inbox, in arrival order. */
+@@ -297,7 +300,11 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
+     }
+ 
+     getSent(peerId: string): readonly ALMessage[] {
+-        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
++        return this.getSentFrames(peerId).flatMap((frame) => decodeALAckBundle(frame).right ?? [frame]);
++    }
++
++    getSentFrames(peerId: string): readonly ALMessage[] {
++        return this.getRawFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
+     }
+ 
+     observeRouteNeeds(): void {
+@@ -305,14 +312,14 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
+     }
+ 
+     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
+-        return this.getSentFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
++        return this.getRawFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
+     }
+ 
+     async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {
+         await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(need));
+     }
+ 
+-    private getSentFrames(peerId: string): readonly string[] {
++    private getRawFrames(peerId: string): readonly string[] {
+         return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map(String);
+     }
+ 
+diff --git b/tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts a/tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts
+index 3bd2f7a06..c339c50bb 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts
+@@ -335,7 +335,7 @@ export interface EdgeTrialPageRecord {
+     /** Of the trial's messages alone. */
+     readonly settlements: readonly EdgeTrialSettlement[];
+     readonly fullChannels: readonly EdgeTrialFullChannel[];
+-    /** Noted by the ways M and M2 alone, whose patch brings the observer. */
++    /** Empty where the product sends the same message again; undefined in a run recorded before they were noted. */
+     readonly narrowResends: readonly EdgeTrialNarrowResend[] | undefined;
+     readonly network: EdgeTrialNetworkRecord;
+     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
+diff --git b/tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts a/tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts
+index 1a953227a..3469b5d7c 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts
+@@ -24,13 +24,13 @@ import {
+     type EdgeTrialReceiptRecord,
+     type EdgeTrialRepairInput,
+     type EdgeTrialResendRecord,
+-    type EdgeTrialSendRecord,
+-    type EdgeTrialSettlement
++    type EdgeTrialSendRecord
+ } from '../edge-trial-contract.ts';
+ import { EdgeReliableRoomChannel, type EdgeFrameKind } from './edge-reliable-room-channel.ts';
+ import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
+ import { observeFullChannels } from './observe-full-channels.ts';
+-import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
++import { observeNarrowResends } from './observe-narrow-resends.ts';
++import { observeOutboundSettlements, toTrialSettlements } from './observe-outbound-settlements.ts';
+ import { observePageCost } from './observe-page-cost.ts';
+ import { observePeerConnections } from './observe-peer-connections.ts';
+ import { replaceChannelLimit } from './replace-channel-limit.ts';
+@@ -54,6 +54,7 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
+ const peerConnections = observePeerConnections();
+ const cost = observePageCost();
+ const settlements = observeOutboundSettlements();
++const narrowResends = observeNarrowResends();
+ const todaySendEnds = new TodaySendEnds();
+ const sends: EdgeTrialSendRecord[] = [];
+ const receipts: EdgeTrialReceiptRecord[] = [];
+@@ -284,16 +285,6 @@ function readLinkObservation(): EdgeTrialLinkObservation | undefined {
+     return linkObserver && { ...linkObserver.readObservation(), ...probed };
+ }
+ 
+-/** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
+-function readTrialSettlements(): readonly EdgeTrialSettlement[] {
+-    const arrived = peerConnections.readRecord().framesArrived.map(({ frameId }) => frameId);
+-    const known = new Set<string | undefined>([
+-        ...arrived,
+-        ...sends.flatMap(({ msgId, serverMsgId }) => [msgId, serverMsgId])
+-    ]);
+-    return settlements.filter(({ msgId }) => known.has(msgId));
+-}
+-
+ const page: EdgeTrialPage = {
+     enter: async (input) => {
+         pageName = input.pageName;
+@@ -366,16 +357,18 @@ const page: EdgeTrialPage = {
+     stopProbe: () => linkFaults!.probe.stopSending(),
+     readRecord: () => {
+         todaySendEnds.readOpenHandles();
++        const connections = peerConnections.readRecord();
++        const { framesArrived } = connections;
+         return {
+             linkObservation: readLinkObservation(),
+             sessionId,
+             sends,
+             receipts,
+             ...cost,
+-            ...peerConnections.readRecord(),
+-            settlements: readTrialSettlements(),
++            ...connections,
++            settlements: toTrialSettlements(settlements, { sends, framesArrived, narrowResends }),
+             fullChannels,
+-            narrowResends: undefined,
++            narrowResends,
+             cache: cacheCounts,
+             refusals,
+             confirmationRefusals,
+diff --git b/tests/playwright/alm/edge-reliable-rtc/page/observe-narrow-resends.ts a/tests/playwright/alm/edge-reliable-rtc/page/observe-narrow-resends.ts
+new file mode 100644
+index 000000000..c043e5c6f
+--- /dev/null
++++ a/tests/playwright/alm/edge-reliable-rtc/page/observe-narrow-resends.ts
+@@ -0,0 +1,23 @@
++import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
++import { RtcNarrowResends } from '@shared/multicast/narrow-resend/rtc-narrow-resends.ts';
++
++import type { EdgeTrialNarrowResend } from '../edge-trial-contract.ts';
++
++/** Notes each resend that the product makes as a message of its own. Whether a channel took it, its settlements tell. */
++export function observeNarrowResends(): readonly EdgeTrialNarrowResend[] {
++    const noted: EdgeTrialNarrowResend[] = [];
++    const { toResend } = RtcNarrowResends.prototype;
++    RtcNarrowResends.prototype.toResend = function (input) {
++        const resend = toResend.call(this, input);
++        if (typeof resend === 'object') {
++            noted.push({
++                atMs: Date.now(),
++                msgId: input.msg.id.msgId,
++                resendMsgId: resend.id.msgId,
++                recipients: resolveALFrozenMulticastAudience(resend.targets)?.recipientPeerIds ?? []
++            });
++        }
++        return resend;
++    };
++    return noted;
++}
+diff --git b/tests/playwright/alm/edge-reliable-rtc/page/observe-outbound-settlements.ts a/tests/playwright/alm/edge-reliable-rtc/page/observe-outbound-settlements.ts
+index dc40478e9..91beef29a 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/page/observe-outbound-settlements.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/page/observe-outbound-settlements.ts
+@@ -5,7 +5,18 @@ import {
+ } from '@shared/alm/outbound/attempt-identity/al-outbound-attempt-identity.ts';
+ import { ALOutboundLinkEstimates } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
+ 
+-import type { EdgeTrialSettlement } from '../edge-trial-contract.ts';
++import type {
++    EdgeTrialFrameArrived,
++    EdgeTrialNarrowResend,
++    EdgeTrialSendRecord,
++    EdgeTrialSettlement
++} from '../edge-trial-contract.ts';
++
++export interface KnownTrialMessages {
++    readonly sends: readonly Pick<EdgeTrialSendRecord, 'msgId' | 'serverMsgId'>[];
++    readonly framesArrived: readonly Pick<EdgeTrialFrameArrived, 'frameId'>[];
++    readonly narrowResends: readonly Pick<EdgeTrialNarrowResend, 'resendMsgId'>[];
++}
+ 
+ /**
+  * Notes every settlement that the page's carriers state: each try with its reason, each confirmation, each end. The page
+@@ -25,6 +36,19 @@ export function observeOutboundSettlements(): readonly EdgeTrialSettlement[] {
+     return settlements;
+ }
+ 
++/** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
++export function toTrialSettlements(
++    settlements: readonly EdgeTrialSettlement[],
++    { sends, framesArrived, narrowResends }: KnownTrialMessages
++): readonly EdgeTrialSettlement[] {
++    const known = new Set<string | undefined>([
++        ...framesArrived.map(({ frameId }) => frameId),
++        ...sends.flatMap(({ msgId, serverMsgId }) => [msgId, serverMsgId]),
++        ...narrowResends.map(({ resendMsgId }) => resendMsgId)
++    ]);
++    return settlements.filter(({ msgId }) => known.has(msgId));
++}
++
+ /** Undefined for a settlement that says nothing of a try, a confirmation or an end. */
+ export function toEdgeTrialSettlement(settlement: ALDeliverySettlement, atMs: number): EdgeTrialSettlement | undefined {
+     const { msgId, carrier } = settlement;
+diff --git b/tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts a/tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts
+index ca4af6022..633f114f7 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts
+@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
+ import type { AlmSevereConditionName } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
+ import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
+ import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
++import { NARROW_RESEND_OPTIONS, toNarrowResendSetting } from '../run/narrow-resend-plugin.ts';
+ import { resolveEdgeTrialArm } from '../run/resolve-edge-trial-arm.ts';
+ import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from '../run/to-edge-trial-repair.ts';
+ import { runRoomBench } from './run-room-bench.ts';
+@@ -23,6 +24,7 @@ const { values } = parseArgs({
+         'ack-timeout': { type: 'string', default: '2000' },
+         resends: { type: 'string', default: '3' },
+         ...EDGE_TRIAL_REPAIR_OPTIONS,
++        ...NARROW_RESEND_OPTIONS,
+         'gap-wait': { type: 'string', default: '300' },
+         condition: { type: 'string', default: 'good' },
+         'pair-stay': { type: 'string', default: '9000' },
+@@ -57,6 +59,7 @@ const arm = resolveEdgeTrialArm('--arm', values.arm);
+ await mkdir(values.out, { recursive: true });
+ const { run, cost, serverLog } = await runRoomBench({
+     arm,
++    narrowResend: toNarrowResendSetting(values),
+     closedLink: values.fault === undefined ? undefined : toClosedLinkPlan({
+         fault: values.fault,
+         choice: values['close-choice'],
+diff --git b/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts a/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts
+index b3aa6c1ce..c6cc9c1cb 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts
+@@ -1,5 +1,6 @@
+ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+ import { toError } from '@shared/resilience/to-error.ts';
++import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
+ 
+ import { runClosedLink, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
+ import type { EdgeTrialPage } from '../edge-trial-contract.ts';
+@@ -40,6 +41,7 @@ export interface RoomBenchInput extends
+         | 'slowStretch'
+     > {
+     readonly senders: 'every-page' | 'first-page';
++    readonly narrowResend: NarrowResendSetting | undefined;
+     readonly peerTimes: SimulatedPeerTimes;
+     /** From the time a page is noted as gone until its tab is. A browser run reads the page in that time, and it still relays. */
+     readonly tabCloseMs: number;
+@@ -92,7 +94,7 @@ export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun>
+             realm: new SimulatedRealm('server', clock, input.seed),
+             log: createServerLog(serverLog)
+         }),
+-        compileSimulatedPagePrograms(input.arm)
++        compileSimulatedPagePrograms(input.arm, input.narrowResend)
+     ]);
+     return { ...await new SimulatedRoom(input, { clock, server, programs }).run(), serverLog };
+ }
+diff --git b/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts a/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts
+index 83b17b0fc..f2fa36777 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts
+@@ -1,4 +1,5 @@
+ import { compileFunction } from 'node:vm';
++import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
+ 
+ import { EDGE_TRIAL_GLOBAL, type EdgeTrialArm, type EdgeTrialPage } from '../edge-trial-contract.ts';
+ import { bundleBrowserScript, toEdgeTrialPageEntry } from '../run/bundle-edge-trial-page.ts';
+@@ -95,10 +96,13 @@ export interface SimulatedPage {
+     close(afterMs: number): void;
+ }
+ 
+-export async function compileSimulatedPagePrograms(arm: EdgeTrialArm): Promise<SimulatedPagePrograms> {
++export async function compileSimulatedPagePrograms(
++    arm: EdgeTrialArm,
++    narrowResend: NarrowResendSetting | undefined
++): Promise<SimulatedPagePrograms> {
+     const [page, database] = await Promise.all([
+         bundleBrowserScript({
+-            ...toEdgeTrialPageEntry(arm),
++            ...toEdgeTrialPageEntry(arm, narrowResend),
+             format: 'iife',
+             // The page puts counting classes in place of these, and all its code must then find those.
+             define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
+diff --git b/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts a/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts
+index 080b3975f..a33cecde6 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts
+@@ -1,16 +1,24 @@
+ import { build, type BuildOptions } from 'esbuild';
+ import { join, resolve } from 'node:path';
+ 
++import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
+ import type { EdgeTrialArm } from '../edge-trial-contract.ts';
++import { createNarrowResendPlugin, createNoNarrowResendPlugin } from './narrow-resend-plugin.ts';
+ import { createServerEarlyArmPlugin } from './server-early-arm-plugin.ts';
+ 
+ const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
+ 
+-/** The trial's page with the product as `arm` has it, in a browser and on the bench alike. */
+-export function toEdgeTrialPageEntry(arm: EdgeTrialArm): BuildOptions {
++/** The trial's page with the product as `arm` and `narrowResend` have it, in a browser and on the bench alike. */
++export function toEdgeTrialPageEntry(
++    arm: EdgeTrialArm,
++    narrowResend: NarrowResendSetting | undefined
++): BuildOptions {
+     return {
+         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
+-        plugins: arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []
++        plugins: [
++            ...(arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []),
++            narrowResend === undefined ? createNoNarrowResendPlugin() : createNarrowResendPlugin(narrowResend)
++        ]
+     };
+ }
+ 
+@@ -29,6 +37,9 @@ export async function bundleBrowserScript(entry: BuildOptions): Promise<string>
+     return outputFiles[0]!.text;
+ }
+ 
+-export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
+-    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm), format: 'esm' });
++export async function bundleEdgeTrialPage(
++    arm: EdgeTrialArm,
++    narrowResend: NarrowResendSetting | undefined
++): Promise<string> {
++    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm, narrowResend), format: 'esm' });
+ }
+diff --git b/tests/playwright/alm/edge-reliable-rtc/run/main.ts a/tests/playwright/alm/edge-reliable-rtc/run/main.ts
+index b652e95e5..8760a387d 100644
+--- b/tests/playwright/alm/edge-reliable-rtc/run/main.ts
++++ a/tests/playwright/alm/edge-reliable-rtc/run/main.ts
+@@ -8,6 +8,7 @@ import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
+ import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+ import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
+ import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
++import { NARROW_RESEND_OPTIONS, toNarrowResendSetting } from './narrow-resend-plugin.ts';
+ import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
+ import { runEdgeTrial } from './run-edge-trial.ts';
+ import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from './to-edge-trial-repair.ts';
+@@ -27,6 +28,7 @@ const { values } = parseArgs({
+         'ack-timeout': { type: 'string', default: '2000' },
+         resends: { type: 'string', default: '3' },
+         ...EDGE_TRIAL_REPAIR_OPTIONS,
++        ...NARROW_RESEND_OPTIONS,
+         'gap-wait': { type: 'string', default: '300' },
+         /** A condition of the severe-environment profile. */
+         condition: { type: 'string', default: 'good' },
+@@ -78,7 +80,7 @@ await mkdir(values.out, { recursive: true });
+ const arms = values.arms.split(',').map((name) => resolveEdgeTrialArm('--arms', name));
+ const scriptByArm = new Map<EdgeTrialArm, string>();
+ for (const arm of arms) {
+-    const script = await bundleEdgeTrialPage(arm);
++    const script = await bundleEdgeTrialPage(arm, toNarrowResendSetting(values));
+     scriptByArm.set(arm, script);
+     if (values.profile) {
+         // The profiles name functions by their line in this file.
+diff --git b/tests/playwright/alm/edge-reliable-rtc/run/narrow-resend-plugin.ts a/tests/playwright/alm/edge-reliable-rtc/run/narrow-resend-plugin.ts
+new file mode 100644
+index 000000000..71a8a1778
+--- /dev/null
++++ a/tests/playwright/alm/edge-reliable-rtc/run/narrow-resend-plugin.ts
+@@ -0,0 +1,66 @@
++import type { Plugin } from 'esbuild';
++import { readFile } from 'node:fs/promises';
++
++import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
++
++/** Of today's arms alone, and told apart by their directories, since they send by the same arm. */
++export const NARROW_RESEND_OPTIONS = {
++    /** `today-times` is M, which resends after 2, 4 and 6 s as today. `early` is M2, with the waits of `ends-joining`. */
++    'narrow-resend': { type: 'string', default: 'off' },
++    /** Of `early` alone: the receipt ends at the latest this long after the send. As `ends-joining` hands over. */
++    'narrow-ends-after': { type: 'string', default: '8000' }
++} as const;
++
++const SETTING_PATH = /narrow-resend-setting\.ts$/;
++const OBSERVER_PATH = /observe-narrow-resends\.ts$/;
++const NO_VALUE = 'NARROW_RESEND: NarrowResendSetting | undefined = undefined;';
++
++export function toNarrowResendSetting(
++    values: Readonly<Record<keyof typeof NARROW_RESEND_OPTIONS, string>>
++): NarrowResendSetting | undefined {
++    switch (values['narrow-resend']) {
++        case 'off':
++            return undefined;
++        case 'today-times':
++            return { wait: undefined };
++        case 'early':
++            return {
++                wait: { initialMs: 500, minMs: 500, maxMs: 8_000, endsAfterMs: Number(values['narrow-ends-after']) }
++            };
++        default:
++            throw new Error(`--narrow-resend is off, today-times or early, and not ${values['narrow-resend']}`);
++    }
++}
++
++/** The product ships without the setting, so a page that resends narrowly is bundled with its own. */
++export function createNarrowResendPlugin(setting: NarrowResendSetting): Plugin {
++    return {
++        name: 'narrow-resend',
++        setup: ({ onLoad }) => {
++            onLoad({ filter: SETTING_PATH }, async ({ path }) => ({
++                contents: toNarrowlyResendingProduct(await readFile(path, 'utf8'), setting),
++                loader: 'ts'
++            }));
++        }
++    };
++}
++
++/** The product of the ways T and O does not have the resend, so a page that makes none does not look for it. */
++export function createNoNarrowResendPlugin(): Plugin {
++    return {
++        name: 'no-narrow-resend',
++        setup: ({ onLoad }) => {
++            onLoad({ filter: OBSERVER_PATH }, () => ({
++                contents: 'export const observeNarrowResends = () => [];',
++                loader: 'ts'
++            }));
++        }
++    };
++}
++
++export function toNarrowlyResendingProduct(source: string, setting: NarrowResendSetting): string {
++    if (!source.includes(NO_VALUE)) {
++        throw new Error('The product does not state the narrow resend where the trial sets it.');
++    }
++    return source.replace(NO_VALUE, `NARROW_RESEND: NarrowResendSetting | undefined = ${JSON.stringify(setting)};`);
++}

@@ -31,8 +31,7 @@ function toBundle(): ALInboundCommitBundle {
         nacks: [],
         controlOwners: undefined,
         storedMessage: undefined,
-        liveIdMarker: undefined,
-        firstSent: undefined
+        liveIdMarker: undefined
     };
     return {
         admissionExpiresAtMs: null,

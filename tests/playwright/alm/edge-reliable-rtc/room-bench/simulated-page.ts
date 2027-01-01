@@ -1,5 +1,4 @@
 import { compileFunction } from 'node:vm';
-import type { NarrowResendSetting } from '../../../../../packages/shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
 
 import { EDGE_TRIAL_GLOBAL, type EdgeTrialArm, type EdgeTrialPage } from '../edge-trial-contract.ts';
 import { bundleBrowserScript, toEdgeTrialPageEntry } from '../run/bundle-edge-trial-page.ts';
@@ -96,13 +95,10 @@ export interface SimulatedPage {
     close(afterMs: number): void;
 }
 
-export async function compileSimulatedPagePrograms(
-    arm: EdgeTrialArm,
-    narrowResend: NarrowResendSetting | undefined
-): Promise<SimulatedPagePrograms> {
+export async function compileSimulatedPagePrograms(arm: EdgeTrialArm): Promise<SimulatedPagePrograms> {
     const [page, database] = await Promise.all([
         bundleBrowserScript({
-            ...toEdgeTrialPageEntry(arm, narrowResend),
+            ...toEdgeTrialPageEntry(arm),
             format: 'iife',
             // The page puts counting classes in place of these, and all its code must then find those.
             define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
@@ -133,7 +129,9 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     const consoleErrors: string[] = [];
     const document = Object.assign(new SimulatedEventTarget(), {
         visibilityState: 'visible',
-        baseURI: 'http://page.simulated/'
+        baseURI: 'http://page.simulated/',
+        // The page has no tags, so it states no build, as a local one.
+        querySelector: () => null
     });
     const globals: SimulatedGlobals = {
         ...realm.globals,
