@@ -5,47 +5,25 @@ import type { TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 
 import {
-    decodeBeaconView,
     isPublicBeaconView,
     receivedBeaconAction
 } from '../../../apps/rallar-party/beacon-protocol.ts';
 import { beaconGame } from '../../../apps/rallar-party/server/beacon-game.ts';
 import type { BeaconState } from '../../../apps/rallar-party/server/beacon-state.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
-
-const room = { applicationId: 'rallar-party-beacon', workspaceId: 'default', groupId: 'race' };
-const fixture = createGroupSnapshotFixture({ ...room, sessionIds: ['host', 'guest', 'late', 'new', 'e', 'f', 'viewer'] });
-const snapshot = {
-    ...fixture,
-    group: { ...fixture.group, displayName: 'Beacon Dash · en', expiresAtEpochMs: 300000 },
-    members: fixture.members.map((member) => member.principalId === 'viewer' ? { ...member, role: 'spectator' as const } : member),
-    activeSessions: fixture.activeSessions.map((row) => ({ ...row, expiresAtEpochMs: 300000 }))
-};
-
-function present(...ids: string[]) {
-    return { ...snapshot, activeSessions: snapshot.activeSessions.filter((row) => ids.includes(row.sessionId)) };
-}
-
-const lobby: TemporaryGameTurn<BeaconState> = { snapshot: present('host', 'guest', 'viewer'), sessionId: 'host', state: null, revision: 0, now: 100 };
-const setup = { course: 'en', pack: 'coast-1', matchId: null, position: 0 };
-const ready = { ...setup, kind: 'ready' };
-const start = { ...setup, kind: 'start' };
-const facts = { matchId: 'race-1', seed: 'dawn' };
-const occurrence = { ...setup, matchId: 'race-1', position: 1 };
-
-function begin(turn: TemporaryGameTurn<BeaconState>) {
-    let state = turn.state;
-    for (const { sessionId } of turn.snapshot.activeSessions) {
-        if (sessionId !== 'viewer') {
-            state = beaconGame.compute({ ...turn, state, sessionId }, ready, null).right!;
-        }
-    }
-    return beaconGame.compute({ ...turn, state }, start, facts).right!;
-}
-
-function view(turn: TemporaryGameTurn<BeaconState>) {
-    return decodeBeaconView(encodeJsonWireValue(beaconGame.view(turn)));
-}
+import {
+    begin,
+    facts,
+    lobby,
+    occurrence,
+    present,
+    ready,
+    room,
+    setup,
+    snapshot,
+    start,
+    view
+} from './beacon-race-fixture.ts';
 
 it('requires fresh confirmation of the same course by every player, then opens after the countdown', () => {
     expect(view(lobby)).toMatchObject({ host: true, course: 'en', ready: false, canStart: false, round: null });
