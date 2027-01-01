@@ -199,6 +199,10 @@ D1426), for all its recipients at once and with no turn behind another message. 
 topic does not allow it or it asks for more than that path does, which needs no room read; the delivery then uses the same
 remembered room, and the topic's own listeners run after the write, not awaited. It is counted in `fastMessages`.
 
+A live value, which is a best-effort, volatile, latest-wins message, goes the same way without a permission (D1514). The router
+decides it in `is-rallar-server-ws-direct-live-value.ts`; a value that the topic, a proxy rule or its own settings need handled
+first takes the path below.
+
 The WebSocket upgrade route is registered separately by
 `create-api-v1-route-installers.ts`. At runtime:
 
@@ -222,7 +226,7 @@ message is admitted and delivered in memory and issues no SQL statement. Its mem
 each message's retention (its deadline plus the receipt grace and dedup window), plus
 up to one 60 s sweep interval (`AL_VOLATILE_STORE_EVICTION_INTERVAL_MS`), and each
 sweep scans every key. On a PostgreSQL pub/sub cluster api-v1 creates no memory pair
-(`inboundVolatileStores` is `undefined`): every message but an RTC signal and a fast message keeps the shared store, because another instance proves an acknowledgement's sender and reads
+(`inboundVolatileStores` is `undefined`): every message but an RTC signal, a fast message and a live value keeps the shared store, because another instance proves an acknowledgement's sender and reads
 an oversized live notice's message from that store. Every instance counts a
 receipt's confirmations in the receipt record they all share, so an
 acknowledgement is counted on whichever instance it enters.

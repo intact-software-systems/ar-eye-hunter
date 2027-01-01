@@ -1293,16 +1293,9 @@ fault that was only read before building its repair.
 - A camera switched on while the page's socket is closed for 5 s is seen by the other player only after 14.3 to 14.8 s. Its offer is repaired only by the
   next copy, and the wait for that copy doubles while the socket is closed. Measured when the first copy of an offer came after 2 s; with the first
   wait of 3 s (D1504) it may take longer, which is not measured. [run: D1427]
-- **Waits for the maintainer's answer.** Live values over the server take the fast path. A `live` value sent over WebSocket is paced in the page and then
-  stored like any other message: about 31 database statements for one recipient and 59 for three. After pacing it would go the way of a message sent
-  as `fast` and be stored nowhere. Fjordfall first: it sends its live values over WebSocket only, and its topic must then allow `fast`. After it the
-  WebSocket top-up that Grumpy Town and Dropworks share.
-  - To answer first: who picks it for a `live` channel. The app picks for each message (D1425), and a `live` channel refuses `fast` (D1426), so one of
-    the two changes.
-  - To settle with it: the mark that the newest value wins, the `onNoneKept` report (D1432), and channels with an order.
-  - Done when a live value over WebSocket stores nothing and arrives sooner than before. Measure that first; only the stored side is measured.
-
-  [run: [the live delivery plan, "After step 7"][live-delivery-after]]
+- The WebSocket top-up that Grumpy Town and Dropworks share still stores each of its values on the server. It sends them best-effort and not as
+  a `live` channel, so the server does not pass them on directly as it does `live` values (D1514). Done when the top-up sends through a `live`
+  channel and both games play as before. [read in code, not run]
 - Room rows that name the connection they were written for, so that a session's old socket is refused them, as client rows do (D1154, "Client rows now, room next").
   Two releases, readers first (D1140): room presence accepts an optional connection number, then presence writes it and room rows and room CRDT rows carry it
   without another read. It is the connection's own number (D1137), not presence's `generationVersion`, which is a connect time. Room chat and live notices are not covered.
@@ -2119,7 +2112,6 @@ fault that was only read before building its repair.
   Before another try: let the page know its lease at the server when a round is cut.
   [run: `playground/alm/alm-renewal-growing-wait.md`]
 
-[live-delivery-after]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#after-step-7
 [live-delivery-links]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#steps
 [live-delivery-rulings]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#ruled-on-review-and-still-to-be-asked
 [live-delivery-step-6]: https://github.com/intact-software-systems/ar-eye-hunter/blob/65d19ef9a8788fb6d76921b63dbbc25965330cb4/plans/active/live-delivery.md#step-6-as-it-is-built
