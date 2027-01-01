@@ -36,6 +36,7 @@ export type SpatialStroke =
     & ({ readonly tool: 'Pencil' | 'Brush'; readonly ink: number; } | {
         readonly tool: 'Pull';
         readonly shape: PullShape;
+        readonly pointerType?: string;
         readonly address: number;
     });
 
@@ -117,7 +118,7 @@ export function computeSpatialBlocks(path: SpatialStroke, volume: Volume) {
     }
     if (tool === 'Pull') {
         if (path.shape === 'Curl') {
-            return computePull(points);
+            return computePull(points, path.pointerType !== undefined);
         }
         return computeSolidPull(
             { shape: path.shape, start: points[0], end: points[points.length - 1], backRoom },

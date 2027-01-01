@@ -120,3 +120,60 @@ it('limits interpolated curl length even with few samples', () => {
     const points = Array.from({ length: 2200 }, (_, i) => i % 2 ? front - 32 : front);
     expect(drawSpatialStroke({ ...pull, points }, protectedBlock)).toMatch(/shorter/i);
 });
+
+it('keeps the same taper through one-cell sideways shakes and brief backtracks on a flowing pointer pull', () => {
+    const pointer = { ...pull, pointerType: 'touch' };
+    for (const [step, sideways] of [[1, 64], [64, -4096], [-4096, -1]]) {
+        const points = [front];
+        for (let i = 1; i <= 15; i++) {
+            const block = front + i * step;
+            points.push(i % 4 === 2 ? block + sideways : block);
+            if (i === 8) {
+                points.push(block - step, block);
+            }
+        }
+        const smooth = computeSpatialBlocks({ ...pull, points: [front, front + 15 * step] }, volume);
+        const preview = computeSpatialBlocks({ ...pointer, points }, volume);
+        expect(preview).toEqual(smooth);
+        expect(computeSpatialBlocks({ ...pull, points }, volume)).not.toEqual(smooth);
+        if (step !== 1) {
+            continue;
+        }
+        const result = drawSpatialStroke({ ...pointer, points }, protectedBlock);
+        if (typeof result === 'string' || typeof preview === 'string') {
+            throw Error('Expected a committed curl with a preview');
+        }
+        const { cells, count } = computeVolume(result.sketch);
+        expect([...preview].every((block) => cells[block] === 4)).toBe(true);
+        expect(count).toBe(16 + [...preview].filter((block) => block % 4096 !== centre).length);
+    }
+});
+
+it('keeps tiny strokes, hooks, loop interiors and the endpoint when steadying a pointer curl', () => {
+    for (
+        const offsets of [
+            [0, 1 + 64, 2],
+            [0, 1, 1 + 64, 1, 2],
+            [0, 2, 4, 6, 8, 8 + 64, 7 + 64, 6 + 64],
+            [0, 3, 6, 9, 9 + 9 * 64, 9 * 64, 3 * 64, 3 * 64 + 1]
+        ]
+    ) {
+        const points = offsets.map((offset) => front + offset);
+        const exact = computeSpatialBlocks({ ...pull, points }, volume);
+        const pointer = { ...pull, points, pointerType: 'pen' };
+        expect(computeSpatialBlocks(pointer, volume)).toEqual(exact);
+    }
+});
+
+it('charges tremors against the stroke limit before steadying them', () => {
+    const points = Array.from({ length: 34000 }, (_, i) => front + Math.abs(i % 30 - 15) - 15 + (i % 2) * 64);
+    expect(drawSpatialStroke({ ...pull, pointerType: 'touch', points }, protectedBlock)).toMatch(/shorter/i);
+});
+
+it('steadies a pointer alternating between adjacent rows throughout a long sweep', () => {
+    const straight = computeSpatialBlocks({ ...pull, points: [front, front + 16] }, volume);
+    for (const offsets of [[0, 1], [0, 1, 0, -1]]) {
+        const points = Array.from({ length: 17 }, (_, i) => front + i + offsets[i % offsets.length] * 64);
+        expect(computeSpatialBlocks({ ...pull, points, pointerType: 'mouse' }, volume)).toEqual(straight);
+    }
+});

@@ -1,6 +1,13 @@
-import { adjacentCell, AREA, GRID_SIZE, MAX_DEPTH, type Volume } from '../../extrusion.ts';
+import {
+    adjacentCell,
+    AREA,
+    GRID_SIZE,
+    MAX_DEPTH,
+    type Volume
+} from '../../extrusion.ts';
 import { computeSectionRadiusSquared, type GeometricForm } from '../../forms/geometric-forms.ts';
 import { connectedLine } from '../connected-line.ts';
+import { toPullCoordinates } from './compute-pull.ts';
 
 interface SolidPull {
     readonly shape: GeometricForm['name'];
@@ -9,21 +16,37 @@ interface SolidPull {
     readonly backRoom: number;
 }
 
+interface SolidDisplacement {
+    readonly origin: readonly number[];
+    readonly axis: number;
+    readonly direction: number;
+    readonly size: number;
+}
+
 const strides = [1, GRID_SIZE, AREA];
 const limits = [GRID_SIZE, GRID_SIZE, MAX_DEPTH];
 
-export function computeSolidPull({ shape, start, end, backRoom }: SolidPull, volume: Volume) {
-    const origin = coordinates(start);
-    const delta = coordinates(end).map((value, i) => value - origin[i]);
+export function computeSolidDragEnd(start: number, end: number) {
+    const { size, direction, axis } = computeSolidDisplacement(start, end);
+    return size > MAX_DEPTH ? start + direction * MAX_DEPTH * strides[axis] : end;
+}
+
+function computeSolidDisplacement(start: number, end: number): SolidDisplacement {
+    const origin = toPullCoordinates(start);
+    const delta = toPullCoordinates(end).map((value, i) => value - origin[i]);
     const size = Math.max(...delta.map(Math.abs));
+    const axis = delta.findIndex((value) => Math.abs(value) === size);
+    return { origin, axis, direction: Math.sign(delta[axis]), size };
+}
+
+export function computeSolidPull({ shape, start, end, backRoom }: SolidPull, volume: Volume) {
+    const { origin, size, axis, direction } = computeSolidDisplacement(start, end);
     if (size < 3) {
         return 'Drag farther to pull a solid.';
     }
     if (size > MAX_DEPTH) {
         return 'Too large. Drag back to shrink.';
     }
-    const axis = delta.findIndex((value) => Math.abs(value) === size);
-    const direction = Math.sign(delta[axis]);
     const stride = direction * strides[axis];
     const shift = backRoom * AREA;
     // A drag across the front starts at the first free face on that row of material.
@@ -31,7 +54,7 @@ export function computeSolidPull({ shape, start, end, backRoom }: SolidPull, vol
     while (volume.cells[adjacentCell(face, 2 * axis + Number(direction > 0)) - shift]) {
         face += stride;
     }
-    const tip = coordinates(face)[axis] + direction * size;
+    const tip = toPullCoordinates(face)[axis] + direction * size;
     if (tip < 0 || tip >= limits[axis]) {
         return 'No room at this edge. Try a shorter drag.';
     }
@@ -53,10 +76,6 @@ export function computeSolidPull({ shape, start, end, backRoom }: SolidPull, vol
         blocks.add(block);
     }
     return attached ? blocks : 'No room to attach here. Try a smaller shape.';
-}
-
-function coordinates(block: number) {
-    return [block % GRID_SIZE, Math.floor(block % AREA / GRID_SIZE), Math.floor(block / AREA)];
 }
 
 function crossShift(value: number, axis: number, size: number) {

@@ -1,3 +1,5 @@
+import { MAX_DEPTH } from '../../drawing/extrusion.ts';
+import { computeSolidDragEnd } from '../../drawing/sculpt/space/compute-solid-pull.ts';
 import type { PullShape, SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { SpatialStage } from './spatial-stage.ts';
 import {
@@ -20,6 +22,7 @@ export interface DrawingSession {
 type ActiveStroke = SpatialStroke & {
     readonly points: number[];
     readonly guide: DrawingPlane;
+    lastSample: number;
 };
 
 const edge = 'Edge reached. Turn the model or start closer to the middle.';
@@ -49,7 +52,9 @@ export class SpatialInput {
                 item,
                 tool: 'Pull',
                 shape: session.shape,
+                pointerType: 'pointerType' in point ? point.pointerType : undefined,
                 guide,
+                lastSample: guide.start,
                 address: guide.address,
                 backRoom: guide.backRoom
             };
@@ -62,7 +67,15 @@ export class SpatialInput {
             session.report(edge);
             return;
         }
-        this.stroke = { points: [guide.start], item, ink, tool: mode, guide, backRoom: guide.backRoom };
+        this.stroke = {
+            points: [guide.start],
+            lastSample: guide.start,
+            item,
+            ink,
+            tool: mode,
+            guide,
+            backRoom: guide.backRoom
+        };
         this.extend(point, session);
         if (this.stroke.points.length === 1) {
             this.stage.trace(this.stroke);
@@ -83,12 +96,15 @@ export class SpatialInput {
             session.report(edge);
             return;
         }
-        if (cell === stroke.points.at(-1)) {
+        if (stroke.lastSample === cell) {
             return;
         }
+        stroke.lastSample = cell;
         if (stroke.tool === 'Pull' && stroke.shape !== 'Curl') {
-            stroke.points[1] = cell;
-            session.report(this.stage.trace(stroke) ?? '');
+            const end = stroke.pointerType === undefined ? cell : computeSolidDragEnd(stroke.guide.start, cell);
+            const hint = end === cell ? '' : `Maximum size ${MAX_DEPTH}. Drag back to shrink.`;
+            stroke.points[1] = end;
+            session.report(this.stage.trace(stroke) ?? hint);
             return;
         }
         stroke.points.push(cell);
@@ -141,8 +157,7 @@ export class SpatialInput {
         }
         // Keep the original contact until the drag clears tap jitter, even when one pixel spans several cells.
         if (this.gesture === 'pending-pull') {
-            const pullThresholdPixels = previous.pointerType === 'touch' ? 8 : 4;
-            if (Math.hypot(point.clientX - previous.clientX, point.clientY - previous.clientY) < pullThresholdPixels) {
+            if (withinTapDistance(previous, point)) {
                 return;
             }
             this.gesture = 'draw';
@@ -214,4 +229,9 @@ export class SpatialInput {
                 : 'On paint. Use arrows to pull, Enter to finish.'
         );
     }
+}
+
+function withinTapDistance(previous: CanvasPointer, point: CanvasPointer) {
+    const pullThresholdPixels = previous.pointerType === 'touch' ? 8 : 4;
+    return Math.hypot(point.clientX - previous.clientX, point.clientY - previous.clientY) < pullThresholdPixels;
 }
