@@ -4,7 +4,6 @@ import {
     useState
 } from 'react';
 
-import { tableRollout } from '../game-night/table-rollout.ts';
 import {
     equipmentLabel,
     type AssignmentView,
@@ -133,7 +132,7 @@ function PlayerCalls({ assignment }: { readonly assignment: AssignmentView | und
     const [failed, report] = useState(false);
     const [busy, request] = useState(false);
     const expired = useCallNotice(device, assignment, report);
-    const supported = tableRollout.enrollAlerts && 'Notification' in window && !!navigator.serviceWorker;
+    const supported = 'Notification' in window && !!navigator.serviceWorker;
     async function enable() {
         request(true);
         try {
