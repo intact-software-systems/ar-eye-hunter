@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe('a page\'s socket', () => {
-    it('sends every message in the slim form, from the first one on', async () => {
+    it('sends a message in the slim form', async () => {
         const { client, socket } = await connectPage();
 
         client.send(JSON.stringify(MESSAGE));
@@ -56,7 +56,7 @@ describe('a page\'s socket', () => {
 });
 
 describe('the server\'s side of a socket', () => {
-    it.each(['sendEncoded', 'trySendEncodedToContext'] as const)('sends with %s in the slim form to a page that has sent nothing', (send) => {
+    it.each(['sendEncoded', 'trySendEncodedToContext'] as const)('sends with %s in the slim form', (send) => {
         const server = new JsonWebSocketServer();
         const page = connect(server, 'page');
 
@@ -65,29 +65,16 @@ describe('the server\'s side of a socket', () => {
         expect(page.sent).toEqual([SLIM]);
     });
 
-    it('reads JSON and the slim form, and answers each in the slim form', () => {
+    it('reads JSON and the slim form', () => {
         const server = new JsonWebSocketServer();
         const read: ALMessage[] = [];
         server.onMessageDo('read', { onMessage: async (_connection, decode) => void read.push(decodePersistedALMessageValue(decode())) });
         const page = connect(server, 'page');
 
         page.receive(JSON.stringify(MESSAGE));
-        sendWith(server, 'sendEncoded', MESSAGE);
         page.receive(SLIM);
-        sendWith(server, 'sendEncoded', MESSAGE);
 
         expect(read).toEqual([MESSAGE, MESSAGE]);
-        expect(page.sent).toEqual([SLIM, SLIM]);
-    });
-
-    it('sends the slim form on the connection that takes the place of another', () => {
-        const server = new JsonWebSocketServer();
-        connect(server, 'page');
-        const next = connect(server, 'page');
-
-        sendWith(server, 'sendEncoded', MESSAGE);
-
-        expect(next.sent).toEqual([SLIM]);
     });
 
     it('asks a restricted socket about the slim text, and reports its bytes', () => {

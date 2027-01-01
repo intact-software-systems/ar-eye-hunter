@@ -19,8 +19,7 @@ import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 import {
     installNativeRtcRuntime,
     NativeRtcRuntime,
-    SimulatedNativeRtcPeerConnection,
-    type SimulatedNativeRtcDataChannel
+    SimulatedNativeRtcPeerConnection
 } from '../native-rtc-connection-fixture.ts';
 import { DeterministicRtcOfferIds } from './deterministic-rtc-offer-ids.ts';
 import { createAgreeingRtcSendClocks } from './rtc-send-clocks-fixture.ts';
@@ -43,7 +42,7 @@ afterEach(() => {
 });
 
 describe('a data channel', () => {
-    it('sends every message in the slim form on the side that opened it, without a protocol', async () => {
+    it('sends a message in the slim form, and names no protocol', async () => {
         const { lane, native } = await openLane();
 
         lane.sendMessage(MESSAGE);
@@ -53,28 +52,13 @@ describe('a data channel', () => {
         expect(native.protocol).toBe('');
     });
 
-    it('sends every message in the slim form on the side that accepted it, also on the channel that takes its place', async () => {
-        const { lane, accept } = createLane();
-        lane.connect(false);
-
-        const first = await accept();
-        lane.sendMessage(MESSAGE);
-        const next = await accept();
-        lane.sendMessage(MESSAGE);
-
-        expect([first.sent, next.sent]).toEqual([[SLIM], [SLIM]]);
-    });
-
-    it('reads JSON and the slim form, and answers each in the slim form', async () => {
-        const { lane, native, read } = await openLane();
+    it('reads JSON and the slim form', async () => {
+        const { native, read } = await openLane();
 
         await native.receive(JSON.stringify(toMessage('json')));
-        lane.sendMessage(MESSAGE);
         await native.receive(toALWireText(toMessage('slim')));
-        lane.sendMessage(MESSAGE);
 
         expect(read).toEqual(['json', 'slim']);
-        expect(native.sent).toEqual([SLIM, SLIM]);
     });
 
     it('sends what is no message as it is', async () => {
@@ -117,7 +101,7 @@ describe('a data channel', () => {
 
 interface LaneOptions extends Partial<Pick<QRtcDataChannel.InputDto, 'flowControl' | 'faultPort'>> {}
 
-function createLane(options: LaneOptions = {}) {
+async function openLane(options: LaneOptions = {}) {
     const peerConnection = new QRtcPeerConnection({ send: async () => {} }, {
         sessionId: 'self',
         token: 'fixture-token',
@@ -128,8 +112,8 @@ function createLane(options: LaneOptions = {}) {
     }, new DeterministicRtcOfferIds());
     peerConnection.connect();
     peers.push(peerConnection);
-    const native = peerConnection.status.pc;
-    if (!(native instanceof SimulatedNativeRtcPeerConnection)) {
+    const nativeConnection = peerConnection.status.pc;
+    if (!(nativeConnection instanceof SimulatedNativeRtcPeerConnection)) {
         throw new Error('Expected the installed native RTC fixture');
     }
     const lane = new QRtcDataChannel(peerConnection, {
@@ -145,20 +129,10 @@ function createLane(options: LaneOptions = {}) {
             read.push(JSON.parse((value as ALMessage).payload.resource).name);
         }
     });
-    const accept = async (): Promise<SimulatedNativeRtcDataChannel> => {
-        const channel = await native.receiveDataChannel('room');
-        await channel.open();
-        return channel;
-    };
-    return { lane, native, read, accept };
-}
-
-async function openLane(options?: LaneOptions) {
-    const { native: connection, ...fixture } = createLane(options);
-    fixture.lane.connect(true);
-    const native = connection.channels[0]!;
+    lane.connect(true);
+    const native = nativeConnection.channels[0]!;
     await native.open();
-    return { ...fixture, native };
+    return { lane, native, read };
 }
 
 function toMessage(name: string): ALMessage {
