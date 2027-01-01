@@ -24,7 +24,9 @@ const trail = Array.from({ length: summit + 1 }, (_, stop) => {
 
 const routes = ['river', 'ridge'] as const;
 
-export function SugorokuBoard({ position, disabled, ended, onTurn }: BoardProps<Position, Action, number>) {
+export function SugorokuBoard(
+    { position, disabled, ended, onTurn, orientation }: BoardProps<Position, Action, number>
+) {
     const [zoom, setZoom] = useState(false);
     const { side, stops, die, choosing, resting } = position;
     const choices = choosing && !ended
@@ -62,7 +64,11 @@ export function SugorokuBoard({ position, disabled, ended, onTurn }: BoardProps<
                 <button onClick={() => setZoom(!zoom)}>{zoom ? 'Fit board' : 'Zoom in'}</button>
             </div>
             <BoardViewport className={zoom ? 'journey zoom' : 'journey'}>
-                <Journey position={position} targets={choices.map((choice) => choice.stop)} />
+                <Journey
+                    position={position}
+                    targets={choices.map((choice) => choice.stop)}
+                    turned={orientation === 1}
+                />
             </BoardViewport>
             <div className="race-progress">
                 {stops.map((stop, seat) => (
@@ -78,11 +84,12 @@ export function SugorokuBoard({ position, disabled, ended, onTurn }: BoardProps<
 }
 
 interface JourneyProps {
+    readonly turned: boolean;
     readonly position: Position;
     readonly targets: readonly number[];
 }
 
-function Journey({ position, targets }: JourneyProps) {
+function Journey({ position, targets, turned }: JourneyProps) {
     return (
         <svg
             viewBox="0 0 600 600"
@@ -90,38 +97,38 @@ function Journey({ position, targets }: JourneyProps) {
             aria-label={'Ridge gates at ' + gates.join(' and ') + '. Inns at ' + inns.join(', ') + '. Detours at ' +
                 detours.join(', ') + '. Summit 24.'}
         >
-            {trail.slice(1).map(({ stop, x, y }) => {
-                const previous = trail[stop - 1];
-                const horizontal = previous.x !== x;
-                const middleX = (x + previous.x) / 2;
-                const middleY = (y + previous.y) / 2;
-                return (
-                    <g key={stop} fill="none" strokeWidth="8">
-                        <path
-                            d={`M${previous.x} ${previous.y} Q${middleX - (horizontal ? 0 : 22)} ${
-                                middleY - (horizontal ? 22 : 0)
-                            } ${x} ${y}`}
-                            stroke="#f2ba73"
-                        />
-                        <path
-                            d={`M${previous.x} ${previous.y} Q${middleX + (horizontal ? 0 : 22)} ${
-                                middleY + (horizontal ? 22 : 0)
-                            } ${x} ${y}`}
-                            stroke="#b9f5ee"
-                        />
-                    </g>
-                );
-            })}
+            <g transform={turned ? 'rotate(180 300 300)' : undefined}>
+                {trail.slice(1).map((point) => <Paths key={point.stop} {...point} />)}
+            </g>
             {trail.map(({ stop, x, y }) => (
-                <g key={stop} transform={`translate(${x} ${y})`}>
-                    <Stop
-                        stop={stop}
-                        position={position}
-                        target={targets.includes(stop)}
-                    />
+                <g key={stop} transform={`translate(${turned ? 600 - x : x} ${turned ? 600 - y : y})`}>
+                    <Stop stop={stop} position={position} target={targets.includes(stop)} />
                 </g>
             ))}
         </svg>
+    );
+}
+
+function Paths({ stop, x, y }: typeof trail[number]) {
+    const previous = trail[stop - 1];
+    const horizontal = previous.x !== x;
+    const middleX = (x + previous.x) / 2;
+    const middleY = (y + previous.y) / 2;
+    return (
+        <g fill="none" strokeWidth="8">
+            <path
+                d={`M${previous.x} ${previous.y} Q${middleX - (horizontal ? 0 : 22)} ${
+                    middleY - (horizontal ? 22 : 0)
+                } ${x} ${y}`}
+                stroke="#f2ba73"
+            />
+            <path
+                d={`M${previous.x} ${previous.y} Q${middleX + (horizontal ? 0 : 22)} ${
+                    middleY + (horizontal ? 22 : 0)
+                } ${x} ${y}`}
+                stroke="#b9f5ee"
+            />
+        </g>
     );
 }
 

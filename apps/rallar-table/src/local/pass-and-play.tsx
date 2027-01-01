@@ -20,7 +20,13 @@ import {
     shogiGame,
     xiangqiGame
 } from '../games.ts';
-import { goGames } from '../party/games.ts';
+import {
+    chineseCheckersGame,
+    goGames,
+    ludoGame,
+    stigespillGames,
+    sugorokuGame
+} from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
 import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
@@ -138,6 +144,10 @@ function canRotateBoard(id: string, count: number) {
         morrisGame,
         reversiGame,
         ...goGames,
+        chineseCheckersGame,
+        ludoGame,
+        ...stigespillGames,
+        sugorokuGame,
         backgammonGame,
         mancalaGame,
         shogiGame,

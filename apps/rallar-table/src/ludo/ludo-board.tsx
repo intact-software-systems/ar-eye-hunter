@@ -21,11 +21,14 @@ interface LudoBoardProps extends BoardProps<Position, number, number> {
     readonly watching?: boolean;
 }
 
-export function LudoBoard({ position, seat, disabled, ended, onTurn, watching }: LudoBoardProps) {
-    const { pawns, side, die } = position;
+export function LudoBoard({ position, seat, disabled, ended, onTurn, watching, orientation }: LudoBoardProps) {
+    const { pawns } = position;
     const count = pawns.length;
     const home = corner(count, seat);
-    const stacks = computeStacks(position);
+    const turned = orientation === 1;
+    const stacks = computeStacks(position).map((stack) =>
+        turned ? { ...stack, x: 15 - stack.x, y: 15 - stack.y } : stack
+    );
     const { canvas, visible } = useBoardScene(stacks, loadScene);
     const moves = disabled || ended ? [] : legalTurns(position);
     return (
@@ -42,7 +45,7 @@ export function LudoBoard({ position, seat, disabled, ended, onTurn, watching }:
         >
             <div className="board-frame">
                 <div className="board">
-                    <LudoTrack count={count} />
+                    <LudoTrack count={count} turned={turned} />
                     <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
                     {stacks.map((stack) => (
                         <Pawn
@@ -55,25 +58,34 @@ export function LudoBoard({ position, seat, disabled, ended, onTurn, watching }:
                     ))}
                 </div>
             </div>
-            {!ended && (
-                <div className="ludo-moves">
-                    <div className="ludo-roll">
-                        <span role="img" aria-label={'Die ' + die}>{String.fromCodePoint(0x267f + die)}</span>
-                        {ludo.colours(count)[side]} rolled {die}
-                    </div>
-                    {!watching && (moves.includes(pass)
-                        ? <button onClick={() => onTurn(pass)}>Pass</button>
-                        : pawns[seat].map((step, pawn) => (
-                            <button
-                                key={pawn}
-                                disabled={!moves.includes(pawn)}
-                                onClick={() => onTurn(pawn)}
-                            >
-                                Pawn {pawn + 1} <small>{squareLabel(step)}</small>
-                            </button>
-                        )))}
-                </div>
-            )}
+            {!ended && <LudoMoves position={position} seat={seat} onTurn={onTurn} watching={watching} moves={moves} />}
+        </div>
+    );
+}
+
+interface LudoMovesProps extends Pick<LudoBoardProps, 'position' | 'seat' | 'onTurn' | 'watching'> {
+    readonly moves: readonly number[];
+}
+
+function LudoMoves({ position, seat, moves, watching, onTurn }: LudoMovesProps) {
+    const { pawns, side, die } = position;
+    return (
+        <div className="ludo-moves">
+            <div className="ludo-roll">
+                <span role="img" aria-label={'Die ' + die}>{String.fromCodePoint(0x267f + die)}</span>
+                {ludo.colours(pawns.length)[side]} rolled {die}
+            </div>
+            {!watching && (moves.includes(pass)
+                ? <button onClick={() => onTurn(pass)}>Pass</button>
+                : pawns[seat].map((step, pawn) => (
+                    <button
+                        key={pawn}
+                        disabled={!moves.includes(pawn)}
+                        onClick={() => onTurn(pawn)}
+                    >
+                        Pawn {pawn + 1} <small>{squareLabel(step)}</small>
+                    </button>
+                )))}
         </div>
     );
 }

@@ -20,9 +20,14 @@ import './stigespill.css';
 const [stigespillGame, stigespillTacticalGame] = stigespillGames;
 const squares = Array.from({ length: 100 }, (_, index) => index + 1);
 const routeLabels = Array.from(routes, ([from, to]) => from + (from < to ? ' climbs to ' : ' slides to ') + to);
+const track = computeTrack(false);
+const turnedTrack = computeTrack(true);
 
-export function StigespillBoard({ position, disabled, ended, onTurn }: BoardProps<Position, number, number>) {
+export function StigespillBoard(
+    { position, disabled, ended, onTurn, orientation }: BoardProps<Position, number, number>
+) {
     const [zoom, setZoom] = useState(false);
+    const cells = orientation === 1 ? turnedTrack : track;
     const { pawns, die, side, choosing } = position;
     const game = pawns[0].length === 1 ? stigespillGame : stigespillTacticalGame;
     const moves = choosing && !ended ? legalPawns(position) : [];
@@ -48,57 +53,96 @@ export function StigespillBoard({ position, disabled, ended, onTurn }: BoardProp
                 <button onClick={() => setZoom(!zoom)}>{zoom ? 'Fit board' : 'Zoom in'}</button>
             </div>
             <BoardViewport className={zoom ? 'race-window zoom' : 'race-window'}>
-                <svg
-                    viewBox="0 0 600 600"
-                    role="img"
-                    aria-label={'Race to 100. ' + routeLabels.join('. ')}
-                >
-                    {squares.map((square) => (
-                        <Square key={square} square={square} position={position} target={targets.includes(square)} />
-                    ))}
-                    {Array.from(routes, ([from, to]) => <Route key={from} from={from} to={to} />)}
-                    {pawns.flatMap((row, seat) =>
-                        row.map((square, pawn) => (
-                            <Pawn key={seat + '-' + pawn} seat={seat} pawn={pawn} square={square} position={position} />
-                        ))
-                    )}
-                </svg>
+                <Track position={position} cells={cells} targets={targets} />
             </BoardViewport>
-            <div className="race-progress">
-                {pawns.map((row, seat) => (
-                    <span key={seat}>
-                        <i className={'colour' + seat} />
-                        {colours[seat]} {row.map((square, index) =>
-                            row.length === 1
-                                ? square
-                                : colours[seat][0] + (index + 1) + ' on ' + square
-                        ).join(' / ')}
-                    </span>
-                ))}
-            </div>
+            <Progress pawns={pawns} />
         </div>
     );
 }
 
-function x(square: number) {
-    return 60 * (Math.floor((square - 1) / 10) % 2 === 0 ? (square - 1) % 10 : 9 - (square - 1) % 10);
+interface TrackProps {
+    readonly position: Position;
+    readonly cells: readonly Cell[];
+    readonly targets: readonly number[];
 }
 
-function y(square: number) {
-    return 60 * (9 - Math.floor((square - 1) / 10));
+function Track({ position, cells, targets }: TrackProps) {
+    return (
+        <svg
+            viewBox="0 0 600 600"
+            role="img"
+            aria-label={'Race to 100. ' + routeLabels.join('. ')}
+        >
+            {squares.map((square) => (
+                <Square
+                    key={square}
+                    cell={cells[square]}
+                    position={position}
+                    target={targets.includes(square)}
+                />
+            ))}
+            {Array.from(routes, ([from, to]) => <Route key={from} from={cells[from]} to={cells[to]} />)}
+            {position.pawns.flatMap((row, seat) =>
+                row.map((square, pawn) => (
+                    <Pawn
+                        key={seat + '-' + pawn}
+                        seat={seat}
+                        pawn={pawn}
+                        square={square}
+                        position={position}
+                        cells={cells}
+                    />
+                ))
+            )}
+        </svg>
+    );
+}
+
+function Progress({ pawns }: Pick<Position, 'pawns'>) {
+    return (
+        <div className="race-progress">
+            {pawns.map((row, seat) => (
+                <span key={seat}>
+                    <i className={'colour' + seat} />
+                    {colours[seat]} {row.map((square, index) =>
+                        row.length === 1
+                            ? square
+                            : colours[seat][0] + (index + 1) + ' on ' + square
+                    ).join(' / ')}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+interface Cell {
+    readonly square: number;
+    readonly x: number;
+    readonly y: number;
+}
+
+function computeTrack(turned: boolean): Cell[] {
+    // Square zero is the off-board starting point of the first roll animation.
+    return [0, ...squares].map((square) => {
+        const row = Math.max(0, Math.floor((square - 1) / 10));
+        const offset = (square - 1) % 10;
+        const column = row % 2 ? 9 - offset : offset;
+        return { square, x: 60 * (turned ? 9 - column : column), y: 60 * (turned ? row : 9 - row) };
+    });
 }
 
 interface SquareProps {
-    readonly square: number;
+    readonly cell: Cell;
     readonly position: Position;
     readonly target: boolean;
 }
 
-function Square({ square, position, target }: SquareProps) {
+function Square({ cell, position, target }: SquareProps) {
+    const { square, x, y } = cell;
     const last = position.last === square;
     const fill = square === 100 ? '#ffd461' : square % 2 ? '#fff2cb' : '#ead6ad';
     return (
-        <g transform={`translate(${x(square)} ${y(square)})`}>
+        <g transform={`translate(${x} ${y})`}>
             <rect width="60" height="60" fill={fill} />
             {(last || target) && (
                 <rect
@@ -118,15 +162,15 @@ function Square({ square, position, target }: SquareProps) {
 }
 
 interface RouteProps {
-    readonly from: number;
-    readonly to: number;
+    readonly from: Cell;
+    readonly to: Cell;
 }
 
 function Route({ from, to }: RouteProps) {
-    const rising = to > from;
+    const rising = to.square > from.square;
     return (
         <g
-            transform={`translate(${x(from) + 44} ${y(from) + 30}) scale(1 ${rising ? -1 : 1})`}
+            transform={`translate(${from.x + 44} ${from.y + 30}) scale(1 ${to.y < from.y ? -1 : 1})`}
             fill={rising ? '#14614c' : '#ad3416'}
         >
             {rising
@@ -151,13 +195,14 @@ function Route({ from, to }: RouteProps) {
 }
 
 interface PawnProps {
+    readonly cells: readonly Cell[];
     readonly position: Position;
     readonly square: number;
     readonly seat: number;
     readonly pawn: number;
 }
 
-function Pawn({ square, seat, pawn, position }: PawnProps) {
+function usePawnMotion({ square, position, cells }: PawnProps) {
     const token = useRef<SVGGElement>(null);
     const previous = useRef(square);
     useLayoutEffect(() => {
@@ -175,12 +220,17 @@ function Pawn({ square, seat, pawn, position }: PawnProps) {
             steps.push(landing, square);
         }
         const frames = steps.map((step) => ({
-            transform: `translate(${(step ? x(step) : -60) - x(square)}px, ${y(step || 1) - y(square)}px)`
+            transform: `translate(${cells[step].x - cells[square].x}px, ${cells[step].y - cells[square].y}px)`
         }));
         const animation = token.current.animate(frames, { duration: steps.length * 90, easing: 'ease-out' });
         return () => animation.cancel();
-    }, [square]);
+    }, [square, cells, position.die]);
+    return token;
+}
 
+function Pawn(props: PawnProps) {
+    const { square, seat, pawn, position, cells } = props;
+    const token = usePawnMotion(props);
     if (!square) {
         return null;
     }
@@ -192,8 +242,8 @@ function Pawn({ square, seat, pawn, position }: PawnProps) {
     const columns = occupants.length > 4 ? 4 : Math.min(occupants.length, 2);
     const rows = Math.ceil(occupants.length / columns);
     const size = Math.min(1, 1.6 / columns, 1.2 / rows);
-    const left = x(square) + (slot % columns + 0.5) * 60 / columns;
-    const top = y(square) + 23 + (Math.floor(slot / columns) + 0.5) * 34 / rows;
+    const left = cells[square].x + (slot % columns + 0.5) * 60 / columns;
+    const top = cells[square].y + 23 + (Math.floor(slot / columns) + 0.5) * 34 / rows;
     const name = colours[seat][0] + (pawns[seat].length === 1 ? '' : pawn + 1);
     return (
         <g transform={`translate(${left} ${top})`}>
