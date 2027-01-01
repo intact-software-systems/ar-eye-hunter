@@ -21,8 +21,11 @@ import {
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import { createBrowserWebSocketInbox } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import { newALBroadcastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
@@ -143,6 +146,34 @@ describe('createBrowserWebSocketQueueBox', () => {
         expect(queue.peekKeys().map((key) => queue.peek(key)?.status)).toEqual(['RETRY']);
         expect((await service.acceptIncomingMessage(serverClockMessage('server', clientData.sessionId))).right)
             .toEqual({ kind: 'disposed' });
+    });
+
+    // A connect installs the state cache's consumer with the socket, and attaches the app's listeners once its snapshots
+    // are read (`initialise-browser-middleware.ts`, then the `ws-inbox` step of `browser-lifecycle-composition.ts`).
+    it('hands the app a message that arrived while the page was still connecting, and confirms none before', async () => {
+        const service = await openWsClient({
+            budget: createDefaultVolatileSessionBudget(),
+            checkpointStores: resolveWsClientCheckpointStores()
+        });
+        service.onAllInboxMessagesDo({ onMessage: async () => {} });
+        const inbox = createBrowserWebSocketInbox({ readMiddleware: () => undefined });
+        const received: string[] = [];
+        inbox.subscribe({
+            id: 'messages',
+            order: 20,
+            onMessage: (message) => {
+                received.push(message.id.msgId);
+            }
+        });
+        const message = createReceiptedArrival();
+
+        expect((await service.acceptIncomingMessage(message)).right).toEqual({ kind: 'admitted' });
+        await vi.advanceTimersByTimeAsync(800);
+        const confirmedBefore = readConfirmedMsgIds();
+        inbox.attach({ middleware: { webSocketQueueBox: service } } as ApiMiddleware);
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect({ confirmedBefore, received }).toEqual({ confirmedBefore: [], received: [message.id.msgId] });
     });
 
     it.each([-20_000, 20_000])('uses the supplied server epoch for browser WS traffic with device offset %i', async (offsetMs) => {
@@ -681,6 +712,23 @@ function collectChatArrivals(service: WsQueueBoxClientService): readonly string[
         }
     });
     return received;
+}
+
+function createReceiptedArrival(): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'server',
+        route: { topicId: 'chat', resourceId: 'while-connecting', contextId: 'conversation' },
+        toPeerId: clientData.sessionId,
+        typeId: 'chat.message.v1',
+        resource: {},
+        options: { ttlMs: 30_000, ack: 'receiver', reliability: 'at-least-once' }
+    });
+}
+
+function readConfirmedMsgIds(): readonly string[] {
+    return readCreatedSocket().sent.map((frame) => parseALControlMessage(JSON.parse(frame)))
+        .flatMap((control) => control?.type === 'ack' ? [control.payload.ackedMsgId] : []);
 }
 
 function createChatArrival(resourceId: string): ALMessage {
