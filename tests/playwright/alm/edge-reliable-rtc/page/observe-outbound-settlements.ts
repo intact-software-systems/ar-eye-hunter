@@ -11,6 +11,7 @@ import type {
     EdgeTrialSendRecord,
     EdgeTrialSettlement
 } from '../edge-trial-contract.ts';
+import { assertMethods } from './assert-methods.ts';
 
 export interface KnownTrialMessages {
     readonly sends: readonly Pick<EdgeTrialSendRecord, 'msgId' | 'serverMsgId'>[];
@@ -26,6 +27,7 @@ export interface KnownTrialMessages {
  */
 export function observeOutboundSettlements(): readonly EdgeTrialSettlement[] {
     const settlements: EdgeTrialSettlement[] = [];
+    assertMethods('link estimates', ALOutboundLinkEstimates.prototype, ['recordSettlement']);
     const { recordSettlement } = ALOutboundLinkEstimates.prototype;
     ALOutboundLinkEstimates.prototype.recordSettlement = function (settlement, atMonotonicMs) {
         const noted = toEdgeTrialSettlement(settlement, Date.now());

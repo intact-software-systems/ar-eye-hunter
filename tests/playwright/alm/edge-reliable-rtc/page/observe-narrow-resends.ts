@@ -1,6 +1,7 @@
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 
 import type { EdgeTrialNarrowResend } from '../edge-trial-contract.ts';
+import { assertMethods } from './assert-methods.ts';
 import type { NarrowResendsProduct } from './way-product.ts';
 
 /**
@@ -15,6 +16,7 @@ export function observeNarrowResends(
     }
     const noted: EdgeTrialNarrowResend[] = [];
     const { prototype } = product;
+    assertMethods('narrow resends', prototype, ['toResend']);
     const { toResend } = prototype;
     prototype.toResend = function (input) {
         const resend = toResend.call(this, input);

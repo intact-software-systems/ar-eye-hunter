@@ -134,6 +134,21 @@ describe('the checkouts of the ways', () => {
         expect(await findDifference('T')).toBe('D\ttests/harness.ts');
     });
 
+    it('are not opened when Edge stands on another main than the other ways', async () => {
+        git('reset', '-q', '--hard', rules.mainCommit);
+        write(repository, 'packages/shared/rule.ts', 'a later main\n');
+        const laterMain = commit();
+
+        await expect(openWayCheckout({
+            repository,
+            checkout: join(directory, 'T'),
+            commit: harnessCommit,
+            way: 'T',
+            readsOldestFirst: false,
+            rules: { ...rules, mainCommit: laterMain }
+        })).rejects.toThrow(`Edge stands on ${rules.mainCommit} and the other ways on ${laterMain}`);
+    });
+
     it('are refused at another commit', async () => {
         const checkout = await open('T');
         const opened = harnessCommit;

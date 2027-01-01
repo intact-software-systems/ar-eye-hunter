@@ -6,6 +6,7 @@ import type {
 import { RtcOutboundSubmission } from '@shared/multicast/rtc-outbound-submission.ts';
 
 import { EDGE_DELIVERY_CONFIRMATION_TYPE_IDS, type EdgeTrialFullChannel } from '../edge-trial-contract.ts';
+import { assertMethods } from './assert-methods.ts';
 
 interface RefusedSubmission {
     readonly dependencies: RtcOutboundSubmission.Dependencies;
@@ -22,7 +23,7 @@ interface ConfirmationFrame {
 }
 
 interface RefusingPrototype {
-    /** Of edge delivery's product alone: it gives a neighbour's joined confirmations to the channel without the check. */
+    /** Of edge delivery's product alone, whose page asserts it: it gives a neighbour's joined confirmations to the channel without the check. */
     submitConfirmationFrame?: (
         this: RefusedSubmission,
         hop: ConfirmationHop,
@@ -42,6 +43,7 @@ interface RefusingPrototype {
 export function observeFullChannels(retryAfterMs: number | undefined): readonly EdgeTrialFullChannel[] {
     const refusals: EdgeTrialFullChannel[] = [];
     const prototype = RtcOutboundSubmission.prototype as unknown as RefusingPrototype;
+    assertMethods('submission', prototype, ['deferBackpressuredSend']);
     const { deferBackpressuredSend } = prototype;
     prototype.deferBackpressuredSend = function (msg, peerId) {
         const health = this.dependencies.connectionService.readPeer(peerId)?.channel?.readHealth();

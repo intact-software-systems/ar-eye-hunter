@@ -1,6 +1,5 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import { readableAcceptedOverlayCache } from '@shared/repository/overlays-repository.ts';
@@ -22,7 +21,6 @@ import {
     type EdgeTrialPageInput,
     type EdgeTrialPayload,
     type EdgeTrialReceiptRecord,
-    type EdgeTrialRepairInput,
     type EdgeTrialResendRecord,
     type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
@@ -35,6 +33,7 @@ import { observeOutboundSettlements, toTrialSettlements } from './observe-outbou
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { replaceChannelLimit } from './replace-channel-limit.ts';
+import { toReceiptPolicy } from './to-receipt-policy.ts';
 import { toSenderPolicy } from './to-sender-policy.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 import { EDGE_DELIVERY, NARROW_RESENDS } from './way-product.ts';
@@ -132,15 +131,6 @@ function createTodaySend(
     };
 }
 
-function toReceiptPolicy(
-    { timeoutMs, maxAttempts }: NonNullable<EdgeTrialRepairInput['todayReceipt']>
-): ALQosPolicyRequest {
-    return {
-        ack: { algo: 'receiver', opts: { timeoutMs } },
-        retry: { algo: 'exp-backoff', opts: { maxAttempts } }
-    };
-}
-
 function createSend(input: EdgeTrialPageInput): SendTrialMessage {
     switch (input.arm) {
         case 'today':
@@ -148,8 +138,6 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'edge-delivery':
             return createTodaySend(input, 'rtc');
         case 'today-fallback':
-        // Its page is bundled with another product value, `../run/server-early-arm-plugin.ts`; it sends alike.
-        case 'today-server-early':
         case 'edge-delivery-fallback':
             return createTodaySend(input, 'rtc-with-ws-fallback');
         case 'ends-only':

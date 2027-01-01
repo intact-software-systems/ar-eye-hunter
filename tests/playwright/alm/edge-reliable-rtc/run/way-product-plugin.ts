@@ -21,6 +21,7 @@ import {
 import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import { EdgeDelivery } from '@shared/alm/edge-delivery/edge-delivery.ts';
 import { EdgeSenderLedger } from '@shared/alm/edge-delivery/edge-sender-ledger.ts';
+import { RtcOutboundSubmission } from '@shared/multicast/rtc-outbound-submission.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 export const NARROW_RESENDS = undefined;
 export const EDGE_DELIVERY = {
@@ -29,7 +30,8 @@ export const EDGE_DELIVERY = {
     confirmationTypeIds: [AL_EDGE_CONFIRMATION_TYPE_ID, AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID],
     delivery: EdgeDelivery,
     senderLedger: EdgeSenderLedger,
-    carrier: WebRtcOverlayMulticastManager
+    carrier: WebRtcOverlayMulticastManager,
+    submission: RtcOutboundSubmission
 };
 `;
 

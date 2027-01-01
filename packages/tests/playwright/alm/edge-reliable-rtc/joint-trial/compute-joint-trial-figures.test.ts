@@ -261,6 +261,29 @@ describe('the hand-overs and resends of one run', () => {
     });
 });
 
+describe('a message told complete after the time at which M2Plus and Edge end', () => {
+    it('is counted from its first copy, for every way', () => {
+        const framesSent = ['a-1', 'a-2', 'a-3'].map((key) => ({
+            frameId: key,
+            keys: [key],
+            toSessionId: 'b',
+            atMs: TRIAL_SENT_AT_MS + 1_000,
+            unsentBytes: 0
+        }));
+        const toEnded = (key: string, state: string, afterFirstCopyMs: number) =>
+            createTrialSend({ key, state, audience: ['b'], endedAtMs: TRIAL_SENT_AT_MS + 1_000 + afterFirstCopyMs });
+        const { figures } = toFigures([
+            createTrialParticipant('a', {
+                sends: [toEnded('a-1', 'acknowledged', 16_500), toEnded('a-2', 'acknowledged', 16_501), toEnded('a-3', 'failed', 18_000)],
+                framesSent
+            }),
+            createTrialParticipant('b')
+        ]);
+
+        expect(figures.acknowledgedLaterThan16500Ms).toBe(1);
+    });
+});
+
 describe('the resends of a way with more than one', () => {
     it('tells the retries of a refused copy from the resends after a wait, a refused first copy among them', () => {
         const resends = [[250, 0], [1_000, 1], [1_250, 1], [3_000, 2]].map(([afterMs, waitsOver]) => ({
@@ -306,7 +329,13 @@ describe('the price of one run', () => {
             })
         ]);
 
-        expect(figures.busiestPage).toEqual({ name: 'b', bytesPerMessage: 800, processorShare: 0.1, largestProcessorShare: 0.5 });
+        expect(figures.busiestPage).toEqual({
+            name: 'b',
+            bytesPerMessage: 800,
+            bytesPerMessageWithoutSetting: 800,
+            processorShare: 0.1,
+            largestProcessorShare: 0.5
+        });
     });
 
     it('counts the rows inserted from the note nearest to the start of the sending, by table', () => {

@@ -23,6 +23,8 @@ export interface EdgeDeliveryProduct {
     readonly delivery: { readonly prototype: EdgeDeliveryPrototype; };
     readonly senderLedger: { readonly prototype: EdgeSenderLedgerPrototype; };
     readonly carrier: { readonly prototype: EdgeCarrierPrototype; };
+    /** Where joined confirmations go to a channel; `observe-full-channels.ts` watches it. */
+    readonly submission: { readonly prototype: object; };
 }
 
 export interface EdgeDeliveryPrototype {
@@ -47,11 +49,13 @@ export interface EdgeSenderLedgerPrototype {
     takeDueWork(
         readRoomSessionIds: (message: ALMessage) => ReadonlySet<string> | undefined,
         nowMs: number
-    ): { readonly dueMsgIds: readonly string[]; };
+    ): object;
     readReceipt(msgId: string): { readonly endsAtMs: number | undefined; } | undefined;
 }
 
 export interface EdgeCarrierPrototype {
     enqueueLegIfAbsent(message: ALMessage, carrierGap: string): Promise<ALOutboundEnqueueResult>;
     enqueueUncharged(message: ALMessage): Promise<ALOutboundEnqueueResult>;
+    /** Takes a frame back that waits in the carrier. */
+    cancel(frameId: string, traceId: string): object | string | undefined;
 }

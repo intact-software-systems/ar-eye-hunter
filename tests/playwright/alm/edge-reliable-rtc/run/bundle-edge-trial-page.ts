@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 
 import { isEdgeDeliveryArm } from '../edge-trial-contract.ts';
 import type { EdgeTrialRunInput } from './run-edge-trial.ts';
-import { createServerEarlyArmPlugin } from './server-early-arm-plugin.ts';
 import { createEdgeDeliveryPlugin, createNarrowResendPlugin } from './way-product-plugin.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
@@ -16,7 +15,6 @@ export function toEdgeTrialPageEntry({ arm, narrowEndsAfterMs }: EdgeTrialPagePr
     return {
         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
         plugins: [
-            ...(arm === 'today-server-early' ? [createServerEarlyArmPlugin()] : []),
             ...(isEdgeDeliveryArm(arm) ? [createEdgeDeliveryPlugin()] : []),
             ...(narrowEndsAfterMs === undefined ? [] : [createNarrowResendPlugin(narrowEndsAfterMs)])
         ]

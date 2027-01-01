@@ -1,11 +1,15 @@
 import { isEdgeDeliveryArm, type EdgeTrialResendRecord } from '../edge-trial-contract.ts';
 import { computeSenderHistories } from '../resend-wait/compute-message-histories.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
+import { toFirstCopyTimes } from './to-first-copy-times.ts';
 
 export interface ResendFigures {
     /** A receipt wait ran out. Of edge delivery also a copy that a receiver asked for. */
     readonly afterWait: number;
-    /** RTC had refused the copy before, so it is no resend by the count of either design. */
+    /**
+     * RTC had refused the copy before, so it is no resend by the count of either design. Of edge delivery the copies that
+     * the carrier refused, each of which it offers again while the message lives.
+     */
     readonly afterRefusal: number;
     /** Of a wait, for the message that had the most. */
     readonly mostOfOneMessage: number;
@@ -27,10 +31,13 @@ interface Resend {
 export function computeResendFigures(run: EdgeTrialRun): ResendFigures {
     const byLedger = run.participants.flatMap(({ resends }) => resends);
     const waited = toWaited(byLedger, run.input.maxResends);
+    const isOfEdgeDelivery = isEdgeDeliveryArm(run.input.arm);
     // Edge delivery states its resends as today's carrier does too.
-    const byCarrier = isEdgeDeliveryArm(run.input.arm)
-        ? []
-        : computeSenderHistories(run).flatMap(({ messages }) => messages);
+    const byCarrier = isOfEdgeDelivery ? [] : computeSenderHistories(run).flatMap(({ messages }) => messages);
+    // A later copy of edge delivery may also follow one that waited in the carrier, which nobody had refused.
+    const afterRefusalByLedger = isOfEdgeDelivery
+        ? run.participants.flatMap(({ edgeDelivery }) => edgeDelivery?.refusedCopies ?? []).length
+        : byLedger.length - waited.length;
     const resends: readonly Resend[] = [
         ...waited,
         ...run.participants.flatMap(toNarrowResends),
@@ -41,7 +48,7 @@ export function computeResendFigures(run: EdgeTrialRun): ResendFigures {
     const sentAtMs = new Map(run.participants.flatMap(({ sends }) => sends.map(({ key, atMs }) => [key, atMs])));
     return {
         afterWait: resends.length,
-        afterRefusal: byLedger.length - waited.length +
+        afterRefusal: afterRefusalByLedger +
             byCarrier.reduce((sum, { repairedAfterMs }) => sum + repairedAfterMs.length, 0),
         mostOfOneMessage: toLargest([...Map.groupBy(resends, ({ key }) => key).values()].map((all) => all.length)) ?? 0,
         latestAfterSendMs: toLatestAfterMs(resends, sentAtMs),
@@ -71,17 +78,6 @@ function toNarrowResends({ sends, narrowResends = [] }: EdgeTrialParticipant): r
         const key = keyByMessage.get(msgId);
         return key === undefined ? [] : [{ key, atMs }];
     });
-}
-
-function toFirstCopyTimes(participants: readonly EdgeTrialParticipant[]): ReadonlyMap<string, number> {
-    const firstAtMs = new Map<string, number>();
-    for (const { sends, framesSent } of participants) {
-        const own = new Set(sends.map(({ key }) => key));
-        for (const { keys, atMs } of framesSent) {
-            keys.filter((key) => own.has(key) && !firstAtMs.has(key)).forEach((key) => firstAtMs.set(key, atMs));
-        }
-    }
-    return firstAtMs;
 }
 
 function toLatestAfterMs(resends: readonly Resend[], startedAtMs: ReadonlyMap<string, number>): number | undefined {

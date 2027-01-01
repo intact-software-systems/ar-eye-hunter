@@ -80,9 +80,21 @@ export interface WayCheckoutInput {
 /** Makes a worktree at `commit` whose files are those of the way. */
 export async function openWayCheckout(input: WayCheckoutInput & { readonly repository: string; }): Promise<void> {
     const { repository, checkout, commit } = input;
+    await assertEdgeStandsOnMain(repository, input.rules);
     const tree = await withOwnIndex(repository, async (git) => await writeWayTree(git, input));
     await runGit(repository, ['worktree', 'add', '--detach', checkout, commit]);
     await runGit(checkout, ['read-tree', '-u', '--reset', tree]);
+}
+
+/** Else the ways would differ by what `main` changed in between, and their lines would be counted against two bases. */
+export async function assertEdgeStandsOnMain(
+    repository: string,
+    { mainCommit, edgeCommit }: Pick<WayTreeRules, 'mainCommit' | 'edgeCommit'>
+): Promise<void> {
+    const base = await runGit(repository, ['merge-base', mainCommit, edgeCommit]);
+    if (base !== mainCommit) {
+        throw new Error(`Edge stands on ${base} and the other ways on ${mainCommit}`);
+    }
 }
 
 /** Left, when the files are not exactly those of the way: which files differ. New ones count, ignored ones do not. */

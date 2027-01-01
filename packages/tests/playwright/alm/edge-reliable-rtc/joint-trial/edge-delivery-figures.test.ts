@@ -11,7 +11,7 @@ import {
     TRIAL_SENT_AT_MS
 } from '../edge-trial-run-fixture.ts';
 
-const NOTHING: EdgeTrialEdgeDelivery = { todaysWayMsgIds: [], refusedCopies: [], movedEnds: [] };
+const NOTHING: EdgeTrialEdgeDelivery = { todaysWayMsgIds: [], refusedCopies: [], withdrawnCopies: [], movedEnds: [] };
 const CIRCUIT_OPEN = '{"kind":"unroutable","reason":"circuit-open"}';
 const NO_ROUTE = '{"kind":"unroutable","reason":"no-route"}';
 
@@ -21,6 +21,10 @@ function toCopy(afterMs: number) {
 
 function toResend(afterMs: number, waitsOver: number) {
     return { key: 'a-1', atMs: TRIAL_SENT_AT_MS + afterMs, owed: ['b'], waitsOver };
+}
+
+function toReplaced(number: number, hadLeft: boolean) {
+    return { atMs: TRIAL_SENT_AT_MS + 200, msgId: 'message-a-1', number, by: 'newer-copy', hadLeft } as const;
 }
 
 function toRefused(afterMs: number, number: number, reason: string) {
@@ -70,7 +74,7 @@ describe('the load of edge delivery', () => {
 });
 
 describe('the tries of edge delivery', () => {
-    it('are told apart from the retries of a refused copy, with the last of them, and once each', () => {
+    it('are told apart from the copies that the carrier refused, with the last of them, and once each', () => {
         // The product states its resends as today's carrier does too.
         const settlements = [{
             atMs: TRIAL_SENT_AT_MS + 900,
@@ -82,7 +86,9 @@ describe('the tries of edge delivery', () => {
         }] as const;
         const { joint } = toFigures({
             framesSent: [toCopy(100), toCopy(900), toCopy(2_300)],
-            resends: [toResend(900, 1), toResend(2_050, 2), toResend(2_300, 2)],
+            // The third copy was refused; the fourth waited for its channel until the fifth replaced it.
+            resends: [toResend(900, 1), toResend(2_050, 2), toResend(2_300, 2), toResend(2_900, 2)],
+            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(2_050, 3, NO_ROUTE)], withdrawnCopies: [toReplaced(4, false)] },
             settlements
         });
 
@@ -95,17 +101,20 @@ describe('the tries of edge delivery', () => {
         });
     });
 
-    it('name the copies that the carrier refused by its words, and the ends that moved', () => {
+    it('name the copies that the carrier refused, those a newer one replaced, and the ends that moved', () => {
         const edgeDelivery = {
             ...NOTHING,
-            refusedCopies: [toRefused(0, 1, NO_ROUTE), toRefused(250, 2, NO_ROUTE), toRefused(500, 3, 'given-up')],
+            refusedCopies: [toRefused(0, 1, NO_ROUTE), toRefused(250, 2, CIRCUIT_OPEN)],
+            withdrawnCopies: [toReplaced(1, false), toReplaced(3, true), { ...toReplaced(4, false), by: 'carrier' as const }],
             movedEnds: [{ msgId: 'message-a-1', byMs: 3_000 }, { msgId: 'message-a-2', byMs: 4_000 }]
         };
 
         expect(toFigures({ edgeDelivery }).joint.edgeDelivery).toEqual({
             sentTodaysWay: 0,
             refusedFirstCopiesByReason: { [NO_ROUTE]: 1 },
-            refusedLaterCopiesByReason: { [NO_ROUTE]: 1, 'given-up': 1 },
+            refusedLaterCopiesByReason: { [CIRCUIT_OPEN]: 1 },
+            replacedCopies: { first: 1, later: 1, hadLeft: 1 },
+            givenUpCopies: 1,
             movedEnds: 2,
             mostMovedByMs: 4_000
         });
@@ -118,37 +127,44 @@ describe('the tries of edge delivery', () => {
 });
 
 describe('a first copy of edge delivery that found no way', () => {
-    it('is counted as refused and as held until a later copy left, and the shares are told without it', () => {
+    it('is counted as refused, and as held until the carrier took a later copy, and the shares are told without it', () => {
         const { alone } = toFigures({
-            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(0, 1, NO_ROUTE)] },
+            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(0, 1, NO_ROUTE), toRefused(250, 2, NO_ROUTE)] },
+            resends: [toResend(250, 0), toResend(500, 0)],
+            // The third copy waited for its channel.
+            framesSent: [toCopy(900)]
+        });
+
+        expect(alone.refusedFirstCopies).toEqual({ messages: 1, pairs: 1, arrived: 1, byRetryOfEnds: undefined });
+        expect(alone.heldFirstCopies).toMatchObject({ messages: 1, arrived: 1, neverLeft: 0, held: [{ heldForMs: 500, firstCopyAfterMs: 900 }] });
+        expect(alone.reach.firstCopyTaken?.pairs).toBe(0);
+    });
+
+    it('is not held when the product had stopped after too many refusals, and still refused', () => {
+        const { alone } = toFigures({
+            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(0, 1, CIRCUIT_OPEN)] },
             resends: [toResend(250, 0)],
             framesSent: [toCopy(260)]
         });
 
-        expect(alone.refusedFirstCopies).toEqual({ messages: 1, pairs: 1, arrived: 1, byRetryOfEnds: undefined });
-        expect(alone.heldFirstCopies).toMatchObject({ messages: 1, arrived: 1, neverLeft: 0, held: [{ heldForMs: 260, firstCopyAfterMs: 260 }] });
-        expect(alone.reach.firstCopyTaken?.pairs).toBe(0);
+        expect([alone.refusedFirstCopies?.messages, alone.heldFirstCopies.messages]).toEqual([1, 0]);
     });
 
-    it('is none when a neighbour had taken it and another had not, nor when a later copy was refused', () => {
-        const { alone } = toFigures({
-            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(50, 1, 'given-up'), toRefused(900, 2, NO_ROUTE)] },
-            resends: [toResend(300, 1)],
+    it('is none when a later copy alone was refused, or when it waited for its channel until a newer one replaced it', () => {
+        const later = toFigures({
+            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(900, 2, NO_ROUTE)] },
+            resends: [toResend(900, 1)],
             framesSent: [toCopy(10)]
-        });
-
-        expect([alone.refusedFirstCopies?.messages, alone.heldFirstCopies.messages]).toEqual([0, 0]);
-    });
-
-    it('is none when it had a way and waited for its channel, which the other ways tell of none of theirs either', () => {
-        const { alone, joint } = toFigures({
-            edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(200, 1, 'given-up')] },
+        }).alone;
+        const replaced = toFigures({
+            edgeDelivery: { ...NOTHING, withdrawnCopies: [toReplaced(1, false)] },
             resends: [toResend(450, 0)],
             framesSent: [toCopy(460)]
-        });
+        }).alone;
 
-        expect([alone.refusedFirstCopies?.messages, alone.heldFirstCopies.messages, alone.reach.firstCopyTaken?.pairs]).toEqual([0, 0, 1]);
-        expect(joint.edgeDelivery?.refusedFirstCopiesByReason).toEqual({ 'given-up': 1 });
+        for (const { refusedFirstCopies, heldFirstCopies, reach } of [later, replaced]) {
+            expect([refusedFirstCopies?.messages, heldFirstCopies.messages, reach.firstCopyTaken?.pairs]).toEqual([0, 0, 1]);
+        }
     });
 
     it('went to the server at once where there is one, and is counted as the others\' is', () => {
@@ -161,11 +177,13 @@ describe('a first copy of edge delivery that found no way', () => {
 });
 
 describe('the product\'s stop after too many refusals', () => {
-    it('is told of edge delivery by copy, and voids a run only where the server could have taken over', () => {
-        const refusals = { [CIRCUIT_OPEN]: 3 };
+    it('is told of every copy, and voids a run for a first one alone, where the server could have taken over', () => {
+        const first = { refusals: { [CIRCUIT_OPEN]: 1 } };
+        const later = { edgeDelivery: { ...NOTHING, refusedCopies: [toRefused(900, 2, CIRCUIT_OPEN), toRefused(1_150, 3, CIRCUIT_OPEN)] } };
 
-        expect(toFigures({ refusals }).alone.circuitOpenRefusals).toBe(3);
-        expect(toFigures({ refusals }).joint.voidReasons).toEqual([]);
-        expect(toFigures({ refusals }, 'edge-delivery-fallback').joint.voidReasons).toEqual([CIRCUIT_OPEN]);
+        expect(toFigures({ ...first, ...later }).alone.circuitOpenRefusals).toBe(3);
+        expect(toFigures(first).joint.voidReasons).toEqual([]);
+        expect(toFigures(first, 'edge-delivery-fallback').joint.voidReasons).toEqual([CIRCUIT_OPEN]);
+        expect(toFigures(later, 'edge-delivery-fallback').joint.voidReasons).toEqual([]);
     });
 });

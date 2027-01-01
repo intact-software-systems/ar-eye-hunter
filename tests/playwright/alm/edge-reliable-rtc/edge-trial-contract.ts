@@ -5,8 +5,7 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 
 /**
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
- * WebSocket as its fallback; `today-server-early` is that without a resend over RTC, so the server gets the message for
- * who is missing when the first receipt window closes. `ends-only` is the ledger of the two ends; `ends-and-cache` adds
+ * WebSocket as its fallback. `ends-only` is the ledger of the two ends; `ends-and-cache` adds
  * the relay cache, and `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and
  * the server for who is still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once
  * and hold every other confirmation longer. `ends-joining` is `ends-and-server` whose relays send the confirmations for
@@ -16,7 +15,6 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 export const EDGE_TRIAL_ARMS = [
     'today',
     'today-fallback',
-    'today-server-early',
     'ends-only',
     'ends-and-cache',
     'ends-and-server',
@@ -185,14 +183,27 @@ export interface EdgeTrialNarrowResend {
     readonly recipients: readonly string[];
 }
 
-/** A copy that the product's carrier did not take, or gave up after it had taken it. */
+/** A copy that the product's carrier did not take. */
 export interface EdgeTrialRefusedCopy {
     readonly atMs: number;
     readonly msgId: string;
     /** From 1, the message's first copy. */
     readonly number: number;
-    /** The carrier's verdict, or `given-up` for a copy that it had admitted. */
+    /** The carrier's verdict, as JSON. */
     readonly reason: string;
+}
+
+/**
+ * A copy that the carrier had taken and that ended there. Nearly always edge delivery took it back itself, when a newer
+ * copy replaced it while it waited for its channel; it was refused by nobody.
+ */
+export interface EdgeTrialWithdrawnCopy {
+    readonly atMs: number;
+    readonly msgId: string;
+    readonly number: number;
+    readonly by: 'newer-copy' | 'carrier';
+    /** For one neighbour; the part for another still waited. */
+    readonly hadLeft: boolean;
 }
 
 /** What the product's own edge delivery keeps to itself. */
@@ -200,6 +211,7 @@ export interface EdgeTrialEdgeDelivery {
     /** The trial's messages that it left to today's way. */
     readonly todaysWayMsgIds: readonly string[];
     readonly refusedCopies: readonly EdgeTrialRefusedCopy[];
+    readonly withdrawnCopies: readonly EdgeTrialWithdrawnCopy[];
     /** Messages that ended later than their receipt setting says, since their page had stood still meanwhile. */
     readonly movedEnds: readonly { readonly msgId: string; readonly byMs: number; }[];
 }
@@ -354,7 +366,10 @@ export interface EdgeTrialPageRecord {
     readonly lostFrames: number;
     readonly signatures: number;
     readonly verifications: number;
-    /** Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. */
+    /**
+     * Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. Of edge delivery the first copies
+     * alone, since no other way states that a resend was refused; `edgeDelivery` has the later ones.
+     */
     readonly refusals: Readonly<Record<string, number>>;
     /**
      * The same of the confirmations that the two ends send as messages of their own, edge delivery's among them. Empty in

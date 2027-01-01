@@ -7,6 +7,7 @@ export interface PageLoad {
     /** Messages that any page sent while this one was in the room. */
     readonly messagesSeen: number;
     readonly dataBytes: number;
+    readonly dataFrames: number;
     /** Of confirmations, those of today's receipts and of the two ends alike. */
     readonly ackBytes: number;
     readonly frames: number;
@@ -29,6 +30,7 @@ export function toPageLoads(participants: readonly EdgeTrialParticipant[]): read
             name,
             messagesSeen: sentAtMs.filter((atMs) => atMs >= joinedAtMs && atMs < leftAtMs).length,
             dataBytes: sumOf(data, 'bytes'),
+            dataFrames: sumOf(data, 'frames'),
             ackBytes: sumOf(acks, 'bytes'),
             frames: sumOf(data, 'frames') + sumOf(acks, 'frames'),
             processorShare: taskMs / measuredMs

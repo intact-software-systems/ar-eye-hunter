@@ -52,7 +52,7 @@ function createProduct() {
             return true;
         }
         takeDueWork(_readRoomSessionIds: (message: ALMessage) => ReadonlySet<string> | undefined, _nowMs: number) {
-            return { dueMsgIds: ['m'] };
+            return {};
         }
         readReceipt(msgId: string) {
             return endsAtMs.has(msgId) ? { endsAtMs: endsAtMs.get(msgId) } : undefined;
@@ -65,6 +65,12 @@ function createProduct() {
         enqueueUncharged(message: ALMessage) {
             return answer(message);
         }
+        cancel(_frameId: string, _traceId: string) {
+            return 'cancelled';
+        }
+    }
+    class Submission {
+        async submitConfirmationFrame(): Promise<void> {}
     }
     const product = {
         rtcDefaults: undefined,
@@ -72,7 +78,8 @@ function createProduct() {
         confirmationTypeIds: EDGE_DELIVERY_CONFIRMATION_TYPE_IDS,
         delivery: Delivery,
         senderLedger: SenderLedger,
-        carrier: Carrier
+        carrier: Carrier,
+        submission: Submission
     };
     return { product, endsAtMs, verdicts, Delivery, SenderLedger, Carrier };
 }
@@ -85,11 +92,11 @@ describe('what the trial notes of the product\'s edge delivery', () => {
         vi.useRealTimers();
     });
 
-    it('tells a refused copy once with the carrier\'s verdict, and one that was given up after it was taken', async () => {
+    it('tells a refused copy once with the carrier\'s verdict, and counts the first ones alone as refusals', async () => {
         const { product, verdicts, Delivery, SenderLedger, Carrier } = createProduct();
         const observed = new ObservedEdgeDelivery(product);
         const [delivery, ledger, carrier] = [new Delivery(), new SenderLedger(), new Carrier()];
-        for (const [number, verdict] of [[1, NO_ROUTE], [2, CIRCUIT_OPEN], [3, ADMITTED]] as const) {
+        for (const [number, verdict] of [[1, NO_ROUTE], [2, CIRCUIT_OPEN]] as const) {
             verdicts.push(verdict);
             const result = await carrier.enqueueUncharged(delivery.toFrame({ msgId: 'm', number, recipients: ['b'] }));
             expect(result.verdict).toBe(verdict);
@@ -98,15 +105,57 @@ describe('what the trial notes of the product\'s edge delivery', () => {
         }
         ledger.acceptRefusal('ended', 1, NOW_MS);
 
-        expect(observed.readRecord().refusedCopies).toEqual([
+        const { refusedCopies, withdrawnCopies } = observed.readRecord();
+        expect(refusedCopies).toEqual([
             { atMs: NOW_MS, msgId: 'm', number: 1, reason: '{"kind":"unroutable","reason":"no-route"}' },
-            { atMs: NOW_MS, msgId: 'm', number: 2, reason: '{"kind":"unroutable","reason":"circuit-open"}' },
-            { atMs: NOW_MS, msgId: 'm', number: 3, reason: 'given-up' }
+            { atMs: NOW_MS, msgId: 'm', number: 2, reason: '{"kind":"unroutable","reason":"circuit-open"}' }
         ]);
-        expect(observed.refusals).toEqual({
-            '{"kind":"unroutable","reason":"no-route"}': 1,
-            '{"kind":"unroutable","reason":"circuit-open"}': 1
+        expect(withdrawnCopies).toEqual([]);
+        expect(observed.refusals).toEqual({ '{"kind":"unroutable","reason":"no-route"}': 1 });
+    });
+
+    it('tells a copy that a newer one replaced from one that the carrier gave up, and neither as refused', async () => {
+        const { product, verdicts, Delivery, SenderLedger, Carrier } = createProduct();
+        const observed = new ObservedEdgeDelivery(product);
+        const [delivery, ledger, carrier] = [new Delivery(), new SenderLedger(), new Carrier()];
+        for (const number of [1, 2, 3]) {
+            verdicts.push(ADMITTED);
+            await carrier.enqueueUncharged(delivery.toFrame({ msgId: 'm', number, recipients: ['b'] }));
+        }
+        ledger.acceptDeparture({ msgId: 'm', number: 2 }, NOW_MS);
+        expect([1, 2].map((number) => carrier.cancel(`frame-${number}`, 'trace'))).toEqual(['cancelled', 'cancelled']);
+        carrier.cancel('a frame of another message', 'trace');
+        [1, 2, 3].forEach((number) => ledger.acceptRefusal('m', number, NOW_MS));
+
+        expect(observed.readRecord()).toMatchObject({
+            refusedCopies: [],
+            withdrawnCopies: [
+                { atMs: NOW_MS, msgId: 'm', number: 1, by: 'newer-copy', hadLeft: false },
+                { atMs: NOW_MS, msgId: 'm', number: 2, by: 'newer-copy', hadLeft: true },
+                { atMs: NOW_MS, msgId: 'm', number: 3, by: 'carrier', hadLeft: false }
+            ]
         });
+        expect(observed.refusals).toEqual({});
+    });
+
+    it.each(
+        [
+            ['delivery', 'admitSend'],
+            ['delivery', 'toFrame'],
+            ['senderLedger', 'acceptRefusal'],
+            ['senderLedger', 'acceptDeparture'],
+            ['senderLedger', 'takeDueWork'],
+            ['senderLedger', 'readReceipt'],
+            ['carrier', 'enqueueLegIfAbsent'],
+            ['carrier', 'enqueueUncharged'],
+            ['carrier', 'cancel'],
+            ['submission', 'submitConfirmationFrame']
+        ] as const
+    )('refuses a product whose %s has no %s, which would read as one never called', (owner, method) => {
+        const { product } = createProduct();
+        Reflect.deleteProperty(product[owner].prototype, method);
+
+        expect(() => new ObservedEdgeDelivery(product)).toThrow(method);
     });
 
     it('counts a refused confirmation apart, and no frame of another type', async () => {

@@ -9,6 +9,7 @@ import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.t
 import { computeEdgeDeliveryFigures, type EdgeDeliveryFigures } from './compute-edge-delivery-figures.ts';
 import { computeHandOverFigures, type HandOverFigures } from './compute-hand-over-figures.ts';
 import { computeJointTrialVoidReasons } from './compute-joint-trial-void-reasons.ts';
+import { toPageLoadsWithoutSetting } from './compute-receipt-setting-bytes.ts';
 import { computeResendFigures, type ResendFigures } from './compute-resend-figures.ts';
 import { computeRowFigures, type RowFigures, type RowsNote } from './compute-row-figures.ts';
 import { computeServerConnectionEnds, type ServerConnectionEnd } from './compute-server-connection-ends.ts';
@@ -19,9 +20,12 @@ import {
     type TruthCaseKind,
     type UndeliveredOnlyLeaversLack
 } from './compute-truth-cases.ts';
+import { toFirstCopyTimes } from './to-first-copy-times.ts';
 
 const LATE_MS = 3_000;
 const MOST_LATE_PAIRS = 1_000;
+/** After its first copy left, a message of M2Plus and of Edge ends without the server. */
+const EARLIER_END_MS = 16_500;
 
 export interface TruthFigures {
     readonly pairs: number;
@@ -60,6 +64,11 @@ export interface JointTrialFigures {
     readonly pairsLaterThan3s: number;
     readonly isCollapsed: boolean;
     readonly medianMsToAcknowledged: number | undefined;
+    /**
+     * Messages told `acknowledged` later than 16.5 s after their first copy left. Without the server M2Plus and Edge end
+     * then, while T and OPlus wait until 18 s, so these bear on "told undelivered though all had it".
+     */
+    readonly acknowledgedLaterThan16500Ms: number;
     readonly resends: ResendFigures;
     /** Undefined but for the way Edge. */
     readonly edgeDelivery: EdgeDeliveryFigures | undefined;
@@ -71,12 +80,17 @@ export interface JointTrialFigures {
     readonly busiestPage: {
         readonly name: string;
         readonly bytesPerMessage: number;
+        /**
+         * Calculated: of the page that is the busiest when no copy carries the trial's receipt setting, which Edge's copies
+         * and the shipped setting do not.
+         */
+        readonly bytesPerMessageWithoutSetting: number;
         /** Of that page, and of whichever page used the most. */
         readonly processorShare: number;
         readonly largestProcessorShare: number;
     };
     /**
-     * Messages the carrier did not take. The two ends and Edge state each copy they send here, today's arms each message in the end,
+     * Messages the carrier did not take. The two ends state each copy they send here, Edge each first copy, today's arms each message in the end,
      * so these compare a way with itself alone.
      */
     readonly refusals: Readonly<Record<string, number>>;
@@ -140,6 +154,7 @@ export function computeJointTrialFigures(
                     .map(({ atMs, endedAtMs }) => endedAtMs! - atMs),
                 0.5
             ),
+            acknowledgedLaterThan16500Ms: countAcknowledgedLate(run),
             resends: computeResendFigures(run),
             edgeDelivery: computeEdgeDeliveryFigures(run),
             handOvers: computeHandOverFigures(run),
@@ -148,6 +163,8 @@ export function computeJointTrialFigures(
             busiestPage: {
                 name: busiest.name,
                 bytesPerMessage: busiest.bytesPerMessage,
+                bytesPerMessageWithoutSetting: computeBusiestPage(toPageLoadsWithoutSetting(run), messages)
+                    .bytesPerMessage,
                 processorShare: busiest.processorShare,
                 largestProcessorShare: cpuShareMax
             },
@@ -205,6 +222,13 @@ function countLostToALeaver({ participants, input: { pairStayMs } }: EdgeTrialRu
                 !player.receipts.some((receipt) => receipt.key === key)
             )
         )
+    ).length;
+}
+
+function countAcknowledgedLate({ participants }: EdgeTrialRun): number {
+    const firstCopyAtMs = toFirstCopyTimes(participants);
+    return participants.flatMap(({ sends }) => sends).filter(({ key, state, endedAtMs }) =>
+        state === 'acknowledged' && endedAtMs! - (firstCopyAtMs.get(key) ?? Infinity) > EARLIER_END_MS
     ).length;
 }
 
