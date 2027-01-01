@@ -126,6 +126,29 @@ test('an erased document that is opened again goes on after the position it had'
     });
 });
 
+test('a snapshot read while the document is erased finds none', async () => {
+    await withDrawnDocuments(async ({ sql, apply }) => {
+        const log = new PSqlCrdtLogRepository(
+            changeAfterFirstRead(sql, async () => await apply(eraseCommand('destroy-document', 10)))
+        );
+
+        assert.equal(await log.readSnapshot(ERASED), undefined);
+    });
+});
+
+test('a snapshot read while the document is compacted finds the new one', async () => {
+    await withDrawnDocuments(async ({ sql, apply }) => {
+        const log = new PSqlCrdtLogRepository(
+            changeAfterFirstRead(sql, async () => {
+                await apply(appendCommand(KEPT, 'meanwhile', 10));
+                return await apply(compactCommand(KEPT, 11));
+            })
+        );
+
+        assert.equal((await log.readSnapshot(KEPT))?.snapshotId, 'snapshot-11');
+    });
+});
+
 interface DrawnDocuments {
     readonly sql: PGliteSql;
     readonly service: CrdtMutationService;
@@ -152,6 +175,21 @@ async function withDrawnDocuments(use: (documents: DrawnDocuments) => Promise<vo
             await apply(compactCommand(document, 3));
         }
         await use({ sql, service, apply });
+    });
+}
+
+/** Commits one change after the first statement a reader sends, and before its next one. */
+function changeAfterFirstRead(sql: PGliteSql, change: () => Promise<CrdtMutationResult>): PGliteSql {
+    let changed = false;
+    return new Proxy(sql, {
+        async apply(target, receiver, parameters) {
+            const rows = await Reflect.apply(target, receiver, parameters);
+            if (!changed) {
+                changed = true;
+                assert.equal((await change()).status, 'accepted');
+            }
+            return rows;
+        }
     });
 }
 
