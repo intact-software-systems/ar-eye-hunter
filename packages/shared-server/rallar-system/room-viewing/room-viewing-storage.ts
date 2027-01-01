@@ -2,6 +2,7 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomViewingRecord } from '@shared/api/room-viewing/room-viewing.ts';
+import { decodeAppChosenId } from '@shared/encoding/decode-app-chosen-id.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
@@ -34,21 +35,27 @@ export function canonicalStoredRoomViewing(
 
 function decodeStoredRoomViewing(value: JsonWireValue): RoomViewingRecord {
     const stored = requireRecord(value, 'Stored room viewing');
-    requireExactKeys(stored, ['roomRef', 'viewingId', 'agreedPrincipalIds'], 'Stored room viewing');
+    requireExactKeys(stored, ['roomRef', 'viewingId', 'subjectId', 'agreements'], 'Stored room viewing');
     requireString(stored.viewingId, 'Stored room viewing id');
-    if (!Array.isArray(stored.agreedPrincipalIds) || stored.agreedPrincipalIds.length === 0) {
+    if (!Array.isArray(stored.agreements) || stored.agreements.length === 0) {
         throw new TypeError('Stored room viewing needs a player who agreed');
     }
-    const agreedPrincipalIds = stored.agreedPrincipalIds.map((principalId: JsonWireValue) => {
-        requireString(principalId, 'Stored room viewing player');
-        return principalId;
-    });
-    if (new Set(agreedPrincipalIds).size !== agreedPrincipalIds.length) {
+    const agreements = stored.agreements.map(decodeStoredAgreement);
+    if (new Set(agreements.map(({ principalId }) => principalId)).size !== agreements.length) {
         throw new TypeError('Stored room viewing names a player twice');
     }
     return {
         roomRef: decodeExactGroupRef(stored.roomRef, 'Stored room viewing'),
         viewingId: stored.viewingId,
-        agreedPrincipalIds
+        subjectId: decodeAppChosenId(stored.subjectId, 'Stored room viewing subject'),
+        agreements
     };
+}
+
+function decodeStoredAgreement(value: JsonWireValue): RoomViewingRecord.Agreement {
+    const { principalId, participationKey, ...rest } = requireRecord(value, 'Stored room viewing agreement');
+    requireExactKeys(rest, [], 'Stored room viewing agreement');
+    requireString(principalId, 'Stored room viewing player');
+    requireString(participationKey, 'Stored room viewing stay');
+    return { principalId, participationKey };
 }

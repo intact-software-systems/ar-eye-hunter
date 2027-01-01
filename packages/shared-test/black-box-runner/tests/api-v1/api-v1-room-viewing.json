@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 agreement that a room may be viewed by people outside it, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A retried agreement returns its receipt.",
+  "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. A retried agreement returns its receipt.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -259,7 +259,9 @@
           "x-client-id": "{playerbClientId}"
         },
         "body": {
-          "action": "agree"
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null
         }
       },
       "expect": {
@@ -341,6 +343,7 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "subjectId": null,
           "agreed": false,
           "agreedCount": 0,
           "playerCount": 2,
@@ -361,7 +364,9 @@
           "x-client-id": "{playeraClientId}"
         },
         "body": {
-          "action": "agree"
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null
         }
       },
       "expect": {
@@ -384,7 +389,9 @@
           "x-client-id": "{playeraClientId}"
         },
         "body": {
-          "action": "agree"
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null
         }
       },
       "expect": {
@@ -411,6 +418,7 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "subjectId": "match-1-{runId}",
           "agreed": true,
           "agreedCount": 1,
           "playerCount": 2,
@@ -431,7 +439,9 @@
           "x-client-id": "{playerbClientId}"
         },
         "body": {
-          "action": "agree"
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": "match-1-{runId}"
         }
       },
       "expect": {
@@ -461,6 +471,7 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "subjectId": "match-1-{runId}",
           "agreed": true,
           "agreedCount": 2,
           "playerCount": 2,
@@ -508,6 +519,7 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "subjectId": "match-1-{runId}",
           "agreed": true,
           "agreedCount": 1,
           "playerCount": 2,
@@ -528,7 +540,9 @@
           "x-client-id": "{playeraClientId}"
         },
         "body": {
-          "action": "agree"
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": "match-1-{runId}"
         }
       },
       "expect": {
@@ -558,6 +572,7 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "subjectId": "match-1-{runId}",
           "agreed": true,
           "agreedCount": 2,
           "playerCount": 2,
@@ -589,6 +604,155 @@
             "notEquals": "MISSING"
           }
         ]
+      }
+    },
+    {
+      "name": "playerBLeaves",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{playerbClientId}/requests/viewing-playerb-leaves-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "status": "left"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "playerBReturns",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{playerbClientId}/requests/viewing-playerb-returns-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aPlayerWhoReturnsHasToAgreeAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": false,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null
+        }
+      }
+    },
+    {
+      "name": "playerAAgreesToAnotherMatch",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-next-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-2-{runId}",
+          "replaces": "match-1-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "agreed"
+        }
+      }
+    },
+    {
+      "name": "aLateAgreementToTheEarlierMatchIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-late-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": "match-1-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "stale-subject"
+        }
+      }
+    },
+    {
+      "name": "anotherMatchStartsFromNothing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-2-{runId}",
+          "agreed": true,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null
+        }
       }
     }
   ]

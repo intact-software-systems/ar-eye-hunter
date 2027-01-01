@@ -62,7 +62,7 @@ describe('notices of a room move list', () => {
         await room.open('ada');
         await room.append('ada', 1);
         await room.append('ada', 1);
-        const notices = await room.readNotices();
+        const notices = (await room.readNotices()).filter(({ resource }) => resource === 'room-move-list');
         expect(notices.map((notice) => notice.principalId).sort()).toEqual(['ada', 'ada', 'ben', 'ben']);
         expect(new Set(notices.map((notice) => notice.changeId)).size).toBe(2);
         expect(notices[0]).toMatchObject({ resource: 'room-move-list', groupId: 'room' });

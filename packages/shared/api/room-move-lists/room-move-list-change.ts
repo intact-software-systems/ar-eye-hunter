@@ -1,3 +1,4 @@
+import { decodeAppChosenId } from '../../encoding/decode-app-chosen-id.ts';
 import type { ApiJsonValue } from '../api-json-value.ts';
 import {
     requireEpoch,
@@ -7,7 +8,6 @@ import {
     requireRecord
 } from '../exact-object-decoding.ts';
 import { assertValidRallarJsonPayload } from '../rallar-validation.ts';
-import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
 import {
     decodeRoomMove,
     decodeRoomMoveList,
@@ -83,11 +83,11 @@ export const ROOM_MOVE_LIST_REFUSALS = [
 export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
     const change = requireRecord(value, 'Room move list change');
     const action = requireOneOf(change.action, ['open', 'append', 'report'], 'Room move list action');
-    const listId = decodeRoomMoveListId(change.listId, 'Room move list id');
+    const listId = decodeAppChosenId(change.listId, 'Room move list id');
     switch (action) {
         case 'open':
             requireExactKeys(change, ['action', 'listId', 'rulesId'], 'Room move list opening');
-            return { action, listId, rulesId: decodeRoomMoveListId(change.rulesId, 'Room move list rules id') };
+            return { action, listId, rulesId: decodeAppChosenId(change.rulesId, 'Room move list rules id') };
         case 'append':
             requireExactKeys(change, ['action', 'listId', 'expectedNumber', 'value'], 'Room move');
             requirePositiveInteger(change.expectedNumber, 'Expected room move number');

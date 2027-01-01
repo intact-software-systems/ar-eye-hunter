@@ -1,8 +1,10 @@
-import { isPresentRoomPlayer } from '@shared/api/group-presence/present-room-players.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { computeRoomPlayers, isPresentRoomPlayer } from '@shared/api/group-presence/present-room-players.ts';
+import { toParticipationKey } from '@shared/api/group-presence/to-participation-key.ts';
+import type { GroupMember, GroupSnapshot, PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomViewingChange } from '@shared/api/room-viewing/room-viewing-change.ts';
-import { hasAgreed, type RoomViewingRecord } from '@shared/api/room-viewing/room-viewing.ts';
+import { hasAgreed, type RoomViewingRecord, type RoomViewingState } from '@shared/api/room-viewing/room-viewing.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import type { RuntimeStateGuardedBatchGuard } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
@@ -17,24 +19,26 @@ import type { RoomViewingRead } from './room-viewing-service.ts';
 import { ROOM_VIEWINGS_NAMESPACE } from './room-viewing-storage.ts';
 
 export function computeRoomViewingMutation(
-    { command, traceId, nowEpochMs, room, viewing }: RoomViewingRead,
+    read: RoomViewingRead,
     config: RoomPlayerMutationConfig
 ): ComputedRoomPlayerChange<RoomViewingChange.Outcome> {
-    if (room === null || !isPresentRoomPlayer(room.group.snapshot, command, nowEpochMs)) {
-        return { outcome: { status: 'refused', code: 'not-present-player' }, mutation: null };
+    const { command, traceId, nowEpochMs, room, viewing } = read;
+    const { change } = command;
+    const next = change.action === 'agree' ? computeAgreement(read, change) : computeWithdrawal(read);
+    if (next.left !== undefined) {
+        return { outcome: { status: 'refused', code: next.left }, mutation: null };
     }
-    const agrees = command.change.action === 'agree';
-    const outcome: RoomViewingChange.Outcome = { status: agrees ? 'agreed' : 'withdrawn' };
-    if (agrees === hasAgreed(viewing?.value ?? null, command.principalId)) {
+    const outcome: RoomViewingChange.Outcome = { status: change.action === 'agree' ? 'agreed' : 'withdrawn' };
+    if (room === null || next.right === undefined || next.right === (viewing?.value ?? null)) {
         return { outcome, mutation: null };
     }
-    const next = computeNextRecord(command, room.group.snapshot, viewing?.value ?? null);
-    const guard = toViewingGuard(command, viewing, next);
+    const guard = toViewingGuard(command, viewing, next.right);
     const mutation = computeRoomPlayerMutation({
         command,
         traceId,
         nowEpochMs,
         room,
+        needsPresence: change.action === 'agree',
         fencesRoom: guard.operation !== 'update',
         guard,
         effects: [],
@@ -43,31 +47,76 @@ export function computeRoomViewingMutation(
     return { outcome, mutation };
 }
 
-/**
- * Keeps the agreements of players who are still members. The id stays only when a player joins agreements that stand:
- * after a withdrawal, or when nobody who agreed is left, an earlier link names nothing.
- */
-function computeNextRecord(
-    { roomRef, principalId, change, newViewingId }: RoomViewingCommand,
-    { members }: GroupSnapshot,
-    record: RoomViewingRecord | null
-): RoomViewingRecord | null {
-    const others = (record?.agreedPrincipalIds ?? []).filter((agreed) =>
-        agreed !== principalId && members.some((member) => member.principalId === agreed && member.status === 'active')
-    );
-    if (change.action === 'withdraw' && others.length === 0) {
-        return null;
+/** The record with this player's agreement; the stored record itself when it holds that already. */
+function computeAgreement(
+    { command, nowEpochMs, room, viewing }: RoomViewingRead,
+    { subjectId, replaces }: RoomViewingChange.Agree
+): Either<RoomViewingChange.Refusal, RoomViewingRecord> {
+    const snapshot = room?.group.snapshot;
+    const member = resolveActiveMember(snapshot, command.principalId);
+    if (!snapshot || !member || !isPresentRoomPlayer(snapshot, command, nowEpochMs)) {
+        return Either.ofLeft('not-present-player');
     }
+    const record = viewing?.value ?? null;
+    const current = record?.subjectId === subjectId ? record : null;
+    if (current === null && replaces !== (record?.subjectId ?? null)) {
+        return Either.ofLeft('stale-subject');
+    }
+    if (current !== null && hasAgreed(current, member)) {
+        return Either.ofRight(current);
+    }
+    const others = computeOtherAgreements(command, snapshot, { record: current, nowEpochMs });
+    return Either.ofRight({
+        roomRef: command.roomRef,
+        // The id stays only for a player who joins agreements that stand.
+        viewingId: current !== null && others.length > 0 ? current.viewingId : requireNewViewingId(command),
+        subjectId,
+        agreements: [...others, { principalId: member.principalId, participationKey: toParticipationKey(member) }]
+    });
+}
+
+/**
+ * The record without this member's agreement, under a new id because an earlier link must name nothing, or null when no
+ * agreement is left. An agreement that has ended by itself is taken back like any other.
+ */
+function computeWithdrawal(
+    { command, nowEpochMs, room, viewing }: RoomViewingRead
+): Either<RoomViewingChange.Refusal, RoomViewingRecord | null> {
+    const snapshot = room?.group.snapshot;
+    if (!snapshot || !resolveActiveMember(snapshot, command.principalId)) {
+        return Either.ofLeft('not-member');
+    }
+    const record = viewing?.value ?? null;
+    if (!record?.agreements.some(({ principalId }) => principalId === command.principalId)) {
+        return Either.ofRight(record);
+    }
+    const agreements = computeOtherAgreements(command, snapshot, { record, nowEpochMs });
+    return Either.ofRight(
+        agreements.length === 0 ? null : { ...record, viewingId: requireNewViewingId(command), agreements }
+    );
+}
+
+function resolveActiveMember(snapshot: GroupSnapshot | undefined, principalId: PrincipalId): GroupMember | undefined {
+    return snapshot?.members.find((member) => member.principalId === principalId && member.status === 'active');
+}
+
+/** What the other players agreed in the stay that they still have. Every write drops the agreements that have ended. */
+function computeOtherAgreements(
+    { principalId }: RoomViewingCommand,
+    snapshot: GroupSnapshot,
+    { record, nowEpochMs }: Pick<RoomViewingState, 'record' | 'nowEpochMs'>
+): readonly RoomViewingRecord.Agreement[] {
+    const stays = computeRoomPlayers(snapshot, nowEpochMs).map(({ member }) => toParticipationKey(member));
+    return (record?.agreements ?? []).filter((agreement) =>
+        agreement.principalId !== principalId && stays.includes(agreement.participationKey)
+    );
+}
+
+function requireNewViewingId({ newViewingId }: RoomViewingCommand): string {
     if (newViewingId === null) {
         throw new TypeError('An admitted room viewing change carries a new id');
     }
-    return change.action === 'agree'
-        ? {
-            roomRef,
-            viewingId: record && others.length > 0 ? record.viewingId : newViewingId,
-            agreedPrincipalIds: [...others, principalId]
-        }
-        : { roomRef, viewingId: newViewingId, agreedPrincipalIds: others };
+    return newViewingId;
 }
 
 function toViewingGuard(

@@ -1,5 +1,11 @@
 import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
+import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { PSqlRoomDocumentRepository } from '@shared-server/rallar-system/crdt/persistence/psql-room-document-repository.ts';
+import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
+import type { GroupStateService } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
+import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
+import { toGroupMutationAttemptFacts } from '@shared-server/rallar-system/group-state/mutation/to-group-mutation-attempt-facts.ts';
+import { GroupLifecyclePolicyRepository } from '@shared-server/rallar-system/group-state/persistence/group-lifecycle-policy-repository.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import type { RoomPlayerCommand, RoomPlayerRequest } from '@shared-server/rallar-system/room-players/room-player-command.ts';
@@ -7,7 +13,9 @@ import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/stat
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
+import { createDefaultGroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
+import { GROUP_SPECTATOR_CAPACITY_METADATA_KEY } from '@shared/api/group-spectating.ts';
 import type { GroupMember, GroupPresenceSession } from '@shared/api/group-types.ts';
 import { decodeViewInvalidationMessage, type ViewInvalidation } from '@shared/api/views/view-invalidation.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -16,6 +24,7 @@ import { createAuditStampFixture, createGroupSnapshotFixture } from '../../../sh
 import type { ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { createTestAuthSession } from '../group-state/group-state-test-runtime.ts';
 
 export const PLAYERS_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -25,19 +34,31 @@ export class RoomPlayersFixture {
     readonly runtime: PSqlRuntimeStateRepository;
     readonly groups: GroupStateRepository;
     readonly queue: SqlServerAppInboxTestRuntime;
+    private readonly memberships: GroupStateService;
     private requests = 0;
 
     constructor(storage: ResourceInboxTestStorage) {
         this.storage = storage;
         this.runtime = new PSqlRuntimeStateRepository(storage.sql);
-        this.groups = new GroupStateRepository(this.runtime, new PSqlGroupStateEventRepository(storage.sql));
+        const events = new PSqlGroupStateEventRepository(storage.sql);
+        this.groups = new GroupStateRepository(this.runtime, events);
+        this.memberships = createGroupStateService({
+            runtimeRepository: this.runtime,
+            groupStateEventStore: events,
+            readPlannedLayoutRow: async () => null,
+            readAcceptedLayoutRow: async () => null,
+            serviceId: 'room-players-test',
+            finishedRetentionMs: 60_000,
+            now: Date.now
+        });
         this.queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: Date.now });
     }
 
     async seedRoom(roles: Readonly<Record<string, GroupMember['role']>>): Promise<void> {
         const principalIds = Object.keys(roles);
         const snapshot = createGroupSnapshotFixture({ ...PLAYERS_ROOM, sessionIds: principalIds });
-        await this.groups.putGroup(snapshot.group);
+        await this.groups.putGroup({ ...snapshot.group, metadata: { [GROUP_SPECTATOR_CAPACITY_METADATA_KEY]: 2 } });
+        await new GroupLifecyclePolicyRepository(this.runtime).writePolicy(PLAYERS_ROOM, createDefaultGroupLifecyclePolicy());
         for (const [index, member] of snapshot.members.entries()) {
             await this.groups.putMember({
                 ...member,
@@ -67,13 +88,29 @@ export class RoomPlayersFixture {
         });
     }
 
-    async leave(principalId: string): Promise<void> {
-        const [group, member] = await Promise.all([
-            this.groups.findGroup(PLAYERS_ROOM),
-            this.groups.findMember({ ...PLAYERS_ROOM, principalId })
-        ]);
-        await this.groups.putGroup({ ...group!, activeMemberCount: group!.activeMemberCount - 1, rosterVersion: group!.rosterVersion + 1 });
-        await this.groups.putMember({ ...member!, status: 'left', left: createAuditStampFixture(9, principalId) } as GroupMember);
+    leave(principalId: string): Promise<void> {
+        return this.changeMember(principalId, { status: 'left' });
+    }
+
+    /** Commits a membership change as the group service writes it. A role is for the owner `ada` to change. */
+    async changeMember(principalId: string, change: Pick<GroupMember, 'status'> & Partial<Pick<GroupMember, 'role'>>): Promise<void> {
+        const session = createTestAuthSession(change.role === undefined ? principalId : 'ada');
+        await new AuthSessionRepository(this.runtime).putSession(session);
+        const descriptor = mutationDescriptor({
+            operation: 'upsertMember',
+            scope: PLAYERS_ROOM,
+            groupId: PLAYERS_ROOM.groupId,
+            targetPrincipalId: principalId,
+            request: { ...change, actorPrincipalId: session.clientId, requestId: `membership-request-${++this.requests}` }
+        });
+        const ingress = await this.memberships.captureMutationIngress(descriptor, session);
+        const facts = toGroupMutationAttemptFacts({ ingressFacts: ingress.facts, attemptCount: 1, laneNowEpochMs: Date.now(), traceId: 'membership' });
+        const command = { ...ingress, facts };
+        const computed = this.memberships.compute(command, await this.memberships.read(command));
+        if (computed.outcome !== 'write') {
+            throw new Error(`The membership of ${principalId} did not change: ${computed.outcome}`);
+        }
+        await this.storage.sql.begin((transaction) => this.memberships.write(transaction, computed));
     }
 
     /** Stores the room as a temporary room archived long ago, then lets retention delete it. */

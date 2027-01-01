@@ -3243,7 +3243,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 agreement that a room may be viewed by people outside it, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A retried agreement returns its receipt."
+      "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. A retried agreement returns its receipt."
     },
     {
       "id": "api-v1-group-publication-grants",

@@ -196,6 +196,28 @@ export class AuthenticatedResource<View, Request> {
         return this.pending === null || this.state.busy ? Promise.resolve() : this.send(this.pending);
     }
 
+    /**
+     * Sends a request that may not be dropped: after the running operation, and in the place of one that awaits a retry.
+     * False when nothing could be sent, because the resource stopped or the sign-in changed.
+     */
+    protected async supersede(request: Request): Promise<boolean> {
+        const key = this.authKey();
+        while (this.state.busy) {
+            await new Promise<void>((resolve) => {
+                const subscription = this.notifications.subscribe(() => {
+                    subscription.unsubscribe();
+                    resolve();
+                });
+            });
+        }
+        if (this.attempt() === null || this.authKey() !== key) {
+            return false;
+        }
+        this.pending = null;
+        await this.act(request);
+        return true;
+    }
+
     protected beginOperation(): AuthenticatedResource.ReadInput | null {
         const attempt = this.attempt();
         if (attempt === null || this.state.busy || this.pending !== null) {

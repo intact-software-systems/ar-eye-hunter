@@ -22,60 +22,74 @@ function changeAfterRead(change: () => Promise<RoomViewingChange.Outcome | void>
 }
 
 it('keeps both agreements when two players agree first at the same time', async () => {
-    changeAfterRead(() => room.change('ben', 'agree'));
-    expect(await room.change('ada', 'agree')).toEqual({ status: 'agreed' });
-    expect(await room.readRecord()).toMatchObject({ agreedPrincipalIds: ['ben', 'ada'] });
+    changeAfterRead(() => room.agree('ben'));
+    expect(await room.agree('ada')).toEqual({ status: 'agreed' });
+    expect(await room.readRecord()).toMatchObject({ agreed: ['ben', 'ada'] });
 });
 
 it('keeps both agreements when two players join a standing one at the same time', async () => {
-    await room.change('cy', 'agree');
-    changeAfterRead(() => room.change('ben', 'agree'));
-    await room.change('ada', 'agree');
-    expect(await room.readRecord()).toMatchObject({ viewingId: 'viewing-1', agreedPrincipalIds: ['cy', 'ben', 'ada'] });
+    await room.agree('cy');
+    changeAfterRead(() => room.agree('ben'));
+    await room.agree('ada');
+    expect(await room.readRecord()).toMatchObject({ viewingId: 'viewing-1', agreed: ['cy', 'ben', 'ada'] });
 });
 
 it('never restores the id or the agreement that a concurrent withdrawal ended', async () => {
-    await room.change('cy', 'agree');
-    await room.change('ben', 'agree');
-    changeAfterRead(() => room.change('cy', 'withdraw'));
-    await room.change('ada', 'agree');
+    await room.agree('cy');
+    await room.agree('ben');
+    changeAfterRead(() => room.withdraw('cy'));
+    await room.agree('ada');
     const record = (await room.readRecord())!;
-    expect(record.agreedPrincipalIds).toEqual(['ben', 'ada']);
+    expect(record.agreed).toEqual(['ben', 'ada']);
     expect(record.viewingId).not.toBe('viewing-1');
 });
 
 it('takes a record that was deleted and made anew for another one, though its revision is the same', async () => {
-    await room.change('ben', 'agree');
+    await room.agree('ben');
     const { revision } = (await room.viewings.find(PLAYERS_ROOM))!.entry;
     changeAfterRead(async () => {
-        await room.change('ben', 'withdraw');
-        await room.change('cy', 'agree');
+        await room.withdraw('ben');
+        await room.agree('cy');
         expect((await room.viewings.find(PLAYERS_ROOM))!.entry.revision).toBe(revision);
     });
-    await room.change('ada', 'agree');
+    await room.agree('ada');
     const record = (await room.readRecord())!;
-    expect(record.agreedPrincipalIds).toEqual(['cy', 'ada']);
+    expect(record.agreed).toEqual(['cy', 'ada']);
     expect(record.viewingId).not.toBe('viewing-1');
 });
 
 it('does not delete an agreement that came after the one it withdraws', async () => {
-    await room.change('ada', 'agree');
+    await room.agree('ada');
     changeAfterRead(async () => {
-        await room.change('ada', 'withdraw');
-        await room.change('ben', 'agree');
+        await room.withdraw('ada');
+        await room.agree('ben');
     });
-    await room.change('ada', 'withdraw');
-    expect(await room.readRecord()).toMatchObject({ agreedPrincipalIds: ['ben'] });
+    await room.withdraw('ada');
+    expect(await room.readRecord()).toMatchObject({ agreed: ['ben'] });
 });
 
 it.each(['leaves', 'disconnects'] as const)('refuses the agreement of a player who %s before the write', async (departure) => {
     changeAfterRead(() => departure === 'leaves' ? room.leave('ben') : room.setPresent('ben', false));
-    expect(await room.change('ben', 'agree')).toEqual({ status: 'refused', code: 'not-present-player' });
+    expect(await room.agree('ben')).toEqual({ status: 'refused', code: 'not-present-player' });
     expect(await room.readRecord()).toBeNull();
 });
 
+it('refuses an agreement to a subject that was replaced before the write', async () => {
+    await room.agree('ada');
+    changeAfterRead(() => room.agree('ben', { subjectId: 'match-2' }));
+    expect(await room.agree('cy', { subjectId: 'match-1', replaces: 'match-1' })).toEqual({ status: 'refused', code: 'stale-subject' });
+    expect(await room.readRecord()).toMatchObject({ subjectId: 'match-2', agreed: ['ben'] });
+});
+
+it('rebases the withdrawal of an absent player on a membership that changed before the write', async () => {
+    await room.agree('ben');
+    await room.setPresent('ben', false);
+    changeAfterRead(() => room.leave('ben'));
+    expect(await room.withdraw('ben')).toEqual({ status: 'refused', code: 'not-member' });
+});
+
 it('deletes the record with the room', async () => {
-    await room.change('ada', 'agree');
+    await room.agree('ada');
     await room.deleteRoom();
     expect(await room.groups.findGroup(PLAYERS_ROOM)).toBeUndefined();
     expect(await room.runtime.findAllEntries(ROOM_VIEWINGS_NAMESPACE)).toEqual([]);
@@ -83,9 +97,9 @@ it('deletes the record with the room', async () => {
 
 it.each(['the first agreement', 'a further agreement'])('leaves no record behind for %s in a room deleted before the write', async (agreement) => {
     if (agreement === 'a further agreement') {
-        await room.change('ben', 'agree');
+        await room.agree('ben');
     }
     changeAfterRead(() => room.deleteRoom());
-    expect(await room.change('ada', 'agree')).toEqual({ status: 'refused', code: 'not-present-player' });
+    expect(await room.agree('ada')).toEqual({ status: 'refused', code: 'not-present-player' });
     expect(await room.runtime.findAllEntries(ROOM_VIEWINGS_NAMESPACE)).toEqual([]);
 });

@@ -1,7 +1,6 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { requireEpoch, requireExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { decodeRoomMoveListId } from '@shared/api/room-move-lists/decode-room-move-list-id.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import {
     decodeRoomMove,
@@ -9,6 +8,7 @@ import {
     decodeRoomMoveListSeats,
     type RoomMoveList
 } from '@shared/api/room-move-lists/room-move-list.ts';
+import { decodeAppChosenId } from '@shared/encoding/decode-app-chosen-id.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
@@ -84,8 +84,8 @@ function decodeStoredRoomMoveList(value: JsonWireValue): RoomMoveListRecord {
     requireEpoch(stored.listBytes, 'Stored room move list size');
     return {
         roomRef: decodeExactGroupRef(stored.roomRef, 'Stored room move list'),
-        listId: decodeRoomMoveListId(stored.listId, 'Stored room move list id'),
-        rulesId: decodeRoomMoveListId(stored.rulesId, 'Stored room move list rules id'),
+        listId: decodeAppChosenId(stored.listId, 'Stored room move list id'),
+        rulesId: decodeAppChosenId(stored.rulesId, 'Stored room move list rules id'),
         seats: decodeRoomMoveListSeats(stored.seats),
         openedAtEpochMs: stored.openedAtEpochMs,
         lastNumber: stored.lastNumber,

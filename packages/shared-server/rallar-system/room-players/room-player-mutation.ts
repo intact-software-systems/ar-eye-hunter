@@ -58,27 +58,27 @@ export interface RoomPlayerMutationInput {
     readonly traceId: string;
     readonly nowEpochMs: number;
     readonly room: RoomWithSessions;
+    /** False for a change that an absent member may make too. */
+    readonly needsPresence: boolean;
     readonly fencesRoom: boolean;
     readonly guard: RuntimeStateGuardedBatchGuard;
     readonly effects: readonly RuntimeStateGuardedBatchEffect[];
     readonly resource: (ViewInvalidation.RoomMoveList | ViewInvalidation.RoomViewing)['resource'];
 }
 
-/** The write of a present player's accepted change: it holds while the room and the player's session stay as read. */
+/**
+ * The write of a member's accepted change: it holds while the room, and the session of a player who has to be present,
+ * stay as read. The room's row changes with every membership.
+ */
 export function computeRoomPlayerMutation(
     input: RoomPlayerMutationInput,
     config: RoomPlayerMutationConfig
 ): RoomPlayerMutation {
-    const { command, room: { group, sessions }, fencesRoom, guard, effects } = input;
-    const session = sessions.find(({ value }) => value.sessionId === command.sessionId);
-    if (!session) {
-        throw new TypeError('An accepted room change needs the session of its player');
-    }
-    const observations: readonly RuntimeStateObservation[] = [{
-        namespace: SESSIONS_NAMESPACE,
-        key: session.entry.key,
-        entry: session.entry
-    }];
+    const { command, room: { group, sessions }, needsPresence, fencesRoom, guard, effects } = input;
+    const session = needsPresence ? requirePlayerSession(sessions, command) : null;
+    const observations: readonly RuntimeStateObservation[] = session === null
+        ? []
+        : [{ namespace: SESSIONS_NAMESPACE, key: session.entry.key, entry: session.entry }];
     const authority = group.authorityGuard.entry;
     const notices = computeNotices(input, group.snapshot, config);
     return {
@@ -93,10 +93,21 @@ export function computeRoomPlayerMutation(
         ),
         outbox: notices.outbox,
         validBeforeEpochMs: Math.min(
-            session.value.expiresAtEpochMs,
+            session?.value.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP,
             group.snapshot.group.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP
         )
     };
+}
+
+function requirePlayerSession(
+    sessions: RoomWithSessions['sessions'],
+    { sessionId }: RoomPlayerRequest
+): RoomWithSessions['sessions'][number] {
+    const session = sessions.find(({ value }) => value.sessionId === sessionId);
+    if (!session) {
+        throw new TypeError('An accepted change of a present player needs the session of that player');
+    }
+    return session;
 }
 
 export interface ComputedRoomPlayerChange<Outcome> {

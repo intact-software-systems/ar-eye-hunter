@@ -36,6 +36,7 @@ export function computeRoomMoveListMutation(
         traceId,
         nowEpochMs,
         room,
+        needsPresence: true,
         // An opening replaces the moves it read, and a concurrent room deletion has not read its new list.
         fencesRoom: command.change.action === 'open',
         guard: toListGuard(read, write),

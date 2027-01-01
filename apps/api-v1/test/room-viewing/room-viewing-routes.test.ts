@@ -15,7 +15,8 @@ import { createTracedApiTestApp } from '../services/create-traced-api-test-app.t
 const roomRef = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
 const path = `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/room-1/viewing`;
 const changePath = `${path}/requests/room-viewing-request-1`;
-const view = { agreed: true, agreedCount: 1, playerCount: 1, open: true, viewingId: 'viewing-1' };
+const agreement = { action: 'agree', subjectId: 'match-1', replaces: null };
+const view = { subjectId: 'match-1', agreed: true, agreedCount: 1, playerCount: 1, open: true, viewingId: 'viewing-1' };
 const asAda = { 'x-client-id': 'ada' };
 
 function createRoutes(snapshot: GroupSnapshot = createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active')) {
@@ -52,7 +53,7 @@ function createRoutes(snapshot: GroupSnapshot = createGroupStateRouteSnapshotWit
 
 test('a change reaches the service under the caller\'s own identity, and the caller names no id', async () => {
     const routes = createRoutes();
-    const response = await routes.send('{"action":"agree"}');
+    const response = await routes.send(JSON.stringify(agreement));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { status: 'agreed' });
     assert.deepEqual(routes.commands, [{
@@ -60,13 +61,22 @@ test('a change reaches the service under the caller\'s own identity, and the cal
         principalId: 'ada',
         sessionId: 'ada-session',
         requestId: 'room-viewing-request-1',
-        change: { action: 'agree' },
+        change: agreement,
         newViewingId: null
     }]);
-    for (const body of ['{', '{}', '{"action":"open"}', '{"action":"agree","viewingId":"mine"}', '{"action":"agree","principalId":"ben"}']) {
+    for (
+        const body of [
+            '{',
+            '{}',
+            '{"action":"open"}',
+            '{"action":"agree"}',
+            '{"action":"withdraw","viewingId":"mine"}',
+            '{"action":"withdraw","principalId":"ben"}'
+        ]
+    ) {
         assert.equal((await routes.send(body)).status, 400);
     }
-    assert.equal((await routes.send('{"action":"agree"}', asAda, `${path}/requests/short`)).status, 400);
+    assert.equal((await routes.send(JSON.stringify(agreement), asAda, `${path}/requests/short`)).status, 400);
     assert.equal(routes.commands.length, 1);
 });
 
@@ -92,7 +102,7 @@ test('a guest reads and changes only the viewing of its own room', async () => {
     assert.equal((await routes.read(headers)).status, 200);
     assert.equal((await routes.send('{"action":"withdraw"}', headers)).status, 200);
     assert.equal(routes.commands[0]?.principalId, guest.clientId);
-    const other = await routes.send('{"action":"agree"}', headers, changePath.replace('room-1', 'room-2'));
+    const other = await routes.send(JSON.stringify(agreement), headers, changePath.replace('room-1', 'room-2'));
     assert.ok([401, 403].includes(other.status));
     assert.equal(routes.commands.length, 1);
 });

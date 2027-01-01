@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { RallarRoomViewing } from '@shared-web/browser/rooms/viewing/rallar-room-viewing.ts';
@@ -19,7 +19,10 @@ const requestIds = expect.stringMatching(new RegExp(`^${viewingPath}/requests/[\
 class StoredViewing {
     agreed = false;
     playerCount = 2;
-    refuses = false;
+    subjectId: string | null = 'match-1';
+    refusal: string | null = null;
+    /** Runs after a change is committed and before its answer goes out. */
+    beforeAnswer: () => Promise<void> = async () => undefined;
     readonly requests: { readonly path: string; readonly body: string | null; }[] = [];
 
     readonly fetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
@@ -27,17 +30,24 @@ class StoredViewing {
         if (init.method !== 'POST') {
             return Response.json(this.toView());
         }
-        if (this.refuses) {
-            return Response.json({ status: 'refused', code: 'not-present-player' });
+        if (this.refusal) {
+            return Response.json({ status: 'refused', code: this.refusal });
         }
-        this.agreed = JSON.parse(String(init.body)).action === 'agree';
-        return Response.json({ status: this.agreed ? 'agreed' : 'withdrawn' });
+        const change = JSON.parse(String(init.body));
+        this.agreed = change.action === 'agree';
+        this.subjectId = change.subjectId ?? this.subjectId;
+        await this.beforeAnswer();
+        return Response.json({ status: change.action === 'agree' ? 'agreed' : 'withdrawn' });
     };
 
     toView() {
         const agreedCount = this.agreed ? 2 : 1;
         const open = agreedCount === this.playerCount;
-        return { agreed: this.agreed, agreedCount, playerCount: this.playerCount, open, viewingId: open ? 'viewing-1' : null };
+        return { subjectId: this.subjectId, agreed: this.agreed, agreedCount, playerCount: this.playerCount, open, viewingId: open ? 'viewing-1' : null };
+    }
+
+    readChanges(): readonly object[] {
+        return this.requests.flatMap(({ body }) => body === null ? [] : [JSON.parse(body)]);
     }
 
     countReads(): number {
@@ -96,20 +106,77 @@ async function settle(): Promise<void> {
 
 it('agrees and withdraws for this player and shows what the server says afterwards', async () => {
     expect(viewing.getState()).toMatchObject({ view: { agreed: false, open: false, viewingId: null }, busy: false, error: null });
-    await viewing.agree();
+    await viewing.agree('match-1');
     expect(viewing.getState()).toMatchObject({ view: { agreed: true, open: true, viewingId: 'viewing-1' }, busy: false, error: null });
     await viewing.withdraw();
     expect(viewing.getState()).toMatchObject({ view: { agreed: false, open: false, viewingId: null }, busy: false, error: null });
     expect(stored.requests.filter(({ body }) => body !== null)).toEqual([
-        { path: requestIds, body: '{"action":"agree"}' },
+        { path: requestIds, body: '{"action":"agree","subjectId":"match-1","replaces":"match-1"}' },
         { path: requestIds, body: '{"action":"withdraw"}' }
     ]);
 });
 
-it('says why a player who is not in the room cannot decide', async () => {
-    stored.refuses = true;
-    await viewing.agree();
-    expect(viewing.getState()).toMatchObject({ view: { agreed: false }, error: expect.stringContaining('in the room') });
+it.each([
+    ['not-present-player', 'in the room'],
+    ['stale-subject', 'something else']
+])('says why the server refused with %s', async (refusal, text) => {
+    stored.refusal = refusal;
+    await viewing.agree('match-1');
+    expect(viewing.getState()).toMatchObject({ view: { agreed: false }, error: expect.stringContaining(text) });
+});
+
+it('names the subject it saw when it agrees to another one', async () => {
+    await viewing.agree('match-2');
+    expect(stored.readChanges()).toEqual([{ action: 'agree', subjectId: 'match-2', replaces: 'match-1' }]);
+    expect(viewing.getState().view).toMatchObject({ subjectId: 'match-2', agreed: true });
+});
+
+describe('a withdrawal while an agreement is not settled', () => {
+    const agreement = { action: 'agree', subjectId: 'match-1', replaces: 'match-1' };
+
+    it('is sent when the agreement was committed and its answer was lost', async () => {
+        stored.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await viewing.agree('match-1');
+        expect(viewing.getState()).toMatchObject({ retryPending: true, busy: false });
+        stored.beforeAnswer = async () => undefined;
+        await viewing.withdraw();
+        expect(stored.readChanges()).toEqual([agreement, { action: 'withdraw' }]);
+        expect(viewing.getState()).toMatchObject({ view: { agreed: false }, retryPending: false, error: null });
+    });
+
+    it('is sent after the agreement that is still on its way', async () => {
+        const answer = Promise.withResolvers<void>();
+        stored.beforeAnswer = () => answer.promise;
+        const agreeing = viewing.agree('match-1');
+        const withdrawing = viewing.withdraw();
+        await settle();
+        expect(stored.readChanges()).toEqual([agreement]);
+        answer.resolve();
+        await Promise.all([agreeing, withdrawing]);
+        expect(stored.readChanges()).toEqual([agreement, { action: 'withdraw' }]);
+        expect(viewing.getState()).toMatchObject({ view: { agreed: false }, busy: false, error: null });
+    });
+
+    it('can be tried again when its own answer is lost', async () => {
+        stored.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await viewing.withdraw();
+        expect(viewing.getState()).toMatchObject({ retryPending: true, error: expect.any(String) });
+        stored.beforeAnswer = async () => undefined;
+        await viewing.withdraw();
+        expect(stored.readChanges()).toEqual([{ action: 'withdraw' }, { action: 'withdraw' }]);
+        expect(viewing.getState()).toMatchObject({ retryPending: false, error: null });
+    });
+
+    it('says that it was not sent when the page leaves the room first', async () => {
+        const answer = Promise.withResolvers<void>();
+        stored.beforeAnswer = () => answer.promise;
+        void viewing.agree('match-1');
+        const withdrawing = viewing.withdraw();
+        viewing.stop();
+        answer.resolve();
+        await withdrawing;
+        expect(viewing.getState().error).toContain('not withdrawn');
+    });
 });
 
 it('reads again on a notice of its own room and after a reconnect', async () => {
@@ -125,7 +192,7 @@ it('reads again on a notice of its own room and after a reconnect', async () => 
 });
 
 it('reads again when a player comes, goes or becomes a spectator, and not for another change of the room', async () => {
-    await viewing.agree();
+    await viewing.agree('match-1');
     const both = snapshot!;
     const withCy = createGroupSnapshotFixture({ ...room, sessionIds: ['ada', 'ben', 'cy'] });
     stored.playerCount = 3;

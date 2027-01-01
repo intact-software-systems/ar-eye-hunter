@@ -29,6 +29,12 @@ export namespace RallarRoomViewing {
     }
 }
 
+const REFUSAL_MESSAGES: Readonly<Record<RoomViewingChange.Refusal, string>> = {
+    'not-present-player': 'Only a player who is in the room can agree.',
+    'not-member': 'You are not a member of this room any more, so your agreement has ended.',
+    'stale-subject': 'The players are agreeing to show something else now. Look at it and decide again.'
+};
+
 /**
  * Whether people outside the room may view it, and this player's part in that. Start it after entering the room. The
  * server says whether the viewing is open: this page reads it again when a player decides, comes or goes.
@@ -54,14 +60,22 @@ export class RallarRoomViewing extends AuthenticatedResource<RoomViewing.Member,
         });
     }
 
-    /** Agrees for this player. The viewing opens once every player in the room has agreed. */
-    agree(): Promise<void> {
-        return this.act({ action: 'agree' });
+    /**
+     * Agrees for this player that whoever has the link may view the subject, for example the match that the page shows
+     * now. The viewing opens once every player of the room has agreed to that subject; another one starts from nothing.
+     */
+    agree(subjectId: string): Promise<void> {
+        return this.act({ action: 'agree', subjectId, replaces: this.getState().view?.subjectId ?? null });
     }
 
-    /** Takes this player's agreement back. A link shared before never works again, whoever else still agrees. */
-    withdraw(): Promise<void> {
-        return this.act({ action: 'withdraw' });
+    /**
+     * Takes this player's agreement back. A link shared before never works again, whoever else still agrees. It also
+     * ends an agreement that is still on its way or whose answer was lost.
+     */
+    async withdraw(): Promise<void> {
+        if (!await this.supersede({ action: 'withdraw' })) {
+            this.setError('Your agreement was not withdrawn. Enter the room again and withdraw it.');
+        }
     }
 }
 
@@ -93,7 +107,7 @@ async function changeRoomViewing(
             options: { authSession: session, signal }
         })
     );
-    return outcome.status === 'refused' ? 'Only a player who is in the room can decide this.' : null;
+    return outcome.status === 'refused' ? REFUSAL_MESSAGES[outcome.code] : null;
 }
 
 function subscribeRoomViewing(

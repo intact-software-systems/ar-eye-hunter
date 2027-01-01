@@ -1685,7 +1685,7 @@ paths:
       summary: Read whether people outside the room may view it
       description: >-
         Every current room member may read, spectators and room guests included. A former member receives 403.
-        The answer holds counts and the caller's own choice, and never who else agreed.
+        The answer holds the subject, counts and the caller's own choice, and never who else agreed.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -1721,8 +1721,11 @@ paths:
       tags: [Group State]
       summary: Agree that people outside the room may view it, or withdraw that
       description: >-
-        One idempotent AppInbox change by a present player, a guest included, for itself: a retry with the same request ID
-        and body receives the same outcome. The viewing is open while every present player has agreed. A withdrawal
+        One idempotent AppInbox change by a member, a guest included, for itself: a retry with the same request ID and body
+        receives the same outcome. To agree means viewing by link, not being listed anywhere. Only a present player can
+        agree; every current member can withdraw, also from away. The viewing is open while every player of the room has
+        agreed to the same subject, also the ones who are away, and at least one is present. Another subject starts a new
+        viewing with only the caller's agreement. An agreement ends when its player leaves the room or gets another role. A withdrawal
         replaces the viewing id for good. Repeating a choice changes nothing. A refusal is a 200 outcome with a code.
       security:
         - bearerAuth: []
@@ -11343,22 +11346,41 @@ components:
     RoomViewing:
       type: object
       additionalProperties: false
-      required: [agreed, agreedCount, playerCount, open, viewingId]
+      required: [subjectId, agreed, agreedCount, playerCount, open, viewingId]
       properties:
+        subjectId:
+          type: [string, 'null']
+          description: What the agreements are for, by the app's own id. Null while nobody has agreed.
         agreed: { type: boolean, description: Whether the caller has agreed. }
-        agreedCount: { type: integer, minimum: 0, description: The present players who have agreed. }
-        playerCount: { type: integer, minimum: 0, description: The present players. Spectators do not count. }
-        open: { type: boolean, description: Whether at least one player is present and every present player has agreed. }
+        agreedCount: { type: integer, minimum: 0, description: The players who have agreed. }
+        playerCount: { type: integer, minimum: 0, description: 'The players of the room, present or away. Spectators do not count.' }
+        open: { type: boolean, description: Whether at least one player is present and every player has agreed. }
         viewingId:
           type: [string, 'null']
           description: The id to share. Only a present player gets it, and only while the viewing is open.
 
     RoomViewingChange:
-      type: object
-      additionalProperties: false
-      required: [action]
-      properties:
-        action: { type: string, enum: [agree, withdraw] }
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, subjectId, replaces]
+          properties:
+            action: { type: string, const: agree }
+            subjectId:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$'
+              description: What would be shown, by an id that the app chooses, for example the match.
+            replaces:
+              type: [string, 'null']
+              pattern: '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$'
+              description: >-
+                The subject the caller read as the current one. Another subject replaces only that one; otherwise the
+                outcome is stale-subject. It does not matter when subjectId is the current subject.
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: { type: string, const: withdraw }
 
     RoomViewingOutcome:
       oneOf:
@@ -11372,7 +11394,7 @@ components:
           required: [status, code]
           properties:
             status: { type: string, const: refused }
-            code: { type: string, enum: [not-present-player] }
+            code: { type: string, enum: [not-present-player, not-member, stale-subject] }
 
     RoomDeadline:
       type: object

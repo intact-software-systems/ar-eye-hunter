@@ -28,16 +28,18 @@ invitation. The platform cannot know what an app hides. So:
 
 ## The shape
 
-1. **Agreement.** The room has one viewing record. A present player agrees, or withdraws. The view may pass while every
-   present player has agreed. A newcomer who has not agreed therefore stops the view at once. A withdrawal also ends the link.
-   The change goes through AppInbox. Nothing is written outside AppInbox.
+1. **Agreement.** The room has one viewing record for one subject, for example the match. A present player agrees; every
+   member can withdraw. The view may pass while every player of the room has agreed, away or not, and one is present. A
+   newcomer who has not agreed therefore stops the view at once. A withdrawal also ends the link. Leaving, returning and a
+   new subject need a new agreement. It covers viewing by link only. The change goes through AppInbox. Nothing is written
+   outside AppInbox.
 2. **The view.** One player's browser computes it and sends it as a live value on `room.viewing`. The server checks the
-   sender and the agreement from memory that is at most one second old, and hands the view to the viewers of every API process. It
-   stores no view and does not look into it.
-3. **Viewers.** A viewer opens a read-only socket with the viewing id. It can send nothing, holds no seat and has no row in the
-   database. The guest booking watch (`register-guest-booking-watch.ts`) is the pattern.
-4. **Page parts.** Shared React parts for the agreement and for the viewer, and a list of rooms whose players all chose
-   to be listed.
+   sender and the agreement from memory that is at most one second old, and hands the view to the viewers of every API
+   process. It stores no view and does not look into it.
+3. **Viewers.** A viewer opens a read-only socket with the viewing id. It can send nothing, holds no seat and has no row in
+   the database. The guest booking watch (`register-guest-booking-watch.ts`) is the pattern.
+4. **Page parts.** Shared React parts for the agreement and for the viewer, and a list of rooms whose players all chose to
+   be listed. That is a separate choice, never part of the agreement to view by link.
 
 Whether the view passes through the server or straight between browsers is put to the maintainer. Slice 1 is the same either way.
 For the question: a Bun server that hands a 257-byte view to 50 sockets once a second used 0.35% of one core and about

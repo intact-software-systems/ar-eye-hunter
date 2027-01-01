@@ -6,7 +6,12 @@ import { expect, it } from 'vitest';
 import { createAuthorityHarness } from '../group-state/inbox/group-state-inbox-test-runtime.ts';
 
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
-const record = { roomRef, viewingId: 'viewing-1', agreedPrincipalIds: ['ada', 'ben'] };
+const record = {
+    roomRef,
+    subjectId: 'match-1',
+    viewingId: 'viewing-1',
+    agreements: [{ principalId: 'ada', participationKey: 'stay-1' }, { principalId: 'ben', participationKey: 'stay-1' }]
+};
 
 async function createStoredViewing(value: object) {
     const { runtimeRepository: runtime, repository } = await createAuthorityHarness([]);
@@ -29,9 +34,11 @@ it.each([
     { ...record, roomRef: { ...roomRef, groupId: 'other' } },
     { ...record, extra: true },
     { ...record, viewingId: '' },
-    { ...record, agreedPrincipalIds: [] },
-    { ...record, agreedPrincipalIds: ['ada', 'ada'] },
-    { ...record, agreedPrincipalIds: [1] }
+    { ...record, subjectId: 'two words' },
+    { ...record, agreements: [] },
+    { ...record, agreements: [record.agreements[0], { ...record.agreements[0], participationKey: 'stay-2' }] },
+    { ...record, agreements: [{ principalId: 'ada' }] },
+    { ...record, agreements: [{ ...record.agreements[0], extra: true }] }
 ])('fails closed for a read and for the room\'s deletion on the stored record %j', async (value) => {
     const { viewings, groups } = await createStoredViewing(value);
     await expect(viewings.find(roomRef)).rejects.toThrow();

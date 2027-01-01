@@ -279,18 +279,30 @@ Players trust the host as they trust each other, so use the server for a list wh
 ## Agreeing that a room may be viewed
 
 Players can agree that people outside their room may view it. This is the agreement alone: no view leaves the room yet.
-Use `RallarRoomViewing` from `@shared-web/browser/rooms/viewing/rallar-room-viewing.ts` and create
-`new RallarRoomViewing(rallar, roomRef)`. Call `start()` after entering the room and `stop()` when the page leaves it.
-`onChange(listener)` delivers the current state, which the class reads again after a room notice, a reconnect and a change
-of who is in the room.
+Use `RallarRoomViewing` from `@shared-web/browser/rooms/viewing/rallar-room-viewing.ts` and create `new
+RallarRoomViewing(rallar, roomRef)`. Call `start()` after entering the room and `stop()` when the page leaves it.
+`onChange(listener)` delivers the current state, which the class reads again after a room notice, a reconnect and a
+change of who is in the room.
 
-A present player calls `agree()` or `withdraw()` for themselves. Guests can; spectators cannot, and nobody can agree for
-somebody else. The viewing is open while every present player has agreed. A player who enters without having agreed
-therefore closes it until they agree or leave.
+To agree means that whoever gets the link may view. It is no agreement to appear in a public list; that will need its
+own separate choice, so say so on the page.
 
-A member reads `{ agreed, agreedCount, playerCount, open, viewingId }`. The counts name nobody. `viewingId` is given to present
-players, and only while the viewing is open. A withdrawal ends that id for good: when the players agree again, the viewing
-has another one. An agreement lasts through a lost connection, and the record is deleted with the room.
+A present player calls `agree(subjectId)` for themselves. The subject is an id that the app chooses for what it would
+show, for example the match: up to 128 letters, digits and `. _ : @ -`. Agreeing to another subject starts from nothing,
+with a new link and only that player's agreement. Call it only for what the page shows now. A player whose page is
+behind gets a refusal in `error`. Guests can agree; spectators cannot, and nobody can agree for somebody else.
+
+The viewing is open while every player of the room has agreed, also those who are away, and at least one is present. A
+player who enters without having agreed therefore closes it until they agree or leave. Losing the connection changes no
+agreement. Leaving the room, returning to it, becoming a spectator or getting another role ends the player's agreement,
+so they have to agree again.
+
+Every member calls `withdraw()` to take their agreement back, also as a spectator. It is sent after an agreement that is
+still on its way. When it could not be sent, `error` says so; call it again.
+
+A member reads `{ subjectId, agreed, agreedCount, playerCount, open, viewingId }`. The counts name nobody. `viewingId`
+is given to present players, and only while the viewing is open. A withdrawal ends that id for good: when the players
+agree again, the viewing has another one. The record is deleted with the room.
 
 ## Temporary games and pickup events
 
