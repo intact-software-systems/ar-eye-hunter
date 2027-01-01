@@ -254,9 +254,7 @@ export class WsQueueBoxClientService {
     private readonly directMessages: WsQueueBoxClientDirectMessages;
     private readonly inboundRuntime: ALInboundMessageRuntime;
     private readonly heldArrivals: WsQueueBoxClientHeldArrivals;
-    private readonly unheardMessages = new WsQueueBoxClientUnheardMessages({
-        handOver: async (unheard) => await this.handOverUnheardMessage(unheard)
-    });
+    private readonly unheardMessages: WsQueueBoxClientUnheardMessages;
     private readonly noneKeptReporter: ALNoneKeptReporter;
     private onNoneKept: ((report: ALNoneKeptReport) => void) | undefined;
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
@@ -288,10 +286,11 @@ export class WsQueueBoxClientService {
             send: (report) => this.sendLive(report) === 'sent'
         });
         this.inboundRuntime = this.createInboundRuntime(dependencies.inboundRuntime);
-        this.heldArrivals = new WsQueueBoxClientHeldArrivals({
-            hasConsumer: (message) => this.hasInboxConsumer(message),
-            admit: async (message) =>
-                await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' })
+        this.heldArrivals = this.createHeldArrivals(dependencies.inboundRuntime);
+        this.unheardMessages = new WsQueueBoxClientUnheardMessages({
+            hasConsumer: () => !this.closed && this.onAnyInboxMessageCallbacks.size > 0,
+            handOver: async (message) => await this.notifyAnyInboxConsumers(message),
+            expiryClock: dependencies.inboundRuntime.clock
         });
         this.directMessages = this.createDirectMessages(dependencies.inboundRuntime);
     }
@@ -376,6 +375,17 @@ export class WsQueueBoxClientService {
                 diagnostics: this.dependencies.inboundDiagnostics
             }
         );
+    }
+
+    private createHeldArrivals(resources: ALInboundMessageRuntime.Resources): WsQueueBoxClientHeldArrivals {
+        return new WsQueueBoxClientHeldArrivals({
+            hasConsumer: (message) => this.hasInboxConsumer(message),
+            admit: async (message) =>
+                await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' }),
+            expiryClock: resources.clock,
+            workerId: resources.effectWorkerId,
+            diagnostics: this.dependencies.inboundDiagnostics
+        });
     }
 
     private createDirectMessages(resources: ALInboundMessageRuntime.Resources): WsQueueBoxClientDirectMessages {
@@ -571,8 +581,6 @@ export class WsQueueBoxClientService {
 
     async close(code?: number, reason?: string): Promise<void> {
         this.closed = true;
-        this.heldArrivals.clear();
-        this.unheardMessages.clear();
         this.disableReconnect();
         const disposals = [this.outboundRuntime.dispose(), this.inboundRuntime.dispose()];
         const failures: Error[] = [];
@@ -728,29 +736,29 @@ export class WsQueueBoxClientService {
         return consumer?.takes?.(message) === false ? undefined : consumer;
     }
 
-    /** The ALL_IN consumer if it takes the message, then every any-message consumer; one that throws ends the pass. */
+    /**
+     * The ALL_IN consumer if it takes the message, then every any-message consumer; one that throws ends the pass. The
+     * application may have left since the message was admitted: a room event the state cache took is kept for its return,
+     * and a message nobody took is asked for again.
+     */
     private async dispatchInboxEntry(entry: ResourceEntry): Promise<void | 'retry'> {
         const message = decodePersistedALMessage(entry.resource);
         this.requireInboxDeliveryTime(entry, message);
-        await this.resolveTakingInboxConsumer(message)?.onMessage(message, entry);
-        if (this.onAnyInboxMessageCallbacks.size === 0 && this.onAllInboxMessagesCallback?.takes !== undefined) {
-            this.unheardMessages.keep({ message, entry });
+        const taking = this.resolveTakingInboxConsumer(message);
+        await taking?.onMessage(message, entry);
+        await this.unheardMessages.release();
+        if (this.onAnyInboxMessageCallbacks.size === 0) {
+            if (taking === undefined) {
+                return 'retry';
+            }
+            if (message.payload.typeId === AppTopics.groupStateEvent) {
+                this.unheardMessages.keep(message);
+            }
             return;
         }
-        await this.unheardMessages.release();
         for (const callback of this.onAnyInboxMessageCallbacks.values()) {
             if (this.closed) {
                 return 'retry';
-            }
-            this.requireInboxDeliveryTime(entry, message);
-            await callback.onMessage(message, entry);
-        }
-    }
-
-    private async handOverUnheardMessage({ message, entry }: WsQueueBoxClientUnheardMessages.Message): Promise<void> {
-        for (const callback of this.onAnyInboxMessageCallbacks.values()) {
-            if (this.closed) {
-                return;
             }
             this.requireInboxDeliveryTime(entry, message);
             await callback.onMessage(message, entry);

@@ -16,8 +16,10 @@ import {
 } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import { newALBroadcastMessage, newALEventRoute, newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
 import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
+import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
@@ -51,6 +53,7 @@ const ROOM = {
     workspaceId: DEFAULT_STATE_WORKSPACE_ID,
     groupId: 'room-1'
 };
+const SLOW_APP = 'slow-app';
 const SETTLE_MS = 800;
 const CLOCK_STEP_MS = 20;
 /** A pass of the worker reads its three statuses. */
@@ -230,6 +233,144 @@ describe('the WS inbox while a page connects', () => {
             confirmed: [message.id.msgId]
         });
     });
+
+    it('hands the app a room event also after more snapshots than a session keeps', async () => {
+        const connecting = await openConnectingClient();
+        const app = createAppInbox(AppTopics.groupStateEvent);
+        const event = createRoomEvent();
+        const view = createCoMemberView();
+
+        for (let index = 0; index <= AL_VOLATILE_SESSION_LIMITS.maxAdmissions; index += 1) {
+            await connecting.service.acceptIncomingMessage(createCoMemberViewPages(view)[0]);
+            await advance(CLOCK_STEP_MS);
+        }
+        await accept(connecting.service, event);
+        await advance(SETTLE_MS);
+        app.attachTo(connecting.service);
+        await advance(SETTLE_MS);
+
+        expect(app.received).toEqual([event.id.msgId]);
+    });
+
+    it('hands over no room event that expired while it waited, and reports no failure', async () => {
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(() => errors.mockRestore());
+        const connecting = await openConnectingClient();
+        const app = createAppInbox(AppTopics.groupStateEvent);
+
+        await accept(connecting.service, createRoomEvent(2_000));
+        await advance(2_500);
+        app.attachTo(connecting.service);
+        await advance(SETTLE_MS);
+
+        expect(app.received).toEqual([]);
+        expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('keeps a later room event behind the hand-over of an earlier one', async () => {
+        const connecting = await openConnectingClient();
+        const [first, second] = [createRoomEvent(), createRoomEvent()];
+        await accept(connecting.service, first);
+        await advance(SETTLE_MS);
+
+        const app = attachSlowApp(connecting.service);
+        await accept(connecting.service, second);
+        await advance(SETTLE_MS);
+        const handedWhileSlow = [...app.handed];
+        app.finish();
+        await advance(SETTLE_MS);
+
+        expect(handedWhileSlow).toEqual([first.id.msgId]);
+        expect(app.handed).toEqual([first.id.msgId, second.id.msgId]);
+    });
+
+    it('hands over the next room events when a listener throws on the first', async () => {
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(() => errors.mockRestore());
+        const connecting = await openConnectingClient();
+        const [failing, next, later] = [createRoomEvent(), createRoomEvent(), createRoomEvent()];
+        await accept(connecting.service, failing);
+        await accept(connecting.service, next);
+        await advance(SETTLE_MS);
+
+        const received: string[] = [];
+        connecting.service.onAnyInboxMessageDo('app', {
+            onMessage: async (message) => {
+                if (message.id.msgId === failing.id.msgId) {
+                    throw new Error('The listener failed');
+                }
+                received.push(message.id.msgId);
+            }
+        });
+        await accept(connecting.service, later);
+        await advance(SETTLE_MS);
+
+        expect(received).toEqual([next.id.msgId, later.id.msgId]);
+        expect(errors).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the room events a detached app was not handed for the next attachment, with those that came since', async () => {
+        const connecting = await openConnectingClient();
+        const [first, second, third] = [createRoomEvent(), createRoomEvent(), createRoomEvent()];
+        await accept(connecting.service, first);
+        await accept(connecting.service, second);
+        await advance(SETTLE_MS);
+
+        const detached = attachSlowApp(connecting.service);
+        await accept(connecting.service, third);
+        await advance(SETTLE_MS);
+        connecting.service.removeAnyInboxMessageCallback(SLOW_APP);
+        detached.finish();
+        await advance(SETTLE_MS);
+        const app = createAppInbox(AppTopics.groupStateEvent);
+        app.attachTo(connecting.service);
+        await advance(SETTLE_MS);
+
+        expect({ detached: detached.handed, next: app.received }).toEqual({
+            detached: [first.id.msgId],
+            next: [second.id.msgId, third.id.msgId]
+        });
+    });
+
+    it('hands a stored message to the next client when the app left before it got it', async () => {
+        const left = await openConnectingClient();
+        const message = createArrival('stored', 90_000, 'local-inbox');
+        await accept(left.service, createRoomEvent());
+        await advance(SETTLE_MS);
+
+        const detached = attachSlowApp(left.service);
+        await accept(left.service, message);
+        await advance(SETTLE_MS);
+        left.service.removeAnyInboxMessageCallback(SLOW_APP);
+        const closed = left.service.close(1000, 'left');
+        detached.finish();
+        await advance(SETTLE_MS);
+        await closed;
+        expect(detached.handed).not.toContain(message.id.msgId);
+
+        const next = await openConnectingClient();
+        const app = createAppInbox();
+        app.attachTo(next.service);
+        await advance(60_000);
+        expect(app.received).toEqual([message.id.msgId]);
+    });
+
+    it('hands nothing that waited to an app once its client is closed', async () => {
+        const connecting = await openConnectingClient();
+        const [first, second] = [createRoomEvent(), createRoomEvent()];
+        await accept(connecting.service, first);
+        await accept(connecting.service, second);
+        await advance(SETTLE_MS);
+
+        const app = attachSlowApp(connecting.service);
+        await advance(SETTLE_MS);
+        const closed = connecting.service.close(1000, 'left');
+        app.finish();
+        await advance(SETTLE_MS);
+        await closed;
+
+        expect(app.handed).toEqual([first.id.msgId]);
+    });
 });
 
 /** Advances the clock in steps and lets the memory IndexedDB, which answers in real turns, answer between them. */
@@ -295,11 +436,24 @@ function createAppInbox(typeId = 'chat.message.v1'): AppInbox {
     };
 }
 
+/** An app whose listener does not return until it is told to finish. */
+function attachSlowApp(service: WsQueueBoxClientService): { readonly handed: readonly string[]; readonly finish: () => void; } {
+    const handed: string[] = [];
+    const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+    service.onAnyInboxMessageDo(SLOW_APP, {
+        onMessage: async (message) => {
+            handed.push(message.id.msgId);
+            await finished;
+        }
+    });
+    return { handed, finish };
+}
+
 async function accept(service: WsQueueBoxClientService, message: ALMessage): Promise<void> {
     expect((await service.acceptIncomingMessage(message)).right).toMatchObject({ kind: expect.stringMatching(/^(admitted|pending-admission)$/u) });
 }
 
-function createArrival(resourceId: string, ttlMs = 90_000): ALMessage {
+function createArrival(resourceId: string, ttlMs = 90_000, durability: ALDurabilityAlgo = 'volatile'): ALMessage {
     return newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'server',
@@ -307,7 +461,7 @@ function createArrival(resourceId: string, ttlMs = 90_000): ALMessage {
         toPeerId: clientData.sessionId,
         typeId: 'chat.message.v1',
         resource: {},
-        options: { ttlMs, ack: 'receiver', reliability: 'at-least-once' }
+        options: { ttlMs, ack: 'receiver', reliability: 'at-least-once', qos: { durability: { algo: durability } } }
     });
 }
 
@@ -326,7 +480,7 @@ function createOrderedArrival(seq: number): ALMessage {
 }
 
 /** The second revision of a room whose first one the state cache holds. */
-function createRoomEvent(): ALMessage {
+function createRoomEvent(ttlMs = 90_000): ALMessage {
     const first = createGroupSnapshot({ ...ROOM, sessionIds: [clientData.sessionId, 'session-b'], snapshotVersion: 1 });
     setGroupStateSnapshot(first);
     return newALBroadcastMessage({
@@ -339,7 +493,7 @@ function createRoomEvent(): ALMessage {
             withGroupCausalRevision(first, { groupRevision: 2, presenceRevision: 2 }),
             first.causalRevision
         ),
-        options: { groupRef: ROOM, ttlMs: 90_000, ack: 'receiver', reliability: 'at-least-once' }
+        options: { groupRef: ROOM, ttlMs, ack: 'receiver', reliability: 'at-least-once' }
     });
 }
 

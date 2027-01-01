@@ -2,6 +2,8 @@ import { expect, test, type BrowserContext, type Page, type Route } from '@playw
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+
 import {
     expectFullStackApiReady,
     loginThroughUi,
@@ -40,15 +42,16 @@ test.describe('messages that come while a page connects', () => {
                     await receiver.reload();
                 }
                 const heldReads = await holdStateReads(receiver);
+                const confirmedMsgIds = observeConfirmedMsgIds(receiver);
                 const receiverId = await startConnect(receiver);
                 await expect.poll(() => heldReads.length, { timeout: 20_000 }).toBeGreaterThan(0);
 
                 const sent = await sendNotes(sender, receiverId);
-                await receiver.waitForTimeout(HELD_CONNECT_MS);
-                const confirmed = await sent.evaluate((handles) =>
-                    handles.map((handle) => handle.lifecycle().evidence.confirmedRecipientPeerIds)
+                const sentMsgIds = await sent.evaluate((handles) =>
+                    handles.map((handle) => handle.lifecycle().msgId).sort()
                 );
-                expect(confirmed).toEqual(Array.from({ length: MESSAGES }, () => []));
+                await receiver.waitForTimeout(HELD_CONNECT_MS);
+                expect(confirmedMsgIds.filter((msgId) => sentMsgIds.includes(msgId))).toEqual([]);
                 expect(await readReceived(receiver)).toEqual([]);
 
                 await receiver.unroute('**/*');
@@ -56,10 +59,11 @@ test.describe('messages that come while a page connects', () => {
                 await finishConnect(receiver);
                 await expect.poll(async () => [...await readReceived(receiver)].sort(), { timeout: 30_000 })
                     .toEqual(Array.from({ length: MESSAGES }, (_, index) => `note-${index}`));
-                await expect.poll(
-                    async () => await sent.evaluate((handles) => handles.map((handle) => handle.lifecycle().state)),
-                    { timeout: 30_000 }
-                ).toEqual(Array.from({ length: MESSAGES }, () => 'acknowledged'));
+                // Read at the receiver: a server's memory sweep can refuse its confirmation of a unicast without a room.
+                await expect.poll(() => confirmedMsgIds.filter((msgId) => sentMsgIds.includes(msgId)).sort(), {
+                    timeout: 30_000
+                })
+                    .toEqual(sentMsgIds);
                 expect(await readReceived(receiver)).toHaveLength(MESSAGES);
             }
             finally {
@@ -81,6 +85,19 @@ async function holdStateReads(page: Page): Promise<readonly Route[]> {
         await route.fallback();
     });
     return held;
+}
+
+/** The messages the page confirms from now on, in the order it does, on each socket it opens. */
+function observeConfirmedMsgIds(page: Page): readonly string[] {
+    const confirmed: string[] = [];
+    page.on('websocket', (socket) =>
+        socket.on('framesent', ({ payload }) => {
+            const control = parseALControlMessage(JSON.parse(payload.toString()));
+            if (control?.type === 'ack') {
+                confirmed.push(control.payload.ackedMsgId);
+            }
+        }));
+    return confirmed;
 }
 
 async function openPage(context: BrowserContext, username: string): Promise<Page> {

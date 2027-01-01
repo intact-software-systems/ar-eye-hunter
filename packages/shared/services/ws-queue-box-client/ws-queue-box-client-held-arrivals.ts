@@ -1,10 +1,13 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import { toALMessageEnvelopeBytes } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
-import { AL_VOLATILE_SESSION_LIMITS } from '../../alm/volatile-budget/al-volatile-session-budget.ts';
+import {
+    recordALInboundAdmissionOutcome,
+    type ALInboundRuntimeDiagnosticsSink
+} from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
+import { WsQueueBoxClientWaitingMessages } from './ws-queue-box-client-waiting-messages.ts';
 
 export namespace WsQueueBoxClientHeldArrivals {
     export type Admission = Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>;
@@ -13,6 +16,10 @@ export namespace WsQueueBoxClientHeldArrivals {
         /** Whether a consumer registered now takes the message. */
         readonly hasConsumer: (message: ALMessage) => boolean;
         readonly admit: (message: ALMessage) => Promise<Admission>;
+        /** The clock the admission judges message deadlines by. */
+        readonly expiryClock: ALInboundMessageRuntime.Clock;
+        readonly workerId: string;
+        readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
     }
 }
 
@@ -25,33 +32,19 @@ export namespace WsQueueBoxClientHeldArrivals {
  */
 export class WsQueueBoxClientHeldArrivals {
     private readonly dependencies: WsQueueBoxClientHeldArrivals.Dependencies;
-    /** By sender and message id, in the order of their first copies. */
-    private readonly held = new Map<string, ALMessage>();
-    private heldBytes = 0;
+    private readonly held: WsQueueBoxClientWaitingMessages;
     private releasing = false;
 
     constructor(dependencies: WsQueueBoxClientHeldArrivals.Dependencies) {
         this.dependencies = dependencies;
+        this.held = new WsQueueBoxClientWaitingMessages(dependencies.expiryClock);
     }
 
     async accept(message: ALMessage): Promise<WsQueueBoxClientHeldArrivals.Admission> {
         if (!this.releasing && this.dependencies.hasConsumer(message)) {
             return await this.dependencies.admit(message);
         }
-        const key = JSON.stringify([message.id.senderId, message.id.msgId]);
-        if (!this.held.has(key)) {
-            const bytes = toALMessageEnvelopeBytes(message);
-            if (!this.hasRoomFor(bytes)) {
-                return Either.ofRight({
-                    kind: 'not-admitted',
-                    reason: 'overloaded',
-                    dropReasonCode: 'overloaded'
-                });
-            }
-            this.held.set(key, message);
-            this.heldBytes += bytes;
-        }
-        return Either.ofRight({ kind: 'pending-admission' });
+        return this.held.add(message) ? Either.ofRight({ kind: 'pending-admission' }) : this.refuse(message);
     }
 
     /** Admits what the consumers registered now take. Never rejects: one that fails stays unconfirmed. */
@@ -71,24 +64,23 @@ export class WsQueueBoxClientHeldArrivals {
         this.releasing = false;
     }
 
-    clear(): void {
-        this.held.clear();
-        this.heldBytes = 0;
-    }
-
     private takeNext(): ALMessage | undefined {
-        for (const [key, message] of this.held) {
-            if (this.dependencies.hasConsumer(message)) {
-                this.held.delete(key);
-                this.heldBytes -= toALMessageEnvelopeBytes(message);
-                return message;
-            }
-        }
-        return undefined;
+        return this.held.takeNext(this.dependencies.hasConsumer);
     }
 
-    private hasRoomFor(bytes: number): boolean {
-        return this.held.size < AL_VOLATILE_SESSION_LIMITS.maxAdmissions &&
-            this.heldBytes + bytes <= AL_VOLATILE_SESSION_LIMITS.maxBytes;
+    private refuse(message: ALMessage): WsQueueBoxClientHeldArrivals.Admission {
+        const refused: WsQueueBoxClientHeldArrivals.Admission = Either.ofRight({
+            kind: 'not-admitted',
+            reason: 'overloaded',
+            dropReasonCode: 'overloaded'
+        });
+        recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
+            workerId: this.dependencies.workerId,
+            msg: message,
+            carrier: 'ws',
+            fromPeerId: message.id.senderId,
+            admitted: refused
+        });
+        return refused;
     }
 }

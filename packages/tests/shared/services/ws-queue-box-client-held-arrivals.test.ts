@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
+import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { WsQueueBoxClientHeldArrivals } from '@shared/services/ws-queue-box-client/ws-queue-box-client-held-arrivals.ts';
 
+const CREATED_AT_MS = 1_000;
+const EXPIRES_AT_MS = 31_000;
+const LARGE_TEXT = 'x'.repeat(60_000);
+
 describe('the arrivals a WS client holds until a consumer takes them', () => {
     it('are admitted one after another in the order they came, later ones behind them', async () => {
         const session = createHeldArrivals();
-        const [first, second, third] = ['a', 'b', 'c'].map(createArrival);
+        const [first, second, third] = ['a', 'b', 'c'].map((id) => createArrival(id));
         await session.held.accept(first);
         await session.held.accept(second);
 
@@ -24,7 +30,7 @@ describe('the arrivals a WS client holds until a consumer takes them', () => {
     it('stay held while another kind is let in, and one that fails does not stop the next', async () => {
         const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
         const session = createHeldArrivals();
-        const [waiting, failing, last] = ['waiting', 'failing', 'last'].map(createArrival);
+        const [waiting, failing, last] = ['waiting', 'failing', 'last'].map((id) => createArrival(id));
         for (const message of [waiting, failing, last]) {
             await session.held.accept(message);
         }
@@ -40,24 +46,77 @@ describe('the arrivals a WS client holds until a consumer takes them', () => {
         errors.mockRestore();
     });
 
-    it('count each message once, and past the bound a new one is neither kept nor admitted', async () => {
+    it('count each message once, and past the bound a new one is neither kept nor admitted, and its refusal is recorded', async () => {
         const session = createHeldArrivals();
-        const arrivals = Array.from({ length: AL_VOLATILE_SESSION_LIMITS.maxAdmissions }, (_, index) => createArrival(`${index}`));
-        for (const message of [...arrivals, ...arrivals]) {
-            expect((await session.held.accept(message)).right).toEqual({ kind: 'pending-admission' });
-        }
-        expect((await session.held.accept(createArrival('over'))).right).toMatchObject({ kind: 'not-admitted', reason: 'overloaded' });
+        await fillWithMessages(session.held);
+        const over = createArrival('over');
 
-        session.held.clear();
+        expect((await session.held.accept(over)).right).toMatchObject({ kind: 'not-admitted', reason: 'overloaded' });
+        expect(session.outcomes).toEqual([
+            expect.objectContaining({
+                kind: 'admission-outcome',
+                workerId: 'worker',
+                msgId: over.id.msgId,
+                carrier: 'ws',
+                fromPeerId: 'server',
+                outcome: 'rejected',
+                reason: 'overloaded'
+            })
+        ]);
+    });
+
+    it('make room for a new one once they expired', async () => {
+        const session = createHeldArrivals();
+        await fillWithMessages(session.held);
+        session.nowMs = EXPIRES_AT_MS - 1;
+        const live = createArrival('live', EXPIRES_AT_MS + 30_000);
+        expect((await session.held.accept(live)).right).toMatchObject({ kind: 'not-admitted' });
+
+        session.nowMs = EXPIRES_AT_MS;
+        expect((await session.held.accept(live)).right).toEqual({ kind: 'pending-admission' });
         session.consumes = () => true;
         await session.held.release();
-        expect(session.admitted).toEqual([]);
+
+        expect(session.admitted).toEqual([live.id.msgId]);
+    });
+
+    it('take no more bytes than a session may keep, and give them back once they are admitted', async () => {
+        const session = createHeldArrivals();
+        const admittedAtOnce = await fillWithBytes(session.held);
+        expect(admittedAtOnce).toBeLessThan(AL_VOLATILE_SESSION_LIMITS.maxAdmissions);
+
+        session.consumes = () => true;
+        await session.held.release();
+        session.consumes = () => false;
+
+        expect(await fillWithBytes(session.held)).toBe(admittedAtOnce);
     });
 });
+
+/** Each message is sent twice, and a copy takes no place of its own. */
+async function fillWithMessages(held: WsQueueBoxClientHeldArrivals): Promise<void> {
+    const arrivals = Array.from({ length: AL_VOLATILE_SESSION_LIMITS.maxAdmissions }, (_, index) => createArrival(`${index}`));
+    for (const message of [...arrivals, ...arrivals]) {
+        expect((await held.accept(message)).right).toEqual({ kind: 'pending-admission' });
+    }
+}
+
+/** Answers how many large messages fitted, which is within one of the byte limit. */
+async function fillWithBytes(held: WsQueueBoxClientHeldArrivals): Promise<number> {
+    for (let count = 0;; count += 1) {
+        const message = createArrival('large', EXPIRES_AT_MS, LARGE_TEXT);
+        if ((await held.accept(message)).right?.kind === 'not-admitted') {
+            expect(Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / toALMessageEnvelopeBytes(message))).toBe(count);
+            return count;
+        }
+    }
+}
 
 interface HeldArrivalsSession {
     readonly held: WsQueueBoxClientHeldArrivals;
     readonly admitted: string[];
+    readonly outcomes: ALInboundRuntimeDiagnosticsEvent[];
+    nowMs: number;
     mostAtOnce: number;
     consumes: (message: ALMessage) => boolean;
     fails: (message: ALMessage) => boolean;
@@ -78,9 +137,14 @@ function createHeldArrivals(): HeldArrivalsSession {
                 }
                 session.admitted.push(message.id.msgId);
                 return Either.ofRight({ kind: 'admitted' });
-            }
+            },
+            expiryClock: { nowMs: () => session.nowMs },
+            workerId: 'worker',
+            diagnostics: (event) => session.outcomes.push(event)
         }),
         admitted: [],
+        outcomes: [],
+        nowMs: CREATED_AT_MS,
         mostAtOnce: 0,
         consumes: () => false,
         fails: () => false
@@ -88,14 +152,14 @@ function createHeldArrivals(): HeldArrivalsSession {
     return session;
 }
 
-function createArrival(resourceId: string): ALMessage {
+function createArrival(resourceId: string, expiresAtMs = EXPIRES_AT_MS, resource = ''): ALMessage {
     return newALUnicastMessage({
-        createdAtEpochMs: 1_000,
+        createdAtEpochMs: CREATED_AT_MS,
         senderId: 'server',
         route: { topicId: 'chat', resourceId, contextId: 'conversation' },
         toPeerId: 'self',
         typeId: 'chat.message.v1',
-        resource: {},
-        options: { ttlMs: 30_000 }
+        resource,
+        options: { ttlMs: expiresAtMs - CREATED_AT_MS }
     });
 }

@@ -1,71 +1,55 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { toALMessageEnvelopeBytes } from '../../al-contracts/al-message-resource-limits.ts';
-import { AL_VOLATILE_SESSION_LIMITS } from '../../alm/volatile-budget/al-volatile-session-budget.ts';
-import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
+import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import { toError } from '../../resilience/to-error.ts';
+import { WsQueueBoxClientWaitingMessages } from './ws-queue-box-client-waiting-messages.ts';
 
 export namespace WsQueueBoxClientUnheardMessages {
-    export interface Message {
-        readonly message: ALMessage;
-        readonly entry: ResourceEntry;
-    }
-
     export interface Dependencies {
+        readonly hasConsumer: () => boolean;
         /** Gives one message to every consumer registered now. */
-        readonly handOver: (unheard: Message) => Promise<void>;
+        readonly handOver: (message: ALMessage) => Promise<void>;
+        /** The clock message deadlines are judged by. */
+        readonly expiryClock: ALInboundMessageRuntime.Clock;
     }
 }
 
 /**
- * Keeps what a selective consumer took, and so completed, before any other consumer was registered: the state cache
- * takes a room's events while the page connects, and the application listens to the same events. The first registration
- * hands them over in their order, ahead of every later message. They are completed already, so nothing is confirmed
- * again, and past the bound of what a session keeps in memory a new one is not kept.
+ * Keeps the room events the state cache took, and so completed, while no application listener was registered. They are
+ * handed over in their order, ahead of every later message, for as long as a listener is there. They are confirmed
+ * already, so nothing is confirmed again; one that expired, or that came past the bound, is not handed over.
  */
 export class WsQueueBoxClientUnheardMessages {
     private readonly dependencies: WsQueueBoxClientUnheardMessages.Dependencies;
-    private kept: WsQueueBoxClientUnheardMessages.Message[] = [];
-    private keptBytes = 0;
-    private handingOver: Promise<void> | undefined;
+    private readonly unheard: WsQueueBoxClientWaitingMessages;
+    private handingOver = Promise.resolve();
 
     constructor(dependencies: WsQueueBoxClientUnheardMessages.Dependencies) {
         this.dependencies = dependencies;
+        this.unheard = new WsQueueBoxClientWaitingMessages(dependencies.expiryClock);
     }
 
-    keep(unheard: WsQueueBoxClientUnheardMessages.Message): void {
-        const bytes = toALMessageEnvelopeBytes(unheard.message);
-        if (
-            this.kept.length < AL_VOLATILE_SESSION_LIMITS.maxAdmissions &&
-            this.keptBytes + bytes <= AL_VOLATILE_SESSION_LIMITS.maxBytes
-        ) {
-            this.kept.push(unheard);
-            this.keptBytes += bytes;
-        }
+    keep(message: ALMessage): void {
+        this.unheard.add(message);
     }
 
-    /** Settles once every kept message was handed over, and never rejects. */
+    /** Settles once every kept message was handed over or no consumer is left, and never rejects. */
     async release(): Promise<void> {
-        this.handingOver ??= this.handOverKept().finally(() => {
-            this.handingOver = undefined;
-        });
+        this.handingOver = this.handingOver.then(async () => await this.handOverKept()).catch(logHandOverFailure);
         await this.handingOver;
     }
 
-    clear(): void {
-        this.kept = [];
-        this.keptBytes = 0;
-    }
-
     private async handOverKept(): Promise<void> {
-        const kept = this.kept;
-        this.clear();
-        for (const unheard of kept) {
-            try {
-                await this.dependencies.handOver(unheard);
-            }
-            catch (caught) {
-                console.error('A message the page took while it connected could not be handed on', toError(caught));
-            }
+        for (let message = this.takeNext(); message !== undefined; message = this.takeNext()) {
+            await this.dependencies.handOver(message).catch(logHandOverFailure);
         }
     }
+
+    private takeNext(): ALMessage | undefined {
+        this.unheard.removeExpired();
+        return this.unheard.takeNext(this.dependencies.hasConsumer);
+    }
+}
+
+function logHandOverFailure(caught: unknown): void {
+    console.error('A message the page took while it connected could not be handed on', toError(caught));
 }
