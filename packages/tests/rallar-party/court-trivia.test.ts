@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 
 import { triviaGame } from '../../../apps/rallar-party/server/trivia-game.ts';
-import { decodeTriviaView, triviaScope } from '../../../apps/rallar-party/trivia.ts';
+import { decodeTriviaView, receivedTriviaAction, triviaScope } from '../../../apps/rallar-party/trivia.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 const room = { ...triviaScope, groupId: 'quiz' };
@@ -37,9 +37,46 @@ const court = { snapshot, sessionId: 'seat-b', state: null, revision: 0, now: 35
 const start = { kind: 'start' };
 const answer = { kind: 'answer', matchId: 'assigned', position: 1, letter: 'B' };
 
-it('opens only for six admitted players and recovers the same private answer and question deadline', () => {
-    const partial = { ...snapshot, activeSessions: snapshot.activeSessions.slice(0, 5) };
-    expect(triviaGame.compute({ ...court, snapshot: partial }, start, 'random').left).toBeDefined();
+function playToEnd(turn: typeof court) {
+    let state = triviaGame.compute(turn, start, 'random').right!;
+    for (const position of [1, 2, 3, 4, 5]) {
+        state = triviaGame.decode(encodeJsonWireValue(triviaGame.clock!.close(state, snapshot)), room);
+        if (position < 5) {
+            const advance = { kind: 'advance', matchId: 'assigned', position };
+            state = triviaGame.compute({ ...turn, state, now: state.closes }, advance, null).right!;
+        }
+    }
+    return state;
+}
+
+it.each([2, 3, 6])('lets any of %i arrived players start the quiz, and only they are in its result', (count) => {
+    const arrived = { ...snapshot, activeSessions: snapshot.activeSessions.slice(0, count) };
+    const state = playToEnd({ ...court, snapshot: arrived });
+    expect(state.result!.standings.map((row) => row.principalId)).toEqual(['a', 'b', 'c', 'd', 'e', 'f'].slice(0, count));
+});
+
+it('waits for a second player before the quiz can start', () => {
+    const alone = { ...court, snapshot: { ...snapshot, activeSessions: snapshot.activeSessions.slice(1, 2) } };
+    expect(triviaGame.compute(alone, start, 'random').left).toMatch(/at least 2 players/i);
+});
+
+it('tells a latecomer that the quiz started and keeps them out of its answers, turns and result', () => {
+    const arrived = { ...snapshot, activeSessions: snapshot.activeSessions.slice(0, 2) };
+    const state = triviaGame.compute({ ...court, snapshot: arrived }, start, 'random').right!;
+    const late = { ...court, state, sessionId: 'seat-c' };
+    const view = decodeTriviaView(encodeJsonWireValue(triviaGame.view(late)));
+    expect(view).toMatchObject({ waiting: true, missed: true, round: null });
+    expect(receivedTriviaAction(view, start)).toBe(true);
+    for (const action of [start, answer, { kind: 'advance', matchId: 'assigned', position: 1 }]) {
+        expect(triviaGame.compute(late, action, 'random').left).toBeDefined();
+    }
+    const disconnected = { ...court, state, snapshot: { ...snapshot, activeSessions: snapshot.activeSessions.slice(0, 1) } };
+    expect(triviaGame.view(disconnected)).not.toHaveProperty('missed');
+    const played = triviaGame.compute({ ...court, state }, answer, null).right!;
+    expect(triviaGame.clock!.close(played, snapshot)).toMatchObject({ closed: true, players: [{ principalId: 'a' }, { principalId: 'b' }] });
+});
+
+it('recovers the same private answer and question deadline', () => {
     const game = triviaGame.compute(court, start, 'random').right!;
     expect(game).toMatchObject({ matchId: 'assigned', started: 35000, closes: 55000 });
     const answered = triviaGame.compute({ ...court, state: game }, answer, null).right!;

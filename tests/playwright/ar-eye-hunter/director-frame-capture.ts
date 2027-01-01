@@ -1,5 +1,7 @@
 import type { Page, WebSocket } from '@playwright/test';
 
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
+import { bundlePageFrameScript } from '../bundle-page-frame-script.ts';
 import { observeRtcChannels } from '../observe-rtc-channels.ts';
 import {
     toFrameText,
@@ -20,7 +22,7 @@ export interface DirectorMessageMatch {
     readonly kind: DirectorMessageKind;
 }
 
-/** The first frames of each lane and direction, cut short, so a reader can see the wire shape the capture parsed. */
+/** The first frames of each lane and direction, cut short, so a reader can see the JSON the capture parsed. */
 export interface FrameSample {
     readonly lane: string;
     readonly direction: FrameDirection;
@@ -167,8 +169,8 @@ interface RtcLaneFrame {
     bytes: number;
 }
 
-// The three functions below run in the page, beside `observeRtcChannels` and `toFrameText`: the init script carries their
-// source, so each may use only its own arguments, the page's globals, and the other functions the script defines.
+// The three functions below run in the page, beside `observeRtcChannels` and `toFrameText`: the init script carries
+// their source, so each may use only its own arguments, the page's globals, and the other functions the script defines.
 
 function toRtcFrameBytes(payload: FramePayload): number {
     if (typeof payload === 'string') {
@@ -242,18 +244,18 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
 }
 
 /** Installs the RTC capture before the app's code runs, and records the page's WebSocket frames from outside. */
-export function startPageFrameCapture(
+export async function startPageFrameCapture(
     page: Page,
     pageIndex: number,
     topicId: string
-): () => Promise<PageFrameCapture> {
+): Promise<() => Promise<PageFrameCapture>> {
     const config = { topicId, samplesPerLane: SAMPLES_PER_LANE, sampleCharacters: SAMPLE_CHARACTERS };
-    const installed = page.addInitScript({
+    await page.addInitScript({
         content: [
             isJsonObject.toString(),
             findAlmMessages.toString(),
             findDirectorMessages.toString(),
-            toFrameText.toString(),
+            await bundlePageFrameScript(),
             toRtcFrameBytes.toString(),
             createLaneFrameCounter.toString(),
             observeRtcChannels.toString(),
@@ -262,7 +264,6 @@ export function startPageFrameCapture(
     });
     const webSocket = observeWebSocketFrames(page, pageIndex, topicId);
     return async () => {
-        await installed;
         const rtc = await page.evaluate(() => {
             const records = (window as Window & { __directorFrameCapture?: PageCaptureRecords; })
                 .__directorFrameCapture;
@@ -314,7 +315,7 @@ function observeWebSocketFrames(page: Page, pageIndex: number, topicId: string) 
     const lanes = new Map<string, { frames: number; bytes: number; sockets: Set<WebSocket>; }>();
     const record = (socket: WebSocket, direction: FrameDirection, payload: string | Buffer): void => {
         const atEpochMs = Date.now();
-        const text = typeof payload === 'string' ? payload : payload.toString('utf8');
+        const text = toALJsonText(payload.toString());
         const bytes = Buffer.byteLength(payload);
         const key = `${direction}|${Math.floor(atEpochMs / 1_000)}`;
         const lane = lanes.get(key) ?? { frames: 0, bytes: 0, sockets: new Set<WebSocket>() };

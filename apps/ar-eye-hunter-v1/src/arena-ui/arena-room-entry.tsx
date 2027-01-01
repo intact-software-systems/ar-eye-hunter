@@ -1,6 +1,6 @@
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
 import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
-import { isRoomEntryRefused } from '@shared-web/browser/rooms/entry/is-room-entry-refused.ts';
+import { RoomEntryStatus } from '@shared-react/disconnection/room-entry-status.tsx';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import {
     useEffect,
@@ -43,7 +43,6 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
             void arenaRoomEntry.resume();
         }
     };
-    const destination = entry.destination?.roomRef.groupId;
     return (
         <section className="panel stack" aria-label="Shared room entry">
             <h3>Enter a shared arena</h3>
@@ -67,10 +66,28 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
                 submit={submit}
                 joining={entry.status === 'joining'}
             />
+            <ArenaRoomEntryStatus arena={arena} entry={entry} />
+            <ArenaRecentRooms arena={arena} joining={entry.status === 'joining'} />
+        </section>
+    );
+}
+
+interface ArenaRoomEntryStatusProps extends ArenaRoomEntryProps {
+    readonly entry: RallarRoomEntry.State;
+}
+
+function ArenaRoomEntryStatus({ arena, entry }: ArenaRoomEntryStatusProps) {
+    const destination = entry.destination?.roomRef.groupId;
+    return (
+        <>
             {destination && entry.status !== 'entered' && (
                 <p>{!arena.session ? `Sign in to enter ${destination}.` : `Room destination: ${destination}`}</p>
             )}
-            <ArenaRoomEntryStatus entry={entry} rejoining={arena.connectionState === 'rejoining'} />
+            <RoomEntryStatus
+                entry={entry}
+                rejoining={arena.connectionState === 'rejoining'}
+                enteringText="Entering the arena…"
+            />
             {entry.status !== 'idle' && entry.status !== 'entered' && (
                 <div className="room-actions">
                     {entry.status === 'failed' && arena.session && (
@@ -84,26 +101,6 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
                     <button type="button" onClick={() => arenaRoomEntry.cancel()}>Cancel room entry</button>
                 </div>
             )}
-            <ArenaRecentRooms arena={arena} joining={entry.status === 'joining'} />
-        </section>
-    );
-}
-
-interface ArenaRoomEntryStatusProps {
-    readonly entry: RallarRoomEntry.State;
-    readonly rejoining: boolean;
-}
-
-function ArenaRoomEntryStatus({ entry, rejoining }: ArenaRoomEntryStatusProps) {
-    // One attempt's failure is not the last word while the page goes on trying.
-    if (rejoining && entry.destination && !isRoomEntryRefused(entry.failure)) {
-        return <p role="status">No connection to the room right now. Still trying to connect you…</p>;
-    }
-    return (
-        <>
-            {entry.status === 'joining' && <p role="status">Entering the arena…</p>}
-            {entry.status === 'entered' && <p aria-live="polite">Entered {entry.destination?.roomRef.groupId}.</p>}
-            {entry.failure && <p role="alert">{entry.failure.message}</p>}
         </>
     );
 }

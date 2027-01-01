@@ -7,11 +7,10 @@ import {
 } from '../exact-object-decoding.ts';
 import type { GroupScope } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import { isCourtClaimed } from '../room-events/room-event-courts.ts';
-import type { RoomEvent } from '../room-events/room-event.ts';
 
 export interface CourtDestinationPolicy {
-    readonly requireFullCourt?: true;
+    /** The fewest players a result may hold. Without it the result needs every seat. */
+    readonly minimumPlayers?: number;
     readonly destination: GroupScope;
     readonly activity: string;
     readonly capacity: number;
@@ -55,12 +54,9 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
                 'namespace',
                 'storeName'
             ],
-            optional: ['requireFullCourt'],
+            optional: ['minimumPlayers'],
             label: 'Court deployment'
         });
-        if (row.requireFullCourt !== undefined && row.requireFullCourt !== true) {
-            throw new TypeError('Invalid court readiness policy.');
-        }
         const scope = requireRecord(row.destination, 'Court scope');
         requireExactKeys(scope, ['applicationId', 'workspaceId'], 'Court scope');
         const destination = {
@@ -68,6 +64,12 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
             workspaceId: assertValidRallarRouteId(scope.workspaceId)
         };
         requirePositiveInteger(row.capacity, 'Seat count');
+        if (row.minimumPlayers !== undefined) {
+            requirePositiveInteger(row.minimumPlayers, 'Minimum players');
+            if (row.minimumPlayers > row.capacity) {
+                throw new TypeError('A court cannot need more players than it has seats.');
+            }
+        }
         const activity = assertValidRallarRouteId(row.activity);
         if (activities.has(activity)) {
             throw new TypeError('Ambiguous court destination.');
@@ -75,7 +77,7 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
         activities.add(activity);
         requireString(row.protocol, 'Game protocol');
         return {
-            ...(row.requireFullCourt === true && { requireFullCourt: true as const }),
+            ...(row.minimumPlayers !== undefined && { minimumPlayers: row.minimumPlayers }),
             destination,
             activity,
             capacity: row.capacity,
@@ -98,15 +100,4 @@ export function assertDestinationCapacity(
     if (destination && destination.capacity !== seats) {
         throw new TypeError('Unsupported destination seat count.');
     }
-}
-
-export function projectCourtReadiness(
-    court: RoomEvent.Court,
-    courtDestinations: readonly CourtDestinationPolicy[],
-    closed: boolean
-): Pick<RoomEvent.View['courts'][number], 'allClaimed'> {
-    const destination = courtDestinations.find((policy) =>
-        policy.activity === court.activity && policy.capacity === court.capacity
-    );
-    return !closed && destination?.requireFullCourt === true && isCourtClaimed(court) ? { allClaimed: true } : {};
 }

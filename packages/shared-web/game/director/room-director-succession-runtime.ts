@@ -79,12 +79,15 @@ export class RoomDirectorSuccessionRuntime {
     }
 
     /**
-     * An owner's or admin's appointment of `target`, epoch-checked against the appointment it read; a room appointed
-     * without a succession policy is configured first. Answers the room after it, or the refusal.
+     * An owner's, an admin's or the present director's appointment of `target`, epoch-checked against the appointment it
+     * read; a room appointed without a succession policy is configured first, which only an owner or admin may. Answers the room after it, or the refusal.
+     * `signal` stops it until the appointment is asked for; from then on `answerSignal` stops the wait for the answer, and
+     * the room may take the appointment all the same.
      */
     async appoint(
         target: RoomDirectorSuccessionRuntime.Seat,
-        signal: AbortSignal
+        signal: AbortSignal,
+        answerSignal: AbortSignal = signal
     ): Promise<Either<RoomDirectorSuccessionRuntime.Refusal, RoomDirectorOperations.View>> {
         const { rooms, session, policy } = this.dependencies;
         let view = await rooms.readDirector(session.roomRef, { signal });
@@ -101,12 +104,13 @@ export class RoomDirectorSuccessionRuntime {
             }
             view = configured.right;
         }
+        signal.throwIfAborted();
         return await this.sendCommand({
             operation: 'appoint',
             expectedDirectorEpoch: view.appointment?.epoch ?? 0,
             targetPrincipalId: target.principalId,
             targetSessionId: target.sessionId
-        }, signal);
+        }, answerSignal);
     }
 
     private observe(view: RoomDirectorOperations.View): void {

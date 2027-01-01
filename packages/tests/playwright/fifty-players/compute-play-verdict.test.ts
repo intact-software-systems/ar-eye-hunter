@@ -17,7 +17,8 @@ const QUIET_PAGE: PageRecord = {
     serverErrors: 0,
     unansweredClockRequests: 0,
     answersWhileGathering: { clock: [40], other: [200, 900] },
-    answersWhilePlaying: { clock: [], other: [300] }
+    answersWhilePlaying: { clock: [], other: [300] },
+    peerLinks: []
 };
 
 /** The run of one machine of two, in which every room played the whole time. */
@@ -137,6 +138,27 @@ describe('computePlayVerdict', () => {
             .toContain('Machine 2 of 2 left 0 files instead of one.');
         expect(computePlayVerdict([createMachineRun(1), createMachineRun(1), createMachineRun(2)]).failures)
             .toContain('Machine 1 of 2 left 2 files instead of one.');
+    });
+
+    it('tells how the links between the pages of a lost room stood', () => {
+        const link = {
+            state: 'connecting',
+            signalingState: 'have-local-offer',
+            openedAfterMs: null,
+            ownCandidates: ['host', 'relay', 'relay'],
+            otherCandidates: []
+        } as const;
+        const run = withFirstRoom(createMachineRun(1), {
+            failure: 'gathering: no host',
+            pages: [{ ...QUIET_PAGE, peerLinks: [link] }, QUIET_PAGE, { ...QUIET_PAGE, peerLinks: null }]
+        });
+        const room = run.rooms[0].roomId;
+        expect(computePlayVerdict([run, createMachineRun(2)]).observations).toEqual([
+            `${room}, player 1, link to another player: connecting, never opened, have-local-offer, ` +
+            'ways to itself 1 host and 2 relay, to the other none',
+            `${room}, player 2, links to other players: none`,
+            `${room}, player 3, links to other players: unknown`
+        ]);
     });
 
     it('fails when a machine left out a room or played another plan', () => {

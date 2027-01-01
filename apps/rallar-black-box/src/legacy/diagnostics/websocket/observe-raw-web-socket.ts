@@ -1,4 +1,5 @@
 import type { RallarBlackBoxTestRuntimeEventInput } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import { completedActionFeedback, type CommandCenterActionFeedback } from '../shared/action-feedback.ts';
 
 export interface WebSocketRecordedEvent {
@@ -40,7 +41,7 @@ function parseRawWebSocketMessage(data: string | object): RawWebSocketMessage {
     }
 
     try {
-        return JSON.parse(data);
+        return parseALWireText(data);
     }
     catch {
         return data;

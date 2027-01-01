@@ -1590,7 +1590,7 @@ product socket's connection generation, `null` while it is closed, and each held
 (code 4000, `black-box-socket-drop`), as a dropped network would; `reopen` enables reconnect and
 opens a new authorised socket, which the server stamps with a new connection generation, and
 the product re-asserts the page's elections under it. A recipe reopens every socket it closes.
-`{ withholdReceived: <text> }` keeps from the page every frame its product socket receives that contains
+`{ withholdReceived: <text> }` keeps from the page every frame its product socket receives whose JSON text contains
 the text, each later copy of the same message included, as if the network had lost them; the server is told
 nothing. `receive-all` ends it; a reconnect does not. No withheld frame is handed over afterwards.
 

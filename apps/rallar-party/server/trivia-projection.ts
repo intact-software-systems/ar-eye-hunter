@@ -50,7 +50,13 @@ export function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
             row.sessionId === sessionId && row.ready && row.participationKey === participant?.participationKey
         ) ?? false;
     if (!player || !seats.includes(sessionId)) {
-        const waiting = { host, roster: [], waiting: true, round: null } as const;
+        const waiting = {
+            host,
+            roster: [],
+            waiting: true,
+            ...(destination && !player && { missed: true as const }),
+            round: null
+        } as const;
         return state.rematch && seats.includes(sessionId)
             ? {
                 ...waiting,

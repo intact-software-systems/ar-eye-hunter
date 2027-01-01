@@ -1,28 +1,24 @@
-import { assertCourtRelease } from './court-receipt.ts';
+import { retainCourtLaunches } from './court-destination.ts';
+import { assertCourtRelease, isCourtResultAccepted, type CourtReceipt } from './court-receipt.ts';
 import { nextCourtActivity } from './court-setup.ts';
 import { opposingSides, resolveOpposingCourt } from './opposing-courts.ts';
 import { withoutEventAlerts } from './room-event-alerts.ts';
 import { clearEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
-export function isCourtClaimed({ seats, capacity }: Pick<RoomEvent.Court, 'seats' | 'capacity'>) {
-    return seats.length === capacity && seats.every((seat) => seat.deadline === null);
-}
-
 export function playerOffer(event: RoomEvent, principalId: string): RoomEvent.Offer | null {
-    for (const court of event.courts) {
-        const seat = court.seats.find((candidate) => candidate.principalId === principalId);
-        if (seat) {
-            return {
-                groupId: court.groupId,
-                occurrence: court.occurrence,
-                partyId: seat.partyId,
-                offerRevision: seat.offerRevision,
-                deadline: seat.deadline
-            };
-        }
+    const court = event.courts.find(({ seats }) => seats.some((seat) => seat.principalId === principalId));
+    const seat = court?.seats.find((candidate) => candidate.principalId === principalId);
+    if (!court || !seat) {
+        return null;
     }
-    return null;
+    return {
+        groupId: court.groupId,
+        occurrence: court.occurrence,
+        partyId: seat.partyId,
+        offerRevision: seat.offerRevision,
+        deadline: seat.deadline
+    };
 }
 
 /** A late expiry worker cannot make an elapsed seat claimable in the private read model. */
@@ -48,9 +44,11 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
     const sides = opposingSides(event);
     let revision = event.revision;
     for (const party of event.queue) {
+        // A finished round has no place left to play. Its next round is offered after the release.
+        const playable = courts.filter((candidate) => !isCourtResultAccepted(event, candidate));
         const court = sides
-            ? resolveOpposingCourt(courts, party, sides)
-            : courts.find((candidate) =>
+            ? resolveOpposingCourt(playable, party, sides)
+            : playable.find((candidate) =>
                 candidate.activity === party.activity &&
                 candidate.capacity - candidate.seats.length >= party.players.length
             );
@@ -76,16 +74,12 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
 }
 
 export function forgetExpiredOffers(event: RoomEvent, principals: readonly string[]): RoomEvent {
-    if (!event.expiredOffers) {
+    if (!event.expiredOffers?.some((entry) => principals.includes(entry.principalId))) {
         return event;
     }
     const { expiredOffers, ...rest } = event;
     const retained = expiredOffers.filter((entry) => !principals.includes(entry.principalId));
-    return retained.length === expiredOffers.length
-        ? event
-        : retained.length
-        ? { ...rest, expiredOffers: retained }
-        : rest;
+    return retained.length ? { ...rest, expiredOffers: retained } : rest;
 }
 
 export function settleOffers(event: RoomEvent, now: number): RoomEvent {
@@ -118,6 +112,25 @@ export function settleOffers(event: RoomEvent, now: number): RoomEvent {
     return courts.some((court, i) => court !== event.courts[i])
         ? offerCourts({ ...event, expiredOffers: [...expired.values()], courts }, now)
         : event;
+}
+
+/** Unclaimed seats of a finished round go back to the front of the queue, so the next round is offered to them first. */
+export function acceptCourtResult(event: RoomEvent, receipt: CourtReceipt, now: number): RoomEvent {
+    const { courtId, occurrence } = receipt.destination;
+    const settled = settleOffers(event, now);
+    const finished = settled.courts.find((court) => court.groupId === courtId && court.occurrence === occurrence);
+    if (!finished) {
+        throw new TypeError('Court occurrence has changed.');
+    }
+    const unclaimed = finished.seats.filter((seat) => seat.deadline !== null);
+    const claimed = finished.seats.filter((seat) => seat.deadline === null);
+    const accepted = {
+        ...settled,
+        receipts: [...(settled.receipts ?? []), receipt],
+        courts: settled.courts.map((court) => court === finished ? { ...court, seats: claimed } : court),
+        queue: [...toCourtParties(finished, unclaimed), ...settled.queue]
+    };
+    return { ...retainCourtLaunches(offerCourts(accepted, now)), revision: event.revision + 1 };
 }
 
 export function removeCourtPlayer(court: RoomEvent.Court, principalId: string): RoomEvent.Court {
@@ -163,7 +176,7 @@ export function changeCourt(
             seats: []
         };
         if (command.requeue) {
-            queue = [...queue, ...returningParties(court)];
+            queue = requeueParties(queue, toCourtParties(court, court.seats.filter((seat) => seat.deadline === null)));
         }
     }
     else {
@@ -192,12 +205,10 @@ function decideCourtOffer(
         : removeCourtPlayer(court, player);
 }
 
-function returningParties(court: RoomEvent.Court): RoomEvent.Party[] {
+/** The parties that hold the given seats of a court, in the order of their seats. */
+function toCourtParties(court: RoomEvent.Court, seats: readonly RoomEvent.Seat[]): RoomEvent.Party[] {
     const groups = new Map<string, string[]>();
-    for (const seat of court.seats) {
-        if (seat.deadline !== null) {
-            continue;
-        }
+    for (const seat of seats) {
         const party = groups.get(seat.partyId) ?? [];
         party.push(seat.principalId);
         groups.set(seat.partyId, party);
@@ -206,4 +217,16 @@ function returningParties(court: RoomEvent.Court): RoomEvent.Party[] {
         groups,
         ([id, players]) => ({ id, players, ...(court.activity && { activity: court.activity }) })
     );
+}
+
+/** A party that an accepted result split is one party again, at the place where its unclaimed players wait. */
+function requeueParties(
+    queue: readonly RoomEvent.Party[],
+    returning: readonly RoomEvent.Party[]
+): RoomEvent.Party[] {
+    const reunited = queue.map((waiting) => {
+        const claimed = returning.find((party) => party.id === waiting.id)?.players ?? [];
+        return { ...waiting, players: [...claimed, ...waiting.players] };
+    });
+    return [...reunited, ...returning.filter((party) => !queue.some((waiting) => waiting.id === party.id))];
 }

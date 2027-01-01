@@ -13,6 +13,7 @@ import {
     type ConnectedPerson,
     type ProofPerson
 } from './account-removal-people.mts';
+import { proveNamelessSharedEdits, readLastingTablesNaming } from './prove-nameless-shared-edits.mts';
 import { proveOverlappingRemovals } from './prove-overlapping-removals.mts';
 
 const ROOMS_PATH = `/api/state/apps/${PROOF_SCOPE.applicationId}/workspaces/${PROOF_SCOPE.workspaceId}/groups`;
@@ -44,11 +45,13 @@ async function proveAccountRemoval({ plans, databaseUrl }: ManagedClusterProof.S
     const { leaver, friend, blocker } = await preparePeople(people);
     const sql = postgres(databaseUrl, { max: 1 });
     try {
-        await editDocuments(sql, leaver, friend);
+        const document = await editDocuments(sql, leaver, friend);
         assert.ok((await readKeptNamespaces(sql, leaver.clientId)).includes('friends:profiles'));
         assert.ok((await readKeptNamespaces(sql, leaver.username)).includes('client-state:principals'));
 
         const admin = await people.signIn('admin', 'admin');
+        await people.change(admin, '/api/crdt/admin/documents/compact', { document, reason: 'account-removal-proof' });
+        assert.deepEqual(await readLastingTablesNaming(sql, leaver.username), ['crdt_updates', 'runtime_state_store']);
         await assertRefusals(people, admin, leaver);
         const answer = await removeTwice(secondary.baseUrl, admin, leaver.username);
 
@@ -60,6 +63,7 @@ async function proveAccountRemoval({ plans, databaseUrl }: ManagedClusterProof.S
         await delay(3_000);
         await assertNothingNamesThePerson(sql, leaver);
         await assertOthersKeepTheirs(sql, friend, blocker);
+        await proveNamelessSharedEdits({ sql, people, admin, leaver, friend, document });
         assert.notEqual((await people.register(leaver.username)).clientId, leaver.clientId);
         await proveOverlappingRemovals({ sql, admin, baseUrls: [primary.baseUrl, secondary.baseUrl] });
         console.log(JSON.stringify({ outcome: 'proved', keptIds: await readKeptNamespaces(sql, leaver.clientId) }));
@@ -83,7 +87,8 @@ async function preparePeople(people: AccountRemovalPeople): Promise<PreparedPeop
     return { leaver, friend, blocker };
 }
 
-async function editDocuments(sql: postgres.Sql, leaver: ConnectedPerson, friend: ConnectedPerson): Promise<void> {
+/** Answers the document that both of them edited. */
+async function editDocuments(sql: postgres.Sql, leaver: ConnectedPerson, friend: ConnectedPerson) {
     const base = { ...PROOF_SCOPE, documentType: PROOF_DOCUMENT_TYPE };
     const roomRef = { ...PROOF_SCOPE, groupId: 'owned-shared' };
     const shared = { ...base, documentId: 'shared', scope: 'room', roomRef } as const;
@@ -91,6 +96,7 @@ async function editDocuments(sql: postgres.Sql, leaver: ConnectedPerson, friend:
     await storeEdit(sql, { person: leaver, document: shared, text: SHARED_TEXT });
     await storeEdit(sql, { person: friend, document: shared, text: 'text-of-the-friend' });
     await storeEdit(sql, { person: leaver, document: personal, text: PERSONAL_TEXT });
+    return shared;
 }
 
 async function formParty(people: AccountRemovalPeople, leader: ProofPerson, member: ProofPerson): Promise<void> {
@@ -170,7 +176,6 @@ async function removeTwice(baseUrl: string, admin: ProofPerson, username: string
 }
 
 async function assertNothingNamesThePerson(sql: postgres.Sql, leaver: ProofPerson): Promise<void> {
-    assert.deepEqual(await readKeptNamespaces(sql, leaver.username), []);
     const unexpected = (await readKeptNamespaces(sql, leaver.clientId))
         .filter((namespace) => !ROWS_THAT_KEEP_THE_ID.includes(namespace));
     assert.deepEqual(unexpected, []);

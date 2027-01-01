@@ -78,13 +78,15 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
     const apiBaseUrl = `http://127.0.0.1:${process.env.RALLAR_ARENA_API_PORT ?? '8080'}`;
     // A smaller canvas costs a software-rendered browser less per frame, so its pose loop can reach its 20 a second.
     const viewport = toViewport(process.env.RALLAR_DIRECTOR_SEND_RATES_VIEWPORT);
-    const readCaptures = players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID));
+    const readCaptures = await Promise.all(
+        players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID))
+    );
     // Opt-in: the director's page writes its own stream on the director's topic at this rate through the window, so
     // the WS server's send buckets meet a busy stream beside the heartbeat.
     const saturatorRate = toSaturatorRate(process.env.RALLAR_DIRECTOR_SEND_RATES_SATURATOR);
     const saturator = saturatorRate === undefined
         ? undefined
-        : prepareDirectorSaturator(players[0]!, DIRECTOR_TOPIC_ID, saturatorRate);
+        : await prepareDirectorSaturator(players[0]!, DIRECTOR_TOPIC_ID, saturatorRate);
     const capacity = startCapacitySampling(apiBaseUrl);
     try {
         await enterOneRoom(players, requireBaseUrl(testInfo), viewport);
