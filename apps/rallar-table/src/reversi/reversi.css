@@ -9,10 +9,10 @@
 .reversi {
     width: min(100%, max(265px, calc(90dvh - 116px)));
     color: #fff0cf;
-    container-type: inline-size;
 }
 
 .reversi .board-frame {
+    container-type: inline-size;
     width: 100%;
     padding: 4.2%;
     background: repeating-linear-gradient(3deg, #fac98214, #300e0528 2px, transparent 6px),
@@ -35,7 +35,7 @@
 
 .reversi .rank, .reversi .file {
     position: absolute;
-    font: 600 2.35cqw system-ui;
+    font: 600 2.57cqw system-ui;
     color: #ffedc9;
     text-shadow: 0 1px 1px #260e04;
 }
