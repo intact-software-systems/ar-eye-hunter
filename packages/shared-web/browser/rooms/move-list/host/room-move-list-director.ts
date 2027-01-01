@@ -55,7 +55,8 @@ export class RoomMoveListDirector {
     private readonly checks = new SingleFlight<'check', void>();
     private readonly controller = new AbortController();
     private isConfirmed = false;
-    private connections = 0;
+    /** Counts up with each distrust, so that a check knows whether it began after the last one. */
+    private trust = 0;
     private recheckMs = FIRST_RECHECK_MS;
     private failure: string | null = null;
     private cancelRecheck: (() => void) | null = null;
@@ -94,14 +95,15 @@ export class RoomMoveListDirector {
             isRallarGroupDirectorSessionActive(snapshot, appointment, now);
     }
 
-    /** The connection broke: what this browser knows of its appointment may be out of date. */
+    /** What this browser knows of its appointment may be out of date, and so may a check that runs now. */
     distrust(): void {
         this.isConfirmed = false;
-        this.connections += 1;
+        this.trust += 1;
+        this.checks.clear();
         this.dependencies.changed();
     }
 
-    /** Reads the room from the server and claims the host's seat when it is free. A call while one runs joins it. */
+    /** Reads the room from the server and claims the host's seat when it is free. A call joins one that runs, unless that is outdated. */
     check(): Promise<void> {
         return this.checks.run('check', () => this.readAndClaim());
     }
@@ -138,7 +140,7 @@ export class RoomMoveListDirector {
     private async readAndClaim(): Promise<void> {
         const { self, refreshSnapshot, createSuccession, changed } = this.dependencies;
         const { signal } = this.controller;
-        const connection = this.connections;
+        const { trust } = this;
         const seat = self();
         if (!seat || signal.aborted) {
             return;
@@ -149,12 +151,16 @@ export class RoomMoveListDirector {
                 await createSuccession(seat).refresh(signal);
                 await refreshSnapshot(signal);
             }
-            this.isConfirmed = connection === this.connections;
-            this.failure = null;
+            if (trust === this.trust) {
+                this.isConfirmed = true;
+                this.failure = null;
+            }
         }
         catch (error) {
-            this.failure = toError(error).message;
-            this.recheckAfter(0);
+            if (trust === this.trust) {
+                this.failure = toError(error).message;
+                this.recheckAfter(0);
+            }
         }
         if (!signal.aborted) {
             changed();
