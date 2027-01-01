@@ -135,3 +135,58 @@ describe('a move that only the absent host and one other browser hold', () => {
         await expectSameList(room, upTo(8));
     });
 });
+
+describe('a host whose page stood still', () => {
+    /** Ben asked the frozen Ada for the fifth move, then made it under the next host. */
+    async function openFrozenRoom(): Promise<SimulatedMoveListRoom> {
+        const room = await openPlayedRoom(TWO);
+        room.freeze('ada');
+        const unanswered = room.browser('ben').append(5, 'move 5');
+        expect(await room.answer(unanswered)).toEqual({ status: 'unanswered' });
+        await room.advance(120_000);
+        expect(room.hostName).toBe('ben');
+        await play(room, ['ben'], [5, 6]);
+        return room;
+    }
+
+    it('takes no change it had been sent before it learns who hosts now', async () => {
+        const room = await openFrozenRoom();
+        await room.browser('ada').runAgain();
+        room.restoreSession('ada');
+        await room.advance(8_000);
+        await play(room, TWO, [7, 9]);
+        await expectSameList(room, upTo(9));
+    });
+
+    it('makes no move of its own player under its old appointment', async () => {
+        const room = await openFrozenRoom();
+        const ada = room.browser('ada');
+        const early = ada.append(5, 'too late');
+        await ada.runAgain();
+        room.restoreSession('ada');
+        expect(await room.answer(early)).toEqual({ status: 'refused', code: 'number-conflict' });
+        await play(room, TWO, [7, 8]);
+        await expectSameList(room, upTo(8));
+    });
+
+    it('shows that it no longer knows the list as soon as the person is back', async () => {
+        const room = await openFrozenRoom();
+        const ada = room.browser('ada');
+        ada.events!.pageActivated();
+        expect(ada.last.status).toBe('stale');
+        await ada.runAgain();
+        room.restoreSession('ada');
+        await room.advance(8_000);
+        await expectSameList(room, upTo(6));
+    });
+
+    it('hosts on when it ran again before its lease ended', async () => {
+        const room = await openPlayedRoom(TWO);
+        room.freeze('ada');
+        await room.advance(30_000);
+        await room.browser('ada').runAgain();
+        await play(room, TWO, [5, 7]);
+        expect(room.hostName).toBe('ada');
+        await expectSameList(room, upTo(7));
+    });
+});
