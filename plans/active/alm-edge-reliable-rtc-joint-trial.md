@@ -418,11 +418,14 @@ Beside them stand the busiest page's bytes and the bytes for each delivered pair
 
 **Time** (calculated from 2.4 minutes a run): poor 20 rounds of three ways 2.4 hours, mobile-like 12 rounds 1.4 hours, a pilot of one round each a quarter of an hour. **About 4 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit of 18 s, test first.
 
-**A fourth way, M, joins from the first round.** The session that owns the plan passed on on 2027-01-01 that the maintainer said "Build the trial" to it. M is O whose resend goes only to the players who are missing, as EB's does, and is passed on by relays that have finished. **M2** is M with EB's sooner wait as well. Another session builds both on this trial's base as options that are off, and hands over a patch. Nothing of it is here yet.
+**M2 joins the counted rounds, M runs in the pilot only.** The session that owns the plan passed on on 2027-01-01 that the maintainer said "Build the trial" to M. **M** is O whose resend goes only to the players who are missing, as EB's does, and is passed on by relays that have finished. **M2** is M with EB's sooner wait as well. Another session built both on this trial's base, as options that are off: branch `claude/alm-narrow-resend-trial`, commit 2bf8e2fad. Nothing of it is laid on this branch before the counted rounds above are done.
 
-- **All five run in turn in every round,** T, O, EB, M and M2. That makes about 6.4 hours in place of 3.8 (calculated from 2.4 minutes a run), and the pilot 25 minutes.
-- **What M is for:** O against M shows what the aimed resend brings, M against M2 what the sooner wait brings, and M2 against EB what is left of the design itself.
-- **Their place in the rules** (limits, when M2 may be left out) is committed with the rest, before the first counted round. The test does not begin without the patch.
+- **Why M is not counted:** it misses the traffic mark that its builder set beforehand. On the mobile-like bench it sent 9.7 to 10.2 data frames a message against 5.6 to 6.1 of O, and without the server it brought 79 % within 3 s against 94 %, in one round (the builder's measurements). The session that owns the plan decided this before any figure of this test was seen.
+- **M's pilot checks that bench result in browsers.** If M does not do worse there, that is told to the session that owns the plan before M is left out. A run of M of 90 s can make a record too large to write, as it did on the bench.
+- **The counted ways are T, O, M2 and EB,** in turn in every round. That makes about 5.1 hours in place of 3.8 (calculated from 2.4 minutes a run), and the pilot of five ways about 25 minutes.
+- **What M2 is for:** O against M2 shows what the aimed and sooner resend brings together, M2 against EB what is left of the design itself. The aim alone is seen in M's pilot only.
+- **Settings of M2:** `--narrow-resend early --today-receipt 2000x8 --narrow-ends-after 18000`, so its last try is by 18 s as for the others.
+- **The complete edge version** (#1626) joins only if it is frozen before the first counted round. Else it gets a round of its own later on the same seeds. So the commits, the options and the seeds of this test are written down and its raw records are kept.
 
 **This adds no write at the server.** Room messages do not reach it, so its ALM stores should get fewer rows than today (assumed, to be counted).
 
