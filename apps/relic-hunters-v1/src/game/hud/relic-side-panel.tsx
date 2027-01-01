@@ -46,12 +46,14 @@ import { EscapeDecisionPanel } from './relic-score.tsx';
 
 interface RelicSidePanelProps {
     readonly game: RelicHuntersRuntime.Connection;
+    /** The page's socket has been closed for long while the platform reconnects it. */
+    readonly longReconnect: boolean;
     readonly turn: RelicTurn;
     readonly preferences: RelicPreferences;
     readonly playback: RelicPlayback;
 }
 
-export function RelicSidePanel({ game, turn, preferences, playback }: RelicSidePanelProps) {
+export function RelicSidePanel({ game, longReconnect, turn, preferences, playback }: RelicSidePanelProps) {
     const [collapsed, setCollapsed] = useState(false);
     const panel = useRef<HTMLElement>(null);
     useEffect(() => {
@@ -84,11 +86,11 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
                 />
             )}
             <section ref={panel} className="side-panel" hidden={!!game.session && collapsed} id="expedition-panels">
-                <RelicRoomPanels game={game} preferences={preferences} />
+                <RelicRoomPanels game={game} longReconnect={longReconnect} preferences={preferences} />
                 {game.session && game.roomId && (
                     <>
                         <RelicExpeditionPanel game={game} turn={turn} preferences={preferences} reset={reset} />
-                        <RelicExplorationPanels game={game} turn={turn} playback={playback} preferences={preferences} />
+                        <RelicExplorationPanels game={game} turn={turn} playback={playback} />
                         <RelicPartyChange
                             game={game}
                             dismissed={dismissedPartyChange}
@@ -104,7 +106,9 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
     );
 }
 
-function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game' | 'preferences'>) {
+type RelicRoomPanelsProps = Pick<RelicSidePanelProps, 'game' | 'longReconnect' | 'preferences'>;
+
+function RelicRoomPanels({ game, longReconnect, preferences }: RelicRoomPanelsProps) {
     const [scheduledSessions] = useState(() =>
         RallarScheduledSessions.createBrowser(rallar, game.roomEntry, {
             scope: RELIC_ROOM_SCOPE
@@ -124,7 +128,7 @@ function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game'
     const account = game.session && !game.session.guestRoom;
     return (
         <>
-            <RelicRoomEntry game={game} />
+            <RelicRoomEntry game={game} longReconnect={longReconnect} />
             {account && (
                 <BrowserTournamentPanel
                     browser={rallar}
@@ -251,7 +255,9 @@ function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditio
     );
 }
 
-function RelicExplorationPanels({ game, turn, playback }: RelicSidePanelProps) {
+function RelicExplorationPanels(
+    { game, turn, playback }: Pick<RelicSidePanelProps, 'game' | 'turn' | 'playback'>
+) {
     const snapshot = game.snapshot;
     const session = game.session;
     if (!snapshot || !session) {

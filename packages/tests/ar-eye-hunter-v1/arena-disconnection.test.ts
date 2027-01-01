@@ -1106,6 +1106,34 @@ describe('an arena tab the platform disconnected', () => {
         expect(shown).not.toContain('Entering the arena…');
     });
 
+    it('says that it enters the arena while a connected page does', async () => {
+        await renderInArena();
+        mockRallar.rooms.join.mockReturnValue(new Promise(() => {}));
+        await act(async () => {
+            chooseArena('arena-2');
+            void arenaRoomEntry.resume();
+        });
+        expect(arena.current?.connectionState).toBe('connected');
+        expect(await readEntryPanel()).toContain('Entering the arena…');
+    });
+
+    it('says nothing of a room while a page that only previews a session reconnects to the server', async () => {
+        mockRallar.start.mockRejectedValue(new ApiHttpError('GET', '/time', 503, 'Down'));
+        arenaRoomEntry.start();
+        arenaRoomEntry.enter({
+            intent: 'preview-session',
+            roomRef: { ...arenaRoomRef, workspaceId: 'default', groupId: 'preview' },
+            joinCode: null,
+            participation: 'preserve'
+        });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'rejoining');
+
+        const shown = await readEntryPanel();
+        expect(shown).toContain('Room destination: preview');
+        expect(shown).not.toContain(STILL_TRYING);
+    });
+
     it('says why the arena refused its player when they pressed retry themselves, not that it is still trying', async () => {
         await renderInArena();
         await hidePage();
