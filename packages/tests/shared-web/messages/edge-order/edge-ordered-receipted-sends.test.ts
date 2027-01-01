@@ -23,7 +23,7 @@ function createOrderedRoom(sendingSessionIds: readonly string[] | undefined) {
     const receiver = createEdgeOrderPage({ sessionId: 'c' });
     const seen: number[] = [];
     const gaps: string[] = [];
-    receiver.messages.room<EdgeOrderTestMove>({ ...MOVES, onOrderGap: ({ reason }) => gaps.push(reason) })
+    receiver.messages.room<EdgeOrderTestMove>({ ...MOVES, onOrderGap: ({ reason }) => void gaps.push(reason) })
         .onRtc(({ n }) => void seen.push(n));
     room.page('c').listen(async (message) => await receiver.deliver('rtc', message));
     return {
