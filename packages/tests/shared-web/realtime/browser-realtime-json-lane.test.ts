@@ -9,10 +9,13 @@ import {
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
 import type * as ClientStateSnapshotsRepositoryModule from '@shared/repository/client-state-snapshots-repository.ts';
 import type * as GroupStateSnapshotsRepositoryModule from '@shared/repository/group-state-snapshots-repository.ts';
 
+import { toALSlimWireText } from '../../shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { createNativeRealtimeLaneFixture } from './native-realtime-lane-fixture.ts';
@@ -129,5 +132,30 @@ describe('Rallar realtime JSON lane', () => {
         expect(lane.native.sent).toEqual([JSON.stringify({ x: 1 })]);
         expect(results).toEqual([{ peerId: 'peer-1', laneId: 'gameplay', result: { status: 'sent', bufferedAmount: 0, key: 'player-1' } }]);
         expect(messages).toEqual([{ x: 2 }]);
+    });
+
+    it('hands a listener of the reliable lane a slim message as the message it holds', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const lane = await createNativeRealtimeLaneFixture('peer-1', 'reliable');
+        connection.activePeerIds.mockReturnValue(['peer-1']);
+        connection.readPeer.mockReturnValue(lane.peer);
+        const facade = createRallarFacade();
+        const heard: ApiJsonValue[] = [];
+        facade.realtime.onJson<ApiJsonValue>('reliable', ({ data }) => {
+            heard.push(data);
+        });
+        await facade.connect();
+        const message = newALUnicastMessage({
+            senderId: 'peer-1',
+            createdAtEpochMs: 1,
+            route: newALEventRoute('notes', 'notes'),
+            toPeerId: 'self',
+            typeId: 'notes',
+            resource: { text: 'hi' }
+        });
+
+        await lane.native.receive(toALSlimWireText(message));
+
+        expect(heard).toEqual([JSON.parse(JSON.stringify(message))]);
     });
 });

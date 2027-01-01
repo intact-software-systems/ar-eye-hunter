@@ -7,8 +7,6 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createAppInboxTestResilience, type TestResourceInbox } from './app-inbox-resource-fixtures.ts';
 
-const DELAYED_UNTIL_EPOCH_MS = 1_800_001_000_000;
-
 export function groupPresenceFacts(
     facts: Readonly<{ input: Readonly<{ connectedAtEpochMs: number; }>; }>,
     generationId: string,
@@ -42,7 +40,8 @@ export async function delayEntry(
         status: EntityStatus.RETRY,
         dequeueAudit: {
             ...entry.dequeueAudit,
-            nextTs: Temporal.Instant.fromEpochMilliseconds(DELAYED_UNTIL_EPOCH_MS)
+            // Later than any test moves its own clock ahead, so the entry stays delayed until it is released.
+            nextTs: Temporal.Now.instant().add({ hours: 24 * 30 })
         }
     });
 }

@@ -20,7 +20,7 @@ describe('GroupStateService guarded presence batch', () => {
     it('persists connect and heartbeat sessions with admission, durable receipts and events', async () => {
         const runtime = new ApplyingGuardedBatchRepository();
         const eventStore = new OrderedGroupEventStore(runtime);
-        const startedAtEpochMs = 1_900_000_000_000;
+        const startedAtEpochMs = Date.now();
         let nowEpochMs = startedAtEpochMs;
         let generatedId = 0;
         const service = createTestGroupStateService({
@@ -177,7 +177,7 @@ describe('GroupStateService guarded presence batch', () => {
     it('expires the session and releases its admission with a durable receipt and event', async () => {
         const runtime = new ApplyingGuardedBatchRepository();
         const eventStore = new OrderedGroupEventStore(runtime);
-        let nowEpochMs = 1_900_000_000_000;
+        let nowEpochMs = Date.now();
         let generatedId = 0;
         const groupRuntime = createTestGroupStateRuntime({
             runtimeRepository: runtime,
@@ -257,7 +257,7 @@ describe('GroupStateService guarded presence batch', () => {
         async (conflictTarget) => {
             const runtime = new ApplyingGuardedBatchRepository();
             const eventStore = new OrderedGroupEventStore(runtime);
-            const nowEpochMs = 1_900_000_000_000;
+            const nowEpochMs = Date.now();
             let generatedId = 0;
             const service = createTestGroupStateService({
                 runtimeRepository: runtime,

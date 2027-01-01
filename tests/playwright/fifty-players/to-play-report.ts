@@ -1,4 +1,4 @@
-import type { GameFigures, PlayVerdict } from './compute-play-verdict.ts';
+import type { AnswerFigures, GameFigures, PlayVerdict } from './compute-play-verdict.ts';
 import type { MachineRun } from './machine-run.ts';
 
 /** The verdict as a short Markdown page. */
@@ -12,9 +12,13 @@ export function toPlayReport(verdict: PlayVerdict, runs: readonly MachineRun[]):
         `on the watching pages within ${plan.shownWithinMs / 1000} s. ${verdict.playersWhoActed} of ` +
         `${plan.players} players acted.`,
         '',
-        '| Game | Rooms | Players | Actions | p50 | p95 | Worst | Longest pause between actions |',
-        '| --- | --- | --- | --- | --- | --- | --- | --- |',
+        '| Game | Rooms | Players | Actions | p50 | p95 | Worst | Longest pause between actions | Slowest room to fill |',
+        '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
         ...verdict.games.map(toGameRow),
+        '',
+        '| Answers of the API | Count | p50 | p95 | Worst |',
+        '| --- | --- | --- | --- | --- |',
+        ...verdict.answers.map(toAnswerRow),
         '',
         '| Machine | Rooms | Players | Processors | Busy on average | Busiest moment |',
         '| --- | --- | --- | --- | --- | --- |',
@@ -26,9 +30,17 @@ export function toPlayReport(verdict: PlayVerdict, runs: readonly MachineRun[]):
 }
 
 function toGameRow(figures: GameFigures): string {
-    const times = [figures.p50Ms, figures.p95Ms, figures.worstMs, figures.longestPauseMs]
-        .map((timeMs) => timeMs === undefined ? 'none' : `${Math.round(timeMs)} ms`);
+    const times = [figures.p50Ms, figures.p95Ms, figures.worstMs, figures.longestPauseMs, figures.slowestSeatedMs]
+        .map(toTime);
     return `| ${[figures.game, figures.rooms, figures.players, figures.actions, ...times].join(' | ')} |`;
+}
+
+function toAnswerRow({ what, answers, p50Ms, p95Ms, worstMs }: AnswerFigures): string {
+    return `| ${[what, answers, ...[p50Ms, p95Ms, worstMs].map(toTime)].join(' | ')} |`;
+}
+
+function toTime(timeMs: number | undefined): string {
+    return timeMs === undefined ? 'none' : `${Math.round(timeMs)} ms`;
 }
 
 function toMachineRow({ machine, machineCount, rooms, processorLoad }: MachineRun): string {

@@ -31,6 +31,7 @@ import { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 import { QRtcMediaChannel } from '@shared/webrtc/qrtc-media-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
+import { toALSlimWireText } from '../al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -179,6 +180,18 @@ describe('RTC receiver admission of data-channel messages', () => {
 
         expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toEqual([]);
         expect(endpoint.delivered).toEqual([]);
+    });
+
+    it('delivers a copy its neighbour sent in the slim form, and hands a slim text it cannot read to nobody', async () => {
+        const endpoint = createReceivingEndpoint();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const message = createReceivedMessage();
+
+        await endpoint.wire.receiveText('al5{}');
+        await endpoint.wire.receiveText(toALSlimWireText(message));
+
+        await expect.poll(() => endpoint.delivered).toEqual([message.id.msgId]);
+        expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toEqual([]);
     });
 
     it('answers a heartbeat ping without admitting it as an AL message', async () => {
@@ -596,6 +609,10 @@ class RecordingDataChannel extends EventTarget implements RTCDataChannel {
     }
 
     async receive(message: object): Promise<void> {
-        await this.onmessage?.call(this, new MessageEvent('message', { data: JSON.stringify(message) }));
+        await this.receiveText(JSON.stringify(message));
+    }
+
+    async receiveText(data: string): Promise<void> {
+        await this.onmessage?.call(this, new MessageEvent('message', { data }));
     }
 }

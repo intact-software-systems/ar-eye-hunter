@@ -88,15 +88,16 @@ runs:
         retention-days: 14
         overwrite: true
 
-    - name: Encrypt the file and the log of a live machine
+    - name: Encrypt the file, the log and the pictures of a live machine
       if: ${{ always() && inputs.target == 'live' && steps.wait.outcome == 'success' }}
       shell: bash
       env:
         PLAY_MACHINE: ${{ inputs.machine }}
         RESULT_CERTIFICATE: ${{ inputs.result-certificate }}
       run: |
-        mkdir -p tmp/perf/fifty-players tmp/fifty-players-encrypted
-        tar -c tmp/perf/fifty-players tmp/fifty-players-live.log |
+        mkdir -p tmp/perf/fifty-players tmp/fifty-players-encrypted tmp/fifty-players-lost
+        # Filled up to 8 MiB, since everyone can read the file's size, and pictures would show that a room was lost.
+        tar -c --blocking-factor=16384 tmp/perf/fifty-players tmp/fifty-players-live.log tmp/fifty-players-lost |
           tests/playwright/fifty-players/encrypt-result.sh "tmp/fifty-players-encrypted/machine-$PLAY_MACHINE.cms"
 
     - name: Keep the encrypted file of a live machine
