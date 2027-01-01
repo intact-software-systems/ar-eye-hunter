@@ -10,7 +10,7 @@ import {
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { GameTable } from './game-table.tsx';
-import type { computerLevels } from './library/difficulty.ts';
+import type { computerLevels } from './library/computer-levels.ts';
 import {
     createMatch,
     playTurn,

@@ -12,7 +12,7 @@ import {
     type ComputerMatchProps,
     type Difficulty
 } from './computer-match.tsx';
-import { computerLevels } from './library/difficulty.ts';
+import { computerLevels } from './library/computer-levels.ts';
 import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';
 import { ComputerSetup } from './library/use-record-game.ts';

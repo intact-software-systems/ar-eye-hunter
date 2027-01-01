@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { reconnect } from './players.ts';
-import { startParty } from './start-party.ts';
+
+import { reconnect } from '../players.ts';
+import { startParty } from '../start-party.ts';
 
 test('Four Ludo players join, move, recover and vote', async ({ browser }) => {
     test.setTimeout(100000);

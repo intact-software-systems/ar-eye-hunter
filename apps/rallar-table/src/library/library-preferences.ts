@@ -2,7 +2,7 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 
 import { catalogue, playerCounts } from '../catalogue.ts';
 import type { Difficulty } from '../computer-match.tsx';
-import { computerLevels } from './difficulty.ts';
+import { computerLevels } from './computer-levels.ts';
 
 export interface PlayedGame {
     readonly id: string;

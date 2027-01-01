@@ -4,8 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import { playDominoesTurn } from '../dominoes-turn.ts';
-import { takeMatchedSeats } from './gathering/take-matched-seats.ts';
+import { playDominoesTurn } from '../../dominoes-turn.ts';
+import { takeMatchedSeats } from '../gathering/take-matched-seats.ts';
 import {
     copyInvitation,
     createGameNight,
@@ -13,8 +13,8 @@ import {
     join,
     openInvitation,
     takeSeat
-} from './guest-lobby.ts';
-import { movesList } from './won-rounds.ts';
+} from '../guest-lobby.ts';
+import { movesList } from '../won-rounds.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');

@@ -8,7 +8,11 @@ import type {
     TournamentReply,
     TournamentView
 } from '../../src/tournament/roster.ts';
-import type { ScreenMode, TournamentScreen } from '../../src/tournament/screen.ts';
+import type {
+    ScreenCommand,
+    ScreenMode,
+    TournamentScreen
+} from '../../src/tournament/screen.ts';
 import type { LiveStation } from '../../src/tournament/station-view.ts';
 import { computeRoster, type Roster } from './compute-roster.ts';
 import {
@@ -134,8 +138,7 @@ export class Tournament {
     }
 
     respond(event: RoomEvent.View, ticket: ApiJsonObject) {
-        const rawCommand: unknown = ticket.command;
-        const command = isTournamentCommand(rawCommand) ? rawCommand : undefined;
+        const command = decodeTournamentCommand(ticket.command);
         return this.journal.run(this, () => this.answer(event, command, ticket.revision), (reply) => {
             if (reply.error !== null) {
                 return;
@@ -168,22 +171,16 @@ export class Tournament {
         revision: ApiJsonValue | undefined
     ) {
         const actor = { principalId: event.principalId, organizer: event.isOrganizer, station: null };
-        if (command.type === 'read') {
-            return null;
-        }
-        if (command.type === 'screen') {
-            if (!actor.organizer || !this.roster || (this.cup && command.invitation !== null)) {
-                return 'Only the organizer can operate this screen during the current phase.';
-            }
-            this.mode = command.mode;
-            this.invitation = command.invitation;
-            return null;
-        }
-        if (
-            command.type === 'ready' || command.type === 'turn' || command.type === 'call' ||
-            command.type === 'physical'
-        ) {
-            return this.play(command, actor);
+        switch (command.type) {
+            case 'read':
+                return null;
+            case 'screen':
+                return this.updateScreen(command, actor);
+            case 'ready':
+            case 'turn':
+            case 'call':
+            case 'physical':
+                return this.play(command, actor);
         }
         if (revision !== (this.roster?.revision ?? 0)) {
             return 'The tournament changed. Check the latest draw and try again.';
@@ -195,21 +192,34 @@ export class Tournament {
             return 'The draw is locked.';
         }
         if (command.type === 'lock') {
-            if (!this.roster || !actor.organizer) {
-                return 'Only the organizer can lock the draw.';
-            }
-            const result = createCup(this.roster, this.game, this.tableCount);
-            if (result.right) {
-                this.cup = result.right;
-                this.roster = { ...this.roster, revision: this.roster.revision + 1 };
-            }
-            return result.left ?? null;
+            return this.lockDraw(actor);
         }
         const result = computeRoster(this.roster, event, command);
         if (result.right) {
             this.roster = result.right;
         }
         return result.left ?? null;
+    }
+
+    private lockDraw(actor: CupActor) {
+        if (!this.roster || !actor.organizer) {
+            return 'Only the organizer can lock the draw.';
+        }
+        const result = createCup(this.roster, this.game, this.tableCount);
+        if (result.right) {
+            this.cup = result.right;
+            this.roster = { ...this.roster, revision: this.roster.revision + 1 };
+        }
+        return result.left ?? null;
+    }
+
+    private updateScreen(command: ScreenCommand, actor: CupActor) {
+        if (!actor.organizer || !this.roster || (this.cup && command.invitation !== null)) {
+            return 'Only the organizer can operate this screen during the current phase.';
+        }
+        this.mode = command.mode;
+        this.invitation = command.invitation;
+        return null;
     }
 
     private play(command: CupCommand, actor: CupActor) {
@@ -236,4 +246,8 @@ export class Tournament {
             showingInvitation: snapshot.cup === null && this.invitation !== null
         });
     }
+}
+
+function decodeTournamentCommand(value: unknown): TournamentCommand | undefined {
+    return isTournamentCommand(value) ? value : undefined;
 }

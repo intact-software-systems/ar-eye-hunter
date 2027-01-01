@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { playDominoesTurn } from '../dominoes-turn.ts';
-import { createGameNight } from '../game-night/guest-lobby.ts';
-import { movesList } from '../game-night/won-rounds.ts';
-import { startStationFinal } from './knockout.ts';
+import { playDominoesTurn } from '../../dominoes-turn.ts';
+import { createGameNight } from '../../game-night/guest-lobby.ts';
+import { movesList } from '../../game-night/won-rounds.ts';
+import { startStationFinal } from '../knockout.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
