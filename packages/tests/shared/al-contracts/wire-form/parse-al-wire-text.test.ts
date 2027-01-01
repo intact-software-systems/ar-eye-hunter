@@ -69,7 +69,7 @@ describe('parseALWireText', () => {
         ['an envelope', JSON.stringify(USUAL)],
         ['a heartbeat', '{"type":"ping","pingType":"ping","ts":1}'],
         ['a value that is no object', '[1,null,"al5"]']
-    ])('reads today\'s text of %s as JSON.parse does', (_name, text) => {
+    ])('reads the JSON text of %s as JSON.parse does', (_name, text) => {
         expect(parseALWireText(text)).toStrictEqual(JSON.parse(text));
     });
 
