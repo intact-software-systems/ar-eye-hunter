@@ -201,22 +201,37 @@ freeze does not make it forget.
   force. After a relay left, a resend could name half of the new layout and less than half of the old one. Then it took the
   path of the old one alone, over the page that was gone, until the 15 s of overlap were over. The accepted layout decides now.
 - **A sender that stood still.** At waking all its times had passed, so it ended each message and named everybody, while
-  their confirmations waited unread. Those live 8 s, so after 20 s it could not use them either. The time a page stood still
-  does not count now for a send over RTC alone, until the message's own deadline. It counts as such when the page is more than 2 s late for a
-  send. Nothing goes again at waking: whoever is still missing gets one copy after one more wait. With a fallback carrier the time goes on, and the
-  server takes over when the page first runs after the 8 s. That may cost one message too many at the server, which then brings it to everybody whose confirmation the page has not read. Today's way spares that after 20 s. Nothing is lost by it. Three other rules were measured.
-  With no credit at all, a send over RTC alone ended `failed` after a freeze of 10 s although everybody had the message. With none after
-  a reload, one ended `failed` after 10 s away although it then arrived. A count of the credits, saved or not, ended sends over RTC alone that
-  could still arrive. Without saving it, a page that froze and reloaded again and again kept the server out until the deadline.
-  **Where this is worse than today's way:** over RTC alone, a page that freezes again and again goes on for a message with a long deadline of its own, with one copy each
-  time it wakes, and holds its place in the ledger. Today's way ends it `failed` after four waits: 24 s at freezes of 5 s, 240 s at freezes of 59 s. Without a deadline of its own a message lives 30 s. A message past its own
-  deadline still ends.
+  their confirmations waited unread. Those live 8 s, so after 20 s it could not use them either.
+
+**The rule for a sender that stood still.** It stood still when its page is more than 2 s late for a send.
+
+- **Over RTC alone** that time does not count, until the message's own deadline. Nothing goes again at waking: whoever is
+  still missing gets one copy after one more wait.
+- **With a fallback carrier** the time goes on, and the server takes over when the page first runs after the 8 s. A page that
+  wakes before that sends one copy at once to everybody whose confirmation it has not read.
+
+**Other rules that were measured.**
+
+- No credit at all: over RTC alone a send ended `failed` after a freeze of 10 s, although everybody had the message.
+- No credit after a reload: a send ended `failed` after 10 s away, although it then arrived.
+- A count of the credits: it ended sends over RTC alone that could still arrive. Without saving it, a page that froze and
+  reloaded again and again kept the server out until the deadline.
+
+**What the rule costs, where today's way is better.** Nothing is lost by any of these.
+
+- After more than 8 s the page sends the server one message for each open send. The server brings it to each player whose
+  confirmation the page has not read, also to those who have it. Read from the code, not measured: if every page of a room
+  wakes with one such send, 30 messages go up and 870 copies down in a room of 30, and 200 and 39,800 in a room of 200.
+- Over RTC alone a page that freezes again and again goes on for a message with a long deadline of its own, one copy each time
+  it wakes. Today's way ends it `failed` after four waits: 24 s at freezes of 5 s, 240 s at freezes of 59 s. Without a
+  deadline of its own a message lives 30 s.
+- A machine that stalls in a comparison counts as a page that stood still. So each run states how late its pages were.
 
 **What differs from today.**
 
 - **A relay that wakes passes on every copy that waited.** Each resend of this way is a message of its own, so after 20 s with
   six messages open a relay passed 6 copies of each to each child, and today's 2. In all 82 frames crossed links then, and 90 today.
-- **After the sender woke**, today's way reads the old ACKs at once. This way needs one more copy and its answer, about 2 s, if the page froze
+- **After the sender woke**, today's way reads the old ACKs at once. Over RTC alone this way needs one more copy and its answer, about 2 s, if the page froze
   for more than the 8 s that a confirmation lives.
 - **A confirmation read late** counts as a slow round trip. So the page waits up to 2 s, as today's does, for its next resends.
 - **Two or more relays between sender and player.** Today's way does not repair a copy lost there, over RTC: each resend ends
@@ -309,6 +324,9 @@ and a sender that some members no longer hold for a member.
 
 ## Saving who confirmed, or sending to everybody again
 
+**This departs from two rulings in force, and is not approved.** D1340 rules that the ledger writes nothing to browser storage. D1406
+rules that the message is saved and the ledger is not, and that it goes to its whole audience again. The question is with the maintainer.
+
 D1406 says that the page sends the saved message to its whole audience again. Both were measured on the in-memory room: one
 player missed the message, and the sender reloaded 1.2 s after the send. Frames are counted on every link, confirmations too.
 
@@ -330,7 +348,8 @@ counts as time away.
 
 **Open: the number of copies starts again after a reload.** The third copy takes every way, past a link that is open and loses everything.
 A page that reloads after 1 s and then every 1 to 3.5 s never sends a third one. In a room with such a link its send ended `failed`, and the player never got it,
-where today's way delivered. With one reload it arrived after 5.3 s. Not repaired: either the row saves the number, or the first copy after a reload takes every way, which costs frames.
+where today's way delivered. With one reload it arrived after 5.3 s. Not repaired: either the row saves the number in place of
+`hasLeft`, which waits for the question above, or the first copy after a reload takes every way, which costs frames.
 
 ## Against today's way
 
@@ -353,17 +372,21 @@ it arrived after 0.6 s.
 
 **Where this way is worse, or not known to be better:**
 
-| Point                                                | Today                                         | This way                                                                  |
-| ---------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
-| Bytes on a poor network, 30 pages                    | 362 kB a message                              | 394                                                                       |
-| Code                                                 |                                               | About 3,300 lines more, and none of today's can go with this scope        |
-| Timers                                               | 3                                             | 7                                                                         |
-| A room with an old tab                               | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
-| A player not subscribed to a topic granted meanwhile | Outside the audience, the receipt is complete | Named as missing                                                          |
-| A relay that wakes                                   | Passes on 2 waiting copies of a message       | 6                                                                         |
-| A sender that wakes after more than 8 s              | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
-| A round trip longer than 2 s                         | Every message goes twice                      | The same                                                                  |
-| CPU on a phone, real networks, a long stay           | Not measured here                             | Not measured                                                              |
+| Point                                                        | Today                                         | This way                                                                  |
+| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------- |
+| Bytes on a poor network, 30 pages                            | 362 kB a message                              | 394                                                                       |
+| Code                                                         |                                               | About 3,300 lines more, and none of today's can go with this scope        |
+| Timers                                                       | 3                                             | 7                                                                         |
+| A room with an old tab                                       | Works                                         | The old tab never confirms, and loses the confirmations it should pass on |
+| A player not subscribed to a topic granted meanwhile         | Outside the audience, the receipt is complete | Named as missing                                                          |
+| A relay that wakes                                           | Passes on 2 waiting copies of a message       | 6                                                                         |
+| A sender that wakes after more than 8 s, RTC alone           | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
+| The same, with a fallback                                    | Reads the waiting ACKs at once                | Asks the server once for each open send                                   |
+| A page that freezes again and again, RTC alone               | `failed` after four waits                     | Goes on until the message's own deadline                                  |
+| Reloads every 1 to 3.5 s behind a link that loses everything | Delivered                                     | `failed`, and the player gets nothing                                     |
+| Rulings in force                                             | Kept                                          | Departs from D1340 and D1406 for saved messages, not approved             |
+| A round trip longer than 2 s                                 | Every message goes twice                      | The same                                                                  |
+| CPU on a phone, real networks, a long stay                   | Not measured here                             | Not measured                                                              |
 
 ## What could be deleted
 
@@ -448,11 +471,13 @@ players; each relay on the way opens a receipt row for it; the player hands it o
 
 ## Rulings it touches
 
-**Kept as they are:** D1340 (the ledger itself is in memory only), D1406 (a saved message goes on over RTC; the page also saves
-who confirmed, which that entry did not ask for), D56, D1440 and D532 (when and how the
+**Kept as they are:** D56, D1440 and D532 (when and how the
 server takes over, and a leaver it counts as outside).
 
 **Narrowed here:** D1370, as the table above says.
+
+**Departed from, and not approved:** D1340 and D1406, for saved messages: the page also saves who confirmed, whether a copy left and when the
+time ends, and sends again to the missing alone.
 
 **Would have to be amended if this way replaced today's**, because they describe receipts that relays keep or carry: D25,
 D582, D587, D596, D601, D686, D756, D1126, D1161, D1215, D1218. Nothing of them changes in this pull request.
@@ -466,6 +491,8 @@ and over `rtc` alone it gets none.
 
 - **The setting itself.** `AGENTS.md` asks for the maintainer's explicit approval of a new setting. It is described in the pull
   request, is off, and ships nothing until that is given.
+- **Saved messages after a reload.** May the page remember in the browser who already confirmed a saved message, so that it goes again only
+  to those who are missing? D1340 and D1406 say that only the message is saved, and that it goes to everybody again.
 - **Two changes to D1370**: the second resend takes every way, and a frame follows the new layout before the replaced one (D1510).
 - **Players who left.** Over `rtc` alone a message that only misses them ends `failed` and names them, as today. Should it say that they left?
 - **A topic that became granted** while pages stay connected: is "missing" right for a player who has not subscribed, where today's receipt leaves them out?
