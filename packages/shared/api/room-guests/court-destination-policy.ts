@@ -14,6 +14,8 @@ export interface CourtDestinationPolicy {
     readonly requireFullCourt?: true;
     readonly destination: GroupScope;
     readonly activity: string;
+    /** Without a lower bound the deployment accepts exactly its configured capacity. */
+    readonly minimumCapacity?: number;
     readonly capacity: number;
     readonly launchUrl: string;
     readonly returnUrl: string;
@@ -41,52 +43,64 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
     }
     const activities = new Set<string>();
     return value.map((raw) => {
-        const row = requireRecord(raw, 'Court policy');
-        requireExactOptionalKeys({
-            value: row,
-            required: [
-                'destination',
-                'activity',
-                'capacity',
-                'launchUrl',
-                'returnUrl',
-                'protocol',
-                'authority',
-                'namespace',
-                'storeName'
-            ],
-            optional: ['requireFullCourt'],
-            label: 'Court deployment'
-        });
-        if (row.requireFullCourt !== undefined && row.requireFullCourt !== true) {
-            throw new TypeError('Invalid court readiness policy.');
-        }
-        const scope = requireRecord(row.destination, 'Court scope');
-        requireExactKeys(scope, ['applicationId', 'workspaceId'], 'Court scope');
-        const destination = {
-            applicationId: assertValidRallarRouteId(scope.applicationId),
-            workspaceId: assertValidRallarRouteId(scope.workspaceId)
-        };
-        requirePositiveInteger(row.capacity, 'Seat count');
-        const activity = assertValidRallarRouteId(row.activity);
-        if (activities.has(activity)) {
+        const destination = decodeCourtDestinationPolicy(raw);
+        if (activities.has(destination.activity)) {
             throw new TypeError('Ambiguous court destination.');
         }
-        activities.add(activity);
-        requireString(row.protocol, 'Game protocol');
-        return {
-            ...(row.requireFullCourt === true && { requireFullCourt: true as const }),
-            destination,
-            activity,
-            capacity: row.capacity,
-            launchUrl: decodeEndpoint(row.launchUrl),
-            returnUrl: decodeEndpoint(row.returnUrl),
-            protocol: row.protocol,
-            authority: assertValidRallarRouteId(row.authority),
-            namespace: assertValidRallarRouteId(row.namespace),
-            storeName: assertValidRallarRouteId(row.storeName)
-        };
+        activities.add(destination.activity);
+        return destination;
     });
+}
+
+function decodeCourtDestinationPolicy(raw: unknown): CourtDestinationPolicy {
+    const row = requireRecord(raw, 'Court policy');
+    requireExactOptionalKeys({
+        value: row,
+        required: [
+            'destination',
+            'activity',
+            'capacity',
+            'launchUrl',
+            'returnUrl',
+            'protocol',
+            'authority',
+            'namespace',
+            'storeName'
+        ],
+        optional: ['requireFullCourt', 'minimumCapacity'],
+        label: 'Court deployment'
+    });
+    if (row.requireFullCourt !== undefined && row.requireFullCourt !== true) {
+        throw new TypeError('Invalid court readiness policy.');
+    }
+    const scope = requireRecord(row.destination, 'Court scope');
+    requireExactKeys(scope, ['applicationId', 'workspaceId'], 'Court scope');
+    const destination = {
+        applicationId: assertValidRallarRouteId(scope.applicationId),
+        workspaceId: assertValidRallarRouteId(scope.workspaceId)
+    };
+    requirePositiveInteger(row.capacity, 'Seat count');
+    const { minimumCapacity } = row;
+    if (minimumCapacity !== undefined) {
+        requirePositiveInteger(minimumCapacity, 'Minimum seat count');
+        if (minimumCapacity > row.capacity) {
+            throw new TypeError('Minimum seat count exceeds the court capacity.');
+        }
+    }
+    requireString(row.protocol, 'Game protocol');
+    return {
+        ...(row.requireFullCourt === true && { requireFullCourt: true as const }),
+        destination,
+        activity: assertValidRallarRouteId(row.activity),
+        ...(minimumCapacity !== undefined && { minimumCapacity }),
+        capacity: row.capacity,
+        launchUrl: decodeEndpoint(row.launchUrl),
+        returnUrl: decodeEndpoint(row.returnUrl),
+        protocol: row.protocol,
+        authority: assertValidRallarRouteId(row.authority),
+        namespace: assertValidRallarRouteId(row.namespace),
+        storeName: assertValidRallarRouteId(row.storeName)
+    };
 }
 
 export function assertDestinationCapacity(
@@ -95,9 +109,27 @@ export function assertDestinationCapacity(
     seats: number
 ) {
     const destination = policies?.find((item) => item.activity === activity);
-    if (destination && destination.capacity !== seats) {
+    if (destination && !supportsCourtCapacity(destination, seats)) {
         throw new TypeError('Unsupported destination seat count.');
     }
+}
+
+function supportsCourtCapacity(policy: CourtDestinationPolicy, seats: number): boolean {
+    return Number.isSafeInteger(seats) && seats >= (policy.minimumCapacity ?? policy.capacity) &&
+        seats <= policy.capacity;
+}
+
+/** Launch and settlement use the exact court size, never the number of grants that happen to exist. */
+export function resolveCourtDestination(
+    policies: readonly CourtDestinationPolicy[],
+    court: Pick<RoomEvent.Court, 'activity' | 'capacity'>
+): CourtDestinationPolicy | undefined {
+    const policy = policies.find((candidate) => candidate.activity === court.activity);
+    if (!policy || !supportsCourtCapacity(policy, court.capacity)) {
+        return;
+    }
+    const { minimumCapacity, ...deployment } = policy;
+    return { ...deployment, capacity: court.capacity };
 }
 
 export function projectCourtReadiness(
@@ -105,8 +137,6 @@ export function projectCourtReadiness(
     courtDestinations: readonly CourtDestinationPolicy[],
     closed: boolean
 ): Pick<RoomEvent.View['courts'][number], 'allClaimed'> {
-    const destination = courtDestinations.find((policy) =>
-        policy.activity === court.activity && policy.capacity === court.capacity
-    );
+    const destination = resolveCourtDestination(courtDestinations, court);
     return !closed && destination?.requireFullCourt === true && isCourtClaimed(court) ? { allClaimed: true } : {};
 }

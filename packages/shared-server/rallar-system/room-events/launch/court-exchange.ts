@@ -1,8 +1,10 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { resolveCourtDestination } from '@shared/api/room-guests/court-destination-policy.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import type { GuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import type { RallarServerAppInbox } from '../../../rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
@@ -19,7 +21,8 @@ export interface CourtDeployments {
     readonly policies: Readonly<Record<string, GuestEventPolicy>>;
     readonly data: Pick<RoomOwnedAppData, 'read'>;
 }
-interface Dependencies extends CourtDeployments {
+
+interface CourtExchangeDependencies extends CourtDeployments {
     readonly repository: RoomEventRepository;
     readonly authority: RoomEventAuthority;
     readonly appInbox: RallarServerAppInbox;
@@ -38,8 +41,9 @@ interface CourtTransitionBase extends Pick<EventTransition, 'nowEpochMs' | 'trac
 
 export class CourtExchange {
     readonly operation: RallarServerAppInbox.Operation<CourtCommand, TemporaryEventService.Result>;
-    private readonly dependencies: Dependencies;
-    constructor(dependencies: Dependencies) {
+    private readonly dependencies: CourtExchangeDependencies;
+
+    constructor(dependencies: CourtExchangeDependencies) {
         this.dependencies = dependencies;
         this.operation = dependencies.appInbox.register({
             type: 'app:rallar-events:court-exchange',
@@ -61,9 +65,8 @@ export class CourtExchange {
         const { lobby } = event;
         const policy = this.dependencies.policies[lobby.applicationId];
         const court = event.courts.find((c) => c.groupId === groupId);
-        const deployment = policy?.courtDestinations?.find((p) =>
-            p.activity === court?.activity && p.capacity === court.capacity
-        );
+        const deployment = court && policy?.courtDestinations &&
+            resolveCourtDestination(policy.courtDestinations, court);
         if (!deployment || policy.workspaceId !== lobby.workspaceId) {
             throw new TypeError('Court deployment unavailable.');
         }
