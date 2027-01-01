@@ -2,6 +2,7 @@ import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { adjacentCell, computeVolume } from '../extrusion.ts';
+import { protectedPartIssue } from '../revision/reconcile-parts.ts';
 import {
     remapPull,
     sculptStroke,
@@ -20,30 +21,42 @@ export function sculptPatch(item: WorldObject, source: Drawing | undefined, edit
             (protect && sides.some((side) => cells[adjacentCell(block, side)] !== cells[block]));
     }
     const stroke: BlockStroke = {
-        shape: recess ? 'Carve' : gesture === 'Smooth'
-            ? 'Smooth'
-            : amount < 0
-            ? 'Lower'
-            : gesture === 'Inflate'
-            ? 'Puff'
-            : gesture === 'Pinch'
-            ? 'Pinch'
-            : 'Raise',
+        shape: resolveBrushShape(edit),
         tool: !recess && amount > 0 ? 'Add' : 'Remove',
         hits: [hit],
         strength: Math.abs(amount),
         size: edit.width ?? (recess && item.sketch.depth >= 9 ? 9 : gesture === 'Inflate' ? 7 : 5),
         mirror: mirror ? 'Width' : 'Off',
         ink: cells[hit.block],
-        keepWall: recess,
+        keepWall: recess || gesture === 'Square off',
         lockedLayer: fixed
     };
     const sketch = sculptStroke(item.sketch, stroke, item.parts);
+    if (gesture === 'Square off' && sketch === item.sketch) {
+        return 'Try an uneven spot or a wider brush to level it.';
+    }
     if (recess && sketch === item.sketch) {
         return 'Pick a thicker spot so the recess leaves a back wall.';
     }
     if (typeof sketch === 'string' || sketch === item.sketch) {
         return typeof sketch === 'string' ? sketch : item;
     }
-    return remapPull(item, sketch, stroke);
+    const next = remapPull(item, sketch, stroke);
+    return protectedPartIssue(item, next) || next;
+}
+
+function resolveBrushShape({ gesture, amount }: PatchEdit): BlockStroke['shape'] {
+    if (gesture === 'Square off') {
+        return 'Flatten';
+    }
+    if (gesture === 'Recess') {
+        return 'Carve';
+    }
+    if (gesture === 'Smooth') {
+        return 'Smooth';
+    }
+    if (amount < 0) {
+        return 'Lower';
+    }
+    return gesture === 'Inflate' ? 'Puff' : gesture === 'Pinch' ? 'Pinch' : 'Raise';
 }

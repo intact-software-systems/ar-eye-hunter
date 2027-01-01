@@ -5,27 +5,18 @@ import {
     type ShapeSettings
 } from '../../drawing/sculpt/shape-patch.ts';
 
-export function PatchOptions(
-    { settings, change }: {
-        readonly settings: ShapeSettings;
-        readonly change: (s: ShapeSettings) => void;
-    }
-) {
+interface PatchOptionsProps {
+    readonly settings: ShapeSettings;
+    readonly change: (settings: ShapeSettings) => void;
+}
+
+export function PatchOptions({ settings, change }: PatchOptionsProps) {
     const { gesture, mirror, protect } = settings;
     const directional = directionalGesture(gesture);
     const outline = gesture === 'Join' || gesture === 'Soft join';
     return (
         <div className="patch-options">
-            <button aria-pressed={gesture === 'Inflate'} onClick={() => change({ ...settings, gesture: 'Inflate' })}>
-                Puff
-            </button>
-            <select
-                aria-label="Shape gesture"
-                value={gesture}
-                onChange={(e) => change({ ...settings, gesture: gestures[e.target.selectedIndex] })}
-            >
-                {gestures.map((name) => <option key={name}>{name}</option>)}
-            </select>
+            <GesturePicker settings={settings} change={change} />
             {gesture === 'Scarf'
                 ? (
                     <select
@@ -71,6 +62,9 @@ export function shapeHint(gesture: ShapeSettings['gesture'], amount: number, sid
     if (gesture === 'Scarf') {
         return 'Tap the neck · Pull to widen';
     }
+    if (gesture === 'Square off') {
+        return amount ? 'Flatten · ' + amount : 'Drag up to level a patch';
+    }
     if (amount < 0) {
         return 'Push ' + Math.abs(amount);
     }
@@ -81,4 +75,30 @@ export function shapeHint(gesture: ShapeSettings['gesture'], amount: number, sid
         return amount ? 'Smooth ' + amount : 'Drag up to smooth';
     }
     return amount ? 'Pull ' + amount : 'Drag up or down';
+}
+
+function GesturePicker({ settings, change }: PatchOptionsProps) {
+    const { gesture } = settings;
+    return (
+        <>
+            <div className="direct-gestures">
+                {(['Stretch', 'Bend', 'Inflate', 'Square off'] as const).map((name) => (
+                    <button
+                        key={name}
+                        aria-pressed={gesture === name}
+                        onClick={() => change({ ...settings, gesture: name })}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
+            <select
+                aria-label="Shape gesture"
+                value={gesture}
+                onChange={(e) => change({ ...settings, gesture: gestures[e.target.selectedIndex] })}
+            >
+                {gestures.map((name) => <option key={name}>{name}</option>)}
+            </select>
+        </>
+    );
 }

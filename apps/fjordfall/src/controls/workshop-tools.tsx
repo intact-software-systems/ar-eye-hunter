@@ -107,6 +107,7 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
             actions={
                 <div ref={choices} className="shape-choices">
                     {!studio.room && <SpatialDrawing {...focus} />}
+                    {!studio.room && <ShapeHandle {...focus} />}
                     {round && <button onClick={() => studio.outline('try shapes')}>Change shape</button>}
                     <button aria-expanded={details} onClick={() => showDetails(!details)}>
                         Edit details <ChevronDown aria-hidden="true" />
@@ -123,7 +124,6 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
             {details && (
                 <>
                     <div className="shape-actions" role="group" aria-label="Shape by hand">
-                        {!studio.room && <ShapeHandle {...focus} />}
                         {!studio.room && <Reshape {...focus} start="Stretch" />}
                         <button onClick={() => choose('Sculpt')}>
                             <Hammer />Sculpt

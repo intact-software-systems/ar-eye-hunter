@@ -83,7 +83,7 @@ function ShapeActions(
                         >
                             {inward
                                 ? 'Try inward'
-                                : recess
+                                : recess || settings.gesture === 'Square off'
                                 ? 'Less'
                                 : settings.gesture === 'Scarf'
                                 ? 'Narrow'
@@ -98,7 +98,13 @@ function ShapeActions(
                                     amount: Math.max(minimum, amount) + 1
                                 })}
                         >
-                            {recess ? 'Deeper' : settings.gesture === 'Scarf' ? 'Widen' : 'Pull'}
+                            {settings.gesture === 'Square off'
+                                ? 'More'
+                                : recess
+                                ? 'Deeper'
+                                : settings.gesture === 'Scarf'
+                                ? 'Widen'
+                                : 'Pull'}
                         </button>
                     </>
                 )}
@@ -107,13 +113,13 @@ function ShapeActions(
     );
 }
 
-function ShapeFooter(
-    { shape, compact, collapse }: {
-        readonly shape: ReturnType<typeof useTouchShape>;
-        readonly compact: boolean;
-        readonly collapse: (compact: boolean) => void;
-    }
-) {
+interface ShapeFooterProps {
+    readonly shape: ReturnType<typeof useTouchShape>;
+    readonly compact: boolean;
+    readonly collapse: (compact: boolean) => void;
+}
+
+function ShapeFooter({ shape, compact, collapse }: ShapeFooterProps) {
     const { editor, base, recess, right, settings, setOptions, message } = shape;
     const { patch } = editor;
     return (

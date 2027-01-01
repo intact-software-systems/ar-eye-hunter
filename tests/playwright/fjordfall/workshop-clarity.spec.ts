@@ -11,7 +11,7 @@ test('Shape keeps a short first row and leaves precision tools open between edit
     const preset = page.getByLabel('Shape preset');
     await expect(details).toHaveAttribute('aria-expanded', 'false');
     await expect(preset).toBeHidden();
-    for (const name of ['Shape by touch', 'Stretch', 'Sculpt', 'Round thickness', 'Clay or plush', 'Edit outline']) {
+    for (const name of ['Stretch', 'Sculpt', 'Round thickness', 'Clay or plush', 'Edit outline']) {
         await expect(button(page, name)).toBeHidden();
     }
     const thickness = page.getByRole('slider', { name: 'Thickness', exact: true });
@@ -27,6 +27,7 @@ test('Shape keeps a short first row and leaves precision tools open between edit
                 button(page, 'Smooth'),
                 button(page, 'Draw in 3D'),
                 button(page, 'Change shape'),
+                button(page, 'Shape by touch'),
                 details
             ]
         ) {

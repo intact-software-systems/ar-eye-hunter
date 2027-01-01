@@ -29,7 +29,7 @@ test('inspect a raised patch from above without sculpting or losing it', async (
 
 test('puff a cheek with a small brush and recover the last size', async ({ page }) => {
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch', 'Puff']) {
+    for (const name of ['Make 3D', 'Shape', 'Shape by touch', 'Inflate']) {
         await button(page, name).click({ timeout: 3000 });
     }
     await page.getByLabel('Brush width').selectOption('3');
@@ -64,4 +64,53 @@ test('compare two looks on my own drawing and undo the finish', async ({ page })
     await button(page, 'Keep finish').click();
     await button(page, 'Undo').click();
     await expect(button(page, 'Redo')).toBeEnabled();
+});
+
+test('shape by touch offers four direct gestures and squares an inflated patch', async ({ page, hasTouch }) => {
+    await drawSquare(page);
+    for (const name of ['Make 3D', 'Shape']) {
+        await button(page, name).click();
+    }
+    const touch = button(page, 'Shape by touch');
+    await expect(touch).toBeVisible({ timeout: 2000 });
+    await touch.click();
+    const dialog = page.getByRole('dialog', { name: 'Shape by touch' });
+    for (const [width, height] of [[320, 568], [480, 320], [820, 1180]]) {
+        await page.setViewportSize({ width, height });
+        for (const name of ['Stretch', 'Bend', 'Square off', 'Inflate']) {
+            const action = dialog.getByRole('button', { name, exact: true });
+            await expect(action).toBeInViewport({ ratio: 1 });
+            if (hasTouch) {
+                await action.tap();
+            }
+            else {
+                await action.click();
+            }
+            await expect(action).toHaveAttribute('aria-pressed', 'true');
+        }
+        await picture(page, 'touch-' + width);
+    }
+    const model = page.getByLabel('Touch model');
+    for (const gesture of ['Inflate', 'Square off']) {
+        if (gesture === 'Square off') {
+            await touch.click();
+            await button(page, gesture).click();
+        }
+        const box = (await model.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y - 48);
+        await expect(page.getByLabel('Edited model')).toBeVisible();
+        await page.mouse.up();
+        if (gesture === 'Square off') {
+            await dialog.getByRole('button', { name: 'Less', exact: true }).click({ timeout: 2500 });
+            await dialog.getByRole('button', { name: 'More', exact: true }).click();
+        }
+        await button(page, 'Keep edit').click();
+    }
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Redo')).toBeEnabled();
+    await expect(button(page, 'Undo')).toBeEnabled();
 });
