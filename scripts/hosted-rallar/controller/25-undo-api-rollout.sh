@@ -55,13 +55,13 @@ roll_out_commit() {
 
 # Whether the SQL on the input only adds tables, plain indexes, or columns of a built-in type that may be empty or have a
 # default. Any other statement, also a harmless one, counts as no, and so does text whose end this cannot tell for sure. A
-# comment is taken away only outside of quotes.
+# comment is taken away only outside of quotes. A new table that refers to, inherits from or is a part of another counts as no.
 is_rallar_migration_additive() {
 	local column='ADD COLUMN (IF NOT EXISTS )?[^ ,]+ [A-Z]+(\([0-9]+\))?( NOT NULL DEFAULT [^ ,]+| DEFAULT [^ ,]+( NOT NULL)?)?' sql statements
 	sql="$(sed -zE "s/('[^']*'|\"[^\"]*\")|--[^\n]*/\1/g")" || return 1
 	[[ "${sql}" != *'/*'* && "${sql}" != *'\'* && "${sql}" != *'$'* ]] || return 1
 	statements="$(tr '[:lower:]\n\t' '[:upper:]  ' <<<"${sql}" | tr ';' '\n' | sed -E 's/ +/ /g; s/^ //; s/ $//; /^$/d')" || return 1
-	[[ -n "${statements}" && "${statements}" != *REFERENCES* ]] &&
+	[[ -n "${statements}" && ! "${statements}" =~ REFERENCES|INHERITS|PARTITION[[:space:]]+OF ]] &&
 		! grep -qvE "^CREATE (TABLE|INDEX) |^ALTER TABLE [^ ,]+ ${column}(, ${column})*\$" <<<"${statements}"
 }
 
@@ -132,7 +132,10 @@ release_hold() {
 		return 1
 	fi
 	newest_commit="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --verify 'origin/main^{commit}')"
-	release_rallar_api_rollouts "${build_dir}"
+	if ! release_rallar_api_rollouts "${build_dir}"; then
+		say_on_run_page 'The hold could not be released, so nothing was rolled out. Look whether the disk of the server is full.'
+		return 1
+	fi
 	if ! roll_out_commit "${newest_commit}"; then
 		say_on_run_page "The hold is released, but the rollout of \`${newest_commit}\`, the newest commit of \`main\`, failed. \`/api/time\` says what runs. Start **Deploy Hetzner Controller** with \`rollout\` to try again."
 		return 1

@@ -842,13 +842,17 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 	note_completed_rallar_api_rollout "${RALLAR_CHECKOUT_DIR}" "${RALLAR_BUILD_DIR}"
-	complete_rallar_api_undo "${RALLAR_BUILD_DIR}" "${new_commit}"
 fi
 
 refresh_rallar_alerts "${SCRIPT_DIR}"
 
 echo
 "${SCRIPT_DIR}/07-status-controller.sh"
+
+# Nothing that can fail comes after this: an undo that ends red is one that `undo` completes.
+if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
+	complete_rallar_api_undo "${RALLAR_BUILD_DIR}" "${new_commit}"
+fi
 
 echo
 echo "Rollout complete: ${previous_revision} -> ${current_revision}"

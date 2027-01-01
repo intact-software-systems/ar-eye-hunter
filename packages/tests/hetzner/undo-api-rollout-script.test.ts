@@ -117,6 +117,44 @@ describe('the undo of an API rollout', () => {
         }
     });
 
+    it('completes the same undo when only the status after it failed', async (context) => {
+        const { host } = await createHistory(context, ['older', 'good', 'bad']);
+        await host.interceptCommand('free', `[[ ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
+        await writeFile(path.join(host.temporaryDir, 'breaks'), '');
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({ stdout: expect.stringContaining('which completes the same undo') });
+        await host.removeTemporaryFile('breaks');
+
+        await host.undo('undo', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+    });
+
+    it.for([
+        { case: 'after the units changed', releaseFails: false, undoFails: 'later' },
+        { case: 'before the units changed', releaseFails: false, undoFails: 'early' },
+        { case: 'after the units changed, and the release fails too', releaseFails: true, undoFails: 'later' },
+        { case: 'before the units changed, and the release fails too', releaseFails: true, undoFails: 'early' }
+    ])('does not return to the build that an undo left $case, once the hold is released', async ({ releaseFails, undoFails }, context) => {
+        const { host } = await createHistory(context, ['older', 'good', 'bad']);
+        await host.interceptCommand('systemctl', `[[ "$*" != 'enable --now rallar-api-v1-2.service' || ! -e "${host.temporaryDir}/breaks" ]] || exit 1`);
+        await writeFile(path.join(host.temporaryDir, 'breaks'), '');
+        await expect(host.undo('undo', undoFails === 'early' ? { ...GOOD_RUN, check: 'refuses' } : GOOD_RUN)).rejects.toThrow();
+        await host.merge('repaired', true);
+        if (releaseFails) {
+            await expect(host.undo('release the hold', GOOD_RUN)).rejects.toThrow();
+            await host.removeTemporaryFile('breaks');
+        }
+        else {
+            await host.removeTemporaryFile('breaks');
+            await host.undo('release the hold', GOOD_RUN);
+        }
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('repaired'));
+
+        await host.undo('undo', GOOD_RUN);
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
+    });
+
     it('changes nothing when the hold cannot be written, and says so', async (context) => {
         const { host } = await createHistory(context, ['good', 'bad']);
         const before = await host.readRunningBuildDir();
@@ -173,7 +211,9 @@ describe('the undo of an API rollout', () => {
         `ALTER TABLE a ADD COLUMN b TEXT DEFAULT '--'; DROP TABLE c;\n`,
         `CREATE TABLE a (b TEXT DEFAULT '\n--'); DROP TABLE c;\n`,
         'CREATE TABLE a (b TEXT /* -- */); DROP TABLE c;\n',
-        'CREATE TABLE a (b TEXT, FOREIGN KEY(b)REFERENCES "c"(b));\n'
+        'CREATE TABLE a (b TEXT, FOREIGN KEY(b)REFERENCES "c"(b));\n',
+        'CREATE TABLE a PARTITION OF c FOR VALUES IN (1);\n',
+        'CREATE TABLE a (b TEXT)INHERITS(c);\n'
     ])('refuses to go back over any other migration, and holds nothing: %s', async (sql, context) => {
         const { host } = await createHistory(context, ['good']);
         await host.writeSource(migration, sql);

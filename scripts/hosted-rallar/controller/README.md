@@ -1695,7 +1695,7 @@ to a new folder on the VM, waits there up to 30 minutes for the controller lock,
   script from before the hold existed refuses it too: git shows the file as a local change of the running build.
 - **A held run** rolls nothing out and runs no test. Its page says so. A run of a push is green, because nothing is broken; a run that somebody started is red,
   because it did not do what was asked.
-- **Migrations** are never taken back. Undo goes over a migration only when each of its statements adds a table without a reference, a plain index, or a column that may be
+- **Migrations** are never taken back. Undo goes over a migration only when each of its statements adds a table without a tie to another one (a reference, `INHERITS`, `PARTITION OF`), a plain index, or a column that may be
   empty or has a default. Any other one makes it refuse before the hold. It knows few forms of SQL, so it can refuse a harmless one.
 - **Release** removes the hold and rolls out the newest commit of `main`. It runs no distributed test; start **Run Hetzner Supported Distributed Manifests**
   by hand for that.

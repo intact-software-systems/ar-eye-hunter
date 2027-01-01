@@ -98,8 +98,16 @@ complete_rallar_api_undo() {
 	! is_rallar_api_on_hold "${build_dir}" || hold_rallar_api_rollouts "${build_dir}" "${commit}"
 }
 
+# An undo that did not complete leaves the note of the commit it was leaving. That note goes before the hold does, so that
+# no later undo returns to it, whether or not the rollout that follows completes.
 release_rallar_api_rollouts() {
-	rm -- "${1:?}/${RALLAR_API_HOLD_FILE:?}"
+	local build_dir="$1" left_commit file
+	left_commit="$(sed -n 2p "${build_dir}/${RALLAR_API_HOLD_FILE}")" || return 1
+	file="$(rallar_completed_api_rollouts_file)"
+	if [[ -n "${left_commit}" && -e "${file}" ]]; then
+		sed "/^${left_commit}-/d" "${file}" >"${file}.new" && mv -f -- "${file}.new" "${file}" || return 1
+	fi
+	rm -- "${build_dir:?}/${RALLAR_API_HOLD_FILE:?}"
 }
 
 is_rallar_api_on_hold() {
