@@ -32,11 +32,20 @@ afterEach(() => {
 
 interface ReceivingPage {
     readonly socket: TestWebSocket;
+    /** Attaches the application's listeners, as the end of a connect does. */
+    attachListeners(): void;
     /** The frames a real server writes for the values, which it stores nowhere. */
     passOn(...values: readonly ALMessage[]): Promise<readonly string[]>;
 }
 
 async function openReceivingPage(listen: (name: string) => void | Promise<void>): Promise<ReceivingPage> {
+    const page = await openConnectingPage(listen);
+    page.attachListeners();
+    return page;
+}
+
+/** A page whose socket is open and whose application listens to nothing yet. */
+async function openConnectingPage(listen: (name: string) => void | Promise<void>): Promise<ReceivingPage> {
     const page = createSubscriptionsFixture();
     const sessionId = page.readSessionId();
     const service = createDefaultWsQueueBoxClientService({
@@ -49,12 +58,12 @@ async function openReceivingPage(listen: (name: string) => void | Promise<void>)
         appHandOvers: page.handOvers.toSessionHandOvers(sessionId)
     }).enableDefaultCallbacks();
     onTestFinished(() => service.close());
-    createBrowserWebSocketInbox({
+    const inbox = createBrowserWebSocketInbox({
         readMiddleware: () => {
             const context = createDefaultApiMiddlewareTestDouble();
             return { ...context, middleware: { ...context.middleware, webSocketQueueBox: service } };
         }
-    }).subscribe({ id: 'messages', order: 20, onMessage: page.deliver });
+    });
     page.subscriptions.subscribe<{ name: string; }>('ws', { topicId: LIVE_TOPIC, typeId: 'input.v1' }, (message) => listen(message.payload.name));
     const connecting = service.socket.connect();
     await Promise.resolve();
@@ -66,6 +75,7 @@ async function openReceivingPage(listen: (name: string) => void | Promise<void>)
     const serverSide = await server.connect(sessionId);
     return {
         socket,
+        attachListeners: () => void inbox.subscribe({ id: 'messages', order: 20, onMessage: page.deliver }),
         passOn: async (...values) => {
             const before = serverSide.sent.length;
             for (const value of values) {
@@ -79,10 +89,14 @@ async function openReceivingPage(listen: (name: string) => void | Promise<void>)
     };
 }
 
+/** Long enough for a value that is shown too late, or at all, to show itself. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
 /** Value `n` of one stream, `n` milliseconds newer than value 0. */
 function createValue(n: number): ALMessage {
     const value = createLiveValue(`${n}`);
-    return { ...value, id: { ...value.id, ts: value.id.ts + n } };
+    const createdAtMs = value.id.ts + n;
+    return { ...value, id: { ...value.id, ts: createdAtMs }, audit: { ...value.audit!, createdTs: createdAtMs } };
 }
 
 describe('a live value the server passed on directly, at the page that receives it', () => {
@@ -96,6 +110,7 @@ describe('a live value the server passed on directly, at the page that receives 
         }
 
         await vi.waitFor(() => expect(shown).toContain('4'));
+        await settle();
         expect(shown).toEqual(['1', '3', '4']);
     });
 
@@ -130,5 +145,27 @@ describe('a live value the server passed on directly, at the page that receives 
 
         await vi.waitFor(() => expect(page.socket.sent).toHaveLength(1));
         expect(readALNoneKeptReport(decodePersistedALMessage(page.socket.sent[0]!))).toMatchObject({ toPeerId: 'sender' });
+    });
+
+    it('is kept while the page connects, and then none is shown late or after a newer one', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const shown: string[] = [];
+        const page = await openConnectingPage((name) => void shown.push(name));
+        const expired = createLiveValue('expired', { ttlMs: 250 });
+        const receive = async (value: ALMessage) => (await page.passOn(value)).forEach((frame) => page.socket.receive(frame));
+
+        await receive(expired);
+        vi.setSystemTime(Date.now() + 500);
+        const values = [1, 2, 3, 4].map((n) => createValue(n));
+        for (const value of [1, 3, 2, 4].map((n) => values[n - 1]!)) {
+            await receive(value);
+        }
+        await settle();
+        expect(shown).toEqual([]);
+        page.attachListeners();
+
+        await vi.waitFor(() => expect(shown).toContain('4'));
+        await settle();
+        expect(shown).toEqual(['1', '3', '4']);
     });
 });
