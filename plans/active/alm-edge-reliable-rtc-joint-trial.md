@@ -778,7 +778,7 @@ Built on 2027-01-01. `way-trees.ts` names both commits in one place: the `main` 
 | M2+  | O+ and [m2.patch](alm-edge-reliable-rtc-joint-trial/m2.patch), [path-rule.patch](alm-edge-reliable-rtc-joint-trial/path-rule.patch). Its changes are those of 1bdbd0ba3, with D1370's rule at the place that #1626 gave it; the product under them is that of e83ba0ea3, without what `main` changed up to that commit's base (#1610, #1620) |
 | Edge | That of #1626, unchanged, with its own setting `rtc.edgeDelivery` at its default times                                                                                                                                                                                                                                                       |
 
-**Product lines, counted alike** by `print-way-lines.ts`: O+ 619 added and 172 removed, M2+ 1,538 and 278, Edge 3,572 and 209. Of M2+'s, 223 and 14 are D1370's rule. Tests and documents are apart. This is count (a) at these commits; count (b) is not made yet.
+**Product lines, counted alike** by `print-way-lines.ts`: O+ 619 added and 172 removed, M2+ 1,538 and 278, Edge 3,572 and 209. Of M2+'s, 223 and 14 are D1370's rule. Tests and documents are apart. This is count (a) at these commits; count (b) stands under [what decides](#what-decides-fixed-before-any-figure).
 
 - **Edge's product lines hold 94 added and 64 removed in `packages/shared/transport-faults`,** a tool of the tests that lies in the product: it learned to read Edge's frames.
 - **The test lines of O+ (267) and M2+ (1,580) lack O's own tests,** since o.patch is product alone: 920 added and 66 removed on `claude/alm-bundled-confirmations` at ddc4113be (#1612), the rule of D1370 apart. Edge's 5,946 are whole.
@@ -907,6 +907,28 @@ Per cent of the pairs, but for the last row.
 - **They name different ways:** the page says "tie; the simpler depends on the decision about those modes", with both counts, and it goes to the maintainer. Giving those modes up is their decision and is not assumed here.
 - **Every way is counted alike,** by one script with one list of paths, tests apart. What each way makes needless is looked for with the same care for O+ and M2+ as for edge. Both counts are written here before the first counted round.
 - **Told beside it and deciding nothing:** states at relays (edge none, the others a receipt row), states at the sender, timers (O and M2 4, edge 7), new words on the wire, and the lines one has to read to understand one lost message (M2 4,818, edge 2,320 by #1626's page).
+
+**Both counts, made on 2027-01-01 before the first counted round,** against `main` e83ba0ea3 by an agent that built none of the ways. Count (b) was made by really deleting, for all four ways, until the type checks of `packages/shared`, `shared-web` and `shared-server` passed. The lists by file, the deletions and the scripts are [kept here](alm-edge-reliable-rtc-joint-trial/let-go-lines.tar.xz).
+
+| Product lines, net                                          |      T |     O+ |    M2+ |   Edge |
+| ----------------------------------------------------------- | -----: | -----: | -----: | -----: |
+| (a) As built (measured)                                     |      0 |   +447 | +1,260 | +3,363 |
+| Today's modes stay, needless lines gone (partly calculated) |      0 |   +447 | +1,260 | +3,363 |
+| (b) Those modes given up under every way (measured)         | −2,260 | −1,814 | −1,263 | −2,016 |
+
+- **The two counts turn the order round between Edge and the other two new ways.** As built O+ is the smallest of the three, then M2+, then Edge. With the modes given up Edge is 753 lines below M2+ and 202 below O+. So by the rule above, if the marks leave Edge standing beside M2+ or O+, the answer is a **tie that depends on the decision about those modes.** Between O+ and M2+ both counts name O+. Today's way is the smallest in both.
+- **The modes given up are** hop and subtree receipts, an order that the relays keep, a latest value with a receipt over RTC, granted topics and browser-store queues. Subtree receipts have to go over WS too.
+- **Edge needs four more small ones to go, which O+ and M2+ do not:** a best-effort send that asks for a receipt, a receipted send with a fan-out limit or without a resend, a payload within 1 KB of the largest, and a receipted send while the page does not know its room yet. If one of them stays on today's way, so does the relay code, and Edge ends at about +1,100 (calculated), the largest of the four.
+- **M2+ could go lower by a looser reading,** to about −1,900 (calculated roughly, not tried), if its relays' resend to a child that was not in sync counts as needless. Edge stays below it by about 100 then, which is too little to lean on.
+- **The 2,827 of #1626's page is too low.** Done for real, Edge lets 5,379 lines go, net. Of these 3,416 are the relays' receipts and the repairs over them, and go for Edge alone; M2+ lets 263 of them go.
+- **Not proved:** that the tests of the modes that stay are as green as before. Of about 12,500 tests 1,574 no longer pass under M2+ and 2,218 under Edge. 1,569 are the same ones. Samples were read and use the modes given up or functions that went. 43 tests failed under M2+ before any deletion and 2 under Edge.
+
+| Told beside it           | T                       | O+               | M2+                       | Edge                                     |
+| ------------------------ | ----------------------- | ---------------- | ------------------------- | ---------------------------------------- |
+| States kept at a relay   | 4 kinds of receipt rows | The same         | The same                  | None, but confirmations for 25 ms        |
+| States added at the ends | –                       | None             | 3 maps and 1 kind of row  | About 12 maps and 1 row for a saved send |
+| Timers of a receipt      | 3                       | 4                | 4                         | 7                                        |
+| New words on the wire    | –                       | 1 type, 3 fields | The same and 1 field more | 4 types and 1 joined frame               |
 
 ### The same four ways with the server
 
