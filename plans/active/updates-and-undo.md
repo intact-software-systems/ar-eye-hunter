@@ -71,6 +71,16 @@ the reload: the answers were up to 0.3 s apart here, and about 2 s on the live s
 
 When a server answers, a socket still waits for its next try and for a server that has just started. Some sockets moved to another server for about 0.1 s before the last one stopped.
 
+Measured at two live rollouts on 2027-01-01, by asking `/api/time` from outside about every 0.7 s:
+
+| Rollout                    | Between the last good answer and the next | From the stop to the last server's answer |
+| -------------------------- | ----------------------------------------- | ----------------------------------------- |
+| Before slice 3 (d32b9fe50) | at most 14.3 s                            | 13 s                                      |
+| With slice 3 (25d869935)   | at most 7.8 s                             | 6.7 s                                     |
+
+One rollout each, and answers to a read, not the time players were away. About 5 s of the 6.7 s is the three servers starting together, longer than here.
+A trial here with three servers on two cores: the last one ready after 1.9 s as today, 1.4 s with a code cache made before the stop, and 1.0 s from one bundled file.
+
 ### What each game loses in about 10 s (read, from earlier runs)
 
 | Game         | What happens                                                                                                                                |
@@ -145,7 +155,7 @@ the form of stored messages stays as the upgrade rule says.
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Undo button and hold, built         | [D1516](../../docs/decisions/alm/d1516.md) says how. `undo` refuses a migration that the build before may not stand (slice 2)                                                      | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone                                         | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`                                                            |
 | 2. Migrations keep the way back, built | [D1519](../../docs/decisions/alm/d1519.md) says how. One judge for the gate and for `undo`; a file may name the pull request since which every build works with it                 | passed: it judges the 29 migrations as a person does, 20 keep the way back. Still open: the first new migration on a pull request | `judge-migration.test.ts`, one or more for each kind of statement; `check-migrations.test.ts`; `undo-api-rollout-script.test.ts` |
-| 3. Shorter stop, built                 | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Still open: measured live                                             | `rollout-stop.test.ts`; the run above, by hand                                                                                   |
+| 3. Shorter stop, built                 | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Live: at most 7.8 s                                                   | `rollout-stop.test.ts`; the run above, by hand                                                                                   |
 | 4. Neighbour check                     | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                                                  | those two pairs                                                                                                                  |
 | 5. One after another                   | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on                                   | a broken new build; the four games in a browser; the 502 of a closing server                                                     |
 | 6. The page goes back too              | The button also returns the web pages                                                                                                                                              | a page opened after an undo connects                                                                                              | a new page against the old API                                                                                                   |
@@ -159,7 +169,7 @@ the form of stored messages stays as the upgrade rule says.
 3. Shall every database change keep the version before it working, so undo always works? **Answered on 2027-01-01: "Yes, for the database"**
    ([D1519](../../docs/decisions/alm/d1519.md)). Stored messages stay outside: undo can lose messages and commands under way.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
-5. **Shall servers be replaced one after another when the check allows it?** Decide after the live measurement of slice 3 (recommended). Here one after another cost a
+5. **Shall servers be replaced one after another when the check allows it?** Measured live, slice 3 leaves at most 7.8 s without an answer, over the 5 s named here. A faster start is the cheaper next step (recommended first). Here one after another cost a
    player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Open it again when players are away for over about 5 s live, or
    when games lose rounds. Yes, now. No: the short stop is enough.
 6. **May slice 1 be tried once on the live server at a quiet time?** Yes (recommended): two restarts. No: the first try is the first emergency.
