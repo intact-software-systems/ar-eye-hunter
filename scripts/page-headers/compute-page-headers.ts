@@ -20,6 +20,10 @@ export interface PageHeadersInput {
 
 export type PageHeaders = Readonly<Record<string, string>>;
 
+/** Cloudflare promises to read this many rules of the file and ignores the rest. */
+const MAX_RULES = 100;
+const EVERY_ADDRESS = '/*';
+
 const DENIED_FEATURES = [
     'accelerometer',
     'camera',
@@ -53,9 +57,37 @@ export function computePageHeaders({ needs, html, apiBaseUrl }: PageHeadersInput
     };
 }
 
-/** What the page's host reads from the root of the published files: one rule for every address. */
-export function toHeadersFile(headers: PageHeaders): string {
-    return ['/*', ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`), ''].join('\n');
+/**
+ * The built files that a browser may keep without asking again: those whose name carries a hash of their content. What
+ * the page's HTML names comes first, because a build can have more files than Cloudflare reads rules.
+ */
+export function resolveKeptFiles(html: string, builtFiles: readonly string[]): readonly string[] {
+    const hashed = builtFiles.filter((file) => file.startsWith('assets/'));
+    return [
+        ...hashed.filter((file) => html.includes(file)),
+        ...hashed.filter((file) => !html.includes(file))
+    ].slice(0, MAX_RULES - 1);
+}
+
+/**
+ * What the page's host reads from the root of the published files: one rule for every address, then one for each kept
+ * file. A wildcard would also keep the page's HTML, with which the host answers an address it does not know (D1511).
+ */
+export function toHeadersFile(headers: PageHeaders, keptFiles: readonly string[]): string {
+    return [
+        EVERY_ADDRESS,
+        ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`),
+        ...keptFiles.flatMap((file) => [`/${file}`, '  Cache-Control: public, max-age=31536000, immutable']),
+        ''
+    ].join('\n');
+}
+
+/** The headers that the file gives the answer to one address. */
+export function toAddressHeaders(headersFile: string, address: string): PageHeaders {
+    const rules = headersFile.split(/\n(?=\/)/u)
+        .filter((rule) => [EVERY_ADDRESS, address].includes(rule.split('\n', 1)[0]));
+    const lines = rules.join('\n').matchAll(/^ {2}([\w-]+): (.+)$/gmu);
+    return Object.fromEntries(Array.from(lines, ([, name, value]) => [name, value]));
 }
 
 function toContentSecurityPolicy({ needs, html, apiBaseUrl }: PageHeadersInput): string {

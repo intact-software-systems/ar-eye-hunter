@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { computePageHeaders, toHeadersFile, type PageHeadersInput } from '../../../../scripts/page-headers/compute-page-headers.ts';
+import {
+    computePageHeaders,
+    resolveKeptFiles,
+    toAddressHeaders,
+    toHeadersFile,
+    type PageHeadersInput
+} from '../../../../scripts/page-headers/compute-page-headers.ts';
 
 const page: PageHeadersInput = {
     needs: { camera: false, compilesSchemas: false, unpacksTextures: false },
@@ -57,13 +63,46 @@ describe('the headers of a game page', () => {
         expect(computePageHeaders(page)['Permissions-Policy']).toContain('camera=()');
     });
 
-    it('writes one rule for every address, with lines that Cloudflare accepts', () => {
-        const lines = toHeadersFile(computePageHeaders(page)).trimEnd().split('\n');
+    it('writes the policy for every address first, with lines that Cloudflare accepts', () => {
+        const lines = toHeadersFile(computePageHeaders(page), ['assets/game-BmUv3x1A.js']).trimEnd().split('\n');
 
         expect(lines[0]).toBe('/*');
         expect(lines).toContain('  X-Content-Type-Options: nosniff');
         // Cloudflare ignores a longer line.
         expect(lines.every((line) => line.length <= 2_000)).toBe(true);
+    });
+});
+
+describe('the files that a browser keeps without asking again', () => {
+    const script = 'assets/game-BmUv3x1A.js';
+    const file = toHeadersFile(computePageHeaders(page), [script]);
+
+    it('keeps exactly the files of this build, and the policy still counts for them', () => {
+        expect(toAddressHeaders(file, `/${script}`)).toEqual({
+            ...computePageHeaders(page),
+            'Cache-Control': 'public, max-age=31536000, immutable'
+        });
+    });
+
+    // A server that still has the previous build answers an address it does not know with the page's HTML.
+    it.each(['/', '/index.html', '/offline.js', '/icon.svg', '/assets/', '/assets/game-Zz9y8x7W.js', `/${script}.map`])(
+        'asks again about %s',
+        (address) => {
+            expect(toAddressHeaders(file, address)).toEqual(computePageHeaders(page));
+        }
+    );
+
+    it('takes only files whose name carries a hash of their content', () => {
+        expect(resolveKeptFiles(page.html, ['index.html', script, 'offline.js', 'icon.svg'])).toEqual([script]);
+    });
+
+    it('stays within the 100 rules that Cloudflare reads, and keeps what the page\'s HTML names first', () => {
+        const files = Array.from({ length: 170 }, (_, index) => `assets/part-${index}.js`);
+        const kept = resolveKeptFiles('<script type="module" src="/assets/part-169.js"></script>', files);
+        const rules = toHeadersFile(computePageHeaders(page), kept).match(/^\/.*$/gmu);
+
+        expect(rules).toHaveLength(100);
+        expect(rules?.slice(0, 3)).toEqual(['/*', '/assets/part-169.js', '/assets/part-0.js']);
     });
 });
 
