@@ -20,18 +20,18 @@ import {
 import {
     expectPublicFinish,
     movesList,
-    toMoveButtons,
+    playRoundMove,
     wonRounds
 } from './won-rounds.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-for (const { game, title, cells, opening, winner, winnerSeat, moves } of wonRounds) {
+for (const round of wonRounds) {
+    const { game, title, cells, opening, winner, winnerSeat, moves, timed } = round;
     test(
         title + ' spectators see a recovered round finish and rotate into a fresh game',
         async ({ page: host, browser }) => {
-            const timed = game === 'mancala' || game === 'nine-mens-morris' || game === 'hnefatafl';
             test.setTimeout(timed ? 180000 : 120000);
             const guest = await browser.newPage();
             const watcher = await browser.newPage({ viewport: { width: 375, height: 745 } });
@@ -78,7 +78,7 @@ for (const { game, title, cells, opening, winner, winnerSeat, moves } of wonRoun
                         await expect(movesList(watcher).last()).toHaveText(move);
                     }
                     else {
-                        await play(player, toMoveButtons(game, move));
+                        await playRoundMove(player, { game, move }, 'online');
                     }
                     if (seat === moves[index + 1]?.seat) {
                         await expect(movesList(player)).toHaveCount(index + 1);
@@ -101,7 +101,7 @@ for (const { game, title, cells, opening, winner, winnerSeat, moves } of wonRoun
                 await expect(watcher.getByText(winner + ' won')).toBeVisible();
                 await expect(movesList(watcher)).toHaveText(moves.map(({ move }) => move));
                 if (timed) {
-                    await expectPublicFinish(watcher, game);
+                    await expectPublicFinish(watcher, round);
                 }
                 expect(await readBoard(watcher, board, cells)).toEqual(await readBoard(host, board, cells));
                 expect(await watcher.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

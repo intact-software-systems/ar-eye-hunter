@@ -4,12 +4,15 @@ import type { RoomEvent } from '../../../../packages/shared/api/room-events/room
 import {
     backgammonGame,
     checkersGame,
+    chessGame,
     fourInARowGame,
     hexGame,
     hnefataflGame,
     mancalaGame,
     morrisGame,
-    reversiGame
+    reversiGame,
+    shogiGame,
+    xiangqiGame
 } from '../games.ts';
 import {
     battleshipGame,
@@ -48,7 +51,10 @@ const classicGames = [
     hnefataflGame.id,
     ludoGame.id,
     chineseCheckersGame.id,
-    backgammonGame.id
+    backgammonGame.id,
+    chessGame.id,
+    shogiGame.id,
+    xiangqiGame.id
 ] as const;
 
 // The second-table picker and the party picker present the same games in different orders.

@@ -16,6 +16,7 @@ import { RoundBoard } from '../../../src/game-night/round-table.tsx';
 import { gameFor } from '../../../src/tournament/cup.ts';
 import { estimateFinish } from '../../../src/tournament/estimate-finish.ts';
 import { forcedPassOpening } from '../../reversi/forced-pass-opening.ts';
+import { chessFinishes } from './chess-finishes.ts';
 import { hexReversiFinishes } from './hex-reversi-finishes.ts';
 import {
     observer,
@@ -27,6 +28,9 @@ import {
 import { publicBoardFinishes } from './public-board-finishes.ts';
 
 const leagueEstimates = [
+    { game: 'chess', minutes: 75, pace: '15 or 30' },
+    { game: 'shogi', minutes: 105, pace: '15 or 45' },
+    { game: 'xiangqi', minutes: 75, pace: '15 or 30' },
     { game: 'hex', minutes: 45, pace: '15' },
     { game: 'reversi', minutes: 45, pace: '15' },
     { game: 'battleship', minutes: 45, pace: '15' },
@@ -83,21 +87,23 @@ test('Reversi replay uses the actual side after a forced pass and rejects a reco
     expect(() => restart({ ...restored, assignments: [invalid] })).toThrow(TypeError);
 });
 
-test.each([...hexReversiFinishes, ...publicBoardFinishes])(
+test.each([...hexReversiFinishes, ...publicBoardFinishes, ...chessFinishes])(
     'a shared $game station finishes on a read-only TV board, with only the score surviving restart',
-    ({ game, actions, label, reason }) => {
+    (finishCase) => {
+        const { game, actions, label, reason } = finishCase;
+        const winner = 'winner' in finishCase ? finishCase.winner : 0;
         let cup = startMatch(game, true);
         expect(toCupView(cup, station).assignments[0]).toMatchObject({ ready: [0, 1], allowed: [0, 1] });
         for (const [revision, action] of actions.entries()) {
             cup = play(cup, revision % 2 ? 1 : 0, action);
         }
         const [finish] = toCupView(cup, observer).finishes;
-        expect(finish).toMatchObject({ allowed: [], view: { seat: null, game, match: { result: { winner: 0, reason } } } });
+        expect(finish).toMatchObject({ allowed: [], view: { seat: null, game, match: { result: { winner, reason } } } });
         const html = renderToStaticMarkup(createElement(RoundBoard, { view: finish.view, ended: true }));
         expect(html).toContain(label);
         expect(html).not.toContain(' available');
         const recovered = toCupView(restart(cup), observer);
-        expect(recovered).toMatchObject({ finishes: [], assignments: [], draw: { champion: 1 } });
+        expect(recovered).toMatchObject({ finishes: [], assignments: [], draw: { champion: winner + 1 } });
     }
 );
 

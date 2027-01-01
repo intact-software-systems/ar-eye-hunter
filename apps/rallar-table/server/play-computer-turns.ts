@@ -3,6 +3,7 @@ import { battleship } from '../src/battleship/battleship.ts';
 import * as Battleship from '../src/battleship/choose-turn.ts';
 import * as BlackHole from '../src/black-hole/choose-turn.ts';
 import * as Checkers from '../src/checkers/choose-turn.ts';
+import * as Chess from '../src/chess/choose-turn.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/choose-turn.ts';
 import * as Dominoes from '../src/dominoes/choose-turn.ts';
 import { dominoes } from '../src/dominoes/dominoes.ts';
@@ -22,6 +23,7 @@ import * as Morris from '../src/morris/choose-turn.ts';
 import * as NightMarket from '../src/night-market/choose-turn.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
 import * as RidgeLines from '../src/ridge-lines/choose-turn.ts';
+import * as Shogi from '../src/shogi/choose-turn.ts';
 import * as SignalRuns from '../src/signal-runs/choose-turn.ts';
 import { signalRuns } from '../src/signal-runs/signal-runs.ts';
 import * as Stigespill from '../src/stigespill/choose-turn.ts';
@@ -30,6 +32,7 @@ import * as Waypoints from '../src/waypoints/choose-turn.ts';
 import { waypoints } from '../src/waypoints/waypoints.ts';
 import * as WordFerries from '../src/word-ferries/choose-turn.ts';
 import { wordFerries } from '../src/word-ferries/word-ferries.ts';
+import * as Xiangqi from '../src/xiangqi/choose-turn.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
 // A forced pass or bonus sow can give the computer consecutive turns.
@@ -85,6 +88,12 @@ function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: F
             return Stigespill.chooseTurn(match.position, 'Easy', random());
         case 'black-hole':
             return BlackHole.chooseTurn(match.position, 'Easy', random());
+        case 'chess':
+            return Chess.chooseTurn(match.position, 'Easy', random());
+        case 'shogi':
+            return Shogi.chooseTurn(match.position, 'Easy', random());
+        case 'xiangqi':
+            return Xiangqi.chooseTurn(match.position, 'Easy', random());
         case 'checkers':
             return Checkers.chooseTurn(match.position, 'Easy', random());
         case 'hex':

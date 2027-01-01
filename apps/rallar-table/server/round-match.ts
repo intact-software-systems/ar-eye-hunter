@@ -8,6 +8,8 @@ import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
+import { chess } from '../src/chess/chess.ts';
+import * as Chess from '../src/chess/is-position.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
 import * as Dominoes from '../src/dominoes/dominoes.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
@@ -37,6 +39,8 @@ import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
 import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
 import { rollDie } from '../src/roll-die.ts';
+import * as Shogi from '../src/shogi/is-position.ts';
+import { shogi } from '../src/shogi/shogi.ts';
 import {
     createSignalRuns,
     signalRuns,
@@ -55,6 +59,8 @@ import {
 } from '../src/table-match.ts';
 import * as Waypoints from '../src/waypoints/waypoints.ts';
 import * as WordFerries from '../src/word-ferries/word-ferries.ts';
+import * as Xiangqi from '../src/xiangqi/is-position.ts';
+import { xiangqi } from '../src/xiangqi/xiangqi.ts';
 import type { RoundAccess } from './verify-round.ts';
 
 interface EventRules<P extends TurnState, A> {
@@ -124,14 +130,18 @@ export function createRoundMatch(game: NightGame, id: string, roll = rollDie): R
         case 'sugoroku':
             return { game, match: createMatch(createSugoroku(seats, roll), id) };
         case 'stigespill':
-        case 'stigespill-tactical': {
-            const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
-            return { game, match: createMatch(createStigespill(variant, seats, roll), id) };
-        }
+        case 'stigespill-tactical':
+            return { game, match: createMatch(createStigespillEventRules(game, roll).rules, id) };
         case 'black-hole':
             return { game, match: createMatch(blackHole.rules(2), id) };
         case 'checkers':
             return { game, match: createMatch(checkers, id) };
+        case 'xiangqi':
+            return { game, match: createMatch(xiangqi, id) };
+        case 'shogi':
+            return { game, match: createMatch(shogi, id) };
+        case 'chess':
+            return { game, match: createMatch(chess, id) };
         case 'hex':
             return { game, match: createMatch(hex, id) };
         case 'nine-mens-morris':
@@ -222,20 +232,20 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
         case 'harbor-tiles':
             return applyRoundTurn(play, turn, { rules: harborRules, isAction: harborTiles.isAction });
         case 'sugoroku':
-            return applyRoundTurn(play, turn, {
-                rules: createSugoroku(seats, roll),
-                isAction: sugoroku.isAction
-            });
+            return applyRoundTurn(play, turn, { rules: createSugoroku(seats, roll), isAction: sugoroku.isAction });
         case 'stigespill':
-        case 'stigespill-tactical': {
-            const index = play.game === 'stigespill' ? 0 : 1;
-            const rules = createStigespill(stigespillGames[index], seats, roll);
-            return applyRoundTurn(play, turn, { rules, isAction: stigespillDefinitions[index].isAction });
-        }
+        case 'stigespill-tactical':
+            return applyRoundTurn(play, turn, createStigespillEventRules(play.game, roll));
         case 'black-hole':
             return applyRoundTurn(play, turn, { rules: blackHole.rules(2), isAction: blackHole.isAction });
         case 'checkers':
             return applyRoundTurn(play, turn, { rules: checkers, isAction: isPath });
+        case 'xiangqi':
+            return applyRoundTurn(play, turn, { rules: xiangqi, isAction: Xiangqi.isAction });
+        case 'shogi':
+            return applyRoundTurn(play, turn, { rules: shogi, isAction: Shogi.isAction });
+        case 'chess':
+            return applyRoundTurn(play, turn, { rules: chess, isAction: Chess.isAction });
         case 'hex':
             return applyRoundTurn(play, turn, { rules: hex, isAction: Hex.isAction });
         case 'nine-mens-morris':
@@ -303,4 +313,15 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
     const { side, settingUp, shots, incoming } = view;
     const position = seat === null ? { side, settingUp, shots, incoming, result } : view;
     return { game: play.game, match: { id, history, revision, result, position } };
+}
+
+function createStigespillEventRules(
+    game: 'stigespill' | 'stigespill-tactical',
+    roll: typeof rollDie
+): EventRules<PublicPositions['stigespill'], number> {
+    const index = game === 'stigespill' ? 0 : 1;
+    return {
+        rules: createStigespill(stigespillGames[index], seats, roll),
+        isAction: stigespillDefinitions[index].isAction
+    };
 }

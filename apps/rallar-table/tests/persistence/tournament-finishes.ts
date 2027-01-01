@@ -2,12 +2,20 @@ import { expect } from 'vitest';
 
 import { wonBattleshipGame } from '../battleship/won-battleship-game.ts';
 import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
+import { chessFinishes } from '../tournament/replay/chess-finishes.ts';
 import { blockedDominoes } from '../tournament/replay/dominoes-round.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 import { raceFinishes } from '../tournament/replay/race-finishes.ts';
 
+const checkmates = {
+    chess: { fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3' },
+    shogi: { sfen: 'lnsg1k+Bnl/1r2gB3/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL w S 1', checked: true },
+    xiangqi: { fen: 'rnbakabnr/9/1c7/2p1C1p2/p3C3p/9/P1P1P1P1P/9/9/RNBAKABcR b - - 1 4', checked: true }
+};
+
 const alternatingFinishes = [
+    ...chessFinishes.map((finish) => ({ ...finish, position: checkmates[finish.game] })),
     ...hexReversiFinishes,
     ...publicBoardFinishes,
     {
@@ -59,6 +67,6 @@ export const tournamentFinishes = [
         ...finish,
         seats: finish.actions.map((_, revision) => revision % 2),
         dice: [],
-        winner: 0
+        winner: 'winner' in finish ? finish.winner : 0
     }))
 ];

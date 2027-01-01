@@ -1,5 +1,8 @@
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-import { arePlainJsonValuesEqual, isPlainJsonValue } from '@shared/repository/compare-plain-json.ts';
+import type { ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+import {
+    arePlainJsonValuesEqual,
+    isPlainJsonValue
+} from '../../../../packages/shared/repository/compare-plain-json.ts';
 
 import type { TableRules, TurnState } from '../table-match.ts';
 

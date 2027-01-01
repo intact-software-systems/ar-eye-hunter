@@ -1,11 +1,15 @@
 import { Chess, type Move } from 'chess.js';
 
-import { Either } from '@shared/resilience/Either.ts';
+import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import type { Difficulty } from '../computer-match.tsx';
 import { searchTurn } from '../search-turn.ts';
 import type { Seat } from '../table-match.ts';
-import { afterMove, legalMoves, type Position } from './chess.ts';
+import {
+    afterMove,
+    legalMoves,
+    type Position
+} from './chess.ts';
 
 const values = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 const strategy = {

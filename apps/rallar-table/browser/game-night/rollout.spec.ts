@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 import { eventGames } from '../../tests/game-night/event-games.ts';
-import { play } from '../players.ts';
 import { prepareDevice } from './alerts/prepare-device.ts';
 import { hostParty } from './gathering/households.ts';
 import { takeMatchedSeats } from './gathering/take-matched-seats.ts';
@@ -14,7 +13,7 @@ import {
 } from './guest-lobby.ts';
 import {
     movesList,
-    toMoveButtons,
+    playRoundMove,
     wonRounds
 } from './won-rounds.ts';
 
@@ -88,7 +87,7 @@ for (const { game, title, moves, winnerSeat } of wonRounds) {
                 await takeMatchedSeats(page, other, { game, title });
                 for (const [index, { move, seat }] of moves.entries()) {
                     const player = seat === 1 ? page : other;
-                    await play(player, toMoveButtons(game, move));
+                    await playRoundMove(player, { game, move }, 'online');
                     if (seat === moves[index + 1]?.seat) {
                         await expect(movesList(player)).toHaveCount(index + 1);
                     }

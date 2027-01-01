@@ -4,6 +4,7 @@ import type * as Backgammon from '../backgammon/legal-turns.ts';
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
+import type * as Chess from '../chess/chess.ts';
 import type * as ChineseCheckers from '../chinese-checkers/chinese-checkers.ts';
 import type * as Dominoes from '../dominoes/dominoes.ts';
 import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
@@ -12,12 +13,15 @@ import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import {
     backgammonGame,
     checkersGame,
+    chessGame,
     fourInARowGame,
     hexGame,
     hnefataflGame,
     mancalaGame,
     morrisGame,
-    reversiGame
+    reversiGame,
+    shogiGame,
+    xiangqiGame
 } from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
@@ -44,6 +48,7 @@ import {
 import type * as Reversi from '../reversi/reversi.ts';
 import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import type * as RidgeLines from '../ridge-lines/ridge-lines.ts';
+import type * as Shogi from '../shogi/shogi.ts';
 import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
@@ -53,6 +58,7 @@ import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
 import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
+import type * as Xiangqi from '../xiangqi/xiangqi.ts';
 import { courtGames, isEventGame } from './table-layout.ts';
 
 export interface PublicPositions {
@@ -67,6 +73,9 @@ export interface PublicPositions {
     readonly 'stigespill-tactical': Stigespill.Position<Seat>;
     readonly 'black-hole': BlackHole.Position;
     readonly checkers: Checkers.Position;
+    readonly xiangqi: Xiangqi.Position;
+    readonly shogi: Shogi.Position;
+    readonly chess: Chess.Position;
     readonly hex: Hex.Position;
     readonly 'nine-mens-morris': Morris.Position;
     readonly mancala: Mancala.Position;
@@ -100,7 +109,10 @@ export const nightGames = {
     [hnefataflGame.id]: hnefataflGame.name,
     [ludoGame.id]: ludoGame.name,
     [chineseCheckersGame.id]: chineseCheckersGame.name,
-    [backgammonGame.id]: backgammonGame.name
+    [backgammonGame.id]: backgammonGame.name,
+    [chessGame.id]: chessGame.name,
+    [shogiGame.id]: shogiGame.name,
+    [xiangqiGame.id]: xiangqiGame.name
 } satisfies Record<
     | keyof PublicPositions
     | 'word-ferries'
@@ -191,16 +203,17 @@ interface RoundState {
 }
 
 export type VisibleMatch =
+    | { readonly game: NightGame; readonly match?: never; }
     | {
-        [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
+        [Game in keyof PublicPositions]: { readonly game: Game; readonly match: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
-    | { readonly game: 'lantern-case'; readonly match?: Match<LanternCase.View<Seat>>; }
-    | { readonly game: 'word-ferries'; readonly match?: Match<WordFerries.View<Seat>>; }
-    | { readonly game: 'waypoints'; readonly match?: Match<Waypoints.View<Seat>>; }
-    | { readonly game: 'festival-faces'; readonly match?: Match<FestivalFaces.View<Seat>>; }
-    | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }
-    | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }
-    | { readonly game: 'dominoes'; readonly match?: Match<Dominoes.View | Dominoes.PublicView>; }
-    | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };
+    | { readonly game: 'lantern-case'; readonly match: Match<LanternCase.View<Seat>>; }
+    | { readonly game: 'word-ferries'; readonly match: Match<WordFerries.View<Seat>>; }
+    | { readonly game: 'waypoints'; readonly match: Match<Waypoints.View<Seat>>; }
+    | { readonly game: 'festival-faces'; readonly match: Match<FestivalFaces.View<Seat>>; }
+    | { readonly game: 'mist-patrol'; readonly match: Match<MistPatrol.View>; }
+    | { readonly game: 'signal-runs'; readonly match: Match<SignalRuns.View<Seat>>; }
+    | { readonly game: 'dominoes'; readonly match: Match<Dominoes.View | Dominoes.PublicView>; }
+    | { readonly game: 'battleship'; readonly match: Match<View | Omit<View, 'fleet'>>; };
 
 export type RoundView = RoundState & VisibleMatch;

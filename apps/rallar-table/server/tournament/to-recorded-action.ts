@@ -34,13 +34,8 @@ export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
         }
         case 'backgammon':
             return recordedChoice(toBackgammonAction(move, play.match.position));
-        case 'chinese-checkers': {
-            const [, , from, , to] = move.split(' ');
-            return {
-                from: holes.findIndex((hole) => hole.label === from),
-                to: holes.findIndex((hole) => hole.label === to)
-            };
-        }
+        case 'chinese-checkers':
+            return toMarbleAction(move);
         case 'hex':
             return recordedChoice(toHexAction(move, play.match.position));
         case 'nine-mens-morris': {
@@ -51,6 +46,9 @@ export function toRecordedAction(play: RoundMatch, move: string): ApiJsonValue {
             return recordedChoice(toMancalaAction(move, play.match.position));
         case 'hnefatafl':
             return recordedChoice(toHnefataflAction(move, play.match.position));
+        case 'chess':
+        case 'shogi':
+        case 'xiangqi':
         case 'reversi':
             return move;
         case 'word-ferries':
@@ -141,4 +139,12 @@ function toRaceAction(game: 'sugoroku' | 'stigespill' | 'stigespill-tactical', m
         return Number(choice) - 1;
     }
     throw new TypeError('Invalid Stigespill move');
+}
+
+function toMarbleAction(move: string): ApiJsonObject {
+    const [, , from, , to] = move.split(' ');
+    return {
+        from: holes.findIndex((hole) => hole.label === from),
+        to: holes.findIndex((hole) => hole.label === to)
+    };
 }

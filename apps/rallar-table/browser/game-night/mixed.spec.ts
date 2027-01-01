@@ -6,6 +6,7 @@ import {
 
 import type { NightGame } from '../../src/game-night/round.ts';
 import { deployFleet } from '../battleship/deploy-fleet.ts';
+import { openPromotionChoices, playToPromotion } from '../chess-promotion.ts';
 import { play, readBoard } from '../players.ts';
 import {
     admit,
@@ -17,6 +18,11 @@ import {
     takeSeat
 } from './guest-lobby.ts';
 import { pairDisplay } from './pair-display.ts';
+import {
+    chessRounds,
+    movesList,
+    playRoundMove
+} from './won-rounds.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -39,10 +45,6 @@ async function fillHumanTable(host: Page, guest: Page, solo: Page) {
     return invitation;
 }
 
-function moves(page: Page) {
-    return page.getByRole('list', { name: 'Moves' }).getByRole('listitem');
-}
-
 async function watchComputer(page: Page) {
     const table = page.getByRole('region', { name: 'Table 2', exact: true });
     await expect(table).toContainText(/computer/i);
@@ -60,25 +62,25 @@ test('a guest chooses the computer after the human pair and keeps playing when a
     await solo.getByRole('button', { name: 'Play next' }).click();
     await solo.getByRole('button', { name: 'Play against computer' }).click();
     await play(solo, ['Column 3']);
-    await expect(moves(solo)).toHaveCount(2);
+    await expect(movesList(solo)).toHaveCount(2);
 
     await openInvitation(watcher, invitation);
     await join(watcher, 'Dani');
     await watcher.getByRole('button', { name: 'Play next' }).click();
     await expect(watcher.getByText('Waiting for a seat')).toBeVisible();
     await watchComputer(watcher);
-    await expect(moves(watcher)).toHaveCount(2);
+    await expect(movesList(watcher)).toHaveCount(2);
     await watcher.reload();
     await watchComputer(watcher);
     const board = 'Four in a Row board';
     await expect(watcher.getByRole('group', { name: board }).getByRole('button', { disabled: true })).toHaveCount(7);
     expect(await readBoard(watcher, board, 7)).toEqual(await readBoard(solo, board, 7));
     await play(solo, ['Column 5']);
-    await expect(moves(watcher)).toHaveCount(4);
+    await expect(movesList(watcher)).toHaveCount(4);
     await expect(watcher.getByText('Waiting for a seat')).toBeVisible();
     await play(host, ['Column 1']);
     await play(guest, ['Column 4']);
-    await expect(moves(host)).toHaveText(['1', '4']);
+    await expect(movesList(host)).toHaveText(['1', '4']);
     await expect(host.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(4);
     await Promise.all([guest.close(), solo.close(), watcher.close()]);
 });
@@ -96,9 +98,9 @@ test('a Battleship computer deploys and answers shots while the watcher sees onl
     await watchComputer(watcher);
     await expect(watcher.getByText('Deploying fleets')).toBeVisible();
     await deployFleet(solo);
-    await expect(moves(watcher)).toHaveText(['Navy deployed', 'Gold deployed']);
+    await expect(movesList(watcher)).toHaveText(['Navy deployed', 'Gold deployed']);
     await solo.getByRole('button', { name: 'Fire A1', exact: true }).click();
-    await expect(moves(watcher)).toHaveCount(4);
+    await expect(movesList(watcher)).toHaveCount(4);
     await expect(watcher.getByRole('button', { name: /Deploy|Shuffle|Fire |Your fleet/ })).toHaveCount(0);
     await expect(watcher.getByRole('group', { name: 'Navy shots' }).getByRole('button', { disabled: true }))
         .toHaveCount(100);
@@ -314,7 +316,7 @@ test('Black Hole continues as Mist Patrol players reconnect and their table rota
     await bea.getByRole('button', { name: 'Deploy patrol' }).click();
     await cam.getByRole('button', { name: 'Change formation' }).click();
     await cam.getByRole('button', { name: 'Deploy patrol' }).click();
-    await expect(moves(bea)).toHaveText(['Red deployed', 'Blue deployed']);
+    await expect(movesList(bea)).toHaveText(['Red deployed', 'Blue deployed']);
 
     for (const spectator of [host, tv]) {
         const board = spectator.getByRole('group', { name: 'Mist Patrol board' });
@@ -359,3 +361,58 @@ test('Black Hole continues as Mist Patrol players reconnect and their table rota
     await expect(tv.getByRole('button', { name: /B1 Blue 1/ })).toBeDisabled();
     await Promise.all([bea, cam, dani, eli, tv].map((page) => page.close()));
 });
+
+for (const { game, title, moves } of chessRounds) {
+    test(
+        title + ' expires an unfinished move and scores the computer table separately',
+        async ({ page: host, browser }) => {
+            test.setTimeout(120000);
+            const guest = await browser.newPage();
+            const solo = await browser.newPage();
+            try {
+                await createGameNight(host, 'timed-mixed', game);
+                await fillHumanTable(host, guest, solo);
+                if (game === 'chess') {
+                    await playToPromotion(host, guest);
+                    await openPromotionChoices(host);
+                }
+                else if (game === 'shogi') {
+                    for (const { move, seat } of moves.slice(0, 2)) {
+                        await playRoundMove(seat === 1 ? host : guest, { game, move }, 'online');
+                    }
+                    await play(host, ['8h', '2b']);
+                    await expect(host.getByRole('button', { name: 'Promote', exact: true })).toBeVisible();
+                }
+                else {
+                    await play(host, ['b2']);
+                    await expect(host.getByRole('button', { name: 'b7 Black cannon' })).toBeDisabled();
+                    await expect(host.getByRole('button', { name: 'b9 Black horse available' })).toBeEnabled();
+                }
+                const committed = game === 'chess' ? 8 : game === 'shogi' ? 2 : 0;
+                await expect(movesList(guest)).toHaveCount(committed);
+                await expect(guest.getByText('Opponent’s turn')).toBeVisible();
+
+                await solo.getByRole('button', { name: 'Play against computer' }).click();
+                await playRoundMove(solo, { game, move: moves[0].move }, 'online');
+                await expect(movesList(solo)).toHaveText([moves[0].move, /.+/]);
+                for (const player of [host, solo]) {
+                    const round = player.getByRole('region', { name: title + ' round' });
+                    await expect(round.getByText('Time expired')).toBeVisible({ timeout: 40000 });
+                    await expect(round.getByText('You lost')).toBeVisible();
+                    await expect(round.getByRole('button', { name: /Promote| available$/ })).toHaveCount(0);
+                }
+                await expect(movesList(host)).toHaveCount(committed);
+                await expect(guest.getByText('You won')).toBeVisible();
+                await solo.getByRole('button', { name: 'Back to lobby' }).click();
+                await solo.getByRole('button', { name: 'Evening standings' }).click();
+                const computer = solo.getByRole('table', { name: 'Computer games' });
+                await expect(computer.getByRole('cell')).toHaveText(['0', '0', '1']);
+                const human = solo.getByRole('table', { name: 'Human games' });
+                await expect(human.getByRole('cell')).toHaveText(['1', '0', '0', '0', '0', '1']);
+            }
+            finally {
+                await Promise.all([guest.close(), solo.close()]);
+            }
+        }
+    );
+}

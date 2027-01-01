@@ -1,8 +1,8 @@
 import { Chess } from 'chess.js';
+
+import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+
 import { matchesOutcome } from '../online/matches-outcome.ts';
-
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-
 import { toPosition, type Position } from './chess.ts';
 
 const notation = /^(?:O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|(?:[a-h]x)?[a-h](?:[2-7]|[18]=[QRBN]))[+#]?$/;

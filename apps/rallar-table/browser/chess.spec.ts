@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { play, readBoard, reconnect, startTable } from './players.ts';
+import { openPromotionChoices, playToPromotion } from './chess-promotion.ts';
+import {
+    play,
+    readBoard,
+    reconnect,
+    startTable
+} from './players.ts';
 
 test('Chess plays to checkmate without WebGL and swaps board orientation', async ({ page }) => {
     test.setTimeout(120000);
@@ -38,16 +44,13 @@ test('Chess friends checkmate, swap and underpromote after reconnect', async ({ 
         await expect(page.getByRole('listitem')).toHaveText(['f3', 'e5', 'g4', 'Qh4#']);
         await page.getByText('Rematch', { exact: true }).click();
     }
-    const line = 'a2a4 h7h5 a4a5 h5h4 a5a6 h4h3 a6b7 h3g2'.split(' ');
-    for (const [index, move] of line.entries()) {
-        await play(index % 2 ? host : guest, [move.slice(0, 2), move.slice(2)]);
-    }
+
+    await playToPromotion(guest, host);
     await expect(guest.getByRole('listitem')).toHaveCount(8);
     await reconnect(guest);
     await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
     expect(await readBoard(host, 'Chess board')).toEqual(await readBoard(guest, 'Chess board'));
-    await play(guest, ['b7', 'a8']);
-    await expect(guest.getByRole('button', { name: /Promote to/ })).toHaveCount(4);
+    await openPromotionChoices(guest);
     await expect(host.getByRole('listitem')).toHaveCount(8);
     await guest.getByRole('button', { name: 'Promote to knight' }).press('Enter');
     await expect(host.getByRole('listitem').last()).toHaveText('bxa8=N');

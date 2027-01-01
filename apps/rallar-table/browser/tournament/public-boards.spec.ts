@@ -9,8 +9,8 @@ import { createGameNight } from '../game-night/guest-lobby.ts';
 import {
     expectPublicFinish,
     movesList,
-    publicBoardRounds,
-    toMoveButtons
+    playRoundMove,
+    publicBoardRounds
 } from '../game-night/won-rounds.ts';
 import { clickSquare } from '../players.ts';
 import { expectTextContrast } from './expect-text-contrast.ts';
@@ -25,7 +25,11 @@ const games = [
     ...publicBoardRounds
 ] as const;
 
+const openingTurn = /to move( · Seat 1)?$/;
 const openingLabels = {
+    chess: openingTurn,
+    shogi: openingTurn,
+    xiangqi: openingTurn,
     hex: 'Red ↕ Top to bottom',
     reversi: 'Black 2 · White 2',
     'nine-mens-morris': 'In hand',
@@ -70,14 +74,14 @@ for (const round of games) {
                     await expect(screen.getByText(winner + ' won', { exact: true })).toBeVisible();
                     const board = screen.getByRole('group', { name: title + ' board' });
                     await expect(board.getByRole('button', { disabled: true })).toHaveCount(cells);
-                    if (game === 'hex' || game === 'reversi') {
+                    if (round.game === 'hex' || round.game === 'reversi') {
                         const finish = game === 'hex'
                             ? 'Winning chain · A4 → B4 → C4 → D4 → E4 → F4 → G4 → H4 → I4 → J4 → K4'
                             : 'Black 20 · White 0';
                         await expect(screen.getByText(finish, { exact: true })).toBeVisible();
                     }
                     else {
-                        await expectPublicFinish(screen, game);
+                        await expectPublicFinish(screen, round);
                     }
                 }
             }
@@ -91,10 +95,7 @@ for (const round of games) {
 async function finishAtStation(tablet: Page, { game, moves, reloadAfter }: typeof publicBoardRounds[number]) {
     const history = movesList(tablet);
     for (const [index, { move, seat }] of moves.entries()) {
-        await expect(tablet.getByText('to move · Seat ' + seat)).toBeVisible();
-        for (const square of toMoveButtons(game, move)) {
-            await clickSquare(tablet, square);
-        }
+        await playRoundMove(tablet, { game, move }, seat);
         await expect(history).toHaveCount(index + 1);
         if (index + 1 === reloadAfter) {
             await tablet.reload();

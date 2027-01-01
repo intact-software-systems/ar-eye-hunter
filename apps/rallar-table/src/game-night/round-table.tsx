@@ -13,6 +13,8 @@ import * as BlackHole from '../black-hole/black-hole.ts';
 import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers.ts';
+import { ChessBoard } from '../chess/chess-board.tsx';
+import * as Chess from '../chess/chess.ts';
 import { ChineseCheckersBoard } from '../chinese-checkers/chinese-checkers-board.tsx';
 import { chineseCheckers } from '../chinese-checkers/chinese-checkers.ts';
 import { DominoesBoard } from '../dominoes/dominoes-board.tsx';
@@ -41,13 +43,17 @@ import { seatColours } from '../party/seat-colours.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
 import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
+import { ShogiBoard } from '../shogi/shogi-board.tsx';
+import * as Shogi from '../shogi/shogi.ts';
 import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
 import * as SignalRuns from '../signal-runs/signal-runs.ts';
 import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
-import type { BoardProps } from '../table-match.ts';
+import type { BoardProps, TurnState } from '../table-match.ts';
 import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
 import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
+import { XiangqiBoard } from '../xiangqi/xiangqi-board.tsx';
+import * as Xiangqi from '../xiangqi/xiangqi.ts';
 import {
     nightGames,
     timeExpired,
@@ -78,6 +84,9 @@ const sides = {
     'stigespill-tactical': Stigespill.colours,
     'black-hole': BlackHole.colours,
     checkers: Checkers.colours,
+    xiangqi: Xiangqi.colours,
+    shogi: Shogi.colours,
+    chess: Chess.colours,
     battleship: battleship.colours(2),
     hex: Hex.colours,
     'nine-mens-morris': Morris.colours,
@@ -232,17 +241,12 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     if (!view?.match) {
         return null;
     }
-    const { seat, paused, match } = view;
-    const disabled = !send || paused || ended || seat !== match.position.side;
-    const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
-    const watching = seat === null;
-    const display = { ...controls, watching, lastMove: watching ? match.history.at(-1) : undefined };
-    const dice = { ...controls, ended: ended && match.result?.reason !== timeExpired };
+    const { controls, display, dice } = toRoundControls(view, ended, send);
     switch (view.game) {
         case 'dominoes':
             return <DominoesBoard {...display} position={view.match.position} />;
         case 'ludo':
-            return <LudoBoard {...dice} watching={watching || ended} position={view.match.position} />;
+            return <LudoBoard {...dice} watching={display.watching || ended} position={view.match.position} />;
         case 'chinese-checkers':
             return <ChineseCheckersBoard {...display} position={view.match.position} />;
         case 'backgammon':
@@ -264,13 +268,17 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
         case 'signal-runs':
             return <SignalRunsBoard {...display} position={view.match.position} />;
         case 'harbor-tiles':
-            return <HarborTilesBoard {...display} position={view.match.position} history={match.history} />;
-        case 'sugoroku':
-        case 'stigespill':
-        case 'stigespill-tactical':
-            return <RaceBoard {...controls} match={view.match} watching={watching} />;
+            return <HarborTilesBoard {...display} position={view.match.position} history={view.match.history} />;
+        case 'battleship':
+            return <NavalBoard {...display} position={view.match.position} />;
         case 'black-hole':
             return <BlackHoleBoard {...controls} position={view.match.position} />;
+        case 'chess':
+            return <ChessBoard {...controls} position={view.match.position} />;
+        case 'shogi':
+            return <ShogiBoard {...controls} position={view.match.position} />;
+        case 'xiangqi':
+            return <XiangqiBoard {...controls} position={view.match.position} />;
         case 'checkers':
             return <CheckersBoard {...controls} position={view.match.position} />;
         case 'hex':
@@ -286,7 +294,7 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
         case 'four-in-a-row':
             return <FourInARowBoard {...controls} position={view.match.position} />;
     }
-    return <NavalBoard {...display} position={view.match.position} />;
+    return <RaceBoard {...controls} match={view.match} watching={display.watching} />;
 }
 
 interface NavalBoardProps extends BoardProps<View | Omit<View, 'fleet'>, ApiJsonValue> {
@@ -298,4 +306,25 @@ function NavalBoard({ position, watching, ...controls }: NavalBoardProps) {
         return <PublicWaters position={position} ended={controls.ended} />;
     }
     return <BattleshipBoard {...controls} position={position} />;
+}
+
+type BoardControls = Pick<BoardProps<TurnState, ApiJsonValue>, 'seat' | 'disabled' | 'ended' | 'onTurn'>;
+
+interface RoundControls {
+    readonly controls: BoardControls;
+    readonly display: BoardControls & { readonly watching: boolean; readonly lastMove: string | undefined; };
+    readonly dice: BoardControls;
+}
+
+function toRoundControls(
+    { seat, paused, match }: RoundView,
+    ended: boolean,
+    send: RoundBoardProps['send']
+): RoundControls {
+    const disabled = !send || paused || ended || seat !== match?.position.side;
+    const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
+    const watching = seat === null;
+    const display = { ...controls, watching, lastMove: watching ? match?.history.at(-1) : undefined };
+    const dice = { ...controls, ended: ended && match?.result?.reason !== timeExpired };
+    return { controls, display, dice };
 }

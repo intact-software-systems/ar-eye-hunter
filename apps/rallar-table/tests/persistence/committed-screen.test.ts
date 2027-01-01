@@ -9,6 +9,7 @@ import {
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
+import type { NightGame } from '../../src/game-night/round.ts';
 import { navyFleet } from '../battleship/won-battleship-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
 import {
@@ -24,6 +25,20 @@ interface PendingSave {
     readonly saving: Promise<void>;
     readonly result: PromiseWithResolvers<boolean>;
 }
+
+const positionsBeforeFinish: Partial<Record<NightGame, object>> = {
+    chess: { fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2' },
+    shogi: {
+        sfen: 'lnsg1ksnl/1r2gB1+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b - 1',
+        repetitions: expect.arrayContaining([{ sfen: 'lnsgk1snl/1r2g2+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b B 1', checked: false }])
+    },
+    xiangqi: { adjudication: { origins: { h5: 'h2', e6: 'b2' }, plies: 6, quietPlies: 3, effective: [2, 2] } },
+    ludo: { die: 2, side: 0 },
+    'chinese-checkers': { side: 1, board: { 104: 1 } },
+    backgammon: { dice: [6, 6], side: 0 },
+    dominoes: { side: 1, stockCount: 0, opponentCount: 8, hand: [[2, 2], [0, 0], [2, 5], [5, 5]] },
+    battleship: { fleet: navyFleet }
+};
 
 function deferNextSave(store: TableSnapshotStore): PendingSave {
     const saving = Promise.withResolvers<void>();
@@ -134,11 +149,7 @@ test.each(tournamentFinishes)(
             const match = {
                 id: turn.id,
                 revision: opening.length,
-                ...(game === 'ludo' && { position: { die: 2, side: 0 } }),
-                ...(game === 'chinese-checkers' && { position: { side: 1, board: { 104: 1 } } }),
-                ...(game === 'backgammon' && { position: { dice: [6, 6], side: 0 } }),
-                ...(game === 'dominoes' && { position: { side: 1, stockCount: 0, opponentCount: 8, hand: [[2, 2], [0, 0], [2, 5], [5, 5]] } }),
-                ...(game === 'battleship' && { position: { fleet: navyFleet } })
+                position: positionsBeforeFinish[game] ?? expect.any(Object)
             };
             const assignment = { ...attempt, allowed: [seat], view: { game, seat, match } };
             const recovered = await recovery.tournament(players[seat], 0, { type: 'read' });
