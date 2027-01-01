@@ -78,7 +78,18 @@ describe('the receiver ledger of edge delivery', () => {
         ]);
     });
 
-    it('answers a repeat as it does a first copy, and the other way when that came every way', () => {
+    it('answers on the other way too only the sender whose copy came every way', () => {
+        const ledger = createLedger();
+        ledger.acceptCopy(toCopy(1), START_MS);
+        ledger.acceptCopy(toCopy(7, { senderId: 'bob', stream: 'b', takesEveryWay: true }), START_MS);
+
+        expect(ledger.takeDueConfirmations(START_MS)).toMatchObject([
+            { statements: [{ senderId: 'ann' }], takesOtherWay: false },
+            { statements: [{ senderId: 'bob' }], takesOtherWay: true }
+        ]);
+    });
+
+    it('answers a repeat as it does a first copy, and the other way too when that came every way', () => {
         const ledger = createLedger();
         ledger.acceptCopy(toCopy(1), START_MS);
         ledger.takeDueConfirmations(START_MS);
