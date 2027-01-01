@@ -19,7 +19,9 @@ compatibility window"; "no legacy is retained").
    exceptions stand: the `admittedConnections` field (below), a stored plan may still name the
    dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed, and the
    [text of a message on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) changes in three releases:
-   the first reads both forms, the second writes the slim one, the third drops the reader of the JSON one (RW30). A
+   the first reads both forms, the second writes the slim one to an end that reads it, the third drops the reader of the JSON
+   one (RW30). A page of the second writes the slim form on its WebSocket from the start, so every API and game server runs the
+   first before such a page is live, and none goes back behind it. A
    decoder refuses what it does not know: a stored envelope of another version is refused
    `unsupported`
    ([`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts),

@@ -3839,8 +3839,8 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 #### The Text Of A Message On The Wire
 
-On both carriers a message is one text frame, the envelope as JSON. A receiver also reads a slim form of it, which no
-Rallar sender writes yet (RW30):
+On both carriers a message is one text frame. Every receiver reads two forms of it (RW30): the envelope as JSON, and this
+slim form, which leaves out what the receiver can restore:
 
 ```text
 al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},"constraints":{"expiresAtMs":1700000030000},"qos":{}}
@@ -3872,9 +3872,22 @@ A slim text names its message id and its payload once: `id.random` excludes `id.
 excludes a text after it. A payload with a lone surrogate, which no text frame carries unescaped, is written in
 `payload.resource`, and nothing follows the line's break.
 
-The receiver restores the envelope and then decodes it as it decodes the JSON form, so every size limit binds the restored
-message, and a text it cannot read is treated as text that is no JSON. The reader is
-[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts).
+The receiver restores the envelope and then decodes it as it decodes the JSON form, so the payload and envelope limits bind
+the restored message, and a text it cannot read is treated as text that is no JSON. What a frame itself may measure, and what
+a socket or data channel holds unsent, counts the text that was sent. The reader is
+[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts), the writer
+[`toALSlimWireText`](../packages/shared/al-contracts/wire-form/to-al-slim-wire-text.ts).
+
+A sender uses the slim form as soon as it knows that the other end of this connection reads it, and JSON until then:
+
+- A page always sends it on its WebSocket.
+- The server sends it on a WebSocket once it has read it there. A new connection starts with JSON again.
+- The side that opens an RTC data channel sets the channel's `protocol` to `al5`, unless the lane's `dataChannelInit` has a
+  `protocol` of its own. The side that accepts a channel with that protocol sends the slim form at once. The other side does
+  once it has read it there.
+
+Only messages have a slim form. Clock requests, heartbeats and application JSON (`rallar.realtime`) go out as they are, and
+so does a message with a field the form cannot carry. Stored rows and the links between servers hold the JSON form.
 
 ### RTC Status And Readiness
 

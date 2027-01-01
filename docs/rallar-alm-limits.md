@@ -1088,6 +1088,10 @@ whose `sessionStorage` refuses the write or the read back (never signalled; `sta
 stale, and it stays until reloaded by hand), and for a page reloaded onto the same old bundle, which
 is quiet until a later server build or a new tab.
 
+- **Stated limit for 1.0.** A page that writes the slim form of a message (RW30) needs a server that reads it, which every build since #1611 does. An older server drops each message of such a page with one line in its log and sends nothing back; the connection stays open and the page still reads what the server sends.
+  - Applies to: `ws`; a server rolled back behind #1611, or a game server that was not deployed since.
+  - Removed by: Nothing planned. Deploy every API and game server first ([upgrade rule](rallar-alm-upgrade-rule.md#the-rule), rule 1).
+  - Source: `sendAsJsonString` in [`json-web-socket-client.ts`](../packages/shared/websocket/json-web-socket-client.ts). Run on real sockets with the socket classes of both builds. Two pages need no such order over RTC: each writes the slim form only to one that reads it.
 - **Stated limit for 1.0.** A page whose build sends an RTC signal that names no room has every signal refused as malformed at the server, with nothing sent back, until it reloads: it sets up and repairs no RTC connection in that window, and a page of the current build gets no answer from it. Its WebSocket traffic is not affected.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; an open tab across a deploy.
   - Removed by: Telling an open tab to reload, built in #1205: the platform's apps reload at their next safe point (above).
