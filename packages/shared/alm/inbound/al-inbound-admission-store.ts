@@ -1159,7 +1159,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     ): Promise<void> {
         if (
             mutation.kind === 'set-msg-owner' || mutation.kind === 'set-inbound-message' ||
-            mutation.kind === 'mark-terminal-volatile-msg-owner'
+            mutation.kind === 'mark-terminal-volatile-msg-owner' || mutation.kind === 'set-resent'
         ) {
             return await this.writeMessageProvenance(tx, mutation);
         }
@@ -1168,12 +1168,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 const dedupKey = this.toDedupKey(mutation.dedupKey);
                 return await tx.set(dedupKey, mutation.expireAtTimestamp, mutation.expireAtTimestamp);
             }
-            case 'set-resent':
-                return await tx.set(
-                    toALInboundResentKey(this.namespace, mutation.msgId, mutation.senderId),
-                    mutation.expireAtTimestamp,
-                    mutation.expireAtTimestamp
-                );
             case 'set-claim':
                 return await tx.set(
                     this.toClaimStoreKey(mutation.claimKey),
@@ -1223,12 +1217,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private async writeMessageProvenance(
         tx: ALAdmissionWriteContext,
         mutation: Extract<ALInboundAdmissionMutation, {
-            kind: 'set-msg-owner' | 'set-inbound-message' | 'mark-terminal-volatile-msg-owner';
+            kind: 'set-msg-owner' | 'set-inbound-message' | 'mark-terminal-volatile-msg-owner' | 'set-resent';
         }>
     ): Promise<void> {
         switch (mutation.kind) {
             case 'mark-terminal-volatile-msg-owner':
                 return await markALInboundVolatileOwnerTerminal(tx, this.namespace, mutation);
+            case 'set-resent':
+                return await tx.set(
+                    toALInboundResentKey(this.namespace, mutation.msgId, mutation.senderId),
+                    mutation.expireAtTimestamp,
+                    mutation.expireAtTimestamp
+                );
             case 'set-msg-owner':
                 return await tx.set(
                     toALInboundMessageOwnerKey(this.namespace, mutation.value.msgId, mutation.value.senderId),
