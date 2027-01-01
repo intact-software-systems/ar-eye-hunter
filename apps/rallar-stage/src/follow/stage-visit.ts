@@ -13,7 +13,7 @@ import { admitGuest, type JoinRefusal } from './admit-guest.ts';
 import { ShowFollower } from './show-follower.ts';
 
 export const SCREEN_NAME = 'Big screen';
-/** How far the device's clock can drift during a seat. */
+/** How far the time that the page reads can be behind the server's. */
 const CLOCK_TOLERANCE_MS = 60_000;
 
 export namespace StageVisit {
@@ -64,6 +64,16 @@ export class StageVisit {
         this.follower?.reconnect();
     }
 
+    isFollowing(roomId: string): boolean {
+        return this.state.phase === 'following' && this.link.roomId === roomId;
+    }
+
+    /** A page that has its seat needs no invitation, and its address keeps none. */
+    hideInvitation(): void {
+        const { page, link: { roomId } } = this;
+        history.replaceState(null, '', toStageLink(location.origin, { page, roomId, invitationSecret: undefined }));
+    }
+
     private async attempt(step: () => Promise<void>): Promise<void> {
         try {
             await step();
@@ -75,7 +85,7 @@ export class StageVisit {
     }
 
     private async open(): Promise<void> {
-        const access = await new GuestEventTransfer(this.roomRef).savedAccess();
+        const access = await this.readSeat();
         if (access) {
             await this.follow(access);
         }
@@ -85,6 +95,17 @@ export class StageVisit {
         else {
             this.askName(this.link.invitationSecret === undefined ? 'invitation-ended' : undefined);
         }
+    }
+
+    /** The seat this browser keeps, unless it has lasted its time and the link can give a new one. */
+    private async readSeat(): Promise<RoomGuestAccess | null> {
+        const transfer = new GuestEventTransfer(this.roomRef);
+        const access = await transfer.savedAccess();
+        if (access && this.link.invitationSecret !== undefined && isSeatOver(access, Date.now())) {
+            await transfer.forget();
+            return null;
+        }
+        return access;
     }
 
     private async takeSeat(displayName: string): Promise<void> {
@@ -109,8 +130,7 @@ export class StageVisit {
 
     private async follow(access: RoomGuestAccess): Promise<void> {
         await this.rallar.auth.activateGuest({ room: this.roomRef, access, username: access.clientId });
-        const { page, link: { roomId } } = this;
-        history.replaceState(null, '', toStageLink(location.origin, { page, roomId, invitationSecret: undefined }));
+        this.hideInvitation();
         let seated: AuthSession | undefined;
         this.rallar.auth.onChange((auth) => {
             if (isGuestSeatEnd(seated, auth)) {
@@ -139,7 +159,7 @@ export class StageVisit {
     /** The server ends every seat when the show closes its room, and otherwise only at the time the seat names. */
     private async endSeat(access: RoomGuestAccess): Promise<void> {
         const nowMs = this.follower?.readServerNowMs() ?? Date.now();
-        if (nowMs < access.expiresAtEpochMs - CLOCK_TOLERANCE_MS) {
+        if (!isSeatOver(access, nowMs)) {
             this.endVisit();
             return;
         }
@@ -159,4 +179,8 @@ export class StageVisit {
         this.state = state;
         this.changes.publishLatest(undefined);
     }
+}
+
+function isSeatOver({ expiresAtEpochMs }: RoomGuestAccess, nowMs: number): boolean {
+    return nowMs >= expiresAtEpochMs - CLOCK_TOLERANCE_MS;
 }

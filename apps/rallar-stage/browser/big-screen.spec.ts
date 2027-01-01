@@ -6,6 +6,7 @@ import {
     closeEveryPage,
     CODE,
     HOST_AWAY,
+    nameShow,
     openPerson,
     openScreen,
     openShow,
@@ -46,6 +47,31 @@ test('the host opens the big screen in a window of its own, in the same browser'
     await putOnScreen(host, 'Side by side');
     await expect(screen.getByText('Side by side')).toBeVisible();
     await expect(screen.getByText(HOST_AWAY)).toBeHidden();
+});
+
+test('a second press leaves the running big screen alone, and a next show gets it', async ({ browser }) => {
+    const host = await openShow(browser, 'The first show');
+    const openLink = host.getByRole('link', { name: 'Open the big screen' });
+    const opened = host.waitForEvent('popup');
+    await openLink.click();
+    const screen = await opened;
+    await putOnScreen(host, 'Stay in sight');
+    await expect(screen.getByText('Stay in sight')).toBeVisible();
+
+    let isReloaded = false;
+    screen.on('domcontentloaded', () => (isReloaded = true));
+    await openLink.click();
+    await screen.waitForTimeout(2_000);
+    expect(isReloaded).toBe(false);
+    await expect(screen.getByText('Stay in sight')).toBeVisible();
+    expect(screen.url()).not.toContain('invite');
+
+    await host.getByRole('button', { name: 'End the show' }).click();
+    await host.getByRole('button', { name: 'End it for everyone' }).click();
+    await host.getByRole('button', { name: 'Open another show' }).click();
+    await nameShow(host, 'The second show');
+    await openLink.click();
+    await expect(screen.getByRole('heading', { name: 'The second show' })).toBeVisible();
 });
 
 test('the big screen asks people to join until the first line, and can be read from afar', async ({ browser }) => {

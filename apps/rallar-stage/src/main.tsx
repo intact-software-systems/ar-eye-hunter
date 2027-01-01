@@ -20,6 +20,14 @@ else {
     const visit = link && new StageVisit({ rallar, page, link });
     root.render(<FollowPage page={page} visit={visit} />);
     void visit?.start();
+    // A new link can open a second show here, or the same one again, which a page that follows it has no need of.
+    window.addEventListener('hashchange', () => {
+        const next = readStageLink(new URL(location.href));
+        if (next && visit?.isFollowing(next.roomId)) {
+            visit.hideInvitation();
+        }
+        else {
+            location.reload();
+        }
+    });
 }
-// A scanned code can open a second show in a tab that shows the first one.
-window.addEventListener('hashchange', () => location.reload());

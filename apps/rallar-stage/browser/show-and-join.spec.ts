@@ -191,7 +191,9 @@ test('a replaced invitation asks for a new scan, and the code on the big screen 
     await replaceInvitationElsewhere(host, roomId);
     await guest.getByLabel('Your name').fill('Ada');
     await guest.getByRole('button', { name: 'Join', exact: true }).click();
-    await expect(guest.getByText('This code no longer works. Scan the code on the big screen again.')).toBeVisible();
+    await expect(
+        guest.getByText('This code no longer works. If the show is still on, scan the code on the big screen again.')
+    ).toBeVisible();
 
     await expect(host.getByLabel('Link for guests')).not.toHaveValue(oldLink);
     const newCode = await host.getByAltText(CODE).getAttribute('src');

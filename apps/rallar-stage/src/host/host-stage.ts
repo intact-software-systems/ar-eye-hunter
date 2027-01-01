@@ -10,7 +10,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { enterStage } from '../connection/enter-stage.ts';
 import { StageConnection } from '../connection/stage-connection.ts';
-import { computeRepeatWaitMs } from '../show/compute-repeat-wait-ms.ts';
+import { computeRepeatWaitMs, LONGEST_REPEAT_MS } from '../show/compute-repeat-wait-ms.ts';
 import { toNextShow, type ShowState } from '../show/show-state.ts';
 import { SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } from '../show/show-topic.ts';
 import { isInvitationDue } from './is-invitation-due.ts';
@@ -93,7 +93,6 @@ export class HostStage {
         this.subscriptions
             .add(() => this.connection.stop())
             .add(() => this.cancelWake())
-            .add(() => void this.upkeep.stop())
             .add(this.rallar.rooms.onChange(() => {
                 void this.upkeep.mark();
                 this.publishState();
@@ -167,7 +166,8 @@ export class HostStage {
         if (this.isOver || signal.aborted) {
             return;
         }
-        this.cancelWake();
+        // Set before anything can fail; serving the room moves it to the next send.
+        this.wakeAfter(LONGEST_REPEAT_MS);
         try {
             await this.saveShow();
             signal.throwIfAborted();
@@ -187,6 +187,11 @@ export class HostStage {
         this.publishState();
     }
 
+    private wakeAfter(delayMs: number): void {
+        this.cancelWake();
+        this.cancelWake = this.timers.schedule(() => void this.upkeep.mark(), delayMs);
+    }
+
     private async serveRoom(room: GroupSnapshot): Promise<void> {
         if (room.group.status !== 'active') {
             await this.close();
@@ -198,10 +203,7 @@ export class HostStage {
             this.sentCount += 1;
             this.nextSendAtMs = this.timers.nowMs() + computeRepeatWaitMs(this.sentCount);
         }
-        this.cancelWake = this.timers.schedule(
-            () => void this.upkeep.mark(),
-            this.nextSendAtMs - this.timers.nowMs()
-        );
+        this.wakeAfter(this.nextSendAtMs - this.timers.nowMs());
         if (isSendDue && this.rallar.rooms.session(this.roomRef).topicRole(SHOW_TOPIC_ID) === 'publisher') {
             await this.send();
             this.lifetime.signal.throwIfAborted();

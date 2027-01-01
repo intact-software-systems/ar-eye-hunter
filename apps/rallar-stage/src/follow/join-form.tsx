@@ -64,7 +64,7 @@ function toRefusalText(refusal: JoinRefusal, page: 'join' | 'screen'): string {
                 : 'The show is full, so the big screen has no place. Next time, open it before the guests join.';
         case 'invitation-ended':
             return page === 'join'
-                ? 'This code no longer works. Scan the code on the big screen again.'
+                ? 'This code no longer works. If the show is still on, scan the code on the big screen again.'
                 : 'This link no longer works. Open the big screen again from the host’s page.';
         case 'unreachable':
             return 'Can’t reach the server. Check your connection and try again.';

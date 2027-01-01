@@ -57,6 +57,21 @@ describe('the saved copy when a show is over', () => {
     });
 });
 
+it('sends a line within 15 seconds after the browser could not save it', async () => {
+    const { rallar, stage } = await openStage('show-room');
+    stage.start();
+    await vi.waitFor(() => expect(rallar.sent).toHaveLength(1));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(browserCredentialStore, 'write').mockRejectedValueOnce(new Error('The store is busy.'));
+
+    stage.putOnScreen('Welcome!');
+    await vi.waitFor(() => expect(stage.getState().isBehind).toBe(true));
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    await vi.waitFor(() => expect(rallar.sent.at(-1)?.line).toBe('Welcome!'));
+    expect(stage.getState().isBehind).toBe(false);
+});
+
 describe('a stopped stage', () => {
     it('sends nothing more when a change of the room was waiting', async () => {
         const { rallar, stage } = await openStage('show-room');

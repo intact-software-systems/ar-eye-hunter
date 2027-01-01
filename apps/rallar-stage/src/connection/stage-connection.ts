@@ -10,7 +10,7 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 export namespace StageConnection {
     export type State =
         | { readonly kind: 'here'; }
-        /** On its way to the room by itself; `isSlow` once an attempt failed or the server kept the page waiting for long. */
+        /** On its way to the room by itself; `isSlow` once an attempt failed or the way took long on a page that is shown. */
         | { readonly kind: 'entering'; readonly isSlow: boolean; }
         /** Another tab of this browser took the connection. */
         | { readonly kind: 'replaced'; }
@@ -31,12 +31,13 @@ export class StageConnection {
     private readonly subscriptions = new SubscriptionScope();
     private state: StageConnection.State = { kind: 'entering', isSlow: false };
     private isLongReconnect = false;
+    private slowTimer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(input: StageConnection.Input) {
         this.input = input;
         this.wayBack = startRejoinAfterSuspension({
             ws: input.ws,
-            suspended: () => this.change({ kind: 'entering', isSlow: false }),
+            suspended: () => this.startEntering(),
             rejoin: (signal) => this.enterRoom(signal),
             failed: (error) => this.change({ kind: 'lost', error })
         });
@@ -48,9 +49,15 @@ export class StageConnection {
                 }
             }, { emitCurrent: false }))
             .add(onLongReconnect(input.ws, (isLong) => {
-                this.isLongReconnect = isLong;
-                input.changed();
-            }));
+                // When the platform gives up, the way back follows and goes on with what the person already reads.
+                if (isLong || input.ws.status().isOpen) {
+                    this.isLongReconnect = isLong;
+                    input.changed();
+                }
+            }))
+            .add(() => clearTimeout(this.slowTimer))
+            .add(() => document.removeEventListener('visibilitychange', this.timeEntering));
+        document.addEventListener('visibilitychange', this.timeEntering);
     }
 
     getState(): StageConnection.State {
@@ -66,11 +73,21 @@ export class StageConnection {
         this.subscriptions.unsubscribe();
     }
 
+    private startEntering(): void {
+        const shown = this.getState();
+        this.isLongReconnect = false;
+        this.change({ kind: 'entering', isSlow: shown.kind === 'entering' && shown.isSlow });
+    }
+
+    /** From the moment the page is shown and not in the room, also while it is offline and no attempt starts. */
+    private readonly timeEntering = (): void => {
+        clearTimeout(this.slowTimer);
+        if (this.state.kind === 'entering' && !this.state.isSlow && document.visibilityState === 'visible') {
+            this.slowTimer = setTimeout(() => this.change({ kind: 'entering', isSlow: true }), LONG_OUTAGE_MS);
+        }
+    };
+
     private async enterRoom(signal: AbortSignal): Promise<void> {
-        const slow = setTimeout(() => this.change({ kind: 'entering', isSlow: true }), LONG_OUTAGE_MS);
-        const clearSlow = (): void => clearTimeout(slow);
-        // The attempt may never settle; its signal aborts when it no longer counts, also at the stop.
-        signal.addEventListener('abort', clearSlow, { once: true });
         try {
             await this.input.enterRoom(signal);
         }
@@ -80,15 +97,13 @@ export class StageConnection {
             }
             throw error;
         }
-        finally {
-            clearSlow();
-        }
         signal.throwIfAborted();
         this.change({ kind: 'here' });
     }
 
     private change(state: StageConnection.State): void {
         this.state = state;
+        this.timeEntering();
         this.input.changed();
     }
 }

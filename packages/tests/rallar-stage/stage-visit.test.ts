@@ -29,6 +29,7 @@ beforeEach(async () => {
 afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 /** A visit with the address of the first scan, whose invitation ended long before the seat does. */
@@ -59,6 +60,25 @@ it('goes by the clock of the server when the one of the phone is slow', async ()
     rallar.endSeat();
 
     await vi.waitFor(() => expect(visit.getState()).toEqual(NEEDS_A_NEW_SCAN));
+});
+
+it('lets a guest with a fresh code join again when the saved seat has lasted its time', async () => {
+    const { visit } = openVisit('join');
+    vi.setSystemTime(SEATED_AT + ROOM_GUEST_LIFETIME_MS);
+    await visit.start();
+    expect(visit.getState()).toEqual({ phase: 'asks-name', refusal: undefined, isJoining: false });
+});
+
+it('gives the big screen a new seat with a fresh link when the saved one has lasted its time', async () => {
+    const { visit } = openVisit('screen');
+    const sentNames: string[] = [];
+    vi.stubGlobal('fetch', async (_address: string, { body }: { readonly body: string; }) => {
+        sentNames.push(JSON.parse(body).displayName);
+        throw new TypeError('Failed to fetch');
+    });
+    vi.setSystemTime(SEATED_AT + ROOM_GUEST_LIFETIME_MS);
+    await visit.start();
+    expect(sentNames).toEqual(['Big screen']);
 });
 
 it('says that the show is over when the seat ends before its time', async () => {

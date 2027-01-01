@@ -1,7 +1,7 @@
 import { toExponentialBackoffMs } from '@shared/resilience/ComputeAsyncTask.ts';
 
 const FIRST_REPEAT_MS = 500;
-const LONGEST_REPEAT_MS = 15_000;
+export const LONGEST_REPEAT_MS = 15_000;
 
 /**
  * The wait before the host sends the same state again, after it has sent it `sentCount` times. A granted topic replays
