@@ -206,8 +206,9 @@ freeze does not make it forget.
 **The rule for a sender that stood still.** It stood still when its page is more than 2 s late for a send.
 
 - **Over RTC alone** that time does not count, until the message's own deadline. Nothing goes again at waking: whoever is
-  still missing gets one copy after one more wait.
-- **With a fallback carrier** the same holds once for each send. The next time counts, so the server gets its turn.
+  still missing gets one copy after one more wait, and the send does not end before that copy can be answered.
+- **With a fallback carrier** the same holds once for each send. The next time counts, so the server gets its turn. The last 2 s of the
+  message's life are left for the server.
 - **After a reload** a send with a fallback has used its one time already. Nothing is saved for this rule.
 
 **Other rules that were measured.**
@@ -219,14 +220,28 @@ freeze does not make it forget.
 - A count of the credits: it ended sends over RTC alone that could still arrive. Without saving it, a page that froze and
   reloaded again and again kept the server out until the deadline.
 
+**Counted over the same 600 random cases, with the server as fallback.** One player's copies, and one player's confirmations, are lost for up to 7 s. In
+half of the cases one player is never reached over RTC. In 440 the sender froze once, for up to 28 s. Simulated rooms of 5 pages.
+
+| What is counted                                                               | Today | This way | Only this way | Only today |
+| ----------------------------------------------------------------------------- | ----- | -------- | ------------- | ---------- |
+| Lost: a player lacks the message after its 30 s, and the server was not asked | 40    | 20       | 0             | 20         |
+| Wrong end in a case with a freeze: names a player who has the message         | 43    | 29       | 18            | 32         |
+| Wrong end in a case without a freeze (160 cases)                              | 5     | 11       | 8             | 2          |
+| Sends where the server was asked although everybody had the message           | 20    | 18       |               |            |
+
+- The losses count players, all after freezes of 20 s and more. Before the last 2 s were left for the server, this way lost 45, and 8 of them today's way delivered.
+- **Without a freeze this way is the worse one.** In 6 of its 8 cases confirmations or copies were lost for about 6 s, and the next copy
+  would have gone after the 8 s. In the other 2 this way delivered late, and today's way did not deliver.
+- 4,000 sequences of freezes of 0.5 to 8.75 s with a player nobody reaches: the message expired before the server was asked in 205 over today's way
+  and in none this way. The server was asked after 21.8 s and 15.3 s in the middle case.
+
 **What the rule costs, where today's way is better.** In the first two the sender can read a wrong end.
 
 - **A second freeze soon after the first, with a fallback.** Frozen for 10 s, awake for 0.3 s, reloaded and frozen for 10 s again, the page asks
   the server about a message that everybody has. Without a route there the sender reads `failed`, and `acknowledged` today. With 2.5 s awake, or
   with freezes of 5 s, both read `acknowledged`.
-- **A freeze near the end of the 8 s**, with a fallback or over RTC alone. The sender reads `failed`, and `acknowledged` today, although
-  the player had the message before the page woke. Measured with 300 ms a link and a player whose first copies were lost: frozen after 6.5 s for
-  1.5 and 3 s, as the page is then less than 2 s late, and after 5 and 6.5 s for 10 s, as the time ends before one more copy is answered. Not repaired.
+- **A freeze of 1 to 1.5 s near the end of the 8 s.** The page is then less than 2 s late, so nothing is passed over. Both ways can end wrong there.
 - With a fallback, a page that stands still twice asks the server once for each open send. The server brings it to each player whose
   confirmation the page has not read, also to those who have it. Read from the code, not measured: if every page of a room
   wakes with one such send, 30 messages go up and 870 copies down in a room of 30, and 200 and 39,800 in a room of 200.
@@ -391,7 +406,7 @@ it arrived after 0.6 s.
 | A relay that wakes                                           | Passes on 2 waiting copies of a message       | 6                                                                         |
 | A sender that wakes after more than 8 s                      | Reads the waiting ACKs at once                | Needs one more copy and its answer, about 2 s                             |
 | A second freeze soon after the first, with a fallback        | `acknowledged`                                | Asks the server; `failed` if it has no route                              |
-| A freeze near the end of the 8 s                             | `acknowledged`                                | `failed` in the cases measured, although the player has it                |
+| Confirmations lost for about 6 s, no freeze                  | 5 wrong ends in 160 cases                     | 11                                                                        |
 | A page that freezes again and again, RTC alone               | `failed` after four waits                     | Goes on until the message's own deadline                                  |
 | Reloads every 1 to 3.5 s behind a link that loses everything | Delivered                                     | `failed`, and the player gets nothing                                     |
 | A round trip longer than 2 s                                 | Every message goes twice                      | The same                                                                  |

@@ -217,4 +217,28 @@ describe('a room send this way whose sender freezes', () => {
 
         expect(room.readEnds('a', message)).toEqual(['missing d']);
     });
+
+    it.each([
+        { startsAfterMs: 7_000, forMs: 20_000 },
+        { startsAfterMs: 7_900, forMs: 20_500 },
+        { startsAfterMs: 300, forMs: 28_500 }
+    ])(
+        'still has its server turn with time left when its page freezes after $startsAfterMs ms for $forMs ms and a player cannot be reached',
+        async ({ startsAfterMs, forMs }) => {
+            const room = new EdgeRoom({ layout: TREE });
+            room.loses = ({ toPeerId }) => toPeerId === 'd';
+            const message = createRoomSend('a', 'hello');
+            const sentAtMs = Date.now();
+            await room.page('a').enqueue(message, 'hand-over');
+            await room.run(startsAfterMs, 50);
+            await room.freeze('a');
+            await room.run(forMs, 50);
+            await room.wake('a', 'timers');
+            await room.run(3_000, 50);
+
+            const handOver = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+            expect(handOver).toMatchObject({ unconfirmedPeerIds: ['d'] });
+            expect(handOver!.atMs - sentAtMs).toBeLessThan(29_000);
+        }
+    );
 });
