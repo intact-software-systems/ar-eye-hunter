@@ -88,7 +88,7 @@ export namespace GroupRetentionService {
     export interface ComputedDocumentPage {
         readonly outcome: 'document-page';
         /** Stores the room unchanged at the revision that was read, so a room that changed since keeps its documents. */
-        readonly roomGuard: RuntimeStateConditionalWrite;
+        readonly groupGuard: RuntimeStateConditionalWrite;
         readonly receipt: GroupMutationReceipt;
         readonly documents: readonly RoomDocument[];
     }
@@ -223,7 +223,7 @@ export class GroupRetentionService {
             }
         }
         if (computed.outcome === 'document-page') {
-            requireConditionalWrite(await writeRuntimeStateConditional(transaction, computed.roomGuard));
+            requireConditionalWrite(await writeRuntimeStateConditional(transaction, computed.groupGuard));
         }
         if (computed.outcome === 'write' || computed.outcome === 'document-page') {
             await deleteRoomDocuments(transaction, computed.documents);

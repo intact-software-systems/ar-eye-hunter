@@ -57,7 +57,7 @@ function computeEndedGroupRetention(
     if (read.documents.length > GROUP_DOCUMENT_PAGE_SIZE) {
         return {
             outcome: 'document-page',
-            roomGuard: computeRuntimeStateConditionalWrite(groupStateUpdateGroupDescriptor(group, entry.revision)),
+            groupGuard: computeRuntimeStateConditionalWrite(groupStateUpdateGroupDescriptor(group, entry.revision)),
             receipt: toGroupRetentionReceipt(read, { group, outcome: 'no-op', outboxIds: [] }),
             documents: read.documents.slice(0, GROUP_DOCUMENT_PAGE_SIZE)
         };
