@@ -253,11 +253,15 @@ test('the guest keeps the confirmed score when the owner closes the finished tow
         await phone.goto(await page.getByLabel('Guest invitation link').inputValue());
         await phone.getByRole('button', { name: 'Join this town' }).click();
         await phone.getByRole('button', { name: 'Ready', exact: true }).click();
+        const offer = phone.getByRole('button', { name: 'Save as an app' });
+        await expect(offer).toBeHidden();
         await page.getByRole('button', { name: 'Ready', exact: true }).click();
         roundStartedAt = Date.now();
         await page.getByRole('button', { name: 'Start round' }).click();
         await expect(phone.locator('#round-results')).toBeVisible({ timeout: 225000 });
         await expect(phone.locator('#round-result-title')).toHaveText('Round complete');
+        await offer.click();
+        await expect(phone.getByRole('dialog', { name: 'Save Grumpy Town as an app' })).toBeVisible();
         const scoreboard = await phone.locator('#round-winners').innerText();
         await expect(page.locator('#round-winners')).toHaveText(scoreboard);
         const scores = scoreboard.split(' · ');
@@ -266,6 +270,8 @@ test('the guest keeps the confirmed score when the owner closes the finished tow
         await expect(phone.getByRole('alert')).toContainText('fresh invitation', { timeout: 10000 });
         await expect(phone.getByRole('heading', { name: 'Round complete' })).toBeVisible();
         await expect(phone.getByRole('listitem')).toHaveText(scores);
+        await expect(phone.getByRole('dialog')).toBeHidden();
+        await expect(offer).toBeVisible();
     }
     catch (error) {
         const players = await Promise.all([page, phone].map(player => player.evaluate(() => {

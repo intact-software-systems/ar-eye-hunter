@@ -1,4 +1,4 @@
-:root { font-family: "Avenir Next", Avenir, "DM Sans", sans-serif; color: #183a3d; background: #f6f1e5; }
+:root { font-family: "Avenir Next", Avenir, "DM Sans", sans-serif; color: #183a3d; background: #f6f1e5; --save-app-paper: #faf6ec; --save-app-ink: #183a3d; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 main { margin: auto; padding: 0 clamp(6px, 1.2vw, 24px) 24px; }
@@ -170,7 +170,7 @@ body:has(#play-area.expanded) { overflow: hidden; }
     .expanded .board { width: min(100dvh, 177.7778dvw); }
 }
 
-#difficulty-label[hidden] { display: none; }
+#difficulty-label[hidden], .play-view:has(#outcome[hidden]) save-app-offer { display: none; }
 .board-nav { display: flex; gap: 4px; }
 #drawing-options { flex-wrap: wrap; }
 @media (max-width: 850px) { .toolbar { flex-wrap: wrap; } }

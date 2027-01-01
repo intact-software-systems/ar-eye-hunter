@@ -24,6 +24,8 @@ Open the production build over HTTPS or localhost once while connected. After th
 
 The service worker caches only the built page and its static assets. A failed download or a file from another build prevents installation. Close all Fjordfall tabs to let a downloaded update take over. Clearing site data removes the offline game and local saves. Export worlds first.
 
+A finished game offers **Save as an app**. The saved app opens the start page, also offline. On iPhone it has storage of its own, so worlds made in Safari stay there; export them first.
+
 ### Come back to an idea
 
 On Home, **Continue** names the world and the task. **Place preview** returns

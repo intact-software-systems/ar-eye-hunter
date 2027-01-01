@@ -7,6 +7,8 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import '@shared-web/browser/app-install/save-app-offer.css';
+import { startSaveAppOffer } from '@shared-web/browser/app-install/start-save-app-offer.ts';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 
 import { StudioHeader } from './controls/actions/studio-header.tsx';
@@ -205,6 +207,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
     );
 }
 
+startSaveAppOffer();
 takeAccountInvitationCode();
 const library = createLocalLibrary();
 const studio = new Studio({ library, nextId: () => crypto.randomUUID() });

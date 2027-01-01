@@ -22,7 +22,7 @@ test('installation guidance can be dismissed before joining without submitting t
     await page.setViewportSize({ width: 360, height: 740 });
     await openInvitation(page, await copyInvitation(host));
     await page.getByLabel('Display name').fill('Bea');
-    await page.getByRole('button', { name: 'Install Rallar Table' }).click();
+    await page.getByRole('button', { name: 'Save as an app' }).click();
     await page.getByRole('button', { name: 'Continue in browser' }).click();
     await expect(page.getByLabel('Display name')).toHaveValue('Bea');
     await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeEnabled();

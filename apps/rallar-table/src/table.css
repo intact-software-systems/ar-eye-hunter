@@ -5,6 +5,8 @@
     --ink: #082f21;
     --accent: #b8450d;
     --line: #c4c4ab;
+    --save-app-paper: #fcf7ed;
+    --save-app-ink: #082f21;
 }
 
 * {
@@ -398,9 +400,17 @@ li::marker {
     color: #776644;
 }
 
+.actions {
+    flex-wrap: wrap;
+}
+
 .actions button {
     margin: 0;
     flex: 1;
+}
+
+.actions .primary {
+    flex-basis: 100%;
 }
 
 @media(max-width:820px) {

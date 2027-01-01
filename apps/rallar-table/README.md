@@ -209,7 +209,7 @@ No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Install on a phone
 
-Open the trusted HTTPS site and choose **Install Rallar Table**. On iPhone use
+Open the trusted HTTPS site and choose **Save as an app**, in the library or after a match. On iPhone use
 Safari's Share menu and **Add to Home Screen**. Open the installed app before
 joining an evening. Choose **Scan QR code** to scan the host's code or paste the
 invitation there. An installed app may have separate storage from the browser.

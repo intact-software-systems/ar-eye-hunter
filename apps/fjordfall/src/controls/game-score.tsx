@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { SaveAppOffer } from '@shared-react/app-install/save-app-offer.tsx';
+
 import type { Adventure } from '../games/create-adventure.ts';
 import { paintings } from '../games/fantasy/fantasy-missions.tsx';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
@@ -78,8 +80,28 @@ export function AdventureScore({ keepsake, adventure, game, replay, guide, compa
             </div>
             {won && keepsake}
             <button className="primary" onClick={replay}>Replay</button>
+            <SaveFjordfall />
         </section>
     );
+}
+
+function Keepsake({ adventure, studio, trial }: {
+    readonly adventure: Adventure;
+    readonly studio: PlayControls['props']['studio'];
+    /** A demonstration or a test from the editor, which leaves the player's own world alone. */
+    readonly trial: boolean;
+}) {
+    if (adventure === 'The Broken Bridge' || adventure === 'The Lost Lighthouse') {
+        return <KeepCrossing studio={studio} />;
+    }
+    if ((adventure === 'The Deep Blue' || adventure === 'Cloud Kingdom') && !trial && !studio.room) {
+        return <ReachIslands studio={studio} sky={adventure === 'Cloud Kingdom'} />;
+    }
+    return null;
+}
+
+function SaveFjordfall() {
+    return <SaveAppOffer app="Fjordfall" without="your worlds and creations" />;
 }
 
 function Leaderboard({ game }: { readonly game: GameStatus; }) {
@@ -104,12 +126,7 @@ export function GameScore({ controls, game }: {
         return (
             <AdventureScore
                 adventure={adventure}
-                keepsake={adventure === 'The Broken Bridge' || adventure === 'The Lost Lighthouse'
-                    ? <KeepCrossing studio={studio} />
-                    : (adventure === 'The Deep Blue' || adventure === 'Cloud Kingdom') && !state.testing &&
-                            !studio.room && !props.demo
-                    ? <ReachIslands studio={studio} sky={adventure === 'Cloud Kingdom'} />
-                    : null}
+                keepsake={<Keepsake adventure={adventure} studio={studio} trial={!!state.testing || !!props.demo} />}
                 game={game}
                 replay={replay}
                 guide={hud.companionGuide}
@@ -148,6 +165,7 @@ export function GameScore({ controls, game }: {
             {hud.canReplay && <button className="primary" onClick={replay}>Play again</button>}
             {!world.game?.outcome && <Leaderboard game={game} />}
             {game.inventory.join(' · ')}
+            {hud.canReplay && <SaveFjordfall />}
         </section>
     );
 }
