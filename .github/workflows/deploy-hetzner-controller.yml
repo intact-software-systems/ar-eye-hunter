@@ -181,50 +181,56 @@ jobs:
           user: ${{ secrets.HETZNER_USER }}
           source-directory: scripts/hosted-rallar/controller
 
-      - name: Sync optional Metered TURN secrets
+      # The requested ref can be older than the script, so it comes from this workflow's own commit.
+      - name: Sync optional TURN secrets
         if: inputs.action == 'rollout'
         shell: bash
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          CLOUDFLARE_TURN_KEY_ID: ${{ secrets.CLOUDFLARE_TURN_KEY_ID }}
+          CLOUDFLARE_TURN_API_TOKEN: ${{ secrets.CLOUDFLARE_TURN_API_TOKEN }}
           METERED_APP_NAME: ${{ secrets.METERED_APP_NAME }}
           METERED_API_KEY: ${{ secrets.METERED_API_KEY }}
         run: |
           set -euo pipefail
 
-          if [[ -z "${METERED_APP_NAME}" && -z "${METERED_API_KEY}" ]]; then
-            echo "Metered GitHub secrets are not set; keeping existing VM secrets if present."
+          turn_env="${RUNNER_TEMP}/rallar-turn.env"
+          trap 'rm -f -- "${turn_env}"' EXIT
+          umask 077
+          : > "${turn_env}"
+          for pair in 'CLOUDFLARE_TURN_KEY_ID CLOUDFLARE_TURN_API_TOKEN' 'METERED_APP_NAME METERED_API_KEY'; do
+            read -r name secret_name <<<"${pair}"
+            if [[ -z "${!name}" && -z "${!secret_name}" ]]; then
+              continue
+            fi
+            if [[ -z "${!name}" || -z "${!secret_name}" ]]; then
+              echo "::error::Set both ${name} and ${secret_name}, or leave both unset." >&2
+              exit 1
+            fi
+            printf '%s=%q\n' "${name}" "${!name}" "${secret_name}" "${!secret_name}" >> "${turn_env}"
+          done
+
+          if [[ ! -s "${turn_env}" ]]; then
+            echo "TURN GitHub secrets are not set; keeping existing VM secrets if present."
             exit 0
           fi
 
-          if [[ -z "${METERED_APP_NAME}" || -z "${METERED_API_KEY}" ]]; then
-            echo "::error::Set both METERED_APP_NAME and METERED_API_KEY, or leave both unset." >&2
-            exit 1
-          fi
-
-          metered_env="${RUNNER_TEMP}/rallar-metered-turn.env"
-          umask 077
-          {
-            printf 'METERED_APP_NAME=%q\n' "${METERED_APP_NAME}"
-            printf 'METERED_API_KEY=%q\n' "${METERED_API_KEY}"
-          } > "${metered_env}"
-
-          scp -i ~/.ssh/hetzner "${metered_env}" \
-            "${HETZNER_USER}@${HETZNER_HOST}:/tmp/rallar-metered-turn.env"
-          rm -f "${metered_env}"
-
-          ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s <<'REMOTE'
-          set -euo pipefail
-          trap 'rm -f /tmp/rallar-metered-turn.env' EXIT
-          cd "${HOME}/rallar-controller"
-          chmod +x *.sh
-          set -a
-          # shellcheck disable=SC1091
-          source /tmp/rallar-metered-turn.env
-          set +a
-          ./13-configure-metered-turn.sh --no-restart
-          REMOTE
+          # One connection carries the files and runs the script, so the server drops its folder however this ends.
+          tar -cf - \
+            -C "${PWD}/.rallar-workflow/scripts/hosted-rallar/controller" \
+            13-configure-turn.sh rallar-api-effective-env.sh rallar-controller-role.sh \
+            -C "${RUNNER_TEMP}" rallar-turn.env |
+            ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" '
+              set -eu
+              turn_dir="$(mktemp -d)"
+              trap "rm -rf -- \"${turn_dir}\"" EXIT
+              tar -xf - -C "${turn_dir}"
+              set -a
+              . "${turn_dir}/rallar-turn.env"
+              set +a
+              bash "${turn_dir}/13-configure-turn.sh" --no-restart
+            '
 
       - name: Write the rollout settings
         if: inputs.action == 'rollout'

@@ -94,23 +94,34 @@ units, build the SPA on `api`, and configure the role's Caddy:
 ./02-deploy-controller.sh
 ```
 
-Enable Metered TURN for production WebRTC without putting the API key in Git or
-shell history (api role):
+Enable TURN for production WebRTC without putting a secret in Git or shell
+history (api role):
 
 ```sh
-./13-configure-metered-turn.sh
+./13-configure-turn.sh
 ```
 
-The script prompts for `METERED_APP_NAME` and a silent `METERED_API_KEY`, writes
+The script prompts for the Cloudflare pair (`CLOUDFLARE_TURN_KEY_ID` and a silent
+`CLOUDFLARE_TURN_API_TOKEN`) and then for the Metered pair (`METERED_APP_NAME` and
+a silent `METERED_API_KEY`). An empty first value skips that provider. It writes
 `/etc/rallar/api-v1.secrets.env` as a root-only `0600` file, and restarts every
 API replica the role lists (each replica unit already reads that file, and reads
 it only at start).
-When the secret file already exists, it updates only Metered-owned assignments
-and preserves other supported assignments; an unreadable or unsupported file
-blocks synchronization without replacing it. New Metered values must use the
-same simple unquoted assignment format.
+When the file ends up with a Cloudflare pair, the ICE mode is `cloudflare` and a
+Metered pair is its reserve; with Metered alone the mode is `metered`.
+When the secret file already exists, it replaces only the pairs given and the ICE
+mode, and preserves other supported assignments; an unreadable or unsupported file,
+or one that would hold half a pair, blocks synchronization without replacing it.
+Blank provider values in the file are dropped, because the API refuses them.
+New values must use the same simple unquoted assignment format.
+To stop using Cloudflare, remove its two GitHub secrets, delete its two lines from
+the file, and run the script again with the Metered pair. Without a Metered pair,
+delete the `RALLAR_ICE_MODE` line too and run `./06-restart-controller.sh`; the API
+then gives out no TURN servers.
+The order of switching to Cloudflare, and of going back to an older release, is in
+[Switching to Cloudflare TURN](#switching-to-cloudflare-turn).
 Every replica unit that `rallar-controller-role.sh` writes names this optional
-secret file, so redeploys keep Metered enabled when the file exists.
+secret file, so redeploys keep TURN enabled when the file exists.
 
 Run public smoke checks (api checks the API, control checks the control server
 and SPA, games checks the two game servers):
@@ -437,7 +448,7 @@ apply Prisma migrations before a DB-bearing service starts. Control-server
 snapshots are persisted under `/var/lib/rallar-black-box-control` on the control
 server.
 
-The default controller deployment uses local ICE unless Metered TURN is
+The default controller deployment uses local ICE unless TURN is
 configured. Do not treat it as the hardened `prod-hardened` profile. For
 production, follow the exact selector and platform-secret guardrails in
 [`docs/production-env-hardening-checklist.md`](../../../docs/production-env-hardening-checklist.md).
@@ -1044,21 +1055,48 @@ RALLAR_WRITE_HEADLESS_ENV=0
 
 The controller writes `RALLAR_ICE_MODE=local` beside the `prod` profile, so
 API-v1 intentionally returns `iceServers: []` from `/api/webrtc/ice` until
-Metered TURN is configured; the Metered secret file is loaded after
-`/etc/rallar/api-v1.env` and switches the mode to `metered`. The Rallar black-box Recipes UI shows
+TURN is configured; the secret file is loaded after
+`/etc/rallar/api-v1.env` and switches the mode to `cloudflare` or `metered`. The Rallar black-box Recipes UI shows
 this as a warning because local/LAN testing can still work, but cross-region
 WebRTC may fail without TURN.
 
-For production cross-region RTC tests, configure Metered TURN:
+For production cross-region RTC tests, configure TURN:
 
 ```sh
-./13-configure-metered-turn.sh
+./13-configure-turn.sh
 ./06-restart-controller.sh
 ```
 
-In GitHub Actions, set both optional secrets `METERED_APP_NAME` and
-`METERED_API_KEY`; the deploy workflow syncs them before rollout. Leaving both
+In GitHub Actions, set the optional secret pair of one provider or of both
+(`CLOUDFLARE_TURN_KEY_ID` with `CLOUDFLARE_TURN_API_TOKEN`, `METERED_APP_NAME` with
+`METERED_API_KEY`); the deploy workflow syncs them before rollout. Leaving all
 unset keeps any existing VM secret file in place.
+
+### Switching to Cloudflare TURN
+
+An API release from before the ICE mode `cloudflare` refuses that mode and does not
+start. So the order matters:
+
+1. Roll out a release that knows the mode, and check that `/api/time` shows its commit.
+2. Add both Cloudflare GitHub secrets.
+3. Run `Deploy Hetzner Controller` again with `action` = `rollout` and that commit, or a
+   later one. Best is to wait for a later one: **Undo API Update** goes back to the build
+   before the running one, and that build must know the mode too.
+   Only this workflow copies the secrets to the VM. The automatic rollout after a push
+   to `main` does not; it keeps the secret file as it is.
+
+Before you go back to a release that does not know the mode, take the Cloudflare
+values away first:
+
+1. Remove both Cloudflare GitHub secrets. Otherwise `Deploy Hetzner Controller` writes
+   them again.
+2. On the VM, while the newer scripts are still there, delete both Cloudflare lines from
+   `/etc/rallar/api-v1.secrets.env` and run `./13-configure-turn.sh` with the Metered
+   pair. Without a Metered pair, delete the `RALLAR_ICE_MODE` line too.
+3. Roll out the older commit, or start **Undo API Update**.
+
+The TURN script that `Deploy Hetzner Controller` runs comes from the workflow's own
+commit, so an older `ref` needs no script of its own.
 
 ## Controller Configuration Profile
 
@@ -1097,7 +1135,7 @@ Do not convert this hosted controller into the hardened public API-v1 or
 Relic deployment by accumulating overrides. Those targets use the platform
 settings in the
 [Production Environment Hardening Checklist](../../../docs/production-env-hardening-checklist.md).
-Never put `DATABASE_URL`, `METERED_API_KEY`, `RALLAR_BLACK_BOX_ADMIN_TOKEN`, or
+Never put `DATABASE_URL`, `CLOUDFLARE_TURN_API_TOKEN`, `METERED_API_KEY`, `RALLAR_BLACK_BOX_ADMIN_TOKEN`, or
 operator-token secrets into the SPA audit file or any `VITE_*` input.
 
 Stop browsers:
@@ -1160,9 +1198,11 @@ HETZNER_SSH_PRIVATE_KEY
 HETZNER_KNOWN_HOSTS
 ```
 
-Optional Metered TURN GitHub secrets:
+Optional TURN GitHub secrets, each provider as a pair:
 
 ```text
+CLOUDFLARE_TURN_KEY_ID
+CLOUDFLARE_TURN_API_TOKEN
 METERED_APP_NAME
 METERED_API_KEY
 ```
@@ -1296,18 +1336,19 @@ audit what was built, SSH to the VM and inspect:
 cat /etc/rallar/black-box-spa.env
 ```
 
-When both Metered secrets are set, the workflow syncs them into
-`/etc/rallar/api-v1.secrets.env` on the VM before rollout. When both are absent,
+When both TURN secrets of a provider are set, the workflow syncs them into
+`/etc/rallar/api-v1.secrets.env` on the VM before rollout. When all are absent,
 the workflow leaves the VM untouched and keeps reusing the existing secret file
-if one is already present. If only one Metered secret is set, the workflow fails
+if one is already present. If only one secret of a pair is set, the workflow fails
 before rollout so it does not overwrite a working TURN setup with partial
 credentials.
 
-If the Recipes tab warns that no TURN/STUN servers were returned, set both
-`METERED_APP_NAME` and `METERED_API_KEY` as GitHub secrets and rerun `Deploy
-Hetzner Controller`. The workflow syncs Metered TURN before rollout; API-v1 will
+If the Recipes tab warns that no TURN/STUN servers were returned, set a
+provider's pair as GitHub secrets and rerun `Deploy
+Hetzner Controller`. The workflow syncs TURN before rollout; API-v1 will
 restart as part of the rollout and `/api/webrtc/ice` should then return
-non-empty ICE servers.
+non-empty ICE servers. For Cloudflare, first read
+[Switching to Cloudflare TURN](#switching-to-cloudflare-turn).
 
 The deploy action only configures the SPA defaults. It does not start or resize
 headless browsers. Use the `Manage Hetzner Headless Browsers` action below for

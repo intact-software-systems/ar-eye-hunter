@@ -229,7 +229,7 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'maxRetryIntervalMs',
         'jitterRatio'
     ]),
-    ice: new Set(['mode', 'appName', 'region', 'cacheTtlMs', 'rateLimit']),
+    ice: new Set(['mode', 'keyId', 'appName', 'region', 'cacheTtlMs', 'rateLimit']),
     'ice.rateLimit': new Set(['windowMs', 'requests']),
     crdt: new Set(['documentTypePolicies']),
     blackBox: new Set(['operatorToken', 'pgliteEvidence']),
@@ -312,6 +312,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'appInbox.finishedRetentionMs': 'RALLAR_APP_INBOX_FINISHED_RETENTION_MS',
     'ice.mode': 'RALLAR_ICE_MODE',
     'ice.rateLimit.requests': 'RALLAR_ICE_RATE_LIMIT_REQUESTS',
+    'ice.keyId': 'CLOUDFLARE_TURN_KEY_ID',
     'ice.appName': 'METERED_APP_NAME',
     'ice.region': 'METERED_REGION',
     'crdt.documentTypePolicies': 'RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON',
