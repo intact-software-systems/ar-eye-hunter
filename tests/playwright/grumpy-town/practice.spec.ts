@@ -193,3 +193,26 @@ test('fountain and parcel cart respond to the same dash action', async ({ page }
     await page.keyboard.up('KeyW');
     await expect(page.locator('#points')).toHaveText('10');
 });
+
+test('the loading cover does not return when play needs a new drawing', async ({ page }) => {
+    await page.goto('/');
+    const app = page.locator('#app');
+    const cover = page.locator('#scene-loading');
+    await expect(cover).toBeHidden();
+    const returns = await cover.evaluateHandle((element: HTMLElement) => {
+        const seen = { count: 0 };
+        new MutationObserver(() => {
+            if (!element.hidden) {
+                seen.count++;
+            }
+        }).observe(element, { attributeFilter: ['hidden'] });
+        return seen;
+    });
+    // The spray of the broken fountain is first drawn here.
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => Number(await app.getAttribute('data-z')), { intervals: [30] }).toBeGreaterThan(5.5);
+    await page.keyboard.press('Space');
+    await expect(app).toHaveAttribute('data-fountain', 'true');
+    await page.keyboard.up('KeyW');
+    expect(await returns.evaluate((seen) => seen.count)).toBe(0);
+});
