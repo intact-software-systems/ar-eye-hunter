@@ -117,6 +117,8 @@ export class SimulatedMoveListRoom {
     readonly directorCommands: RoomDirectorSuccession.Command[] = [];
     /** The delays at which copies of one frame arrive; none loses it. */
     carry: (frame: CarriedFrame) => readonly number[] = () => [LATENCY_MS];
+    /** How much later a page hears of a change of the room. It is independent of the frames, so a frame can come first. */
+    roomEventDelay: (to: string) => number = () => LATENCY_MS;
     /** Runs when a page is about to read the room's director. */
     directorRead: () => void = () => {};
     /** Runs when a page has sent a director command. The server takes it a little later, whether or not the page still waits. */
@@ -370,14 +372,15 @@ export class SimulatedMoveListRoom {
         const snapshotVersion = this.snapshot.group.snapshotVersion + 1;
         const next = { ...snapshot, group: { ...snapshot.group, metadata, snapshotVersion } };
         this.snapshot = next;
-        this.timers.schedule(() => {
-            for (const browser of this.browsers.values()) {
-                if (browser.isConnected && !browser.isDeaf && browser.view.group.snapshotVersion < snapshotVersion) {
+        for (const name of this.browsers.keys()) {
+            this.timers.schedule(() => {
+                const browser = this.browsers.get(name);
+                if (browser?.isConnected && !browser.isDeaf && browser.view.group.snapshotVersion < snapshotVersion) {
                     browser.view = next;
                     browser.events?.roomChanged();
                 }
-            }
-        }, LATENCY_MS);
+            }, this.roomEventDelay(name));
+        }
     }
 
     /** A page renews its own lease, and learns nothing of the renewals of others. */

@@ -19,6 +19,7 @@ async function openShorterList(): Promise<ShorterList> {
     const tab = room.vanish('ben');
     room.vanish('ada');
     room.carry = () => [10];
+    await room.advance(1_000);
     room.return('ada', new MemoryStorage());
     await room.advance(8_000);
     expect(room.browser('ada').last).toMatchObject({ status: 'current', list: { lastNumber: 3 } });
