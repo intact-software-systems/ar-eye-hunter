@@ -1,31 +1,40 @@
+import { vi } from 'vitest';
+
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALEdgeCopy } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { createCheckpointALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { AL_CHECKPOINT_DEFAULT_SETTINGS } from '@shared/alm/checkpoint/al-checkpoint-default-settings.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { decodeEdgeConfirmationBundle, isEdgeConfirmationBundle } from '@shared/alm/edge-delivery/edge-confirmation-bundle.ts';
+import { decodeEdgeCopiedMessage } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import { createRtcGrantedTopicsFixture } from '../../multicast/rtc-granted-topic-reader-fixtures.ts';
+import { toAcceptedLayout } from '../../multicast/rtc-layout-mesh-fixture.ts';
 import {
-    createOriginOverlay,
     createOriginSnapshot,
-    ORIGIN_ROOM
+    ORIGIN_ROOM,
+    toOriginSnapshotAfterLeave
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import { PUBLICATION_TOPIC_ID } from '../../multicast/rtc-publication-proof-fixtures.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from '../../multicast/rtc-relay-overlay-fixture.ts';
 import { createRtcTopicSubscriptionsFixture } from '../../multicast/rtc-topic-subscription-reader-fixtures.ts';
+import { installPageTimers, PageLife } from './page-life-fixture.ts';
 
 type NextHops = Readonly<Record<string, readonly string[]>>;
 
 export interface EdgeRoomInput {
     readonly layout: NextHops;
+    /** Every link that a later layout of the test uses too, open from the start; absent, those of `layout`. */
+    readonly links?: NextHops;
     /** The room as every page sees it; absent, one of the layout's sessions, without a leader. */
     readonly snapshot?: GroupSnapshot;
     /** The sessions whose tab subscribed to `PUBLICATION_TOPIC_ID`, which every page then reads as granted; absent, no topic is granted. */
@@ -89,9 +98,14 @@ export class EdgeRoom {
     /** How long each link takes for a frame from now on. */
     linkDelayMs = 0;
     private readonly input: EdgeRoomInput;
-    private readonly layout: NextHops;
-    /** Each goes with the page that it stands for, and takes nothing any more once that page is gone. */
-    private readonly lives = new Map<string, { isOver: boolean; }>();
+    private readonly links: NextHops;
+    private layout: NextHops;
+    private layoutVersion = 1;
+    private snapshot: GroupSnapshot;
+    /** Each goes with the page that it stands for. */
+    private readonly lives = new Map<string, PageLife>();
+    /** What reached a page that is frozen, until it wakes. */
+    private waiting: UnderwayFrame[] = [];
     private readonly readCounts = new Map<string, number>();
     private readonly endedSessionIds = new Set<string>();
     private underway: UnderwayFrame[] = [];
@@ -99,17 +113,58 @@ export class EdgeRoom {
     constructor(input: EdgeRoomInput) {
         this.input = input;
         this.layout = input.layout;
-        for (const sessionId of Object.keys(input.layout)) {
-            const page = this.createPage(sessionId, {});
+        this.links = input.links ?? input.layout;
+        this.snapshot = input.snapshot ?? this.toSnapshot(4);
+        installPageTimers();
+        const sessionIds = Object.keys(input.layout);
+        for (const sessionId of sessionIds) {
+            const openingPeerIds = this.links[sessionId]!.filter((peerId) => !sessionIds.includes(peerId));
+            const page = this.createPage(sessionId, { openingPeerIds });
             this.pages.set(sessionId, page);
             void page.resumeStoredWork();
         }
     }
 
+    /** The sessions that the layout places; any other that has a link is not in the room now. */
+    private toSnapshot(snapshotVersion: number): GroupSnapshot {
+        const sessionIds = Object.keys(this.links);
+        return sessionIds.filter((sessionId) => !Object.hasOwn(this.layout, sessionId))
+            .reduce(toOriginSnapshotAfterLeave, createOriginSnapshot(sessionIds, snapshotVersion));
+    }
+
+    /** The server's next layout, and the room of its sessions, which each of `reachedSessionIds` learns now; absent, every page. */
+    replan(layout: NextHops, reachedSessionIds: readonly string[] = [...this.pages.keys()]): void {
+        this.layout = layout;
+        this.layoutVersion += 1;
+        this.snapshot = this.toSnapshot(4 + this.layoutVersion);
+        this.tellLayout(reachedSessionIds);
+    }
+
+    /** These pages learn the newest layout and room now. */
+    tellLayout(sessionIds: readonly string[]): void {
+        for (const sessionId of sessionIds) {
+            const { snapshot, overlay } = this.toAcceptedLayout(sessionId);
+            this.page(sessionId).acceptSnapshot(snapshot);
+            this.page(sessionId).acceptOverlay(overlay);
+        }
+    }
+
+    private toAcceptedLayout(sessionId: string) {
+        return toAcceptedLayout(this.snapshot, { tree: this.layout, version: this.layoutVersion }, sessionId);
+    }
+
+    /** A new page connects, and its links open. It and the others learn of each other by the next layout. */
+    async join(sessionId: string): Promise<void> {
+        const page = this.createPage(sessionId, {});
+        this.pages.set(sessionId, page);
+        await page.resumeStoredWork();
+        for (const peerId of this.links[sessionId]!) {
+            await this.page(peerId).openEdge(sessionId);
+        }
+    }
+
     private createPage(sessionId: string, { sends, openingPeerIds, ownership }: EdgeRoomReload): RtcRelayOverlayFixture {
         const {
-            layout,
-            snapshot,
             subscribedSessionIds,
             connectedBeforeGrantSessionIds = [],
             policy,
@@ -119,46 +174,47 @@ export class EdgeRoom {
             onSettlement,
             volatileBudgets
         } = this.input;
-        const neighbourPeerIds = layout[sessionId]!;
-        const life = { isOver: false };
+        const life = new PageLife();
         this.lives.set(sessionId, life);
-        return createRtcRelayOverlayFixture({
-            selfPeerId: sessionId,
-            snapshot: snapshot ?? createOriginSnapshot(Object.keys(layout), 4),
-            neighbourPeerIds,
-            grantedTopics: subscribedSessionIds &&
-                createRtcGrantedTopicsFixture(connectedBeforeGrantSessionIds.includes(sessionId) ? [] : [PUBLICATION_TOPIC_ID]),
-            topicSubscriptions: createRtcTopicSubscriptionsFixture(subscribedSessionIds?.includes(sessionId) ? [PUBLICATION_TOPIC_ID] : []),
-            openingPeerIds,
-            onSettlement: (settlement) => {
-                if (!life.isOver) {
-                    onSettlement?.(sessionId, settlement);
+        const accepted = this.toAcceptedLayout(sessionId);
+        const createPage = () =>
+            createRtcRelayOverlayFixture({
+                selfPeerId: sessionId,
+                snapshot: accepted.snapshot,
+                neighbourPeerIds: this.links[sessionId]!,
+                grantedTopics: subscribedSessionIds &&
+                    createRtcGrantedTopicsFixture(connectedBeforeGrantSessionIds.includes(sessionId) ? [] : [PUBLICATION_TOPIC_ID]),
+                topicSubscriptions: createRtcTopicSubscriptionsFixture(subscribedSessionIds?.includes(sessionId) ? [PUBLICATION_TOPIC_ID] : []),
+                openingPeerIds,
+                onSettlement: (settlement) => {
+                    if (!life.isOver) {
+                        onSettlement?.(sessionId, settlement);
+                    }
+                },
+                initialOverlay: accepted.overlay,
+                volatileBudget: volatileBudgets?.get(sessionId),
+                checkpointStores: this.createCheckpointStores(sessionId, ownership),
+                durableWorkOwnership: ownership,
+                edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
+                    sends: sends ?? sendingSessionIds?.includes(sessionId) ?? true,
+                    policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY,
+                    otherTaskAnswerMs
                 }
-            },
-            initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
-            volatileBudget: volatileBudgets?.get(sessionId),
-            checkpointStores: this.createCheckpointStores(sessionId, life, ownership),
-            durableWorkOwnership: ownership,
-            edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
-                sends: sends ?? sendingSessionIds?.includes(sessionId) ?? true,
-                policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY,
-                otherTaskAnswerMs
-            }
-        });
+            });
+        return life.own(life.run(createPage));
     }
 
-    private createCheckpointStores(sessionId: string, life: { readonly isOver: boolean; }, ownership = ALWAYS_OWNED_AL_DURABLE_WORK) {
+    private createCheckpointStores(sessionId: string, ownership = ALWAYS_OWNED_AL_DURABLE_WORK) {
         if (this.input.savedSendsDbName === undefined) {
             return undefined;
         }
-        const timers = createDefaultTimers();
         return createCheckpointALOutboundRuntimeStores({
             dbName: this.input.savedSendsDbName,
             namespace: `session:${sessionId}`,
             decodePrepared: decodeALOutboundTransportMessage,
             ownership,
             ...AL_CHECKPOINT_DEFAULT_SETTINGS,
-            timers: { schedule: (run, delayMs) => timers.schedule(() => life.isOver ? undefined : run(), delayMs) }
+            timers: createDefaultTimers()
         });
     }
 
@@ -170,9 +226,9 @@ export class EdgeRoom {
             await this.exchange();
             await ended;
         }
-        this.lives.get(sessionId)!.isOver = true;
+        this.lives.get(sessionId)!.end();
         await this.run(reload.awayMs ?? 0, 100);
-        for (const peerId of this.layout[sessionId]!) {
+        for (const peerId of this.links[sessionId]!) {
             this.readCounts.delete(`${sessionId}>${peerId}`);
         }
         this.pages.set(sessionId, this.createPage(sessionId, reload));
@@ -195,6 +251,33 @@ export class EdgeRoom {
         await this.exchange();
     }
 
+    /** The page is gone without a word. Its neighbours' links to it stay open, and lose what they are given. */
+    crash(sessionId: string): void {
+        this.endedSessionIds.add(sessionId);
+        this.lives.get(sessionId)!.end();
+    }
+
+    /** The page runs no timer and takes no message until it wakes. Its links stay open, and carry what it sent before. */
+    async freeze(sessionId: string): Promise<void> {
+        await this.exchange();
+        this.lives.get(sessionId)!.freeze();
+    }
+
+    /** The page runs again. A browser may give it the timers that came due first, or the messages that came meanwhile. */
+    async wake(sessionId: string, first: 'timers' | 'messages'): Promise<void> {
+        const runDueTimers = this.lives.get(sessionId)!.wake();
+        const arrived = this.waiting.filter(({ toPeerId }) => toPeerId === sessionId);
+        this.waiting = this.waiting.filter((frame) => !arrived.includes(frame));
+        if (first === 'timers') {
+            runDueTimers();
+        }
+        for (const { text, fromPeerId } of arrived) {
+            await this.arrive(text, fromPeerId, sessionId);
+        }
+        runDueTimers();
+        await this.exchange();
+    }
+
     /** Carries what one page sent another and lets that one take it, while no time passes for it. */
     async carry(fromPeerId: string, toPeerId: string): Promise<void> {
         await this.carryFresh(fromPeerId, toPeerId);
@@ -212,11 +295,11 @@ export class EdgeRoom {
     async exchange(): Promise<void> {
         for (let moved = true; moved;) {
             moved = false;
-            for (const [fromPeerId, neighbourPeerIds] of Object.entries(this.layout)) {
-                if (this.lives.get(fromPeerId)!.isOver) {
+            for (const [fromPeerId, life] of [...this.lives]) {
+                if (life.isOver || life.isFrozen) {
                     continue;
                 }
-                for (const toPeerId of neighbourPeerIds) {
+                for (const toPeerId of this.links[fromPeerId]!) {
                     moved = await this.carryFresh(fromPeerId, toPeerId) || moved;
                 }
             }
@@ -234,7 +317,10 @@ export class EdgeRoom {
     }
 
     private async arrive(text: string, fromPeerId: string, toPeerId: string): Promise<void> {
-        if (!this.endedSessionIds.has(toPeerId)) {
+        if (this.lives.get(toPeerId)?.isFrozen) {
+            this.waiting.push({ fromPeerId, toPeerId, text, arrivesAtMs: Date.now() });
+        }
+        else if (this.pages.has(toPeerId) && !this.endedSessionIds.has(toPeerId)) {
             await this.page(toPeerId).receiveFrame(text, fromPeerId);
         }
     }
@@ -259,6 +345,39 @@ export class EdgeRoom {
         return this.page(sessionId).outboundSettlements.filter(({ msgId, kind }) =>
             msgId === message.id.msgId && (kind === 'acknowledgement' || kind === 'receipt-exhausted')
         );
+    }
+
+    /** How the page's own send ended, each way that it was told once: `acknowledged`, or who is named as missing. None while it is open. */
+    readEnds(sessionId: string, message: ALMessage): readonly string[] {
+        return [
+            ...new Set(
+                this.readReceipts(sessionId, message).flatMap((receipt) => {
+                    if (receipt.kind === 'receipt-exhausted') {
+                        return [`missing ${receipt.unconfirmedPeerIds.toSorted().join(' ')}`];
+                    }
+                    return receipt.kind === 'acknowledgement' && receipt.complete ? ['acknowledged'] : [];
+                })
+            )
+        ];
+    }
+
+    /** The pages whose application got the message, each as often as it did, past the browser's record of what it handed over. */
+    async readApplicationsWith({ id: { msgId } }: ALMessage): Promise<readonly string[]> {
+        const sessionIds: string[] = [];
+        for (const [sessionId, { delivered }] of this.pages) {
+            const handOvers = new BrowserMessageHandOvers();
+            for (const message of delivered.filter(({ id }) => id.msgId === msgId)) {
+                await handOvers.notifyOnce(sessionId, message.id, async () => void sessionIds.push(sessionId));
+            }
+        }
+        return sessionIds.toSorted();
+    }
+
+    /** How often the message itself crossed a link to the page, in either way's frame. */
+    countArrivals({ id: { msgId } }: ALMessage, peerId: string): number {
+        return this.carried.filter(({ toPeerId, message }) =>
+            toPeerId === peerId && (isALEdgeCopy(message) ? decodeEdgeCopiedMessage(message) : message)?.id.msgId === msgId
+        ).length;
     }
 
     countCopiesTo(peerId: string): number {
@@ -303,4 +422,19 @@ export function createRoomSend(senderId: string, text: string, ack: ALAckMode = 
         resource: { text },
         options: { ack, reliability: 'at-least-once', ttlMs: 30_000 }
     });
+}
+
+type LaneHealth = ReturnType<QRtcDataChannel['readHealth']>;
+
+/** Makes the page's channel to a neighbour report other health until the answered function is called. */
+export function overrideLaneHealth(room: EdgeRoom, [sessionId, peerId]: readonly [string, string], toHealth: (health: LaneHealth) => LaneHealth): () => void {
+    const lane = room.page(sessionId).readLane(peerId);
+    const readHealth = lane.readHealth.bind(lane);
+    const overridden = vi.spyOn(lane, 'readHealth').mockImplementation(() => toHealth(readHealth()));
+    return () => overridden.mockRestore();
+}
+
+/** The channel is not open, as while it connects again. */
+export function interruptLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
+    return overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, readyState: 'connecting' }));
 }

@@ -12,10 +12,9 @@ import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts
 import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY, type EdgeDeliveryPolicy } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
-import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 import { advanceSettlingWebCrypto } from '../../advance-until.ts';
 import { createOriginSnapshot, toOriginSnapshotAfterLeave } from '../../multicast/rtc-origin-overlay-fixture.ts';
-import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
+import { createRoomSend, EdgeRoom, interruptLane, overrideLaneHealth, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
 
 /** `a` reaches `d` and `e` over the relay `b` alone. */
 const TREE = { a: ['b', 'c'], b: ['a', 'd', 'e'], c: ['a'], d: ['b'], e: ['b'] };
@@ -34,21 +33,6 @@ function isCopy({ message }: EdgeRoomFrame): boolean {
 
 function isConfirmation({ message }: EdgeRoomFrame): boolean {
     return isALEdgeConfirmation(message);
-}
-
-type LaneHealth = ReturnType<QRtcDataChannel['readHealth']>;
-
-/** Makes the page's channel to a neighbour report other health until the answered function is called. */
-function overrideLaneHealth(room: EdgeRoom, [sessionId, peerId]: readonly [string, string], toHealth: (health: LaneHealth) => LaneHealth): () => void {
-    const lane = room.page(sessionId).readLane(peerId);
-    const readHealth = lane.readHealth.bind(lane);
-    const overridden = vi.spyOn(lane, 'readHealth').mockImplementation(() => toHealth(readHealth()));
-    return () => overridden.mockRestore();
-}
-
-/** The channel is not open, as while it connects again. */
-function interruptLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
-    return overrideLaneHealth(room, [sessionId, peerId], (health) => ({ ...health, readyState: 'connecting' }));
 }
 
 function fillLane(room: EdgeRoom, sessionId: string, peerId: string): () => void {
