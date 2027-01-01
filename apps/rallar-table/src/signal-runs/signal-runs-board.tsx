@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { usePrivateDraft } from '../local/private-turn.ts';
 import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
@@ -61,8 +62,8 @@ export function SignalRunsBoard(props: SignalBoardProps) {
 }
 
 function Draft({ position, disabled, onTurn }: SignalBoardProps) {
-    const [undo, setUndo] = useState<readonly (readonly string[])[]>([]);
-    const [selected, setSelected] = useState<readonly string[]>([]);
+    const [{ routes: edits }, save] = usePrivateDraft();
+    const { undo, selected } = edits ?? { undo: [], selected: [] };
     const draft = undo.at(-1) ?? position.routes;
     const rack = position.rack.filter((tile) => !draft.some((route) => route.includes(tile))).toSorted();
     const build = computeBuild(position, draft, position.side);
@@ -70,16 +71,15 @@ function Draft({ position, disabled, onTurn }: SignalBoardProps) {
         disabled,
         selected,
         select(tile: string) {
-            setSelected(selected.includes(tile) ? selected.filter((value) => value !== tile) : [...selected, tile]);
+            const next = selected.includes(tile) ? selected.filter((value) => value !== tile) : [...selected, tile];
+            save({ routes: { undo, selected: next } });
         }
     };
     function move(index: number) {
-        setUndo([...undo, moveTiles(draft, selected, index)]);
-        setSelected([]);
+        save({ routes: { undo: [...undo, moveTiles(draft, selected, index)], selected: [] } });
     }
     function submit(action: Action) {
-        setSelected([]);
-        setUndo([]);
+        save({});
         onTurn(action);
     }
     return (
@@ -101,8 +101,7 @@ function Draft({ position, disabled, onTurn }: SignalBoardProps) {
                 <button
                     disabled={disabled || !undo.length}
                     onClick={() => {
-                        setUndo(undo.slice(0, -1));
-                        setSelected([]);
+                        save({ routes: { undo: undo.slice(0, -1), selected: [] } });
                     }}
                 >
                     Undo

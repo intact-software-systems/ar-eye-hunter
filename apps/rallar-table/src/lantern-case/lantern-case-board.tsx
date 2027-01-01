@@ -1,5 +1,4 @@
-import { useState } from 'react';
-
+import { usePrivateDraft } from '../local/private-turn.ts';
 import { seatColours } from '../party/seat-colours.ts';
 import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
@@ -80,7 +79,7 @@ function Notes({ notes }: { readonly notes: readonly Evidence[]; }) {
 }
 
 function Investigation({ position, onTurn, disabled }: LanternProps) {
-    const [parts, select] = useState([-1, -1, -1]);
+    const [{ conclusion: parts = [-1, -1, -1] }, save] = usePrivateDraft();
     const remaining = leads.filter((_, lead) => !position.notes.some((note) => note.lead === lead));
     return (
         <>
@@ -114,7 +113,7 @@ function Investigation({ position, onTurn, disabled }: LanternProps) {
                             key={name}
                             disabled={disabled}
                             aria-pressed={parts[index] === choice}
-                            onClick={() => select(parts.with(index, choice))}
+                            onClick={() => save({ conclusion: parts.with(index, choice) })}
                         >
                             {name}
                         </button>

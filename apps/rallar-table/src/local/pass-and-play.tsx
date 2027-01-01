@@ -253,7 +253,7 @@ function LocalRound<P extends TurnState<number>, A, V extends TurnState<number>>
             onKeyDown={preventRepeatedTurn}
         >
             <LocalBoard
-                key={privateTurn ? turn.match.position.side : 0}
+                key={privateTurn ? turn.match.revision : 0}
                 {...props}
                 turn={turn}
                 waiting={waiting}

@@ -13,7 +13,9 @@ async function uncover(page: Page, player: number) {
     await expect(page.getByRole('status')).toHaveText('Pass to Player ' + player);
     await expect(page.getByRole('group', { name: / board$/, includeHidden: true })).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Moves', includeHidden: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Ready · Player ' + player }).tap();
+    // Successive Ready taps at the same coordinates can count as a double tap, which keeps the cover closed.
+    await page.getByRole('button', { name: 'Ready · Player ' + player }).press('Enter');
+    await expect(page.getByRole('status')).toContainText('Player ' + player + '’s turn');
 }
 
 async function keepDealOrder(page: Page) {
@@ -92,6 +94,9 @@ test('Lantern Case separates private notes and keeps a sealed record with Blue',
     const notes = page.getByRole('region', { name: 'Private notes' });
     await expect(notes).not.toContainText('Jun →');
     await board.getByRole('button', { name: 'Jun' }).tap();
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await uncover(page, 2);
+    await expect(board.getByRole('button', { name: 'Jun', pressed: true })).toBeVisible();
     await page.setViewportSize(landscape);
     await board.getByRole('button', { name: 'Mill' }).press('Space');
     await board.getByRole('button', { name: 'Bell' }).tap();
@@ -116,10 +121,14 @@ test('Word Ferries preserves cargo and chronological deliveries when scores turn
     const cargo = board.getByRole('group', { name: 'Your cargo' });
     await expect(cargo.getByRole('button')).toHaveText([...'SAILORNT']);
     await cargo.getByRole('button', { name: 'S' }).tap();
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await uncover(page, 2);
+    await expect(cargo.getByRole('button', { name: 'S', pressed: true })).toBeDisabled();
     await page.setViewportSize(landscape);
     await face.uncheck();
     await expect(word).toHaveValue('S');
     await face.check();
+    await word.press('End');
     await word.pressSequentially('ailor');
     await expect(word).toHaveValue('Sailor');
     await board.getByRole('button', { name: 'Deliver word' }).tap();
@@ -149,6 +158,9 @@ test('Signal Runs commits Blue’s draft in route order after turning the scores
     for (const name of ['B3', 'B2', 'B1']) {
         await rack.getByRole('button', { name }).press('Space');
     }
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await uncover(page, 2);
+    await expect(rack.getByRole('button', { pressed: true })).toHaveText(['B1', 'B2', 'B3']);
     await route.tap();
     await page.setViewportSize(landscape);
     await expect(board.getByRole('button', { name: /^[AB]\d$/ })).toHaveText([

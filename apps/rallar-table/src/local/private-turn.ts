@@ -19,6 +19,10 @@ import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 
 export interface PrivateDraft {
+    readonly cargo?: { readonly draft: string; readonly tiles: readonly number[]; };
+    readonly conclusion?: readonly number[];
+    readonly patrol?: { readonly formation: number; readonly selected: number | undefined; readonly scout: boolean; };
+    readonly routes?: { readonly undo: readonly (readonly string[])[]; readonly selected: readonly string[]; };
     readonly deployment?: { readonly fleet: readonly number[]; readonly ship: number; readonly vertical: boolean; };
     readonly home?: boolean;
     readonly placement?: { readonly mask: Mask; readonly selected: number; };
@@ -29,7 +33,7 @@ export const PrivateChoice = createContext<readonly [PrivateDraft, Dispatch<SetS
     undefined
 );
 
-// LocalBoard keeps the current seat’s draft while the projected board is unmounted.
+// LocalBoard keeps the current turn’s draft while the projected board is unmounted.
 export function usePrivateDraft() {
     const shared = useContext(PrivateChoice);
     const own = useState<PrivateDraft>({});

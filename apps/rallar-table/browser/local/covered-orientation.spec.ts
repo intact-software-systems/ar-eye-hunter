@@ -21,7 +21,9 @@ async function uncover(page: Page, player: number) {
             includeHidden: true
         })
     ).toHaveCount(0);
-    await page.getByRole('button', { name: 'Ready · Player ' + player }).tap();
+    // Successive Ready taps at the same coordinates can count as a double tap, which keeps the cover closed.
+    await page.getByRole('button', { name: 'Ready · Player ' + player }).press('Enter');
+    await expect(page.getByRole('status')).toContainText('Player ' + player + '’s turn');
 }
 
 async function expectAboveLeft(first: Locator, last: Locator) {
@@ -114,6 +116,8 @@ test('Blue sees hidden rivals above the patrol and scouts the named beacon', asy
     await uncover(page, 2);
     await expectAboveLeft(page.getByLabel('C1 Red hidden'), page.getByLabel('A5 Blue Lark'));
     await page.getByRole('button', { name: 'Change formation' }).press('Space');
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await uncover(page, 2);
     await expect(page.getByLabel('B5 Blue Tide')).toBeVisible();
     await deploy.tap();
     await uncover(page, 1);
@@ -129,6 +133,8 @@ test('Blue sees hidden rivals above the patrol and scouts the named beacon', asy
     await uncover(page, 2);
     await page.getByLabel('A4 Blue Lark').tap();
     await page.getByRole('button', { name: 'Scout', exact: true }).tap();
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await uncover(page, 2);
     await page.getByLabel('A3 beacon Red hidden Scout').press('Enter');
     await uncover(page, 1);
     await expect(page.getByRole('status')).toContainText('Blue scouted A3 · Lark');
