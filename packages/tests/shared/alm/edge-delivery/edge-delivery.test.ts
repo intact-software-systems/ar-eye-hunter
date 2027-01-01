@@ -6,6 +6,7 @@ import {
     AL_EDGE_COPY_TYPE_ID
 } from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { decodeEdgeStatements } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import { EDGE_DELIVERY_DEFAULT_POLICY } from '@shared/alm/edge-delivery/edge-delivery-policy.ts';
 
@@ -185,6 +186,32 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         });
     });
 
+    it('counts no confirmation that its author did not sign as it is', async () => {
+        const room = new EdgeRoom({ layout: TREE });
+        const isConfirmation = ({ message }: EdgeRoomFrame) => message.payload.typeId === AL_EDGE_CONFIRMATION_TYPE_ID;
+        room.loses = (frame) => isConfirmation(frame) && frame.toPeerId === 'a';
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(200);
+        const genuine = room.carried.find((frame) => isConfirmation(frame) && frame.toPeerId === 'a' && frame.message.id.senderId === 'b')!.message;
+        const toForgedId = (senderId: string) => ({ ...genuine.id, senderId, msgId: newALMessageId(senderId) });
+        const { proof: _proof, ...unsigned } = genuine;
+
+        for (
+            const forged of [
+                { ...genuine, id: toForgedId('d') },
+                { ...unsigned, id: toForgedId('b') },
+                { ...genuine, id: toForgedId('b'), payload: { ...genuine.payload, resource: `${genuine.payload.resource} ` } }
+            ]
+        ) {
+            await room.page('a').receive(forged, 'b');
+        }
+        expect(room.readReceipts('a', message)).toEqual([]);
+
+        await room.page('a').receive(genuine, 'b');
+        expect(room.readReceipts('a', message)).toMatchObject([{ confirmedRecipientPeerIds: ['b'] }]);
+    });
+
     it('ends after 8 s and names the player it did not reach, which hands it to the fallback carrier', async () => {
         const room = new EdgeRoom({ layout: TREE });
         room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd';
@@ -344,7 +371,7 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
                 room.page('a').cancel(message);
             }
             if (end === 'handed over') {
-                await room.page('a').handOver(message);
+                await room.page('a').handOver(message.id.msgId);
             }
             await vi.advanceTimersByTimeAsync(50);
             reopen();

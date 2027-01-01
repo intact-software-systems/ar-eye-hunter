@@ -134,6 +134,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
     /** Whether the session's receipted sends go the way their two ends own, and by which times; absent, it knows no such frame. */
     readonly edgeDelivery?: RelayEdgeDeliveryInput;
+    /** Also told every settlement of this session's sends, as a browser session's delivery feed is; absent, only recorded. */
+    readonly onSettlement?: (settlement: ALDeliverySettlement) => void;
 }
 
 interface RelayEdgeDeliveryInput extends Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'> {
@@ -181,7 +183,7 @@ export interface RtcRelayOverlayFixture {
     /** Cancels a send of this session, as its handle does. */
     cancel(message: ALMessage): void;
     /** Hands a send of this session to another carrier, as its fallback does. */
-    handOver(message: ALMessage): Promise<void>;
+    handOver(msgId: string): Promise<void>;
     /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
     resumeStoredWork(): Promise<void>;
     /** Disposes the session's inbound and outbound runtimes, as a page that closes does: a held message is let go. */
@@ -409,8 +411,8 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         this.dependencies.service.cancelOutbox(message.id.msgId, message.id.traceId);
     }
 
-    async handOver(message: ALMessage): Promise<void> {
-        await this.dependencies.service.handOverOutbox(message.id.msgId);
+    async handOver(msgId: string): Promise<void> {
+        await this.dependencies.service.handOverOutbox(msgId);
     }
 
     async resumeStoredWork(): Promise<void> {
@@ -683,7 +685,10 @@ function createDefaultRelayOverlayResources(
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const outboundSettlements: ALDeliverySettlement[] = [];
-    const edgeOutcomes = new EdgeCopyOutcomes((settlement) => outboundSettlements.push(settlement));
+    const edgeOutcomes = new EdgeCopyOutcomes((settlement) => {
+        outboundSettlements.push(settlement);
+        input.onSettlement?.(settlement);
+    });
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
         timers: createDeviceTimers(input.deviceAheadMs ?? 0),

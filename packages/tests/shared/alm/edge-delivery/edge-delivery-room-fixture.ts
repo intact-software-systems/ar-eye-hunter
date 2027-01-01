@@ -24,6 +24,8 @@ export interface EdgeRoomInput {
     readonly olderSessionIds?: readonly string[];
     /** How long another task of each page's engine takes to answer whether it has work; absent, no time. */
     readonly otherTaskAnswerMs?: number;
+    /** Told what each page's own sends were told; absent, nobody is. */
+    readonly onSettlement?: (sessionId: string, settlement: ALDeliverySettlement) => void;
 }
 
 /** One frame on one link. */
@@ -47,7 +49,7 @@ export class EdgeRoom {
     private readonly layout: NextHops;
     private readonly readCounts = new Map<string, number>();
 
-    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0 }: EdgeRoomInput) {
+    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0, onSettlement }: EdgeRoomInput) {
         this.layout = layout;
         const snapshot = createOriginSnapshot(Object.keys(layout), 4);
         this.pages = new Map(
@@ -57,6 +59,7 @@ export class EdgeRoom {
                     selfPeerId: sessionId,
                     snapshot,
                     neighbourPeerIds,
+                    onSettlement: (settlement) => onSettlement?.(sessionId, settlement),
                     initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
                     edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
                         sends: sendingSessionIds?.includes(sessionId) ?? true,
