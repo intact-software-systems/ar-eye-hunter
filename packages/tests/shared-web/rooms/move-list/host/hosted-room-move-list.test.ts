@@ -168,6 +168,23 @@ describe('a carrier that loses, doubles and reorders', () => {
         expect(valuesOf(room, 'ben')).toEqual(upTo(1));
     });
 
+    it('does not call it accepted either while the host loads again and asks who has it', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        room.carry = ({ from }) => from === 'ada' ? [] : [10];
+        void room.browser('ada').append(1, 'move 1');
+        await room.advance(500);
+        room.reload('ada');
+        let isAnswered = false;
+        const answer = room.browser('ada').append(1, 'move 1').finally(() => {
+            isAnswered = true;
+        });
+        await room.advance(3_000);
+        expect(isAnswered).toBe(false);
+        room.carry = () => [10];
+        expect(await room.answer(answer)).toMatchObject({ status: 'appended' });
+        expect(valuesOf(room, 'ben')).toEqual(upTo(1));
+    });
+
     it('does not call a report of the host accepted before another browser has it', async () => {
         const room = await openRoom(['ada', 'ben']);
         room.carry = ({ from }) => from === 'ada' ? [] : [10];

@@ -343,7 +343,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
     /** A change is answered once its list is in this browser's copy and in one more, so no single browser can lose it. */
     private settleAccepted(): void {
         const { participation, role } = this;
-        if (participation === null || (role?.kind === 'host' && !role.host.followers.isHeldElsewhere())) {
+        if (participation === null || (role?.kind === 'host' && !role.host.isHeldElsewhere())) {
             return;
         }
         this.requests.answerAccepted(participation.copy.log, participation.self.principalId, this.isCurrent());

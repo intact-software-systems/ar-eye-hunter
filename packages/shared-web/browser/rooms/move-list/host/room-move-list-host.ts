@@ -85,6 +85,11 @@ export class RoomMoveListHost {
         return this.phase === 'serving';
     }
 
+    /** Whether its newest entry survives this browser. While it gathers it does not know yet who else runs the list. */
+    isHeldElsewhere(): boolean {
+        return this.phase !== 'gathering' && this.followers.isHeldElsewhere();
+    }
+
     /** Collects the lists, and says nothing about its own until it serves. */
     start(): void {
         this.phase = 'gathering';
