@@ -38,7 +38,7 @@ describe('Library preferences', () => {
     });
 });
 
-for (const id of ['mancala', 'battleship', 'dominoes']) {
+for (const id of ['mancala', 'battleship', 'dominoes', 'ludo', 'chinese-checkers', 'backgammon']) {
     it.each(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'])(`restores ${id} on %s alongside other games`, (level) => {
         const beginner = { ...setup, id: 'hex', level: 'Beginner' };
         const expert = { ...setup, id: 'four-in-a-row', level: 'Expert' };

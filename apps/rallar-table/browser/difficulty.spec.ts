@@ -4,31 +4,54 @@ import {
     type Page
 } from '@playwright/test';
 
+import { playDiceTurn } from './game-night/race-turns.ts';
 import { checkersTitle } from './players.ts';
 import { observeComputer } from './private-views.ts';
 
 test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
 
 for (const level of ['Beginner', 'Expert']) {
-    for (const { game, seat } of [{ game: 'Battleship', seat: 'Gold' }, { game: 'Dominoes', seat: 'Ivory' }]) {
-        test(`${game} remembers the second seat and opens with the ${level} computer`, async ({ page }) => {
+    for (
+        const { game, seat } of [
+            { game: 'Battleship', seat: 'Gold' },
+            { game: 'Dominoes', seat: 'Ivory' },
+            { game: 'Backgammon', seat: 'Onyx' },
+            { game: 'Chinese Checkers', seat: 'Ocean' },
+            { game: 'Ludo', seat: 'Gold' }
+        ]
+    ) {
+        test(`${game} remembers the second seat and plays against the ${level} computer`, async ({ page }) => {
             await observeComputer(page);
             await chooseDifficulty(page, game, level);
             await page.getByRole('button', { name: seat, exact: true }).tap();
             await page.getByRole('button', { name: /Start game/ }).tap();
             await expect(page.getByText(`Computer (${level})`)).toBeVisible();
-            if (game === 'Battleship') {
+            const history = page.getByRole('list', { name: 'Moves' }).getByRole('listitem');
+            const humanTurn = page.getByText('Your turn', { exact: true });
+            if (game === 'Backgammon') {
+                // An empty history on Onyx's turn means Onyx won the opening roll.
+                await expect(humanTurn).toBeVisible();
+                const onyxStarts = await history.count() === 0;
+                if (onyxStarts) {
+                    await playDiceTurn(page, 'backgammon');
+                }
+                await expect(history.nth(onyxStarts ? 1 : 0)).toHaveText(/^[1-6]-[1-6] /);
+            }
+            else if (game === 'Battleship') {
                 await page.getByRole('button', { name: 'Deploy fleet' }).tap();
-                await expect(page.getByRole('listitem')).toHaveText([
+                await expect(history).toHaveText([
                     'Navy deployed',
                     'Gold deployed',
                     /^Navy [A-J](?:10|[1-9]) · (Hit|Miss)$/
                 ]);
             }
-            else {
+            else if (game === 'Dominoes') {
                 await expect(page.getByRole('group', { name: 'Chain' }).getByRole('img')).toBeVisible();
             }
-            await expect(page.getByText('Your turn', { exact: true })).toBeVisible();
+            else {
+                await expect(history.first()).toHaveText(game === 'Ludo' ? /^Ruby [1-6] · / : /^Coral · /);
+            }
+            await expect(humanTurn).toBeVisible();
             const request = await page.locator('body').getAttribute('data-computer');
             expect(JSON.parse(request ?? 'null')).toMatchObject({ level });
 

@@ -1,5 +1,6 @@
 import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import {
+    backgammonGame,
     checkersGame,
     fourInARowGame,
     hexGame,
@@ -13,7 +14,9 @@ import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
 import {
     battleshipGame,
     blackHoleGame,
+    chineseCheckersGame,
     dominoesGame,
+    ludoGame,
     stigespillGames,
     sugorokuGame
 } from '../party/games.ts';
@@ -25,6 +28,7 @@ import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 const standardLevels = ['Easy', 'Medium', 'Hard'] as const;
 export const extendedLevels = ['Beginner', ...standardLevels, 'Expert'] as const;
 const qualifiedGames = new Set<string>([
+    backgammonGame.id,
     checkersGame.id,
     fourInARowGame.id,
     hexGame.id,
@@ -32,7 +36,9 @@ const qualifiedGames = new Set<string>([
     reversiGame.id,
     battleshipGame.id,
     blackHoleGame.id,
+    chineseCheckersGame.id,
     dominoesGame.id,
+    ludoGame.id,
     harborTilesMetadata.id,
     mistPatrolMetadata.id,
     festivalFacesMetadata.id,
