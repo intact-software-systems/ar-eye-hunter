@@ -94,6 +94,7 @@ import {
 } from './dispatch-plan/rtc-late-child-copies.ts';
 import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
 import {
+    isRtcAdmissionStage,
     isRtcFallbackLegStage,
     RTC_STORED_SEND_STAGES,
     toRtcMintingStage,
@@ -474,6 +475,17 @@ export class WebRtcOverlayMulticastManager {
         };
     }
 
+    /** Nothing more goes out for a message that is cancelled or handed over, a resend that still waits among it. */
+    private async endNarrowResends(msgId: string): Promise<void> {
+        await Promise.all(
+            this.#narrowResends.takeResendIds(msgId).map(async (resendId) => {
+                const ending = this.outboundRuntime.handOver(resendId);
+                this.lateChildCopies.endMessage(resendId);
+                await ending;
+            })
+        );
+    }
+
     private toNarrowResend(msg: ALMessage, request: ALOutboundRepairRequest): ALMessage | 'none' | undefined {
         if (NARROW_RESEND === undefined) {
             return undefined;
@@ -560,14 +572,16 @@ export class WebRtcOverlayMulticastManager {
     }
 
     cancel(msgId: string, traceId: string): ALOutboundCancelOutcome {
+        void this.endNarrowResends(msgId);
         return this.outboundRuntime.cancel(msgId, traceId);
     }
 
     async handOver(msgId: string): Promise<void> {
+        const resending = this.endNarrowResends(msgId);
         const handingOver = this.outboundRuntime.handOver(msgId);
         // The runtime starts no copy of the message any more and states no settlement that says so.
         this.lateChildCopies.endMessage(msgId);
-        await handingOver;
+        await Promise.all([handingOver, resending]);
     }
 
     /** Hands `watch` this carrier's resumed sends that hand over to WS (P4); see `ALOutboundResumedFallbackWatch`. */
@@ -1091,11 +1105,15 @@ export class WebRtcOverlayMulticastManager {
             toRtcFrozenAudienceDispatchPlan(toRtcEmptyAudienceDispatchPlan(plan, policy.effective), selfPeerId),
             { room: this.readOutboundObservation(msg).room, selfPeerId, nowMs: this.clock.nowMs() }
         );
-        const planned = this.#narrowResends.toTrackedPlan(
-            toRtcSentPositionRecordingPlan(toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)),
-            policy.effective,
-            this.readOutboundObservation(msg).room?.activeSessions.map(({ sessionId }) => sessionId) ?? []
-        );
+        const planned = this.#narrowResends.toTrackedPlan({
+            plan: toRtcSentPositionRecordingPlan(
+                toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)
+            ),
+            effective: policy.effective,
+            presentPeerIds: this.readOutboundObservation(msg).room?.activeSessions
+                .map(({ sessionId }) => sessionId) ?? [],
+            isAdmission: isRtcAdmissionStage(stage)
+        });
         this.#publications.assertSignedPlanKept(original, planned);
         return planned;
     }

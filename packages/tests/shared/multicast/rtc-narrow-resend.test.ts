@@ -2,8 +2,6 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import { toALNarrowResendMessage } from '@shared/al-contracts/narrow-resend/al-narrow-resend.ts';
 import type { NarrowResendSetting } from '@shared/alm/outbound/narrow-resend/narrow-resend-setting.ts';
 
 import {
@@ -34,6 +32,9 @@ const EVERYBODY = ['b', 'c', 'd', 'u'];
 
 const C_BELOW_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c'], c: ['b'], d: ['a'] };
 const U_BELOW_C: SessionNextHops = { ...C_BELOW_B, c: ['b', 'u'], u: ['c'] };
+/** Everybody but the newcomer next to everybody. */
+const MESH: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'd'], c: ['b', 'd'], d: ['a', 'b', 'c'] };
+const U_IN_MESH: SessionNextHops = { ...MESH, c: ['b', 'd', 'u'], u: ['c'] };
 
 describe('the narrow resend of a room message that a newcomer misses', () => {
     useFakeClock();
@@ -65,26 +66,111 @@ describe('the narrow resend of a room message that a newcomer misses', () => {
         },
         60_000
     );
+
+    it('in a mesh, each resend goes one way to the one that is missing, whoever else it could go through', async () => {
+        trial.narrowResend = M;
+        const { sent, message, mesh } = await sendBeforeUIsPlaced({ before: MESH, after: U_IN_MESH, deafPeerId: 'u' });
+
+        const resendIds = [...new Set(readResends(sent, message).map(({ message: { id } }) => id.msgId))];
+        expect(resendIds).toHaveLength(3);
+        for (const resendId of resendIds) {
+            expect(readResends(sent, message).filter(({ message: { id } }) => id.msgId === resendId).map(toEdge))
+                .toEqual(['a>b', 'b>c', 'c>u']);
+        }
+        expect(mesh.origin.settlements.filter(({ kind }) => kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
+        ]);
+    }, 60_000);
+
+    it('M2 waits twice as long after each copy, and ends at the latest when it is told to', async () => {
+        trial.narrowResend = { wait: { ...M2.wait!, endsAfterMs: 4_000 } };
+        const { sent, message, mesh, sentAtMs } = await sendBeforeUIsPlaced({ before: MESH, after: U_IN_MESH, deafPeerId: 'u' });
+
+        const resentAfterMs = readResends(sent, message).filter((copy) => toEdge(copy) === 'a>b')
+            .map(({ carriedAtMs }) => Math.floor((carriedAtMs - sentAtMs) / 500) * 500);
+        expect(resentAfterMs).toEqual([500, 1_500, 3_500]);
+        const end = mesh.origin.settlements.find(({ kind }) => kind === 'receipt-exhausted')!;
+        expect(Math.floor((end.atMs - sentAtMs) / 500) * 500).toBe(4_000);
+    }, 60_000);
+
+    it.each(['cancel', 'hand-over'] as const)('goes out no more after the %s of its message', async (end) => {
+        trial.narrowResend = M;
+        const endMessage = async (mesh: LayoutMesh, { id }: ALMessage) => {
+            await (end === 'cancel' ? mesh.origin.manager.cancel(id.msgId, id.traceId) : mesh.origin.manager.handOver(id.msgId));
+        };
+        const { sent, message, mesh } = await sendBeforeUIsPlaced({ fillsChannels: true, endMessage });
+
+        expect(readResends(sent, message)).toEqual([]);
+        expect(readDelivered(mesh, 'u')).toEqual([]);
+    }, 60_000);
+
+    it.each(
+        [
+            { kind: 'an ordered message', options: { ordering: { orderingKey: 'feed', seq: 1 } } },
+            { kind: 'a value that a newer one replaces', options: { qos: { supersedence: { algo: 'latest-wins' } } } }
+        ] as const
+    )('leaves $kind to today\'s resend', async ({ options }) => {
+        trial.narrowResend = M;
+        const { sent, message } = await sendBeforeUIsPlaced({ options });
+
+        expect(readResends(sent, message)).toEqual([]);
+        expect(sent.filter((copy) => toEdge(copy) === 'a>b' && copy.message.id.msgId === message.id.msgId).length).toBeGreaterThan(1);
+    }, 60_000);
 });
 
-async function sendBeforeUIsPlaced() {
-    const mesh = createLayoutMesh({
+interface SendBeforeUIsPlacedInput {
+    readonly before?: SessionNextHops;
+    readonly after?: SessionNextHops;
+    /** Whose confirmations are lost. */
+    readonly deafPeerId?: string;
+    readonly options?: Partial<Parameters<typeof newALBroadcastMessage>[0]['options']>;
+    /** Every channel of the origin is full from after the first copy until `endMessage` ran. */
+    readonly fillsChannels?: boolean;
+    /** Runs while the first resend waits. */
+    readonly endMessage?: (mesh: LayoutMesh, message: ALMessage) => Promise<void>;
+}
+
+async function sendBeforeUIsPlaced(input: SendBeforeUIsPlacedInput = {}) {
+    const { before = C_BELOW_B, after = U_BELOW_C, deafPeerId, fillsChannels, endMessage } = input;
+    const created = createLayoutMesh({
         snapshot: createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4),
-        initialTree: C_BELOW_B,
+        initialTree: before,
         sessionIds: LATE_PLACED_U_SESSION_IDS,
-        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [C_BELOW_B, U_BELOW_C]),
+        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [before, after]),
         copyBudget: 400
     });
+    const mesh = deafPeerId === undefined ? created : { ...created, edges: new Map([...created.edges, [deafPeerId, []]]) };
     const sent: TransportCopy[] = [];
     const sentAtMs = Date.now();
-    const { message, verdict } = await mesh.origin.manager.enqueueLegIfAbsent(createReceiverSend(), 'hold');
+    const { message, verdict } = await mesh.origin.manager.enqueueLegIfAbsent(createReceiverSend(input.options), 'hold');
     expect(verdict.kind).toBe('admitted');
     await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
     for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
-        acceptMeshLayout(mesh, sessionId, toPromotedLayout(U_BELOW_C));
+        acceptMeshLayout(mesh, sessionId, toPromotedLayout(after));
     }
+    const freeChannels = fillsChannels ? fillOriginChannels(mesh) : undefined;
+    await exchangeInto(mesh, { totalMs: 2_400, stepMs: 50, carried: sent });
+    await endMessage?.(mesh, message);
+    freeChannels?.();
     await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
     return { mesh, sent, message, sentAtMs };
+}
+
+function fillOriginChannels(mesh: LayoutMesh): () => void {
+    const healths = Object.values(mesh.origin.channels).map(({ channel }) => {
+        const health = channel.readHealth();
+        vi.mocked(channel.readHealth).mockReturnValue({ ...health, bufferedAmount: health.flowControl.highWatermarkBytes });
+        return { channel, health };
+    });
+    return () => healths.forEach(({ channel, health }) => vi.mocked(channel.readHealth).mockReturnValue(health));
+}
+
+function readResends(sent: readonly TransportCopy[], { id: { msgId } }: ALMessage): readonly TransportCopy[] {
+    return sent.filter(({ message: { id } }) => id.resendsMsgId === msgId);
+}
+
+function toEdge({ fromPeerId, toPeerId }: TransportCopy): string {
+    return `${fromPeerId}>${toPeerId}`;
 }
 
 function readDelivered(mesh: LayoutMesh, peerId: string): readonly string[] {
@@ -95,7 +181,7 @@ function readLastReceipt(mesh: LayoutMesh) {
     return mesh.origin.settlements.findLast(({ kind }) => kind === 'acknowledgement');
 }
 
-function createReceiverSend(): ALMessage {
+function createReceiverSend(options: SendBeforeUIsPlacedInput['options'] = {}): ALMessage {
     return newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -109,7 +195,8 @@ function createReceiverSend(): ALMessage {
             ttlMs: 30_000,
             traceId: 'trace-feed-1',
             groupRef: ORIGIN_ROOM,
-            recipientPeerIds: EVERYBODY
+            recipientPeerIds: EVERYBODY,
+            ...options
         }
     });
 }
