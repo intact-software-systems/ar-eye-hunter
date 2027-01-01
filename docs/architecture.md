@@ -408,15 +408,29 @@ or metadata update invalidates the stale archive; QueueBox redelivery rereads fr
 Immutable scoped command identity preserves exact replay and rejects changed request-ID reuse.
 
 Runtime maintenance visits at most 100 physical group keys per minute per API process, advances its
-cursor through expired and retired rows, submits active temporary rooms and archived ones whose
-retirement is due, and drains on shutdown. All processes name the same command for a room and scan interval, so the
+cursor through expired and retired rows and past a row it cannot read, submits active temporary rooms, archived ones whose
+retirement is due and rooms past their purge time, and drains on shutdown. All processes name the same command for a room and scan interval, so the
 inbox keeps one; scanning and queue load may delay archival. Discovery
 and Quick Join hide empty temporary rooms even with `includeEmpty`, while direct entry still uses
 normal admission. After 604,800,000 ms from archival, retention deletes observed room children and
 room-owned AppData under the same group CAS. The exact group key retains a compact, non-expiring
-retired identity so stale writers and later create requests cannot reuse it. Ordinary physically
-expired IDs keep their existing recreation behavior. Audit and idempotency/replay evidence retain
+retired identity so stale writers and later create requests cannot reuse it. Audit and idempotency/replay evidence retain
 their existing lifetime; unrelated application data is untouched.
+
+A persistent room may have a purge time, `Group.purgeAfterEpochMs`, which is also the expiry of its own row. From that
+time no read finds the room and a create of its id is refused `group-retired`. The same retention command then retires
+it, without the archival and its week: it deletes the same rows and leaves the same retired identity (D1525). The
+expired row is what the scan finds and the retirement is guarded by, so neither the expiry worker nor an administrator's
+prune of expired rows takes a row of `group-state:groups`. Each scan also reads up to 100 rooms past their purge time by
+that expiry, which a retired identity does not have, so the number of retired names does not delay them. A create, or an
+update that changes the purge time, is refused when the purge time is not in the future. A create is refused as well while
+any record of the room is stored.
+
+A list leaves out a room it cannot read: the directory, Quick Join, the room statistics and a member's own list go on
+without a room whose stored rows do not decode or contradict each other. `ListedGroupReader` writes one warning per
+stored key and minute, `A room list went on without a room it cannot read`. A read or a change of that room alone still
+fails. An administrator can close a room whose rows contradict each other, but not one whose own row or member row does
+not decode.
 
 Relic's server-only mutation owner in `packages/relic-hunters/server` shares that group revision
 fence. The consumer server registers `app:relic-hunters:mutate` through the public application AppInbox before worker startup. API-only workers never claim that unsupported topic. Every process sharing the database must receive the same complete `RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON` catalog; omission fails startup, and explicit `[]` asserts there are no room-owned stores. Configuration validation is local and does not establish cross-process agreement. It owns command and

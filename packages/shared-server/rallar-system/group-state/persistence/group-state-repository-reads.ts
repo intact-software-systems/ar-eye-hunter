@@ -1,7 +1,4 @@
-import { decodeStandbyCommitment, STANDBY_COMMITMENTS_NAMESPACE } from '../schedule/standby/standby-commitments.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
-import { projectGroupLobbyOccupancy } from '../directory/compute-group-directory-page.ts';
-import { GROUP_LOBBIES_NAMESPACE, GROUP_LOBBY_COMMITMENTS_NAMESPACE, lobbyCommitmentKey, decodeStoredLobby, decodeStoredCommitment } from '../lobby/group-lobby-storage.ts';
 import type { GroupPublicationGrant } from '@shared/api/group-publication/group-publication-grants.ts';
 import type {
     Group,
@@ -14,6 +11,15 @@ import type {
     GroupSnapshot,
     GroupStateCausalRevision
 } from '@shared/api/group-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+import { projectGroupLobbyOccupancy } from '../directory/compute-group-directory-page.ts';
+import {
+    decodeStoredCommitment,
+    decodeStoredLobby,
+    GROUP_LOBBIES_NAMESPACE,
+    GROUP_LOBBY_COMMITMENTS_NAMESPACE,
+    lobbyCommitmentKey
+} from '../lobby/group-lobby-storage.ts';
 import {
     canonicalStoredGroupSessionIntent,
     decodeGroupSessionIntentKey,
@@ -22,9 +28,13 @@ import {
     groupSessionIntentPrincipalPrefix,
     type StoredGroupSessionIntent
 } from '../schedule/group-session-intent-storage.ts';
+import { decodeStandbyCommitment, STANDBY_COMMITMENTS_NAMESPACE } from '../schedule/standby/standby-commitments.ts';
 
 import type { RuntimeStateEntryRead, RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
-import type { RuntimeStateEntryPageOptions } from '../../../runtime-state/runtime-state-repository.ts';
+import type {
+    RuntimeStateEntry,
+    RuntimeStateEntryPageOptions
+} from '../../../runtime-state/runtime-state-repository.ts';
 import { decodeAuthSessionBySessionIdEntry } from '../../auth/persistence/auth-session-persistence.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { GroupMutationIdempotencyRecord } from '../mutation/group-mutation-contracts.ts';
@@ -45,15 +55,17 @@ import {
     groupStateScopeStorageKey
 } from './aggregate/group-aggregate-storage-keys.ts';
 import { isRetiredGroupIdentity, type RetiredGroupIdentity } from './aggregate/retired-group-identity.ts';
-import { toGroupLifecyclePolicyRead } from './group-lifecycle-policy-repository.ts';
 import {
     canonicalStoredGroupCheckpoint,
     GROUP_CHECKPOINTS_NAMESPACE,
     type StoredGroupCheckpoint
 } from './group-checkpoint-storage.ts';
+import { toGroupLifecyclePolicyRead } from './group-lifecycle-policy-repository.ts';
 import {
     decodeStoredGroupStateKey,
     decodeStoredGroupStateValue,
+    GroupStateRepositoryInvariantCorruptionError,
+    toGroupStateEntryValue,
     toGroupStateReadBatchLiveSelections
 } from './group-state-persistence-contracts.ts';
 import {
@@ -214,24 +226,48 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
             : undefined;
     }
 
-    /** Cross-scope maintenance scans advance by physical key even when an expired row yields no live group. */
+    /**
+     * A page of the cross-scope maintenance scan, which advances by physical key. A room past its purge time is in it:
+     * its row has expired and waits for the retirement. A row that cannot be read is passed over with a warning.
+     */
     async listGroupsPage(options: RuntimeStateEntryPageOptions): Promise<GroupStateRepositoryReads.GroupPage> {
         if (!Number.isSafeInteger(options.limit) || options.limit < 1 || options.limit > 500) {
             throw new TypeError('Group maintenance page limit must be an integer from 1 through 500');
         }
         const entries = await this.repository.findEntriesByPrefixPage(GROUPS_NAMESPACE, '', options);
-        const groups: Group[] = [];
-        for (const entry of entries) {
-            const stored = await this.toLiveJsonEntryValue(GROUPS_NAMESPACE, entry);
-            if (stored !== undefined) {
-                const ref = decodeStoredGroupStateKey(entry.key, decodeGroupStateGroupStorageKey);
-                const group = canonicalStoredGroup(stored, ref);
-                if (group !== undefined) {
-                    groups.push(group.value);
-                }
-            }
-        }
+        const groups = await this.readMaintenanceGroups(entries);
         return { groups, nextKey: entries.length === options.limit ? entries[entries.length - 1].key : null };
+    }
+
+    /**
+     * Rooms past their purge time, found by the expiry of their own row. A retired name never expires, so however many
+     * there are, they do not delay these.
+     */
+    async listPurgeDueGroups(atEpochMs: number, limit: number): Promise<readonly Group[]> {
+        const keys = await this.repository.findExpiredKeys(GROUPS_NAMESPACE, atEpochMs);
+        const groups: Group[] = [];
+        for (let start = 0; start < keys.length && groups.length < limit; start += limit) {
+            const rows = await this.repository.readRuntimeStateBatch(
+                keys.slice(start, start + limit).map((key, index) => ({
+                    selectorId: `group:${index}`,
+                    kind: 'key',
+                    namespace: GROUPS_NAMESPACE,
+                    key
+                }))
+            );
+            groups.push(...await this.readMaintenanceGroups(rows.flatMap(({ entries }) => entries)));
+        }
+        return groups.slice(0, limit);
+    }
+
+    private async readMaintenanceGroups(entries: readonly RuntimeStateEntry[]): Promise<readonly Group[]> {
+        const groups = await Promise.all(entries.map(async (entry) =>
+            await this.listedGroups.read(() => {
+                const ref = decodeStoredGroupStateKey(entry.key, decodeGroupStateGroupStorageKey);
+                return canonicalStoredGroup(toGroupStateEntryValue(GROUPS_NAMESPACE, entry), ref)?.value;
+            })
+        ));
+        return groups.filter((group): group is Group => group !== undefined);
     }
 
     async listGroups(scope: GroupScope): Promise<readonly Group[]> {
@@ -269,7 +305,7 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
         return stored ? canonicalStoredMember(stored, ref) : undefined;
     }
 
-    override async listMembers(ref: GroupRef): Promise<readonly GroupMember[]> {
+    async listMembers(ref: GroupRef): Promise<readonly GroupMember[]> {
         return (await this.listMemberEntries(ref)).map(({ value }) => value);
     }
 
@@ -375,16 +411,23 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
         return stored ? canonicalStoredGroupSessionIntent(stored, ref) : undefined;
     }
 
-    /** Project only counts for the directory. Held seats can outlive presence or be released while membership remains. */
+    /**
+     * Project only counts for the directory. Held seats can outlive presence or be released while membership remains.
+     * A lobby that cannot be read has no counts here, and the directory counts the room's members.
+     */
     async readLobbyOccupancy(snapshots: readonly GroupSnapshot[], nowEpochMs: number) {
-        const byKey = new Map(snapshots.map(snapshot => [groupStateGroupStorageKey(snapshot.group), snapshot]));
+        const byKey = new Map(snapshots.map((snapshot) => [groupStateGroupStorageKey(snapshot.group), snapshot]));
         const rows = await this.listJsonEntryValuesByKeys(GROUP_LOBBIES_NAMESPACE, [...byKey.keys()]);
         const counts = new Map<string, Pick<GroupDirectoryEntry, 'playerCount' | 'onlinePlayerCount'>>();
         for (const row of rows) {
             const snapshot = byKey.get(row.entry.key);
-            if (!snapshot) throw new TypeError('Unexpected snapshot in lobby occupancy read');
-            const { value } = decodeStoredLobby(row, snapshot.group);
-            counts.set(snapshot.group.groupId, projectGroupLobbyOccupancy(snapshot, value, nowEpochMs));
+            if (!snapshot) {
+                throw new TypeError('Unexpected snapshot in lobby occupancy read');
+            }
+            const lobby = await this.listedGroups.read(() => toListedLobby(row, snapshot.group));
+            if (lobby !== undefined) {
+                counts.set(snapshot.group.groupId, projectGroupLobbyOccupancy(snapshot, lobby.value, nowEpochMs));
+            }
         }
         return counts;
     }
@@ -396,16 +439,22 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
 
     async readStandbySlots(scope: GroupScope, principals: readonly string[]) {
         const players = [...new Set(principals)];
-        const rows = await this.listJsonEntryValuesByKeys(STANDBY_COMMITMENTS_NAMESPACE, players.map(id => lobbyCommitmentKey(scope, id)));
-        const byId = new Map(rows.map(row => {
+        const rows = await this.listJsonEntryValuesByKeys(
+            STANDBY_COMMITMENTS_NAMESPACE,
+            players.map((id) => lobbyCommitmentKey(scope, id))
+        );
+        const byId = new Map(rows.map((row) => {
             const stored = decodeStandbyCommitment(row, scope);
             return [stored.value.principalId, stored] as const;
         }));
-        return players.map(principalId => ({ principalId, stored: byId.get(principalId) ?? null }));
+        return players.map((principalId) => ({ principalId, stored: byId.get(principalId) ?? null }));
     }
 
     async findLobbyCommitmentEntry(scope: GroupScope, principalId: string) {
-        const stored = await this.getJsonEntryValue(GROUP_LOBBY_COMMITMENTS_NAMESPACE, lobbyCommitmentKey(scope, principalId));
+        const stored = await this.getJsonEntryValue(
+            GROUP_LOBBY_COMMITMENTS_NAMESPACE,
+            lobbyCommitmentKey(scope, principalId)
+        );
         return stored ? decodeStoredCommitment(stored, scope, principalId) : undefined;
     }
 
@@ -473,6 +522,18 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
      * rows come from one database snapshot rather than one statement each (D295).
      */
     async readPresenceSummaryEntries(ref: GroupRef): Promise<GroupPresenceSummaryStoredRead> {
+        return await this.readPresenceSummaryRows(ref, 'live-group');
+    }
+
+    /** The same rows for the retirement, which still finds the room's own row after its purge time. */
+    async readRetirementAuthority(ref: GroupRef): Promise<GroupPresenceSummaryStoredRead> {
+        return await this.readPresenceSummaryRows(ref, 'group-past-its-purge-time-too');
+    }
+
+    private async readPresenceSummaryRows(
+        ref: GroupRef,
+        selection: 'live-group' | 'group-past-its-purge-time-too'
+    ): Promise<GroupPresenceSummaryStoredRead> {
         const observedAtEpochMs = Date.now();
         const selectors = toGroupPresenceSummarySelectors(ref);
         const [group, members, summary, sessions, publicationGrants, admissions] = toGroupStateReadBatchLiveSelections(
@@ -480,7 +541,9 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
             await this.repository.readRuntimeStateBatch(selectors),
             observedAtEpochMs
         );
-        const storedGroup = group.entries[0];
+        const expiredGroup = selection === 'live-group' ? undefined : group.expiredEntries[0];
+        const storedGroup = group.entries[0] ??
+            (expiredGroup === undefined ? undefined : toGroupStateEntryValue(GROUPS_NAMESPACE, expiredGroup));
         const storedSummary = summary.entries[0];
         return {
             group: storedGroup === undefined ? undefined : canonicalStoredGroup(storedGroup, ref),
@@ -492,7 +555,7 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
         };
     }
 
-    override async findPresenceSummaryEntry(
+    async findPresenceSummaryEntry(
         ref: GroupRef
     ): Promise<RuntimeStateEntryValue<GroupPresenceSummary> | undefined> {
         const stored = await this.getJsonEntryValue(
@@ -500,6 +563,15 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
             groupStateGroupStorageKey(ref)
         );
         return stored ? canonicalStoredSummary(stored, ref) : undefined;
+    }
+}
+
+function toListedLobby(stored: RuntimeStateEntryValue<JsonWireValue>, ref: GroupRef) {
+    try {
+        return decodeStoredLobby(stored, ref);
+    }
+    catch (error) {
+        throw new GroupStateRepositoryInvariantCorruptionError(stored.entry.key, toError(error).message);
     }
 }
 

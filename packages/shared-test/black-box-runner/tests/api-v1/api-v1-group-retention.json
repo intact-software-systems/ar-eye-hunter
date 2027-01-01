@@ -53,7 +53,7 @@
       "eq": 0
     }
   ],
-  "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, and explicit archival.",
+  "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, explicit archival, and a room name that stays taken from its purge time.",
   "steps": [
     {
       "name": "loginAlice",
@@ -530,6 +530,184 @@
           "version": "canonical.v2",
           "code": "api-mutation-request-invalid",
           "status": 400
+        }
+      }
+    },
+    {
+      "name": "createRoomForPurge",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/bb-retention-create-purged-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "purged-{runId}",
+          "displayName": "Room with a purge time",
+          "kind": "room",
+          "joinMode": "open"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "purged-{runId}",
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "name": "rejectPastPurgeTime",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/purged-{runId}/requests/bb-retention-past-purge-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "purgeAfterEpochMs": 1
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "group-mutation-rejected",
+          "status": 400
+        }
+      }
+    },
+    {
+      "name": "readServerTime",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/time",
+        "outputs": {
+          "serverNowEpochMs": "body.serverNowEpochMs"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "derivePurgeTime",
+      "type": "set",
+      "output": "purgeAfterEpochMs",
+      "transform": {
+        "add": [
+          {
+            "path": "outputs.serverNowEpochMs"
+          },
+          3000
+        ]
+      }
+    },
+    {
+      "name": "setPurgeTime",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/purged-{runId}/requests/bb-retention-purge-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "purgeAfterEpochMs": "{purgeAfterEpochMs}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "findNoRoomAfterPurgeTime",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/purged-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 20,
+          "maxDurationMs": 15000,
+          "backoffMs": 500,
+          "backoffMultiplier": 1
+        }
+      },
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "name": "rejectPurgedNameForAnother",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/bb-retention-purged-again-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "groupId": "purged-{runId}",
+          "displayName": "Room with a purge time",
+          "kind": "room",
+          "joinMode": "open"
+        }
+      },
+      "expect": {
+        "status": 410,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "group-retired",
+          "status": 410
+        }
+      }
+    },
+    {
+      "name": "rejectPurgedNameForItsOwner",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/bb-retention-purged-again-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "purged-{runId}",
+          "displayName": "Room with a purge time",
+          "kind": "room",
+          "joinMode": "open"
+        }
+      },
+      "expect": {
+        "status": 410,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "group-retired",
+          "status": 410
         }
       }
     }

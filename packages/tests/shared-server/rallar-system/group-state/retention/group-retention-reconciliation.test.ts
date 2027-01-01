@@ -28,6 +28,7 @@ describe('bounded retention reconciliation lifecycle', () => {
             intervalMs: 1_000,
             onFailure: (error: Error) => failures.push(error),
             repository: {
+                listPurgeDueGroups: async () => [],
                 listGroupsPage: async (options: { afterKey?: string; limit: number; }) => {
                     expect(options.limit).toBe(2);
                     cursors.push(options.afterKey);
@@ -77,6 +78,7 @@ describe('bounded retention reconciliation lifecycle', () => {
             intervalMs: 1_000,
             onFailure: (error) => failures.push(error),
             repository: {
+                listPurgeDueGroups: async () => [],
                 listGroupsPage: async () => {
                     reads += 1;
                     return await page.promise;
@@ -115,6 +117,7 @@ describe('bounded retention reconciliation lifecycle', () => {
             intervalMs: 1_000,
             onFailure: (error) => failures.push(error),
             repository: {
+                listPurgeDueGroups: async () => [],
                 listGroupsPage: async (options) => {
                     cursors.push(options.afterKey);
                     if (cursors.length === 1) {
