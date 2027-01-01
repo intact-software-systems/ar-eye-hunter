@@ -30,6 +30,9 @@ function paintedBlocks(overrides: Record<number, number>) {
 
 class TestRoom {
     readonly leases = { list: [] };
+    get world() {
+        return this.edits.shown;
+    }
     head: Revision = { world: original, revision: 1, author: 'seed' };
     readonly proposals: Proposal[] = [];
     private changed?: (change: RoomChange) => void;
@@ -362,6 +365,44 @@ it('keeps undo out of a pending proposal while a peer repaints an older block', 
     await studio.dispose();
 });
 
+it('takes back at once what I drew after my edit went out, and waits with that edit itself', async () => {
+    const { studio, room } = await openBuild();
+    studio.commit(mint);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    studio.commit(paintedBlocks({ 0: 8, 1: 8 }));
+    studio.commit(paintedBlocks({ 0: 8, 1: 8, 2: 8 }));
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(paintedBlocks({ 0: 8, 1: 8 }));
+    studio.history(true);
+    expect(studio.snapshot().world).toEqual(paintedBlocks({ 0: 8, 1: 8, 2: 8 }));
+    studio.history(false);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(mint);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(mint);
+    expect(studio.snapshot().notice).toMatch(/wait/i);
+    room.receive(paintedBlocks({ 5: 5 }));
+    await room.accept(paintedBlocks({ 0: 8, 5: 5 }));
+    expect(studio.snapshot().world).toEqual(paintedBlocks({ 0: 8, 5: 5 }));
+    await studio.dispose();
+});
+
+it('does not take back a Draw stroke under way because a later Build edit has not gone out yet', async () => {
+    const { studio, room } = await openBuild();
+    studio.mode('Draw');
+    const stroke = paintedPixels(2, 0);
+    studio.paint(stroke.sketch);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    studio.mode('Build');
+    const both = { ...stroke, objects: mint.objects };
+    studio.commit(both);
+    studio.mode('Draw');
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(both);
+    expect(studio.snapshot().notice).toMatch(/wait/i);
+    await studio.dispose();
+});
+
 it('keeps redo from reapplying paint after a peer clears it while another redo is pending', async () => {
     const { studio, room } = await openBuild();
     studio.commit(mint);
@@ -407,6 +448,30 @@ it.each(['before', 'after'])('keeps undo when only my snapshot is missing and my
     expect(room.edits.saving).toBe(false);
     studio.history(false);
     expect(studio.snapshot().world.objects[0].sketch.overrides).toEqual({ 1: 7 });
+    await studio.dispose();
+});
+
+it('keeps every stroke painted while earlier ones are still on their way', async () => {
+    const { studio, room } = await openBuild();
+    studio.select('fish');
+    studio.tool('Paint');
+    studio.ink(8);
+    studio.dragBrush({ shape: 'Brush', size: 1, strength: 1, mirror: 'Off' });
+    const paint = (block: number) => finishSculpting(studio, startSculpting(studio, { id: 'fish', block, face: 4 })!);
+    paint(0);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    const held = startSculpting(studio, { id: 'fish', block: 1, face: 4 })!;
+    room.receive(paintedBlocks({ 0: 8 }), room.proposals.shift()!.id);
+    studio.commit({ ...studio.snapshot().world, name: 'Mint' });
+    await room.accept({ ...paintedBlocks({ 0: 8 }), name: 'Mint' });
+    finishSculpting(studio, held);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    studio.ink(5);
+    paint(0);
+    await room.accept({ ...paintedBlocks({ 0: 8, 1: 8 }), name: 'Mint' });
+    await room.accept({ ...paintedBlocks({ 0: 5, 1: 8 }), name: 'Mint' });
+    expect(studio.sketch.overrides).toEqual({ 0: 5, 1: 8 });
+    expect(studio.snapshot().notice).toBe('');
     await studio.dispose();
 });
 

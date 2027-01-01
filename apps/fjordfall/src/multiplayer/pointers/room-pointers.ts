@@ -2,7 +2,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import { type SceneHit } from '../../drawing/extrusion.ts';
 import type { RoomLink } from '../channels/room-link.ts';
-import { maxGuests, type FaceMarker, type Signal } from '../channels/room-protocol.ts';
+import { maxGuests, type Cursor, type FaceMarker } from '../channels/room-protocol.ts';
 import type { RoomIdentity } from '../connect-room.ts';
 import type { HostPermissions } from '../host-permissions.ts';
 import type { RoomDocument } from '../room-document.ts';
@@ -11,6 +11,7 @@ import type { WorkshopReviews } from '../workshop/workshop-reviews.ts';
 import { displayMarkers, lifetime, pruneMarkers } from './pointer-markers.ts';
 import { PointerRelay } from './pointer-relay.ts';
 import { PointerVisibility } from './pointer-visibility.ts';
+import { WaitingMarkers } from './waiting-markers.ts';
 
 export interface ActivePointer {
     readonly colour: string;
@@ -42,6 +43,7 @@ export class RoomPointers {
     private readonly listeners = new Set<() => void>();
     readonly visibility: PointerVisibility;
     private readonly relay: PointerRelay;
+    private readonly markers: WaitingMarkers;
 
     private cancelRelay?: () => void;
     private pulseStamp = 0;
@@ -52,6 +54,7 @@ export class RoomPointers {
         this.room = room;
         this.visibility = new PointerVisibility(room);
         this.relay = new PointerRelay(room, this.visibility);
+        this.markers = new WaitingMarkers(room, (cursor, recipient) => this.publish(cursor, recipient));
         this.host = room.identity.own === room.identity.director;
     }
 
@@ -60,7 +63,7 @@ export class RoomPointers {
     }
     point(object: string, cell: number) {
         if (!this.closed && this.room.available()) {
-            this.publish({ kind: 'cursor', object, cell });
+            this.markers.show({ kind: 'cursor', object, cell });
         }
     }
 
@@ -81,11 +84,11 @@ export class RoomPointers {
             this.receive(identity.own, cursor);
         }
         else {
-            this.publish(cursor, identity.director);
+            this.markers.show(cursor, identity.director);
         }
     }
 
-    private publish(cursor: Extract<Signal, { kind: 'cursor'; }>, recipient?: string) {
+    private publish(cursor: Cursor, recipient?: string) {
         void this.room.link.send(cursor, recipient).catch(() => {
             // A lost pointer expires at the receiver. Retrying could resurrect an old position.
         });
@@ -96,7 +99,7 @@ export class RoomPointers {
         this.pulseTime = this.room.now();
     }
 
-    receive(sender: string, cursor: Extract<Signal, { kind: 'cursor'; }>) {
+    receive(sender: string, cursor: Cursor) {
         if (this.closed || !this.room.available()) {
             return;
         }
@@ -184,7 +187,7 @@ export class RoomPointers {
             // Recheck principals while removals can still join this relay.
             this.prune();
             this.cancelRelay = undefined;
-            this.relay.relay(this.peers, (cursor, viewer) => this.publish(cursor, viewer));
+            this.relay.relay(this.peers, (cursor, viewer) => this.markers.show(cursor, viewer));
         }, 80);
     }
 
@@ -214,6 +217,7 @@ export class RoomPointers {
     clear() {
         this.cancelRelay?.();
         this.cancelRelay = undefined;
+        this.markers.clear();
         this.relay.clear();
         for (const peer of this.peers.values()) {
             peer.cancelExpiry();

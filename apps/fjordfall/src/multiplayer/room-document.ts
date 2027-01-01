@@ -2,15 +2,16 @@ import type { RallarCrdtDocument } from '@shared-web/browser/rallar-crdt.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
+import { BoardUpdates } from './publication/board-updates.ts';
 import { publishBoard } from './publication/publish-board.ts';
 import { isNewHead, readBoard } from './publication/read-board.ts';
 import { RevisionHistory } from './publication/revision-history.ts';
 import { revisionDigest, type Manifest } from './publication/transfer.ts';
+import { longestOpeningMs, missingDrawing, waitForHistory } from './publication/wait-for-history.ts';
 import { packWorld, transferLimit } from './publication/world-packet.ts';
 
 export interface Proposal {
@@ -37,13 +38,19 @@ export type Board =
     >
     & Record<`chunk${number}`, string>;
 
+export interface ArrivedDrawing {
+    readonly updates: number;
+    /** The parts its latest version came in. */
+    readonly parts: number;
+}
+
 interface ExpectedHead {
     readonly revision: number;
     readonly ready: PromiseWithResolvers<void>;
 }
 
 export class RoomDocument {
-    private readonly timers = createDefaultTimers();
+    private readonly timers = createDefaultElapsedTimers();
     private readonly waiting = new Set<ExpectedHead>();
     private interrupted = false;
     /** Fences a revision that arrives after its catch-up failed. The next catch-up lifts it. */
@@ -52,12 +59,15 @@ export class RoomDocument {
 
     private readonly queue = new KeyedSerialRuns<string>();
     private readonly document: RallarCrdtDocument<Board>;
+    readonly updates: BoardUpdates;
     private readonly epoch: number;
     private advertised?: { revision: number; digest: string; restoredAt: number; };
     get lastRestore() {
         return this.revisions.restoredAt;
     }
     private pending?: Board;
+    private reading = false;
+    private latestParts = 1;
     private fingerprint = '';
     get digest() {
         return this.fingerprint;
@@ -68,10 +78,12 @@ export class RoomDocument {
     private closed = false;
     private constructor(
         document: RallarCrdtDocument<Board>,
+        roomRef: GroupRef,
         epoch: number,
         receive: (entry: Revision, restored: boolean) => void
     ) {
         this.document = document;
+        this.updates = new BoardUpdates(document, roomRef, this.timers, () => this.ended);
         this.epoch = epoch;
         this.receive = receive;
     }
@@ -85,13 +97,17 @@ export class RoomDocument {
             persist: false,
             tabSync: false
         });
-        return new RoomDocument(doc, epoch, receive);
+        return new RoomDocument(doc, roomRef, epoch, receive);
     }
     get head() {
         return this.revisions.current;
     }
     get versions() {
         return this.revisions.versions;
+    }
+    /** What has reached this page of the shared drawing, shown or not. */
+    get arrived(): ArrivedDrawing {
+        return { updates: this.document.health().seenUpdateCount, parts: this.latestParts };
     }
     restore(revision: number, expected: number, unavailable: () => string | undefined) {
         return this.queue.run('edits', async () => {
@@ -114,8 +130,12 @@ export class RoomDocument {
     }
 
     get failed() {
-        return this.interrupted || this.missedRevision ||
+        return this.interrupted || this.missedRevision || this.updates.gaveUp ||
             this.document.failedPendingUpdates().some((failure) => !failure.retryable);
+    }
+
+    private get ended() {
+        return this.closed || this.failed;
     }
 
     follow() {
@@ -127,9 +147,9 @@ export class RoomDocument {
         this.waiting.add(expected);
         this.missedRevision = false;
         try {
-            const result = await runWithClaimableDeadline(this.timers, 10000, () => this.catchUp(expected));
-            if (result.kind === 'expired' || this.closed || this.failed) {
-                throw new Error('Could not load the latest drawing. Leave and rejoin the room.');
+            await waitForHistory(this.document, this.timers, this.catchUp(expected));
+            if (this.ended) {
+                throw new Error(missingDrawing);
             }
         }
         catch (error) {
@@ -143,7 +163,7 @@ export class RoomDocument {
 
     private async catchUp(expected: ExpectedHead) {
         const result = await this.document.sync({ reason: 'fjordfall-catch-up' });
-        if (result.status !== 'synced' || this.closed || this.failed) {
+        if (result.status !== 'synced' || this.ended) {
             throw new Error('Room sync failed. Leave and rejoin the room.');
         }
         // The sync request can finish before the reply. Subscription also delivers the current snapshot.
@@ -167,7 +187,7 @@ export class RoomDocument {
         }
     }
     private async read(board: Board) {
-        if (this.closed || this.interrupted || this.missedRevision) {
+        if (this.ended) {
             return;
         }
         const head = board?.head;
@@ -175,10 +195,13 @@ export class RoomDocument {
             return;
         }
         this.pending = board;
-        if (head.revision !== this.advertised?.revision) {
+        this.latestParts = head.manifest?.count ?? 1;
+        // Heartbeats go on naming a large version while it is being opened. One of them starts what is skipped here.
+        if (head.revision !== this.advertised?.revision || this.reading) {
             return;
         }
-        const decoded = await readBoard(board, head, () => this.advertised?.digest);
+        this.reading = true;
+        const decoded = await readBoard(board, head, () => this.advertised?.digest).finally(() => this.reading = false);
         if (
             decoded && head.revision > (this.revisions.current?.revision ?? 0) &&
             decoded.digest === this.advertised?.digest
@@ -193,7 +216,7 @@ export class RoomDocument {
         }
     }
     private accept(entry: Revision) {
-        if (this.closed || this.failed) {
+        if (this.ended) {
             return;
         }
         const restore = entry.author === 'restore' ? entry.revision : this.advertised?.restoredAt ?? 0;
@@ -206,8 +229,15 @@ export class RoomDocument {
             }
         }
     }
-    seed(world: FjordWorld) {
-        return this.write(world, 'seed');
+    /** Shares the first drawing. A connection that does not come back meanwhile must not hold the player up. */
+    async seed(world: FjordWorld) {
+        const cancelStop = this.timers.schedule(() => void this.stopPublishing(), longestOpeningMs);
+        try {
+            return await this.write(world, 'seed');
+        }
+        finally {
+            cancelStop();
+        }
     }
     propose(proposal: Proposal, canEdit: (world: FjordWorld) => boolean) {
         return this.queue.run('edits', () => this.applyProposal(proposal, canEdit));
@@ -218,7 +248,7 @@ export class RoomDocument {
         if (typeof merged === 'string' || !merged) {
             return merged;
         }
-        if (!canEdit(merged) || this.closed || this.failed) {
+        if (!canEdit(merged) || this.ended) {
             return 'Editing is paused.';
         }
         return this.write(merged, proposal.id, canEdit);
@@ -232,13 +262,13 @@ export class RoomDocument {
             return 'Too large for a room. Simplify your drawing or export it.';
         }
         const revision = (this.revisions.current?.revision ?? 0) + 1;
-        if (this.closed || this.failed || canEdit && !canEdit(world)) {
+        if (this.ended || canEdit && !canEdit(world)) {
             return 'Editing is paused.';
         }
         const digest = await revisionDigest({ epoch: this.epoch, revision, author, data });
         const entry = { revision, world, author };
         const issue = await publishBoard({
-            document: this.document,
+            updates: this.updates,
             epoch: this.epoch,
             entry,
             data,
@@ -254,9 +284,14 @@ export class RoomDocument {
         this.accept(entry);
     }
 
-    private stopPublishing() {
+    stopPublishing() {
         this.interrupted = true;
         return 'The drawing could not be shared. Leave and rejoin the room.';
+    }
+
+    /** An edit is being published or waits for its turn. */
+    get busy() {
+        return this.queue.getPendingCount('edits') > 0;
     }
 
     onTurn(change: () => void) {

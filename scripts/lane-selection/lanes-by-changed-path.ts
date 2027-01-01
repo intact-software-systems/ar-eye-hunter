@@ -83,6 +83,10 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         ],
         lanes: ['unit', 'bun', 'e2e-app', 'e2e-recipe-console', 'postgres-integration', 'ar-eye', 'relic']
     },
+    {
+        paths: [/^packages\/tests\/fjordfall\/multiplayer\/shared-room\/large-world\.ts$/u],
+        lanes: ['unit', 'fjordfall-multiplayer']
+    },
     { paths: [/^tests\/playwright\/dropworks\/live-rtc-trial\.ts$/u], lanes: ['dropworks', 'ar-eye'] },
     {
         paths: [/^tests\/playwright\/(?:assert-idle-view-reads|room-player-journey)\.ts$/u],
