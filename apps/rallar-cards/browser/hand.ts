@@ -1,52 +1,80 @@
 import { expect, type Page } from '@playwright/test';
-export async function dealAndCheck(players: readonly Page[]) {
-    await players[0].getByRole('button', { name: 'Deal cards' }).click();
-    const hands = players.map(handButtons);
-    for (const hand of hands) {
-        await expect(hand).toHaveCount(13, { timeout: 25000 });
-    }
-    const deck = await Promise.all(
-        hands.map((hand) => hand.evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label'))))
-    );
-    expect(new Set(deck.flat()).size).toBe(52);
+
+/** Deals on one of the pages and checks that the four hands make one whole deck. */
+export async function dealAndCheck(players: readonly Page[], button = 'Deal cards') {
+    await players[0].getByRole('button', { name: button }).click();
+    await expectWholeDeck(players);
 }
 
-function handButtons(page: Page) {
+async function expectWholeDeck(players: readonly Page[]) {
+    for (const player of players) {
+        await expect(handButtons(player)).toHaveCount(13, { timeout: 25000 });
+    }
+    const hands = await Promise.all(players.map(readHand));
+    expect(new Set(hands.flat()).size).toBe(52);
+}
+
+export function handButtons(page: Page) {
     return page.getByRole('group', { name: 'Your hand' }).getByRole('button');
 }
 
-export async function selectPass(page: Page) {
-    const hand = handButtons(page);
-    const names = await hand.evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label')!));
-    const suitLength = (name: string) =>
-        names.filter((other) => other.split(' of ')[1] === name.split(' of ')[1]).length;
-    // The recovery deal gives each player a single suit once everyone passes the shortest one.
-    const shortest = names.toSorted((a, b) => suitLength(a) - suitLength(b)).slice(0, 3);
-    for (const [index, name] of shortest.entries()) {
+export function readHand(page: Page): Promise<string[]> {
+    return handButtons(page).evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label')!));
+}
+
+/** Selects the first three cards of the hand and returns them. */
+export async function selectPass(page: Page): Promise<readonly string[]> {
+    const names = (await readHand(page)).slice(0, 3);
+    for (const [index, name] of names.entries()) {
         await page.getByRole('button', { name, exact: true }).click();
         await expect(page.getByRole('status').filter({ hasText: (index + 1) + ' of 3' })).toBeVisible();
     }
+    return names;
+}
+
+/** All four pass at the same moment, and each page then holds what the seat `offset` before it gave. */
+export async function passCards(players: readonly Page[], offset: 1 | 2 | 3) {
+    const passed = await Promise.all(players.map(selectPass));
+    await Promise.all(players.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
+    for (const player of players) {
+        await expect(player.getByText('Whoever has the 2 of clubs starts')).toBeVisible();
+    }
+    await expectWholeDeck(players);
+    for (const [index, seat] of (await readSeats(players)).entries()) {
+        const receiver = (await readSeats(players)).indexOf((seat + offset) % 4);
+        expect(await readHand(players[receiver])).toEqual(expect.arrayContaining([...passed[index]]));
+    }
+}
+
+/** The seat of each page, counted from zero clockwise. */
+export function readSeats(players: readonly Page[]): Promise<number[]> {
+    return Promise.all(players.map(async (player) => {
+        const label = await player.getByText(/You are /).innerText();
+        return ['South', 'West', 'North', 'East'].findIndex((name) => label.endsWith(name));
+    }));
 }
 
 export async function playTrick(players: readonly Page[]) {
     for (let play = 0; play < 4; play++) {
-        const leader = await Promise.any(players.map(async (player) => {
-            await player.getByText('Your turn', { exact: true }).waitFor({ timeout: 20000 });
-            return player;
-        }));
-        const cards = leader.getByRole('group', { name: 'Your hand' });
-        const clubs = cards.getByRole('button', { name: /of clubs/ });
-        if (play === 0) {
-            await cards.getByRole('button', { name: '2 of clubs', exact: true }).click();
-        }
-        else if (await clubs.count()) {
-            await clubs.first().click();
-        }
-        else {
-            const legal = cards.getByRole('button', { name: /diamonds|^(?!Queen).*spades/ });
-            await (await legal.count() ? legal : handButtons(leader)).first().click();
-        }
-        await leader.getByRole('button', { name: 'Play card' }).click();
-        await expect(cards.getByRole('button')).toHaveCount(12);
+        await playCard(await waitForTurn(players));
     }
+}
+
+export function waitForTurn(players: readonly Page[]): Promise<Page> {
+    return Promise.any(players.map(async (player) => {
+        await player.getByText('Your turn', { exact: true }).waitFor({ timeout: 20000 });
+        return player;
+    }));
+}
+
+/** Tries the cards of the hand until the page takes one, as a player does who does not know the rules. */
+export async function playCard(player: Page) {
+    const hand = handButtons(player);
+    const count = await hand.count();
+    const play = player.getByRole('button', { name: 'Play card' });
+    for (let index = 0; index < count && await play.isDisabled(); index++) {
+        await hand.nth(index).click();
+    }
+    await play.click();
+    await expect(hand).toHaveCount(count - 1);
 }
