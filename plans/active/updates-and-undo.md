@@ -1,6 +1,6 @@
 # Updates without an interruption, and a way back
 
-Status: proposed. Nothing is built; the [questions](#questions-for-the-maintainer) come first.
+Status: slice 1 is built ([D1514](../../docs/decisions/alm/d1514.md)). The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
 
 ## Problem
 
@@ -63,10 +63,10 @@ What forbids it, for the first four rows in **some** releases only:
 Known to work with one server away: the gate's proofs stop, freeze and kill one of three processes, and manifests 32 and 33 passed
 8 of 8 local runs with one stopped for 30 s (read).
 
-### Going back today
+### Going back
 
-[The handbook](../../docs/server-handbook.md#a-release-made-it-worse): disable a workflow, cancel its waiting runs, start another with the right commit, check, revert, enable again.
-Going back installs and builds again, because a rollout deletes unused builds.
+With slice 1, [the handbook](../../docs/server-handbook.md#a-release-made-it-worse) needs two taps. Before it: disable a workflow, cancel its waiting runs, start another
+with the right commit, check, revert, enable again. Going back installs and builds again, because a rollout deletes unused builds.
 
 - Run: old servers started on the new database, one after another, and served the same room, sockets and messages. The old build's `prisma migrate
   deploy` ends well on a newer database ("No pending migrations to apply").
@@ -102,19 +102,19 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
 
 ## Slices
 
-| Slice                           | What                                                                                                                                                                                                                                                                                                                     | Accepted when                                                                                                                        | Tests                                                                                            |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| 1. Undo button and hold         | Each completed rollout notes its commit on the server. A workflow offers `undo` and `release the hold`. `undo` sets a hold and rolls out the commit noted before; a second one goes further back. The hold is a file that the rollout script reads under its lock, so every way to roll out meets it. A held run says so | two taps on a phone return to the build before; a push during the hold changes nothing; releasing it lets the newest commit roll out | script: nothing noted, a waiting run, a failed undo keeps the hold; two builds on one PostgreSQL |
-| 2. Migrations keep the way back | A gate check refuses what the rule forbids, unless the file states why. `undo` refuses to cross such a migration                                                                                                                                                                                                         | it judges the 29 migrations as a person does                                                                                         | one for each kind of statement                                                                   |
-| 3. Shorter stop                 | Option 2                                                                                                                                                                                                                                                                                                                 | at most 5 s away in the local run with all steps of the script; then measured live                                                   | order of the steps; the run above with a limit                                                   |
-| 4. Neighbour check              | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                                                                                                                                                               | red for the link change of 30 December, green for the pair above                                                                     | those two pairs                                                                                  |
-| 5. One after another            | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on                                                                                                                                       | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on                                      | a broken new build; the four games in a browser; the 502 of a closing server                     |
-| 6. The page goes back too       | The button also returns the web pages                                                                                                                                                                                                                                                                                    | a page opened after an undo connects                                                                                                 | a new page against the old API                                                                   |
+| Slice                           | What                                                                                                                                                                               | Accepted when                                                                                   | Tests                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1. Undo button and hold, built  | [D1514](../../docs/decisions/alm/d1514.md) says how. `undo` already refuses a migration that does more than add                                                                    | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone       | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`        |
+| 2. Migrations keep the way back | A gate check refuses what the rule forbids, unless the file states why. It replaces the narrower rule inside `undo`, which refuses some harmless ones                              | it judges the 29 migrations as a person does                                                    | one for each kind of statement                                               |
+| 3. Shorter stop                 | Option 2                                                                                                                                                                           | at most 5 s away in the local run with all steps of the script; then measured live              | order of the steps; the run above with a limit                               |
+| 4. Neighbour check              | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                | those two pairs                                                              |
+| 5. One after another            | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on | a broken new build; the four games in a browser; the 502 of a closing server |
+| 6. The page goes back too       | The button also returns the web pages                                                                                                                                              | a page opened after an undo connects                                                            | a new page against the old API                                               |
 
 ## Questions for the maintainer
 
-1. **May a button undo the last API release and hold later ones until you release them?** Yes, both (recommended): merges do not reach the API
-   meanwhile, and each run says so. Undo alone: the next merge brings the fault back. No: the handbook's steps stay.
+1. May a button undo the last API release and hold later ones until you release them? **Answered on 2027-01-01: "Yes, undo and hold"**
+   ([D1514](../../docs/decisions/alm/d1514.md)).
 2. **May the server keep the build before the running one?** Yes (recommended): undo skips the install; the price is about 1 GB of disk (`node_modules` is 776 MB here). No: undo installs again.
 3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
    three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.

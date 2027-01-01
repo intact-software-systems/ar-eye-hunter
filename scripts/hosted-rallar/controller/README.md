@@ -528,7 +528,8 @@ It performs:
    (api role), then check required commands, effective existing-store
    configuration (api/games), and that nobody changed the files of the running
    build.
-2. Fetch origin and find the commit of RALLAR_REPO_REF, default main. The commit
+2. Fetch origin and find the commit of RALLAR_REPO_REF, default main. On api, refuse it while API rollouts are on hold for another
+   commit (see [Going back on the API](#going-back-on-the-api)). The commit
    is refused, with everything untouched, unless it carries `package-lock.json`,
    each role app's `src/main.ts` and `src/check-configuration.ts` and no
    `deno.json`, and pins a Bun no newer than the installed one.
@@ -557,7 +558,7 @@ It performs:
     as the `rallar` user (api) or per game store (games). It removes the store
     failure file when it succeeds.
 11. Refresh the role's Caddy reverse-proxy config, start the role's services,
-    reload Caddy, and run the role's local/public health checks.
+    reload Caddy, and run the role's local/public health checks. On api, note the commit as completed.
 12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
 13. Print the role's service status and recent logs.
 ```
@@ -1665,15 +1666,34 @@ A rollout goes on when its run is cancelled or loses its connection. Read
 `~/rallar-controller-rollout.log` on the VM, or `/api/time`, for how it ended.
 
 A rollout by **Deploy Hetzner Controller** waits in another queue. When it meets an
-automatic one, the server refuses the second with `Controller mutation already in
-progress.` Start that one again.
+automatic one, the server refuses it with `Controller mutation already in
+progress.` Start that one again. The automatic one waits up to 30 minutes for the other.
 
 #### Going back on the API
 
-The steps are in [A release made it worse](../../../docs/server-handbook.md#a-release-made-it-worse). They also hold
-for a branch given as `ref`. When you cancel the waiting runs, let one that already
-prepares the controller end. After the workflow is enabled again, the next push makes up
-for what was missed.
+The workflow **Undo API Update** (`.github/workflows/undo-api-update.yml`) does it (D1514); when to use it is in
+[A release made it worse](../../../docs/server-handbook.md#a-release-made-it-worse). It copies the controller scripts of its own commit
+to a new folder on the VM, waits there up to 30 minutes for the controller lock, and runs `25-undo-api-rollout.sh`. By hand, as root:
+
+```sh
+./25-undo-api-rollout.sh undo
+./25-undo-api-rollout.sh release the hold
+```
+
+- **Notes.** `08-rollout-controller.sh` adds the commit of each API rollout that passed its health checks to
+  `/var/lib/rallar-controller/completed-api-rollouts`, the running one last, at most 20. A commit that is not on `main` is left out. One that completes
+  again ends the list at its old place, so a second undo goes further back.
+- **Undo** takes the commit before the running one in that list, sets the hold, and rolls that commit out with the scripts of that same commit, from the
+  git clone on the VM. It installs and builds again. `roll_out_commit` is the one place that does this.
+- **Hold.** It is the file `API-ROLLOUTS-ARE-ON-HOLD` in the folder of the running build, and names the one commit that may still roll out. The rollout
+  script reads it under the controller lock before it changes anything, and carries it into the folder of the build that it lets through. A rollout
+  script from before the hold existed refuses it too: git shows the file as a local change of the running build.
+- **A held run** rolls nothing out and runs no test. Its page says so. A run of a push is green, because nothing is broken; a run that somebody started is red,
+  because it did not do what was asked.
+- **Migrations** are never taken back. Undo goes over a migration only when each of its statements adds a table, a plain index, or a column that may be
+  empty or has a default. Any other one makes it refuse before the hold. It knows few forms of SQL, so it can refuse a harmless one.
+- **Release** removes the hold and rolls out the newest commit of `main`. It runs no distributed test; start **Run Hetzner Supported Distributed Manifests**
+  by hand for that.
 
 The repository variable `API_SERVER_AUTOMATIC_UPDATE` with the value `off` stops only
 the rollouts without a manifest. It is made as [the games' switch](#the-automatic-update)

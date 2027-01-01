@@ -63,7 +63,7 @@ Headless Browsers** with `check-access`: it says whether the control server acce
   **Deploy Hetzner Games** with the commit that ran last there (its rollouts are in that workflow and in **Deploy Web + API**). Good is
   `Controller services started.` or a green run. Otherwise: [Game server](./hosted-server-alerts-runbook.md#game-server).
 - **Any other game**, or the address answers: the fault is in the game's page. If it began with the last **Deploy Web + API**,
-  [go back with the page](#a-release-made-it-worse). If no page loads, look at [Cloudflare's status](https://www.cloudflarestatus.com/).
+  [go back with the page](#a-games-page). If no page loads, look at [Cloudflare's status](https://www.cloudflarestatus.com/).
 
 ## Players are thrown out or cannot sign in
 
@@ -85,22 +85,49 @@ AR Eye Hunter and Relic Hunters make no accounts; [the accounts page](./hosted-a
 
 ## A release made it worse
 
-Going back leaves the database as it is. An older release may not read what a newer one saved, so go back as little as possible: take the
-last commit of `main` before the fault, and none older than `f79f67a02`, the first with the invitation code.
+### The API: take the last update back
 
-1. **Hold the automatic update**, or the next push to `main` rolls forward again.
-   - API: **Actions**, **Run Hetzner Supported Distributed Manifests**, the menu **…**, **Disable workflow**. Cancel its runs that wait, and
-     let one that already prepares the server end.
-   - Games server: **Settings**, **Secrets and variables**, **Actions**, **Variables**: `GAMES_SERVER_AUTOMATIC_UPDATE` = `off`.
-2. **Go back.**
-   - API: **Deploy Hetzner Controller**, `action` = `rollout`, `ref` = the full commit.
-   - Games server: **Deploy Hetzner Games** with the full commit.
-   - A game's page: in the Cloudflare dashboard, open the game's Worker and roll back to an earlier deployment. The next **Deploy Web + API**
-     replaces it.
-3. **Check** that `/api/time` shows the commit, and join a room. `Controller mutation already in progress` means that another rollout
-   runs: wait and start again.
-4. **Repair `main`**: open the faulty pull request, **Revert**. Just before you merge that, enable the workflow and delete the
-   variable, so that the merge rolls out.
+1. **Undo API Update** with `undo`. It brings back the build that ran before, and holds later ones: merges do not reach the API until you
+   release the hold. Every player loses the connection for some seconds, as at each rollout. When another rollout runs, it waits for that one.
+2. Good is a green run. Its page says from which commit to which the API went. Join a room to check. Still bad: `undo` once more goes one update further back.
+3. Repair `main`: open the faulty pull request, **Revert**, and merge that.
+4. **Undo API Update** with `release the hold`. The newest commit of `main` goes to the API at once, without a distributed test.
+
+What the page of the run can say instead:
+
+| It says                                  | Do                                                                                                                                                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "There is no earlier rollout to go back" | The server notes each rollout that completes, and knows only the one that runs. Nothing was changed. Revert on `main` and merge                                                                          |
+| "changed the database in a way"          | The build before may not be able to use the database any more. Nothing was changed, and no new hold was set. Revert or repair on `main` and merge                                                        |
+| "The undo failed"                        | The hold stays. Look at `/api/time`, then start `undo` again. A server that does not start: [A server stays stopped](#a-server-stays-stopped)                                                            |
+| "the rollout of … failed"                | After `release the hold`: the hold is gone. Look at `/api/time`, then start **Deploy Hetzner Controller** with `rollout`                                                                                 |
+| "API rollouts are on hold"               | On the page of another workflow: that run did not reach the API. A run of a push is green all the same; a run that somebody started is red. Nothing is broken. To let other commits in, release the hold |
+
+The button leaves two things as they are. **The database**: a build from before may not read what a newer one saved. **The web pages**: they stay on the
+newer release, and a newer page can refuse an older API. Then [take the page back too](#a-games-page).
+
+### The API while GitHub is away
+
+Sign in and run the same script. It needs GitHub for nothing but to fetch the repository, so it can still fail while GitHub is down:
+
+```sh
+./25-undo-api-rollout.sh undo
+```
+
+Good is `The API went back from`. Later: `./25-undo-api-rollout.sh release the hold`. `Controller mutation already in progress` means that another
+rollout runs: wait and start again.
+
+### The games server
+
+1. Hold the automatic update: **Settings**, **Secrets and variables**, **Actions**, **Variables**: `GAMES_SERVER_AUTOMATIC_UPDATE` = `off`.
+2. **Deploy Hetzner Games** with the full commit: the last one of `main` before the fault, and none older than `f79f67a02`.
+3. Check `/api/time`, and join a room.
+4. Revert the faulty pull request. Just before you merge that, delete the variable, so that the merge rolls out.
+
+### A game's page
+
+In the Cloudflare dashboard, open the game's Worker and roll back to an earlier deployment. The next **Deploy Web + API** replaces it, so revert on
+`main` too.
 
 More: [the API](../scripts/hosted-rallar/controller/README.md#going-back-on-the-api) and
 [the games](../scripts/hosted-rallar/controller/README.md#github-action-games-server-rollout).
@@ -109,7 +136,8 @@ More: [the API](../scripts/hosted-rallar/controller/README.md#going-back-on-the-
 
 The rollout's database change did not finish. Roll the same commit out once more. If that fails too, an older commit alone does not help:
 
-1. Hold the automatic update, as in step 1 above.
+1. Hold the automatic update. API: **Actions**, **Run Hetzner Supported Distributed Manifests**, the menu **…**, **Disable workflow**, and cancel
+   its runs that wait. Games server: the variable [above](#the-games-server).
 2. Sign in and [look whether there are backups](#the-database-is-damaged-or-the-machine-is-lost). Without them there is no tested way back: change
    nothing, keep `~/rallar-controller-rollout.log`, and get help.
 3. Restore the minute before the first failed rollout, in UTC. **Everything saved after that minute is lost**, for every game on that server:
@@ -119,7 +147,8 @@ The rollout's database change did not finish. Roll the same commit out once more
    ```
 
    Good is `Restored in`. It then names `./08-rollout-controller.sh`: do not run that, because it takes `main` and the failing change again.
-4. Roll out the commit that ran last from GitHub, as in step 2 above. Then repair `main`.
+4. Roll out the commit that ran last from GitHub: **Deploy Hetzner Controller** with `rollout` and that commit as `ref`, or **Deploy Hetzner Games**.
+   Then repair `main`, and let the automatic update in again.
 
 ## The disk is full
 
