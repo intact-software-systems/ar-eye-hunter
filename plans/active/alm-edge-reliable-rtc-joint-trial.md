@@ -166,6 +166,49 @@ Told, and no mark:
 - **Told undelivered though all had it, where one had left:** T 69, O 76, EB 101, F 15 messages.
 - **A full channel answered** 1.0 million times under T, 0.5 million under O, 0.1 million under EB and 360 times under F. The product asks again and again while a channel is full. That goes with the busiest page's processor share, and why it asks so often is not traced.
 
+## The counted rounds: the mobile-like network
+
+12 rounds of the four ways, 48 runs, on 2027-01-01 (code c9bb3445f, `mobile-like.jsonl` in this page's folder). No run failed, none was void, none collapsed, and nobody lost a server connection. All figures are measured. Brackets as above.
+
+**Truth: no case of any kind, in any way,** in about 19,500 pairs each. F, O and EB pass here.
+
+| Against T, by round             |       T |                                 O |                                     EB |                                         F |
+| ------------------------------- | ------: | --------------------------------: | -------------------------------------: | ----------------------------------------: |
+| Mark 3, later than 8 s          |   0.4 % |         -0.1 points (-0.4 to 0.2) |              -0.1 points (-0.4 to 0.2) |                -0.4 points (-0.7 to -0.2) |
+| **Mark 3, not later**           |       — |                         **holds** |                              **holds** |                                 **holds** |
+| **Mark 4,** later than 3 s      |   6.7 % | -1.3 points (-3.8 to 1.1), p 0.16 | -2.1 points (-4.1 to -0.3), **p 0.04** | -6.5 points (-8.6 to -4.6), p below 0.001 |
+| Mark 5, server copies a message |    0.55 |                              0.38 |                                   0.14 |                                      0.77 |
+| Mark 5, rows inserted a message |     7.1 |                              -9 % |                                  -30 % |                                     +14 % |
+| Mark 6, busiest page, bytes     | 13.8 KB |                             -19 % |                                  -20 % |                                     -23 % |
+| Mark 6, its processor share     |    33 % |                              24 % |                                   20 % |                                      20 % |
+| Told: 99th percentile           |   5.5 s |                             5.1 s |                                  5.3 s |                                     2.6 s |
+| Told: median                    |  435 ms |                            360 ms |                                 348 ms |                                    336 ms |
+
+- **EB holds mark 4 here, O does not.** With both bad networks held, the question "the two ends on a bad network" reads **better there** by the rules, unless a later room fails EB. The gain is small and its p is close to the limit. With a correction for the two networks looked at it would not pass; the rules ask for none.
+- **Between O and EB there is no gain** (EB 0.8 points less, p 0.21). They are close on both bad networks, so the bench's figures and simplicity decide between them.
+
+**What came peer to peer, and what the server brought:**
+
+| Of all counted pairs                        |              T |             O |            EB |              _F_ |
+| ------------------------------------------- | -------------: | ------------: | ------------: | ---------------: |
+| **First copy over RTC**                     |         91.6 % |        94.1 % |        98.3 % |         _91.6 %_ |
+| … of these within 1 s; 3 s; 8 s             | 77; 93; 99.9 % | 83; 95; 100 % | 84; 96; 100 % | _92; 100; 100 %_ |
+| … within 3 s, of all pairs                  |         85.5 % |        89.5 % |        94.2 % |         _91.6 %_ |
+| First copy from the server                  |          8.4 % |         5.9 % |         1.7 % |          _8.4 %_ |
+| … its median after the send                 |          0.4 s |         0.4 s |         1.7 s |          _2.3 s_ |
+| Messages handed over                        |           25 % |          19 % |          15 % |           _32 %_ |
+| … when: 10th percentile, median             |     0.1; 8.1 s |    0.1; 8.1 s |    1.5; 8.0 s |     _2.0; 2.1 s_ |
+| … at once, since RTC refused the first copy |            523 |           345 |            61 |            _233_ |
+
+- **As on poor, T and O get the server's sooner help,** for a first copy that RTC refused. EB hands over a part sooner than 8 s too: a tenth of its hand-overs by 1.5 s.
+
+Told, and no mark:
+
+- **Most hand-overs after a wait were for players who had left:** T 581 of 851, O 543 of 698, EB 612 of 876, F 362 of 1,837. The server answered 640 of EB's with `unauthorized`.
+- **Lost to a leaver** (pairs): T 108, O 120, EB 173, F 85.
+- **`acknowledged` though a player who left lacks it:** T 42, O 35, EB 2, F 37 messages. In each one the player had left before.
+- **Told undelivered though all had it, where one had left:** T 41, O 24, EB 59, F 30 messages.
+
 ## How many rounds
 
 ### What is known at 15 pages
