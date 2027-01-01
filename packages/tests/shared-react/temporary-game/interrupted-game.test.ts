@@ -23,7 +23,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: { session: () => guest, disconnect: async () => {}, auth: { onChange: () => () => {} } }
 }));
 
-function Hand({ send }: TemporaryGamePlay<unknown>) {
+function Hand({ send }: TemporaryGamePlay<object>) {
     const [chosen, setChosen] = useState(false);
     return createElement(
         'div',
