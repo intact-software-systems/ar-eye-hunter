@@ -297,6 +297,7 @@ with the [platform settings](../api-v1/src/configuration/README.md) above.
       { "activity": "four-in-a-row", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "hex", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "reversi", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "battleship", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
       { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
@@ -320,9 +321,9 @@ To pause new searches, rebuild with `VITE_TABLE_MATCHMAKING=false` and omit
 `eventFormats` on the API. Keep guest events and invitations enabled for existing
 visits and private invitations.
 
-Both hosts pick the same **Match game** for two untimed human tables. Choose
-Checkers (the default), Four in a Row, Hex, Reversi, Black Hole, Stigespill Classic, Stigespill Tactical,
-Sugoroku, Harbor Tiles, Signal Runs, Mist Patrol or any of the six games above. Both hosts choose **Find another party**.
+Both hosts pick the same **Match game** for two untimed human tables.
+All Table Game Night games are available. Checkers is the default.
+Both hosts choose **Find another party**.
 The game stays fixed during search and retry. Use **Cancel search** to start over.
 The earlier host selects **Host matched Game Night**
 and **Create**. The second host can decline or accept. Each guest chooses whether to play.
@@ -456,7 +457,7 @@ API reads the same choices from [courtGames](src/game-night/table-layout.ts).
   "checkers", "hex", "festival-faces", "ridge-lines", "night-market",
   "waypoints", "lantern-case", "word-ferries", "black-hole", "stigespill",
   "stigespill-tactical", "sugoroku", "harbor-tiles", "mist-patrol", "signal-runs",
-  "four-in-a-row", "reversi"
+  "four-in-a-row", "reversi", "battleship"
 ]
 ```
 
@@ -529,10 +530,12 @@ return to the lobby.
 
 ## Timed turns
 
-The host can select **30 seconds per turn** for Checkers, Four in a Row, Hex, Reversi, Black Hole,
-Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs and
-Harbor Tiles and the six games above. The default is untimed. The clock starts when both sides are ready
-and resets only after a completed turn. A roll that still needs a pawn or route
+In a single-game night, the host can select **30 seconds per turn**.
+The default is untimed. The clock starts when both sides are ready.
+In Battleship, choose **30 seconds per shot**. Take as long as you need to
+place your ships. The first clock starts once both fleets are deployed.
+
+The clock resets only after a completed turn. A roll that still needs a pawn or route
 choice leaves the deadline unchanged. So does previewing a tile placement.
 In Checkers, finish the entire capture sequence before the deadline.
 In Hex, swapping the opening stone completes the second turn.
@@ -591,8 +594,7 @@ exit. Leaving or reloading discards the round.
 
 ## Tournament Night
 
-Host a Game Night with Checkers, Four in a Row, Hex, Reversi, Black Hole, Stigespill Classic,
-Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs, Harbor Tiles or any of the six games above.
+Host a single-game night with any Table Game Night title.
 Open **Tournament Night** in the lobby. Each match has two seats.
 Open registration and add people by name. Only give a name permission to appear in public
 after the player agrees. People who join later by phone can request an entry using its
@@ -605,7 +607,9 @@ Choose **Show join QR** only when everyone in sight may join. Hide it again befo
 leaving the room. Locking the draw hides it automatically.
 
 Players using a tablet should check both names and seat numbers before confirming.
-For Festival Faces, Waypoints, Lantern Case, Word Ferries, Mist Patrol and Signal Runs, pass the device before revealing each private turn.
+For Festival Faces, Waypoints, Lantern Case, Word Ferries, Mist Patrol, Signal Runs and Battleship,
+pass the device before revealing each private turn. In Battleship, this includes
+fleet setup. Spectators see only public waters, including after the last shot.
 The referee checks which seat may move, but cannot tell whose
 finger touched the screen. Confirming station exit clears the assignment for replay.
 A dropped connection pauses play without awarding a point.
