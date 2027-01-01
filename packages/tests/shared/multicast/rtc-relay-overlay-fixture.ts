@@ -133,7 +133,12 @@ export interface RtcRelayOverlayFixtureInput {
     /** Hears what became of each copy the relay received; absent, nothing follows it. */
     readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
     /** Whether the session's receipted sends go the way their two ends own, and by which times; absent, it knows no such frame. */
-    readonly edgeDelivery?: Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'>;
+    readonly edgeDelivery?: RelayEdgeDeliveryInput;
+}
+
+interface RelayEdgeDeliveryInput extends Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'> {
+    /** How long another task of the page's engine takes to answer whether it has work, as one that reads storage does. */
+    readonly otherTaskAnswerMs: number;
 }
 
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
@@ -591,12 +596,28 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
 
 function createRelayEdgeDelivery(
     selfSessionId: string,
-    { sends, policy }: Pick<EdgeDelivery.Dependencies, 'sends' | 'policy'>,
+    { sends, policy, otherTaskAnswerMs }: RelayEdgeDeliveryInput,
     { multicast, edgeOutcomes }: RtcRelayOverlayResources
 ): EdgeDelivery {
     const queueEngine = new InboxOutboxEngine();
+    const finished = Promise.withResolvers<void>();
+    queueEngine.includeTask('other', {
+        name: 'other',
+        maxConcurrency: () => 1,
+        isWork: async () => {
+            if (otherTaskAnswerMs > 0) {
+                await Promise.race([finished.promise, new Promise((resolve) => setTimeout(resolve, otherTaskAnswerMs))]);
+            }
+            return false;
+        },
+        runnable: () => Promise.resolve(),
+        ongoingTasks: []
+    });
     queueEngine.start();
-    onTestFinished(() => queueEngine.stop());
+    onTestFinished(async () => {
+        finished.resolve();
+        await queueEngine.stop();
+    });
     return new EdgeDelivery({
         selfSessionId,
         sends,

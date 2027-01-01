@@ -426,6 +426,18 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
     });
 
+    it('goes again on time while another task of the page waits for its storage', async () => {
+        const room = new EdgeRoom({ layout: TREE, otherTaskAnswerMs: 3_000 });
+        let lost = 0;
+        room.loses = (frame) => isCopy(frame) && frame.toPeerId === 'd' && (lost += 1) === 1;
+        const message = createRoomSend('a', 'hello');
+        await room.page('a').enqueue(message);
+        await room.run(900);
+
+        expect(room.deliveredIds('d')).toEqual([message.id.msgId]);
+        expect(room.readReceipts('a', message).at(-1)).toMatchObject({ complete: true });
+    });
+
     it('leaves no copy behind a channel that is not open when the time ends and a fallback carrier takes over', async () => {
         const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
         room.loses = () => true;

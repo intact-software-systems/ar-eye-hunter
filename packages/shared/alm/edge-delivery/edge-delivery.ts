@@ -89,13 +89,7 @@ export class EdgeDelivery {
             this.sender.acceptRefusal(msgId, number, dependencies.nowMs());
             this.wakeAtEarliestDue();
         });
-        queueEngine.includeTask(ENGINE_TASK_ID, {
-            name: ENGINE_TASK_ID,
-            maxConcurrency: () => 1,
-            isWork: () => (this.getEarliestDueAtMs() ?? Infinity) <= dependencies.nowMs(),
-            runnable: async () => this.runDueWork(),
-            ongoingTasks: []
-        });
+        queueEngine.includeOnTimeTask(ENGINE_TASK_ID, async () => this.runDueWork());
     }
 
     dispose(): void {

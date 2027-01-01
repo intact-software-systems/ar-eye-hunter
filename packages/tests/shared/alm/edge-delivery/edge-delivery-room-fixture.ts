@@ -22,6 +22,8 @@ export interface EdgeRoomInput {
     readonly sendingSessionIds?: readonly string[];
     /** The sessions of an older build, which know nothing of the edge frames. */
     readonly olderSessionIds?: readonly string[];
+    /** How long another task of each page's engine takes to answer whether it has work; absent, no time. */
+    readonly otherTaskAnswerMs?: number;
 }
 
 /** One frame on one link. */
@@ -45,7 +47,7 @@ export class EdgeRoom {
     private readonly layout: NextHops;
     private readonly readCounts = new Map<string, number>();
 
-    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [] }: EdgeRoomInput) {
+    constructor({ layout, policy, sendingSessionIds, olderSessionIds = [], otherTaskAnswerMs = 0 }: EdgeRoomInput) {
         this.layout = layout;
         const snapshot = createOriginSnapshot(Object.keys(layout), 4);
         this.pages = new Map(
@@ -58,7 +60,8 @@ export class EdgeRoom {
                     initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
                     edgeDelivery: olderSessionIds.includes(sessionId) ? undefined : {
                         sends: sendingSessionIds?.includes(sessionId) ?? true,
-                        policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY
+                        policy: policy ?? EDGE_DELIVERY_DEFAULT_POLICY,
+                        otherTaskAnswerMs
                     }
                 })
             ])
