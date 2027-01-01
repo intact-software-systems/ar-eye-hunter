@@ -574,7 +574,8 @@ slice's evidence select it.
     - **Release 1 is pull request 1611, merged on 2027-01-01.** The hosted API runs it since 10:56 UTC that day, the pages
       since 11:29 and the games server with the same deployment (59d6e29a). Every product receiver reads both forms; nothing writes the slim one.
     - Before release 2 writes it:
-      - the API, the game servers, all pages, the headless agents, the controller and the control server run release 1
+      - the API and the game servers run release 1 (met on 2027-01-01) and never go back behind it. Pages and headless agents need not: a slim
+        text goes to them only once they are known to read it. The control server receives none
       - the test and measuring tools that match raw text read the slim form too. Done: pull request 1643, merged on 2027-01-01 (b08b0d85). Needed first were: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
         green. Tools that fail loudly may wait
       - the writer makes the slim text after the scripted fault decision, in the carrier's own send. So the fault port keeps reading today's text, and

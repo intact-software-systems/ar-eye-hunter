@@ -548,5 +548,8 @@ meter and the two budgets.
   1574, and a switch in one step would break games for about that long.
 - Other entries: amends RW4 (payload as a value, one change without a transition) and RW9 (300 B)
 - Code and tests: release 1, the reader, is PR 1611, merged on 2027-01-01 (`packages/shared/al-contracts/wire-form/parse-al-wire-text.ts`).
-  The writer, release 2, is not built yet
+  The writer, release 2, is PR 1656, in draft (`to-al-slim-wire-text.ts` beside it). It writes the slim form on a connection only once the
+  other end is known to read it: a page's socket from the start, the server once it has read it there, the data channel by its `protocol`
+  field `al5` or once it has read it. What release 3 deletes is open again: release 2 still sends JSON until it knows, so the reader of JSON
+  has to stay while release 2 runs. The maintainer is asked before release 3
 - Source: the maintainer's answer in the session that works on the plan
