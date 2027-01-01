@@ -22,11 +22,12 @@ export function sendForgedShow(guest: Page, line: string): Promise<SendOutcome> 
         guest,
         `
         const channel = rallar.messages.room(toShowChannel({ ...STAGE_SCOPE, groupId: fields.get('room') }));
-        const show = { revision: 999, phase: 'live', showName: 'Forged', line: ${JSON.stringify(line)},
+        const show = { revision: 999, phase: 'live', showName: 'Forged', line: values.line,
             invitationSecret: createRoomGuestSecret() };
         const sent = await channel.send(show, { strategy: 'rtc-with-ws-fallback' });
         const { lifecycle } = await sent.wait({ timeoutMs: 5000 });
-        return { state: lifecycle.state, reason: lifecycle.evidence.failure?.reason };`
+        return { state: lifecycle.state, reason: lifecycle.evidence.failure?.reason };`,
+        { line }
     );
 }
 
@@ -35,13 +36,14 @@ export function takeSeats(page: Page, seatCount: number): Promise<void> {
     return runInPage(
         page,
         `
-        for (let seat = 1; seat <= ${seatCount}; seat += 1) {
+        for (let seat = 1; seat <= values.seatCount; seat += 1) {
             await redeemRoomGuestInvitation({ ...STAGE_SCOPE, groupId: fields.get('room') }, {
                 invitationSecret: fields.get('invite'),
                 guestSecret: createRoomGuestSecret(),
                 displayName: 'Guest ' + seat
             }, { requestId: crypto.randomUUID(), signal: AbortSignal.timeout(20000) });
-        }`
+        }`,
+        { seatCount }
     );
 }
 
@@ -50,11 +52,18 @@ export function replaceInvitationElsewhere(host: Page, roomId: string): Promise<
     return runInPage(
         host,
         `
-        const roomRef = { ...STAGE_SCOPE, groupId: ${JSON.stringify(roomId)} };
-        await rallar.rooms.update({ roomRef, guestInvitationVerifier: createRoomGuestSecret() });`
+        const roomRef = { ...STAGE_SCOPE, groupId: values.roomId };
+        await rallar.rooms.update({ roomRef, guestInvitationVerifier: createRoomGuestSecret() });`,
+        { roomId }
     );
 }
 
-function runInPage<T>(page: Page, script: string): Promise<T> {
-    return page.evaluate<T>(`(async () => {${PAGE_MODULES}${script}})()`);
+type PageValues = Readonly<Record<string, string | number>>;
+
+/** The `values` travel beside the script and never become part of the code. */
+async function runInPage<T>(page: Page, script: string, values: PageValues): Promise<T> {
+    const run = await page.evaluateHandle<(values: PageValues) => Promise<T>>(
+        `async (values) => {${PAGE_MODULES}${script}}`
+    );
+    return await run.evaluate((run, values) => run(values), values);
 }
