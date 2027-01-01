@@ -12,10 +12,15 @@ import {
     checkersGame,
     chessGame,
     fourInARowGame,
+    hexGame,
+    hnefataflGame,
     mancalaGame,
+    morrisGame,
+    reversiGame,
     shogiGame,
     xiangqiGame
 } from '../games.ts';
+import { goGames } from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
 import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
@@ -128,6 +133,11 @@ function canRotateBoard(id: string, count: number) {
         checkersGame,
         chessGame,
         fourInARowGame,
+        hexGame,
+        hnefataflGame,
+        morrisGame,
+        reversiGame,
+        ...goGames,
         backgammonGame,
         mancalaGame,
         shogiGame,

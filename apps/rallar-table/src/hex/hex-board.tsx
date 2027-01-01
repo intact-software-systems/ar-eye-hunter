@@ -25,6 +25,9 @@ const centers = Array.from({ length: size * size }, (_, index) => {
     return { x: 2 + column + row / 2, y: height / 2 + (row - 5) * rowStep };
 });
 
+const cells = Array.from(centers.keys());
+const oppositeCells = cells.toReversed();
+
 interface HexSurfaceProps extends BoardProps<Position, Action> {
     readonly zoom: boolean;
     readonly path: readonly number[];
@@ -60,8 +63,9 @@ export function HexBoard(props: BoardProps<Position, Action>) {
 }
 
 function HexSurface({ zoom, path, ...props }: HexSurfaceProps) {
+    const order = props.orientation === 1 ? oppositeCells : cells;
     const { canvas, visible } = useBoardScene<HexFrame>(
-        { width, height, centers, board: props.position.board },
+        { width, height, centers, board: order.map((index) => props.position.board[index]) },
         loadScene
     );
     return (
@@ -69,20 +73,21 @@ function HexSurface({ zoom, path, ...props }: HexSurfaceProps) {
             className={zoom ? 'hex-window zoom' : 'hex-window'}
         >
             <div className="hex-surface" style={{ aspectRatio: width + '/' + height }}>
-                <Goals />
+                <Goals order={order} />
                 <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
-                <HexCells {...props} path={path} visible={visible} />
+                <HexCells {...props} order={order} path={path} visible={visible} />
             </div>
         </BoardViewport>
     );
 }
 
 interface HexCellsProps extends BoardProps<Position, Action> {
+    readonly order: readonly number[];
     readonly visible: boolean;
     readonly path: readonly number[];
 }
 
-function HexCells({ position, disabled, onTurn, path, visible }: HexCellsProps) {
+function HexCells({ position, disabled, onTurn, order, path, visible }: HexCellsProps) {
     const [focus, setFocus] = useState(0);
     return (
         <div
@@ -90,8 +95,9 @@ function HexCells({ position, disabled, onTurn, path, visible }: HexCellsProps) 
             role="group"
             aria-label="Hex board"
         >
-            {position.board.map((side, index) => {
-                const { x, y } = centers[index];
+            {order.map((index, slot) => {
+                const side = position.board[index];
+                const { x, y } = centers[slot];
                 const available = !disabled && side === null;
                 const name = side === null ? 'empty' : colours[side];
                 const last = position.last === index;
@@ -102,7 +108,7 @@ function HexCells({ position, disabled, onTurn, path, visible }: HexCellsProps) 
                         style={{ left: x / width * 100 + '%', top: y / height * 100 + '%' }}
                         tabIndex={focus === index ? 0 : -1}
                         onFocus={() => setFocus(index)}
-                        onKeyDown={(event) => navigate(event, index)}
+                        onKeyDown={(event) => navigate(event, slot)}
                         aria-label={coordinate(index) + ' ' + name + (available ? ' available' : '')}
                         aria-disabled={!available}
                         aria-description={winning ? 'Winning chain' : last ? 'Last move' : undefined}
@@ -122,9 +128,9 @@ function HexCells({ position, disabled, onTurn, path, visible }: HexCellsProps) 
     );
 }
 
-function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const column = index % size;
-    let next = index;
+function navigate(event: KeyboardEvent<HTMLButtonElement>, slot: number) {
+    const column = slot % size;
+    let next = slot;
     switch (event.key) {
         case 'ArrowRight':
             next += column === size - 1 ? 0 : 1;
@@ -139,10 +145,10 @@ function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
             next -= size;
             break;
         case 'Home':
-            next = event.ctrlKey ? 0 : index - column;
+            next = event.ctrlKey ? 0 : slot - column;
             break;
         case 'End':
-            next = event.ctrlKey ? size * size - 1 : index - column + size - 1;
+            next = event.ctrlKey ? size * size - 1 : slot - column + size - 1;
             break;
         default:
             return;
@@ -154,7 +160,7 @@ function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     }
 }
 
-function Goals() {
+function Goals({ order }: { readonly order: readonly number[]; }) {
     return (
         <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className="hex-goals">
             <path fill="#633d20" d="M1.1 1.5 H12.5 L17.9 11.5 H6.5 Z" />
@@ -175,11 +181,12 @@ function Goals() {
             <text x="12" y="12.35">RED</text>
             <text transform="translate(2.9 6.33) rotate(60)">BLUE</text>
             <text transform="translate(16.1 6.33) rotate(60)">BLUE</text>
-            {centers.slice(0, size).map(({ x }, index) => <text key={index} x={x} y="1.27">{coordinate(index)[0]}
-            </text>)}
+            {centers.slice(0, size).map(({ x }, index) => (
+                <text key={index} x={x} y="1.27">{coordinate(order[index])[0]}</text>
+            ))}
             {Array.from({ length: size }, (_, index) => {
                 const { x, y } = centers[index * size];
-                return <text key={index} x={x - .92} y={y}>{index + 1}</text>;
+                return <text key={index} x={x - .92} y={y}>{coordinate(order[index * size]).slice(1)}</text>;
             })}
         </svg>
     );

@@ -5,32 +5,17 @@ import {
 } from '@playwright/test';
 import sharp from 'sharp';
 
+import { startOrientedGame } from './start-oriented-game.ts';
+
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-for (const rendering of ['canvas', 'flat']) {
+for (const rendering of ['canvas', 'flat'] as const) {
     test(`Four in a Row faces the next player after Ready with gravity intact (${rendering})`, async ({ page }) => {
-        if (rendering === 'flat') {
-            await page.addInitScript(() => {
-                HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
-                    apply(getContext, canvas, args) {
-                        return args[0].startsWith('webgl') ? null : Reflect.apply(getContext, canvas, args);
-                    }
-                });
-            });
-        }
-        await page.goto('/');
-        await page.getByRole('button', { name: /Four in a Row/ }).tap();
-        await page.getByRole('button', { name: 'Same Screen', exact: true }).tap();
-        await page.getByRole('button', { name: 'Pass and play' }).tap();
-        const facePlayer = page.getByLabel('Face the active player');
-        await expect(facePlayer).not.toBeChecked();
-        await facePlayer.check();
-        await page.getByRole('button', { name: /Start game/ }).tap();
+        const facePlayer = await startOrientedGame(page, 'Four in a Row', rendering);
 
         const board = page.getByRole('group', { name: 'Four in a Row board' });
         const columns = board.getByRole('button');
         const ready = page.getByRole('button', { name: /Ready/ });
-        await expect(board.locator('canvas')).toBeVisible({ visible: rendering === 'canvas' });
         await columns.first().tap();
         await expect(columns.first()).toHaveAccessibleName('Column 1 Red');
         await expect(columns.first()).toBeDisabled();

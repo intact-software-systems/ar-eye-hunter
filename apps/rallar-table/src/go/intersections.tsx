@@ -1,15 +1,25 @@
 import { useState, type KeyboardEvent } from 'react';
 
 import type { BoardProps } from '../table-match.ts';
-import { colours, type Action, type Position } from './go.ts';
-import { computeGroup, computePlacement, resolveGrid, type GoGrid } from './stones.ts';
+import {
+    colours,
+    type Action,
+    type Position
+} from './go.ts';
+import {
+    computeGroup,
+    computePlacement,
+    resolveGrid,
+    type GoGrid
+} from './stones.ts';
 
 interface IntersectionsProps extends BoardProps<Position, Action, number> {
+    readonly order: readonly number[];
     readonly visible: boolean;
     readonly owners: Position['board'] | undefined;
 }
 
-export function Intersections({ position, disabled, ended, onTurn, visible, owners }: IntersectionsProps) {
+export function Intersections({ position, disabled, ended, onTurn, order, visible, owners }: IntersectionsProps) {
     const grid = resolveGrid(position.board);
     const [focus, setFocus] = useState(Math.floor(grid.points.length / 2));
     return (
@@ -18,7 +28,8 @@ export function Intersections({ position, disabled, ended, onTurn, visible, owne
             style={{ gridTemplate: 'repeat(' + grid.size + ',1fr) / repeat(' + grid.size + ',1fr)' }}
             onKeyDown={(event) => moveFocus(event, grid)}
         >
-            {position.board.map((stone, point) => {
+            {order.map((point) => {
+                const stone = position.board[point];
                 const dead = position.dead.includes(point);
                 const name = stone === null ? 'empty' : colours[stone];
                 const issue = owners ? (stone === null && 'Choose a group') : computePlacement(position, point).left;
@@ -56,7 +67,7 @@ function libertyDescription(position: Position, point: number) {
 
 function moveFocus(event: KeyboardEvent<HTMLDivElement>, { size, neighbours }: GoGrid) {
     const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
-    const point = buttons.findIndex((button) => button === event.target);
+    const slot = buttons.findIndex((button) => button === event.target);
     const offset = new Map([['ArrowLeft', -1], ['ArrowRight', 1], ['ArrowUp', -size], ['ArrowDown', size]]).get(
         event.key
     );
@@ -64,8 +75,8 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>, { size, neighbours }: G
         return;
     }
     event.preventDefault();
-    const next = point + offset;
-    if (neighbours[point].includes(next)) {
+    const next = slot + offset;
+    if (neighbours[slot].includes(next)) {
         buttons[next].focus();
     }
 }
