@@ -16,8 +16,7 @@ export async function seatFriends(players: readonly Page[], tv: Page) {
             await expect(player.getByRole('button', { name: 'Take seat' })).toBeEnabled();
         }
         await player.getByRole('button', { name: 'Take seat' }).click();
-        await expect(open(player)).toBeVisible();
-        await expect(open(first)).toBeEnabled({ enabled: index > 0 });
+        await expect(open(player)).toBeEnabled();
     }
     await expect(tv.getByText('6 of 6 seats taken')).toBeVisible();
     await expect(open(first)).toBeEnabled();
@@ -92,16 +91,14 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     await expect(first.getByText('0 of 6 seats taken')).toBeVisible();
 }
 
-/** Four people claim the court. Two play, one opens it after the start, and one never opens it. */
-export async function playSmallTrivia([host, peer, late, idle]: readonly [Page, Page, Page, Page]) {
-    await host.getByRole('button', { name: 'Play Trivia' }).click();
-    await host.getByRole('button', { name: 'Take seat' }).click();
-    await expect(host.getByText('1 more player must take a seat before Trivia can open.')).toBeVisible();
-    await expect(open(host)).toBeDisabled();
-    await takeSeat(peer, 'Trivia');
+/** Four people claim the court. Two play, one opens it after the start, one never does, and a fifth asks after the result. */
+export async function playSmallTrivia(players: readonly [Page, Page, Page, Page, Page]) {
+    const [host, peer, late, idle, next] = players;
+    await takeSeat(host, 'Trivia');
     await open(host).click();
     await expect(host.getByText('1 more player must open Trivia before the quiz can start.')).toBeVisible();
     await expect(start(host)).toBeDisabled();
+    await takeSeat(peer, 'Trivia');
     await takeSeat(late, 'Trivia');
     await takeSeat(idle, 'Trivia');
     await open(peer).click();
@@ -127,13 +124,20 @@ export async function playSmallTrivia([host, peer, late, idle]: readonly [Page, 
         await player.getByRole('link', { name: 'Return to Game Night' }).click();
         await expect(player.getByText('4 of 6 seats taken')).toBeVisible();
     }
+    await idle.getByRole('button', { name: 'Collect Trivia result' }).click();
+    await expect(idle.getByText(/Could not collect the result\. .* the host can collect it\./)).toBeVisible();
     await host.getByRole('button', { name: 'Collect Trivia result' }).click();
     for (const [player, points] of [[host, 1], [peer, 0], [late, 0], [idle, 0]] as const) {
         await expect(player.getByText('Trivia result accepted')).toBeVisible();
         await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();
         await expect(player.getByText(/Your rank ·/)).toHaveCount(player === host || player === peer ? 1 : 0);
     }
+    await next.getByRole('button', { name: 'Play Trivia' }).click();
+    await expect(next.getByText('Waiting for a seat · Trivia')).toBeVisible();
+    await expect(next.getByRole('button', { name: 'Take seat' })).toHaveCount(0);
     await host.getByRole('button', { name: 'Release Trivia' }).click();
-    await expect(idle.getByText('0 of 6 seats taken')).toBeVisible();
+    await next.getByRole('button', { name: 'Take seat' }).click();
+    await expect(open(next)).toBeEnabled();
+    await expect(idle.getByText('1 of 6 seats taken')).toBeVisible();
     await expect(idle.getByRole('button', { name: 'Play Trivia' })).toBeEnabled();
 }

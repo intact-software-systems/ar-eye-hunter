@@ -15,23 +15,30 @@ const destinations = {
     trivia: {
         name: 'Trivia',
         app: 'Party',
-        description: 'Two to six players. Take a seat, then open Trivia in Party before the quiz starts.'
+        description: 'Two to six players. Each player opens Trivia in Party from their own seat.',
+        minimumPlayers: 2
     },
-    hearts: { name: 'Hearts', app: 'Cards', description: 'Four players. Each player opens their own hand in Cards.' },
+    hearts: {
+        name: 'Hearts',
+        app: 'Cards',
+        description: 'Four players. Each player opens their own hand in Cards.',
+        minimumPlayers: 4
+    },
     checkers: {
         name: 'Checkers',
         app: 'Table',
-        description: 'Two players. Open the board in Table from your own seat.'
+        description: 'Two players. Open the board in Table from your own seat.',
+        minimumPlayers: 2
     }
 };
 
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
-    const { activity, capacity, availableSeats, accepted, playersNeeded } = view.courts[index];
+    const { activity, capacity, availableSeats, accepted } = view.courts[index];
     if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
-    const { name, app, description } = destinations[activity];
+    const { name, app, description, minimumPlayers } = destinations[activity];
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
@@ -39,14 +46,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p>{accepted ? name + ' result accepted' : description}</p>
-            {!accepted && !!playersNeeded && (
-                <p role="status">
-                    {playersNeeded} more {playersNeeded === 1 ? 'player' : 'players'} must take a seat before {name}
-                    {' '}
-                    can open.
-                </p>
-            )}
-            <CourtActions {...props} name={name} app={app} />
+            <CourtActions {...props} name={name} app={app} minimumPlayers={minimumPlayers} />
         </section>
     );
 }
@@ -54,6 +54,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
 interface CourtActionProps extends DestinationCourtProps {
     readonly name: string;
     readonly app: string;
+    readonly minimumPlayers: number;
 }
 
 function useDestination({ event, view, index, disabled, app }: CourtActionProps) {
@@ -89,7 +90,8 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
                 setMessage(
                     action === 'launch'
                         ? 'Could not open ' + app + '. Check your seat and try again.'
-                        : 'No verified result available yet. Finish the match in ' + app + ' and try again.'
+                        : 'Could not collect the result. Once the match in ' + app +
+                            ' is finished, the host can collect it.'
                 );
                 await event.refresh();
             }
@@ -104,11 +106,9 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
 }
 
 function CourtActions(props: CourtActionProps) {
-    const { view, index, name, act } = props;
+    const { view, index, name, act, minimumPlayers } = props;
     const { blocked, message, offer, request } = useDestination(props);
-    const { groupId, occurrence, capacity, availableSeats, accepted, activity, playersNeeded } = view.courts[index];
-    const waiting = activity === 'trivia' && playersNeeded !== 0;
-    const playable = activity === 'trivia' ? !waiting : availableSeats === 0;
+    const { groupId, occurrence, capacity, availableSeats, accepted } = view.courts[index];
     const [confirm, setConfirm] = useState(false);
     function release() {
         act('releasing ' + name, {
@@ -124,13 +124,13 @@ function CourtActions(props: CourtActionProps) {
             {offer && !accepted && (
                 <button
                     className="primary"
-                    disabled={blocked || waiting}
+                    disabled={blocked}
                     onClick={() => request('launch')}
                 >
                     Open {name}
                 </button>
             )}
-            {!accepted && playable && (view.isOrganizer || offer) && (
+            {!accepted && (view.isOrganizer || offer) && capacity - availableSeats >= minimumPlayers && (
                 <button
                     disabled={blocked}
                     onClick={() => request('collect')}

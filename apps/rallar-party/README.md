@@ -27,8 +27,8 @@ Once two have arrived, any seated player can start it and advance
 after a reveal. Others can join until it starts. Someone who opens
 Trivia later sees that the quiz started without them and can play the
 next one. Reopening the same game preserves the question deadline. Use
-**Return to Game Night** after the fifth question. The organizer collects the standings once,
-then releases the court. Each player gets one evening point for every
+**Return to Game Night** after the fifth question. The organizer
+collects the standings once, then releases the court. Each player gets one evening point for every
 place between their rank and the number of people who played. A seat
 that did not play gets none and holds nothing up. Closing the evening
 ends access immediately.

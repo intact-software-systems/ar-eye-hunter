@@ -51,12 +51,12 @@ single deal can finish a match.
 After collecting and releasing the two smaller
 games, have everyone who wants to play choose **Play Trivia** and **Take seat**. An
 outstanding offer still needs a claim. After a decline or expiry, that
-guest can choose Trivia again. **Open Trivia** becomes available when
-two people have claimed the same round. Until then the table says how
-many more are needed. Others can take a seat and open Trivia until
-someone starts the quiz. Only the people who played get evening points.
-The paired TV stays in Game Night
-and shows only court occupancy, round and result status.
+guest can choose Trivia again. Each player opens Trivia from their own
+seat. The quiz can start once two have opened it, and others can join
+until then. Only the people who played get evening points. Someone who
+chooses Trivia after the result is accepted waits for the next round,
+which starts when the host releases the table. The paired TV stays in
+Game Night and shows only court occupancy, round and result status.
 
 ## Production Worker
 

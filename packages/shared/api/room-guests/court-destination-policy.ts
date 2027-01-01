@@ -7,13 +7,9 @@ import {
 } from '../exact-object-decoding.ts';
 import type { GroupScope } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import type { RoomEvent } from '../room-events/room-event.ts';
 
 export interface CourtDestinationPolicy {
-    /**
-     * How many players must claim a seat before anyone can open the court, and the fewest its result may hold.
-     * Without it each claimed seat opens on its own, and the result needs every seat.
-     */
+    /** The fewest players a result may hold. Without it the result needs every seat. */
     readonly minimumPlayers?: number;
     readonly destination: GroupScope;
     readonly activity: string;
@@ -104,25 +100,4 @@ export function assertDestinationCapacity(
     if (destination && destination.capacity !== seats) {
         throw new TypeError('Unsupported destination seat count.');
     }
-}
-
-/** How many more players must claim a seat before this court can open. */
-export function computePlayersNeeded(
-    { seats }: Pick<RoomEvent.Court, 'seats'>,
-    { minimumPlayers = 0 }: Pick<CourtDestinationPolicy, 'minimumPlayers'>
-): number {
-    return Math.max(0, minimumPlayers - seats.filter((seat) => seat.deadline === null).length);
-}
-
-export function projectCourtReadiness(
-    court: RoomEvent.Court,
-    courtDestinations: readonly CourtDestinationPolicy[],
-    closed: boolean
-): Pick<RoomEvent.View['courts'][number], 'playersNeeded'> {
-    const destination = courtDestinations.find((policy) =>
-        policy.activity === court.activity && policy.capacity === court.capacity
-    );
-    return closed || destination?.minimumPlayers === undefined
-        ? {}
-        : { playersNeeded: computePlayersNeeded(court, destination) };
 }

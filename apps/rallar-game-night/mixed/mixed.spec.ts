@@ -123,8 +123,8 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
 test('two people play Trivia to the end while a latecomer and an absent player hold seats', async ({ browser, page }) => {
     const { tv, guests } = await gather(browser, page);
     try {
-        const [bea, cam, dan] = guests;
-        await playSmallTrivia([page, bea, cam, dan]);
+        const [bea, cam, dan, eli] = guests;
+        await playSmallTrivia([page, bea, cam, dan, eli]);
     }
     finally {
         await Promise.all([tv, ...guests].map((player) => player.close()));

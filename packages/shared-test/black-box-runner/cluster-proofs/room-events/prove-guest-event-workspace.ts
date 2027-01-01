@@ -54,7 +54,6 @@ async function rejectForgedLaunches(origin: string, admission: TemporaryRoomAdmi
     const view = decodeRoomEventView(await current.json());
     assert.equal(view.courts.length, 1);
     assert.equal(view.courts[0].availableSeats, 2);
-    assert.equal('playersNeeded' in view.courts[0], false);
     for (
         const attempt of [
             { action: 'issue', headers: host, body: { code, offer: null, returnUrl: origin } },

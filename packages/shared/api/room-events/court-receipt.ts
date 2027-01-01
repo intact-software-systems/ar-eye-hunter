@@ -60,6 +60,16 @@ export function assertCourtReceipts(event: RoomEvent) {
     }
 }
 
+/** The result of the court's current round was collected, so the court waits for its release. */
+export function isCourtResultAccepted(
+    { receipts }: Pick<RoomEvent, 'receipts'>,
+    { groupId, occurrence }: Pick<RoomEvent.Court, 'groupId' | 'occurrence'>
+): boolean {
+    return !!receipts?.some(({ destination }) =>
+        destination.courtId === groupId && destination.occurrence === occurrence
+    );
+}
+
 export function assertCourtRelease(
     event: RoomEvent,
     court: RoomEvent.Court,
