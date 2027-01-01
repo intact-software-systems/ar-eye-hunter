@@ -22,17 +22,10 @@ env:
   # What the API servers run or are rolled out with. A test checks it against the files they load.
   API_SERVER_PATHS: |
     apps/api-v1
-    apps/rallar-table/server/checkers-court.ts
     apps/rallar-table/public-description.ts
     apps/rallar-game-night/night-event-policy.ts
     apps/rallar-game-night/night-activities.ts
-    apps/rallar-table/src/checkers/checkers.ts
-    apps/rallar-table/src/checkers/is-position.ts
-    apps/rallar-table/src/checkers/movement.ts
     apps/rallar-table/src/games.ts
-    apps/rallar-table/src/party/games.ts
-    apps/rallar-table/src/table-match.ts
-    apps/rallar-table/src/table-participants.ts
     apps/rallar-cards/server
     apps/rallar-cards/src/card-deck.ts
     apps/rallar-cards/src/card-seats.ts

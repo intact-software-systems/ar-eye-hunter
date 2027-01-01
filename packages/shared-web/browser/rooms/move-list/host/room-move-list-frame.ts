@@ -120,14 +120,9 @@ function decodeEntry(value: unknown): RoomMoveListLog.Entry {
 
 function decodeEntryChange(value: unknown): RoomMoveListLog.Change {
     const change = requireRecord(value, 'Room move list entry change');
-    const kind = requireOneOf(
-        change.kind,
-        ['opening', 'move', 'report', 'successor', 'host'],
-        'Room move list entry kind'
-    );
+    const kind = requireOneOf(change.kind, ['opening', 'move', 'report'], 'Room move list entry kind');
     switch (kind) {
         case 'opening':
-            requireString(change.hostPrincipalId, 'Room move list host');
             decodeOpenedList(change.list);
             break;
         case 'move':
@@ -136,15 +131,6 @@ function decodeEntryChange(value: unknown): RoomMoveListLog.Change {
             break;
         case 'report':
             decodeRoomMoveListReports([change.report]);
-            break;
-        case 'successor':
-            if (change.principalId !== null) {
-                requireString(change.principalId, 'Room move list successor');
-            }
-            break;
-        case 'host':
-            requireString(change.principalId, 'Room move list host');
-            requireBoolean(change.isOver, 'Room move list end');
             break;
     }
     return value as RoomMoveListLog.Change;
@@ -168,10 +154,4 @@ function decodePosition(value: unknown): RoomMoveListLog.Position | null {
     requireEpoch(position.epoch, 'Room move list position epoch');
     requireString(position.digest, 'Room move list digest');
     return { revision: position.revision, epoch: position.epoch, digest: position.digest };
-}
-
-function requireBoolean(value: unknown, label: string): asserts value is boolean {
-    if (typeof value !== 'boolean') {
-        throw new TypeError(`${label} must be true or false`);
-    }
 }

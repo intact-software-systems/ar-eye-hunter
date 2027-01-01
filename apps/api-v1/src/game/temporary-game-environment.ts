@@ -10,7 +10,6 @@ interface LocalGames {
     readonly port: number;
     readonly rooms: readonly LocalRoom[];
     readonly existingRoomPolicies?: Readonly<Record<string, Partial<TemporaryRoomPolicy>>>;
-    readonly eventBindings?: readonly RoomOwnedAppData.Binding[];
 }
 
 interface LocalRoom {
@@ -31,7 +30,7 @@ export function temporaryPlayerRoomPolicy(
 }
 
 export function createTemporaryGameEnvironment(
-    { origin, port, rooms, existingRoomPolicies, eventBindings = [] }: LocalGames
+    { origin, port, rooms, existingRoomPolicies }: LocalGames
 ): ApiV1ConfigurationEnvironment {
     return {
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
@@ -40,10 +39,7 @@ export function createTemporaryGameEnvironment(
             ...existingRoomPolicies,
             ...Object.fromEntries(rooms.map((room) => [room.binding.applicationId, temporaryPlayerRoomPolicy(room)]))
         }),
-        RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify([
-            ...rooms.map((room) => room.binding),
-            ...eventBindings
-        ]),
+        RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify(rooms.map((room) => room.binding)),
         RALLAR_HTTP_HOSTNAME: '127.0.0.1',
         PORT: String(port),
         RALLAR_API_BASE_URL: origin,
