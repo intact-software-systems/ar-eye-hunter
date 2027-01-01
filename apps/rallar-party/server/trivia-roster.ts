@@ -6,7 +6,7 @@ import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game
 import { evaluateRallarGameRematchStart, type RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 
 import { publicDescription } from '../public-description.ts';
-import { capacity } from '../trivia.ts';
+import { capacity, minimumPlayers } from '../trivia.ts';
 import { pilotPack } from './pilot-pack.ts';
 import type { TriviaState } from './trivia-state.ts';
 
@@ -63,10 +63,11 @@ export function computeTriviaRoster({ snapshot, state, sessionId, now }: Tempora
     const host = !destination && deciders.includes(sessionId) &&
         (sessionId === hostSession || !deciders.some((seat) => seat === hostSession));
     const roster = { participants, host, lobby, seats, destination };
+    const playable = seats.length >= minimumPlayers && seats.length <= capacity;
     if (destination) {
-        return { ...roster, canStart: !state && seats.length === capacity && seats.includes(sessionId) };
+        return { ...roster, canStart: !state && playable && seats.includes(sessionId) };
     }
-    if (!host || seats.length < 2 || seats.length > capacity) {
+    if (!host || !playable) {
         return { ...roster, canStart: false };
     }
     if (lobby || !state.rematch) {

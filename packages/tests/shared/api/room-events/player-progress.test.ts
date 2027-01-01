@@ -96,3 +96,59 @@ it('ranks only verified award recipients across games, sharing ranks and skippin
         expect(() => decodeRoomEventView({ ...view, eveningStanding: { ...view.eveningStanding, ...invalid } })).toThrow();
     }
 });
+
+it('keeps a result of fewer players than seats and refuses one of more', () => {
+    const short = decodeRoomEvent({ ...base, receipts: [receipt('hearts', 'cards', { first: 1, second: 0 })] });
+    expect(projectRoomEvent(short, 'first')).toMatchObject({ eveningPoints: 1, eveningStanding: { rank: 1, participants: 2 } });
+    expect(projectRoomEvent(short, 'idle')).toMatchObject({ eveningPoints: 0 });
+    const crowded = receipt('checkers', 'board', { first: 2, second: 1, third: 0 });
+    expect(() => decodeRoomEvent({ ...base, receipts: [crowded] })).toThrow('Invalid receipt binding');
+});
+
+it.each([
+    { activity: 'hearts', courtId: 'cards', points: { first: 1, second: 0 }, offered: [] },
+    { activity: 'checkers', courtId: 'board', points: { first: 1, second: 0 }, offered: ['cards'] }
+])('keeps a guest queued at a court whose $activity result was accepted until its next round', ({ activity, courtId, points, offered }) => {
+    const players = Object.keys(points);
+    const seated = decodeRoomEvent({
+        ...base,
+        courts: base.courts.map((court) =>
+            court.groupId === courtId
+                ? { ...court, seats: players.map((principalId) => ({ principalId, partyId: principalId, offerRevision: 1, deadline: null })) }
+                : court
+        )
+    });
+    const propose = (event: typeof base, principalId: string, game: string) =>
+        changeRoomEvent({
+            event,
+            principalId,
+            nowEpochMs: 10,
+            command: { action: 'propose', activity: game, partyId: principalId, players: [principalId] }
+        });
+    const accepted = { ...seated, receipts: [receipt(activity, courtId, points)] };
+    const waiting = propose(accepted, 'guest', activity);
+    expect(projectRoomEvent(waiting, 'guest')).toMatchObject({ offer: null, queuePosition: 1 });
+    const other = propose(waiting, 'elsewhere', 'hearts');
+    expect([projectRoomEvent(other, 'elsewhere').offer?.groupId].filter(Boolean)).toEqual(offered);
+    const released = changeRoomEvent({
+        event: waiting,
+        principalId: 'host',
+        nowEpochMs: 11,
+        command: { action: 'release', groupId: courtId, occurrence: 1, requeue: false }
+    });
+    expect(projectRoomEvent(released, 'guest')).toMatchObject({ offer: { groupId: courtId, occurrence: 2 }, queue: null });
+});
+
+it('still offers a free seat of a running Hearts court whose result was not accepted', () => {
+    const event = changeRoomEvent({
+        event: {
+            ...base,
+            receipts: [receipt('hearts', 'cards', { first: 1, second: 0 })],
+            courts: base.courts.map((court) => ({ ...court, occurrence: 2 }))
+        },
+        principalId: 'guest',
+        nowEpochMs: 10,
+        command: { action: 'propose', activity: 'hearts', partyId: 'guest', players: ['guest'] }
+    });
+    expect(projectRoomEvent(event, 'guest').offer).toMatchObject({ groupId: 'cards', occurrence: 2 });
+});

@@ -3,7 +3,7 @@ import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-p
 import { heartsGame } from '../rallar-cards/server/hearts-game.ts';
 import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
-import { triviaProtocol } from '../rallar-party/trivia.ts';
+import { minimumPlayers, triviaProtocol } from '../rallar-party/trivia.ts';
 import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
@@ -29,7 +29,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             protocol: triviaProtocol,
             capacity: courtCapacities.trivia,
             authority: 'trivia',
-            requireFullCourt: true
+            minimumPlayers
         }
     ];
     const returnUrl = origins.night + '/';

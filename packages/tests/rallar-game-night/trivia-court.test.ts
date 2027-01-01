@@ -45,14 +45,17 @@ function renderCourt(view: RoomEvent.View) {
     return container;
 }
 
-it('waits for claims on the same Trivia round even when no seats remain available', () => {
-    function launchButton(view: RoomEvent.View) {
-        return Array.from(renderCourt(view).querySelectorAll('button')).find((button) => button.textContent === 'Open Trivia');
+it('opens Trivia from a claimed seat and offers collection once two seats are taken', () => {
+    function button(view: RoomEvent.View, name: string) {
+        return Array.from(renderCourt(view).querySelectorAll('button')).find(({ textContent }) => textContent === name);
     }
-    expect(launchButton(view)?.disabled).toBe(true);
-    const ready: RoomEvent.View = { ...view, courts: [{ ...court, allClaimed: true }] };
-    expect(launchButton(ready)?.disabled).toBe(false);
-    expect(launchButton({ ...ready, offer: { ...offer, occurrence: 1 } })).toBeUndefined();
+    const alone = { ...view, courts: [{ ...court, availableSeats: 5 }] };
+    const pair = { ...view, courts: [{ ...court, availableSeats: 4 }] };
+    expect(renderCourt(alone).textContent).toContain('Two to six players. Each player opens Trivia in Party from their own seat.');
+    expect(button(alone, 'Open Trivia')?.disabled).toBe(false);
+    expect(button(alone, 'Collect Trivia result')).toBeUndefined();
+    expect(button(pair, 'Collect Trivia result')?.disabled).toBe(false);
+    expect(button({ ...alone, offer: { ...offer, occurrence: 1 } }, 'Open Trivia')).toBeUndefined();
 });
 
 it('says who confirmed a collected result', () => {
@@ -63,18 +66,19 @@ it('says who confirmed a collected result', () => {
 });
 
 it.each([
-    ['checkers', 2, 'No agreed result yet. A result counts once the match in Table is over and both pages confirmed it.'],
-    ['trivia', 6, 'No verified result available yet. Finish the match in Party and try again.']
-])('says what a %s result still needs when none can be collected', async (activity, capacity, text) => {
+    { activity: 'trivia', capacity: 6, name: 'Trivia', ready: 'the match in Party is finished' },
+    { activity: 'hearts', capacity: 4, name: 'Hearts', ready: 'the match in Cards is finished' },
+    { activity: 'checkers', capacity: 2, name: 'Checkers', ready: 'the match in Table is finished and both pages confirmed its result' }
+])('says what a $name result still needs and who can collect it when a collection is refused', async ({ activity, capacity, name, ready }) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.spyOn(event, 'collectCourtResult').mockRejectedValue(new Error('The players have not agreed on a result.'));
+    vi.spyOn(event, 'collectCourtResult').mockRejectedValue(new Error('refused'));
     vi.spyOn(event, 'refresh').mockResolvedValue();
     const container = document.createElement('div');
     const root = createRoot(container);
-    const courts = [{ ...court, activity, capacity, allClaimed: true as const }];
+    const courts = [{ ...court, activity, capacity }];
     await act(async () => root.render(createElement(DestinationCourt, { view: { ...view, courts }, event, disabled: false, act() {}, index: 0 })));
-    const collect = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.startsWith('Collect'));
+    const collect = Array.from(container.querySelectorAll('button')).find(({ textContent }) => textContent === `Collect ${name} result`);
     await act(async () => collect?.click());
-    expect(container.querySelector('[role=status]')?.textContent).toBe(text);
+    expect(container.querySelector('[role=status]')?.textContent).toBe(`Could not collect the result. Once ${ready}, the host can collect it.`);
     await act(async () => root.unmount());
 });

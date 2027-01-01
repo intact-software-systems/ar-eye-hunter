@@ -48,18 +48,23 @@ Stop the manual servers before running the browser checks. Run
 Playwright starts the shared API, Table and Game Night.
 
 Run `npm run test:mixed -w rallar-game-night` for the complete six-player
-exercise with all four apps. It uses the same ports as the manual setup.
+exercise with all four apps, and a Trivia round that two people play.
+It uses the same ports as the manual setup.
 Only this test uses a fixed Hearts deal near the scoring threshold so a
 single deal can finish a match.
 
-## Bring all six players to Trivia
+## Play Trivia with two to six people
 
 After collecting and releasing the two smaller
-games, have each person choose **Play Trivia** and **Take seat**. An
+games, have everyone who wants to play choose **Play Trivia** and **Take seat**. An
 outstanding offer still needs a claim. After a decline or expiry, that
-guest can choose Trivia again. **Open Trivia** becomes available when
-all six have claimed the same round. The paired TV stays in Game Night
-and shows only court occupancy, round and result status.
+guest can choose Trivia again. Each player opens Trivia from their own
+seat. The quiz can start once two have opened it, and others can join
+until then. Only the people who played get evening points. Someone who
+chooses Trivia after the result is accepted waits for the next round,
+which starts when the host releases the table. Someone who was offered a
+seat but had not taken it by then is first in line for that round. The paired TV stays in
+Game Night and shows only court occupancy, round and result status.
 
 ## Production Worker
 

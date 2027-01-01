@@ -32,17 +32,18 @@ export async function collectReceipt(
         destination,
         trust,
         digest,
-        awards: computeAwards(standings, grants, policy.capacity)
+        awards: computeAwards(standings, grants, policy)
     });
 }
 
+/** A player who claimed a seat but is not in the standings gets no award. */
 function computeAwards(
     standings: CourtResult['standings'],
     grants: CourtLaunch['grants'],
-    capacity: number
+    { capacity, minimumPlayers = capacity }: CourtDestinationPolicy
 ): CourtReceipt['awards'] {
     const seats = new Map(grants.map((grant) => [grant.clientId, grant]));
-    if (standings.length !== capacity || grants.length !== capacity || seats.size !== capacity) {
+    if (standings.length < minimumPlayers || standings.length > capacity) {
         throw new TypeError('Incomplete court roster.');
     }
     return standings.map(({ principalId, rank }, index) => {
@@ -54,6 +55,6 @@ function computeAwards(
         if (rank !== index + 1 && rank !== standings[index - 1]?.rank) {
             throw new TypeError('Invalid match rank.');
         }
-        return { principalId: seat.principalId, points: capacity - rank };
+        return { principalId: seat.principalId, points: standings.length - rank };
     });
 }

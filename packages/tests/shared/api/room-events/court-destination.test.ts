@@ -52,6 +52,11 @@ it('requires explicitly trusted launch and return destinations', async () => {
     };
     const policy = { workspaceId: 'default', courtActivities: ['hearts'], courtDestinations: [config] };
     expect(decodeGuestEventPolicy(policy).courtDestinations).toEqual([config]);
+    const smaller = { ...config, minimumPlayers: 2 };
+    expect(decodeGuestEventPolicy({ ...policy, courtDestinations: [smaller] }).courtDestinations).toEqual([smaller]);
+    for (const minimumPlayers of [0, 5, 1.5, true]) {
+        expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, minimumPlayers }] })).toThrow();
+    }
     for (const launchUrl of ['http://cards.test/', 'https://user@cards.test/', 'https://cards.test/?next=other', 'https://cards.test/#redirect']) {
         expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, launchUrl }] })).toThrow();
     }

@@ -11,27 +11,35 @@ interface DestinationCourtProps extends EventActions {
     readonly index: number;
 }
 
-const unfinishedServerGame = 'No verified result available yet. Finish the match in ';
+interface Destination {
+    readonly name: string;
+    readonly app: string;
+    readonly description: string;
+    /** What must have happened before the result can be collected. */
+    readonly resultReady: string;
+    /** The fewest players a result may hold. Without it the result needs every seat. */
+    readonly minimumPlayers?: number;
+}
 
-const destinations = {
+const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destination>> = {
     trivia: {
         name: 'Trivia',
         app: 'Party',
-        uncollected: unfinishedServerGame + 'Party and try again.',
-        description: 'All six players must take their seats before opening Trivia in Party.'
+        description: 'Two to six players. Each player opens Trivia in Party from their own seat.',
+        resultReady: 'the match in Party is finished',
+        minimumPlayers: 2
     },
     hearts: {
         name: 'Hearts',
         app: 'Cards',
-        uncollected: unfinishedServerGame + 'Cards and try again.',
-        description: 'Four players. Each player opens their own hand in Cards.'
+        description: 'Four players. Each player opens their own hand in Cards.',
+        resultReady: 'the match in Cards is finished'
     },
     checkers: {
         name: 'Checkers',
         app: 'Table',
-        uncollected:
-            'No agreed result yet. A result counts once the match in Table is over and both pages confirmed it.',
-        description: 'Two players. Open the board in Table from your own seat.'
+        description: 'Two players. Open the board in Table from your own seat.',
+        resultReady: 'the match in Table is finished and both pages confirmed its result'
     }
 };
 
@@ -46,7 +54,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
     if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
-    const { description, ...destination } = destinations[activity];
+    const { description, minimumPlayers = capacity, ...destination } = destinations[activity];
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
@@ -54,7 +62,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p>{accepted ? destination.name + acceptedResults[accepted] : description}</p>
-            <CourtActions {...props} {...destination} />
+            <CourtActions {...props} {...destination} minimumPlayers={minimumPlayers} />
         </section>
     );
 }
@@ -62,11 +70,11 @@ export function DestinationCourt(props: DestinationCourtProps) {
 interface CourtActionProps extends DestinationCourtProps {
     readonly name: string;
     readonly app: string;
-    /** Why no result can be collected yet. */
-    readonly uncollected: string;
+    readonly resultReady: string;
+    readonly minimumPlayers: number;
 }
 
-function useDestination({ event, view, index, disabled, app, uncollected }: CourtActionProps) {
+function useDestination({ event, view, index, disabled, app, resultReady }: CourtActionProps) {
     const { groupId, occurrence } = view.courts[index];
     const offer =
         view.offer?.groupId === groupId && view.offer.occurrence === occurrence && view.offer.deadline === null
@@ -99,7 +107,7 @@ function useDestination({ event, view, index, disabled, app, uncollected }: Cour
                 setMessage(
                     action === 'launch'
                         ? 'Could not open ' + app + '. Check your seat and try again.'
-                        : uncollected
+                        : 'Could not collect the result. Once ' + resultReady + ', the host can collect it.'
                 );
                 await event.refresh();
             }
@@ -114,10 +122,9 @@ function useDestination({ event, view, index, disabled, app, uncollected }: Cour
 }
 
 function CourtActions(props: CourtActionProps) {
-    const { view, index, name, act } = props;
+    const { view, index, name, act, minimumPlayers } = props;
     const { blocked, message, offer, request } = useDestination(props);
-    const { groupId, occurrence, capacity, availableSeats, accepted, activity, allClaimed } = view.courts[index];
-    const waiting = activity === 'trivia' && !allClaimed;
+    const { groupId, occurrence, capacity, availableSeats, accepted } = view.courts[index];
     const [confirm, setConfirm] = useState(false);
     function release() {
         act('releasing ' + name, {
@@ -133,13 +140,13 @@ function CourtActions(props: CourtActionProps) {
             {offer && !accepted && (
                 <button
                     className="primary"
-                    disabled={blocked || waiting}
+                    disabled={blocked}
                     onClick={() => request('launch')}
                 >
                     Open {name}
                 </button>
             )}
-            {!accepted && !waiting && (view.isOrganizer || offer) && availableSeats === 0 && (
+            {!accepted && (view.isOrganizer || offer) && capacity - availableSeats >= minimumPlayers && (
                 <button
                     disabled={blocked}
                     onClick={() => request('collect')}

@@ -8,7 +8,7 @@ import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events
 import type { CourtCommand } from '@shared-server/rallar-system/room-events/launch/command.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
-import { changeRoomEvent, createRoomEvent } from '@shared/api/room-events/room-event.ts';
+import { changeRoomEvent, createRoomEvent, projectRoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
 import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
@@ -26,7 +26,8 @@ const roomSave = { from: 'room-save', authority: 'cards', namespace: 'cards', st
 const basePolicy = {
     activity: 'solo',
     destination,
-    capacity: 1,
+    capacity: 2,
+    minimumPlayers: 1,
     protocol: 'solo.v1',
     launchUrl: 'https://cards.example/',
     returnUrl: origin + '/'
@@ -38,7 +39,7 @@ it.each(
         { result: roomSave, trust: 'server-validated' },
         { result: { from: 'player-agreement' }, trust: 'player-agreed' }
     ] as const
-)('lets a registered player redeem only their claim and keeps one $trust receipt through a worker restart', async ({ result: source, trust }) => {
+)('lets a registered player redeem only their claim and keeps one $trust receipt and a requeued offer through a restart', async ({ result: source, trust }) => {
     const policy = { ...basePolicy, result: source };
     const f = await createRetentionDatabaseFixture();
     const nowEpochMs = () => f.nowEpochMs;
@@ -92,7 +93,7 @@ it.each(
         await seedRetentionRoom(f);
         const principalId = 'owner';
         const actor = { lobby, principalId, sessionId: f.owner.sessionId, origin };
-        const create = { action: 'create', courts: [{ groupId: 'court', capacity: 1, activity: 'solo' }], closesAt: f.nowEpochMs + 90000 } as const;
+        const create = { action: 'create', courts: [{ groupId: 'court', capacity: 2, activity: 'solo' }], closesAt: f.nowEpochMs + 90000 } as const;
         let event = createRoomEvent({ lobby, organizerId: principalId, command: create, nowEpochMs: f.nowEpochMs });
         await commitEventChange(f, { before: null, after: event, command: create });
         const seat = { groupId: 'court', occurrence: 1, partyId: 'one', offerRevision: 2 };
@@ -101,10 +102,6 @@ it.each(
             await commitEventChange(f, { before: event, after, command });
             event = after;
         }
-        expect((await worker.service.read(lobby, actor))?.courts[0]).not.toHaveProperty('allClaimed');
-        worker.stop();
-        worker = start({ ...policy, requireFullCourt: true });
-        expect((await worker.service.read(lobby, actor))?.courts[0]?.allClaimed).toBe(true);
         const digest = 'a'.repeat(64);
         const issue = { ...actor, action: 'issue', offer: { ...seat, deadline: null }, digest, requestId: crypto.randomUUID() } as const;
         expect((await worker.send(issue)).right).toEqual({ revision: 4 });
@@ -121,6 +118,12 @@ it.each(
         } as const;
         expect((await worker.send(redeem)).right).toEqual({ revision: 5 });
         expect((await worker.send({ ...redeem, requestId: crypto.randomUUID() })).right).toEqual({ revision: 5 });
+        const events = new RoomEventRepository(f.runtime);
+        const redeemed = (await events.read(lobby))!.value;
+        const join = { action: 'propose', players: ['offered'], partyId: 'two', activity: 'solo' } as const;
+        const outstanding = changeRoomEvent({ event: redeemed, command: join, principalId: 'offered', nowEpochMs: f.nowEpochMs });
+        await commitEventChange(f, { before: redeemed, after: outstanding, command: join });
+        expect(projectRoomEvent(outstanding, 'offered').offer).toMatchObject({ groupId: 'court', occurrence: 1 });
         const result = createRallarServerValidatedMatchResult({
             roomRef: room,
             protocol: policy.protocol,
@@ -148,14 +151,15 @@ it.each(
         save = { id: matchId, groupId: room.groupId, results: [result] };
         list = agreed;
         const collect = () => worker.send({ ...actor, action: 'collect', groupId: 'court', occurrence: 1, requestId: crypto.randomUUID() });
-        expect((await collect()).right).toEqual({ revision: 6 });
+        expect((await collect()).right).toEqual({ revision: 7 });
         worker.stop();
         worker = start(policy);
-        expect((await collect()).right).toEqual({ revision: 6 });
+        expect((await collect()).right).toEqual({ revision: 7 });
         save = { id: matchId, groupId: room.groupId, results: [{ ...result, summary: { hands: 2 } }] };
         list = { ...agreed, openedAtEpochMs: f.nowEpochMs + 1 };
         expect((await collect()).left).toBeTruthy();
-        const stored = await new RoomEventRepository(f.runtime).read(lobby);
+        const stored = await events.read(lobby);
+        expect(projectRoomEvent(stored!.value, 'offered')).toMatchObject({ offer: null, queue: { id: 'two', players: ['offered'] } });
         expect(stored?.value.receipts).toHaveLength(1);
         expect(stored?.value.receipts?.[0]).toMatchObject({ trust, awards: [{ principalId, points: 0 }] });
     }

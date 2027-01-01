@@ -26,6 +26,9 @@ export async function readAgreedCourtResult(
         throw new TypeError('The players have not agreed on a result.');
     }
     const { standings } = decodeRoomMatchReport(result.reports[0].value);
+    if (standings.length !== players.size) {
+        throw new TypeError('The result does not rank every player of this court.');
+    }
     return {
         trust: result.trust,
         digest: computeSha256CanonicalJson(record),

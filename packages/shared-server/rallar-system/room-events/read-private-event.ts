@@ -18,7 +18,6 @@ interface EventViewRead {
 }
 
 interface PrivateEventRead extends EventViewRead {
-    readonly courtDestinations: RoomEvent.Projection['courtDestinations'];
     readonly settle: RallarServerAppInbox.Operation<RoomEventDeadline, RoomEventDeadline>;
 }
 
@@ -50,10 +49,7 @@ export async function readPrivateEvent(input: PrivateEventRead): Promise<RoomEve
         await authority.read({ ...actor, lobby }, stored.value, nowEpochMs());
         observation = await authority.recovery(stored.value, nowEpochMs(), actor);
     }
-    const view = projectRoomEvent(stored.value, actor.principalId, {
-        nowEpochMs: nowEpochMs(),
-        courtDestinations: input.courtDestinations
-    });
+    const view = projectRoomEvent(stored.value, actor.principalId, nowEpochMs());
     return observation?.claim && jsonEquals(stored.value.organizerRecovery?.loss ?? null, observation.loss)
         ? { ...view, recoveryClaim: observation.claim }
         : view;

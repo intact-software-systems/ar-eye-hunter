@@ -13714,7 +13714,6 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  allClaimed: { const: true, description: Every assigned player has claimed a place. }
                   accepted:
                     description: >-
                       The current court result was collected. The value says who vouches for it: the game's server

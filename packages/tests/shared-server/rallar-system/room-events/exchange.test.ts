@@ -39,24 +39,13 @@ it('requires explicit, exact acceptance and the registered origins for both ends
     expect(() => redeemLaunch({ event: redeemed, policy, input: { ...redemption, sessionId: 'replay' }, now: 4 })).toThrow();
 });
 
-it('keeps a full-court launch private until every offer is claimed and rechecks on redemption', () => {
-    const full = { ...policy, requireFullCourt: true } as const;
-    const projection = { nowEpochMs: 2, courtDestinations: [full] };
-    const seats = [seat, ...['a', 'b', 'c'].map((principalId) => ({ ...seat, principalId, partyId: principalId }))];
-    const complete = { ...event, courts: [{ ...event.courts[0]!, seats }] };
-    const pending = { ...complete, courts: [{ ...complete.courts[0]!, seats: [...seats.slice(0, 3), { ...seats[3]!, deadline: 55 }] }] };
-    for (const waiting of [event, pending]) {
-        expect(projectRoomEvent(waiting, 'host', projection).courts[0]?.allClaimed).toBeUndefined();
-        expect(() => issueLaunch({ event: waiting, policy: full, input, now: 2 })).toThrow();
-    }
-    expect(projectRoomEvent(complete, 'host', 2).courts[0]).not.toHaveProperty('allClaimed');
-    for (const destination of [policy, { ...full, activity: 'other' }, { ...full, capacity: 3 }]) {
-        const view = projectRoomEvent(complete, 'host', { nowEpochMs: 2, courtDestinations: [destination] });
-        expect(view.courts[0]).not.toHaveProperty('allClaimed');
-    }
-    expect(projectRoomEvent(complete, 'host', projection).courts[0]?.allClaimed).toBe(true);
-    const launched = issueLaunch({ event: complete, policy: full, input, now: 2 });
+it('opens each claimed seat on its own where a result may hold fewer players than seats', () => {
+    const small = { ...policy, minimumPlayers: 2 };
+    const launched = issueLaunch({ event, policy: small, input, now: 2 });
     const redemption = { origin: 'https://cards.test', digest: input.digest, sessionId: 'cards-session' };
-    expect(() => redeemLaunch({ event: { ...launched, courts: pending.courts }, policy: full, input: redemption, now: 3 })).toThrow();
-    expect(redeemLaunch({ event: launched, policy: full, input: redemption, now: 3 }).destinations?.[0]?.grants[0]?.sessionId).toBe('cards-session');
+    const redeemed = redeemLaunch({ event: launched, policy: small, input: redemption, now: 3 });
+    expect(redeemed.destinations?.[0]?.grants[0]?.sessionId).toBe('cards-session');
+    expect(projectRoomEvent(redeemed, 'host', 3).courts).toEqual([
+        { groupId: 'court', activity: 'hearts', capacity: 4, occurrence: 1, availableSeats: 3 }
+    ]);
 });
