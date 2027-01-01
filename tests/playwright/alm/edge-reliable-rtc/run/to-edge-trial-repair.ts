@@ -4,6 +4,8 @@ import type { EdgeTrialRepairInput } from '../edge-trial-contract.ts';
 export const EDGE_TRIAL_REPAIR_OPTIONS = {
     /** `500x2`: a wait of 500 ms for each copy, and two resends. */
     'today-receipt': { type: 'string', default: 'as-shipped' },
+    /** The policy of the product's own edge delivery as JSON, for a checkout that has it (#1626). */
+    'edge-delivery': { type: 'string', default: 'off' },
     'min-wait': { type: 'string', default: '1000' },
     'max-wait': { type: 'string', default: '8000' },
     'refused-retry': { type: 'string', default: '250' },
@@ -22,6 +24,7 @@ export function toEdgeTrialRepair(
 ): EdgeTrialRepairInput {
     return {
         todayReceipt: toTodayReceipt(values['today-receipt']),
+        productEdgeDelivery: toProductEdgeDelivery(values['edge-delivery']),
         minWaitMs: Number(values['min-wait']),
         maxWaitMs: Number(values['max-wait']),
         refusedRetryMs: toOptionalMs(values['refused-retry']),
@@ -41,6 +44,10 @@ function toTodayReceipt(value: string): EdgeTrialRepairInput['todayReceipt'] {
     }
     const [timeoutMs, maxAttempts] = value.split('x').map(Number);
     return { timeoutMs: timeoutMs!, maxAttempts: maxAttempts! };
+}
+
+function toProductEdgeDelivery(value: string): EdgeTrialRepairInput['productEdgeDelivery'] {
+    return value === 'off' ? undefined : JSON.parse(value) as object;
 }
 
 function toOptionalMs(value: string): number | undefined {

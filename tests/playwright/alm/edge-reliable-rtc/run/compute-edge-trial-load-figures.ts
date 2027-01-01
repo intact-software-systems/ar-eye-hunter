@@ -3,6 +3,8 @@ import {
     EDGE_TRIAL_CACHED_TYPE_ID,
     EDGE_TRIAL_CONFIRMATION_TYPE_ID,
     EDGE_TRIAL_DATA_TYPE_ID,
+    PRODUCT_EDGE_CONFIRMATION_TYPE,
+    PRODUCT_EDGE_COPY_TYPE,
     type EdgeTrialCacheCounts,
     type EdgeTrialWebSocketDirection
 } from '../edge-trial-contract.ts';
@@ -142,11 +144,12 @@ function sumFrames(
 }
 
 function isDataType(typeId: string): boolean {
-    return typeId === EDGE_TRIAL_DATA_TYPE_ID;
+    return typeId === EDGE_TRIAL_DATA_TYPE_ID || PRODUCT_EDGE_COPY_TYPE.test(typeId);
 }
 
 function isAckType(typeId: string): boolean {
-    return typeId === EDGE_TRIAL_CONFIRMATION_TYPE_ID || CONTROL_ACK_TYPE.test(typeId);
+    return typeId === EDGE_TRIAL_CONFIRMATION_TYPE_ID || CONTROL_ACK_TYPE.test(typeId) ||
+        PRODUCT_EDGE_CONFIRMATION_TYPE.test(typeId);
 }
 
 function isCacheType(typeId: string): boolean {

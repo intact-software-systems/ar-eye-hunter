@@ -1,6 +1,7 @@
 import {
     EDGE_TRIAL_CACHED_TYPE_ID,
     EDGE_TRIAL_DATA_TYPE_ID,
+    PRODUCT_EDGE_COPY_TYPE,
     type EdgeTrialFrameArrived,
     type EdgeTrialFrameSent,
     type EdgeTrialPageRecord
@@ -91,7 +92,11 @@ export function observePeerConnections(): ObservedPeerConnections {
 }
 
 function toTracedFrameId(text: string | ArrayBuffer): string | undefined {
-    if (typeof text !== 'string' || !TRACED_TYPES.includes(TYPE_ID.exec(text)?.[1] ?? '')) {
+    const typeId = typeof text === 'string' ? TYPE_ID.exec(text)?.[1] : undefined;
+    if (
+        typeof text !== 'string' || typeId === undefined ||
+        !(TRACED_TYPES.includes(typeId) || PRODUCT_EDGE_COPY_TYPE.test(typeId))
+    ) {
         return undefined;
     }
     return FRAME_ID.exec(text)?.[1];

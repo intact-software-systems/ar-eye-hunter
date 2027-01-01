@@ -98,6 +98,15 @@ A sixteenth room, 65303 as it is with no core kept busy, had no wait over 3 s an
 - **Browser pages read their inbound work the same way,** in memory and in IndexedDB both by key. That is read only. A page rarely has a backlog, and what it means there was not looked at.
 - The extra load is made by idle loops, not by browsers. All of it is one machine.
 
+## Do the browser pages do the same, and does it matter? What is run
+
+Asked by the coordinating session on 2027-01-01, as pages run in production and the server's memory store does not. **Written and committed before the first of these rooms.**
+
+- **Rooms:** way T at c9bb3445f, ten pages, one slowed, two of four processor cores kept busy, as in the rows with two cores above. Five as it is and five with the memory store of the **pages alone** read oldest first, in turn, on rounds 65302 to 65306.
+- **What decides:** the lost pairs without the slowed page, room by room. The ids differ in every run, so the rooms are not compared in pairs. **The order in the pages matters** when the five rooms with it lost less by a one-sided rank test at 5 %, and half or less in the mean. Else it is not shown.
+- **Told beside it:** lost pairs with the slowed page, wrong `acknowledged`, pairs later than 3 and 8 s, and how long the pages' own rows waited.
+- The rooms above are not counted again.
+
 ## What a repair would be, as advice
 
 Read the inbound worker's pages in the order the rows come due, as D671 ruled for the outbound queue. **D671's own `due` page cannot simply be put in.** It gives only the earliest rows and takes no cursor, while the inbound worker needs one to get past rows that wait for an earlier message or a consumer. Sixteen such rows would hide everything behind them. What ran here is due order with a cursor, in the memory store alone. **It would make the server fair. That it would lose less was not shown.** Browser pages use the same worker, so their stores would have to be looked at too, and the point above about the slowed page. It adds no database write. **The maintainer has not been asked.**

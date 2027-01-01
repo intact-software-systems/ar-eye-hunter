@@ -16,6 +16,8 @@ interface ConfirmationBundle {
 }
 
 const BUNDLE_START = '{"first":';
+/** The product's own edge delivery joins in the same form, under a name. */
+const PRODUCT_BUNDLE_START = '{"type":"edge-confirmations",';
 
 /** In their order. Neighbours whose fields differ, or that fill a frame, go in frames of their own. */
 export function toConfirmationBundles(frames: readonly string[]): readonly string[] {
@@ -49,7 +51,7 @@ export function toConfirmationBundles(frames: readonly string[]): readonly strin
 
 /** Each message as it was before it was joined; any other frame as it is. */
 export function toConfirmationsOfFrame(frame: string): readonly string[] {
-    if (!frame.startsWith(BUNDLE_START)) {
+    if (!frame.startsWith(BUNDLE_START) && !frame.startsWith(PRODUCT_BUNDLE_START)) {
         return [frame];
     }
     const { first, others } = JSON.parse(frame) as unknown as ConfirmationBundle;

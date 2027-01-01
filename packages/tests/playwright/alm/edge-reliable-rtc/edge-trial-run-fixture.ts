@@ -80,6 +80,7 @@ export function createTrialRun(
             maxResends: 3,
             repair: {
                 todayReceipt: undefined,
+                productEdgeDelivery: undefined,
                 minWaitMs: 2_000,
                 maxWaitMs: 2_000,
                 refusedRetryMs: undefined,

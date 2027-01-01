@@ -296,7 +296,10 @@ const page: EdgeTrialPage = {
             password: 'edge-trial-secret',
             displayName: input.pageName
         });
-        await rallar.connect();
+        // A product without the setting passes over it.
+        const { productEdgeDelivery: edgeDelivery } = input.repair;
+        const connectOptions: object = edgeDelivery === undefined ? {} : { edgeDelivery };
+        await rallar.connect(connectOptions);
         sessionId = rallar.session()!.sessionId;
         if (input.createsRoom) {
             await rallar.rooms.create({

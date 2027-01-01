@@ -26,6 +26,9 @@ export const EDGE_TRIAL_CACHED_TYPE_ID = 'edge.trial.cached.v1';
 /** One page's position to one other, as AR Eye Hunter relays it to its director; no arm of the trial carries it. */
 export const EDGE_TRIAL_PROBE_TYPE_ID = 'edge.trial.probe.v1';
 export const EDGE_TRIAL_GLOBAL = 'edgeTrialPage';
+/** What the product's own edge delivery (#1626) sends in place of a room message and of its receipts. */
+export const PRODUCT_EDGE_COPY_TYPE = /^al\.edge\.copy(\.|$)/;
+export const PRODUCT_EDGE_CONFIRMATION_TYPE = /^al\.edge\.confirmation(\.|$)/;
 /** Where the trial's own server serves the page. */
 export const EDGE_TRIAL_PAGE_PORT = 5_199;
 export const EDGE_TRIAL_TTL_MS = 30_000;
@@ -58,6 +61,11 @@ export interface EdgeTrialPageInput {
 export interface EdgeTrialRepairInput {
     /** Today's arms alone: how long each copy waits for its receipt, and how often it is resent. Undefined: as shipped. */
     readonly todayReceipt: { readonly timeoutMs: number; readonly maxAttempts: number; } | undefined;
+    /**
+     * Today's arms alone: the value of the product's setting `rtc.edgeDelivery`, in a product that has it. Undefined:
+     * as shipped, which is off.
+     */
+    readonly productEdgeDelivery: object | undefined;
     /** Bounds of the wait that follows the round trip, from `ackTimeoutMs` on. Both as `ackTimeoutMs`: a fixed wait. */
     readonly minWaitMs: number;
     readonly maxWaitMs: number;

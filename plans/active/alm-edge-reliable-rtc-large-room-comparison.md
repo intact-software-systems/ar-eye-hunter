@@ -991,3 +991,43 @@ Asked by the coordinating session on 2027-01-01, as `main` took changes since 20
 - All of it is one page on one machine, on the good network, and above 30 pages the bench was never compared with a browser.
 
 Raw figures: [`main-2027-01-01.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/main-2027-01-01.csv) for the six rounds and [`chromium-main-2027-01-01.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium-main-2027-01-01.csv) for the 24 replays. One background command reached its time limit during T's round 40203; that piece was thrown away and the round run again in full. Two further rounds of T were started by a misreading and stopped; nothing of them is used.
+
+## The complete edge version beside T, O and M2: what is run and how it is judged
+
+Asked by the coordinating session on 2027-01-01. **Written and committed before the first counted run.** The counted runs begin when #1626 is called frozen; its commit is then named here, and nothing of the ways or the bench is changed after that.
+
+| Way    | Product code, all on `main` at 3393a5016                                                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **T**  | That `main` and nothing else                                                                                                                                        |
+| **O**  | With #1612 at bd3f759b4                                                                                                                                             |
+| **M2** | With `claude/alm-resend-wait-trial` at afa204caa and its `m.patch`: O, whose resend goes only to who is missing, after 0.5 s and the round trip, and ends after 8 s |
+| **X**  | With #1626, its setting `rtc.edgeDelivery` at its own default. The two ends own delivery, as in EB, finished as product code                                        |
+
+- **One harness for all four:** the one of this branch. It got one option, which gives the page's `connect` the value of that setting, and it counts X's frames as copies and confirmations. Every way sends with the same arm, `today-fallback`.
+- **T is not quite the T judged before.** That one held this branch's rule of one path (D1370), which `main` does not have.
+- If a corrected M2 comes before its first counted run, it takes M2's place. If it comes later, it gets a part of its own.
+
+**Runs.** 200 bytes, 90 s of sending and 32 s after it, a mean stay of 10 minutes, the whole room about one message a second unless said. All ways on the same rounds, which none of them has run before:
+
+| Cell | Network     | Pages | Who sends             | Rounds                               |
+| ---- | ----------- | ----: | --------------------- | ------------------------------------ |
+| 1    | Good        |   100 | one                   | 40205 to 40207, then 40208 and 40209 |
+| 2    | Good        |   100 | all, each every 100 s | 40215 to 40217                       |
+| 3    | Mobile-like |    30 | all, each every 30 s  | 40015 to 40017, then 40018 and 40019 |
+| 4    | Mobile-like |    30 | one                   | 40005 to 40007                       |
+
+Round by round, and in a round the ways in an order that turns by one. First the three rounds of every cell, then the others. A void round is replaced as in stage 2.
+
+**Chromium:** the common page of the first round of cell 1, by the rule used before (the highest sum of each way's share of its highest), all four ways in turn, three runs each, the machine otherwise idle. If that page is not among the two busiest of a way, that way's own busiest page is replayed too, and told beside it.
+
+**Marks**
+
+1. **Truth.** No pair missed or given twice, and no wrong `acknowledged`, in any round. A case is traced before it is held against a way.
+2. **The limit:** the busiest page under 94 kB a second in every round of cells 1 and 2. Past it in every round of a cell: not good enough there. Else: on both sides.
+3. **The processor:** in at least two of three replays 95 % of the confirmations due are sent in time and half of the messages have their last one within 500 ms.
+4. **A way holds at 100 pages** when 1, 2 and 3 say so.
+5. **Lighter:** of two ways one is lighter in a cell when its busiest page is lighter in every round, in all five where there are five, and by a tenth or more in the mean. With three rounds it is called "lighter in three rounds", since chance gives that once in four. Else they are close. RTC bytes of the whole room are told beside it in the same way.
+6. Lateness is told and not judged. On mobile-like the bench has the network's delay and loss but no slow processor.
+7. Where two ways hold and are close, the plan's rule for the simpler one applies. This page does not judge simplicity.
+
+**What it cannot say:** above 30 pages the bench was never compared with a browser; the good network's rooms say nothing about bad ones at 100; one page in Chromium is one page.
