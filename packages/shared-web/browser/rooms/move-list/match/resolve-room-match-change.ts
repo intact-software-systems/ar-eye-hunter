@@ -12,11 +12,8 @@ import {
     type RoomMatchState
 } from './room-match-state.ts';
 
-/** What a match asks of its list. */
-export type RoomMatchChange = RoomMoveListChange;
-
 /** The one change that the list still needs from this page, or null. */
-export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMatchChange | null {
+export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMoveListChange | null {
     const { principalId, isPlayer, isFull, list, moves, ownChange } = state;
     const { matchId, rulesId } = rules;
     const listId = resolveRoomMatchListId(state, rules);

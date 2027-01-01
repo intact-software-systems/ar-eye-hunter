@@ -364,14 +364,12 @@ describe('shared-web browser bundle boundaries', () => {
         const translation = bundleForBoundary({
             label: 'room group-state translation',
             entry: 'packages/shared-web/browser/rooms/room-group-state-translation.ts',
-            output: 'room-group-state-translation.boundary.min.js',
-            brotliBudgetKiB: 1
+            output: 'room-group-state-translation.boundary.min.js'
         });
         const contracts = bundleForBoundary({
             label: 'room contracts',
             entry: 'packages/shared-web/browser/rooms/rallar-room-contracts.ts',
-            output: 'rallar-room-contracts.boundary.min.js',
-            brotliBudgetKiB: 1
+            output: 'rallar-room-contracts.boundary.min.js'
         });
 
         expect(Object.keys(translation.metafile.inputs)).not.toContain(

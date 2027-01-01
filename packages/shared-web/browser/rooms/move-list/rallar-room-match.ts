@@ -15,7 +15,7 @@ import { explicitRoomRef } from '../../state-read/observed-room.ts';
 import type { GroupSnapshot } from '../room-group-state-translation.ts';
 import { toObservedRoomPresence } from './host/to-observed-room-presence.ts';
 import { computeRoomMatchView, type RoomMatchView } from './match/compute-room-match-view.ts';
-import { resolveRoomMatchChange, type RoomMatchChange } from './match/resolve-room-match-change.ts';
+import { resolveRoomMatchChange } from './match/resolve-room-match-change.ts';
 import { RoomMatchRequest } from './match/room-match-request.ts';
 import {
     NO_ROOM_MATCH_STATE,
@@ -30,7 +30,7 @@ import { RallarRoomMoveList } from './rallar-room-move-list.ts';
 
 export namespace RallarRoomMatch {
     export interface Dependencies {
-        readonly list: Pick<RallarRoomMoveList, RoomMatchChange['action'] | 'readShare' | 'watch' | 'close'>;
+        readonly list: Pick<RallarRoomMoveList, RoomMoveListChange['action'] | 'readShare' | 'watch' | 'close'>;
         readonly timers: Timers;
         readonly session: () => AuthSession | undefined;
         readonly readSnapshot: () => GroupSnapshot | undefined;

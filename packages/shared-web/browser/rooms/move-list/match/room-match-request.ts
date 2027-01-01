@@ -7,12 +7,11 @@ import { isDefinitiveApiMutationFailure } from '../../../api/is-definitive-api-m
 import type { RallarRoomMoveList } from '../rallar-room-move-list.ts';
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
 import { DueAttempts } from './due-attempts.ts';
-import type { RoomMatchChange } from './resolve-room-match-change.ts';
 
 const ANSWER_WAIT_MS = 10_000;
 
 export namespace RoomMatchRequest {
-    export type List = Pick<RallarRoomMoveList, RoomMatchChange['action']>;
+    export type List = Pick<RallarRoomMoveList, RoomMoveListChange['action']>;
 
     export interface Dependencies {
         readonly list: RoomMatchRequest.List;
@@ -27,10 +26,10 @@ export namespace RoomMatchRequest {
 /** Sends the list the change it still needs until the list takes it. */
 export class RoomMatchRequest {
     private readonly dependencies: RoomMatchRequest.Dependencies;
-    private readonly attempts: DueAttempts<RoomMatchChange>;
+    private readonly attempts: DueAttempts<RoomMoveListChange>;
     private readonly stopped = new AbortController();
     /** A change keeps its request ID until it is answered or has failed for good, so it counts once. */
-    private unanswered: { readonly change: RoomMatchChange; readonly requestId: string; } | null = null;
+    private unanswered: { readonly change: RoomMoveListChange; readonly requestId: string; } | null = null;
 
     constructor(dependencies: RoomMatchRequest.Dependencies) {
         this.dependencies = dependencies;
@@ -38,7 +37,7 @@ export class RoomMatchRequest {
     }
 
     /** Null once the list needs nothing. */
-    setDue(change: RoomMatchChange | null): void {
+    setDue(change: RoomMoveListChange | null): void {
         this.attempts.setDue(change);
     }
 
@@ -47,7 +46,7 @@ export class RoomMatchRequest {
         this.stopped.abort();
     }
 
-    private async send(change: RoomMatchChange): Promise<boolean> {
+    private async send(change: RoomMoveListChange): Promise<boolean> {
         if (this.unanswered === null || !jsonEquals(this.unanswered.change, change)) {
             this.unanswered = { change, requestId: crypto.randomUUID() };
         }
@@ -69,7 +68,7 @@ export class RoomMatchRequest {
 
     /** Null when no answer came in time. */
     private async readAnswer(
-        change: RoomMatchChange,
+        change: RoomMoveListChange,
         requestId: string
     ): Promise<RoomMoveListChange.Outcome | null> {
         const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(ANSWER_WAIT_MS)]);
@@ -91,7 +90,7 @@ export class RoomMatchRequest {
 
 function writeRoomMatchChange(
     list: RoomMatchRequest.List,
-    change: RoomMatchChange,
+    change: RoomMoveListChange,
     options: { readonly requestId: string; readonly signal: AbortSignal; }
 ): Promise<RoomMoveListChange.Outcome | RoomMoveListPlace.Unanswered> {
     switch (change.action) {

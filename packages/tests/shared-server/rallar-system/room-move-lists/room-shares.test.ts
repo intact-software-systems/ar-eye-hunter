@@ -1,5 +1,6 @@
 import type { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { ROOM_MOVES_NAMESPACE, ROOM_SHARES_NAMESPACE } from '@shared-server/rallar-system/room-move-lists/room-move-list-storage.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -210,7 +211,7 @@ describe('reading a share', () => {
 
 describe('the rows of a deal', () => {
     /** Runs `change` between the last read of a deal or a pass and its write, once. */
-    function changeAfterRead(method: 'findList' | 'findListWithShares', change: () => Promise<unknown>): void {
+    function changeAfterRead(method: 'findList' | 'findListWithShares', change: () => Promise<RoomMoveListChange.Outcome | void>): void {
         const read = room.moveLists[method].bind(room.moveLists) as RoomMoveListRepository['findListWithShares'];
         vi.spyOn(room.moveLists, method).mockImplementationOnce(async (...asked: Parameters<typeof read>) => {
             const found = await read(...asked);
