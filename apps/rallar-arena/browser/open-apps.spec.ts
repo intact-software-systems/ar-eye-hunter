@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test';
 
+import { publicRoot } from '../../../scripts/public-apps/public-root.ts';
 import type { PublicApp } from '../../../scripts/public-apps/read-public-apps.ts';
 
 test.use({ javaScriptEnabled: false });
 
 const destinations = [
-    { name: 'AR Eye Hunter', href: 'https://ar-eye-hunter.intact-software-systems.workers.dev/' },
-    { name: 'Grumpy Town', href: 'https://grumpy-town.intact-software-systems.workers.dev/' },
-    { name: 'Fjordfall', href: 'https://fjordfall.intact-software-systems.workers.dev/' },
-    { name: 'Dropworks', href: 'https://dropworks.intact-software-systems.workers.dev/' },
-    { name: 'Rallar Table', href: 'https://rallar-table.intact-software-systems.workers.dev/' },
-    { name: 'Relic Hunters', href: 'https://relic-hunters-v1.intact-software-systems.workers.dev/' }
+    { name: 'AR Eye Hunter', href: publicRoot('ar-eye-hunter') },
+    { name: 'Grumpy Town', href: publicRoot('grumpy-town') },
+    { name: 'Fjordfall', href: publicRoot('fjordfall') },
+    { name: 'Dropworks', href: publicRoot('dropworks') },
+    { name: 'Rallar Table', href: publicRoot('rallar-table') },
+    { name: 'Relic Hunters', href: publicRoot('relic-hunters-v1') }
 ];
 
 test('open each app and return to the directory with scripts and APIs unavailable', async ({ page, baseURL, hasTouch, request: client }) => {

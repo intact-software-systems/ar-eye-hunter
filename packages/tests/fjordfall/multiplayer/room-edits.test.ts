@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { absentSender } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
@@ -14,13 +14,19 @@ import {
 import { receiveRoomView } from '../../../../apps/fjordfall/src/world/studio/receive-room-view.ts';
 
 const world = createWorld('shared');
-function editor() {
+const nothingNew = () => ({ updates: 1, parts: 1 });
+function editor(arrived = nothingNew) {
     const messages: RoomChange[] = [];
     const proposals: Proposal[] = [];
     let head: Revision = { world, revision: 1, author: 'seed' };
-    const edits = new RoomEdits(() => head, async (proposal) => {
-        proposals.push(proposal);
-    }, (change) => messages.push(change));
+    const edits = new RoomEdits(
+        () => head,
+        async (proposal) => {
+            proposals.push(proposal);
+        },
+        (change) => messages.push(change),
+        arrived
+    );
     return {
         edits,
         messages,
@@ -50,12 +56,17 @@ it('sends an edit again that could not reach the host, or came before the host s
     const messages: RoomChange[] = [];
     const sent: string[] = [];
     const head: Revision = { world, revision: 1, author: 'seed' };
-    const edits = new RoomEdits(() => head, async (proposal) => {
-        sent.push(proposal.id);
-        if (sent.length === 1) {
-            throw new Error('Edit not delivered.');
-        }
-    }, (change) => messages.push(change));
+    const edits = new RoomEdits(
+        () => head,
+        async (proposal) => {
+            sent.push(proposal.id);
+            if (sent.length === 1) {
+                throw new Error('Edit not delivered.');
+            }
+        },
+        (change) => messages.push(change),
+        nothingNew
+    );
     edits.edit({ ...world, name: 'Mine' });
     await expect.poll(() => sent.length).toBe(1);
     await Promise.resolve();
@@ -69,17 +80,23 @@ it('sends an edit again that could not reach the host, or came before the host s
     expect(sent).toEqual([sent[0], sent[0], sent[0]]);
     expect(messages).toEqual([]);
     expect(edits.saving).toBe(true);
+    await Promise.resolve();
     edits.expire(Infinity);
     expect(messages.at(-1)?.notice).toContain('Edit unconfirmed');
 });
 it('waits until a large edit has gone out before it sends the edit again', async () => {
     const sends: PromiseWithResolvers<void>[] = [];
     let id = '';
-    const edits = new RoomEdits(() => ({ world, revision: 1, author: 'seed' }), (proposal) => {
-        id = proposal.id;
-        sends.push(Promise.withResolvers<void>());
-        return sends.at(-1)!.promise;
-    }, () => {});
+    const edits = new RoomEdits(
+        () => ({ world, revision: 1, author: 'seed' }),
+        (proposal) => {
+            id = proposal.id;
+            sends.push(Promise.withResolvers<void>());
+            return sends.at(-1)!.promise;
+        },
+        () => {},
+        nothingNew
+    );
     edits.edit({ ...world, name: 'Mine' });
     await expect.poll(() => sends.length).toBe(1);
     edits.verdict({ id, error: absentSender, revision: 1 });
@@ -149,6 +166,59 @@ it('allows time for owner review only for the pending workshop submission', asyn
     edits.expire(start + 75000);
     expect(edits.saving).toBe(false);
     expect(edits.waitingForOwner).toBe(false);
+});
+
+it.each([
+    { room: 'nothing of a small drawing arrives', parts: 1, arriving: false, afterS: 9 },
+    { room: 'nothing of a large drawing arrives', parts: 100, arriving: false, afterS: 38 },
+    { room: 'a large drawing keeps arriving', parts: 100, arriving: true, afterS: 120 }
+])('tells a guest after $afterS s that an edit is unconfirmed while $room', async ({ parts, arriving, afterS }) => {
+    let updates = 1;
+    const { edits, messages, proposals } = editor(() => ({ updates: arriving ? updates++ : updates, parts }));
+    edits.edit({ ...world, name: 'Mine' });
+    await expect.poll(() => proposals.length).toBe(1);
+    const start = performance.now();
+    for (let second = 1; second < afterS; second++) {
+        edits.expire(start + second * 1000 - 500);
+    }
+    expect(messages).toEqual([]);
+    edits.expire(start + afterS * 1000 + 500);
+    expect(messages.at(-1)?.notice).toContain('Edit unconfirmed');
+});
+
+it('gives a guest whose large edit went out slowly the whole time for its confirmation', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const sent = Promise.withResolvers<void>();
+    const messages: RoomChange[] = [];
+    let sending = false;
+    const edits = new RoomEdits(
+        () => ({ world, revision: 1, author: 'seed' }),
+        () => {
+            sending = true;
+            return sent.promise;
+        },
+        (change) => messages.push(change),
+        nothingNew
+    );
+    try {
+        edits.edit({ ...world, name: 'Mine' });
+        await vi.waitUntil(() => sending);
+        vi.advanceTimersByTime(60_000);
+        edits.expire(performance.now());
+        sent.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        vi.advanceTimersByTime(8000);
+        edits.expire(performance.now());
+        expect(messages).toEqual([]);
+        vi.advanceTimersByTime(1500);
+        edits.expire(performance.now());
+        expect(messages.at(-1)?.notice).toContain('Edit unconfirmed');
+    }
+    finally {
+        vi.useRealTimers();
+    }
 });
 
 it('confirms a workshop edit only when publication reaches its accepted version', async () => {

@@ -1437,8 +1437,10 @@ A gift grants no permission to edit the original or join a room.
    part of your stroke, Undo skips that stroke and explains why. In Build, two
    artists can choose the same creation and paint different blocks. If a friend
    repaints your block, their edit stays even if they choose your original colour.
-   In Draw and Build, wait for the room to confirm an edit before using Undo
-   or Redo. If the room misses updates and cannot tell who changed a pixel or
+   You can go on drawing and painting while the room saves an edit, and take
+   back at once what you did meanwhile. To undo the edit itself, wait until the
+   room has it. **Edit creation**, **Enter world** and **Restore version** wait
+   for it too, because they start from the version everyone has. If the room misses updates and cannot tell who changed a pixel or
    block, it skips the uncertain edit and explains why. Draft history in
    Create stays private. Shared history is local to the current visit and
    resets after rejected edits or connection loss.
@@ -1458,7 +1460,7 @@ A gift grants no permission to edit the original or join a room.
 
    Release to apply the whole stroke. One **Undo** reverses it. If a friend
    changes a different block while you draw, both strokes can stay. If the
-   strokes conflict or the room advances by two or more edits while you draw,
+   strokes conflict or friends change the room two or more times while you draw,
    check what changed and try again.
 
    The owner can open **Worlds → Room versions** outside Play to preview or
@@ -1489,13 +1491,20 @@ A gift grants no permission to edit the original or join a room.
    The point stays put when the sender moves. New messages leave your route
    alone until you choose another. Clear it with **×** or reset the round.
 5. Keep the host tab active. Choose **Worlds → Save local copy** to keep
-   the current accepted version on this device, even after a disconnect.
+   what you see on this device, even after a disconnect: the room's current
+   version and your latest changes, also those the room has not saved yet.
    The saved version stays independent of private library links, drafts
    and later room edits. A newer version can be saved as another project.
    **Worlds → Export** downloads a file instead.
    After a lost connection the page returns to the room by itself. Building waits
-   until then, and an edit that was still being saved can be lost. The host's round
-   goes on in the host's tab, and guests come back into it.
+   until then. A guest's edit that was still being saved can be lost. A host's edit goes
+   on after the return. The host's round goes on in the host's tab, and guests come back
+   into it.
+   If the server saves nothing for over half a minute, the host is told that the
+   connection is lost. Save a copy or export then: both hold your latest changes.
+   A world with very much painted detail can take up to half a minute to reach your
+   friends. Go on drawing: what you do meanwhile follows with the next version.
+   A guest who leaves within a few seconds of a very detailed edit can lose it.
    **Leave room** restores the private studio. If the page says to leave, rejoin with
    the same account and code while the original host is present. If the host leaves,
    export the last copy and share it again as a new room.

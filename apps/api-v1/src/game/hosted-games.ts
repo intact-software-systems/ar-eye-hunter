@@ -2,7 +2,7 @@ import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-da
 import type { TemporaryGame } from '@shared-server/game/temporary-game.ts';
 import { decodeTemporaryRoomPolicy, type TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 
-import { publicRoot } from '../../../../scripts/public-apps/public-root.ts';
+import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
 import { publicDescription } from '../../../rallar-cards/public-description.ts';
 import { eightsGame } from '../../../rallar-cards/server/eights-game.ts';
 import { heartsGame } from '../../../rallar-cards/server/hearts-game.ts';
@@ -23,14 +23,15 @@ export interface HostedGame {
     install(api: ConfiguredApi): void;
 }
 
-export const gameOrigins = {
-    night: new URL(publicRoot('rallar-game-night')).origin,
-    table: new URL(publicRoot(checkersCourt.binding.applicationId)).origin,
-    cards: new URL(publicRoot(heartsGame.binding.applicationId)).origin,
-    party: new URL(publicRoot(triviaGame.binding.applicationId)).origin
-};
+const night = publicOrigins('rallar-game-night');
+const table = publicOrigins(checkersCourt.binding.applicationId);
+const cards = publicOrigins(heartsGame.binding.applicationId);
+const party = publicOrigins(triviaGame.binding.applicationId);
 
-export const gameNight = nightEventPolicy(gameOrigins);
+export const gameOrigins = [...night, ...table, ...cards, ...party];
+
+// A launch starts and ends on the public address only, so Game Night on its workers.dev address is refused one.
+export const gameNight = nightEventPolicy({ night: night[0], table: table[0], cards: cards[0], party: party[0] });
 
 export const hostedGames: readonly HostedGame[] = [
     { binding: checkersCourt.binding, install: (api) => installTemporaryGame(api, checkersCourt) },

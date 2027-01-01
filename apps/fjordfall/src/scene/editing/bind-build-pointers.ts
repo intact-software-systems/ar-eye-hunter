@@ -44,7 +44,6 @@ interface BuildAimStudio extends Pick<Studio, 'snapshot'> {
     readonly room?: {
         readonly offline: boolean;
         readonly pointers: Pick<RoomPointers, 'pointFace'>;
-        readonly edits: { readonly saving: boolean; };
     };
 }
 
@@ -152,7 +151,7 @@ function pickBuildFace(event: PointerEvent, scene: Pick<FjordScene, 'pick'>, stu
     const { tool, selected } = view;
     if (
         event.shiftKey || view.mode !== 'Build' || !selected || view.pending || view.testing ||
-        view.target || view.multi || view.partTool || view.terrainTool || studio.room?.edits.saving ||
+        view.target || view.multi || view.partTool || view.terrainTool ||
         (tool !== 'Paint' && tool !== 'Add' && tool !== 'Remove')
     ) {
         return;

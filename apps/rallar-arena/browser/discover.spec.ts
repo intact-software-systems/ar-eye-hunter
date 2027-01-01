@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-const table = 'https://rallar-table.intact-software-systems.workers.dev/';
-const relic = 'https://relic-hunters-v1.intact-software-systems.workers.dev/';
-const eye = 'https://ar-eye-hunter.intact-software-systems.workers.dev/';
+import { publicRoot } from '../../../scripts/public-apps/public-root.ts';
+
+const table = publicRoot('rallar-table');
+const relic = publicRoot('relic-hunters-v1');
+const eye = publicRoot('ar-eye-hunter');
 
 test(
     'anonymous discovery stays local, launches only approved roots and restores the filtered link',
