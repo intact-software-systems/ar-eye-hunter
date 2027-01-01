@@ -54,6 +54,10 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         expected: { values: ['RallarRoomMove'], types: [], starExports: [], namespaceExports: [] }
     },
     {
+        filePath: 'packages/shared-web/browser/rooms/move-list/rallar-room-move-list.ts',
+        expected: { values: ['RallarRoomMoveList'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
         filePath: 'packages/shared-web/browser/rooms/directory/rallar-room-directory.ts',
         expected: { values: ['RallarRoomDirectory'], types: [], starExports: [], namespaceExports: [] }
     },

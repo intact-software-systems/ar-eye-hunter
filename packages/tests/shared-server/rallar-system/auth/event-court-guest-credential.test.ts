@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { resolveRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
+import { resolveRoomGuestSeat } from '@shared/api/room-guests/room-guest-seat.ts';
 import { readRoomGuestCredential, toEventCourtGuestCredential, toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { createGroupSnapshot } from '../group-state/snapshot/group-state-snapshot-test-fixtures.ts';
 
