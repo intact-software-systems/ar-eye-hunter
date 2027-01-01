@@ -12,6 +12,7 @@ import {
 } from 'vitest';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
@@ -22,6 +23,7 @@ import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
 import { canStartArenaMatch } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-match-start.ts';
 import type { ArenaPageClock } from '../../../apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts';
 import type { ArenaConnection, MatchDelivery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
@@ -45,6 +47,8 @@ vi.mock('../../../apps/ar-eye-hunter-v1/src/game/babylon-arena.tsx', () => ({
 vi.mock('../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts', () => ({
     useRallarArena: () => mockArena.current
 }));
+
+const STILL_TRYING = 'No connection to the room right now. Still trying to connect you…';
 
 /** This page directs its room, and its director heartbeat is fresh. */
 const HOSTING = {
@@ -95,7 +99,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
     });
 
-    it('says on its link chip and over its running arena that a socket closed for 7 s reconnects, and changes nothing else', async () => {
+    it('says on its link chip and over its running arena that a socket closed for 7 s reconnects, and changes nothing else outside its entry panel', async () => {
         const ws = await renderAppWithSocket();
         const before = readScreenWithoutLinkState();
         await act(async () => ws.publish(WS_STATUS.dropped));
@@ -120,6 +124,65 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         await passTime(60_000);
 
         expect(readLinkChip()).toEqual({ label: 'solo', tone: 'live' });
+    });
+
+    it('says in its entry panel, from the moment its link chip does, that it is still trying while its socket reconnects', async () => {
+        await chooseArena('join');
+        const ws = await renderAppWithSocket();
+        expect(readEntryPanel()).toEqual(['Entered arena-1.']);
+        await act(async () => ws.publish(WS_STATUS.dropped));
+        await passTime(6_999);
+        expect(readEntryPanel()).toEqual(['Entered arena-1.']);
+
+        await passTime(1);
+        expect(readLinkChip().label).toBe('Rejoining arena...');
+        expect(readEntryPanel()).toEqual([STILL_TRYING]);
+
+        await act(async () => ws.publish(WS_STATUS.open));
+        expect(readEntryPanel()).toEqual(['Entered arena-1.']);
+    });
+
+    it('goes on saying in its entry panel that its player is in the arena after a drop shorter than 7 s', async () => {
+        await chooseArena('join');
+        const ws = await renderAppWithSocket();
+        await act(async () => ws.publish(WS_STATUS.dropped));
+        await passTime(6_999);
+        await act(async () => ws.publish(WS_STATUS.open));
+        await passTime(60_000);
+
+        expect(readEntryPanel()).toEqual(['Entered arena-1.']);
+    });
+
+    it.each([
+        {
+            entry: 'a failed entry, which the page does not try again by itself,',
+            failure: new TypeError('Failed to fetch'),
+            told: 'Could not enter the room. Check your connection and retry.'
+        },
+        {
+            entry: 'a refusal',
+            failure: new ApiHttpError('PUT', '/groups/arena-1', 403, 'Refused'),
+            told: 'Room entry was denied. Check that the room and invitation or code are still valid.'
+        }
+    ])('keeps $entry and its retry button while its socket reconnects', async ({ failure, told }) => {
+        await chooseArena('join', failure);
+        const ws = await renderAppWithSocket();
+        await act(async () => ws.publish(WS_STATUS.dropped));
+        await passTime(7_000);
+
+        expect(readLinkChip().label).toBe('Rejoining arena...');
+        expect(readEntryPanel()).toEqual(['Room destination: arena-1', told]);
+        expect(findButton('Retry room entry').disabled).toBe(false);
+    });
+
+    it('says nothing of a room in its entry panel while its socket reconnects and its player previews a session', async () => {
+        await chooseArena('preview-session');
+        const ws = await renderAppWithSocket();
+        await act(async () => ws.publish(WS_STATUS.dropped));
+        await passTime(7_000);
+
+        expect(readLinkChip().label).toBe('Rejoining arena...');
+        expect(readEntryPanel()).toEqual(['Room destination: arena-1']);
     });
 
     it.each([10_000, -10_000])('counts the match down by the server while its device is %d ms ahead', async (deviceAheadMs) => {
@@ -469,6 +532,37 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         await act(async () => findButton('Diag').click());
         expect(findButton('Copy JSON')).toBeDefined();
     });
+
+    /** The page's own room entry, as it stands once its player chose the arena and the server answered. */
+    async function chooseArena(intent: 'join' | 'preview-session', failure?: Error): Promise<void> {
+        const session = vi.spyOn(rallar, 'session').mockReturnValue(mockArena.current?.session);
+        const join = vi.spyOn(rallar.rooms, 'join');
+        if (failure) {
+            join.mockRejectedValue(failure);
+        }
+        else {
+            join.mockResolvedValue(createArenaRoomSnapshot());
+        }
+        onTestFinished(() => {
+            arenaRoomEntry.cancel();
+            arenaRoomEntry.stop();
+        });
+        arenaRoomEntry.start();
+        arenaRoomEntry.enter({
+            intent,
+            roomRef: { ...ARENA_ROOM_SCOPE, groupId: 'arena-1' },
+            joinCode: null,
+            participation: 'preserve'
+        });
+        await arenaRoomEntry.resume();
+        // The page's other panels would read from the server with it.
+        session.mockRestore();
+    }
+
+    /** What the entry panel itself says, without its form and its lists. */
+    function readEntryPanel(): readonly (string | null)[] {
+        return [...container.querySelectorAll('[aria-label="Shared room entry"] > p')].map((text) => text.textContent);
+    }
 
     /** The app over a page whose socket the test drops and reopens. */
     async function renderAppWithSocket(): Promise<SwitchableWsStatus> {

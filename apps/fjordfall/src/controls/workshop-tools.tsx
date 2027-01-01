@@ -1,5 +1,16 @@
-import { Check, ChevronDown, Hammer, MapPin } from 'lucide-react';
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    Check,
+    ChevronDown,
+    Hammer,
+    MapPin
+} from 'lucide-react';
+import {
+    useContext,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import { LifeTools } from '../abilities/life-tools.tsx';
@@ -29,7 +40,7 @@ import { placeDraft } from './actions/place-draft.ts';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
-import { ShapeHandle } from './profiles/shape-handle.tsx';
+import { SculptButton } from './profiles/sculpt-tools.tsx';
 import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { Reshape } from './reshape.tsx';
 import type { Panel, WorkshopProps } from './workshop-panel.tsx';
@@ -96,6 +107,7 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
             actions={
                 <div ref={choices} className="shape-choices">
                     {!studio.room && <SpatialDrawing {...focus} />}
+                    {!studio.room && <SculptButton compact={false} />}
                     {round && <button onClick={() => studio.outline('try shapes')}>Change shape</button>}
                     <button aria-expanded={details} onClick={() => showDetails(!details)}>
                         Edit details <ChevronDown aria-hidden="true" />
@@ -112,7 +124,6 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
             {details && (
                 <>
                     <div className="shape-actions" role="group" aria-label="Shape by hand">
-                        {!studio.room && <ShapeHandle {...focus} />}
                         {!studio.room && <Reshape {...focus} start="Stretch" />}
                         <button onClick={() => choose('Sculpt')}>
                             <Hammer />Sculpt
@@ -214,18 +225,17 @@ function NewCreationActions(
     { studio, item, buildSpot, audio }: Pick<WorkshopProps, 'audio' | 'studio' | 'item' | 'buildSpot'>
 ) {
     const goal = useContext(ChallengeGoalContext);
-    const placeFirst = !!(studio.room || goal || item.swim || item.behavior || item.abilities?.enabled.length);
     return (
         <>
             {!studio.room && (
                 <>
-                    <SwimWorkshop audio={audio} studio={studio} item={item} playFirst={!placeFirst} />
+                    <SwimWorkshop audio={audio} studio={studio} item={item} />
                     <WorkshopDestination studio={studio} item={item} />
                 </>
             )}
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
-                className={placeFirst ? 'primary' : undefined}
+                className="primary"
                 onClick={() => placeDraft(studio, item, buildSpot)}
             >
                 <MapPin aria-hidden="true" />
@@ -237,15 +247,19 @@ function NewCreationActions(
 
 function StrokeTools({ studio, item, finishKept }: Pick<ToolsProps, 'studio' | 'item' | 'finishKept'>) {
     const focus = { studio, item };
-    const { tool } = studio.snapshot();
+    const { tool, brush } = studio.snapshot();
     return (
         <>
+            {tool === 'Paint' && !studio.room && (
+                <div className="paint-previews" role="group" aria-label="Preview a look">
+                    <FinishDrawing {...focus} kept={finishKept} />
+                    <MagicPaint {...focus} />
+                </div>
+            )}
             <BrushTools studio={studio} />
-            {tool === 'Add' && !localSculptName(studio.snapshot().brush.shape) && <Swatches studio={studio} />}
+            {tool === 'Add' && !localSculptName(brush.shape) && <Swatches studio={studio} />}
             {tool === 'Paint' && (
                 <>
-                    {!studio.room && <FinishDrawing {...focus} kept={finishKept} />}
-                    {!studio.room && <MagicPaint {...focus} />}
                     <PatternStudio studio={studio} />
                     <SurfaceEditor {...focus} />
                 </>

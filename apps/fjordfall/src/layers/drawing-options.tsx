@@ -11,6 +11,7 @@ export interface DrawingOptions {
     readonly width: number;
     readonly symmetry: typeof symmetries[number];
     readonly grid: boolean;
+    readonly snap: boolean;
     readonly lightPaper: boolean;
     readonly live: boolean;
     readonly steady: boolean;

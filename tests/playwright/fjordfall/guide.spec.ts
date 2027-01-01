@@ -44,6 +44,11 @@ test('a narrow field guide shows a legible demonstration and releases it on clos
     await button(page, 'Help').click();
     const demo = page.getByRole('img', { name: 'Companion demonstration', includeHidden: true });
     expect((await demo.boundingBox())!.width).toBeGreaterThanOrEqual(72);
+    const guide = page.getByRole('dialog', { name: 'Field guide' });
+    await guide.getByRole('searchbox').fill('Draw in 3D');
+    await expect(guide).toContainText(/Pencil.*Pull.*Undo.*Done/, { timeout: 2000 });
+    await guide.getByRole('searchbox').clear();
+    await expect(demo).toBeVisible();
     await button(page, 'Close guide').click();
     await expect(demo).toHaveCount(0, { timeout: 1000 });
 });

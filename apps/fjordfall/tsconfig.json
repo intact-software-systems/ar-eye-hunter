@@ -8,6 +8,7 @@
     "strict": true,
     "jsx": "react-jsx",
     "paths": {
+      "@shared-react/*": ["../../packages/shared-react/*"],
       "@shared-web/*": ["../../packages/shared-web/*"],
       "@shared-graph/*": ["../../packages/shared-graph/*"],
       "@shared/*": ["../../packages/shared/*"]

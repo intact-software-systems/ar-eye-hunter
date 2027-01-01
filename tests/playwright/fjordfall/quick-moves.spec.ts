@@ -9,13 +9,8 @@ test('Powers points to swimming and the trout highlights Swim now in the startin
         await button(page, name).click();
     }
     const life = button(page, 'Play in world');
-    await expect(life).toHaveClass(/primary/);
-    await expect(life.locator('small')).toHaveCSS(
-        'color',
-        await life.evaluate((button) => getComputedStyle(button).color)
-    );
-    await expect(button(page, 'Choose spot')).not.toHaveClass(/primary/);
-    await expect.soft(life).toContainText('Preview moves', { useInnerText: true, timeout: 2000 });
+    await expect(life).not.toHaveClass(/primary/);
+    await expect(button(page, 'Choose spot')).toHaveClass(/primary/);
     await expect.soft(life).toHaveAccessibleDescription(/Preview.*Swim.*Fly.*Drive/, { timeout: 2000 });
     await expect(button(page, 'Test as is')).toBeVisible({ timeout: 2000 });
     await life.click();

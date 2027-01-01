@@ -11,10 +11,10 @@ import { validateMixedRtcRunId } from '../../../../packages/shared-test/rallar-b
 import { computeGithubShardReport } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-github-shard-report.ts';
 import { jsonEquals } from '../../../../packages/shared/repository/state-utils.ts';
 
-const [runId, root, github] = process.argv.slice(2);
-const fleet = computeMixedFleet(github, github);
-if (!fleet || fleet.total <= 30 || validateMixedRtcRunId(runId).length || !root || process.argv.length !== 5) {
-    console.error('Expected a sharded run ID, root directory and GitHub fleet size.');
+const [runId, root, github, total] = process.argv.slice(2);
+const fleet = computeMixedFleet(github, String(Number(total) - Number(github)));
+if (!fleet || fleet.total <= 30 || validateMixedRtcRunId(runId).length || !root || process.argv.length !== 6) {
+    console.error('Expected a sharded run ID, root directory, GitHub count and total.');
     process.exit(2);
 }
 

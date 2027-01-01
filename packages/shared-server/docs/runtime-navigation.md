@@ -199,7 +199,7 @@ D1426), for all its recipients at once and with no turn behind another message. 
 topic does not allow it or it asks for more than that path does, which needs no room read; the delivery then uses the same
 remembered room, and the topic's own listeners run after the write, not awaited. It is counted in `fastMessages`.
 
-A live value, which is a best-effort, volatile, latest-wins message, goes the same way without a permission (D1518). The router
+A live value, which is a best-effort, volatile, latest-wins message, goes the same way without a permission (D1521). The router
 decides it in `is-rallar-server-ws-direct-live-value.ts`; a value that the topic, a proxy rule or its own settings need handled
 first takes the path below.
 

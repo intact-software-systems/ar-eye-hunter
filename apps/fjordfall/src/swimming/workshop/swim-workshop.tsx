@@ -31,7 +31,6 @@ import {
 import './swim-workshop.css';
 
 export interface WorkshopProps {
-    readonly playFirst?: boolean;
     readonly audio: SoundBank;
     readonly studio: Studio;
     readonly item: WorldObject;
@@ -61,35 +60,22 @@ export interface DraftProps extends WorkshopProps {
 
 function DraftWorkshop(props: DraftProps) {
     const { session, dialog, show, editing, loading, parked, reset, closeWorkshop } = useWorkshopDialog(props);
-    const moves = 'Swim · Fly · Drive';
     return (
         <>
             {editing
                 ? <FinButton item={props.item} open={show} disabled={false} />
                 : (
                     <button
-                        className={props.playFirst ? 'primary' : undefined}
                         disabled={loading}
                         aria-busy={loading}
-                        aria-label={parked ? 'Place in water' : 'Play in world'}
-                        aria-description={parked ? undefined : 'Preview moves including ' + moves}
+                        aria-description={parked ? undefined : 'Preview moves including Swim · Fly · Drive'}
                         onClick={(event) => {
                             event.currentTarget.focus();
                             show();
                         }}
                     >
                         {parked ? <Waves aria-hidden="true" /> : <Gamepad2 aria-hidden="true" />}
-                        <span>
-                            {parked ? 'Place in water' : 'Play in world'}
-                            {!parked && (
-                                <>
-                                    <br />
-                                    <small>
-                                        Preview moves<span className="move-examples">{moves}</span>
-                                    </small>
-                                </>
-                            )}
-                        </span>
+                        <span>{parked ? 'Place in water' : 'Play in world'}</span>
                     </button>
                 )}
             <dialog

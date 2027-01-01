@@ -1,10 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
-import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
-
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { computeShapePatch, playingShapeIssue } from '../../../../apps/fjordfall/src/drawing/sculpt/shape-patch.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
+import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 function bell(width: number) {
@@ -182,4 +181,38 @@ it('joins a loose limb across a gap and widens only the ends of a soft join', ()
         expect(cells[left + 2 * 64]).toBe(gesture === 'Join' ? 0 : 2);
         expect(cells[right + 2 * 64]).toBe(gesture === 'Join' ? 0 : 5);
     }
+});
+
+it('squares an uneven face to the touched level including corners, leaving the outside alone', () => {
+    const base = bell(12);
+    const { block } = edit.hit;
+    const corner = block - 2 * 64 - 2 * AREA;
+    const outside = block + 3 * 64;
+    const overrides = { [corner]: 0, [block + 64 + 1]: 2, [outside]: 0 };
+    const item = { ...base, sketch: { ...base.sketch, overrides } };
+    const square = { ...edit, gesture: 'Square off', width: 5 } as const;
+    expect(computeShapePatch(base, undefined, square)).toMatch(/level/);
+    expect(computeShapePatch(item, undefined, { ...square, amount: 0 })).toEqual(item);
+    const result = computeShapePatch(item, undefined, square);
+    if (typeof result === 'string') {
+        throw new Error(result);
+    }
+    const { cells } = computeVolume(result.sketch);
+    expect(cells[corner]).toBe(2);
+    expect(cells[block + 64 + 1]).toBe(0);
+    expect(cells[block + 64]).toBe(2);
+    expect(cells[block + 1]).toBe(0);
+    expect(cells[outside]).toBe(0);
+    expect(computeVolume(item.sketch).cells[corner]).toBe(0);
+
+    const part = createPart({ id: 'rim', name: 'rim', blocks: [block + 64 + 1], light: item.light });
+    const locked = { ...item, parts: [{ ...part, locked: true }] };
+    expect(computeShapePatch(locked, undefined, square)).toMatch(/Unlock/);
+});
+
+it('refuses to start a touch edit on a locked part even when the gesture would only add blocks', () => {
+    const base = bell(12);
+    const part = createPart({ id: 'rim', name: 'rim', blocks: [edit.hit.block], light: base.light });
+    const item = { ...base, parts: [{ ...part, locked: true }] };
+    expect(computeShapePatch(item, undefined, { ...edit, gesture: 'Inflate' })).toMatch(/Unlock/);
 });

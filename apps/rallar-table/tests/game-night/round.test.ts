@@ -209,8 +209,6 @@ it('pauses after losing a player and resumes the same position until confirmed i
     red.socket.terminate();
     expect(await ivory.read()).toMatchObject({ paused: true, interrupted: false, match: moved.match });
 
-    ivory.send({ ...opening, revision: 1, action: ['b6', 'a5'] });
-    expect(await ivory.read()).toMatchObject({ paused: true, match: moved.match });
     const restored = await table.connect('player-a', false);
     expect(await restored.read()).toMatchObject({ seat: 0, paused: false, match: moved.match });
     expect(await ivory.read()).toEqual(moved);
@@ -225,6 +223,19 @@ it('pauses after losing a player and resumes the same position until confirmed i
     expect(interrupted.match).not.toHaveProperty('result');
     ivory.send({ ...opening, revision: 1, action: ['b6', 'a5'] });
     expect(await ivory.read()).toEqual(interrupted);
+});
+
+it('keeps a move that meets a pause until the other player is back', async () => {
+    const table = await startTable();
+    const { red, ivory, match, opening } = await startMatch(table);
+    ivory.socket.terminate();
+    expect(await red.read()).toMatchObject({ paused: true });
+
+    red.send(opening);
+    expect(await red.read()).toMatchObject({ paused: true, match });
+    const restored = await table.connect('player-b', false);
+    expect(await restored.read()).toMatchObject({ paused: false, match: { id: match.id, revision: 1 } });
+    expect(await red.read()).toMatchObject({ paused: false, match: { revision: 1, position: { board: { b4: 'red' } } } });
 });
 
 it('rechecks watcher admission before sending another position', async () => {

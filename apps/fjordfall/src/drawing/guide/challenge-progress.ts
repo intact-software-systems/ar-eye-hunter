@@ -1,7 +1,8 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
-import type { FjordWorld } from '../../world/fjord-world.ts';
+
+import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import { achieved, type Adventure } from './adventures.ts';
-import { challenges } from './starters.ts';
+import type { challenges } from './starters.ts';
 
 export async function progress(keys: readonly string[]) {
     const store = await rallar.data.open<boolean>('learning', {
@@ -23,9 +24,9 @@ export async function progress(keys: readonly string[]) {
 }
 
 export interface ChallengeTask {
-    challenge: typeof challenges[number];
-    world: string;
-    creation?: string;
+    readonly challenge: typeof challenges[number];
+    readonly world: string;
+    readonly creation?: string;
 }
 export interface Practice {
     readonly world: string;
@@ -33,11 +34,14 @@ export interface Practice {
     readonly hidden?: boolean;
 }
 
+export function hasChallengeAbility(item: WorldObject, ability: ChallengeTask['challenge']['ability']) {
+    return !!item.abilities?.enabled.includes(ability) ||
+        (ability === 'Follow' && item.behavior?.kind === 'Follow' && !item.behavior.target);
+}
+
 export function hasCreation(world: FjordWorld, task: ChallengeTask) {
     return world.id === task.world &&
-        world.objects.some((item) =>
-            item.id === task.creation && item.abilities?.enabled.includes(task.challenge.ability)
-        );
+        world.objects.some((item) => item.id === task.creation && hasChallengeAbility(item, task.challenge.ability));
 }
 
 interface SavedChallenges {

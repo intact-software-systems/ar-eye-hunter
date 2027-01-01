@@ -1,6 +1,8 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { SAVE_TOWN_OFFER } from '../match/presentation/town-match-hud.ts';
+import type { TownMatchResult } from '../match/town-match.ts';
 import { townPageReload } from '../town-page-reload.ts';
 import { TownConnectionNotice } from './connection/town-connection-notice.ts';
 import { TownConnection } from './connection/town-connection.ts';
@@ -113,17 +115,8 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
             root.querySelector('[role=alert]')!.textContent +=
                 ' Clear site data to remove the saved visit from this device.';
         });
-        root.innerHTML =
-            `<main class="loading"><h1></h1><ul></ul><p role="alert">Guest access has ended. Ask the owner for a fresh invitation.</p><a>Play solo</a></main>`;
-        root.querySelector('h1')!.textContent = results ? 'Round complete' : 'Town invitation';
-        root.querySelector('a')!.href = import.meta.env.BASE_URL;
-        const scores = root.querySelector('ul')!;
+        renderEndedAccess(root, results ?? []);
         diagnostics?.show(root.querySelector('main'));
-        for (const result of results ?? []) {
-            const row = document.createElement('li');
-            row.textContent = `${result.displayName}: ${result.score}${result.qualified ? ' — WINNER!' : ''}`;
-            scores.append(row);
-        }
     }
 
     async function enterTown(attempt: AbortSignal): Promise<void> {
@@ -137,6 +130,21 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         attempt.throwIfAborted();
         status.textContent = '';
         match.reconcile();
+    }
+}
+
+function renderEndedAccess(root: HTMLElement, results: readonly TownMatchResult[]): void {
+    root.innerHTML =
+        `<main class="loading"><h1></h1><ul></ul><p role="alert">Guest access has ended. Ask the owner for a fresh invitation.</p><a>Play solo</a>${
+            results.length > 0 ? SAVE_TOWN_OFFER : ''
+        }</main>`;
+    root.querySelector('h1')!.textContent = results.length > 0 ? 'Round complete' : 'Town invitation';
+    root.querySelector('a')!.href = import.meta.env.BASE_URL;
+    const scores = root.querySelector('ul')!;
+    for (const result of results) {
+        const row = document.createElement('li');
+        row.textContent = `${result.displayName}: ${result.score}${result.qualified ? ' — WINNER!' : ''}`;
+        scores.append(row);
     }
 }
 

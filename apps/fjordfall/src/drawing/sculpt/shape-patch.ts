@@ -16,6 +16,7 @@ import { computeSilhouette } from './silhouette/silhouette.ts';
 export const gestures = [
     'Pull / push',
     'Inflate',
+    'Square off',
     'Smooth',
     'Pinch',
     'Recess',
@@ -64,6 +65,10 @@ export function directionalGesture(gesture: ShapeSettings['gesture']) {
 
 export function computeShapePatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
     const { amount, hit, gesture, mirror } = edit;
+    const locked = item.parts?.find((part) => (part.locked || part.hidden) && part.blocks.includes(hit.block));
+    if (locked) {
+        return 'Unlock or show ' + locked.name + ' before shaping it.';
+    }
     if (gesture === 'Scarf') {
         return wrapScarf(item, source, { block: hit.block, ink: edit.scarfInk, width: 1 + Math.max(0, amount) });
     }

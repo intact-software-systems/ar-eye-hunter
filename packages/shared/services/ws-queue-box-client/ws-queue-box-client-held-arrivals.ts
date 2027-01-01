@@ -28,8 +28,9 @@ export namespace WsQueueBoxClientHeldArrivals {
  * Keeps each arrival that no registered consumer takes yet, as every application message does while the page connects.
  * An admission confirms a message, so a held one is confirmed only once somebody here can have it. The arrivals a new
  * consumer takes are admitted one after another in the order they came, later ones but live values behind them, and the
- * admission judges each one's deadline then. Held in memory alone: a connect that ends takes them with it, and their sender, told nothing,
- * still owns them. Past the bound of what a session keeps in memory a new one is not taken, and not confirmed either.
+ * admission judges each one's deadline then. Held in memory alone: a connect that ends takes them with it, and their
+ * sender, told nothing, still owns them. Past the bound of what a session keeps in memory a new one is not taken, and
+ * not confirmed either.
  */
 export class WsQueueBoxClientHeldArrivals {
     private readonly dependencies: WsQueueBoxClientHeldArrivals.Dependencies;
