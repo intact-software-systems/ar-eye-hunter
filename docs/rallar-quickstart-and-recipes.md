@@ -832,8 +832,8 @@ receive, is a granted topic. It is granted when its id starts with
 
 On either kind, owners and admins grant members `publish` and `subscribe` on
 that exact topic through the publication-grant routes, and the browser channel
-on it declares `access: 'granted'`. A server publish of a room message needs the
-declaration and names its `producerId`:
+on it declares `access: 'granted'`. A server publish of a room message on
+a granted topic needs the declaration and names its `producerId`:
 
 ```ts
 server.ws.defineTopic<{ headline: string; }>({

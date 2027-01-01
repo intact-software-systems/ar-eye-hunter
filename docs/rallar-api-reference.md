@@ -2445,9 +2445,10 @@ there to a subscribed session, and is otherwise dropped or only forwarded, with
 no answer (`no-publish-grant`). A page that only receives on
 a channel declared `granted` whose topic is not granted gets no signal: it
 receives the topic as a `members` topic, on both carriers. A page
-from this build cannot connect to a server that predates `wsTopicPolicy` or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
-API before or with the web app. A page from an older build ignores the
-policy's `maxPayloadBytes` and a topic's `scope`. Over WS the server answers
+from this build cannot connect to a server that predates `wsTopicPolicy` or its
+`maxPayloadBytes`: it refuses the `/api/config` response, so deploy the API
+before or with the web app. A page from an older build ignores the policy's
+`maxPayloadBytes` and a topic's `scope`. Over WS the server answers
 its send over the router's limit (`oversized`, NACK `overloaded`) and its
 room-scoped send that names no room (`unauthorized`) after the send; over RTC
 nothing checks either.

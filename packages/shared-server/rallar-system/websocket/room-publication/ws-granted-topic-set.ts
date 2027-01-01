@@ -3,8 +3,8 @@ import { isNamedGrantedRallarWsTopicId } from '@shared/api/ws-topic-policy/is-ra
 /**
  * The granted topic ids: each one a definition declares `participation: 'granted'`, and each one granted by its name,
  * which no definition has to name (D1515). Built at the composition root before the router and the target resolver: the
- * router's `define` adds to it, its `remove` deletes a topic id no granted definition names any more, and the resolver
- * refuses to resolve its topics.
+ * router's `define` adds to it, its `remove` deletes a topic id that is no longer granted, and the resolver refuses to
+ * resolve its topics.
  */
 export class WsGrantedTopicSet {
     private readonly declaredTopicIds = new Set<string>();
