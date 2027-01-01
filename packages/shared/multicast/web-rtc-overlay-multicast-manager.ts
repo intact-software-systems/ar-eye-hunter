@@ -1,5 +1,4 @@
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
-import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     ALMessageHandlingPlan,
@@ -508,14 +507,7 @@ export class WebRtcOverlayMulticastManager {
     /** A message of its own, so the retry of the one it resends has nothing left to send. */
     private async sendNarrowResend(resend: ALMessage): Promise<undefined> {
         const plan = this.planOutgoingMessage(resend, 'replan');
-        const result = await this.outboundRuntime.enqueueIfAbsent(plan.msg, plan);
-        writeALOutboundRuntimeDiagnostic(this.outboundDiagnostics, {
-            kind: 'narrow-resend',
-            msgId: resend.id.resendsMsgId!,
-            resendMsgId: resend.id.msgId,
-            recipientPeerIds: resolveALFrozenMulticastAudience(resend.targets)?.recipientPeerIds ?? [],
-            outcome: result.verdict.kind
-        });
+        await this.outboundRuntime.enqueueIfAbsent(plan.msg, plan);
         return undefined;
     }
 

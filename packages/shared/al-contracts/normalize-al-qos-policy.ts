@@ -125,7 +125,7 @@ export function toDefaultALSupersedenceKey(msg: ALMessage): string {
     return `${msg.id.senderId}:${msg.route.topicId}/${msg.route.contextId}/${msg.route.resourceId}`;
 }
 
-/** The key an admission files a message under for deduplication, by the effective dedup mode: a resend's is its message's. */
+/** What an admission files a message under for deduplication, by the effective dedup mode: a resend as its message. */
 export function toALDedupKey(
     msg: ALMessage,
     effective: ALQosEffectivePolicy

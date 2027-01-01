@@ -495,14 +495,6 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
-    | Readonly<{
-        /** The retry of a receipt went out as a new message to the recipients it still misses. */
-        kind: 'narrow-resend';
-        msgId: string;
-        resendMsgId: string;
-        recipientPeerIds: readonly string[];
-        outcome: ALDeliveryAdmissionVerdict['kind'];
-    }>
     | ALOutboundLateChildLeftOutDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic

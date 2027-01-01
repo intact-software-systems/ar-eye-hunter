@@ -15,11 +15,12 @@ export interface ResolveALAudiencePathPeerIdsInput {
 }
 
 /**
- * The next hops of a narrow resend, and of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
- * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
- * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
- * left. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for any
- * other message, and when no open neighbour leads to a recipient this peer owes, which leaves the choice to the caller.
+ * The next hops of a narrow resend, and of an unreceipted multicast that names fewer than half of the sessions its
+ * layout places: one shortest path to each recipient instead of every way there is, which in a mesh is the whole room
+ * (D1370). The accepted layout decides. A replaced one still in force only adds its path, as its way to a recipient may
+ * lead through a session that left. A neighbour whose link is closed stays in the answer when no other way leads to its
+ * recipient. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which
+ * leaves the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { layouts, msg, recipientPeerIds } = input;
