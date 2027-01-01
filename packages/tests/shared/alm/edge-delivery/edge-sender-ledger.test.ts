@@ -445,6 +445,17 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 500).copies).toMatchObject([{ recipients: ['bob', 'cat'] }]);
         });
 
+        it('offers a copy that the carrier refused again after its own time, whatever the page measures meanwhile', () => {
+            const ledger = createLedger();
+            open(ledger, toSend('m1', { audience: ['ann'] }), START_MS);
+            open(ledger, toSend('m2', { audience: ['bob'] }), START_MS);
+            ledger.acceptRefusal('m2', 1, START_MS + 50);
+            ledger.acceptStatement('ann', toStatement([[1, 1]]), START_MS + 60);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 299).copies).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 300).copies).toMatchObject([{ msgId: 'm2', recipients: ['bob'] }]);
+        });
+
         it('waits longer for the others once the first confirmation shows that the network is slow', () => {
             const ledger = createLedger();
             open(ledger, toSend('m1'), START_MS);
