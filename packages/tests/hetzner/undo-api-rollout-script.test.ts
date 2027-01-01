@@ -203,7 +203,53 @@ describe('the undo of an API rollout', () => {
         const { stdout } = await host.undo('undo', GOOD_RUN);
 
         expect(await host.readStartableBuilds()).toEqual(everyApiServer('good'));
-        expect(stdout).toContain('RALLAR_RUN_SUMMARY=The database keeps these migrations, which only add something: `20270101120000_more`.');
+        expect(stdout).toContain('RALLAR_RUN_SUMMARY=The database keeps these migrations, which that build works with: `20270101120000_more`.');
+    });
+
+    it('goes back over a migration that names a pull request only to a build that has it', async (context) => {
+        const { host } = await createHistory(context, ['old', 'good (#12)']);
+        await host.writeSource(migration, '-- Works with every build since #12: nothing reads it.\nALTER TABLE rooms DROP COLUMN note;\n');
+        await host.merge('bad (#13)', true);
+        await host.rollOut(GOOD_RUN);
+        await host.undo('undo', GOOD_RUN);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good (#12)'));
+        const refusal = {
+            stdout: expect.stringMatching(/RALLAR_RUN_SUMMARY=.*`20270101120000_more` \(removes something: .*older than #12\)\. Nothing was changed/)
+        };
+
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject(refusal);
+
+        // The database still has the migration when the repair removes its file.
+        await rm(path.join(host.sourceDir, migration));
+        await host.merge('repaired (#14)', true);
+        await host.undo('release the hold', GOOD_RUN);
+        await host.undo('undo', GOOD_RUN);
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject(refusal);
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('good (#12)'));
+    });
+
+    it('refuses, and holds nothing, when nobody can judge the migrations', async (context) => {
+        const { host } = await createHistory(context, ['good', 'bad']);
+        await host.interceptCommand('node', 'exit 1');
+
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({
+            stdout: expect.stringMatching(/RALLAR_RUN_SUMMARY=The server could not tell whether .* Nothing was changed, and nothing is on hold/)
+        });
+
+        expect(await host.readStartableBuilds()).toEqual(everyApiServer('bad'));
+        expect(await readdir(await host.readRunningBuildDir())).not.toContain('API-ROLLOUTS-ARE-ON-HOLD');
+    });
+
+    it('refuses to go back over a migration whose file changed', async (context) => {
+        const { host } = await createHistory(context, []);
+        await host.writeSource(migration, 'CREATE TABLE a (b text);\n');
+        await host.merge('good', true);
+        await host.rollOut(GOOD_RUN);
+        await host.writeSource(migration, 'CREATE TABLE a (b text, c text);\n');
+        await host.merge('bad', true);
+        await host.rollOut(GOOD_RUN);
+
+        await expect(host.undo('undo', GOOD_RUN)).rejects.toMatchObject({ stdout: expect.stringContaining('its file changed after it was made') });
     });
 
     it.for([

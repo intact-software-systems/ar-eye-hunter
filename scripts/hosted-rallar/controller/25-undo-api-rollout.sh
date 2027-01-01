@@ -9,7 +9,6 @@ source "${SCRIPT_DIR}/rallar-api-hold.sh"
 
 RALLAR_CHECKOUT_DIR="${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"
 CONTROLLER_SOURCE=scripts/hosted-rallar/controller
-MIGRATIONS=apps/api-v1/prisma/migrations
 
 usage() {
 	cat <<'EOF'
@@ -53,33 +52,14 @@ roll_out_commit() {
 	echo "RALLAR_API_COMMIT=${commit}"
 }
 
-# Whether the SQL on the input only adds tables, plain indexes, or columns of a built-in type that may be empty or have a
-# default. Any other statement, also a harmless one, counts as no, and so does text whose end this cannot tell for sure. A
-# comment is taken away only outside of quotes. A new table that refers to, inherits from or is a part of another counts as no.
-is_rallar_migration_additive() {
-	local column='ADD COLUMN (IF NOT EXISTS )?[^ ,]+ [A-Z]+(\([0-9]+\))?( NOT NULL DEFAULT [^ ,]+| DEFAULT [^ ,]+( NOT NULL)?)?' sql statements
-	sql="$(sed -zE "s/('[^']*'|\"[^\"]*\")|--[^\n]*/\1/g")" || return 1
-	[[ "${sql}" != *'/*'* && "${sql}" != *'\'* && "${sql}" != *'$'* ]] || return 1
-	statements="$(tr '[:lower:]\n\t' '[:upper:]  ' <<<"${sql}" | tr ';' '\n' | sed -E 's/ +/ /g; s/^ //; s/ $//; /^$/d')" || return 1
-	[[ -n "${statements}" && ! "${statements}" =~ REFERENCES|INHERITS|PARTITION[[:space:]]+OF ]] &&
-		! grep -qvE "^CREATE (TABLE|INDEX) |^ALTER TABLE [^ ,]+ ${column}(, ${column})*\$" <<<"${statements}"
-}
-
-# Sets added_migrations and blocking_migrations to what the running commit has and the earlier one has not, or not as it is.
-compare_migrations() {
-	local earlier_commit="$1" running_commit="$2" changes status file name
-	added_migrations='' blocking_migrations=''
-	changes="$(git -C "${RALLAR_CHECKOUT_DIR}" diff --no-renames --name-status "${earlier_commit}" "${running_commit}" -- "${MIGRATIONS}/*/migration.sql")"
-	while read -r status file; do
-		[[ -n "${status}" && "${status}" != D ]] || continue
-		name="\`$(basename "$(dirname "${file}")")\`"
-		if [[ "${status}" == A ]] &&
-			git -C "${RALLAR_CHECKOUT_DIR}" show "${running_commit}:${file}" | is_rallar_migration_additive; then
-			added_migrations+="${added_migrations:+, }${name}"
-		else
-			blocking_migrations+="${blocking_migrations:+, }${name}"
-		fi
-	done <<<"${changes}"
+# Sets kept_migrations and blocking_migrations: what the database has and the earlier commit has not. The same judge lets a
+# migration into main (npm run check:migrations).
+judge_migrations() {
+	local judgement
+	judgement="$(node "${SCRIPT_DIR}/migration-judge/judge-undo.ts" "${RALLAR_CHECKOUT_DIR}" "$1" "$2")" || return 1
+	[[ "${judgement}" == kept=*$'\n'blocking=* ]] || return 1
+	kept_migrations="$(sed -n 's/^kept=//p' <<<"${judgement}")"
+	blocking_migrations="$(sed -n 's/^blocking=//p' <<<"${judgement}")"
 }
 
 undo_rollout() {
@@ -100,9 +80,12 @@ undo_rollout() {
 		say_on_run_page "There is no earlier rollout to go back to. ${refusal} The server notes each rollout that completes; the API runs \`${running_commit}\`."
 		return 1
 	fi
-	compare_migrations "${earlier_commit}" "${running_commit}"
+	if ! judge_migrations "${earlier_commit}" "${running_commit}"; then
+		say_on_run_page "The server could not tell whether the build before works with the database as it is now. ${refusal}"
+		return 1
+	fi
 	if [[ -n "${blocking_migrations}" ]]; then
-		say_on_run_page "The running release changed the database in a way that the build before it may not be able to use: ${blocking_migrations}. ${refusal}"
+		say_on_run_page "A later release changed the database in a way that the build before may not be able to use: ${blocking_migrations}. ${refusal}"
 		return 1
 	fi
 
@@ -116,8 +99,8 @@ undo_rollout() {
 		return 1
 	fi
 	say_on_run_page "The API went back from \`${running_commit}\` to \`${earlier_commit}\`. Later merges do not reach it. First repair \`main\`, then start this workflow with \`release the hold\`: released before that, the bad release comes back. Each more \`undo\` goes one more release back. The web pages were not changed."
-	if [[ -n "${added_migrations}" ]]; then
-		say_on_run_page "The database keeps these migrations, which only add something: ${added_migrations}."
+	if [[ -n "${kept_migrations}" ]]; then
+		say_on_run_page "The database keeps these migrations, which that build works with: ${kept_migrations}."
 	fi
 }
 

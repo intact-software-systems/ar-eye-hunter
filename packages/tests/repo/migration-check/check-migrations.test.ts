@@ -1,0 +1,80 @@
+import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, type TestContext } from 'vitest';
+
+import { commitAll, createFormatFixture, repoRoot, runGit, writeFixtureFiles } from '../changed-format/changed-format-fixture.ts';
+
+const commandEntry = path.join(repoRoot, 'scripts/migration-check/check-migrations.ts');
+const toFile = (name: string) => `apps/api-v1/prisma/migrations/${name}/migration.sql`;
+const historyFile = toFile('20260101000000_first');
+const newFile = toFile('20270101000000_more');
+
+/** A branch whose `main` has one migration that would fail today, and the merge of pull request 12. */
+function createBranch(context: TestContext): string {
+    const root = createFormatFixture({ [historyFile]: 'CREATE TABLE rooms (title varchar(36)); DROP TABLE halls;\n' });
+    context.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    writeFixtureFiles(root, { 'reader.txt': 'gone\n' });
+    commitAll(root, 'Nothing reads the halls (#12)');
+    runGit(root, ['switch', '--quiet', '--create', 'branch']);
+    return root;
+}
+
+function runCheck(root: string) {
+    return spawnSync(process.execPath, [commandEntry, '--base', 'main'], { cwd: root, encoding: 'utf8' });
+}
+
+describe('npm run check:migrations', () => {
+    it('leaves the migrations on main alone', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { 'apps/api-v1/prisma/migrations/notes.txt': 'DROP TABLE rooms;\n' });
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stdout: 'Migrations: 0 new, each one keeps the way back to the build before.\n' });
+    });
+
+    it('passes a new one that only adds, committed or not, and knows the columns of the earlier ones', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { [newFile]: 'ALTER TABLE rooms ALTER title TYPE varchar(40);\n' });
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stdout: expect.stringContaining('Migrations: 1 new') });
+        commitAll(root, 'more');
+        expect(runCheck(root)).toMatchObject({ status: 0, stdout: expect.stringContaining('Migrations: 1 new') });
+    });
+
+    it('fails a new one that takes something away, and says how to go on', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { [newFile]: 'ALTER TABLE rooms DROP COLUMN title;\n' });
+        commitAll(root, 'more');
+
+        const { status, stderr } = runCheck(root);
+
+        expect(status).toBe(1);
+        expect(stderr).toContain('20270101000000_more:\n  removes something: DROP COLUMN TITLE (rooms)\nFAIL: migrations: 1 ');
+        expect(stderr).toContain('-- Works with every build since #<pull request>: <why>');
+    });
+
+    it('passes one that names a merged pull request, and shows the reviewer what that is for', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { [newFile]: '-- Works with every build since #12: nothing reads it.\nDROP TABLE rooms;\n' });
+
+        const { status, stdout } = runCheck(root);
+
+        expect(status).toBe(0);
+        expect(stdout).toContain('20270101000000_more says that every build since #12 works with it. Check that for:\n  removes something: DROP TABLE ROOMS\n');
+    });
+
+    it('fails one that names a pull request that is not merged, such as its own', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { [newFile]: '-- Works with every build since #13: nothing reads it.\nDROP TABLE rooms;\n' });
+        commitAll(root, 'Nothing reads the rooms (#13)');
+
+        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('names #13, which is not merged') });
+    });
+
+    it('fails a change of a migration that is on main', (context) => {
+        const root = createBranch(context);
+        writeFixtureFiles(root, { [historyFile]: 'CREATE TABLE rooms (title varchar(40));\n' });
+
+        expect(runCheck(root)).toMatchObject({ status: 1, stderr: expect.stringContaining('write a new migration') });
+    });
+});

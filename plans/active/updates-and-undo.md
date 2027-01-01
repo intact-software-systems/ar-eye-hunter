@@ -1,6 +1,6 @@
 # Updates without an interruption, and a way back
 
-Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)) and 3 ([D1517](../../docs/decisions/alm/d1517.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
+Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)), 2 ([D1519](../../docs/decisions/alm/d1519.md)) and 3 ([D1517](../../docs/decisions/alm/d1517.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
 
 ## Problem
 
@@ -41,17 +41,17 @@ server's Caddyfile. Six signed-in sockets returned at the page's pace; `/api/tim
 with a dead server are of the final script; the others are of earlier states of it, which differ in how they ask about waiting migrations or in the limit for one try.
 Not every run counts for both columns. In one of the five runs before the change only three of the six sockets were measured (they fit the range), and in another one, and in one of the eight after it, none. So "away" comes from three and seven runs.
 
-| Step between the stop and the players' return, before |         Took | Must it be inside the stop?                                                                             | Now                                          |
-| ----------------------------------------------------- | -----------: | ------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Stop three servers                                    |       0.18 s | yes                                                                                                     | inside                                       |
-| Publish the test page, write its audit file           |       0.15 s | no: only Caddy reads the page, and only later rollouts read the audit file                              | copied before, put in place during the start |
-| Backup settings, which are not set up here            |       0.01 s | only when they restart PostgreSQL                                                                       | before, else inside                          |
-| Environment file, units, `daemon-reload`              |       0.25 s | yes: a server that ends before the stop must start again as the old build                               | inside                                       |
-| Ask the store, `prisma migrate deploy`                |       1.27 s | only when a migration waits: until question 3 is answered no old server may run on a store that changes | not run when none waits; else inside         |
-| Write and check the Caddyfile                         |       0.06 s | no: only Caddy reads it                                                                                 | during the start                             |
-| Start three servers, one command each                 |       0.52 s | yes, but one command loads the units once                                                               | inside, 0.15 s                               |
-| The first server answers                              | 1.1 to 1.7 s | yes                                                                                                     | inside                                       |
-| Caddy asks again whether a server is up               |        4.0 s | no: it had asked while they started, and next asks 5 s later                                            | it reloads when all answer, and asks at once |
+| Step between the stop and the players' return, before |         Took | Must it be inside the stop?                                                 | Now                                          |
+| ----------------------------------------------------- | -----------: | --------------------------------------------------------------------------- | -------------------------------------------- |
+| Stop three servers                                    |       0.18 s | yes                                                                         | inside                                       |
+| Publish the test page, write its audit file           |       0.15 s | no: only Caddy reads the page, and only later rollouts read the audit file  | copied before, put in place during the start |
+| Backup settings, which are not set up here            |       0.01 s | only when they restart PostgreSQL                                           | before, else inside                          |
+| Environment file, units, `daemon-reload`              |       0.25 s | yes: a server that ends before the stop must start again as the old build   | inside                                       |
+| Ask the store, `prisma migrate deploy`                |       1.27 s | only when a migration waits: no old server runs on a store while it changes | not run when none waits; else inside         |
+| Write and check the Caddyfile                         |       0.06 s | no: only Caddy reads it                                                     | during the start                             |
+| Start three servers, one command each                 |       0.52 s | yes, but one command loads the units once                                   | inside, 0.15 s                               |
+| The first server answers                              | 1.1 to 1.7 s | yes                                                                         | inside                                       |
+| Caddy asks again whether a server is up               |        4.0 s | no: it had asked while they started, and next asks 5 s later                | it reloads when all answer, and asks at once |
 
 | Run                                                                    |                                 No answer to a read | Each socket was away                                            |
 | ---------------------------------------------------------------------- | --------------------------------------------------: | --------------------------------------------------------------- |
@@ -136,19 +136,19 @@ promises nothing about versions. Option 4 and a safe way back need the **same** 
 The smallest useful first slice is the button with the hold.
 
 **Rule for migrations.** A release may add a table, an index, or a column that may be empty or has a default, and may widen a type. Removing, renaming, making
-required or rewriting waits until the build before it no longer needs the old form. The same holds for stored rows and messages: read the
-new form first, write it one release later, as for `admittedConnections` (D1140) and the slim message text (RW30).
+required or rewriting waits until the build before it no longer needs the old form. The maintainer chose this for the database only ([D1519](../../docs/decisions/alm/d1519.md));
+the form of stored messages stays as the upgrade rule says.
 
 ## Slices
 
-| Slice                           | What                                                                                                                                                                               | Accepted when                                                                                   | Tests                                                                        |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 1. Undo button and hold, built  | [D1516](../../docs/decisions/alm/d1516.md) says how. `undo` already refuses a migration that does more than add                                                                    | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone       | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`        |
-| 2. Migrations keep the way back | A gate check refuses what the rule forbids, unless the file states why. It replaces the narrower rule inside `undo`, which refuses some harmless ones                              | it judges the 29 migrations as a person does                                                    | one for each kind of statement                                               |
-| 3. Shorter stop, built          | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Still open: measured live           | `rollout-stop.test.ts`; the run above, by hand                               |
-| 4. Neighbour check              | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                | those two pairs                                                              |
-| 5. One after another            | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on | a broken new build; the four games in a browser; the 502 of a closing server |
-| 6. The page goes back too       | The button also returns the web pages                                                                                                                                              | a page opened after an undo connects                                                            | a new page against the old API                                               |
+| Slice                                  | What                                                                                                                                                                               | Accepted when                                                                                                                     | Tests                                                                                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Undo button and hold, built         | [D1516](../../docs/decisions/alm/d1516.md) says how. `undo` refuses a migration that the build before may not stand (slice 2)                                                      | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone                                         | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`                                                            |
+| 2. Migrations keep the way back, built | [D1519](../../docs/decisions/alm/d1519.md) says how. One judge for the gate and for `undo`; a file may name the pull request since which every build works with it                 | passed: it judges the 29 migrations as a person does, 20 keep the way back. Still open: the first new migration on a pull request | `judge-migration.test.ts`, one or more for each kind of statement; `check-migrations.test.ts`; `undo-api-rollout-script.test.ts` |
+| 3. Shorter stop, built                 | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Still open: measured live                                             | `rollout-stop.test.ts`; the run above, by hand                                                                                   |
+| 4. Neighbour check                     | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                                                  | those two pairs                                                                                                                  |
+| 5. One after another                   | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on                                   | a broken new build; the four games in a browser; the 502 of a closing server                                                     |
+| 6. The page goes back too              | The button also returns the web pages                                                                                                                                              | a page opened after an undo connects                                                                                              | a new page against the old API                                                                                                   |
 
 ## Questions for the maintainer
 
@@ -156,8 +156,8 @@ new form first, write it one release later, as for `admittedConnections` (D1140)
    ([D1516](../../docs/decisions/alm/d1516.md)).
 2. May the server keep the build before the running one? **Answered on 2027-01-01: "Yes, keep it"**, for about 1 GB more disk all the time
    ([D1516](../../docs/decisions/alm/d1516.md)).
-3. **May "no compatibility window" become "a release and the one before it can share a database"?** Yes (recommended): a changed stored form takes two or
-   three releases. Only for migrations: undo can lose messages and commands under way. No: a safe undo stays a matter of luck.
+3. Shall every database change keep the version before it working, so undo always works? **Answered on 2027-01-01: "Yes, for the database"**
+   ([D1519](../../docs/decisions/alm/d1519.md)). Stored messages stay outside: undo can lose messages and commands under way.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
 5. **Shall servers be replaced one after another when the check allows it?** Decide after the live measurement of slice 3 (recommended). Here one after another cost a
    player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Open it again when players are away for over about 5 s live, or

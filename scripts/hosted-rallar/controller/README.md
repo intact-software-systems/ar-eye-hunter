@@ -1713,8 +1713,10 @@ to a new folder on the VM, waits there up to 30 minutes for the controller lock,
   script from before the hold existed refuses it too: git shows the file as a local change of the running build.
 - **A held run** rolls nothing out and runs no test. Its page says so. A run of a push is green, because nothing is broken; a run that somebody started is red,
   because it did not do what was asked.
-- **Migrations** are never taken back. Undo goes over a migration only when each of its statements adds a table without a tie to another one (a reference, `INHERITS`, `PARTITION OF`), a plain index, or a column that may be
-  empty or has a default. Any other one makes it refuse before the hold. It knows few forms of SQL, so it can refuse a harmless one.
+- **Migrations** are never taken back. Undo refuses, before the hold, when the build it returns to may not work with one that it does not know, and when
+  nobody can tell. `migration-judge/` holds the rule, which also decides in the Governance Gate what may come to `main` (`npm run check:migrations`,
+  [the rule](../../../docs/rallar-alm-upgrade-rule.md#a-migration-keeps-the-build-before-it-working)). A migration with the line `-- Works with every build since #1234: <why>` counts
+  only for a build whose line of `main` has the merge of that pull request, so a second undo can refuse where the first one went through.
 - **Release** removes the hold and rolls out the newest commit of `main`. It runs no distributed test; start **Run Hetzner Supported Distributed Manifests**
   by hand for that.
 

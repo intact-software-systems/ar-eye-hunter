@@ -15,7 +15,8 @@ compatibility window"; "no legacy is retained").
 ## The rule
 
 1. **No wire freeze, no compatibility window.** A change to the wire or to a stored shape may land
-   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Three
+   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. What a database
+   migration may do is another question: [a migration keeps the build before it working](#a-migration-keeps-the-build-before-it-working). Three
    exceptions stand: the `admittedConnections` field (below), a stored plan may still name the
    dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed, and the
    [text of a message on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) changes in three releases:
@@ -60,6 +61,20 @@ compatibility window"; "no legacy is retained").
    row at a real deploy, passed on 2026-12-24; see [The rehearsal](#the-rehearsal). With that row the
    rehearsal is complete and exit criterion 7 closes, as ruled on 2026-12-21 (D1133); D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
    stay stated limits.
+
+## A migration keeps the build before it working
+
+The maintainer ruled on 2027-01-01 that every database change keeps the version before it working, so that the undo button has a
+way back: "Yes, for the database" ([D1519](decisions/alm/d1519.md)). It is about tables and columns. The form of stored messages stays as
+rule 1 says, so an undo can still lose messages under way.
+
+- **One release may** add a table, an index, or a column that may be empty or has a default, fill a column it adds, and let text be longer.
+- **It may not** remove, rename, make required or rewrite anything, or add a rule, such as a unique index, that rows of the build before can break.
+- **To take something away**, first release the code that no longer needs it. When that runs on the server, a later migration may remove it, with the line
+  `-- Works with every build since #1234: <why>`, where #1234 is the merged pull request that stopped needing it.
+
+`npm run check:migrations`, a phase of the Governance Gate, judges each migration that is not on `main` yet. `undo` uses the same judge: it goes back over
+a migration with that line only to a build that holds the named pull request.
 
 ## What an application developer does
 
