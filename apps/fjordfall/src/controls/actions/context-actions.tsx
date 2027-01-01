@@ -75,15 +75,19 @@ function useActionDialog(props: Props) {
             dialog.current.showModal();
         }
     }
-    function finish(action: string) {
+    // The close event can arrive after the next key press, so held input ends here and not in finish.
+    function dismiss(action: string) {
         input.clear();
+        dialog.current?.close(action);
+    }
+    function finish(action: string) {
         show('menu');
         selection?.close();
         input.previewing = false;
         trigger.current?.focus();
         runCreationAction(props, action);
     }
-    return { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish };
+    return { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, dismiss, finish };
 }
 
 function runCreationAction({ item, input, edit, shape, play, place, powers }: Props, action: string) {
@@ -140,10 +144,9 @@ function CreationActions({ item, prompt, title, shape, play, powers, place, edit
 }
 
 export function ContextActions(props: Props) {
-    const { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish } = useActionDialog(
-        props
-    );
-    const { item, prompt, selection, primary, storageKey } = props;
+    const { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, dismiss, finish } =
+        useActionDialog(props);
+    const { item, input, prompt, selection, primary, storageKey } = props;
     const choices = selection && selection.items.length > 1;
     return (
         <>
@@ -154,10 +157,11 @@ export function ContextActions(props: Props) {
                 className="context-actions"
                 ref={dialog}
                 aria-label={choices ? 'Which creation?' : item.name + ' actions'}
+                onCancel={() => input.clear()}
                 onClose={(event) => finish(event.currentTarget.returnValue)}
             >
                 {choices
-                    ? <CreationChoice {...selection} close={() => dialog.current?.close('')} />
+                    ? <CreationChoice {...selection} close={() => dismiss('')} />
                     : panel === 'editor'
                     ? (
                         <ActionLabelEditor
@@ -167,7 +171,7 @@ export function ContextActions(props: Props) {
                             back={() => show('return')}
                             done={(value) => {
                                 setLabel(value);
-                                dialog.current?.close('');
+                                dismiss('');
                             }}
                         />
                     )
@@ -176,7 +180,7 @@ export function ContextActions(props: Props) {
                             <CreationActions
                                 {...props}
                                 title={title}
-                                close={(action) => dialog.current?.close(action)}
+                                close={dismiss}
                             />
                             {error
                                 ? <span role="alert">{error}</span>

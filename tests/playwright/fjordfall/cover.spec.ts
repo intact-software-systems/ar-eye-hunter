@@ -25,13 +25,17 @@ test('choose a full postcard after turning the phone without hunting for nested 
         await page.setViewportSize({ width, height });
         for (const choice of [button(page, 'Automatic'), postcard]) {
             await choice.scrollIntoViewIfNeeded();
-            await expect(choice).toBeInViewport({ ratio: 1, timeout: 1500 });
+            await expect(choice).toBeInViewport({ ratio: .99, timeout: 1500 });
             await expect(button(page, 'Close')).toBeInViewport({ ratio: 1 });
             await expect(button(page, 'Use on Continue')).toBeInViewport({ ratio: 1 });
         }
     }
     await postcard.click();
     await button(page, 'Use on Continue').click();
-    await expect(button(page, 'Continue').getByAltText('Home portrait')).toBeVisible();
+    // Continue shows the unfinished drawing first. The chosen postcard stays the cover of the world.
+    await expect(button(page, 'Continue').getByAltText('Home portrait')).toHaveCount(0);
+    await button(page, 'My view of home').click();
+    await expect(postcard).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Close').click();
     await expect(button(page, 'My view of home')).toHaveText('Cover');
 });

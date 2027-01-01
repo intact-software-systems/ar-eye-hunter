@@ -515,6 +515,12 @@ update_api_cors_origins() {
 	update_env_value "${RALLAR_API_ENV_FILE}" "CORS_ORIGINS" "${RALLAR_API_CORS_ORIGINS}"
 }
 
+update_game_cors_origins() {
+	echo "==> Updating the CORS origins of the game servers"
+	update_env_value "${RALLAR_RELIC_ENV_FILE}" "CORS_ORIGINS" "${RALLAR_RELIC_CORS_ORIGINS}"
+	update_env_value "${RALLAR_AR_EYE_ENV_FILE}" "CORS_ORIGINS" "${RALLAR_AR_EYE_CORS_ORIGINS}"
+}
+
 update_control_allowed_origins() {
 	apply_rallar_public_cors_defaults
 	update_env_value "${RALLAR_CONTROL_ENV_FILE}" "RALLAR_BLACK_BOX_ALLOWED_ORIGINS" "${RALLAR_BLACK_BOX_ALLOWED_ORIGINS}"
@@ -553,13 +559,31 @@ update_api_environment() {
 # Asks the new build about the complete configuration it will start with, prepared in the staging directory, so a
 # refusal leaves the live files and the running services as they are.
 check_new_build_configuration() {
-	if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
-		install -m 0600 "${RALLAR_API_ENV_FILE}" "${staging_dir}/api-v1.env"
-		local RALLAR_API_ENV_FILE="${staging_dir}/api-v1.env"
+	case "${RALLAR_CONTROLLER_ROLE}" in
+	api)
+		install -m 0600 "${RALLAR_API_ENV_FILE}" "${staging_dir}/"
+		local RALLAR_API_ENV_FILE="${staging_dir}/${RALLAR_API_ENV_FILE##*/}"
 		update_api_environment
-	fi
+		;;
+	games)
+		install -m 0600 "${RALLAR_RELIC_ENV_FILE}" "${RALLAR_AR_EYE_ENV_FILE}" "${staging_dir}/"
+		local RALLAR_RELIC_ENV_FILE="${staging_dir}/${RALLAR_RELIC_ENV_FILE##*/}"
+		local RALLAR_AR_EYE_ENV_FILE="${staging_dir}/${RALLAR_AR_EYE_ENV_FILE##*/}"
+		update_game_cors_origins
+		;;
+	esac
 	local RALLAR_REPLICA_LINK_DIR="${staging_dir}/link"
 	check_rallar_new_build
+}
+
+# Puts the checked environment file in place together with the units of the servers that read it. A failure before the
+# last rename leaves the old file, for the old build that can still start.
+install_checked_environment_and_units() {
+	local env_file="$1"
+	shift
+	install -m 0600 -o root -g root "${staging_dir}/${env_file##*/}" "${env_file}.new"
+	install_rallar_role_units "$@"
+	mv -f -- "${env_file}.new" "${env_file}"
 }
 
 require_command git
@@ -698,14 +722,13 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 fi
 
 # The units change after the stop: until then a server that ends is started again as the build it was. Each game's unit
-# changes right before that game's migration, so the second game can still start as the old build when the first fails.
+# and environment change right before that game's migration, so the second game can still start as the old build when the
+# first fails.
 echo "==> Installing the systemd units of the new build"
 case "${RALLAR_CONTROLLER_ROLE}" in
 api)
 	rallar_playwright_operation_stage "rollout-postgres-store"
-	install -m 0600 -o root -g root "${staging_dir}/api-v1.env" "${RALLAR_API_ENV_FILE}.new"
-	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
-	mv -f -- "${RALLAR_API_ENV_FILE}.new" "${RALLAR_API_ENV_FILE}"
+	install_checked_environment_and_units "${RALLAR_API_ENV_FILE}" "${RALLAR_ROLE_APP_SERVICES[@]}"
 	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_API_ENV_FILE}")"
 	;;
 control)
@@ -715,10 +738,10 @@ control)
 	;;
 games)
 	rallar_playwright_operation_stage "rollout-postgres-store"
-	install_rallar_role_units "${RALLAR_RELIC_SERVICE}"
+	install_checked_environment_and_units "${RALLAR_RELIC_ENV_FILE}" "${RALLAR_RELIC_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_RELIC_DATABASE_ROLE}" "${RALLAR_RELIC_DATABASE_NAME}" "${RALLAR_RELIC_STORE_FAILURE_FILE}"
 	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
-	install_rallar_role_units "${RALLAR_AR_EYE_SERVICE}"
+	install_checked_environment_and_units "${RALLAR_AR_EYE_ENV_FILE}" "${RALLAR_AR_EYE_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_AR_EYE_DATABASE_ROLE}" "${RALLAR_AR_EYE_DATABASE_NAME}" "${RALLAR_AR_EYE_STORE_FAILURE_FILE}"
 	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
 	;;

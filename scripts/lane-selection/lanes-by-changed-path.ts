@@ -83,10 +83,18 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         ],
         lanes: ['unit', 'bun', 'e2e-app', 'e2e-recipe-console', 'postgres-integration', 'ar-eye', 'relic']
     },
+    {
+        paths: [/^packages\/tests\/fjordfall\/multiplayer\/shared-room\/large-world\.ts$/u],
+        lanes: ['unit', 'fjordfall-multiplayer']
+    },
     { paths: [/^tests\/playwright\/dropworks\/live-rtc-trial\.ts$/u], lanes: ['dropworks', 'ar-eye'] },
     {
         paths: [/^tests\/playwright\/(?:assert-idle-view-reads|room-player-journey)\.ts$/u],
         lanes: ['e2e-app', 'postgres-proofs', ...AR_EYE_ROOMS, ...RELIC_ROOMS]
+    },
+    {
+        paths: [/^tests\/playwright\/page-visibility\.ts$/u],
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks']
     },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 
@@ -136,7 +144,14 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     { paths: [/^tests\/playwright\/dropworks\//u], lanes: ['dropworks'] },
     { paths: [/^tests\/playwright\/fjordfall\//u], lanes: FJORDFALL_LANES },
     { paths: [/^tests\/playwright\/grumpy-town\//u], lanes: ['grumpy-town'] },
-    { paths: [/^apps\/rallar-table\/browser\/.*\.spec\.ts$/u], lanes: ['e2e-rallar-table'] },
+    {
+        paths: [/^apps\/rallar-table\/browser\/.*\.spec\.ts$/u, /^tests\/playwright\/rallar-table\//u],
+        lanes: ['e2e-rallar-table']
+    },
+    {
+        paths: [/^tests\/playwright\/page-headers\//u],
+        lanes: ['checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
+    },
     { paths: [/^tests\/playwright\/ar-eye-hunter\/[^/]+\.mts$/u], lanes: ['postgres-proofs'] },
     { paths: [/^tests\/playwright\/ar-eye-hunter\//u], lanes: ['unit', ...AR_EYE_ROOMS] },
     { paths: [/^tests\/playwright\/relic-hunters\//u], lanes: RELIC_ROOMS },
@@ -199,9 +214,11 @@ export const PROVED_ROWS: readonly LaneRow[] = [
 
     // Tooling
     {
-        paths: [/^scripts\/public-apps\/public-root\.ts$/u],
-        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
+        paths: [/^scripts\/page-headers\//u],
+        lanes: ['checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
     },
+    // The Worker configuration of every web app reads its address here.
+    { paths: [/^scripts\/public-apps\/public-root\.ts$/u], lanes: toLanesWithout('bun-games') },
     {
         paths: [
             /^scripts\/(?:prepare-game-assets\/|github-actions\/sample-runner-processes\.sh$)/u,

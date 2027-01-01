@@ -102,7 +102,8 @@ for (const theme of ['Light', 'Dark', 'High contrast']) {
             const box = (await more.boundingBox())!;
             expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
             const navigation = (await page.getByRole('banner').getByRole('navigation').boundingBox())!;
-            expect(box.y + box.height).toBeLessThanOrEqual(navigation.y);
+            // Navigation sits below the paper in portrait and above it in landscape.
+            expect(box.y + box.height <= navigation.y || navigation.y + navigation.height <= box.y).toBe(true);
             const layers = (await button(page, 'Layers').boundingBox())!;
             expect(box.y + box.height <= layers.y || box.x + box.width <= layers.x).toBe(true);
             await more.click();

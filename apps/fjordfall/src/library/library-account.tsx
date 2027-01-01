@@ -5,6 +5,7 @@ import {
     type FormEvent
 } from 'react';
 
+import { FORGOTTEN_PASSWORD_HINT } from '@shared-web/browser/auth/forgotten-password-hint.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -144,7 +145,9 @@ function SignInForm({ busy, failure, login }: SignInFormProps) {
                     onChange={(event) => register(event.target.checked)}
                 />
             </label>
-            {create && <InvitationCodeField asked={failure.asksInvitationCode} />}
+            {create
+                ? <InvitationCodeField asked={failure.asksInvitationCode} />
+                : <small>{FORGOTTEN_PASSWORD_HINT}</small>}
             {failure.message && <p role="alert">{failure.message}</p>}
             <button disabled={busy}>Sign in</button>
         </form>

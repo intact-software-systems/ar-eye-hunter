@@ -27,11 +27,18 @@ fault that was only read before building its repair.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
-- A late page reads a shared document's whole history, 64 KiB a round trip. Fjordfall gives up after 10 s:
-  a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
-  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Ideas, not tested: a
+- A late page reads a shared document's whole history, 64 KiB a round trip. When Fjordfall still gave up after 10 s in
+  all, a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
+  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Now it waits while something new arrives,
+  for at most 60 s (D1490). Ideas, not tested: a
   snapshot cadence with a way for a large snapshot, or the history over HTTP, whose answers have no
-  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; local browser runs for the times]
+  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; `large-drawings.test.ts` for the wait]
+- Joining and large shared documents cost processor time on a page; to be measured on the platform.
+- A Rallar CRDT document that sends its own pending updates again, at a rate the server takes: today a refused update
+  is answered `overloaded`, but the document is not told and nothing sends it again. Fjordfall does both itself
+  (`board-updates.ts`, D1490); once the platform does, that code goes. [run: `large-drawings.test.ts`, `lost-updates.test.ts`]
+- Every edit in a Fjordfall room sends the whole world again. Idea, not tested: send only the creations an edit
+  changed. [run: `large-drawings.test.ts`]
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
@@ -395,11 +402,6 @@ fault that was only read before building its repair.
   others. A slice of its own, a failing test first: while the room lists others whose poses do not come, the page says that
   its connection is behind. Poses go over the direct links first, so it takes a page that gets little over both ways.
   [read in code, not run]
-- AR Eye Hunter does not say that it is still trying. A player thrown out by a slow connection reads "Entering the arena…"
-  and about 11 s later "Could not enter the room. Check your connection and retry."
-  (`packages/shared-web/browser/rooms/entry/to-room-entry-failure.ts:64`), while the page goes on trying by itself and gets
-  back in seconds after the connection is fast again. Three browser runs of 2026-12-31. The words should say that the
-  connection is too slow and that the page keeps trying. [run: `playground/alm/alm-room-online.md`]
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
   The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
   API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
@@ -1259,13 +1261,26 @@ fault that was only read before building its repair.
   would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
   of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
   [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- Set-up times of the signaling rig: measure them in runs without the detailed RTC recording, apart from the runs that need it as evidence. With 30 agents it
+  made a set-up 2 to 3 times longer. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- An offer waits at the answering page until that page's own layout names the sender. With 30 pages on 4 cores 23 of 311 offers waited, 1.0 s at the median, 1.8 s
+  at most. First record what ends the wait (the layout, the next signal or the check once a second), and how often it happens with one page for each machine.
 - The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
   version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
-  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, and the comparison with 30 agents does not replace it.
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, its protocol and scripts are in
+  #1219's description, and the comparison with 30 agents does not replace it.
 - How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
-  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
+  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 3, 6 and 12 s (D1504). In local runs
   with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
   count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- API processes on separate hosts. Today all of them run on one host. Three parts change: one authority signs for all hosts and its key
+  stays off them, each host has an address of its own in place of the constant `RALLAR_REPLICA_LINK_HOSTNAME`, and the authority can be replaced
+  with two certificates for a while (D1264). A rollout must then stop all and start all across hosts (D1265).
+- The check before a rollout's stop (`scripts/hosted-rallar/controller/rallar-configuration-check.sh`, D1276) does not see four things: a port that is taken, a
+  database that is down, a migration that fails, and a setting that only a drop-in file of the unit (`<unit>.d/*.conf`) changes. Each shows only after
+  the stop. [read in code, not run]
+- `ensurePeerConnectionStarted` takes `isInitiator`, which only tests and one benchmark pass. The product opens a lane by the order of the two session ids. Without the
+  parameter 399 tests of 40 files fail, because their fixtures open lanes from the side that answers in the product: they need other session ids first. [run: this entry]
 - Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.
@@ -1655,9 +1670,6 @@ fault that was only read before building its repair.
 - Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
   tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
   games go on trying.
-- Dropworks shows "Waiting for the host to reconnect…" also when the player's own
-  connection is the lost one. It should name the player's own connection. Seen in
-  slow-network browser runs on 2026-12-23 (D1199). [run: #1268]
 - Judge a clock answer by when it reached the browser, not by when a busy page
   read it. At a round trip of 0.85 s, AR Eye Hunter's slow guest was refused in
   1 of 60 entries with a prototype and in 3 of 60 without it, which can be

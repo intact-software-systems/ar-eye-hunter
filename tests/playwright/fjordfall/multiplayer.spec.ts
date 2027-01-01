@@ -7,6 +7,7 @@ import {
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
+import { createWorldOfParts } from '../../../packages/tests/fjordfall/multiplayer/shared-room/large-world.ts';
 import { loseGraphicsContext } from './rendering-checks.ts';
 import {
     leave,
@@ -58,6 +59,32 @@ async function simulateOutage(visitor: Page) {
     });
     return (value: boolean) => {
         disconnected = value;
+    };
+}
+
+/** Lets a server fall behind: its answers reach the page only once it has caught up. */
+async function slowServer(page: Page) {
+    let behind = false;
+    const held: (() => void)[] = [];
+    await page.routeWebSocket(/\/api\/ws\//, (socket) => {
+        socket.connectToServer().onMessage((message) => {
+            const answer = () => socket.send(message);
+            if (behind) {
+                held.push(answer);
+            }
+            else {
+                answer();
+            }
+        });
+    });
+    return {
+        fallBehind() {
+            behind = true;
+        },
+        catchUp() {
+            behind = false;
+            held.splice(0).forEach((answer) => answer());
+        }
     };
 }
 
@@ -984,12 +1011,30 @@ test('a shared day cycle follows the room and leaves the private world untouched
     await leave(page);
 });
 
-async function joinPainters(page: Page, visitor: Page) {
+/** Adds a creation with so much painted detail that the room shares the player's world in 13 parts. */
+async function importPaintedCreation(page: Page) {
+    const [{ world }, large] = await Promise.all([worldFile(page), createWorldOfParts(13)]);
+    await page.getByLabel('Import world').setInputFiles({
+        name: 'large.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({
+            ...world,
+            objects: [...world.objects, { ...large.objects[0], name: 'Painted', x: 12, z: -10 }]
+        }))
+    });
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(button(page, 'Saved')).toBeVisible();
+}
+
+async function joinPainters(page: Page, visitor: Page, { largeWorld = false } = {}) {
     const host = await startPlayer(page);
     const guest = await startPlayer(visitor);
     await chooseTrout(page);
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
+    if (largeWorld) {
+        await importPaintedCreation(page);
+    }
     const original = (await exported(page)).objects[0];
     await together(guest, await share(host));
     await expect(button(visitor, 'Guest · 1')).toBeVisible();
@@ -1051,6 +1096,23 @@ test('shared Build history keeps taps on different blocks independently undoable
     expect(await sharedCreation(page, visitor, 5)).toEqual(original);
     await button(page, 'Redo').click();
     expect(Object.values((await sharedCreation(page, visitor, 6)).sketch.overrides)).toEqual([8]);
+    await leave(visitor);
+    await leave(page);
+});
+
+test('a host paints on without losing a stroke while a large world is being saved', async ({ page, browser, baseURL }) => {
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 } });
+    const server = await slowServer(page);
+    await joinPainters(page, visitor, { largeWorld: true });
+    await button(page, 'Drag brush').press('Space');
+    server.fallBehind();
+    for (const [x, y] of [[438, 427], [540, 446], [647, 465]]) {
+        await page.mouse.click(x, y);
+    }
+    server.catchUp();
+    const paintedFaces = async (artist: Page) => Object.values((await exported(artist)).objects[0].sketch.overrides);
+    expect(await paintedFaces(page)).toEqual([8, 8, 8]);
+    await expect.poll(() => paintedFaces(visitor), { timeout: 30_000 }).toEqual([8, 8, 8]);
     await leave(visitor);
     await leave(page);
 });

@@ -17,7 +17,7 @@ test('try a swimmer in water and return to the same unfinished edit', async ({ p
             'Test as is'
         ]
     ) {
-        await button(page, action).click({ timeout: 4500 });
+        await button(page, action).click();
     }
     await picture(page, 'swim-trial');
     await expect(button(page, 'Dive')).toBeVisible({ timeout: 2000 });

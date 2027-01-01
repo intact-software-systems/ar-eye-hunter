@@ -76,7 +76,7 @@ describe('signals that met a closed socket', () => {
         (await page.openSocket()).disconnect(1006, 'network-lost');
         await dial(page);
         await gather(page, 'candidate-1');
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         await gather(page, 'candidate-2');
 
         const reopened = await page.openSocket();
@@ -237,7 +237,7 @@ describe('signals that met a closed socket', () => {
         expect(page.service.readPeer(ANSWERING)?.connection.readDiagnostics().outboundSignalingErrorCount).toBe(2);
         const reopened = await page.openSocket();
         expect(readSignals(reopened).at(0)).toBe('candidate-1');
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         expect(readSignals(reopened).at(-1)).toBe('Offer');
     });
 
@@ -261,7 +261,7 @@ describe('signals that met a closed socket', () => {
         const link = createLink('open');
         await negotiate(link);
         link.socket.state = 'closed';
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
 
         link.socket.state = 'congested';
         link.connection.sendUnwrittenSignals();
@@ -346,7 +346,7 @@ describe('a signal that met a congested socket', () => {
         expect(answering.heard).toEqual(['lost Answer: congested']);
 
         socket.bufferedAmount = 0;
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         relay(returnedSocket, socket);
         await vi.advanceTimersByTimeAsync(0);
 

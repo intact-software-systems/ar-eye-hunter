@@ -35,6 +35,7 @@ const PATHS = {
     authLogin: 'apps/api-v1/src/services/api-login-service.ts',
     webSocketRoutes: 'apps/api-v1/src/routes/ws-routes.ts',
     adminMutations: 'apps/api-v1/src/admin-operations/register-admin-operation-mutation-routes.ts',
+    authPasswords: 'apps/api-v1/src/routes/auth/register-auth-password-routes.ts',
     adminAccounts: 'apps/api-v1/src/admin-operations/register-admin-account-routes.ts',
     adminRoomClose: 'apps/api-v1/src/admin-operations/register-admin-room-close-route.ts',
     crdtAdminRoutes: 'apps/api-v1/src/crdt/register-crdt-admin-routes.ts',

@@ -26,14 +26,16 @@ export class GraphicsQuality {
         this.cooldown = 5;
     }
     frame(seconds: number) {
-        if (this.choice !== 'Automatic' || this.limited || seconds <= 0 || seconds > 1) {
+        if (this.choice !== 'Automatic' || this.limited || seconds <= 0) {
             return;
         }
         if (this.cooldown > 0) {
             this.cooldown -= seconds;
             return;
         }
-        this.slow = seconds > 0.038 ? this.slow + seconds : 0;
+        // A single long gap can be a hidden page, so no gap counts for more than half of what steps down. Ordinary frames
+        // wear the count down three times as fast as slow ones build it, so uneven frames do not change the level.
+        this.slow = seconds > 0.038 ? this.slow + Math.min(seconds, .5) : Math.max(0, this.slow - 3 * seconds);
         this.fast = seconds < 0.019 ? this.fast + seconds : 0;
         if (this.slow >= 1 && this.automatic > 0) {
             this.automatic = this.automatic === 3 ? 2 : this.automatic === 2 ? 1 : 0;

@@ -166,7 +166,7 @@ export function registerClientStateRoutes(
 
 async function readClientEventPage(context: Context, deps: ClientStateRouteDependencies): Promise<Response> {
     try {
-        const principalId = context.req.param('principalId');
+        const principalId = context.req.param('principalId')!;
         await assertCanReadClientState(context.req, deps, principalId);
 
         const query = readStateEventListQuery(new URL(context.req.raw.url).searchParams);

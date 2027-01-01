@@ -4,7 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+// A page that a service worker controls can send a request past page.route, and these tests cut requests off.
+test.use({ trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' });
 test.skip(process.env.TABLE_PARTIES === 'false', 'Party hosting disabled');
 
 const creation = '**/temporary-rooms/requests/*';

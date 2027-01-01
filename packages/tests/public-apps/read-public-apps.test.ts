@@ -4,8 +4,8 @@ import { readPublicApps, verifyPublicApps } from '../../../scripts/public-apps/r
 
 it('publishes the two approved landing pages without a room or an activity', () => {
     expect(readPublicApps().map((app) => [app.name, app.href])).toEqual([
-        ['Rallar Table', 'https://rallar-table.intact-software-systems.workers.dev/'],
-        ['Relic Hunters', 'https://relic-hunters-v1.intact-software-systems.workers.dev/']
+        ['Rallar Table', 'https://table.rallar.app/'],
+        ['Relic Hunters', 'https://relic.rallar.app/']
     ]);
 });
 
@@ -16,10 +16,11 @@ it('rejects a second entry for the same app', () => {
 
 it.each([
     'https://example.org/',
-    'https://user:pass@rallar-table.intact-software-systems.workers.dev/',
-    'https://rallar-table.intact-software-systems.workers.dev/?join=123',
-    'https://rallar-table.intact-software-systems.workers.dev/#invitation',
-    'https://relic-hunters-v1.intact-software-systems.workers.dev/'
+    'https://user:pass@table.rallar.app/',
+    'https://table.rallar.app/?join=123',
+    'https://table.rallar.app/#invitation',
+    'https://relic.rallar.app/',
+    'https://rallar-table.intact-software-systems.workers.dev/'
 ])('rejects a substituted Table destination %s', (href) => {
     const [table] = readPublicApps();
     expect(() => verifyPublicApps([{ ...table, href }])).toThrow(/destination/);

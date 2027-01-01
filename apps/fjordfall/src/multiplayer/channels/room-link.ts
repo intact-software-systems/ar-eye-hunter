@@ -62,9 +62,11 @@ export class RoomLink {
             intentTypeId: 'fjordfall.input.v1',
             outputTypeId: 'fjordfall.verdict.v1',
             snapshotIntervalMs: false,
-            onIntent: async (message) => {
+            onIntent: (message) => {
                 if (message.envelope.epoch === epoch && isCommand(message.data) && own === director) {
-                    return receiver.command(message.senderId, message.data);
+                    // Answered later: an edit waits for its updates to be saved, which this page learns by messages
+                    // that the platform may hand over only once this handler is done.
+                    void this.answer(receiver, message.senderId, message.data);
                 }
             },
             onOutput: (message) => {
@@ -81,6 +83,18 @@ export class RoomLink {
             resourceId,
             recipientPeerIds: to ? [to] : undefined
         });
+    }
+    /** A sender without an answer sends its command again or gives up by itself. */
+    private async answer(receiver: Receiver, sender: string, command: Command): Promise<void> {
+        try {
+            const verdict = await receiver.command(sender, command);
+            if (verdict) {
+                await this.relay.sendOutput(verdict);
+            }
+        }
+        catch {
+            // The wait at the sender ends this.
+        }
     }
     command(data: Command) {
         return this.relay.sendIntent(data);

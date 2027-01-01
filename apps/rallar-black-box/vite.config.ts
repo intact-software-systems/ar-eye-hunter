@@ -2,12 +2,11 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
-import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
 export default defineConfig({
-    define: toPageBuildDefine(process.env),
-    plugins: [react()],
+    plugins: [react(), createPageBuildPlugin(process.env)],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],
     resolve: {
@@ -33,6 +32,11 @@ export default defineConfig({
         emptyOutDir: true,
         target: 'es2023',
         rolldownOptions: {
+            // The page where a player sets a password shares the console's address and none of its code.
+            input: {
+                index: path.resolve(__dirname, 'index.html'),
+                password: path.resolve(__dirname, 'password/index.html')
+            },
             output: {
                 manualChunks(id) {
                     if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {

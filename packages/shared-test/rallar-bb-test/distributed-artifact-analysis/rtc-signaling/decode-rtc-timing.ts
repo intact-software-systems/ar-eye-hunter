@@ -12,10 +12,6 @@ import { isOneOf } from '../artifact-json-value-guards.ts';
 
 export type RtcTiming = RelayTiming | ReceiverTiming;
 
-export interface RtcRelayPhases {
-    readonly socketSendMs?: number;
-}
-
 export const API_TIMING_IDENTITY = /^[A-Za-z0-9_.:%|/@-]{1,512}$/;
 
 interface EventLoopLagSample extends ApiJsonObject {
@@ -52,7 +48,7 @@ interface RelayTiming extends Timing {
     readonly component: 'rtc-signaling-relay';
     readonly operation: typeof RTC_SIGNALING_STAGES.relay[number];
     readonly sessionId: string;
-    readonly details: MessageKey & RtcRelayPhases & { readonly recipientCount: number; readonly sentCount: number; };
+    readonly details: MessageKey & { readonly recipientCount: number; readonly sentCount: number; };
 }
 interface ReceiverTiming extends Timing {
     readonly component: 'rtc-signaling-receiver';
@@ -157,16 +153,14 @@ function decodeRelayTiming(
 ): RelayTiming | undefined {
     const { operation, status } = relay;
     const { sentCount } = delivery;
-    const { recipientCount, socketSendMs } = details;
-    // A local send returns once its socket took the signal: it has no failure of its own.
+    const { recipientCount } = details;
     if (
         (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
-        (operation === 'local-send' && (sentCount !== 1 || status === 'error')) ||
+        // The product times every relay as done: a signal it could not pass on is `undelivered`.
+        status === 'error' ||
+        (operation === 'local-send' && sentCount !== 1) ||
         (operation === 'undelivered' && sentCount !== 0) ||
-        (operation === 'expired-before-dispatch' &&
-            (recipientCount !== 0 || status === 'error' || socketSendMs !== undefined)) ||
-        (socketSendMs !== undefined && !isNonnegativeNumber(socketSendMs)) ||
-        (status === 'error' && operation === 'undelivered' && socketSendMs === undefined)
+        (operation === 'expired-before-dispatch' && recipientCount !== 0)
     ) {
         return undefined;
     }
@@ -174,8 +168,7 @@ function decodeRelayTiming(
         ...relay,
         details: {
             ...delivery,
-            recipientCount,
-            ...(socketSendMs === undefined ? {} : { socketSendMs })
+            recipientCount
         }
     };
 }

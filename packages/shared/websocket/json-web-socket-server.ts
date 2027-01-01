@@ -81,6 +81,8 @@ export class ConnectionContext {
     public readonly socket: ConnectionContext.Socket;
     public readonly generationId: string;
     public readonly generationStartedAtEpochMs: number;
+    /** When this process took the socket, which its generation's start precedes by the connect's commit. */
+    public readonly createdAtEpochMs = Date.now();
 
     constructor(input: ConnectionContext.Input) {
         this.id = input.id;

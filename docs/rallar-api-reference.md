@@ -197,9 +197,22 @@ await rallar.auth.registerAndLogin({
 });
 ```
 
+#### Passwords
+
+Both are plain requests with the rate limits of sign-in, and the console's page `/password/` sends them for a player
+([hosted accounts](hosted-accounts.md#help-a-player-who-forgot-their-password)). Send the same `:requestId` again when a
+response is lost. Each answers `{ username, blocked, endedSessionCount }`; a blocked account takes the new password and
+still no sign-in.
+
+- `POST /api/auth/password/change/requests/:requestId` takes `{ currentPassword, newPassword }` with the session of the
+  account. Every other session of the account ends; the one that asked goes on. A wrong current password is 403.
+- `POST /api/auth/password/reset/requests/:requestId` takes `{ username, code, newPassword }` without a session, with a
+  code from the administrator. Every session of the account ends. A code that does not work, for whatever reason, is
+  403 with one message.
+
 ### Page Reload
 
-`pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, baked in by each app's Vite build; a local build bakes in none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is. A page is out of date too once a page of another build reclaimed its ALM storage: its stores then refuse the database (a `health` of `failing` with cause `superseded` on the `storage` port, below), whatever either build is.
+`pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, stated in its HTML by each app's Vite build; a local build states none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is. A page is out of date too once a page of another build reclaimed its ALM storage: its stores then refuse the database (a `health` of `failing` with cause `superseded` on the `storage` port, below), whatever either build is.
 
 `pageReload.onSignal(listener)` returns an unsubscribe function. The listener receives a `RallarPageReloadSignal`, `{ reason: 'server-build-newer', pageBuild, serverBuild }`, for a server build committed after the last one signalled in this tab, or, when none was signalled yet, for any server build newer than the page's: the tab's `sessionStorage` remembers the last server build signalled, so a reload does not signal that build again. A page that reloads onto the same old bundle, as when the CDN still serves it, hears nothing more until the server runs a build committed later still; a new tab is signalled afresh. A tab duplicated from another copies its `sessionStorage`, so it is not a new tab, and same-origin frames of one tab share that memory. A tab whose `sessionStorage` cannot remember the signal, refusing to store it or to read it back, is never signalled: each reload onto the old bundle would signal it again, and an app reloading on the signal would not stop. `state()` still names it stale.
 
@@ -4848,6 +4861,9 @@ Write routes are intentionally narrow:
 - `POST /api/admin/operations/accounts/block/requests/:requestId` and
   `/api/admin/operations/accounts/unblock/requests/:requestId` take an account's username or client id. A block ends all
   its sessions and refuses its sign-in; an administrator's account is refused with 409.
+- `POST /api/admin/operations/accounts/password-reset/requests/:requestId` takes an account's username or client id and
+  returns a one-time code for a new password, valid for one hour. An administrator's account is refused with 409. See
+  [Passwords](#passwords).
 - `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
   archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`

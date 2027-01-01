@@ -457,7 +457,7 @@ function createFixture(recheck: WsCapturedRecipientEligibilityFilter): OrderingR
             ]
         },
         readAuthenticatedConnectionScope: () => ({ scope: SCOPE, expiresAtEpochMs: Date.now() + 30_000 }),
-        capturedRecipientEligibilityFilters: { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck }
+        capturedRecipientEligibilityFilters: { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck, keptCopy: recheck }
     });
     onTestFinished(async () => {
         await Promise.allSettled([service.dispose(), engine.stop()]);

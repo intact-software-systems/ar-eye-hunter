@@ -164,7 +164,9 @@ describe.concurrent('database backups when a server is lost', () => {
             'printf \'[Unit]\\nStartLimitIntervalSec=600\\n\' >/run/systemd/system/postgresql@.service.d/start-limit.conf',
             'systemctl daemon-reload',
             'for try in 1 2 3 4 5 6; do systemctl start postgresql@16-main || true; done',
-            'journalctl -u postgresql@16-main -n 5 --no-pager'
+            // The journal may get the refusal a moment after systemctl has answered.
+            'journalctl --sync',
+            'journalctl -u postgresql@16-main -n 20 --no-pager'
         ].join(' && '));
         expect(refusedStart.output).toContain('Start request repeated too quickly');
         const repaired = await machine.restore('--replace-existing-database --old-server-is-off');

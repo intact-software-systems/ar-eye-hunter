@@ -10,13 +10,15 @@ import {
     waitForState
 } from './arena-runtime-test-harness.ts';
 
-import { act } from 'react';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { toRallarRoomState } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { ArenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-room-entry.tsx';
 import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 
@@ -28,6 +30,8 @@ const SUSPENDED = {
 /** Longer than the 15 minutes a page keeps trying, by one wait between attempts. */
 const LONGER_THAN_ANY_RETURN_MS = 15 * 60_000 + 8_000;
 const LEAVE_LIMIT_MS = 20_000;
+const STILL_TRYING = 'No connection to the room right now. Still trying to connect you…';
+const NO_ANSWER = 'Could not enter the room. Check your connection and retry.';
 
 describe('an arena tab the platform disconnected', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -1050,6 +1054,74 @@ describe('an arena tab the platform disconnected', () => {
 
         expect(arena.current?.roomId).toBe('arena-1');
         expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    /** What the entry panel tells the player now. */
+    async function readEntryPanel(): Promise<string> {
+        const container = document.createElement('div');
+        const root = createRoot(container);
+        await act(async () => root.render(createElement(ArenaRoomEntry, { arena: arena.current! })));
+        const shown = container.textContent;
+        await act(async () => root.unmount());
+        return shown;
+    }
+
+    it('says that it is still trying for as long as it tries, and what to do once it has given up', async () => {
+        await renderInArena();
+        await hidePage();
+        vi.useFakeTimers();
+        mockRallar.rooms.join.mockRejectedValue(new TypeError('Failed to fetch'));
+        await setVisibility('visible');
+        await act(async () => vi.advanceTimersByTimeAsync(60_000));
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(await readEntryPanel()).toContain(STILL_TRYING);
+        expect(await readEntryPanel()).not.toContain(NO_ANSWER);
+
+        await act(async () => vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS));
+        expect(arena.current).toMatchObject({ connectionState: 'rejoin-failed', error: NO_ANSWER });
+        const givenUp = await readEntryPanel();
+        expect(givenUp).toContain(NO_ANSWER);
+        expect(givenUp).not.toContain(STILL_TRYING);
+    });
+
+    it('says that it is still trying, and nothing of its arena, while no server answers its connect', async () => {
+        await renderInArena();
+        mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
+        await emitSocketLifecycle(SUSPENDED);
+
+        const shown = await readEntryPanel();
+        expect(shown).toContain(STILL_TRYING);
+        expect(shown).not.toContain('Entered arena-1.');
+    });
+
+    it('says that it is still trying, and not that it enters, while no server answers its entry', async () => {
+        await renderInArena();
+        await hidePage();
+        mockRallar.rooms.join.mockReturnValue(new Promise(() => {}));
+        await setVisibility('visible');
+        await waitForState(() => arenaRoomEntry.getState().status === 'joining');
+
+        const shown = await readEntryPanel();
+        expect(shown).toContain(STILL_TRYING);
+        expect(shown).not.toContain('Entering the arena…');
+    });
+
+    it('says why the arena refused its player when they pressed retry themselves, not that it is still trying', async () => {
+        await renderInArena();
+        await hidePage();
+        vi.useFakeTimers();
+        mockRallar.rooms.join.mockRejectedValue(new TypeError('Failed to fetch'));
+        await setVisibility('visible');
+        await act(async () => vi.advanceTimersByTimeAsync(60_000));
+        mockRallar.rooms.join.mockRejectedValue(
+            new ApiHttpError('PUT', '/groups/arena-1', 403, JSON.stringify({ code: 'group-invite-required' }))
+        );
+        await act(async () => void await arenaRoomEntry.resume());
+        expect(arena.current?.connectionState).toBe('rejoining');
+
+        const shown = await readEntryPanel();
+        expect(shown).toContain('Room entry was denied.');
+        expect(shown).not.toContain(STILL_TRYING);
     });
 
     it('waits as long as the server says when the arena takes no more entries', async () => {

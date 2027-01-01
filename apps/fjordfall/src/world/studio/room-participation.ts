@@ -65,10 +65,10 @@ function receive(session: StudioSession, change: RoomChange) {
 }
 export async function saveRoomCopy(session: StudioSession) {
     const { room, solo } = session;
-    if (!solo || !room || room.edits.saving || session.disposed) {
+    if (!solo || !room || session.disposed) {
         return;
     }
-    const saving = solo.copies.save(room.head, session.dependencies);
+    const saving = solo.copies.save(room.world, room.head.revision, session.dependencies);
     session.publish({});
     await saving;
     if (session.room === room) {
