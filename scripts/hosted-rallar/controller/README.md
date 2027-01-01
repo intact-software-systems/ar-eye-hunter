@@ -1671,7 +1671,7 @@ progress.` Start that one again. The automatic one waits up to 30 minutes for th
 
 #### Going back on the API
 
-The workflow **Undo API Update** (`.github/workflows/undo-api-update.yml`) does it (D1514); when to use it is in
+The workflow **Undo API Update** (`.github/workflows/undo-api-update.yml`) does it (D1516); when to use it is in
 [A release made it worse](../../../docs/server-handbook.md#a-release-made-it-worse). It copies the controller scripts of its own commit
 to a new folder on the VM, waits there up to 30 minutes for the controller lock, and runs `25-undo-api-rollout.sh`. By hand, as root:
 
