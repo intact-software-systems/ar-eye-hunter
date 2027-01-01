@@ -63,8 +63,9 @@ it('lights a smooth ball along its radius instead of following individual stair 
     const item = createObject(createWorld('bay'), 'ball', { x: 0, z: 0 });
     const material = new MeshLambertMaterial();
     const model = new CreationMesh({ ...item, sketch, surface: 'Smooth' }, material);
-    const { position, normal } = model.pieces[0].surface.mesh.geometry.attributes;
+    const { position, normal, paintEdge } = model.pieces[0].surface.mesh.geometry.attributes;
     const centre = new Vector3(0, 8 * BLOCK_SIZE, 0);
+    expect.soft(Math.max(...Array.from({ length: paintEdge.count }, (_, i) => paintEdge.getX(i)))).toBeLessThan(.8);
     let error = 0;
     let deviation = 0;
     for (let i = 0; i < position.count; i++) {
@@ -72,7 +73,7 @@ it('lights a smooth ball along its radius instead of following individual stair 
         error += radius.angleTo(new Vector3().fromBufferAttribute(normal, i));
         deviation += Math.abs(radius.length() / BLOCK_SIZE - 8);
     }
-    expect.soft(error / position.count).toBeLessThan(5 * Math.PI / 180);
+    expect.soft(error / position.count).toBeLessThan(3 * Math.PI / 180);
     expect(deviation / position.count).toBeLessThan(.15);
     model.dispose();
     material.dispose();

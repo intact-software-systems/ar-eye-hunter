@@ -5,6 +5,7 @@ import {
     row,
     surfaceCorners
 } from './surface-corners.ts';
+import { smoothSlope } from './surface-slopes.ts';
 
 interface Curves {
     readonly field: Float32Array;
@@ -88,14 +89,18 @@ function computeCurves(masks: Uint8Array, fine: boolean): Curves {
         field.set(surfaceCorners[masks[i]]!.normal, offsets[i] + 3);
     }
 
-    const passes = fine ? 7 : 3;
+    const passes = fine ? 7 : 6;
     for (let pass = 0; pass < passes; pass++) {
-        const normalWeight = fine ? 2 : pass === 0 ? 3 : 1;
+        const normalWeight = fine ? 2 : pass === 0 ? 3 : .25;
         const buffers = { masks, offsets, field, next, fine, normalWeight, holdFlats: !fine && pass > 0 };
         for (const i of active) {
             relaxCorner(i, buffers);
         }
         [field, next] = [next, field];
+    }
+    const slopes = { masks, field, offsets };
+    for (const i of active) {
+        smoothSlope(i, slopes);
     }
     return { field, offsets };
 }
@@ -135,7 +140,7 @@ function relaxCorner(i: number, { masks, offsets, field, next, fine, normalWeigh
     const limit = fine ? surfaceCorners[masks[i]]!.limit : isolated ? .125 : .24;
     // Stop light from bleeding onto wide flat terraces after the initial blend.
     const holdNormal = holdFlats && flat >= 3;
-    const length = Math.hypot(next[base + 3], next[base + 4], next[base + 5]);
+    const length = Math.sqrt(next[base + 3] ** 2 + next[base + 4] ** 2 + next[base + 5] ** 2);
     for (let n = 0; n < 3; n++) {
         next[base + n] = Math.max(-limit, Math.min(limit, next[base + n] / weight));
         next[base + 3 + n] = holdNormal ? field[base + 3 + n] : next[base + 3 + n] / (length || 1);
