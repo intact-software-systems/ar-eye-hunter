@@ -1,5 +1,5 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import {
     decodeRoomMoveListChange,
@@ -7,12 +7,11 @@ import {
 } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { toRoomMoveList } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
-import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { notifyListener } from '../../../messages/rallar-listener-delivery.ts';
+import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
-import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
 import { handOverRoomMoveList } from './hand-over-room-move-list.ts';
 import { RoomMoveListCopy } from './room-move-list-copy.ts';
 import { RoomMoveListDirector } from './room-move-list-director.ts';
@@ -284,7 +283,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         }
         try {
             if (role.kind === 'host') {
-                this.receiveAsHost(role.host, frame, from);
+                role.host.receive(frame, from);
             }
             else if (from.sessionId === role.sessionId) {
                 this.receiveAsPeer(role.peer, frame, from.route);
@@ -292,19 +291,6 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         }
         catch (error) {
             console.warn('A room move list frame does not fit the list', error);
-        }
-    }
-
-    private receiveAsHost(host: RoomMoveListHost, frame: RoomMoveListFrame, from: RoomMoveListLink.Address): void {
-        switch (frame.kind) {
-            case 'have':
-                return host.receiveHave(frame, from);
-            case 'part':
-                return host.receivePart(frame, from);
-            case 'change':
-                return host.receiveChange(frame, from);
-            case 'answer':
-                return;
         }
     }
 
@@ -348,12 +334,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         if (participation === null || (role?.kind === 'host' && !role.host.followers.isHeldElsewhere())) {
             return;
         }
-        for (const [requestId, change] of this.requests.listAppends()) {
-            const accepted = findAcceptedRoomMove(participation.copy.log, participation.self.principalId, requestId);
-            if (accepted !== undefined) {
-                this.requests.answer(requestId, jsonEquals(accepted.change, change) ? accepted.outcome : null);
-            }
-        }
+        this.requests.answerAccepted(participation.copy.log, participation.self.principalId);
     }
 
     private deliver(watcher: Watcher): void {

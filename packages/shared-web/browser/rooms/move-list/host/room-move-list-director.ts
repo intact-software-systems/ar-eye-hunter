@@ -2,7 +2,7 @@ import {
     isRallarGroupDirectorSessionActive,
     readRallarGroupDirectorFromSnapshot
 } from '@shared/api/group-director.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
@@ -11,6 +11,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import type { RoomDirectorSuccessionRuntime } from '../../../../game/director/room-director-succession-runtime.ts';
 import type { RoomDirectorOperations } from '../../../director/room-director-operations.ts';
+import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 
 const FIRST_RECHECK_MS = 1_000;
 const LONGEST_RECHECK_MS = 30_000;

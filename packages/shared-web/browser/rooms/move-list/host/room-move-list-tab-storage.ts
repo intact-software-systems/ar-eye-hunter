@@ -25,11 +25,13 @@ export class RoomMoveListTabStorage {
     read(): RoomMoveListLog | null {
         try {
             const { first, last } = JSON.parse(this.storage.getItem(this.prefix) ?? '{"first":1,"last":0}');
-            const entries: unknown[] = [];
-            for (let revision = first; revision <= last; revision += 1) {
-                entries.push(JSON.parse(this.storage.getItem(this.toKey(revision)) ?? 'null'));
-            }
-            this.stored = entries.length === 0 ? null : toRoomMoveListLog(decodeRoomMoveListEntries(entries));
+            const entries = decodeRoomMoveListEntries(
+                Array.from(
+                    { length: last - first + 1 },
+                    (_, index) => JSON.parse(this.storage.getItem(this.toKey(first + index)) ?? 'null')
+                )
+            );
+            this.stored = entries.length === 0 ? null : toRoomMoveListLog(entries);
             return this.stored;
         }
         catch {

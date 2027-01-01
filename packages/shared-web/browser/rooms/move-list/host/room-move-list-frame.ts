@@ -101,16 +101,19 @@ export function decodeRoomMoveListEntries(value: unknown): readonly RoomMoveList
     if (!Array.isArray(value)) {
         throw new TypeError('Room move list entries must be a list');
     }
-    value.forEach(assertEntry);
-    return value as readonly RoomMoveListLog.Entry[];
+    return value.map(decodeEntry);
 }
 
-function assertEntry(value: unknown): void {
+function decodeEntry(value: unknown): RoomMoveListLog.Entry {
     const entry = requireRecord(value, 'Room move list entry');
     requireExactKeys(entry, ['revision', 'epoch', 'change'], 'Room move list entry');
     requirePositiveInteger(entry.revision, 'Room move list revision');
     requirePositiveInteger(entry.epoch, 'Room move list entry epoch');
-    const change = requireRecord(entry.change, 'Room move list entry change');
+    return { revision: entry.revision, epoch: entry.epoch, change: decodeEntryChange(entry.change) };
+}
+
+function decodeEntryChange(value: unknown): RoomMoveListLog.Change {
+    const change = requireRecord(value, 'Room move list entry change');
     const kind = requireOneOf(
         change.kind,
         ['opening', 'move', 'report', 'successor', 'host'],
@@ -119,26 +122,29 @@ function assertEntry(value: unknown): void {
     switch (kind) {
         case 'opening':
             requireString(change.hostPrincipalId, 'Room move list host');
-            return assertOpenedList(change.list);
+            decodeOpenedList(change.list);
+            break;
         case 'move':
             requireString(change.requestId, 'Room move request id');
             decodeRoomMove(change.move);
-            return;
+            break;
         case 'report':
             decodeRoomMoveListReports([change.report]);
-            return;
+            break;
         case 'successor':
             if (change.principalId !== null) {
                 requireString(change.principalId, 'Room move list successor');
             }
-            return;
+            break;
         case 'host':
             requireString(change.principalId, 'Room move list host');
             requireBoolean(change.isOver, 'Room move list end');
+            break;
     }
+    return value as RoomMoveListLog.Change;
 }
 
-function assertOpenedList(value: unknown): void {
+function decodeOpenedList(value: unknown): void {
     const { roomRef, listBytes, reports, ...list } = requireRecord(value, 'Opened room move list');
     decodeExactGroupRef(roomRef, 'Opened room move list room');
     const { lastNumber } = decodeRoomMoveList({ ...list, result: null });

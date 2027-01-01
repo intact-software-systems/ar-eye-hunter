@@ -3,6 +3,8 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
+import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
+import type { RoomMoveListLog } from './room-move-list-log.ts';
 
 const FIRST_ATTEMPT_AGAIN_MS = 1_000;
 const ANSWER_WAIT_MS = 15_000;
@@ -56,11 +58,14 @@ export class RoomMoveListRequests {
         }
     }
 
-    /** The appends that still wait. */
-    listAppends(): readonly (readonly [string, RoomMoveListChange.Append])[] {
-        return [...this.pending].flatMap(([requestId, { change }]) =>
-            change.action === 'append' ? [[requestId, change] as const] : []
-        );
+    /** Answers the appends whose move is in the list. */
+    answerAccepted(log: RoomMoveListLog | null, principalId: string): void {
+        for (const [requestId, { change }] of [...this.pending]) {
+            const accepted = change.action === 'append' ? findAcceptedRoomMove(log, principalId, requestId) : undefined;
+            if (accepted !== undefined) {
+                this.answer(requestId, jsonEquals(accepted.change, change) ? accepted.outcome : null);
+            }
+        }
     }
 
     /** A host became ready: the changes that wait need not wait longer. */

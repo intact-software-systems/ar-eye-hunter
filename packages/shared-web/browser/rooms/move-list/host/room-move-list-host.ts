@@ -1,8 +1,9 @@
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
+import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import { computeHostedRoomMoveListChange } from './compute-hosted-room-move-list-change.ts';
 import { findAcceptedRoomMove } from './find-accepted-room-move.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
@@ -107,7 +108,20 @@ export class RoomMoveListHost {
         }
     }
 
-    receiveHave({ have, asks }: RoomMoveListFrame.Have, from: RoomMoveListLink.Address): void {
+    receive(frame: RoomMoveListFrame, from: RoomMoveListLink.Address): void {
+        switch (frame.kind) {
+            case 'have':
+                return this.receiveHave(frame, from);
+            case 'part':
+                return this.receivePart(frame, from);
+            case 'change':
+                return this.receiveChange(frame, from);
+            case 'answer':
+                return;
+        }
+    }
+
+    private receiveHave({ have, asks }: RoomMoveListFrame.Have, from: RoomMoveListLink.Address): void {
         this.lastAnswerAtMs = this.dependencies.timers.nowMs();
         this.followers.confirm(from.sessionId, have);
         if (isLaterRoomMoveListPosition(have, this.dependencies.copy.position)) {
@@ -123,7 +137,7 @@ export class RoomMoveListHost {
     }
 
     /** Another browser sent what this one lacked. */
-    receivePart(part: RoomMoveListFrame.Part, from: RoomMoveListLink.Address): void {
+    private receivePart(part: RoomMoveListFrame.Part, from: RoomMoveListLink.Address): void {
         this.lastAnswerAtMs = this.dependencies.timers.nowMs();
         this.dependencies.copy.merge(part, 'later');
         if (part.hasMore) {
@@ -138,7 +152,7 @@ export class RoomMoveListHost {
         }
     }
 
-    receiveChange({ requestId, change }: RoomMoveListFrame.Change, from: RoomMoveListLink.Address): void {
+    private receiveChange({ requestId, change }: RoomMoveListFrame.Change, from: RoomMoveListLink.Address): void {
         const { readSnapshot, link, epoch } = this.dependencies;
         const session = readSnapshot()?.activeSessions.find((candidate) => candidate.sessionId === from.sessionId);
         const answer = session && this.judge({ player: session, requestId, change });

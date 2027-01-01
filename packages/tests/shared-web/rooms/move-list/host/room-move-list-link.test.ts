@@ -1,4 +1,3 @@
-import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import { RoomMoveListLink, toRoomMoveListRoute } from '@shared-web/browser/rooms/move-list/host/room-move-list-link.ts';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -8,12 +7,12 @@ const FRAME = { kind: 'have', epoch: 1, have: null, asks: false } as const;
 function createLink(stateOverRtc: 'transport-accepted' | 'failed' | 'queued', hasDirectWay = true) {
     const sends: string[] = [];
     const channel = {
-        send: vi.fn(async (_frame: unknown, { strategy, reliability }: { strategy: string; reliability: string; }) => {
+        send: vi.fn(async (_frame: object, { strategy, reliability }: { strategy: string; reliability: string; }) => {
             sends.push(`${strategy} ${reliability}`);
             return { cancel: () => {}, wait: async () => ({ lifecycle: { state: strategy === 'rtc' ? stateOverRtc : 'transport-accepted' } }) };
         })
     };
-    const messages = { room: () => channel } as unknown as Pick<RallarMessagesOperations, 'room'>;
+    const messages = { room: () => channel as never };
     return { link: new RoomMoveListLink(messages, ROOM, () => hasDirectWay), sends };
 }
 

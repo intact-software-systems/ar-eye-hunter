@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MemoryStorage, SimulatedMoveListRoom, type CarriedFrame } from './simulated-move-list-room.ts';
@@ -36,7 +37,7 @@ async function play(room: SimulatedMoveListRoom, names: readonly string[], [from
     }
 }
 
-function valuesOf(room: SimulatedMoveListRoom, name: string): readonly unknown[] {
+function valuesOf(room: SimulatedMoveListRoom, name: string): readonly ApiJsonValue[] {
     return room.browser(name).moves.map((move) => move.value);
 }
 

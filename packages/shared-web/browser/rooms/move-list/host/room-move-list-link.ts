@@ -57,7 +57,7 @@ export class RoomMoveListLink {
     listen(listener: RoomMoveListLink.Listener): () => void {
         const receive = (message: RallarMessage<RoomMoveListFrame>, route: RoomMoveListLink.Route): void => {
             const room = readALTargetGroupRef(message.raw);
-            const frame = room && isSameGroupRef(room, this.room) ? toFrame(message.payload) : null;
+            const frame = room && isSameGroupRef(room, this.room) ? decodeFrameOrNull(message.payload) : null;
             if (frame !== null) {
                 listener(frame, { sessionId: message.senderId, route });
             }
@@ -95,7 +95,7 @@ export function toRoomMoveListRoute(attempt: number): RoomMoveListLink.Route {
 }
 
 /** Null for a frame of another version or a broken one: the sender hears nothing and the list stays as it is. */
-function toFrame(payload: unknown): RoomMoveListFrame | null {
+function decodeFrameOrNull(payload: unknown): RoomMoveListFrame | null {
     try {
         return decodeRoomMoveListFrame(payload);
     }

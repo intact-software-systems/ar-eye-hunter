@@ -1,10 +1,10 @@
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { computeRoomMoveListChange } from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
 import type { RoomPlayerSession } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { computeRoomMoveListValueBytes } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 
+import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import type { RoomMoveListLog } from './room-move-list-log.ts';
 import { toObservedRoomPresence } from './to-observed-room-presence.ts';
 
