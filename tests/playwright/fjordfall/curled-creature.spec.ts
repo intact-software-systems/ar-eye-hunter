@@ -32,7 +32,7 @@ async function drawCreature(page: Page) {
         await button(page, label).click();
     }
     await page.setViewportSize({ width: 480, height: 320 });
-    const view = (await page.getByLabel('3D drawing canvas').boundingBox())!;
+    const view = (await page.getByLabel('Creation workshop', { exact: true }).boundingBox())!;
     const start = view.x + view.width / 2;
     const middle = view.y + view.height * .60;
     await page.mouse.move(start, middle);
@@ -41,7 +41,7 @@ async function drawCreature(page: Page) {
         await page.mouse.move(start + dx, middle + dy, { steps: 3 });
     }
     await page.mouse.up();
-    await button(page, 'Apply').click();
+    await button(page, 'Done').click();
 }
 
 test.use({ hasTouch: true });

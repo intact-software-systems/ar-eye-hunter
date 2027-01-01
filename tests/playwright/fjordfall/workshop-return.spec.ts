@@ -11,7 +11,7 @@ async function reopenFoldedShape(page: Page) {
     await expect(shape).toHaveAttribute('aria-pressed', 'true');
     await expect(shape).toHaveAttribute('aria-expanded', 'false');
     const touch = button(page, 'Shape by touch');
-    await expect(touch).toBeVisible();
+    await expect(button(page, 'Sculpt')).toBeVisible();
     await shape.click();
     await button(page, 'Edit details').click();
     await expect(touch).toBeVisible();
@@ -23,7 +23,7 @@ test('Continue restores the open Shape tray after cancelling a touch preview', a
         await button(page, name).click();
     }
     const touch = button(page, 'Shape by touch');
-    await expect(touch).toBeVisible();
+    await expect(button(page, 'Sculpt')).toBeVisible();
     for (const name of ['Shape', 'Edit details', 'Shape by touch', 'Cancel']) {
         await button(page, name).click();
     }
@@ -38,7 +38,7 @@ test('Continue restores the open Shape tray after cancelling a touch preview', a
     await picture(page, 'resumed-shape');
     await button(page, 'Back one stage').click();
     await expect(button(page, 'Shape')).toHaveAttribute('aria-expanded', 'false');
-    await expect(touch).toBeVisible();
+    await expect(button(page, 'Sculpt')).toBeVisible();
     await button(page, 'Home screen').click();
     await button(page, 'Continue').click();
     await reopenFoldedShape(page);

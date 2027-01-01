@@ -18,7 +18,7 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { OutlineTools } from './outline-tools.tsx';
 import { ShapeHandle } from './profiles/shape-handle.tsx';
-import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
+import { DrawingModeContext, SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { TrayVisible } from './settings/advanced-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
@@ -57,6 +57,7 @@ const panelCategory: Record<Panel, Category> = {
 
 export function WorkshopPanel(props: WorkshopProps) {
     const tools = useWorkshopTools(props);
+    const drawing = useContext(DrawingModeContext)?.active;
     const { studio } = props;
     const { outline } = studio.snapshot();
 
@@ -67,7 +68,7 @@ export function WorkshopPanel(props: WorkshopProps) {
                 ref={observeToolTray}
                 className="inspector workshop-panel"
                 data-expanded={tools.tray.open && tools.tray.expanded}
-                style={outline ? { display: 'none' } : undefined}
+                style={outline || drawing ? { display: 'none' } : undefined}
             >
                 {!outline && <WorkshopTray {...props} tools={tools} />}
                 {/* Shape previews temporarily replace the tools. Keep parked destinations and paths alive. */}
@@ -98,8 +99,8 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
             />
             {direct && (
                 <div className="workshop-direct" role="group" aria-label="Edit in 3D">
-                    <SpatialDrawing studio={studio} item={item} />
-                    <ShapeHandle studio={studio} item={item} />
+                    <SpatialDrawing compact studio={studio} item={item} />
+                    <ShapeHandle compact studio={studio} item={item} />
                 </div>
             )}
             <ToolTrayHeader tray={tray} closedLabel={direct ? false : 'More tools'}>

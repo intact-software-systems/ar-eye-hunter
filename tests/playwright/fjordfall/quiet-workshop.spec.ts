@@ -12,6 +12,8 @@ test('the sculpture gets a stable way back and a single primary placement action
         [320, 568, .68],
         [480, 320, .63],
         [568, 320, .65],
+        [844, 390, .65],
+        [820, 1180, .75],
         [1366, 768, .75]
     ];
     for (const [width, height, minimum] of sizes) {
@@ -29,8 +31,8 @@ test('the sculpture gets a stable way back and a single primary placement action
             const name of [
                 'Undo',
                 'Redo',
-                'Draw in 3D',
-                'Shape by touch',
+                'Pencil',
+                'Sculpt',
                 'Shape',
                 'Paint',
                 'Parts',
@@ -48,14 +50,22 @@ test('the sculpture gets a stable way back and a single primary placement action
             });
             expect(reachable, name + ' at ' + width).toBe(true);
         }
+        const draw = (await button(page, 'Pencil').boundingBox())!;
+        for (const tool of ['Pencil', 'Sculpt', 'Shape', 'Paint', 'Parts', 'Powers']) {
+            const action = button(page, tool);
+            const tile = (await action.boundingBox())!;
+            expect(Math.abs(tile.width - draw.width), tool + ' width at ' + width).toBeLessThan(1);
+            expect(Math.abs(tile.height - draw.height), tool + ' height at ' + width).toBeLessThan(1);
+            await expect(action.locator('svg')).toBeVisible({ timeout: 1500 });
+        }
         const powers = (await button(page, 'Powers').boundingBox())!;
         const placement = (await button(page, 'Choose spot').boundingBox())!;
         expect(powers.y + powers.height).toBeLessThanOrEqual(placement.y);
         await picture(page, 'workshop-' + width);
     }
-    await button(page, 'Shape by touch').click();
+    await button(page, 'Sculpt').click();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Draw in 3D')).toBeVisible();
+    await expect(button(page, 'Pencil')).toBeVisible();
     await button(page, 'Powers').click();
     await expect(page.getByRole('button', { name: /Save & fly copy/ })).toBeVisible();
     await button(page, 'Hide tools').click();

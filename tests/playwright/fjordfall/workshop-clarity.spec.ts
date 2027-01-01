@@ -102,8 +102,8 @@ test('Draw in 3D is available before opening Shape and returns to the same tray'
         await button(page, name).click();
     }
     const shape = button(page, 'Shape');
-    const draw = button(page, 'Draw in 3D');
-    const dialog = page.getByRole('dialog', { name: 'Draw in 3D' });
+    const draw = button(page, 'Pencil');
+    const tools = page.getByRole('complementary', { name: 'Draw in 3D' });
     await expect(shape).toHaveAttribute('aria-expanded', 'false');
     await expect(draw).toHaveCount(1);
     for (
@@ -125,19 +125,22 @@ test('Draw in 3D is available before opening Shape and returns to the same tray'
         }
     }
     await draw.click();
-    await expect(dialog).toBeVisible();
-    await button(page, 'Cancel').click();
+    await expect(tools).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(shape).toHaveAttribute('aria-expanded', 'false');
     await shape.click();
-    await expect(draw).toHaveCount(1);
-    await draw.click();
-    await button(page, 'Cancel').click();
+    await button(page, 'Draw in 3D').click();
+    await button(page, 'Back one stage').click();
+    await expect(shape).toHaveAttribute('aria-expanded', 'true');
+    await expect(button(page, 'Draw in 3D')).toHaveCount(1);
+    await button(page, 'Draw in 3D').click();
+    await button(page, 'Done').click();
     await expect(shape).toHaveAttribute('aria-expanded', 'true');
     await button(page, 'Hide tools').click();
     await draw.click();
-    await dialog.getByLabel('3D drawing canvas').click();
-    await button(page, 'Apply').click();
-    await expect(dialog).toBeHidden();
+    await page.getByLabel('Creation workshop', { exact: true }).click();
+    await button(page, 'Done').click();
+    await expect(tools).toBeHidden();
     await expect(shape).toHaveAttribute('aria-expanded', 'false');
     await expect(button(page, 'Undo')).toBeEnabled();
 });

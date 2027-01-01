@@ -6,7 +6,6 @@ export interface DrawingSession {
     readonly mode: SpatialStroke['tool'] | 'Turn';
     readonly shape: PullShape;
     readonly item: SpatialStroke['item'];
-    readonly offset: number;
     readonly ink: number;
     readonly busy: (active: boolean) => void;
     readonly report: (message: string) => void;
@@ -44,7 +43,7 @@ export class SpatialInput {
         if (mode === 'Turn') {
             return;
         }
-        const guide = this.stage.view.start(point, { model: this.stage.model, depth: item.sketch.depth, mode });
+        const guide = this.stage.view.start(point, item.sketch.depth, mode);
         if (guide && 'address' in guide) {
             this.stroke = {
                 points: [guide.start],
@@ -155,20 +154,14 @@ export class SpatialInput {
         }
         const other = [...this.pointers.values()].find((p) => p !== point);
         if (other) {
-            const distance = (p: CanvasPoint) =>
-                Math.hypot(
-                    (other.x - p.x) * this.stage.view.camera.right,
-                    (other.y - p.y) * this.stage.view.camera.top
-                );
+            const distance = (p: CanvasPointer) => Math.hypot(other.clientX - p.clientX, other.clientY - p.clientY);
             const factor = distance(point) / distance(previous);
             if (Number.isFinite(factor) && factor > 0) {
-                this.stage.view.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
-                this.stage.render();
+                this.stage.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
             }
         }
         else if (this.gesture === 'orbit') {
-            this.stage.view.turn(point.x - previous.x, point.y - previous.y);
-            this.stage.render();
+            this.stage.turn(point.x - previous.x, point.y - previous.y);
         }
     }
 
@@ -197,8 +190,7 @@ export class SpatialInput {
         const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
         const zoom = key === '+' ? 1.2 : key === '-' ? 1 / 1.2 : 1;
         if (session.mode === 'Turn' || zoom !== 1) {
-            this.stage.view.turn(dx / 12, dy / 12, zoom);
-            this.stage.render();
+            this.stage.turn(dx / 12, dy / 12, zoom);
             return;
         }
         if (this.keyPoint && (key === 'Enter' || key === ' ')) {
@@ -211,10 +203,10 @@ export class SpatialInput {
             this.begin(this.keyPoint, session);
             this.seekingPaint = session.mode === 'Pull' && !this.stroke;
         }
-        const camera = this.stage.view.camera;
+        const step = this.stage.view.step();
         this.keyPoint = {
-            x: this.keyPoint.x + dx / (2 * camera.right),
-            y: this.keyPoint.y + dy / (2 * camera.top)
+            x: this.keyPoint.x + dx * step.x,
+            y: this.keyPoint.y + dy * step.y
         };
         if (!this.seekingPaint) {
             this.extend(this.keyPoint, session);

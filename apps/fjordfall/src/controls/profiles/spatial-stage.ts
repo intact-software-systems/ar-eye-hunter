@@ -1,61 +1,58 @@
 import * as THREE from 'three';
 
-import { AREA, BLOCK_SIZE, computeVolume, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
-import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
+import { AREA, computeVolume, type Volume } from '../../drawing/extrusion.ts';
 import {
     computeSpatialBlocks,
     resolveSpatialInk,
     type SpatialStroke
 } from '../../drawing/sculpt/space/spatial-stroke.ts';
-import { createVoxelMesh, SurfaceAtlas, type VoxelMesh } from '../../scene/voxel-mesh.ts';
+import type { FjordScene } from '../../scene/fjord-scene.ts';
+import type { SceneStage } from '../../scene/rendering/scene-stage.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { cellCentre, SpatialView } from './spatial-view.ts';
 
 export class SpatialStage {
-    readonly view = new SpatialView();
-    private readonly renderer: THREE.WebGLRenderer;
-    private readonly scene = new THREE.Scene();
-    private readonly atlas = new SurfaceAtlas();
-    private readonly preview = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ emissive: 0x164136 }),
-        AREA * MAX_DEPTH
-    );
-    private volume: Volume;
-    model: VoxelMesh;
+    readonly view: SpatialView;
+    private readonly stage: Pick<SceneStage, 'draw' | 'disposed'>;
+    private readonly camera: Pick<FjordScene, 'orbit'>;
+    private preview?: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>;
+    private readonly volume: Volume;
 
-    constructor(canvas: HTMLCanvasElement, item: WorldObject, level: number) {
-        this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: level > 0 });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, level > 0 ? 2 : 1));
-        this.preview.count = 0;
-        this.preview.frustumCulled = false;
-        const sun = new THREE.DirectionalLight(0xfff6de, 2.2);
-        sun.position.set(-4, 7, 5);
-        this.scene.add(sun, new THREE.HemisphereLight(0xecfaff, 0x91b0cd, 1.95), this.preview);
+    constructor(
+        stage: Pick<SceneStage, 'objects' | 'lens' | 'draw' | 'disposed'>,
+        item: WorldObject,
+        camera: Pick<FjordScene, 'orbit'>
+    ) {
+        this.stage = stage;
+        this.camera = camera;
         this.volume = computeVolume(item.sketch);
-        this.model = this.build(item);
-        this.view.fit(this.volume);
-        this.resize();
+        this.view = new SpatialView(stage, this.volume);
+        const creation = stage.objects.get(item.id);
+        this.view.grid.position.y += creation?.travel?.clearance ?? 0;
+        creation?.root.add(this.view.grid);
+        this.view.grid.updateWorldMatrix(true, false);
     }
 
-    private build(item: WorldObject) {
-        const volume = visibleSurface(this.volume, item.parts ?? []);
-        const model = createVoxelMesh(volume, this.atlas.material, item);
-        model.mesh.scale.setScalar(1 / BLOCK_SIZE);
-        model.mesh.position.set((volume.minX + volume.maxX) / 2, -volume.maxRow - .5, (volume.minZ + volume.maxZ) / 2);
-        this.scene.add(model.mesh);
-        return model;
+    turn(dx: number, dy: number, scale = 1) {
+        this.camera.orbit(-dx * Math.PI, dy * Math.PI, 1 / scale);
     }
 
-    replace(item: WorldObject, shift: number) {
-        this.view.centre.z += shift;
-        this.view.turn(0, 0);
-        this.preview.count = 0;
-        this.scene.remove(this.model.mesh);
-        this.model.mesh.geometry.dispose();
-        this.volume = computeVolume(item.sketch);
-        this.model = this.build(item);
-        this.render();
+    private reserve(count: number) {
+        const previous = this.preview;
+        if (previous && previous.instanceMatrix.count >= count) {
+            return previous;
+        }
+        previous?.removeFromParent();
+        previous?.dispose();
+        const mesh = new THREE.InstancedMesh(
+            previous?.geometry ?? new THREE.BoxGeometry(1, 1, 1),
+            previous?.material ?? new THREE.MeshLambertMaterial({ emissive: 0x164136 }),
+            THREE.MathUtils.ceilPowerOfTwo(Math.max(64, count))
+        );
+        mesh.frustumCulled = false;
+        this.view.grid.add(mesh);
+        this.preview = mesh;
+        return mesh;
     }
 
     trace(path: SpatialStroke) {
@@ -64,58 +61,41 @@ export class SpatialStage {
         if (ink === undefined) {
             return;
         }
-        const matrix = new THREE.Matrix4();
-        this.preview.material.color.set(item.sketch.palette[ink - 1].colour);
-        this.preview.count = 0;
         const blocks = computeSpatialBlocks(path, this.volume);
         if (typeof blocks === 'string') {
             this.clear();
             return blocks;
         }
+        const matrix = new THREE.Matrix4();
+        const preview = this.reserve(blocks.size);
+        preview.material.color.set(item.sketch.palette[ink - 1].colour);
+        preview.count = 0;
         for (const cell of blocks) {
             const block = cell - backRoom * AREA;
             if (!this.volume.cells[block]) {
                 const position = cellCentre(cell);
                 position.z -= backRoom;
-                this.preview.setMatrixAt(this.preview.count++, matrix.setPosition(position));
+                preview.setMatrixAt(preview.count++, matrix.setPosition(position));
             }
         }
-        this.preview.instanceMatrix.clearUpdateRanges();
-        this.preview.instanceMatrix.addUpdateRange(0, this.preview.count * 16);
-        this.preview.instanceMatrix.needsUpdate = true;
-        this.render();
+        preview.instanceMatrix.clearUpdateRanges();
+        preview.instanceMatrix.addUpdateRange(0, preview.count * 16);
+        preview.instanceMatrix.needsUpdate = true;
+        this.stage.draw();
     }
 
     clear() {
-        this.preview.count = 0;
-        this.render();
-    }
-
-    fit() {
-        this.view.fit(this.volume);
-        this.render();
-    }
-
-    resize() {
-        const { clientWidth, clientHeight } = this.renderer.domElement;
-        if (clientWidth && clientHeight) {
-            this.renderer.setSize(clientWidth, clientHeight, false);
-            this.view.resize(clientWidth / clientHeight);
-            this.render();
+        if (this.preview?.count && !this.stage.disposed) {
+            this.preview.count = 0;
+            this.stage.draw();
         }
     }
 
-    render() {
-        this.renderer.render(this.scene, this.view.camera);
-    }
-
     dispose() {
-        this.model.mesh.geometry.dispose();
-        this.preview.geometry.dispose();
-        this.preview.material.dispose();
-        this.preview.dispose();
-        this.atlas.material.dispose();
-        this.atlas.map.dispose();
-        this.renderer.dispose();
+        this.view.grid.removeFromParent();
+        this.preview?.geometry.dispose();
+        this.preview?.material.dispose();
+        this.preview?.dispose();
+        this.clear();
     }
 }

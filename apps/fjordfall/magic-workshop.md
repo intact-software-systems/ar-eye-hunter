@@ -96,10 +96,10 @@ while leaving the far side alone.
 Use the arrow keys and Enter in **Shape → Edit details → Edit six views → Face** for
 precise paint on one side.
 
-To add a whisker, choose **Shape → Draw in 3D**. Drag from the cheek
+To add a whisker, choose **Pencil** in Create 3D. Drag from the cheek
 with **Pencil**. Choose **Turn**, drag to the other cheek, switch back
-to **Pencil** and draw again. **Undo** removes one whisker. **Apply**
-keeps the changes together.
+to **Pencil** and draw again. **Undo** removes one whisker. Each stroke
+saves automatically. Choose **Done** to return to the workshop tools.
 
 For precise bends, choose **Shape → Edit details → Draw on a grid**. Pick a block, then draw away from
 the gold anchor in the depth guide. Use Up to curl a handle and Across to

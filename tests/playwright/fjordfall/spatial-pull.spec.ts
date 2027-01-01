@@ -14,9 +14,6 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-// Chromium can dither the paper gradient differently between frames. Keep every model pixel in the comparison.
-const comparison = { style: '.spatial-paper { background: #19344e !important; }' };
-
 async function openPull(page: Page, shape: 'Cube' | 'Ball') {
     if (shape === 'Cube') {
         await drawSquare(page);
@@ -27,43 +24,41 @@ async function openPull(page: Page, shape: 'Cube' | 'Ball') {
     else {
         await openDiskShapes(page);
     }
-    for (const label of [shape, 'Use shape', 'Draw in 3D']) {
+    for (const label of [shape, 'Use shape', shape === 'Ball' ? 'Pencil' : 'Draw in 3D']) {
         await button(page, label).click();
     }
     await expect(button(page, 'Pull')).toBeVisible({ timeout: 3000 });
     await button(page, 'Pull').click();
-    return page.getByRole('dialog', { name: 'Draw in 3D' });
+    return page.getByRole('complementary', { name: 'Draw in 3D' });
 }
 
 test('pull a hook from a full cube and orbit from the background without another stroke', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
-    const dialog = await openPull(page, 'Cube');
-    const canvas = dialog.getByLabel('3D drawing canvas');
-    const apply = button(page, 'Apply');
+    await openPull(page, 'Cube');
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const undo = button(page, 'Undo');
     const box = (await canvas.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const size = Math.min(box.width, box.height);
     await page.mouse.click(x, y);
-    await expect(apply).toBeDisabled();
     await page.mouse.down();
     await page.mouse.move(x + .62 * size, y, { steps: 10 });
     await page.mouse.move(x + .62 * size, y - .32 * size, { steps: 8 });
     await page.mouse.move(x + .43 * size, y - .32 * size, { steps: 5 });
     await picture(page, 'hook-preview');
     await page.mouse.up();
-    await expect(apply).toBeEnabled();
-    const before = await canvas.screenshot(comparison);
+    const before = await canvas.screenshot();
     await page.mouse.move(box.x + 15, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 160, y, { steps: 4 });
     await page.mouse.up();
-    expect(before.equals(await canvas.screenshot(comparison))).toBe(false);
+    expect(before.equals(await canvas.screenshot())).toBe(false);
     await expect(button(page, 'Pull')).toHaveAttribute('aria-pressed', 'true');
-    await dialog.getByRole('button', { name: 'Undo' }).click();
-    await expect(apply).toBeDisabled();
-    await dialog.getByRole('button', { name: 'Redo' }).click();
-    await apply.click();
+    await button(page, 'Undo').click();
+    await expect(undo).toBeEnabled();
+    await button(page, 'Redo').click();
+    await button(page, 'Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     const { world } = await worldFile(page);
@@ -84,27 +79,27 @@ test('a one-pixel tap drift on a fitted full drawing leaves no preview or stroke
         await button(page, label).click();
     }
     await page.setViewportSize({ width: 480, height: 320 });
-    const canvas = page.getByLabel('3D drawing canvas');
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     const box = (await canvas.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    const before = await canvas.screenshot(comparison);
+    const before = await canvas.screenshot();
     await page.mouse.move(x + 1, y);
-    const preview = await canvas.screenshot(comparison);
+    const preview = await canvas.screenshot();
     await page.mouse.up();
     expect.soft(before.equals(preview)).toBe(true);
-    await expect(button(page, 'Apply')).toBeDisabled({ timeout: 2000 });
+    await expect(button(page, 'Undo')).toBeDisabled({ timeout: 2000 });
     await canvas.press('ArrowRight');
     await canvas.press('Enter');
-    await expect(button(page, 'Apply')).toBeEnabled();
+    await expect(button(page, 'Undo')).toBeEnabled();
 });
 
 test('pulling past the edge cancels without turning the model on continued drag', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
-    const dialog = await openPull(page, 'Cube');
-    const canvas = dialog.getByLabel('3D drawing canvas');
+    const tools = await openPull(page, 'Cube');
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     for (let i = 0; i < 6; i++) {
         await canvas.press('-');
     }
@@ -112,16 +107,16 @@ test('pulling past the edge cancels without turning the model on continued drag'
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + box.width / 2, y);
     await page.mouse.down();
-    const before = await canvas.screenshot(comparison);
+    const before = await canvas.screenshot();
     await page.mouse.move(box.x + box.width * .95, y, { steps: 18 });
-    await expect(dialog.getByRole('status')).toContainText(/edge/i);
+    await expect(tools.getByRole('status')).toContainText(/edge/i);
     await page.mouse.up();
-    await expect(button(page, 'Apply')).toBeDisabled();
-    expect(before.equals(await canvas.screenshot(comparison))).toBe(true);
+    await expect(button(page, 'Undo')).toBeEnabled();
+    expect(before.equals(await canvas.screenshot())).toBe(true);
 });
 
-async function checkTools(dialog: Locator) {
-    for (const control of await dialog.getByRole('button').all()) {
+async function checkTools(tools: Locator) {
+    for (const control of await tools.getByRole('button').all()) {
         await expect(control).toBeInViewport({ ratio: .99 });
         const box = (await control.boundingBox())!;
         expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -132,15 +127,15 @@ async function checkTools(dialog: Locator) {
 test.describe('touch pull', () => {
     test.use({ hasTouch: true });
     test('ignore interruptions, then grow a rounded arm from a ball @chromium-touch', async ({ page }) => {
-        const dialog = await openPull(page, 'Ball');
-        const canvas = dialog.getByLabel('3D drawing canvas');
-        const apply = button(page, 'Apply');
+        const tools = await openPull(page, 'Ball');
+        const canvas = page.getByLabel('Creation workshop', { exact: true });
         for (const [width, height] of [[320, 568], [480, 320]]) {
             await page.setViewportSize({ width, height });
-            await checkTools(dialog);
+            await checkTools(tools);
             await picture(page, 'tools-' + width);
         }
         const box = (await canvas.boundingBox())!;
+        const initial = await canvas.screenshot();
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         const touch = await page.context().newCDPSession(page);
@@ -168,13 +163,13 @@ test.describe('touch pull', () => {
                 touchPoints: []
             });
             if (interruption !== 'finish') {
-                await expect(apply).toBeDisabled();
+                expect(initial.equals(await canvas.screenshot())).toBe(true);
             }
         }
         await touch.detach();
-        await expect(apply).toBeEnabled();
+        expect(initial.equals(await canvas.screenshot())).toBe(false);
         await picture(page, 'arm');
-        await apply.click();
+        await button(page, 'Done').click();
         await button(page, 'Place in world').click();
         await button(page, 'Place').click();
         const { world } = await worldFile(page);
@@ -184,49 +179,48 @@ test.describe('touch pull', () => {
 });
 
 test('choose a solid, resize by dragging, and place the whole cube', async ({ page }) => {
-    const dialog = await openPull(page, 'Cube');
-    const shape = dialog.getByRole('combobox', { name: 'Pull shape' });
+    const tools = await openPull(page, 'Cube');
+    const shape = tools.getByRole('combobox', { name: 'Pull shape' });
     await expect(shape).toHaveValue('Curl', { timeout: 2000 });
     await shape.focus();
     await shape.press('End');
     await expect(shape).toHaveValue('Cylinder');
     for (const [width, height] of [[320, 568], [480, 320], [820, 1180]]) {
         await page.setViewportSize({ width, height });
-        await checkTools(dialog);
+        await checkTools(tools);
         await expect(shape).toBeInViewport({ ratio: .99 });
         expect((await shape.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await picture(page, 'solid-' + width);
     }
     await page.setViewportSize({ width: 1366, height: 768 });
     await shape.selectOption('Cube');
-    const canvas = dialog.getByLabel('3D drawing canvas');
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     const box = (await canvas.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const size = Math.min(box.width, box.height);
-    const apply = button(page, 'Apply');
+    const undo = button(page, 'Undo');
     await page.mouse.click(x, y);
-    await expect(apply).toBeDisabled();
     await page.mouse.down();
-    const before = await canvas.screenshot(comparison);
+    const before = await canvas.screenshot();
     await page.mouse.move(x + .4 * size, y);
-    const large = await canvas.screenshot(comparison);
+    const large = await canvas.screenshot();
     expect(large.equals(before)).toBe(false);
     await page.mouse.move(x + .22 * size, y);
-    const small = await canvas.screenshot(comparison);
+    const small = await canvas.screenshot();
     expect(small.equals(large)).toBe(false);
     expect(small.equals(before)).toBe(false);
     await page.mouse.move(x, y);
     await page.mouse.up();
-    await expect(apply).toBeDisabled();
+    expect(before.equals(await canvas.screenshot())).toBe(true);
     await page.mouse.down();
     await page.mouse.move(x + .32 * size, y, { steps: 6 });
     await picture(page, 'cube-preview');
     await page.mouse.up();
-    await dialog.getByRole('button', { name: 'Undo' }).click();
-    await expect(apply).toBeDisabled();
-    await dialog.getByRole('button', { name: 'Redo' }).click();
-    await apply.click();
+    await button(page, 'Undo').click();
+    await expect(undo).toBeEnabled();
+    await button(page, 'Redo').click();
+    await button(page, 'Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     const { world } = await worldFile(page);
@@ -237,29 +231,33 @@ test('choose a solid, resize by dragging, and place the whole cube', async ({ pa
 });
 
 test('keep the selected solid after turning and pull with the keyboard', async ({ page }) => {
-    const dialog = await openPull(page, 'Cube');
-    const shape = dialog.getByRole('combobox', { name: 'Pull shape' });
-    const canvas = dialog.getByLabel('3D drawing canvas');
+    const tools = await openPull(page, 'Cube');
+    const shape = tools.getByRole('combobox', { name: 'Pull shape' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     await shape.selectOption('Ball');
     await button(page, 'Turn').click();
     await canvas.press('ArrowRight');
     await button(page, 'Pull').click();
     await expect(shape).toHaveValue('Ball', { timeout: 1500 });
+    const original = await canvas.screenshot();
     for (let i = 0; i < 6; i++) {
         await canvas.press('ArrowRight');
     }
     await canvas.press('Enter');
-    await expect(button(page, 'Apply')).toBeEnabled();
+    expect(original.equals(await canvas.screenshot())).toBe(false);
     await picture(page, 'keyboard-ball');
 });
 
 test.describe('solid touch', () => {
     test.use({ hasTouch: true });
-    test('pull a cylinder by touch and undo locally @chromium-touch', async ({ page }) => {
-        const dialog = await openPull(page, 'Cube');
-        await dialog.getByRole('combobox', { name: 'Pull shape' }).selectOption('Cylinder');
+    test('pull a cylinder by touch and undo in Create @chromium-touch', async ({ page }) => {
+        const tools = await openPull(page, 'Cube');
+        await tools.getByRole('combobox', { name: 'Pull shape' }).selectOption('Cylinder');
         await page.setViewportSize({ width: 480, height: 320 });
-        const canvas = dialog.getByLabel('3D drawing canvas');
+        const canvas = page.getByLabel('Creation workshop', { exact: true });
+        // Shared history floats over the canvas at this width. Compare the model without its changing Redo icon.
+        const history = [button(page, 'Undo'), button(page, 'Redo')];
+        const original = await canvas.screenshot({ mask: history });
         const box = (await canvas.boundingBox())!;
         const first = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
         const touch = await page.context().newCDPSession(page);
@@ -278,13 +276,14 @@ test.describe('solid touch', () => {
         });
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: releaseSeconds, touchPoints: [] });
         await touch.detach();
-        const apply = button(page, 'Apply');
-        await expect(apply).toBeEnabled();
+        const undo = button(page, 'Undo');
+        expect(original.equals(await canvas.screenshot({ mask: history }))).toBe(false);
         await picture(page, 'touch-cylinder');
-        await dialog.getByRole('button', { name: 'Undo' }).tap();
-        await expect(apply).toBeDisabled({ timeout: 1500 });
-        await dialog.getByRole('button', { name: 'Redo' }).tap();
-        await expect(apply).toBeEnabled();
+        await button(page, 'Undo').tap();
+        await expect(button(page, 'Redo')).toBeEnabled({ timeout: 1500 });
+        expect(original.equals(await canvas.screenshot({ mask: history }))).toBe(true);
+        await button(page, 'Redo').tap();
+        await expect(undo).toBeEnabled();
     });
 });
 
@@ -304,31 +303,32 @@ test('pull with arrows from an empty centre across a hollow square', async ({ pa
     for (const label of ['Make 3D', 'Cancel preview', 'Shape', 'Draw in 3D', 'Pull']) {
         await button(page, label).click();
     }
-    const dialog = page.getByRole('dialog', { name: 'Draw in 3D' });
-    const canvas = dialog.getByLabel('3D drawing canvas');
-    const apply = button(page, 'Apply');
-    const status = dialog.getByRole('status');
+    const tools = page.getByRole('complementary', { name: 'Draw in 3D' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const undo = button(page, 'Undo');
+    const status = tools.getByRole('status');
     await canvas.press('ArrowRight');
     await expect(status).toContainText(/find paint/i);
     await canvas.press('Enter');
-    await expect(apply).toBeDisabled();
+    await expect(undo).toBeDisabled();
     await expect(button(page, 'Turn')).toBeEnabled();
 
     for (const direction of ['ArrowRight', 'ArrowLeft']) {
-        for (let step = 0; step < 38; step++) {
+        // Sweep a board width. Perspective shortens the projected steps beyond the model.
+        for (let step = 0; step < 64; step++) {
             await canvas.press(direction);
         }
         await expect(status).toContainText(/edge/i);
     }
     await canvas.press('Enter');
-    await expect(apply).toBeDisabled();
+    await expect(undo).toBeDisabled();
 
     for (let step = 0; step < 15; step++) {
         await canvas.press('ArrowRight');
     }
     await canvas.press('Enter');
-    await expect(apply).toBeEnabled({ timeout: 2000 });
-    await apply.click();
+    await expect(undo).toBeEnabled({ timeout: 2000 });
+    await button(page, 'Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     const { world } = await worldFile(page);

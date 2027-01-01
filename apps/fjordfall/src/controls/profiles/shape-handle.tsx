@@ -1,3 +1,4 @@
+import { Hand } from 'lucide-react';
 import { useState } from 'react';
 
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
@@ -11,11 +12,19 @@ import { useTouchShape } from './use-touch-shape.ts';
 
 import './shape-handle.css';
 
-export function ShapeHandle({ studio, item }: RuleFocus) {
+export function ShapeHandle({ studio, item, compact }: RuleFocus & { readonly compact?: boolean; }) {
     const [base, show] = useState<WorldObject>();
     return (
         <>
-            <button onClick={() => show(item)}>Shape by touch</button>
+            <button onClick={() => show(item)}>
+                {compact
+                    ? (
+                        <>
+                            <Hand aria-hidden="true" />Sculpt
+                        </>
+                    )
+                    : 'Shape by touch'}
+            </button>
             {base && <ShapeDialog item={base} studio={studio} close={() => show(undefined)} />}
         </>
     );

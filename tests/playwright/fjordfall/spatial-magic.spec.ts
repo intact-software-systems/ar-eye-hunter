@@ -13,9 +13,10 @@ test('shape a drawing one tap at a time and keep the chosen relief offline', asy
     for (const name of ['Make 3D', 'Shape', 'Draw in 3D']) {
         await button(page, name).click();
     }
-    const dialog = page.getByRole('dialog', { name: 'Draw in 3D' });
-    const canvas = dialog.getByLabel('3D drawing canvas');
-    const action = (name: string) => dialog.getByRole('button', { name, exact: true });
+    const tools = page.getByRole('complementary', { name: 'Draw in 3D' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const action = (name: string) => button(page, name);
+    await action('Magic').click();
     for (const [width, height] of [[320, 568], [568, 320], [820, 1180], [1366, 768]]) {
         await page.setViewportSize({ width, height });
         for (const name of ['Smooth', 'Round', 'Sharpen', 'Symmetry']) {
@@ -27,38 +28,40 @@ test('shape a drawing one tap at a time and keep the chosen relief offline', asy
         await picture(page, 'magic-' + width);
     }
     await action('Symmetry').click();
-    await expect(dialog.getByRole('status')).toContainText(/already/i);
+    await expect(tools.getByRole('status')).toContainText(/already/i);
     await expect(action('Undo')).toBeDisabled();
+    await action('Magic').click();
     await action('Smooth').press('Enter');
-    await expect(action('Apply')).toBeEnabled();
+    await expect(action('Undo')).toBeEnabled();
     await action('Turn').click();
-    await expect(dialog.getByRole('status')).toContainText('Drag to turn');
+    await expect(tools.getByRole('status')).toContainText('Drag to turn');
     await action('Pull').click();
-    await expect(dialog.getByRole('status')).toContainText('Pull on paint');
-    await action('Cancel').click();
+    await expect(tools.getByRole('status')).toContainText('Pull on paint');
+    await action('Undo').click();
+    await action('Done').click();
     await button(page, 'Draw in 3D').click();
-    await expect(action('Apply')).toBeDisabled();
+    await expect(action('Undo')).toBeDisabled();
 
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
     await context.setOffline(true);
-    const comparison = { style: '.spatial-paper { background: #19344e !important; }' };
-    const original = await canvas.screenshot(comparison);
+    const original = await canvas.screenshot();
     for (const name of ['Sharpen', 'Round']) {
+        await action('Magic').click();
         if (hasTouch) {
             await action(name).tap();
         }
         else {
             await action(name).click();
         }
-        await expect(action('Apply')).toBeEnabled();
-        expect(original.equals(await canvas.screenshot(comparison))).toBe(false);
+        await expect(action('Undo')).toBeEnabled();
+        expect(original.equals(await canvas.screenshot())).toBe(false);
         await action('Undo').click();
-        await expect(action('Apply')).toBeDisabled();
+        await expect(action('Undo')).toBeDisabled();
     }
     await action('Redo').click();
-    await action('Apply').click();
+    await action('Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();

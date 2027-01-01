@@ -6,7 +6,7 @@ To run the game, see the [README](README.md).
 
 In solo play, choose **Make 3D**. If the game fills a closed loop, choose
 **Openings → Keep open** for a hole, then **Use shape** to continue.
-Open **Draw in 3D**. If a panel is open, choose **Shape → Draw in 3D**. Drag from the fish’s back into the air.
+Choose **Pencil**. If a panel is open, choose **Shape → Draw in 3D**. Drag from the fish’s back into the air.
 **Pencil** leaves a thin line. **Brush** adds a thicker ridge. Choose
 **Colour** to change the next stroke.
 
@@ -16,8 +16,10 @@ Use **Fit** to bring the whole model back into view.
 With the canvas focused, use the arrow keys to draw and Enter to finish
 the stroke. With **Turn** selected, the arrows rotate the model.
 
-**Undo** takes off one stroke. **Redo** puts it back. **Cancel** discards
-this session. **Apply** keeps the strokes together as one edit in your draft.
+Try **Pull** and drag from the model to grow a curl, cube, ball or cylinder.
+**Magic** can smooth, round, sharpen or mirror the shape.
+Each edit saves as you go. **Undo** takes off one stroke. **Redo** puts it back.
+Choose **Done** to return to the other tools.
 Use **Paint** for a flat stripe on an existing surface.
 
 ## Things to try

@@ -33,7 +33,7 @@ const tips = [
     ],
     [
         'Draw in 3D',
-        'In solo Shape → Draw in 3D, drag from the model. Pencil draws a thin line. Brush adds a thick one. Turn to see another side. Apply keeps all strokes. For precise bends, use Shape → Edit details → Draw on a grid.'
+        'In Create 3D, choose Pencil and drag from your model. Try Brush for a thick line or Pull for a curl or solid shape. Turn shows the other side. Each stroke saves automatically. Undo removes one stroke. Done returns to your tools.'
     ],
     [
         'Context menu',

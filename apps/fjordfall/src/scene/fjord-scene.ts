@@ -5,6 +5,7 @@ import type { Attention } from './companions/invention-interest.ts';
 import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { Explorer } from '../controls/explorer/explorer.ts';
+import { SpatialStage } from '../controls/profiles/spatial-stage.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import type { BlockStroke } from '../drawing/sculpt/block-stroke.ts';
 import type { PartPose } from '../parts/animation/animation.ts';
@@ -128,6 +129,10 @@ export class FjordScene {
     }
     show(objects: readonly WorldObject[], selected: string, preview: ScenePreview | false) {
         return displayCreations(this.stage, objects, { selected, preview });
+    }
+    startDrawing(item: WorldObject) {
+        this.finishMotion();
+        return new SpatialStage(this.stage, item, this);
     }
     showMirror(axis: BlockStroke['mirror']) {
         if (!this.stage.disposed && this.stage.workshop?.showMirror(axis)) {
