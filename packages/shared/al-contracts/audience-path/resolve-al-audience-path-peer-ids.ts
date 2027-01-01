@@ -35,13 +35,11 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
         return undefined;
     }
     const layoutPaths = layouts.map((layout) => toLayoutPaths(msg, recipientPeerIds, layout));
-    if (isALEdgeOtherWayConfirmation(msg)) {
-        const hopPeerIds = layoutPaths.flatMap((paths) => paths ? resolveOtherWayPeerIds(input, paths) : []);
-        return layoutPaths[0] && [...new Set(hopPeerIds)];
-    }
     const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.pathPeerIds ?? []));
     const [acceptedPathPeerIds, replacedPathPeerIds] = layoutPaths.map((paths) =>
-        paths && resolveLayoutPathPeerIds(input, paths, onPathPeerIds)
+        paths && (isALEdgeOtherWayConfirmation(msg) && paths.originPeerId === msg.id.senderId
+            ? resolveOtherWayPeerIds(input, paths)
+            : resolveLayoutPathPeerIds(input, paths, onPathPeerIds))
     );
     return acceptedPathPeerIds && [...new Set([...acceptedPathPeerIds, ...replacedPathPeerIds ?? []])];
 }
@@ -49,6 +47,7 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
 interface LayoutPaths {
     readonly ownablePeerIds: readonly string[];
     readonly adjacency: ALOverlayAdjacency;
+    readonly originPeerId: string;
     /** The recipients that the layout places. */
     readonly placedPeerIds: readonly string[];
     readonly originTree: ReadonlyMap<string, string>;
@@ -56,7 +55,10 @@ interface LayoutPaths {
     readonly pathPeerIds: readonly string[];
 }
 
-/** Undefined when the layout does not place this peer, the origin or any recipient, or when a copy names half of it or more. */
+/**
+ * Undefined when the layout does not place this peer or any recipient, or when a copy names half of it or more. For an
+ * origin that it does not place, a newcomer, the ways start at this peer, which knows no other way then.
+ */
 function toLayoutPaths(
     msg: ALMessage,
     recipientPeerIds: readonly string[],
@@ -65,12 +67,11 @@ function toLayoutPaths(
     if (adjacency === undefined) {
         return undefined;
     }
-    const originPeerId = msg.id.senderId;
     const { selfPeerId, nextHopsBySessionId } = adjacency;
+    const originPeerId = isALSessionPlaced(nextHopsBySessionId, msg.id.senderId) ? msg.id.senderId : selfPeerId;
     const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
     if (
         (isALEdgeCopy(msg) && recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length) ||
-        !isALSessionPlaced(nextHopsBySessionId, originPeerId) ||
         !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
         placedPeerIds.length === 0
     ) {
@@ -80,6 +81,7 @@ function toLayoutPaths(
     return {
         ownablePeerIds,
         adjacency,
+        originPeerId,
         placedPeerIds,
         originTree,
         pathPeerIds: placedPeerIds.flatMap((peerId) => toPathToRoot(originTree, peerId))
@@ -128,11 +130,10 @@ function resolveLayoutPathPeerIds(
  * either direction. Every page that holds the layout gets the same. Where there is none, as in a tree, the first way again.
  */
 function resolveOtherWayPeerIds(
-    { msg, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
-    { ownablePeerIds, adjacency, placedPeerIds, originTree }: LayoutPaths
+    { connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
+    { ownablePeerIds, adjacency, originPeerId, placedPeerIds, originTree }: LayoutPaths
 ): readonly string[] {
     const { selfPeerId, nextHopsBySessionId } = adjacency;
-    const originPeerId = msg.id.senderId;
     const hopPeerIds = new Set(placedPeerIds.map((recipientPeerId) => {
         const firstWay = toPathToRoot(originTree, recipientPeerId).toReversed();
         const recipientTree = computeShortestPathParents(recipientPeerId, nextHopsBySessionId, () => false);

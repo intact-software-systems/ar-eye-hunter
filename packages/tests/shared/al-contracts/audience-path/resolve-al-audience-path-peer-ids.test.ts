@@ -233,6 +233,20 @@ describe('an unreceipted multicast carried through a mesh of 30', () => {
         }
     });
 
+    it.each([AL_EDGE_COPY_TYPE_ID, AL_EDGE_CONFIRMATION_TYPE_ID, AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID])(
+        'carries what a newcomer sends (%s) on one way through pages whose layout does not place it yet',
+        (typeId) => {
+            const older = Object.fromEntries(
+                sessionIds.slice(0, -1).map((peerId) => [peerId, mesh[peerId]!.filter((next) => next !== 's29')])
+            );
+            const layoutOf = (peerId: string) => peerId === 's29' ? mesh : older;
+            const carried = carry({ origin: 's29', recipients: ['s11'], layoutOf, closed: [], typeId });
+
+            expect(carried.links.at(-1)).toMatch(/>s11$/);
+            expect(carried.frames).toBeLessThanOrEqual(computeDistance(mesh, 's29', 's11') + 4);
+        }
+    );
+
     it('answers on the first way where there is no other', () => {
         const line: NextHops = { a: ['b'], b: ['a', 'c'], c: ['b'] };
 
