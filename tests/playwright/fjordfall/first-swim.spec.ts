@@ -5,7 +5,7 @@ import {
 } from '@playwright/test';
 
 import { hasDrawingAndWater, loseGraphicsContext } from './rendering-checks.ts';
-import { button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
+import { button, drawInQuickWorld, picture, swimDialog, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function expectTroutInWater(page: Page) {
@@ -421,12 +421,12 @@ test('move the fish on the release map and undo the drag in one step', async ({ 
             'Play in world',
             'Swim',
             'Choose world',
-            'Archipelago',
-            'Choose spot'
+            'Archipelago'
         ]
     ) {
         await button(page, name).click();
     }
+    await swimDialog(page).getByRole('button', { name: 'Choose spot', exact: true }).click();
     await button(page, 'Position').click();
     const position = page.getByLabel('Release position');
     const original = await position.innerText();
