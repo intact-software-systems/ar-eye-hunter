@@ -150,7 +150,10 @@ of its own.
 6. **Every recipient mode, and order** (built). Sends to the room's leader go this way too. The section "Which sends go this
    way" says which do not, and each of those has a test that it goes and ends with the setting on as with it off.
 
-After that, in this order and not yet in detail: measuring the hold; joins, crashes, hidden and frozen pages; the conformance lane; the count of what could be deleted.
+7. **Pages that join, leave, crash, come back and freeze** (built). Two faults of this way found and fixed. See "When the
+   room changes".
+
+After that, in this order and not yet in detail: measuring the hold; the conformance lane; the count of what could be deleted.
 
 - **A receiver that reloaded too.** Its tab forgot what it had handed its application. It hears a message again if its
   confirmation did not reach the sender, or if the sender hands the message to the server, which gets the whole audience of a
@@ -161,6 +164,62 @@ After that, in this order and not yet in detail: measuring the hold; joins, cras
   ends `failed` and nobody holds its handle.
 - **A saved send in memory.** Its copies are `volatile` frames, so the first one counts in the page's volatile budget, which
   today's saved send does not. The bounds of the ledger hold for it as well.
+
+## When the room changes
+
+Real RTC pages in memory, five or six in a room, each case over this way and today's, with `rtc` alone. No case ran in a browser.
+
+| What happens                                                         | The sender reads                                                         | Who gets the message                                              | Today                                                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| A player joins while a send is open                                  | Acknowledged                                                             | The newcomer nothing of it, and every later one                   | Same                                                                                 |
+| A player leaves before the copy, or after it with no confirmation    | `failed` after 8 s, naming them                                          | All others. Nothing more goes to who left                         | Same                                                                                 |
+| A recipient crashes                                                  | `failed`, naming them                                                    | All others                                                        | Same                                                                                 |
+| A relay crashes, and the layout has a way around it                  | All others confirmed within 5 s                                          | All others, before a new layout                                   | Same                                                                                 |
+| A relay crashes, and it was the only way; a new layout after 4 s     | `failed`, naming the relay alone                                         | All others, after the new layout                                  | Same. This way failed for all behind the relay before the fix                        |
+| The sender crashes                                                   | Nothing                                                                  | Who had it by then; relays send nothing again                     | Same                                                                                 |
+| A player comes back with a new session                               | `failed`, naming the old session                                         | The new session gets later messages alone                         | Same                                                                                 |
+| A player comes back with the same session in a new page              | Acknowledged                                                             | The new page too, also when the last one had it and was not heard | Same                                                                                 |
+| A player's only link closes and opens 3 s later                      | Acknowledged                                                             | Everybody once                                                    | Same                                                                                 |
+| The layout changes once, or twice in 60 ms, with frames on their way | Acknowledged                                                             | Everybody once, in at most two copies                             | Same                                                                                 |
+| A receiver or a relay freezes for 5 s                                | Acknowledged                                                             | Everybody once                                                    | Same                                                                                 |
+| A receiver or a relay freezes for 20 s                               | `failed` after 8 s, naming it and those behind it, who had not confirmed | Everybody once, after the page woke                               | Same                                                                                 |
+| A receiver or a relay freezes for 60 s                               | The same                                                                 | Not the page nor those behind it: the message lived 30 s          | Same                                                                                 |
+| The sender freezes for 5 or 20 s                                     | Acknowledged after it woke                                               | Everybody once                                                    | Same. This way failed for everybody after 20 s before the fix, or went to the server |
+| The sender freezes for 60 s                                          | No receipt: the message is past its deadline                             | Everybody once                                                    | Same                                                                                 |
+
+"Once" is for the application, past the browser's record of what it handed over. That record is bounded in number, not in time, so a
+freeze does not make it forget.
+
+**The two faults.**
+
+- **The size of the replaced layout.** A copy to half of the room or more takes every way. The rule asked each layout in
+  force. After a relay left, a resend could name half of the new layout and less than half of the old one. Then it took the
+  path of the old one alone, over the page that was gone, until the 15 s of overlap were over. The accepted layout decides now.
+- **A sender that stood still.** At waking all its times had passed, so it ended each message and named everybody, while
+  their confirmations waited unread. Those live 8 s, so after 20 s it could not use them either. The time a page stood still
+  does not count now, as time without a page does not (D1406). It counts as such when the page is more than 2 s late for a
+  send. Nothing goes again at waking: whoever is still missing gets one copy after one more wait. A message past its own
+  deadline still ends.
+
+**What differs from today.**
+
+- **A relay that wakes passes on every copy that waited.** Each resend of this way is a message of its own, so after 20 s with
+  six messages open a relay passed 6 copies of each to each child, and today's 2. In all 82 frames crossed links then, and 90 today.
+- **After the sender woke**, today's way reads the old ACKs at once. This way needs one more copy and its answer, about 2 s, if the page froze
+  for more than the 8 s that a confirmation lives.
+- **A confirmation read late** counts as a slow round trip. So the page waits up to 2 s, as today's does, for its next resends.
+- **Two or more relays between sender and player.** Today's way does not repair a copy lost there, over RTC: each resend ends
+  at the first relay, whose own record of the message ended when its child confirmed (`message-ended`; D686). Over `rtc` alone
+  such a send failed in each of five layouts tried, also in a room that does not change. This way repaired it in the one of them where it was tried. Not fixed here.
+
+**A hidden page.** Read in the code: `visibilitychange` to hidden, `freeze` and `pagehide` each end its server clock and take it out of
+its rooms in the same tick. It confirms what it has, and its links close. To the others it is a player who left. Its own `volatile` sends end
+with the connection, as today; a saved one goes on. Shown again, an app that uses `startRejoinAfterSuspension` connects with the same session
+and gets what is still open for it, and the tab still knows what it had handed over.
+
+**A frozen page that no event told**, as on a laptop that sleeps or behind a long task, keeps its connection: its clock counts what it
+slept, and widens by 2 ms a second. Its neighbours see an open link, and the dead-link report counts closed ones alone. So the
+rows above hold for it. Whether the browser keeps the links that long is not tested.
 
 ## Saving who confirmed, or sending to everybody again
 
