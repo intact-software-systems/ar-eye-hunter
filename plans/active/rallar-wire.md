@@ -571,18 +571,17 @@ slice's evidence select it.
     - The switch is the main cost. For PR 1574 the pages were live 1 h 43 min before the API, so with a strict switch games would fail for about
       that long. Three releases (RW30): the first reads both forms and still writes today's, the second writes the lean one, the third deletes
       the old reader.
-    - **Release 1 is pull request 1611.** Every product receiver reads both forms; nothing writes the slim one.
+    - **Release 1 is pull request 1611, merged on 2027-01-01.** Every product receiver reads both forms; nothing writes the slim one.
     - Before release 2 writes it:
       - the API, the game servers, all pages, the headless agents, the controller and the control server run release 1
-      - the test and measuring tools that match raw text read the slim form too. Built and reviewed on `claude/wire-slim-tools`, a pull request once 1611
-        is merged. Needed first: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
+      - the test and measuring tools that match raw text read the slim form too. Pull request 1643, in draft. Needed first: the wire meter, `product-socket-receive-fault.ts` and the page tests' frame observers, which else see less and stay
         green. Tools that fail loudly may wait
       - the writer makes the slim text after the scripted fault decision, in the carrier's own send. So the fault port keeps reading today's text, and
         nothing for it goes into the page. Two sends on the socket client (direct and delayed), one on the data channel, which also carries other text
       - the room-send measurement keeps measuring today's form until its stand-in socket says that it reads the slim one
       - only ALM messages get the slim form; heartbeats and app JSON share the RTC channel. The browser socket sends a stored row's text today
-      - `browser/rallar.ts` needs room: a writer with the choice below takes about 460 B (Measured, prototype). PR 1624 takes 1.4 to 2 KiB out of the
-        page first (D1506), and must be merged before PR 1611: on `main` at 158beeb2, 1611 alone is 390.2 KiB, both are 388.2 KiB
+      - `browser/rallar.ts` needs room: a writer with the choice below takes about 460 B (Measured, prototype). PR 1624 took 1.4 to 2 KiB out of the
+        page (D1506, merged on 2027-01-01). With PR 1611 on top it is 388.3 KiB of 390, which leaves about 1.7 KiB (Measured)
     - **A tab from before release 1, tested on 2026-12-31** (prototype, real sockets, RTC in Chromium):
       - what it does with a slim text: one console error, that message is lost, the connection stays open. A strict switch would lose it every ALM message.
         The page reload removes such a tab only when it reaches a safe point, and some games have no reload

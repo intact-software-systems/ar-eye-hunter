@@ -547,5 +547,6 @@ meter and the two budgets.
   or 20%. One-letter names add about one point for a guest. Pages and server do not go out together: 1 h 43 min apart for pull request
   1574, and a switch in one step would break games for about that long.
 - Other entries: amends RW4 (payload as a value, one change without a transition) and RW9 (300 B)
-- Code and tests: not built yet
+- Code and tests: release 1, the reader, is PR 1611, merged on 2027-01-01 (`packages/shared/al-contracts/wire-form/parse-al-wire-text.ts`).
+  The writer, release 2, is not built yet
 - Source: the maintainer's answer in the session that works on the plan
