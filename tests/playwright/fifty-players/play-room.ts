@@ -103,7 +103,7 @@ export async function gatherRoom(
         return { room, seats, game, seatedAfterMs, failure: null };
     }
     catch (error) {
-        await pictureLostRoom(room, seats);
+        await recordLostRoom(room, seats);
         return { room, seats, seatedAfterMs: null, failure: `while gathering, ${toPublicReason(error as Error)}` };
     }
 }
@@ -118,7 +118,7 @@ export async function prepareFirstTurn(gathered: GatheredRoom, { longestPauseMs 
         return { ...gathered, firstTurn };
     }
     catch (error) {
-        await pictureLostRoom(room, seats);
+        await recordLostRoom(room, seats);
         return { room, seats, seatedAfterMs, failure: `before play, ${toPublicReason(error as Error)}` };
     }
 }
@@ -152,7 +152,7 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
         ({ untilEpochMs } = window);
     }
     catch (error) {
-        await pictureLostRoom(room, seats);
+        await recordLostRoom(room, seats);
         failure = `while playing, after ${actions.length} actions, ${toPublicReason(error as Error)}`;
     }
     seats.forEach(({ watch }) => watch.stopPlay());
@@ -178,7 +178,8 @@ async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages'
     return pages;
 }
 
-async function pictureLostRoom({ roomId }: PlayerRoom, seats: readonly PlayerSeat[]): Promise<void> {
+async function recordLostRoom({ roomId }: PlayerRoom, seats: readonly PlayerSeat[]): Promise<void> {
+    await Promise.all(seats.map(({ watch }) => watch.keepPeerLinks()));
     // A page that crashed gives no picture, which the reason already tells.
     await Promise.allSettled(
         seats.map(({ page }, index) =>

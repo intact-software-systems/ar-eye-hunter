@@ -211,14 +211,14 @@ function toLinkObservations({ roomId, pages }: RoomRun): readonly string[] {
         return peerLinks.map((link) => {
             const opened = link.openedAfterMs === null ? 'never opened' : `opened after ${link.openedAfterMs} ms`;
             return `${player}, link to another player: ${link.state}, ${opened}, ${link.signalingState}, ` +
-                `offered ${toKinds(link.offeredCandidates)}, received ${toKinds(link.receivedCandidates)}`;
+                `ways to itself ${toKinds(link.ownCandidates)}, to the other ${toKinds(link.otherCandidates)}`;
         });
     });
 }
 
 function toKinds(candidates: readonly string[]): string {
     const kinds = [...Map.groupBy(candidates, (kind) => kind)].map(([kind, found]) => `${found.length} ${kind}`);
-    return kinds.join(' and ') || 'nothing';
+    return kinds.join(' and ') || 'none';
 }
 
 function toRoomObservations({ roomId, pages }: RoomRun): readonly string[] {

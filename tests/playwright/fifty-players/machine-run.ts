@@ -36,9 +36,9 @@ export interface PeerLinkRecord {
     /** Null when it never opened. */
     readonly openedAfterMs: number | null;
     /** The kinds of way the page found to itself, such as `host`, `srflx` and `relay`. */
-    readonly offeredCandidates: readonly string[];
-    /** The kinds of way that came from the other page. */
-    readonly receivedCandidates: readonly string[];
+    readonly ownCandidates: readonly string[];
+    /** The kinds of way to the other page. Those the game holds back until the other page's answer are not among them. */
+    readonly otherCandidates: readonly string[];
 }
 
 /** What one player's page went through; the socket closes are those during play. */
@@ -52,7 +52,7 @@ export interface PageRecord {
     readonly unansweredClockRequests: number;
     readonly answersWhileGathering: AnswerTimes;
     readonly answersWhilePlaying: AnswerTimes;
-    /** As the page was left, or null when it did not answer. */
+    /** As its room was lost, otherwise as the page was left. Null when the page did not answer. */
     readonly peerLinks: readonly PeerLinkRecord[] | null;
 }
 

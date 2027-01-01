@@ -9,8 +9,6 @@ interface WatchedLink {
     readonly connection: RTCPeerConnection;
     readonly createdAtMs: number;
     openedAfterMs: number | null;
-    readonly offeredCandidates: string[];
-    readonly receivedCandidates: string[];
 }
 
 interface WatchedWindow extends Window {
@@ -23,34 +21,15 @@ export async function watchPeerLinks(page: Page): Promise<void> {
         const links: WatchedLink[] = [];
         (window as WatchedWindow).fiftyPlayersLinks = links;
         window.RTCPeerConnection = class extends RTCPeerConnection {
-            readonly #link: WatchedLink = {
-                connection: this,
-                createdAtMs: performance.now(),
-                openedAfterMs: null,
-                offeredCandidates: [],
-                receivedCandidates: []
-            };
-
             constructor(configuration?: RTCConfiguration) {
                 super(configuration);
-                links.push(this.#link);
-                this.addEventListener('icecandidate', ({ candidate }) => {
-                    if (candidate?.type) {
-                        this.#link.offeredCandidates.push(candidate.type);
-                    }
-                });
+                const link: WatchedLink = { connection: this, createdAtMs: performance.now(), openedAfterMs: null };
+                links.push(link);
                 this.addEventListener('connectionstatechange', () => {
                     if (this.connectionState === 'connected') {
-                        this.#link.openedAfterMs ??= Math.round(performance.now() - this.#link.createdAtMs);
+                        link.openedAfterMs ??= Math.round(performance.now() - link.createdAtMs);
                     }
                 });
-            }
-
-            override async addIceCandidate(candidate?: RTCIceCandidateInit | null): Promise<void> {
-                if (candidate?.candidate) {
-                    this.#link.receivedCandidates.push(new RTCIceCandidate(candidate).type ?? 'unknown');
-                }
-                await super.addIceCandidate(candidate);
             }
         };
     });
@@ -58,16 +37,18 @@ export async function watchPeerLinks(page: Page): Promise<void> {
 
 /** The links of the page as they are now, or null when the page does not answer. It names no address. */
 export async function readPeerLinks(page: Page): Promise<readonly PeerLinkRecord[] | null> {
+    const reading = page.evaluate(() => {
+        const readKinds = (description: RTCSessionDescription | null): readonly string[] =>
+            [...(description?.sdp ?? '').matchAll(/^a=candidate:.* typ (\w+)/gmu)].map(([, kind]) => kind);
+        return ((window as WatchedWindow).fiftyPlayersLinks ?? []).map(({ connection, openedAfterMs }) => ({
+            state: connection.connectionState,
+            signalingState: connection.signalingState,
+            openedAfterMs,
+            ownCandidates: readKinds(connection.localDescription),
+            otherCandidates: readKinds(connection.remoteDescription)
+        }));
+    });
     try {
-        const reading = page.evaluate(() =>
-            ((window as WatchedWindow).fiftyPlayersLinks ?? []).map((link) => ({
-                state: link.connection.connectionState,
-                signalingState: link.connection.signalingState,
-                openedAfterMs: link.openedAfterMs,
-                offeredCandidates: link.offeredCandidates,
-                receivedCandidates: link.receivedCandidates
-            }))
-        );
         return await settleWithin(reading, ANSWERED_WITHIN_MS, 'tell its links');
     }
     catch {

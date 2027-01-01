@@ -9,6 +9,8 @@ export interface PageWatch {
     /** Counts the socket closes from here on; before this a page leaves sockets behind as it moves between pages. */
     readonly startPlay: () => void;
     readonly stopPlay: () => void;
+    /** Keeps the links of a lost room as they are now, since its pages go on until the window ends. */
+    readonly keepPeerLinks: () => Promise<void>;
     readonly readRecord: () => Promise<PageRecord>;
 }
 
@@ -21,6 +23,7 @@ export async function watchPage(page: Page): Promise<PageWatch> {
     let tooManyRequests = 0;
     let serverErrors = 0;
     let unansweredClockRequests = 0;
+    let keptPeerLinks: PageRecord['peerLinks'] | undefined;
     const answersWhileGathering = createAnswerTimes();
     const answersWhilePlaying = createAnswerTimes();
     let answers: typeof answersWhileGathering | undefined = answersWhileGathering;
@@ -56,6 +59,9 @@ export async function watchPage(page: Page): Promise<PageWatch> {
             isPlaying = false;
             answers = undefined;
         },
+        async keepPeerLinks() {
+            keptPeerLinks = await readPeerLinks(page);
+        },
         readRecord: async () => ({
             socketCloses,
             pageErrors: Object.fromEntries(pageErrors),
@@ -64,7 +70,7 @@ export async function watchPage(page: Page): Promise<PageWatch> {
             unansweredClockRequests,
             answersWhileGathering,
             answersWhilePlaying,
-            peerLinks: await readPeerLinks(page)
+            peerLinks: keptPeerLinks === undefined ? await readPeerLinks(page) : keptPeerLinks
         })
     };
 }

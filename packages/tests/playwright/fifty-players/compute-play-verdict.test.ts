@@ -145,8 +145,8 @@ describe('computePlayVerdict', () => {
             state: 'connecting',
             signalingState: 'have-local-offer',
             openedAfterMs: null,
-            offeredCandidates: ['host', 'relay', 'relay'],
-            receivedCandidates: []
+            ownCandidates: ['host', 'relay', 'relay'],
+            otherCandidates: []
         } as const;
         const run = withFirstRoom(createMachineRun(1), {
             failure: 'gathering: no host',
@@ -155,7 +155,7 @@ describe('computePlayVerdict', () => {
         const room = run.rooms[0].roomId;
         expect(computePlayVerdict([run, createMachineRun(2)]).observations).toEqual([
             `${room}, player 1, link to another player: connecting, never opened, have-local-offer, ` +
-            'offered 1 host and 2 relay, received nothing',
+            'ways to itself 1 host and 2 relay, to the other none',
             `${room}, player 2, links to other players: none`,
             `${room}, player 3, links to other players: unknown`
         ]);
