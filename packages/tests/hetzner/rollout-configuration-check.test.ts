@@ -115,7 +115,7 @@ describe('the configuration check of a rollout', () => {
         expect(checks[1]).toContain('--property=Environment=RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS=wss://127.0.0.1:8191 ');
         const lastCheck = commands.lastIndexOf(checks[1]!);
         expect(commands.indexOf(`systemctl stop ${relicService}`)).toBeGreaterThan(lastCheck);
-        expect(commands.indexOf(`systemctl enable --now ${relicService}`)).toBeGreaterThan(lastCheck);
+        expect(commands.findIndex((command) => command.startsWith(`systemctl enable --now ${relicService} `))).toBeGreaterThan(lastCheck);
     });
 
     it('lets both game servers answer their pages on every address of the two games, once the new build accepts that', async (context) => {

@@ -212,7 +212,7 @@ describe('Hetzner controller contracts and effects', () => {
         });
 
         expect(rolloutScript).toMatch(
-            /cleanup_rollout_disk_pressure\s+echo "==> Adding the new build's folder"/
+            /\ncleanup_rollout_disk_pressure "\$\{builds_to_keep\[@\]\}"\n[\s\S]*echo "==> Adding the new build's folder"/
         );
         expect(stdout).toContain('cleanedRolloutDiskPressure=true');
         await expect(stat(path.join(artifactDir, 'old-run'))).rejects.toThrow();

@@ -580,6 +580,7 @@ async function runRemoteRecipe(context: TestContext, fixture: RemoteRecipeFixtur
                 PATH: `${fixture.directory}${path.delimiter}${process.env.PATH ?? ''}`,
                 RUNNER_TEMP: fixture.directory,
                 GITHUB_OUTPUT: path.join(fixture.directory, 'run-output.txt'),
+                GITHUB_STEP_SUMMARY: path.join(fixture.directory, 'summary.md'),
                 HETZNER_USER: 'owned-user',
                 HETZNER_HOST: 'owned-host',
                 OWNED_CONTROLLER_DIRECTORY: fixture.controllerDirectory,
@@ -842,6 +843,32 @@ describe('Hetzner workflow contracts and effects', () => {
         await expect(readFile(fixture.markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
+    it.for(['prepare', 'full'] as const)('tests nothing in phase %s while API rollouts are on hold, and says why', async (phase, context) => {
+        const fixture = await createRemoteRecipeFixture(context);
+        await writeFile(
+            path.join(fixture.controllerDirectory, '08-rollout-controller.sh'),
+            '#!/usr/bin/env bash\necho RALLAR_API_ROLLOUTS_HELD=earlier\necho "RALLAR_RUN_SUMMARY=API rollouts are on hold."\nexit 1\n'
+        );
+
+        await runRemoteRecipe(context, fixture, {
+            phase,
+            agentSource: 'hetzner',
+            rollout: true,
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            topology: {}
+        });
+
+        expect(await readFile(fixture.effectsPath, 'utf8')).toBe('stop\n');
+        expect(await readFile(path.join(fixture.directory, 'run-output.txt'), 'utf8')).toContain('held=true\n');
+        expect(await readFile(path.join(fixture.directory, 'summary.md'), 'utf8')).toBe('API rollouts are on hold.\n');
+        expect(await readFile(path.join(fixture.directory, 'hetzner-operation.log'), 'utf8')).not.toContain('The rollout failed');
+        const steps = (await readWorkflow(distributedRunnerWorkflowPath)).jobs.run.steps ?? [];
+        expect(steps.find((step) => step.name === 'Fail a run by hand that met the hold of the API rollouts')?.if).toBe(
+            'always() && steps.run_recipe.outputs.held == \'true\' && github.event_name != \'push\''
+        );
+    });
+
     it('asks the control server about the manifest of a revision older than that check', async (context) => {
         const fixture = await createRemoteRecipeFixture(context);
         await deliverOlderControllerScripts(context, fixture);
@@ -937,9 +964,10 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(stepIndex('Copy run journals')).toBeGreaterThan(stepIndex('Run distributed recipe'));
         expect(stepIndex('Copy run journals')).toBeLessThan(stepIndex('Generate Hetzner operation diagnostics'));
         expect(stepIndex('Generate Hetzner operation diagnostics')).toBeLessThan(stepIndex('Upload Hetzner operation diagnostics'));
-        expect(steps.find((step) => step.name === 'Generate Hetzner operation diagnostics')?.if).toBe('always()');
+        const unlessHeld = 'always() && steps.run_recipe.outputs.held != \'true\'';
+        expect(steps.find((step) => step.name === 'Generate Hetzner operation diagnostics')?.if).toBe(unlessHeld);
         expect(steps?.find((step) => step.name === 'Upload Hetzner operation diagnostics')).toMatchObject({
-            if: 'always()',
+            if: unlessHeld,
             uses: expect.stringContaining('actions/upload-artifact@')
         });
         await expect(readFile(path.join(fixture.directory, 'remote.env'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -1235,7 +1263,7 @@ describe('Hetzner workflow contracts and effects', () => {
 
         expect(failureStep).toMatchObject({
             name: 'Fail if distributed recipe operation failed',
-            if: 'always() && steps.operation_diagnostics.outputs.operation_status != \'succeeded\''
+            if: 'always() && steps.run_recipe.outputs.held != \'true\' && steps.operation_diagnostics.outputs.operation_status != \'succeeded\''
         });
         if (!failureStep?.run) {
             throw new Error('Runner requires its complete operation failure body.');

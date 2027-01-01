@@ -28,6 +28,10 @@ describe('isRallarServerWsCarriedTopic', () => {
         expect(isRallarServerWsCarriedTopic(DECLARATIONS, createWorldSend('room.chat', 'chat.v1'))).toBe(true);
     });
 
+    it('carries an undeclared id under room.granted. while implicit user topics are on', () => {
+        expect(isRallarServerWsCarriedTopic(DECLARATIONS, createWorldSend('room.granted.stage.show', 'show.v1'))).toBe(true);
+    });
+
     it('does not carry an undeclared topic without a user prefix, nor a peer-only route id', () => {
         expect(isRallarServerWsCarriedTopic(DECLARATIONS, createWorldSend('relic-hunters.authority', 'a.v1')))
             .toBe(false);

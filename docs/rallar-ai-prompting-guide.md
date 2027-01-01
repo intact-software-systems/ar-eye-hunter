@@ -250,7 +250,8 @@ Implement a Rallar Server websocket topic.
 Requirements:
 - Use rallarServer.ws.defineTopic or rallarServer.ws.on.
 - Declare participation: 'members', or 'granted' with serverProducerIds for a
-  room topic restricted to principals holding publication grants.
+  room topic restricted to principals holding publication grants. A topic id
+  that starts with `room.granted.` is granted without a declaration.
 - Validate payloads.
 - Authorize room messages using the room authorization path.
 - Decide fanout: live-only, outbox, or none.
