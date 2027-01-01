@@ -44,6 +44,8 @@ env:
     apps/rallar-cards/src/hearts/hearts-view.ts
     apps/rallar-cards/public-description.ts
     apps/rallar-party/server
+    apps/rallar-party/beacon-course.ts
+    apps/rallar-party/beacon-protocol.ts
     apps/rallar-party/trivia.ts
     apps/rallar-party/sketch.ts
     apps/rallar-party/public-description.ts
