@@ -4,42 +4,80 @@ import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { build } from 'vite';
 
-import { checkersTitle } from '../players.ts';
 import { appRoot, test } from './library-test.ts';
 
 const games = [
-    checkersTitle,
-    /Black Hole/,
-    /Nine Men’s Morris/,
-    /Reversi/,
-    /Four in a Row/,
-    /Chess/,
-    /Hnefatafl/,
-    /Backgammon/,
-    /Mancala/,
-    /Ludo/,
-    /Stigespill Classic/,
-    /Stigespill Tactical/,
-    /Sugoroku/,
-    /Harbor Tiles/,
-    /Festival Faces/,
-    /Ridge Lines/,
-    /Night Market/,
-    /Waypoints/,
-    /Lantern Case/,
-    /Word Ferries/,
-    /Signal Runs/,
-    /Mist Patrol/,
-    /Chinese Checkers/,
-    /Battleship/,
-    /Dominoes/,
-    /(?<!1)9×9 Go/,
-    /Hex/,
-    /Shogi/,
-    /13×13 Go/,
-    /Xiangqi/,
-    /19×19 Go/
+    { name: 'Mancala', human: 'Amber', covered: false },
+    { name: 'Checkers', human: 'Ivory', covered: false },
+    { name: 'Black Hole', human: 'Blue', covered: false },
+    { name: 'Nine Men’s Morris', human: 'Onyx', covered: false },
+    { name: 'Reversi', human: 'White', covered: false },
+    { name: 'Four in a Row', human: 'Gold', covered: false },
+    { name: 'Chess', human: 'Black', covered: false },
+    { name: 'Hnefatafl', human: 'Defenders', covered: false },
+    { name: 'Backgammon', human: 'Onyx', covered: false },
+    { name: 'Ludo', human: 'Gold', covered: false },
+    { name: 'Stigespill Classic', human: 'Blue', covered: false },
+    { name: 'Stigespill Tactical', human: 'Blue', covered: false },
+    { name: 'Sugoroku', human: 'Blue', covered: false },
+    { name: 'Harbor Tiles', human: 'Blue', covered: false },
+    { name: 'Festival Faces', human: 'Blue', covered: true },
+    { name: 'Ridge Lines', human: 'Blue', covered: false },
+    { name: 'Night Market', human: 'Blue', covered: false },
+    { name: 'Waypoints', human: 'Blue', covered: true },
+    { name: 'Lantern Case', human: 'Blue', covered: true },
+    { name: 'Word Ferries', human: 'Blue', covered: true },
+    { name: 'Signal Runs', human: 'Blue', covered: true },
+    { name: 'Mist Patrol', human: 'Blue', covered: true },
+    { name: 'Chinese Checkers', human: 'Ocean', covered: false },
+    { name: 'Battleship', human: 'Gold', covered: true },
+    { name: 'Dominoes', human: 'Ivory', covered: true },
+    { name: '9×9 Go', human: 'White', covered: false },
+    { name: 'Hex', human: 'Blue', covered: false },
+    { name: 'Shogi', human: 'Gote', covered: false },
+    { name: '13×13 Go', human: 'White', covered: false },
+    { name: 'Xiangqi', human: 'Black', covered: false },
+    { name: '19×19 Go', human: 'White', covered: false }
 ];
+
+test('every installed game can play a Computer turn after reopening offline', async ({ installedPhone: page }) => {
+    test.setTimeout(90000);
+    await page.context().setOffline(true);
+    await page.reload();
+    const library = page.getByRole('region', { name: 'All games' });
+    for (const { name, human } of games) {
+        await test.step(name, async () => {
+            const level = name === 'Mancala' ? 'Expert' : 'Easy';
+            await library.getByText(name, { exact: true }).click();
+            await page.getByRole('button', { name: level, exact: true }).click();
+            await page.getByRole('button', { name: human, exact: true }).click();
+            await page.getByRole('button', { name: /Start game/ }).click();
+            await expect(page.getByText('You · ' + human, { exact: true })).toBeVisible();
+            await expect(page.getByText('Computer (' + level + ')')).toBeVisible();
+
+            const moves = page.getByRole('list', { name: 'Moves' }).getByRole('listitem');
+            const status = page.getByRole('status');
+            if (name === 'Backgammon') {
+                // The opening dice decide who starts. Onyx may have to play before the worker can reply.
+                await expect(status).toContainText('Your turn');
+                if (await moves.count() === 0) {
+                    const available = page.getByRole('button', { name: / available$/ }).first();
+                    for (let press = 0; press < 4 && await moves.count() === 0; press++) {
+                        await available.press('Enter');
+                    }
+                    await expect(moves.nth(1)).toBeVisible();
+                }
+            }
+            await expect(moves.first()).toHaveText(name === 'Mancala' ? /^Pit [1-6]$/ : /\S/);
+            // A five-tile run can empty Red's rack on the first deal.
+            await expect(status).toContainText(
+                name === 'Signal Runs' ? /Your turn|Red emptied their rack/ : 'Your turn'
+            );
+            await page.getByRole('button', { name: 'Game library' }).click();
+            await expect(library).toBeVisible();
+        });
+    }
+});
 
 test(
     'a production install reopens a playable library offline and recovers after cache eviction',
@@ -131,17 +169,13 @@ test('a damaged release keeps the previous library playable offline', async ({ p
     const reopened = await context.newPage();
     await reopened.goto(launch);
     await expect(reopened.getByRole('heading', { name: 'Game library' })).toBeVisible();
-    for (const game of games) {
-        await test.step(game.source, async () => {
-            await reopened.getByRole('button', { name: game }).click();
+    const libraryCards = reopened.getByRole('region', { name: 'All games' });
+    for (const { name, covered } of games) {
+        await test.step(name, async () => {
+            await libraryCards.getByText(name, { exact: true }).click();
             await reopened.getByRole('button', { name: 'Same Screen', exact: true }).click();
             await reopened.getByRole('button', { name: /Start game/ }).click();
-            if (
-                game.test('Mist Patrol') || game.test('Festival Faces') || game.test('Waypoints') ||
-                game.test('Lantern Case') || game.test('Word Ferries') || game.test('Signal Runs') ||
-                game.test('Battleship') ||
-                game.test('Dominoes')
-            ) {
+            if (covered) {
                 await reopened.getByRole('button', { name: /^Ready/ }).click();
             }
             await expect(reopened.getByRole('status')).toContainText(/Player [12]’s turn/);
