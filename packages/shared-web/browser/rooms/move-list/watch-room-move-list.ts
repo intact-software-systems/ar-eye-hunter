@@ -21,37 +21,17 @@ export interface WatchRoomMoveListInput {
 /** Reads what is missing at the start, on each notice and after a recovery. A quiet list costs no request. */
 export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoomMoveListInput): () => void {
     signal?.throwIfAborted();
-    let last: RoomMoveListPlace.Update = toStaleUpdate(null);
+    let last: RoomMoveListPlace.Update = toUpdate(null, null);
     let view: RoomMoveList.Read | null = null;
     let known: RoomMoveList | null = null;
-    const resource = new AuthenticatedResource<RoomMoveList.Read, never>({
-        auth: {
-            session: () => browser.session(),
-            onChange: (changed, options) => browser.auth.onChange(changed, options)
-        },
-        activity: new BrowserActivity(),
-        timers: createDefaultTimers(),
-        createId: () => crypto.randomUUID()
-    }, {
-        scope: { applicationId: room.applicationId, workspaceId: room.workspaceId },
-        changeResult: 'read',
-        subscribeRefresh: (changed) => subscribeRoomMoveListNotices(browser, room, changed)
-    }, {
-        read: ({ session, signal: readSignal }) =>
-            readMovesSince(
-                known,
-                (fromNumber) => readRoomMoveListPage({ room, fromNumber, session, signal: readSignal })
-            )
-    });
+    const resource = createRoomMoveListResource(browser, room, () => known);
     const unsubscribe = resource.onChange((state) => {
         if (state.view !== null && state.view === view) {
             return;
         }
         view = state.view;
         known = view ? view.list : known;
-        const update: RoomMoveListPlace.Update = view
-            ? { status: 'current', place: 'server', ...view }
-            : toStaleUpdate(state.error);
+        const update = toUpdate(view, state.error);
         if (!isRepeated(last, update)) {
             last = update;
             notifyListener(listener, update);
@@ -67,8 +47,37 @@ export function watchRoomMoveList({ browser, room, listener, signal }: WatchRoom
     return dispose;
 }
 
-function toStaleUpdate(error: string | null): RoomMoveListPlace.Update {
-    return { status: 'stale', place: 'server', error, hostReturnsByEpochMs: null };
+/** `getKnown` answers the list whose moves were delivered so far: a read starts after them. */
+function createRoomMoveListResource(
+    browser: ServerRoomMoveList.Browser,
+    room: GroupRef,
+    getKnown: () => RoomMoveList | null
+): AuthenticatedResource<RoomMoveList.Read, never> {
+    return new AuthenticatedResource<RoomMoveList.Read, never>({
+        auth: {
+            session: () => browser.session(),
+            onChange: (changed, options) => browser.auth.onChange(changed, options)
+        },
+        activity: new BrowserActivity(),
+        timers: createDefaultTimers(),
+        createId: () => crypto.randomUUID()
+    }, {
+        scope: { applicationId: room.applicationId, workspaceId: room.workspaceId },
+        changeResult: 'read',
+        subscribeRefresh: (changed) => subscribeRoomMoveListNotices(browser, room, changed)
+    }, {
+        read: ({ session, signal: readSignal }) =>
+            readMovesSince(
+                getKnown(),
+                (fromNumber) => readRoomMoveListPage({ room, fromNumber, session, signal: readSignal })
+            )
+    });
+}
+
+function toUpdate(view: RoomMoveList.Read | null, error: string | null): RoomMoveListPlace.Update {
+    return view
+        ? { status: 'current', place: 'server', ...view }
+        : { status: 'stale', place: 'server', error, hostReturnsByEpochMs: null };
 }
 
 /** Every page after the known moves. A replaced list is read from its first move. */
