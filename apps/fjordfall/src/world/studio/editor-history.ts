@@ -93,7 +93,8 @@ export function history(session: StudioSession, redo: boolean) {
     if (mode !== 'Create' && (session.archiving || session.room?.offline)) {
         return;
     }
-    if (mode !== 'Create' && session.room?.edits.saving) {
+    // Until an edit is confirmed, another player can still change what a step beyond it would restore.
+    if (mode !== 'Create' && session.room?.edits.saving && !session.room.edits.hasUnsent(mode)) {
         session.message('Wait for the room to save your edit, then try Undo or Redo again.');
         return;
     }

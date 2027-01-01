@@ -16,14 +16,13 @@ const relay = {
 
 it.each(
     [
-        ['local-send', 'ok', 1],
-        ['link-send', 'ok', 0],
-        ['link-send', 'ok', 1],
-        ['link-send', 'error', 0],
-        ['undelivered', 'ok', 0]
+        ['local-send', 1],
+        ['link-send', 0],
+        ['link-send', 1],
+        ['undelivered', 0]
     ] as const
-)('keeps %s %s with %i local sends without disclosing signal contents', (operation, status, sentCount) => {
-    const expected = { ...relay, operation, status, details: { ...relay.details, sentCount } };
+)('keeps %s with %i local sends without disclosing signal contents', (operation, sentCount) => {
+    const expected = { ...relay, operation, details: { ...relay.details, sentCount } };
     const line = JSON.stringify({
         ...expected,
         error: { message: 'private failure' },
@@ -43,9 +42,9 @@ it('discards malformed or inconsistent relay observations', () => {
         { ...relay, details: { ...relay.details, recipientCount: 0 } },
         { ...relay, details: { ...relay.details, sentCount: 0.5 } },
         { ...relay, details: { ...relay.details, sentCount: 0 } },
-        { ...relay, details: { ...relay.details, socketSendMs: -1 } },
         { ...relay, operation: 'undelivered' },
-        { ...relay, status: 'error' }
+        { ...relay, status: 'error' },
+        { ...relay, operation: 'link-send', status: 'error', details: { ...relay.details, sentCount: 0 } }
     ];
     for (const row of rows) {
         expect(toSafeApiTimingRecord(JSON.stringify(row))).toBeUndefined();

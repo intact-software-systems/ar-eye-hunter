@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { publicOrigins } from '../../../scripts/public-apps/public-root.ts';
 import { createBuildCheckout } from './create-build-checkout.ts';
 import { runOwnedTestProcess } from './owned-test-process.ts';
 
@@ -29,6 +30,8 @@ interface CloudflareWebTarget {
 interface CloudflareConfig {
     readonly worker: {
         readonly name: string;
+        readonly domains?: readonly string[];
+        readonly workersDev?: boolean;
         readonly entrypoint?: string;
         readonly assets?: { readonly notFoundHandling: string; };
     };
@@ -140,6 +143,19 @@ describe('Deploy workflow release gate', () => {
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
     });
 
+    it('serves every web app on its own public domain and still on its workers.dev address', async () => {
+        const targets = (await readDeployWorkflow()).jobs['cloudflare-web'].strategy?.matrix.include ?? [];
+        const domains: string[] = [];
+        for (const { app, worker } of targets) {
+            const config = await readCloudflareConfig(app);
+            const [address] = publicOrigins(worker);
+            expect(config?.worker).toMatchObject({ domains: [new URL(address).hostname], workersDev: true });
+            domains.push(...config?.worker.domains ?? []);
+        }
+
+        expect(new Set(domains).size).toBe(targets.length);
+    });
+
     it('deploys Fjordfall once with the hosted API and SPA navigation fallback', async () => {
         const workflow = await readDeployWorkflow();
         const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
@@ -151,14 +167,6 @@ describe('Deploy workflow release gate', () => {
         }]);
         const config = await readCloudflareConfig('fjordfall');
         expect(config?.worker.assets?.notFoundHandling).toBe('single-page-application');
-    });
-
-    it('passes app withdrawal and launch suspension only to the Arena build', async () => {
-        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
-        const build = web.steps?.find((step) => step.name === 'Build for production');
-        for (const key of ['ARENA_WITHDRAWN_APPS', 'ARENA_UNAVAILABLE_APPS']) {
-            expect(build?.env?.[key]).toBe('${{ matrix.app == \'rallar-arena\' && vars.' + key + ' || \'\' }}');
-        }
     });
 
     // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.

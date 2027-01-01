@@ -164,8 +164,10 @@ apply_rallar_public_cors_defaults() {
 
 	local spa_origin api_defaults control_defaults
 	spa_origin="$(rallar_public_url_origin "${RALLAR_BLACK_BOX_SPA_URL}" || printf 'https://%s' "${RALLAR_BLACKBOX_HOST}")"
+	# Both addresses of every page that calls the API (scripts/public-apps/public-root.ts).
 	api_defaults="$(rallar_csv_append_unique \
 		"https://${RALLAR_BLACKBOX_HOST},https://ar-eye-hunter.intact-software-systems.workers.dev,https://relic-hunters-v1.intact-software-systems.workers.dev,https://grumpy-town.intact-software-systems.workers.dev,https://dropworks.intact-software-systems.workers.dev,https://fjordfall.intact-software-systems.workers.dev,https://rallar-table.intact-software-systems.workers.dev,https://rallar-game-night.intact-software-systems.workers.dev,https://rallar-cards.intact-software-systems.workers.dev,https://rallar-party.intact-software-systems.workers.dev" \
+		"https://areye.rallar.app,https://relic.rallar.app,https://grumpytown.rallar.app,https://dropworks.rallar.app,https://fjordfall.rallar.app,https://table.rallar.app,https://gamenight.rallar.app,https://cards.rallar.app,https://party.rallar.app" \
 		"${spa_origin}")"
 	control_defaults="${spa_origin}"
 

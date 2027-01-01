@@ -2,10 +2,9 @@ import { isApiJsonObject } from '../../../../../shared/api/api-json-value.ts';
 import type { Negotiation, RtcSignalingTrace } from '../compute-rtc-signaling-trace.ts';
 import type { BrowserSample } from '../decode-browser-sample.ts';
 import { activeLifetime, connectionId, unique, type Lifetime } from '../rtc-answer-timing.ts';
-import { RtcInboundTimeline } from './rtc-inbound-timeline.ts';
+import { RtcInboundTimeline, type SignalHandOvers } from './rtc-inbound-timeline.ts';
 
 export interface AnswerReceiver {
-    readonly inbound: NonNullable<ReturnType<RtcInboundTimeline['measure']>>['inbound'] | null;
     readonly negotiationIndex: number;
     readonly offerGeneration: number | null;
     readonly answerGeneration: number;
@@ -28,16 +27,11 @@ export class RtcAnswerReceivers {
     private readonly connections = new Map<string, Set<string>>();
     private readonly cleanup = new Map<string, number[]>();
     private readonly lifetimes = new Map<string, Map<string, Lifetime>>();
-    private readonly claims: ReadonlyMap<string, string> | undefined;
-
-    constructor(claims: ReadonlyMap<string, string> | undefined) {
-        this.claims = claims;
-    }
 
     record({ lifecycleSession, agentId, topic, data, atEpochMs, connection: scope }: BrowserSample): void {
-        if (topic === 'rallar.browser.alm.inbound_diagnostics' || topic === 'rallar.browser.state-read') {
-            const timeline = this.timelines.get(agentId) ?? new RtcInboundTimeline(agentId, this.claims?.get(agentId));
-            timeline.record(topic, data, atEpochMs);
+        if (topic === 'rallar.browser.alm.inbound_diagnostics') {
+            const timeline = this.timelines.get(agentId) ?? new RtcInboundTimeline(agentId);
+            timeline.record(data, atEpochMs);
             this.timelines.set(agentId, timeline);
             return;
         }
@@ -74,6 +68,11 @@ export class RtcAnswerReceivers {
         this.lifetimes.set(key, pair);
     }
 
+    readSignalHandOvers(): readonly SignalHandOvers[] {
+        return Array.from(this.timelines.values(), (timeline) => timeline.readHandOvers())
+            .filter(({ admitted }) => admitted > 0);
+    }
+
     // Only co-clocked artifacts support comparing these timestamps across processes.
     measure(
         negotiationIndex: number,
@@ -94,7 +93,7 @@ export class RtcAnswerReceivers {
             ? this.activeAt([offerer, sessions.offerer, sessions.answerer], scope, connections, submission.atEpochMs)
             : null;
         const [message] = sessions.answer.messages.keys();
-        const inbound = this.timelines.get(offerer)?.measure(message, cleanup) ?? null;
+        const inbound = this.timelines.get(offerer)?.measure(message) ?? null;
         const { server, outcome } = answer.messages[0];
         const successful = server.filter((row) => row.status === 'ok');
         function observedAt(stage: string): number | null {
@@ -108,7 +107,6 @@ export class RtcAnswerReceivers {
                 : null,
             answerGeneration: answerTiming.generation,
             submittedAtEpochMs: answerTiming.submittedAtEpochMs,
-            inbound: inbound?.inbound ?? null,
             receiverAdmittedAtEpochMs: inbound?.admittedAtEpochMs ?? null,
             receiverConsumerReturnedAtEpochMs: inbound?.consumerReturnedAtEpochMs ?? null,
             receivedAtEpochMs: answerTiming.receivedAtEpochMs,

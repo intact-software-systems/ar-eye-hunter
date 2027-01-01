@@ -18,6 +18,12 @@ const games = {
     'Stigespill Tactical': [2, 3, 4],
     Sugoroku: [2, 3, 4],
     'Harbor Tiles': [2, 3, 4],
+    'Festival Faces': [2, 3, 4],
+    'Ridge Lines': [2, 3, 4],
+    'Night Market': [2, 3, 4],
+    Waypoints: [2, 3, 4],
+    'Lantern Case': [2, 3, 4],
+    'Word Ferries': [2, 3, 4],
     'Signal Runs': [2, 3, 4],
     'Mist Patrol': [2],
     'Chinese Checkers': [2, 3, 4, 6],
@@ -57,7 +63,9 @@ for (const [game, counts] of Object.entries(games)) {
                     await page.getByRole('button', { name: /Start game/ }).tap();
 
                     if (
-                        game === 'Mist Patrol' || game === 'Signal Runs' || game === 'Battleship' || game === 'Dominoes'
+                        game === 'Mist Patrol' || game === 'Festival Faces' || game === 'Waypoints' ||
+                        game === 'Lantern Case' || game === 'Word Ferries' || game === 'Signal Runs' ||
+                        game === 'Battleship' || game === 'Dominoes'
                     ) {
                         await page.getByRole('button', { name: /^Ready/ }).tap();
                     }
@@ -79,3 +87,14 @@ for (const [game, counts] of Object.entries(games)) {
         });
     }
 }
+
+test('a phone loads a far game picture only when its card comes near', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const pictures = page.getByRole('region', { name: 'All games' }).locator('img');
+    const isLoaded = (picture: HTMLImageElement) => picture.complete && picture.naturalWidth > 0;
+    await expect.poll(() => pictures.first().evaluate(isLoaded)).toBe(true);
+    expect(await pictures.last().evaluate(isLoaded)).toBe(false);
+    await pictures.last().scrollIntoViewIfNeeded();
+    await expect.poll(() => pictures.last().evaluate(isLoaded)).toBe(true);
+});

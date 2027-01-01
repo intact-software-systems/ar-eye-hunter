@@ -78,7 +78,7 @@ function toPagesDirectory(game: PlayedGame): string {
 }
 
 async function buildPages(game: PlayedGame): Promise<void> {
-    // The software renderer cannot draw several full Grumpy Town pictures at once, so the town uses its test picture.
+    // Servers and pages share one machine, so the town uses its test picture, which costs less to draw.
     const mode = game === 'grumpy-town' ? ['--mode', 'coarse-picture'] : [];
     const [exitCode] = await once(runVite(game, ['build', '--emptyOutDir', '--logLevel', 'error', ...mode]), 'exit');
     if (exitCode !== 0) {

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { defineConfig } from 'vite';
 
-import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
 const certificatePath = process.env.GRUMPY_TOWN_TLS_CERT;
@@ -13,7 +13,7 @@ if (Boolean(certificatePath) !== Boolean(keyPath)) {
 }
 
 export default defineConfig({
-    define: toPageBuildDefine(process.env),
+    plugins: [createPageBuildPlugin(process.env)],
     resolve: {
         alias: {
             ...pageBundleAlias,

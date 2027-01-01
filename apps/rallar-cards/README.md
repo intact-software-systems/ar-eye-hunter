@@ -30,16 +30,12 @@ that deadline in the same write as the result.
 
 The local API uses in-memory storage and fresh credentials on each start.
 For a standalone persistent API, run `bun apps/rallar-cards/server/api.ts` with the
-standard API configuration, a persistent database and stable credential
+standard API configuration, strict read authorization, a persistent database and stable credential
 secrets. Configure a temporary room policy for `rallar-cards` with four
 players and `spectatorCapacity` set to 1. Register its room-owned app data
 binding with workspace `default`, namespace `rallar-cards` and store `hearts`.
 For Crazy Eights, add the same room policy for `rallar-cards-eights` and
 a binding in the same workspace and namespace with store `crazy-eights`.
-Set `RALLAR_CARDS_EIGHTS=true` on that server and `VITE_CARDS_EIGHTS=true`
-when building its web app. Leave both unset for a Hearts-only deployment.
-The local dev pair enables both games. Set `VITE_CARDS_EIGHTS=false` when
-using the dev web app with a Hearts-only server.
 Serve the SPA at both paths with a same-origin proxy for `/api` and WebSocket upgrades.
 
 ## Crazy Eights
@@ -116,11 +112,9 @@ after thirteen tricks and the previous totals in seat order.
   alongside four Hearts players, drops Table's confirmation after collection
   and retries after a restart. It checks that release closes access.
 
-## Local public Hearts pilot
+## Public Hearts
 
-Set `RALLAR_GAME_PUBLICATION=true` for the standalone API and
-`VITE_GAME_PUBLICATION=true` for the web app. Leave both unset for
-anonymous private play. Game Night courts remain private.
+Standalone games start private. Game Night courts remain private.
 
 After dealing, all four players must separately sign in under
 **Arena audience** with distinct accounts registered on this server
@@ -134,8 +128,7 @@ continues. Signing out leaves consent unchanged. A rematch starts private.
 ## Production Worker
 
 Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
-Allow `https://rallar-cards.intact-software-systems.workers.dev` on the game API.
+Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `CARDS_API_TARGET` for an alternate HTTPS API origin.
 
-Hetzner runs `hearts` on the shared API-v1 replicas. The controller selects
-installed games by default. Include `hearts` if pinning `RALLAR_HOSTED_GAMES`.
+Hetzner runs Hearts and Crazy Eights on the shared API-v1 replicas.

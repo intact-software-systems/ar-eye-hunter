@@ -1,3 +1,5 @@
+import { publicOrigins } from '../../../scripts/public-apps/public-root.ts';
+
 import type { PlayedGame } from './compute-player-rooms.ts';
 import type { PlayTarget } from './machine-run.ts';
 
@@ -12,7 +14,7 @@ const PAGE_PORTS: Readonly<Record<PlayedGame, number>> = {
 
 export const LOCAL_ORIGINS = toOrigins((game) => `http://127.0.0.1:${PAGE_PORTS[game]}`);
 
-const LIVE_ORIGINS = toOrigins((game) => `https://${game}.intact-software-systems.workers.dev`);
+const LIVE_ORIGINS = toOrigins((game) => publicOrigins(game)[0]);
 
 export function toGameOrigins(target: PlayTarget): GameOrigins {
     return target === 'local' ? LOCAL_ORIGINS : LIVE_ORIGINS;

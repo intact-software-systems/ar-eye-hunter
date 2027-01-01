@@ -1,10 +1,11 @@
 import type { BrowserServerClock } from '@shared-web/browser/connection/server-clock/browser-server-clock.ts';
 import type { ALStorageEvent, ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
-import { computeIsNewerPlatformBuild, decodePlatformBuild, type PlatformBuild } from '@shared/api/api-config.ts';
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { computeIsNewerPlatformBuild, type PlatformBuild } from '@shared/api/api-config.ts';
+import { decodePlatformBuildJson } from '@shared/api/platform-build/decode-platform-build-json.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { Try } from '@shared/resilience/Either.ts';
 
+import { createDefaultTabSessionStorage } from './create-default-tab-session-storage.ts';
 import { getPageBuild } from './page-build.ts';
 import type {
     RallarPageReloadFacade,
@@ -12,7 +13,6 @@ import type {
     RallarPageReloadSignal,
     RallarPageReloadStorageReclaimedSignal
 } from './rallar-page-reload-facade.ts';
-import { createDefaultTabSessionStorage } from './create-default-tab-session-storage.ts';
 
 export namespace BrowserPageReload {
     export interface Input {
@@ -99,10 +99,7 @@ export class BrowserPageReload implements BrowserPageReload.Port {
     #readSignalledServerBuild(): PlatformBuild | null {
         if (this.#signalledServerBuild === undefined) {
             const stored = this.#readTabItem(SIGNALLED_SERVER_BUILD_KEY);
-            this.#signalledServerBuild = stored === null ? null : Try.compute(() => {
-                const value: ApiJsonValue = JSON.parse(stored);
-                return decodePlatformBuild(value) ?? null;
-            }).fold(() => null, (build) => build);
+            this.#signalledServerBuild = stored === null ? null : decodePlatformBuildJson(stored);
         }
         return this.#signalledServerBuild;
     }

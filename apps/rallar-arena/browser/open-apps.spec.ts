@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test';
 
+import { publicRoot } from '../../../scripts/public-apps/public-root.ts';
 import type { PublicApp } from '../../../scripts/public-apps/read-public-apps.ts';
 
 test.use({ javaScriptEnabled: false });
 
 const destinations = [
-    { name: 'AR Eye Hunter', href: 'https://ar-eye-hunter.intact-software-systems.workers.dev/' },
-    { name: 'Grumpy Town', href: 'https://grumpy-town.intact-software-systems.workers.dev/' },
-    { name: 'Fjordfall', href: 'https://fjordfall.intact-software-systems.workers.dev/' },
-    { name: 'Dropworks', href: 'https://dropworks.intact-software-systems.workers.dev/' },
-    { name: 'Rallar Table', href: 'https://rallar-table.intact-software-systems.workers.dev/' },
-    { name: 'Relic Hunters', href: 'https://relic-hunters-v1.intact-software-systems.workers.dev/' }
+    { name: 'AR Eye Hunter', href: publicRoot('ar-eye-hunter') },
+    { name: 'Grumpy Town', href: publicRoot('grumpy-town') },
+    { name: 'Fjordfall', href: publicRoot('fjordfall') },
+    { name: 'Dropworks', href: publicRoot('dropworks') },
+    { name: 'Rallar Table', href: publicRoot('rallar-table') },
+    { name: 'Relic Hunters', href: publicRoot('relic-hunters-v1') }
 ];
 
 test('open each app and return to the directory with scripts and APIs unavailable', async ({ page, baseURL, hasTouch, request: client }) => {
@@ -34,7 +35,8 @@ test('open each app and return to the directory with scripts and APIs unavailabl
             if (request.resourceType() === 'image' && hasTouch) {
                 return route.abort();
             }
-            if (['document', 'stylesheet', 'image'].includes(request.resourceType())) {
+            // The tab icon is the only request of type "other".
+            if (['document', 'stylesheet', 'image', 'other'].includes(request.resourceType())) {
                 return route.continue();
             }
         }
@@ -79,14 +81,4 @@ test('Apps opens without scripts and never forwards the game query or a guest li
     await expect(page.getByRole('link', { name: 'Open Rallar Table' })).toBeVisible();
     await page.getByRole('link', { name: 'Games', exact: true }).click();
     await expect(page).toHaveURL('/');
-});
-
-test('suspended and withdrawn apps cannot be launched from the directory', async ({ page, request }) => {
-    const origin = 'http://127.0.0.1:5484';
-    await page.goto(origin + '/apps/');
-    const links = page.getByRole('link', { name: /^Open / });
-    await expect(links).toHaveCount(3);
-    await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toBeVisible();
-    const catalog = await request.get(origin + '/catalog.json');
-    expect(await catalog.text()).not.toMatch(/rallar-table|ar-eye-hunter-v1|dropworks/);
 });

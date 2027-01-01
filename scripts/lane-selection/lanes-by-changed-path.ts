@@ -83,10 +83,18 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         ],
         lanes: ['unit', 'bun', 'e2e-app', 'e2e-recipe-console', 'postgres-integration', 'ar-eye', 'relic']
     },
+    {
+        paths: [/^packages\/tests\/fjordfall\/multiplayer\/shared-room\/large-world\.ts$/u],
+        lanes: ['unit', 'fjordfall-multiplayer']
+    },
     { paths: [/^tests\/playwright\/dropworks\/live-rtc-trial\.ts$/u], lanes: ['dropworks', 'ar-eye'] },
     {
         paths: [/^tests\/playwright\/(?:assert-idle-view-reads|room-player-journey)\.ts$/u],
         lanes: ['e2e-app', 'postgres-proofs', ...AR_EYE_ROOMS, ...RELIC_ROOMS]
+    },
+    {
+        paths: [/^tests\/playwright\/page-visibility\.ts$/u],
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks']
     },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 
@@ -149,7 +157,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
     {
         paths: [/^tests\/playwright\/rallar-black-box\/full-stack-alm-conformance\.spec\.ts$/u],
-        lanes: ['e2e-app', 'alm-smoke', 'alm-full']
+        lanes: ['e2e-app', 'postgres-proofs', 'alm-smoke', 'alm-full']
     },
     {
         paths: [/^tests\/playwright\/rallar-black-box\/full-stack-recipe-console-monitor\.spec\.ts$/u],
@@ -168,25 +176,12 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     // API-v1 hosts Checkers with the same rules and match contracts as Table.
     {
         paths: [
-            /^apps\/rallar-table\/server\/checkers-(?:court|event-policy)\.ts$/u,
+            /^apps\/rallar-table\/public-description\.ts$/u,
+            /^apps\/rallar-table\/server\/checkers-court\.ts$/u,
             /^apps\/rallar-table\/src\/checkers\/(?:checkers|is-position|movement)\.ts$/u,
             /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u
         ],
-        lanes: [
-            'unit',
-            'bun',
-            'e2e-app',
-            'alm-smoke',
-            'alm-full',
-            'black-box',
-            'e2e-live-recipes',
-            'postgres-proofs',
-            'checks-games',
-            'fjordfall-multiplayer',
-            'e2e-rallar-table',
-            'dropworks',
-            'grumpy-town'
-        ]
+        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
     },
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },
     { paths: [/^apps\/fjordfall\//u], lanes: ['unit', ...FJORDFALL_LANES] },
@@ -211,10 +206,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
 
     // Tooling
-    {
-        paths: [/^scripts\/public-apps\/public-root\.ts$/u],
-        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
-    },
+    // The Worker configuration of every web app reads its address here.
+    { paths: [/^scripts\/public-apps\/public-root\.ts$/u], lanes: toLanesWithout('bun-games') },
     {
         paths: [
             /^scripts\/(?:prepare-game-assets\/|github-actions\/sample-runner-processes\.sh$)/u,

@@ -149,6 +149,7 @@ import { serverCommand } from './scenarios/server-command.ts';
 import { serverOrderedEntry } from './scenarios/server-ordered-entry.ts';
 import { serverOriginated } from './scenarios/server-originated.ts';
 import { storageUnavailable } from './scenarios/storage-unavailable.ts';
+import { fastDelivery } from './scenarios/topic-policy/fast-delivery.ts';
 import { grantedTopicSendWithoutGrant } from './scenarios/topic-policy/granted-topic-send-without-grant.ts';
 import { livePublicationOnOutboxTopic } from './scenarios/topic-policy/live-publication-on-outbox-topic.ts';
 import { payloadOverDeclaredTopicLimit } from './scenarios/topic-policy/payload-over-declared-topic-limit.ts';
@@ -355,6 +356,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     claimExpiresReclaims,
     claimRefusedOnRtc,
     replyFirstWins,
+    fastDelivery,
     durableTakeover,
     flushOnHide,
     subscriptionDelivery,

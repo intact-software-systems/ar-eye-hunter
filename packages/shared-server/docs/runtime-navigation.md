@@ -222,7 +222,7 @@ message is admitted and delivered in memory and issues no SQL statement. Its mem
 each message's retention (its deadline plus the receipt grace and dedup window), plus
 up to one 60 s sweep interval (`AL_VOLATILE_STORE_EVICTION_INTERVAL_MS`), and each
 sweep scans every key. On a PostgreSQL pub/sub cluster api-v1 creates no memory pair
-(`inboundVolatileStores` is `undefined`): every message but an RTC signal keeps the shared store, because another instance proves an acknowledgement's sender and reads
+(`inboundVolatileStores` is `undefined`): every message but an RTC signal and a fast message keeps the shared store, because another instance proves an acknowledgement's sender and reads
 an oversized live notice's message from that store. Every instance counts a
 receipt's confirmations in the receipt record they all share, so an
 acknowledgement is counted on whichever instance it enters.

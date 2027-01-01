@@ -111,7 +111,7 @@ export function SwimArea({ world, originalRoute, item, history, place }: SwimAre
             const blocked = 'A copy needs a clear south bank. Back keeps edits. A new pin resets the distance.';
             return originalRoute
                 ? 'To swim closer, place the original. Cancel (drops edits) → ' + originalRoute +
-                    ' → Powers → Swim → View. ' + blocked
+                    ' → Powers → Swim → View. ' + blocked + ' Tap open water nearby.'
                 : blocked + ' Try deeper water near shore.';
         }
         const position = { ...fit.sites[0].water, site: 0, fit, pin: point, turns: last?.turns ?? item.turns };

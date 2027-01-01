@@ -317,20 +317,26 @@ describe('a rollout that ends after the stop', () => {
         expect((await stat(host.apiEnvironmentFile)).mode & 0o777).toBe(0o600);
     });
 
-    it('goes on with the old build when the checked API environment cannot be written', async (context) => {
-        const host = await createControllerHost(context, 'api');
+    it.for(
+        [
+            { role: 'api', file: 'apiEnvironmentFile', builds: ['first', 'first', 'first'] },
+            { role: 'games', file: 'relicEnvironmentFile', builds: ['first', 'first'] },
+            { role: 'games', file: 'arEyeEnvironmentFile', builds: ['first', 'second'] }
+        ] as const
+    )('goes on with the old build and environment when the checked $file cannot be written', async ({ role, file, builds }, context) => {
+        const host = await createControllerHost(context, role);
         await host.merge('second', true);
-        const before = await readFile(host.apiEnvironmentFile, 'utf8');
+        const before = await readFile(host[file], 'utf8');
         await host.interceptCommand(
             'install',
-            `if [[ "\${*: -1}" == "${host.apiEnvironmentFile}"* ]]; then head -c 20 "\${*: -2:1}" >"\${*: -1}"; echo 'No space left on device' >&2; exit 1; fi`
+            `if [[ "\${*: -1}" == "${host[file]}"* ]]; then head -c 20 "\${*: -2:1}" >"\${*: -1}"; echo 'No space left on device' >&2; exit 1; fi`
         );
 
         await expect(host.rollOut(GOOD_RUN)).rejects.toThrow('No space left on device');
 
-        expect(await readFile(host.apiEnvironmentFile, 'utf8')).toBe(before);
-        expect(new Set(Object.values(await host.readStartableBuilds()))).toEqual(new Set(['first']));
-        expect((await host.readCommands()).filter((command) => command.startsWith('systemctl start rallar'))).toHaveLength(3);
+        expect(await readFile(host[file], 'utf8')).toBe(before);
+        expect(Object.values(await host.readStartableBuilds())).toEqual(builds);
+        expect((await host.readCommands()).filter((command) => command.startsWith('systemctl start rallar'))).toHaveLength(builds.length);
     });
 });
 
@@ -366,6 +372,16 @@ fi`
         await host.rollOut(GOOD_RUN);
         expect(new Set(Object.values(await host.readStartableBuilds()))).toEqual(new Set(['second']));
         expect((await readdir(host.unitDir)).filter((name) => !/^rallar-[\w-]+\.service$/.test(name))).toEqual([]);
+    });
+
+    it('leaves the environment of the old build with its unit', async (context) => {
+        const host = await createHostRunning(context, []);
+        const before = await readFile(host.relicEnvironmentFile, 'utf8');
+        await fillDisk(host, `"${host.unitDir}"/*"${relicService}"`);
+
+        await expect(host.rollOut(GOOD_RUN)).rejects.toThrow('No space left on device');
+
+        expect(await readFile(host.relicEnvironmentFile, 'utf8')).toBe(before);
     });
 
     it.for([relicService, arEyeService])('ends the rollout before the stop when the check cannot write %s', async (service, context) => {

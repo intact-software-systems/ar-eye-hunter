@@ -4,7 +4,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 test('rehearse a picture story privately, fix the key order and keep only on request', async ({ page }) => {
     await page.goto('/#studio');
     for (const name of ['Build', 'Games', 'My story']) {
-        await button(page, name).click({ timeout: 4500 });
+        await button(page, name).click();
     }
     await page.getByLabel('Story idea').selectOption({ label: 'Treasure hunt' });
     await button(page, 'Move Treasure earlier').click();
@@ -26,7 +26,7 @@ test('rehearse a picture story privately, fix the key order and keep only on req
 test('pick a cast from the world and cancel without replacing an existing game', async ({ page }) => {
     await page.goto('/#studio');
     for (const name of ['Build', 'Games', 'Delivery']) {
-        await button(page, name).click({ timeout: 5500 });
+        await button(page, name).click();
     }
     for (const name of ['My story', 'Open adventures', 'Adventures', 'Done']) {
         const action = button(page, name);

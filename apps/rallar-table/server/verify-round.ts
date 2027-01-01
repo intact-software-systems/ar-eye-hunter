@@ -7,6 +7,7 @@ import type { RoomEvent } from '../../../packages/shared/api/room-events/room-ev
 import {
     isNightGame,
     readNightTitle,
+    readRotation,
     type NightGame
 } from '../src/game-night/round.ts';
 import {
@@ -39,6 +40,7 @@ export interface LobbyAccess extends EventAccess {
     readonly kind: 'lobby';
     readonly game: NightGame;
     readonly timed: boolean;
+    readonly rotation: readonly NightGame[];
     readonly courts: RoomEvent.View['courts'];
 }
 
@@ -168,7 +170,8 @@ async function readRoundAccess(
             return 4001;
         }
         const { game, timed } = settings;
-        return { kind: requested, lobbyId, game, timed, closesAt: event.closesAt, courts: event.courts };
+        const rotation = readRotation(event.courts, snapshot.group.displayName);
+        return { kind: requested, lobbyId, game, timed, rotation, closesAt: event.closesAt, courts: event.courts };
     }
     return readCourtAccess(event, request, requested);
 }

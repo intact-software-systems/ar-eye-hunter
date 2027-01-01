@@ -118,7 +118,7 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
         return (
             <img
                 className="relic-opening"
-                src="/relic-opening.png"
+                src="/relic-opening.webp"
                 alt="Relic Hunters opening scene"
                 draggable={false}
             />

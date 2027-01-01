@@ -58,9 +58,12 @@ test('the auto-fill message takes a player straight to the opening they want to 
         await button(page, name).click();
     }
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
-    await page.mouse.move(box.x + box.width * .25, box.y + box.height * .25);
+    // The square paper sits in the middle of a canvas that is wider on a desktop.
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const radius = Math.min(box.width, box.height) / 4;
+    await page.mouse.move(x - radius, y - radius);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * .75, box.y + box.height * .75);
+    await page.mouse.move(x + radius, y + radius);
     await page.mouse.up();
     await button(page, 'Make 3D').click();
     const hint = page.getByText('Auto-filled · Edit in Openings');

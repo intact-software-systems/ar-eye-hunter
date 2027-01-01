@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { commandOutputMaxBuffer } from '../../../../scripts/command-output-max-buffer.mjs';
 import vitestConfig from '../../../../vitest.config.ts';
 
 import {
@@ -205,7 +206,7 @@ function readProductMarkdownReferences(trackedPaths: readonly string[]) {
 
 // A tracked file deleted in the working tree is gone from the tree this test validates.
 function readTrackedPaths(): readonly string[] {
-    return execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' })
+    return execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: commandOutputMaxBuffer })
         .split('\0')
         .filter((trackedPath) => trackedPath !== '' && existsSync(path.join(repoRoot, trackedPath)));
 }

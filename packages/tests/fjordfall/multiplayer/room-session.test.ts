@@ -38,13 +38,17 @@ vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
 vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
         director: { createRelay: () => ({ stop: () => {}, sendIntent: room.sendIntent }) },
-        messages: { room: () => ({ onWs: room.listen, send: room.send }) },
+        messages: {
+            room: () => ({ onWs: room.listen, send: room.send }),
+            readUsage: () => ({ own: { bytes: 0 }, limits: { maxBytes: 4_194_304 } })
+        },
         crdt: {
             open: async () => ({
                 subscribe: room.subscribe,
                 sync: async () => ({ status: 'synced' }),
                 failedPendingUpdates: () => [],
-                health: () => ({ lastLiveSendStatus: 'sent' }),
+                pendingUpdates: () => [],
+                health: () => ({ pendingUpdateCount: 0, seenUpdateCount: 0 }),
                 applyLocal: async () => Either.ofRight({ updateId: 'accepted' }),
                 close: async () => {}
             })

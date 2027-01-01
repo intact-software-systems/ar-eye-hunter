@@ -60,7 +60,10 @@ describe('the automatic update of the API', () => {
             ]
         },
         { name: '#1453, a player who leaves after the server ended their presence', files: ['apps/api-v1/resources/api-v1-openapi.yaml', apiFile] },
-        { name: 'a private game handler', files: ['apps/api-v1/src/game/hosts/checkers.ts'] },
+        { name: 'a private game handler', files: ['apps/api-v1/src/game/hosted-games.ts'] },
+        { name: 'Game Night destinations', files: ['apps/rallar-game-night/night-event-policy.ts'] },
+        { name: 'a Crazy Eights rule', files: ['apps/rallar-cards/src/eights/eights-rules.ts'] },
+        { name: 'Sketch rules', files: ['apps/rallar-party/sketch.ts'] },
         { name: 'a Hearts rule', files: ['apps/rallar-cards/src/hearts/hearts-rules.ts'] },
         { name: 'a Trivia round', files: ['apps/rallar-party/server/trivia-game.ts'] },
         { name: 'a migration', files: ['apps/api-v1/prisma/migrations/1/migration.sql'] },

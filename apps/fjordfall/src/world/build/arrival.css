@@ -105,6 +105,10 @@
 }
 @media (max-width:1300px), (max-height:560px) {
     .studio.build .studio-bar > .resident-play {
+        /* As wide as its longest word, whatever the font. */
+        flex-basis:auto;
+        width:min-content;
+        min-width:44px;
         font-size:12px;
         line-height:1.1;
         white-space:normal;

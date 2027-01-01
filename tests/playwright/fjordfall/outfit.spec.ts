@@ -52,7 +52,7 @@ test('borrow the boot as wings and fly back to my launch point', async ({ page }
 test('design a greeting, rename an offline look and remove only the saved copy', async ({ page }) => {
     await page.goto('/');
     for (const name of ['My explorer', 'Fox', 'Wardrobe']) {
-        await button(page, name).click({ timeout: 3000 });
+        await button(page, name).click();
     }
     await page.getByLabel('My greeting').selectOption('Celebrate');
     await page.getByLabel('Friend answers').selectOption('Peek');

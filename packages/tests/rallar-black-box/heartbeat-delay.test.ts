@@ -23,6 +23,19 @@ it('requires a matching isolated formation treatment and delays only the third A
     expect(HeartbeatDelay.forReplica({ ...env, RALLAR_API_BASE_URL: env.VITE_RALLAR_API_BASE_URL_C })).toBeInstanceOf(HeartbeatDelay);
 });
 
+it('needs the whole cohort, whose third API has the 15 heartbeats it holds', () => {
+    const env = {
+        RALLAR_BLACK_BOX_CAPTURE_LIVENESS: 'true',
+        RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control',
+        RALLAR_BLACK_BOX_HEARTBEAT_DELAY: 'early',
+        RALLAR_BLACK_BOX_FORMATION_PRESSURE: 'stalls',
+        VITE_RALLAR_API_BASE_URL_C: 'http://127.0.0.1:18162'
+    };
+    expect(() => readFormationPressure({ ...env, RALLAR_BLACK_BOX_SIGNALING_AGENTS: '30' })).toThrow(/75 agents, not 30/);
+    expect(readFormationPressure({ ...env, RALLAR_BLACK_BOX_SIGNALING_AGENTS: '75' })).toBe('stalls');
+    expect(readFormationPressure(env)).toBe('stalls');
+});
+
 it.each([['early', 0], ['late', 24000]] as const)('bounds the %s delay by time and cohort size', async (mode, offset) => {
     vi.useFakeTimers();
     try {

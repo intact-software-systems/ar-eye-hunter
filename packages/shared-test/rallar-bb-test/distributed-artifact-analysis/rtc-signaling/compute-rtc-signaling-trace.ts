@@ -21,6 +21,7 @@ import {
 import { traceEndpointGenerations, type EndpointGenerations } from './receiver/endpoint-generations.ts';
 import { RtcAnswerReceivers, type AnswerReceiver } from './receiver/rtc-answer-receivers.ts';
 import { resolveSessionAgent, RtcBrowserDelivery } from './receiver/rtc-browser-delivery.ts';
+import type { SignalHandOvers } from './receiver/rtc-inbound-timeline.ts';
 import { RtcAnswerTiming, type AnswerTiming } from './rtc-answer-timing.ts';
 import { RtcIceApplications, type IceApplications } from './rtc-ice-applications.ts';
 
@@ -28,7 +29,6 @@ export interface RtcSignalingTraceInput {
     readonly runId: string;
     readonly events: readonly ParsedDistributedArtifactJsonlRow[];
     readonly timings: Iterable<ApiJsonObject>;
-    readonly browserClaims?: ReadonlyMap<string, string>;
 }
 
 interface Direction {
@@ -77,6 +77,8 @@ export interface RtcSignalingTrace {
     readonly iceApplications: readonly IceApplications[];
     readonly endpointGenerations: readonly EndpointGenerations[];
     readonly answerReceivers: readonly AnswerReceiver[];
+    /** One for each page that took a signal in. */
+    readonly signalHandOvers: readonly SignalHandOvers[];
     readonly summary: Readonly<Record<QRtcSignalingType, SignalSummary>>;
     readonly iceCandidates: readonly TracedIceCandidate[];
     readonly malformedRows: number;
@@ -96,21 +98,9 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         negotiations: new Map(),
         pairs: new Map()
     };
-    const receivers = new RtcAnswerReceivers(input.browserClaims);
+    const receivers = new RtcAnswerReceivers();
     const delivery = new RtcBrowserDelivery();
-    let malformedRows = 0;
-    for (const line of input.events) {
-        const sample = decodeBrowserSample(line, input.runId);
-        if (sample === undefined) {
-            malformedRows++;
-            continue;
-        }
-        if (sample) {
-            receivers.record(sample);
-            delivery.record(sample);
-            recordBrowserSample(evidence, sample);
-        }
-    }
+    const malformedRows = readBrowserSamples(input, { evidence, receivers, delivery });
     const joins = indexMessages(evidence);
     delivery.attach(joins, evidence.agents);
     const coverage = joinRtcApiTiming(joins, input.timings);
@@ -122,12 +112,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         offer: toDirection(exchange.offer),
         answer: toDirection(exchange.answer)
     }));
-    const iceCandidates = Array.from(evidence.iceApplications.candidates.values(), (candidate) => ({
-        sender: resolveSessionAgent(evidence.agents, candidate.sender),
-        recipient: resolveSessionAgent(evidence.agents, candidate.recipient),
-        generation: candidate.generation,
-        ...summarizeSignal(candidate.message)
-    }));
+    const iceCandidates = traceIceCandidates(evidence);
     const pairsWithoutSignals = Array.from(
         evidence.pairs.values(),
         (pair) => pair.map((session) => resolveSessionAgent(evidence.agents, session))
@@ -139,6 +124,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         malformedRows,
         ...coverage,
         answerReceivers,
+        signalHandOvers: receivers.readSignalHandOvers(),
         endpointGenerations,
         iceApplications: evidence.iceApplications.trace(endpointGenerations, exchanges, negotiations),
         iceCandidates,
@@ -151,6 +137,39 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         negotiations,
         pairsWithoutSignals
     };
+}
+
+interface BrowserSampleRecords {
+    readonly evidence: BrowserEvidence;
+    readonly receivers: RtcAnswerReceivers;
+    readonly delivery: RtcBrowserDelivery;
+}
+
+/** Records every sample of the run and answers how many rows could not be read. */
+function readBrowserSamples(input: RtcSignalingTraceInput, records: BrowserSampleRecords): number {
+    let malformedRows = 0;
+    for (const line of input.events) {
+        const sample = decodeBrowserSample(line, input.runId);
+        if (sample === undefined) {
+            malformedRows++;
+            continue;
+        }
+        if (sample) {
+            records.receivers.record(sample);
+            records.delivery.record(sample);
+            recordBrowserSample(records.evidence, sample);
+        }
+    }
+    return malformedRows;
+}
+
+function traceIceCandidates(evidence: BrowserEvidence): readonly TracedIceCandidate[] {
+    return Array.from(evidence.iceApplications.candidates.values(), (candidate) => ({
+        sender: resolveSessionAgent(evidence.agents, candidate.sender),
+        recipient: resolveSessionAgent(evidence.agents, candidate.recipient),
+        generation: candidate.generation,
+        ...summarizeSignal(candidate.message)
+    }));
 }
 
 function measureAnswer(

@@ -287,29 +287,11 @@ attempting a send.
 
 ## Replica transport
 
-Use a global default and a capability-specific override. Proposed configuration names follow
-the existing API configuration owner. This table specifies behavior, not working environment
-variables in the current release.
+RTC signals and messages sent as fast use the direct links between the API processes only; the stored levels go by PostgreSQL. No setting
+chooses between them: the maintainer dropped `RALLAR_LIVE_TRANSPORT`, which was never built, on 2026-12-31
+([D1496](../../docs/decisions/alm/d1496.md#d1496), which amends D1123; [D1271](../../docs/decisions/alm/d1271.md#d1271) had ruled it for signals).
 
-| Configuration                              | Effect                                                                                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `RALLAR_REPLICA_TRANSPORT=postgres-notify` | Example global choice for capabilities inheriting the cluster default. Existing unrelated services keep their independent contracts. |
-| `RALLAR_LIVE_TRANSPORT=bun-ws` or absent   | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL.              |
-| `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. Never for RTC signals and fast messages (below).                    |
-
-RTC signals use the direct links only, ruled by the maintainer on 2026-12-25: "Direct links only"
-([D1271](../../docs/decisions/alm/d1271.md#d1271)). Neither setting exists, and none will choose a
-transport for signals. Whether application events get the PostgreSQL choice, which D1271 left
-open for step 4: read by the session from [D1425](../../docs/decisions/alm/d1425.md#d1425) (the app picks), the stored levels
-go by PostgreSQL and a message sent as fast goes over the links only. That was not put to the maintainer as a question of its
-own, who can overrule it. After steps 1 to 4 nothing built is left for `RALLAR_LIVE_TRANSPORT` to choose. The maintainer is
-asked at step 7 whether it is dropped, because D1123 asks for a transport that is easy to configure.
-
-Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
-inconsistent peer capabilities. Expose the effective choice without secrets. All participants
-must agree on the transport for a capability before carrying traffic. Changing an operator
-setting is a deliberate deployment, never automatic fallback. Future capabilities define
-their own failure policy independently.
+Reject unusable identities, unsafe endpoints and inconsistent peer capabilities at startup. There is no automatic fallback.
 
 **Discovery and links.** Use PostgreSQL for automatic discovery outside delivery. Evaluate the
 existing lease owner for publishing an authenticated internal address and instance incarnation
@@ -339,14 +321,6 @@ and submit one envelope per link where it fits: no replica knows which other rep
 session, so the envelope goes to every other replica (D1258). Bound the work
 and reject an oversized group envelope without fragmentation. Isolate slow recipients and
 report partial outcomes independently. Use scoped room identity throughout.
-
-**PostgreSQL alternative**, for live traffic other than signals and only if the maintainer keeps it. Reuse the existing [notification adapter](../../apps/api-v1/src/db/api-v1-database-lifecycle.ts).
-Every listener sees the notice; the replica that holds the session's connection delivers it and
-the others drop it (D1254, D1258). Require immediately
-available, bounded publication capacity before submitting. Prove that driver pool acquisition
-cannot hide a pending queue. No waiting for a slot, retry or automatic carrier change. Local
-acceptance and later publication failure are different observations. If the adapter cannot
-meet this contract, block its qualification and resolve the discrepancy explicitly.
 
 ## Ruled on review, and still to be asked
 
@@ -605,12 +579,12 @@ scenarios. The second, #1229, holds what changes a delivery:
 
 Two more things were listed under #1229, and its diff holds neither:
 
-- The 75-agent comparison with the baseline. Owed. It needs PostgreSQL 17, three API processes,
-  75 agents in Chromium, and the protocol and the run and summary scripts that #1219's description
+- The 75-agent comparison with the baseline. Owed: one trial pair was made on a machine it overloaded and does not count ("Step 6, as
+  it is built"). It needs three API processes, one PostgreSQL version for
+  both sides, 75 agents in Chromium, and the protocol and the run and summary scripts that #1219's description
   holds and the repository does not. The slice is not done until its result is recorded here.
-- An owner for "no unauthorized receipt" after a membership or a grant is revoked. This is an open
-  question with the maintainer, asked in the live delivery session. Slice 1 is not declared done by
-  merging #1229 while that row is open.
+- An owner for "no unauthorized receipt". Step 5 has since shown it for a membership that ends; the row for topics with
+  grants stays open. Slice 1 is not declared done by merging #1229 while that row is open.
 
 Which of the two meets each condition of "Done when" below:
 
@@ -619,7 +593,7 @@ Which of the two meets each condition of "Done when" below:
 | Baseline recorded                                            | #1219.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a live unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most: a sender on that process reaches the old socket alone, and a sender on a third process reaches both sockets, as on `main` before the rule (the limit D1254 states; `lost-notices` holds the bound, `rtc-signal-delivery.test.ts` the third process). |
 | No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                                                                                                                                                                                                                       |
-| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: no owner; an open question with the maintainer.                                                                                                                                                                                                          |
+| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership ends: step 5 on three processes (`rtc-signals`, "A removed member"): one second after the answer the member gets and sends nothing more, signals and fast messages alike. The row for topics with grants stays open.                                                            |
 | No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signal-delivery.test.ts` ("follows the session by each process's own view, and reads nothing") fails with any decision but the view's; the black-box pool harness lost its mode for the deleted read (run by hand on a hosted fleet, not run here).                                                                                                                                                                           |
 | Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Drops counted while uncertain                                | #1229. A unicast is dropped only where the process holds the session's connection and its own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                                                                                                                                                                              |
@@ -669,7 +643,7 @@ Done when the baseline is recorded, the properties above hold in tests that fail
 view, the reconnect delay is measured in the three cases and its bound is ruled, #1224 and
 #1225 are on `main`, and the medium-scale PostgreSQL gate and topology replay pass unweakened.
 
-### 2. Prove immediate WebSocket unicast with ICE on one replica
+### 2. Prove immediate WebSocket unicast with ICE
 
 #1195 is on `main`, so this slice may start. The fit check of result names and handle is done
 (D1252); the question it leads to is in "Still to be asked".
@@ -697,10 +671,11 @@ candidate. Keep protocol-required pending ICE handling for remote descriptions s
 scheduling. Offers and answers take the same path as candidates (D1270); the browser sends an unanswered offer
 again (RTC3).
 
-Slice 2's own proofs are on one replica. The production signaling path on a cluster is replaced in
-the merged sequence: its first step sends over the links straight from arrival (D1269).
+Slice 2's own unit proofs are on one replica. The production signaling path on a cluster is replaced in
+the merged sequence: its first step sends over the links straight from arrival (D1269). The session reads the run on one replica
+that this slice first asked for as three processes, following D1269, which names three for the statement count. Not ruled by the maintainer.
 
-Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
+Done when the paired 75-agent local run on three processes shows zero expired unclaimed immediate
 messages and zero database operations on the path, and the public API snapshot, the browser
 bundle check and the new lane cell are in the same change. For RTC signals "zero database operations"
 means none but the room read, one a second at most for each room and API process (D1279).
@@ -862,7 +837,7 @@ is in the socket when the call returns, the statements of the application event 
 outbox rows of a signal (3 before step 2, none now), the wait behind a blocked worker, and repeated
 hand-overs. The queue age of the paired 75-agent runs is measured on three processes, where the
 publication is most of the worker's time, so slice 2 alone is not read against it. Queue age and
-time to connected on one replica need the rig.
+time to connected need the rig, on three processes as well (D1269).
 
 For every slice use strict red/green tests for fixes, observed baselines for new behavior,
 independent review and focused package tests and type checks before broad gates. Run the
@@ -1453,8 +1428,8 @@ step 1, because step 1 raises the link protocol.
 | 3 | Recipient browser: an immediate frame is handed to its callback in the socket's turn. Built for RTC signals (D1424)                                                                                                                                                                                                                                                                                                               | slice 2 step 3                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
 | 4 | The application event on an immediate topic (D1251), sent as fast (D1425, D1426). A stored message keeps its notice between API processes ([D1428](../../docs/decisions/alm/d1428.md#d1428)). Built                                                                                                                                                                                                                               | slice 2 step 4                                            | nothing                                                                                                       | A message sent as fast causes no `pg_notify`, no stored row and no receiver read. A stored message keeps its one notice.                                                                                                                                                         |
 | 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs. For RTC signals step 1 did this: the receiving process asks its session route and its lease, the RTC signal proof has a frozen, a killed and a stopped process, and the ownership scenarios send RTC signals. For fast messages step 5 did ("Step 5, as it is built"). Built                                                            | slice 3 step 7                                            | nothing                                                                                                       | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                                                  |
-| 6 | The composed proof and the measurement                                                                                                                                                                                                                                                                                                                                                                                            | slice 2 step 5                                            | as slice 2 says                                                                                               | Slice 2's "Done when".                                                                                                                                                                                                                                                           |
-| 7 | Cutover: defaults, documents, and what is no longer reachable                                                                                                                                                                                                                                                                                                                                                                     | slice 3 step 8                                            | as the cutover rule says                                                                                      | The objectives are met on the agreed measurement.                                                                                                                                                                                                                                |
+| 6 | The composed proof and the measurement. Built, and compared with 30 agents ("Step 6, as it is built"); the comparison with 75 is owed                                                                                                                                                                                                                                                                                             | slice 2 step 5                                            | as slice 2 says                                                                                               | Slice 2's "Done when".                                                                                                                                                                                                                                                           |
+| 7 | Cutover: defaults, documents, and what is no longer reachable. The clean-up and the measurement are made ("Step 7, as it is built"); the plan stays until what it still holds has a place                                                                                                                                                                                                                                         | slice 3 step 8                                            | as the cutover rule says                                                                                      | The objectives are met on the agreed measurement.                                                                                                                                                                                                                                |
 
 - **To settle in step 1: a message in the first moments of a link breaks it.** The accepting end is
   up when it sends its hello (`acceptSocket` in
@@ -1742,8 +1717,8 @@ answer.
 
 **What step 1 leaves**, for the steps after it:
 
-- The browser sends an unanswered offer again after about 2 s (#1382,
-  [RTC3](../../docs/decisions/rtc.md#rtc3)). With a page or a build from before RTC3 a lost offer or answer
+- The browser sends an unanswered offer again after about 3 s (#1382,
+  [RTC3](../../docs/decisions/rtc.md#rtc3); 2 s until [D1504](../../docs/decisions/alm/d1504.md#d1504)). With a page or a build from before RTC3 a lost offer or answer
   costs about 30 s at set-up, and a later negotiation is not repaired.
 - A process so busy that it answers no ping for a second loses its links for a moment, and with them the signals sent
   meanwhile. Seen in one of three reconnects of 200 members on a 4-core machine that ran everything; whether a longer silence should
@@ -1753,8 +1728,8 @@ answer.
   in place of the deleted queue's timings, and the treatments that held the first enqueue or an answer in
   the server's queue are deleted. Older builds do not have those counters, so the comparison uses
   browser-side times that every build records: from sent to applied, ready, and peers connected. It needs
-  PostgreSQL 17, the protocol and scripts of #1219, and several alternating runs, as equal runs differed by
-  -13 % to +24 %. The changed spec has not been run: the 75-agent case is not shown yet.
+  the protocol of #1219 and several alternating runs, as equal runs differed by -13 % to +24 %. The rig runs again
+  since step 6. The comparison with 30 agents is recorded there; the one with 75 is still owed.
 - A database that takes longer than a second for a statement it was sent lets no signal pass until it is faster again.
   That stays so: a later answer would let a member who left pass for longer than the ruled second (D1278, D1279).
 - The 30 s a signal may wait for its room read is a bounded waiting line in memory, not an inbox. It must not become the
@@ -1858,6 +1833,222 @@ waited in the frozen process's own socket, signals, fast messages and session no
 process delivered it when it ran again; in the others its timer ended the link first. Now a link that heard nothing for the
 heartbeat timeout is down whichever comes first. The sender's process has counted such a message as sent; what shows is the link's
 `heartbeat-timeout`.
+
+#### Step 6, as it is built
+
+The proof is built. The comparison with 30 agents is made. The one with 75 is still owed.
+
+**The lane cell.** `fast-delivery` sends one fast message to the room and one to a single member, between three pages in
+Chromium, over each carrier, on a topic the lane's API server lets a fast message pass on. Over `ws` and
+`rtc-with-ws-fallback` each is one attempt, and each page gets what names it, once. Over `rtc` the page refuses both. The
+lane runs it on one API process with every other cell. `npm run test:rallar:full-stack:postgres:alm:cluster` runs it over `ws` with
+each page on an API process of its own, and the `postgres-proofs` lane runs that command. It is the same lane and the same
+cell, not a second runner.
+
+- "To a single member" is a send to the room narrowed to one principal (`recipientPrincipalIds`), not a `peerId`.
+- Each message names its audience in its payload. So the cell also fails when the message to one member arrives at another page in place
+  of the room's, and when one message comes twice and the other is lost. Before, it only counted and passed both.
+- On three processes the lane reads `fastMessages.counts` of each process before and after: the sender's process took 2 messages and
+  sent 4 copies, the two others received 2 each and wrote to their page those that name it. So what the pages got came over the links. That no
+  store holds a fast message is not the cell's to show; `fast-message-delivery.test.ts` does.
+
+Why three processes: with the handling of fast messages from the links taken out, the run on three processes failed with 0
+arrivals and the run on one passed. Without the topic's permission both WS carriers fail, refused as `unsupported`.
+
+The run on three processes overlaps with `test:api-v1:black-box:postgres:rtc-signals`. That proof sends fast messages between
+three processes from sockets it opens itself, also while a process is frozen, killed or stopped. New here is only the page at both ends: the public
+API, the page's direct hand-over and the server's path in one run. Hence `ws` alone, and one cell.
+
+**What "Done when" of slice 2 asks for:**
+
+| Item                                                          | Held by                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The new lane cell                                             | `fast-delivery`                                                                                                                                                                                                                                                                                                |
+| The matrix row                                                | `fast-message`, `fast-message-on-topic-without-permission`                                                                                                                                                                                                                                                     |
+| The public API snapshot, the bundle check                     | Already in the changes that touched `packages/shared-web`; no change here                                                                                                                                                                                                                                      |
+| The limits page, the developer guide                          | Written in steps 1 to 4; the guide said "no lane cell" until now                                                                                                                                                                                                                                               |
+| Unknown ownership, scope, size at ingress                     | `ws-queue-box-server-ingress.test.ts`; ownership in `rtc-signal-delivery.test.ts` (this process's lease not valid, the recipient's process's lease not valid, "follows the session by each process's own view") and `fast-message-delivery.test.ts` ("is dropped while the lease of its process is not valid") |
+| Unauthorized topics                                           | `rallar-server-ws-fast-topic.test.ts`, `resolve-rallar-server-ws-fast-refusal.test.ts`, `configured-fast-topic.test.ts`, `browser-fast-message-send.test.ts`                                                                                                                                                   |
+| Expiry                                                        | `fast-message-delivery.test.ts`, `rtc-signaling-room-read.test.ts`, `rtc-signal-delivery.test.ts`; at the page `ws-queue-box-client-direct-messages.test.ts`                                                                                                                                                   |
+| Duplicate ids, slow consumers, callbacks that throw or reject | `ws-queue-box-client-direct-messages.test.ts`, `browser-fast-message-receive.test.ts`                                                                                                                                                                                                                          |
+| Full buffers                                                  | `rtc-signal-delivery.test.ts`, `replica-link-signals.test.ts`; at the page `browser-fast-message-send.test.ts`                                                                                                                                                                                                 |
+| A rejected send with zero later attempts                      | `browser-fast-message-send.test.ts`, `ws-rtc-signaling-transport.test.ts`; its exception (D1427) `rtc-signals-over-a-closed-socket.test.ts`                                                                                                                                                                    |
+| Zero database operations but the room read                    | `rtc-signaling-relay-lane.test.ts` counts the statements of the composed server for signals; `fast-message-delivery.test.ts` shows that a fast message is stored nowhere. The first's baseline of a stored event is deleted when the comparison with 75 agents is recorded                                     |
+| The 75-agent comparison, with zero expired unclaimed messages | Owed. Zero expired is shown with 30 agents; the one pair of 75 does not count (below)                                                                                                                                                                                                                          |
+
+No fault was left without a test, so none was added.
+
+**The rig had not run since the replica links.** `full-stack-rtc-signaling-postgres.spec.ts` failed at the start: an API
+process opens a server for its links first, and the heartbeat observer attached to that one too. Repaired. It also asked
+for proof that an answer was claimed from a page's inbox, which no signal is since D1424; it asked from then on that no signal of any type
+was, by a journal of each page's inbox that step 7 replaced. It accepts PostgreSQL 16 and 17 and in its present form has run on 16.
+`RALLAR_BLACK_BOX_SIGNALING_AGENTS` takes a smaller cohort: 9 at least, one browser of three agents for each process. The heartbeat
+delay holds 15 heartbeats of the third process and refuses any cohort but 75.
+
+**The comparison with 30 agents, 2026-12-31.** Five pairs of runs in alternating order on 4 cores and PostgreSQL 16.16, with the browsers and
+three API processes on the same machine (peak load 17 to 24). Before is `31e0b0cf0`, the last build before slice 1; now is `6684cc64c`,
+this step on `main` at `ca9e76869`. Later changes of `main` are not in the figures.
+
+Delivery was complete in all ten runs: 57 of 57 pairs connected at both checkpoints, every agent got a message, no signal was lost before the
+pages left and none expired. No link went down while signals were sent.
+
+| ms                            | Before, mean of a run | Before, median | Now, mean of a run |    Now, median | Longest, before / now |
+| ----------------------------- | --------------------: | -------------: | -----------------: | -------------: | --------------------: |
+| Offer, page to page           |        1,765 to 3,915 | 1,061 to 2,272 |         533 to 684 |     440 to 635 |        11,829 / 2,199 |
+| Answer, page to page          |        1,431 to 2,400 |   797 to 1,812 |         266 to 621 |     213 to 487 |         9,330 / 2,466 |
+| First offer to first answer   |        3,450 to 6,264 | 3,295 to 5,167 |     1,259 to 2,338 | 1,297 to 2,163 |        12,033 / 4,614 |
+| Connection set-up at each end |        4,635 to 7,593 | 4,430 to 6,265 |     2,960 to 5,211 | 2,778 to 5,791 |        12,983 / 9,081 |
+
+- Each cell is the lowest and the highest of the five runs, of what began before the first checkpoint. Offer and answer have one time for each one
+  sent, a repeated one too. The set-up ranges of the two builds overlap; those of the other three rows do not.
+- **The set-up times are mostly the machine and the rig's own recording** (measured later the same day on `main` at `41f50be61`; median of all ends). With 9
+  agents a set-up takes 0.4 s. With 30 agents it takes 5.0 s with the detailed RTC recording and 1.5 and 1.9 s without it (one and two runs); the four
+  cores are then busy all the time in both cases. One pair alone, without the application, takes 28 ms, and 18 ms in plain WebRTC; with a round trip of
+  100 ms it is 593 and 581 ms. So the set-up has no round trip that plain WebRTC does not need. Both builds of the table were recorded in the same way. Why
+  the recording costs so much is not known.
+- Lost and expired count the signals sent before the first page left the room. Signals sent while the pages leave are lost on both builds.
+- The recipe's own word is another matter. It failed at `same-layout` in 3 of 5 runs before and 1 of 5 now (below). The build before ends each run with
+  exit code 1, because it asks for a number of dispatches that is for 75 agents.
+
+**The objectives are not met on this machine.**
+
+| Objective                                       | Before, mean of a run | Now, mean of a run | Now, median of a run |
+| ----------------------------------------------- | --------------------: | -----------------: | -------------------: |
+| Local relay below 1 ms, arrival to socket       |        1,274 to 2,676 |           13 to 39 |                    1 |
+| Relay between processes below 5 ms, the handoff |             82 to 112 |           43 to 96 |             28 to 52 |
+| API timer lag below 20 ms, each process         |              17 to 44 |           19 to 34 |                    - |
+
+- The clock of the handoff starts at different points: before, just before the notice is published; now, just after the copies went to the links. It ends at
+  the write to the socket.
+- The gain is the wait in the queue that is gone. The timer lag is of the same size on both builds.
+- **Why the relay's mean is high.** 81 to 111 of the 309 to 378 signals of a run took 5 ms or more, and they make 97 to 99 % of the sum. Most
+  of that time, about 60 to 95 %, is of signals that came first after a second or while such a one waited; in one run it is 29 to 76 %, by when the second is
+  counted from. That fits the room read once a second (D1278, D1279). The journals hold neither that read nor a process that stands still, so the shares
+  of the two are not known.
+- Statements of a signal: one before. The journals of now do not hold them; `rtc-signaling-relay-lane.test.ts` counts none; there a fixed answer
+  stands for the room read.
+
+**One trial pair with 75 agents, which does not count.** Its load was 74 before and 102 now on 4 cores. It is no fair measurement of times and
+does not meet the condition of 75 agents, which stays open.
+
+- **Before:** it stopped at the first step that needs a connection. 15 agents had no ready peer after 45 s (`convergence-connect`), so the other 60
+  failed at the barrier `connected`. No agent got a message. 171 signals were lost, 37 of them expired in the queue: 33 never claimed, 4 claimed too late.
+- **Now:** 147 of 147 pairs were connected at both checkpoints, and 75 of 75 agents got a message. Every agent's recipe passed. The run is still marked as failed,
+  because the results of 23 agents had 2.8 to 4.0 MB and the rig's control frame takes 2.0.
+- **585 signals were lost now.** The processes stood still for up to 7.0 to 9.1 s, and their links were down for long: 301 signals found no link up, and 284 went
+  over the one that was up to a process without the recipient. None expired. The offers were sent again, so every pair connected.
+
+**24 earlier runs** (18 with 30 agents, 6 with 15), made to explain failed recipes, are left out of the figures above. Delivery was complete in 22; two of now lost
+signals. They show two things.
+
+**Why the recipe fails at times: the layout, not the delivery.** Each failure with 30 agents, of either build, is every page at the step
+`same-layout`: the room's layout at the end of the 30 s of observation is not the one at its start. At each checkpoint every pair of the layout of that
+moment was connected.
+
+- Cause: a member's presence came after the first plan of the mesh, so the member was attached to it. A refresh from RTT
+  measurements then planned the mesh anew, and the plan differs from one that grew by an attachment. It replaced 2 to 25 of 57 pairs. All 11 failed
+  runs of 28 had such a member and such a refresh. No passed run had both, but for one made with a longer minimum age of a
+  layout, whose mesh a due reshape had already planned anew.
+- Not new: without the four runs with a longer minimum age of a layout, the build before failed 6 of 11, the one of now 5 of 13. The same failure comes out of the planner alone, on both builds, with 29 or 25
+  of 30 members in the first plan and simulated round trips; there the slowest path of the new mesh was no shorter.
+- Why 15 agents never fail: a room below 16 members has a tree, and a tree is rebuilt only for a path at least a
+  quarter shorter (`resolveRttRefinementNextHops`, D230). A mesh is rebuilt without that question.
+
+**What the direct path does lose: signals while a link is down.** In 3 of 11 of the earlier runs of now with 30 agents an API process stood still for
+0.6 to 1.0 s and a link fell to its heartbeat timeout of 1,000 ms (D1263, D1488); it was back after 0.3 to 0.7 s where that was recorded.
+In two of them signals were lost, 9 and 70. An unanswered offer is sent again after 2, 4 and 8 s, so every pair connected, but one that lost two rounds
+waited 15,055 ms for its answer. The longest wait of the build before, which keeps its signals in the inbox, was 12,033 ms.
+
+**What the session chose, on the maintainer's standing instruction** ("choose recommended option for me if it is based on evidence and
+clearly the correct way"). The maintainer has not ruled on these and can overrule each.
+
+- **The comparison is with 30 agents, five pairs in alternating order,** both builds on PostgreSQL 16. It does not replace the run with 75.
+- **"On one replica" is measured on three processes.** The session reads this as three processes, following
+  [D1269](../../docs/decisions/alm/d962-onwards.md#d1269), which names three for the statement count. Not ruled by the maintainer.
+- **`same-layout` is reported apart.** "Keep delivery, layout stability and reciprocal connectivity distinct" (Evidence and limits). Delivery is judged by
+  connected pairs, times, losses, drops and expiries. Neither the recipe's word nor the rig's exit code is the verdict.
+- **The heartbeat timeout stays 1,000 ms (D1263).** With 30 agents it ended a link in 3 of 16 runs, each time after a standstill of a process
+  that shared 4 cores with the browser pages. That does not show how often a server stands still, so it is no reason for another value.
+
+Not part of this plan: whether an RTT refresh may rebuild a mesh that gains nothing by it. It is a known limit in the
+[backlog](../backlog.md).
+
+#### Step 7, as it is built
+
+The clean-up is made and the server's objectives are measured apart from the browsers. The plan is not deleted yet: "What is left when this plan
+closes" says why.
+
+**What went,** as nothing uses it since signals left the inbox:
+
+- **The rig's evidence of how a page's inbox picked a signal:** its probe in the page's build, its journals and their analysis. What the rig still asks, it now asks
+  of the page's own diagnostics: every signal a page admitted was handed to its connection in its turn (`signalHandOvers`). Only a direct hand-over
+  records that; a queued message records a claim and a dispatch decision instead (`ws-inbox-consumer-observation.test.ts`).
+- **The queue timing of the inbound worker** (`queueTimingTypeId`). Since #1460 no product asked for it.
+- **The choice of who opens a lane** in `ensurePeerLaneOpen`. Only tests made it. The product's rule is the order of the two session ids.
+- **The second copy of the relay's duration** in its timing row (`socketSendMs`).
+- **The retry replay** (`RALLAR_BLACK_BOX_RETRY_REPLAY`). It held the second offer and answer of a pair to test how long an answering side waits. No lane,
+  script or document named the setting, and with 9 agents it found no pair to hold. Unit tests hold the rule: `rtc-answering-window.test.ts`,
+  `rtc-retry-establishment.test.ts` (an answer 0.4 s before and 0.4 s after the deadline) and `rtc-staggered-answer.test.ts`.
+
+The rig asks its question in every run now, no longer only with `RALLAR_BLACK_BOX_SCHEDULING_DELAY=dispatch-control`. The answer comes from the pages' own
+diagnostics, which that setting does not touch.
+
+**The objectives, with plain WebSocket clients instead of browsers, 2026-12-31.** Three real API processes with their links and PostgreSQL 16 on
+the same 4 cores as in step 6, and 30 sessions in one room, ten on each process.
+
+- **What is sent again:** the signals of six runs with 30 agents, `a30-1` to `a30-6`. They are six of the 24 earlier runs of step 6, not the five
+  runs in the column "Step 6, with browsers". Each signal keeps its moment and its two processes. Its content is made up, half of them with a description of 2,000 characters.
+- **What is cut:** every silence of more than 1.5 s is cut to 1.5 s. Each run had one or two, about 30 to 40 s in all. So 38 to 49 s became 8 to 12 s.
+  A replay has 323 to 379 signals, 72 to 105 in the busiest second.
+- **"Three times"** lays three of these replays over each other. **"While 30 more join"** is one replay while 30 further sessions enter the same room within 6 s.
+- The two ends of each time are those of step 6. Every signal arrived.
+
+| Mean of a run, ms, 8 runs of each               | Objective | At that rate | Three times the rate | While 30 more join |  Step 6, with browsers |
+| ----------------------------------------------- | --------: | -----------: | -------------------: | -----------------: | ---------------------: |
+| Local relay, arrival to socket                  |   below 1 | 0.18 to 0.56 |         0.23 to 0.34 |       0.45 to 1.30 |               13 to 39 |
+| Relay between processes, the handoff            |   below 5 | 0.47 to 1.04 |         0.51 to 0.64 |       2.31 to 3.94 |               43 to 96 |
+| Relay between processes, from arrival to socket |         - | 0.76 to 1.48 |         0.68 to 0.90 |       2.90 to 4.89 |                      - |
+| API timer lag, all three processes              |  below 20 | 0.19 to 0.35 |         0.21 to 0.37 |       1.56 to 2.57 | 19 to 34, each process |
+
+- **Signals alone meet all three objectives,** also at three times the rate.
+- **While others join they are met too, but for one run:** the local mean was below 1 ms in 7 of 8 runs, and the handoff below 5 ms and the lag below 20 ms in all 8.
+- **Where the time goes, locally:** a signal that asks for the room read, or comes while one is under way, against one that finds the room remembered: 2.2 against 0.26 ms at the
+  single rate, 5.5 against 0.43 ms while others join. The first kind is 7 % of the local signals and 40 % of their time, and 49 % while others join. The read itself takes 2.3 ms and 5.8 ms on average.
+- **Where it goes between processes:** while others join, the API processes and PostgreSQL use 2.9 cores together, and a timer came up to 53 ms late. A signal for a busy process waits for
+  its turn there. The room read is a smaller part: without the signals that wait for it the mean from arrival to socket is still 3.6 of 4.0 ms.
+- **So most of what step 6 measured is not the signals' own cost.** What the pages do besides signals (their requests, and the browsers' use of the 4 cores) was not taken apart further. A page asks the
+  API for more than a joining session does here.
+- The rule for the runs was written before the first one: a run starts when the machine is quiet, and a replay is thrown out when other programs used more than 0.6 of a core on average. None was thrown
+  out; other programs used 0.04 of a core at most. The clocks have whole milliseconds, so a mean below 1 ms says how often a signal crossed one.
+- **This is the second series.** The first, of the same day, had 0.26 to 0.69, 0.52 to 1.04 and 0.22 to 0.51 ms at the single rate, and 0.62 to 1.47, 3.10 to 6.82 and 1.63 to 4.07 ms while others join.
+  Its servers' logs are gone, so this series replaces it. Its rule was loosened twice before any time was read, this one's was not.
+
+**`RALLAR_LIVE_TRANSPORT` is dropped** (D1496). It was never built.
+
+**The session reads the objectives as answered,** on the maintainer's standing instruction ("choose recommended option for me if it is based on
+evidence and clearly the correct way"): signals alone meet all three, also at three times the rate. They are objectives and no gates, and the figures while others join
+stand beside them. The maintainer can overrule it.
+
+##### What is left when this plan closes
+
+It can close when each row has its place. The decision records name this plan as their source in plain text, which may stay. One links to it (D1277, to "Each build in its own
+folder", in `d962-onwards.md`), and so do two entries of the [limits page](../../docs/rallar-alm-limits.md): they need a link to the last commit that holds the plan, or the new place.
+So do the places that name the plan in plain text: four entries of the backlog, `packages/shared-test/black-box-runner/README.md` (session ownership), and the comments of
+`session-ownership-scenario.mts`, `rtc-signaling-relay-lane.test.ts` and `ws-queue-box-client-ingress.test.ts`.
+
+| Open                                                                                                                                                         | Where it goes                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The comparison with 75 agents (slices 1 and 2). When it is recorded, the baseline of a stored event in `rtc-signaling-relay-lane.test.ts` goes               | The backlog, which holds it; its protocol is in #1219's description                                                                         |
+| "No unauthorized receipt" for topics with grants (slice 1)                                                                                                   | The backlog                                                                                                                                 |
+| Live values over the fast path, then an application without RTC (1 and 2 of "After step 7")                                                                  | A plan of its own: it changes D1425 or D1426 and needs the maintainer's answer                                                              |
+| Large rooms (3)                                                                                                                                              | #1380                                                                                                                                       |
+| Hosted runs with 75 and 100 agents (4)                                                                                                                       | #1193 and #1194; the run with 50 and 50 is in [mixed-provider RTC](mixed-provider-rtc.md). The table of stages and "Mandatory" go with them |
+| An immediate, signed send over RTC (5)                                                                                                                       | The backlog; D1121 stays in force                                                                                                           |
+| The link over a real network, the regions, the heartbeat timeout of 1,000 ms, the signed hello (D1268) not ruled                                             | The backlog, as one entry to be asked when servers separate; how often a process stands still is there already                              |
+| The connection check for room rows, which the limits page calls "step 3" of this plan ("Where this meets other work")                                        | The backlog; the limits page then names it there                                                                                            |
+| API processes on separate hosts: one authority for all hosts, an address for each host, a stop and start across hosts ("Separate hosts later")               | The backlog, which holds it                                                                                                                 |
+| What the check before a rollout's stop does not see: a taken port, a database that is down, a failing migration, drop-in files ("The check before the stop") | The backlog, which holds it                                                                                                                 |
+| `isInitiator` of `ensurePeerConnectionStarted`, which only tests and one benchmark pass                                                                      | The backlog, which holds it                                                                                                                 |
 
 ### Still open
 
@@ -1974,7 +2165,7 @@ For 75 agents require 75 connected under the healthy qualification workload.
 
 **Cutover.** Compare separate Git revisions. Replace each superseded path directly once
 proven. Delete dead code, configuration, tests and documentation. Keep independent durable
-contracts. RTC signals have one replica transport, the links (D1271); so has an application message sent as
+contracts. What went is under "Step 7, as it is built". RTC signals have one replica transport, the links (D1271); so has an application message sent as
 fast, while the stored levels keep PostgreSQL (D1425). No migration, compatibility shim,
 temporary switch or parallel live implementation. Verify peer compatibility before activation: a
 rollout may restart the API processes one after another (D1261), and a link refuses a peer that
