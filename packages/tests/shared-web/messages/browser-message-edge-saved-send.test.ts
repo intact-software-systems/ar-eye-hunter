@@ -20,7 +20,7 @@ interface ReceivingApp {
 function openReceivingApp(heard: string[]): ReceivingApp {
     const tab = createSubscriptionsFixture();
     for (const transport of ['rtc', 'ws'] as const) {
-        tab.subscriptions.subscribe(transport, { typeId: 'chat.v1' }, (message) => void heard.push(message.msgId));
+        tab.subscriptions.subscribe(transport, { typeId: 'chat.v1' }, (message) => void heard.push(message.raw.id.msgId));
     }
     return { tab, heard };
 }

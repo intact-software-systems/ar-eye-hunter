@@ -96,7 +96,11 @@ export class EdgeRoom {
             snapshot: createOriginSnapshot(Object.keys(layout), 4),
             neighbourPeerIds,
             openingPeerIds,
-            onSettlement: (settlement) => life.isOver || onSettlement?.(sessionId, settlement),
+            onSettlement: (settlement) => {
+                if (!life.isOver) {
+                    onSettlement?.(sessionId, settlement);
+                }
+            },
             initialOverlay: createOriginOverlay(neighbourPeerIds, layout),
             volatileBudget: volatileBudgets?.get(sessionId),
             checkpointStores: this.createCheckpointStores(sessionId, life, ownership),
@@ -120,7 +124,7 @@ export class EdgeRoom {
             decodePrepared: decodeALOutboundTransportMessage,
             ownership,
             ...AL_CHECKPOINT_DEFAULT_SETTINGS,
-            timers: { schedule: (run, delayMs) => timers.schedule(() => life.isOver || run(), delayMs) }
+            timers: { schedule: (run, delayMs) => timers.schedule(() => life.isOver ? undefined : run(), delayMs) }
         });
     }
 
