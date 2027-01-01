@@ -359,7 +359,8 @@ async function createFixture(temporary = true, pausedTimelineRetentionMs?: numbe
     const service = new GroupRetentionService({
         runtime: harness.runtimeRepository,
         repository: harness.repository,
-        groupOwnedAppData: { read: async () => [] }
+        groupOwnedAppData: { read: async () => [] },
+        groupDocuments: { readRoomDocuments: async () => [] }
     }, {
         now: () => clock.nowEpochMs,
         finishedRetentionMs: 60000,

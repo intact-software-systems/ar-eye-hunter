@@ -1,9 +1,13 @@
-import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
-import { readGroupLobbyCommitments, type GroupLobbyRead } from '../lobby/group-lobby-storage.ts';
+import { readGroupRetentionState } from '@shared/api/group-retention.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import type { Group, GroupRef } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type Group, type GroupRef } from '@shared/api/group-types.ts';
+import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { RuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
+import { requireConditionalWrite } from '../../../runtime-state/optimistic-runtime-state-write.ts';
+import { writeRuntimeStateConditional } from '../../../runtime-state/postgres/write-runtime-state-conditional.ts';
 import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
+import { readGroupLobbyCommitments, type GroupLobbyRead } from '../lobby/group-lobby-storage.ts';
 import {
     readGroupSessionViewAudience,
     type GroupSessionViewAudience
@@ -20,6 +24,11 @@ import { writeRoomOwnedAppData, type RoomOwnedAppData } from '../../../app-data/
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import { AppInboxIdempotencyConflictError, type AppInboxCommandAttempt } from '../../app-inbox/app-inbox-contracts.ts';
 import { validateComputedProjection, type ComputedDataValidationIssue } from '../../computed-data-validation.ts';
+import {
+    deleteRoomDocuments,
+    type PSqlRoomDocumentRepository,
+    type RoomDocument
+} from '../../crdt/persistence/psql-room-document-repository.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { computeMutationCommandDigest, encodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type {
@@ -32,6 +41,8 @@ import type { GroupPresenceSummaryStoredRead } from '../persistence/group-state-
 import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
 import type { GroupRetirementEntry } from '../persistence/read-group-retirement-entries.ts';
 import { computeGroupRetention } from './compute-group-retention.ts';
+import { GROUP_DOCUMENT_PAGE_SIZE } from './group-document-page-size.ts';
+import { isGroupRetirementDue } from './is-group-retirement-due.ts';
 
 export namespace GroupRetentionService {
     export interface Command {
@@ -58,6 +69,8 @@ export namespace GroupRetentionService {
         readonly idempotency: GroupMutationIdempotencyRecord | null;
         readonly retirementEntries: readonly GroupRetirementEntry[];
         readonly ownedAppData: readonly RoomOwnedAppData.Read[];
+        /** Read only once the room is due to retire: one more than a page holds shows that others wait. */
+        readonly documents: readonly RoomDocument[];
         readonly lobby: Pick<GroupLobbyRead, 'accounts' | 'lobby'> | null;
         readonly sessionViewAudience: GroupSessionViewAudience | null;
         readonly publicationRetentionMs: number;
@@ -68,11 +81,22 @@ export namespace GroupRetentionService {
         readonly outcome: 'write';
         readonly group: Group;
         readonly ownedAppDataWrites: readonly RoomOwnedAppData.Write[];
+        readonly documents: readonly RoomDocument[];
+    }
+
+    /** The documents of a due room go first, a page with each command, and the room stays until the last. */
+    export interface ComputedDocumentPage {
+        readonly outcome: 'document-page';
+        /** Stores the room unchanged at the revision that was read, so a room that changed since keeps its documents. */
+        readonly groupGuard: RuntimeStateConditionalWrite;
+        readonly receipt: GroupMutationReceipt;
+        readonly documents: readonly RoomDocument[];
     }
 
     export type Computed =
         | Readonly<{ outcome: 'absent'; receipt: null; }>
         | Readonly<{ outcome: 'no-op' | 'replay'; receipt: GroupMutationReceipt; }>
+        | ComputedDocumentPage
         | ComputedWrite;
 
     export interface Result {
@@ -83,9 +107,14 @@ export namespace GroupRetentionService {
     export interface Dependencies {
         readonly runtime: RuntimeStateRepositoryLike;
         readonly groupOwnedAppData: Pick<RoomOwnedAppData, 'read'>;
+        readonly groupDocuments: Pick<PSqlRoomDocumentRepository, 'readRoomDocuments'>;
         readonly repository: Pick<
             GroupStateRepository,
-            'readPresenceSummaryEntries' | 'findIdempotentGroupMutationReceipt' | 'readRetirementEntries' | 'findGroupLobbyEntry' | 'findLobbyCommitmentEntry'
+            | 'readPresenceSummaryEntries'
+            | 'findIdempotentGroupMutationReceipt'
+            | 'readRetirementEntries'
+            | 'findGroupLobbyEntry'
+            | 'findLobbyCommitmentEntry'
         >;
     }
 
@@ -131,20 +160,31 @@ export class GroupRetentionService {
         // Observe the surviving authority fence before inventories that can miss a concurrent insertion.
         // Missing-summary repairs and owned-save insertions advance it, forcing a fresh deletion attempt.
         const authority = await this.dependencies.repository.readPresenceSummaryEntries(ingress.command.groupRef);
-        const [idempotency, retirementEntries, ownedAppData, sessionViewAudience, lobby] = await Promise.all([
-            this.dependencies.repository.findIdempotentGroupMutationReceipt(
-                ingress.command.groupRef,
-                ingress.commandId
-            ),
-            this.dependencies.repository.readRetirementEntries(ingress.command.groupRef),
-            this.dependencies.groupOwnedAppData.read(ingress.command.groupRef),
-            authority.group === undefined || readGroupSessionSchedule(authority.group.value.metadata) === null
-                ? null
-                : readGroupSessionViewAudience(this.dependencies.runtime, ingress.command.groupRef, attemptAtEpochMs),
-            authority.group && readRoomLobbyPolicy(authority.group.value.metadata)
-                ? readGroupLobbyCommitments({ repository: this.dependencies.repository, roomRef: ingress.command.groupRef, principalIds: [] })
-                : null
-        ]);
+        const [idempotency, retirementEntries, ownedAppData, documents, sessionViewAudience, lobby] = await Promise.all(
+            [
+                this.dependencies.repository.findIdempotentGroupMutationReceipt(
+                    ingress.command.groupRef,
+                    ingress.commandId
+                ),
+                this.dependencies.repository.readRetirementEntries(ingress.command.groupRef),
+                this.dependencies.groupOwnedAppData.read(ingress.command.groupRef),
+                this.readDocumentsOfDueGroup(authority, attemptAtEpochMs),
+                authority.group === undefined || readGroupSessionSchedule(authority.group.value.metadata) === null
+                    ? null
+                    : readGroupSessionViewAudience(
+                        this.dependencies.runtime,
+                        ingress.command.groupRef,
+                        attemptAtEpochMs
+                    ),
+                authority.group && readRoomLobbyPolicy(authority.group.value.metadata)
+                    ? readGroupLobbyCommitments({
+                        repository: this.dependencies.repository,
+                        roomRef: ingress.command.groupRef,
+                        principalIds: []
+                    })
+                    : null
+            ]
+        );
         if (idempotency !== undefined && idempotency.commandHash !== ingress.commandHash) {
             throw new AppInboxIdempotencyConflictError(ingress.commandId, idempotency.commandHash, ingress.commandHash);
         }
@@ -157,6 +197,7 @@ export class GroupRetentionService {
             idempotency: idempotency ?? null,
             retirementEntries,
             ownedAppData,
+            documents,
             sessionViewAudience,
             lobby,
             publicationRetentionMs: this.config.finishedRetentionMs
@@ -181,6 +222,26 @@ export class GroupRetentionService {
                 await writeRoomOwnedAppData(transaction, write);
             }
         }
+        if (computed.outcome === 'document-page') {
+            requireConditionalWrite(await writeRuntimeStateConditional(transaction, computed.groupGuard));
+        }
+        if (computed.outcome === 'write' || computed.outcome === 'document-page') {
+            await deleteRoomDocuments(transaction, computed.documents);
+        }
+    }
+
+    private async readDocumentsOfDueGroup(
+        authority: GroupPresenceSummaryStoredRead,
+        atEpochMs: number
+    ): Promise<readonly RoomDocument[]> {
+        const group = authority.group?.value;
+        return group !== undefined && group.status !== 'active' && readGroupRetentionState(group.metadata) !== null &&
+                isGroupRetirementDue(group, atEpochMs)
+            ? await this.dependencies.groupDocuments.readRoomDocuments(
+                toCanonicalGroupRef(group),
+                GROUP_DOCUMENT_PAGE_SIZE + 1
+            )
+            : [];
     }
 }
 

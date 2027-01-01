@@ -98,7 +98,12 @@ describe('Relic room retirement and save authority', () => {
 });
 
 function retentionOwner(fixture: Awaited<ReturnType<typeof createGameFixture>>): GroupRetentionService {
-    return new GroupRetentionService({ runtime: fixture.runtime, repository: fixture.repository, groupOwnedAppData: fixture.data }, {
+    return new GroupRetentionService({
+        runtime: fixture.runtime,
+        repository: fixture.repository,
+        groupOwnedAppData: fixture.data,
+        groupDocuments: { readRoomDocuments: async () => [] }
+    }, {
         finishedRetentionMs: 60000,
         serviceId: 'relic-retention-test',
         now: () => fixture.nowEpochMs

@@ -72,6 +72,7 @@ export function computeGroupRetentionWrite(
         ownedAppDataWrites: group.status === 'deleted'
             ? read.ownedAppData.flatMap((row) => computeRoomOwnedAppDataDelete(row) ?? [])
             : [],
+        documents: group.status === 'deleted' ? read.documents : [],
         persistence: {
             guardedBatch: computeRuntimeStateGuardedBatchWrite(validateRuntimeStateGuardedBatch({
                 guard: group.status === 'deleted'

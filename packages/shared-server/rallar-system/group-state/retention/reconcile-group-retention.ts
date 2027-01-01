@@ -5,7 +5,7 @@ import { startDrainableRepeating } from '@shared/resilience/timing/start-drainab
 
 import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
-import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
+import { isGroupRetirementDue } from './is-group-retirement-due.ts';
 
 export interface StartGroupRetentionReconciliationInput {
     readonly repository: Pick<GroupStateRepository, 'listGroupsPage'>;
@@ -69,6 +69,5 @@ function mayGroupRetentionBeDue(group: Group, nowEpochMs: number): boolean {
     if (readGroupRetentionState(group.metadata) === null) {
         return false;
     }
-    return group.status === 'active' ||
-        (group.status === 'archived' && isArchivedGroupRetirementDue(group, nowEpochMs));
+    return group.status === 'active' || isGroupRetirementDue(group, nowEpochMs);
 }

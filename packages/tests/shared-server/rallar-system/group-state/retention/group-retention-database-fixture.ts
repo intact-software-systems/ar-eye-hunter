@@ -1,9 +1,10 @@
-import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import assert from 'node:assert/strict';
 
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { PSqlRoomDocumentRepository } from '@shared-server/rallar-system/crdt/persistence/psql-room-document-repository.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import type {
     GroupMutationDescriptor,
@@ -35,7 +36,9 @@ export interface RetentionDatabaseFixture {
     nowEpochMs: number;
 }
 
-export async function createRetentionDatabaseFixture(options?: Pick<GroupStateServiceDependencies, 'capacity' | 'adminClientIds'>): Promise<RetentionDatabaseFixture> {
+export async function createRetentionDatabaseFixture(
+    options?: Pick<GroupStateServiceDependencies, 'capacity' | 'adminClientIds'>
+): Promise<RetentionDatabaseFixture> {
     const storage = await createResourceInboxTestStorage('group_retention', 4);
     const runtime = new PSqlRuntimeStateRepository(storage.sql);
     const events = new PSqlGroupStateEventRepository(storage.sql);
@@ -52,7 +55,12 @@ export async function createRetentionDatabaseFixture(options?: Pick<GroupStateSe
     });
     const owner = createTestAuthSession('owner');
     await new AuthSessionRepository(runtime).putSession(owner);
-    const retention = new GroupRetentionService({ runtime, repository, groupOwnedAppData: { read: async () => [] } }, config);
+    const retention = new GroupRetentionService({
+        runtime,
+        repository,
+        groupOwnedAppData: { read: async () => [] },
+        groupDocuments: new PSqlRoomDocumentRepository(storage.sql)
+    }, config);
     return Object.assign(clock, { storage, runtime, repository, mutations, retention, owner });
 }
 
