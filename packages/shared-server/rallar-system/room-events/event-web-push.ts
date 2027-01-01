@@ -16,6 +16,9 @@ export namespace EventWebPush {
         readonly publicKey: string;
         readonly privateKey: string;
     }
+
+    /** `gone` ends the device; `refused` is this alert alone, which the provider would refuse again. */
+    export type Delivery = 'accepted' | 'gone' | 'refused';
 }
 
 export function decodeWebPushCredentials(text: string): EventWebPush.Credentials {
@@ -59,21 +62,21 @@ export class EventWebPush {
         this.publicKey = credentials.publicKey;
     }
 
-    async send(device: EventPushSubscription, alert: RoomEventCourtAlert, deadline: number): Promise<'accepted' | 'gone'> {
+    async send(device: EventPushSubscription, alert: RoomEventCourtAlert, deadline: number): Promise<EventWebPush.Delivery> {
         const topic = roomEventCourtAlertRoute(alert).resourceId.slice(0, 32);
         const payload = JSON.stringify({ type: 'rallar-court-ready', lobby: alert.lobby, offerRevision: alert.offerRevision, tag: topic } satisfies CourtAlertMessage);
         return this.sendPayload(device, payload, topic, deadline);
     }
 
-    sendScheduledSeat(device: EventPushSubscription, alert: SeatAlertMessage, deadline: number): Promise<'accepted' | 'gone'> {
+    sendScheduledSeat(device: EventPushSubscription, alert: SeatAlertMessage, deadline: number): Promise<EventWebPush.Delivery> {
         return this.sendPayload(device, JSON.stringify(alert), alert.tag, deadline);
     }
 
-    sendTurn(device: EventPushSubscription, alert: RoomTurnAlertMessage, deadline: number): Promise<'accepted' | 'gone'> {
+    sendTurn(device: EventPushSubscription, alert: RoomTurnAlertMessage, deadline: number): Promise<EventWebPush.Delivery> {
         return this.sendPayload(device, JSON.stringify(alert), alert.tag, deadline);
     }
 
-    private async sendPayload(device: EventPushSubscription, payload: string, topic: string, deadline: number): Promise<'accepted' | 'gone'> {
+    private async sendPayload(device: EventPushSubscription, payload: string, topic: string, deadline: number): Promise<EventWebPush.Delivery> {
         assertSupportedPushDevice(device);
         const details = generateRequestDetails({ endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } }, payload, {
             vapidDetails: this.credentials, contentEncoding: 'aes128gcm', topic, urgency: 'high',
@@ -84,6 +87,10 @@ export class EventWebPush {
             body: details.body ? new Uint8Array(details.body) : null, signal: AbortSignal.timeout(10_000) });
         await response.body?.cancel();
         if (response.status === 404 || response.status === 410) return 'gone';
+        if (isPermanentRefusal(response.status)) {
+            console.warn('Web Push provider refused an alert with HTTP ' + response.status);
+            return 'refused';
+        }
         if (!response.ok) throw new Error('Web Push provider returned HTTP ' + response.status);
         return 'accepted';
     }
@@ -97,4 +104,9 @@ export class EventWebPush {
             throw new Error('Web Push provider could not be reached: ' + toAppInboxErrorCode(error));
         }
     }
+}
+
+/** Another client error than a timeout or too many requests stays the same however often the alert is sent. */
+function isPermanentRefusal(status: number): boolean {
+    return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }

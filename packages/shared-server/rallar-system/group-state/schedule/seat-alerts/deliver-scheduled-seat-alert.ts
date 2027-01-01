@@ -15,7 +15,7 @@ export interface ScheduledSeatAlertDelivery {
     readonly openingExpiresAt?: number;
     readonly available: boolean;
     readonly retire: (alert: ScheduledSeatAlert) => Promise<void>;
-    readonly send: (subscription: EventPushSubscription, deadline: number) => Promise<'accepted' | 'gone'>;
+    readonly send: (subscription: EventPushSubscription, deadline: number) => Promise<EventWebPush.Delivery>;
 }
 
 export async function deliverScheduledSeatAlert(
