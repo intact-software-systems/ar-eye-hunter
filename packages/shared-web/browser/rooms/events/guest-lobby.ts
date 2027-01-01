@@ -2,6 +2,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 
 import { rallar } from '../../rallar.ts';
+import { GuestLobbyConnection } from '../connection/guest-lobby-connection.ts';
 import type { LobbyGuest } from './guest-admission.ts';
 import { RallarRoomEvent } from './rallar-room-event.ts';
 
@@ -36,5 +37,5 @@ export async function startGuestEvent(lobby: GroupRef, signal: AbortSignal) {
     }, { once: true });
     await event.start();
     signal.throwIfAborted();
-    return event;
+    return { event, connection: new GuestLobbyConnection({ browser: rallar, lobby, event, signal }) };
 }

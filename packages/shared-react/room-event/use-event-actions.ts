@@ -1,6 +1,9 @@
 import { useState } from 'react';
 
+import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { useLobbyReturn } from './use-lobby-return.ts';
 
@@ -14,24 +17,39 @@ export function changesHosting(action: PendingAction['action']) {
         action === 'offer-handover' || action === 'cancel-handover';
 }
 
-export function useEventActions(event: RallarRoomEvent) {
-    const { state, failure, report, disabled } = useLobbyReturn(event);
+export function useEventActions(event: RallarRoomEvent, connection: GuestLobbyConnection) {
+    const { state, link, failure, report, disabled } = useLobbyReturn(event, connection);
 
-    const [hostingFailure, reportHosting] = useState('');
+    const [actionFailure, reportAction] = useState('');
     const [pending, setPending] = useState<PendingAction>();
     function begin(description: string, action: PendingAction['action']) {
         report('');
-        reportHosting('');
+        reportAction('');
         setPending({ description, action });
+    }
+
+    async function settle(action: PendingAction) {
+        reportAction(await readActionFailure(event, action));
     }
 
     async function act(description: string, command: RallarRoomEvent.Action) {
         begin(description, command.action);
         await event.act(command);
-        if (changesHosting(command.action) && event.getState().error) {
-            reportHosting('Could not confirm the hosting change. Check who is hosting before trying again.');
-            await event.refresh();
+        await settle({ description, action: command.action });
+    }
+
+    async function retry() {
+        await event.retry();
+        if (pending) {
+            await settle(pending);
         }
+    }
+
+    /** Reads the lobby anew, as a reload would, without leaving the page. */
+    async function reopen() {
+        reportAction('');
+        event.stop();
+        await event.start();
     }
 
     async function takeSeat() {
@@ -40,14 +58,52 @@ export function useEventActions(event: RallarRoomEvent) {
             return;
         }
         begin('taking your seat', 'claim');
-        try {
-            await event.enterCourt();
+        const failure = await claimCourt(event);
+        if (!failure) {
             return offer;
         }
-        catch {
-            await event.refresh();
-            report('Could not take that seat. Check your current offer and try again.');
-        }
+        report(failure);
+        connection.returnIfLost();
     }
-    return { state, actions: { disabled, act }, failure: failure || hostingFailure, pending, begin, takeSeat };
+    return {
+        state,
+        link,
+        actions: { disabled, act },
+        failure: failure || actionFailure,
+        pending,
+        begin,
+        retry,
+        reopen,
+        takeSeat
+    };
+}
+
+/** What to tell about an action that failed for good; an unconfirmed one can still be sent again. */
+async function readActionFailure(event: RallarRoomEvent, { description, action }: PendingAction): Promise<string> {
+    const { error, retryPending } = event.getState();
+    if (!error) {
+        return '';
+    }
+    if (changesHosting(action)) {
+        await event.refresh();
+        return 'Could not confirm the hosting change. Check who is hosting before trying again.';
+    }
+    if (retryPending || event.getReadFailure()) {
+        return '';
+    }
+    await event.refresh();
+    return 'The server did not accept ' + description + '. The lobby may have changed meanwhile.';
+}
+
+async function claimCourt(event: RallarRoomEvent): Promise<string> {
+    try {
+        await event.enterCourt();
+        return '';
+    }
+    catch (error) {
+        await event.refresh();
+        return isTemporaryApiFailure(toError(error))
+            ? 'Your seat is not confirmed yet. Try again once you are connected.'
+            : 'Could not take that seat. Check your current offer and try again.';
+    }
 }

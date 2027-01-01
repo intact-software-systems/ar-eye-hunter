@@ -5,6 +5,7 @@ import {
     useState
 } from 'react';
 
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 
 import type { Action } from '../battleship/battleship.ts';
@@ -22,6 +23,7 @@ export interface RoundConnection extends RoundSelection {
     readonly lobbyId: string;
     readonly game: NightGame;
     readonly event: RallarRoomEvent;
+    readonly link: GuestLobbyConnection.State;
     setInterrupted?(interrupted: boolean): void;
 }
 
@@ -32,13 +34,18 @@ interface RoundDisplay {
     setStatus(status: RoundStatus): void;
 }
 
-export function useRound({ game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: RoundConnection) {
+export function useRound({ game, lobbyId, groupId, occurrence, watch, event, link, setInterrupted }: RoundConnection) {
     const [view, update] = useState<RoundView>();
     const [status, setStatus] = useState<RoundStatus>('joining');
-    const [attempt, reconnect] = useState(0);
+    const [presses, reconnect] = useState(0);
+    const { returns } = link;
+    const [firstReturns] = useState(returns);
+    const attempt = presses + returns - firstReturns;
     useRoundObservations({ watch, occurrence, event, status, view, attempt });
     const socket = useRef<WebSocket | null>(null);
     useEffect(() => {
+        // The table serves only a player who is present in its room, so each return of the page opens the round again.
+        setStatus('joining');
         const ws = new WebSocket('/table-round');
         socket.current = ws;
         connectRound(ws, { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }, { update, setStatus });
@@ -65,16 +72,17 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, set
             })
         );
     }
-    function retry() {
-        setStatus('joining');
-        reconnect((n) => n + 1);
+    const retry = () => reconnect((n) => n + 1);
+    // The table refuses an absent player's moves. The board stays in view until the page is back at the table.
+    if (link.isReturning) {
+        return { view, status: 'offline' as const, send, retry };
     }
-    return { view, status, send, retry };
+    return { view: status === 'denied' ? undefined : view, status, send, retry };
 }
 
 function connectRound(
     ws: WebSocket,
-    { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: RoundConnection,
+    { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: Omit<RoundConnection, 'link'>,
     { update, setStatus }: RoundDisplay
 ) {
     ws.onopen = () => ws.send(JSON.stringify({ ...credentials(), game, lobbyId, groupId, occurrence, watch }));
@@ -89,13 +97,10 @@ function connectRound(
         setStatus('online');
     };
     ws.onclose = ({ code }) => {
-        if (code === 4004 || code === 4001) {
+        if (code === 4004) {
             update(undefined);
-            setStatus(code === 4004 ? 'gone' : 'denied');
         }
-        else {
-            setStatus('offline');
-        }
+        setStatus(code === 4004 ? 'gone' : code === 4001 ? 'denied' : 'offline');
         void event.refresh();
     };
 }

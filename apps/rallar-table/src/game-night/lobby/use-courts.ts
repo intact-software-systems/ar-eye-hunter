@@ -6,10 +6,14 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 
 import { useNightDiagnostics } from '../../diagnostics/night.ts';
 import { useTableAlert } from '../alerts/table-alerts-opened.tsx';
+import type { GameNightEntry } from '../event.ts';
 import type { RoundSelection } from '../use-round.ts';
+import { openLobbyTables } from './open-lobby-tables.ts';
 
-export function useCourts(event: RallarRoomEvent) {
-    const lobby = useEventActions(event);
+type CourtsInput = Pick<Extract<GameNightEntry, { kind: 'active'; }>, 'event' | 'connection' | 'visit'>;
+
+export function useCourts({ event, connection, visit }: CourtsInput) {
+    const lobby = useEventActions(event, connection);
     const [selection, select] = useState<RoundSelection>();
     const night = useNightDiagnostics(event, lobby.state.view, rallar.ws);
     const { dismiss } = useTableAlert(event);
@@ -30,5 +34,25 @@ export function useCourts(event: RallarRoomEvent) {
             night?.record('Claim unconfirmed');
         }
     }
-    return { ...lobby, actions: { disabled: lobby.actions.disabled, act }, selection, select, takeSeat, night };
+    /** Shows the lobby in any case; while it cannot be reached it says so itself. */
+    async function reopenTables() {
+        try {
+            await event.returnToLobby();
+            await openLobbyTables(visit.lobby.groupId);
+        }
+        catch {
+            await event.refresh();
+            connection.returnIfLost();
+        }
+        select(undefined);
+    }
+    return {
+        ...lobby,
+        actions: { disabled: lobby.actions.disabled, act },
+        selection,
+        select,
+        takeSeat,
+        reopenTables,
+        night
+    };
 }
