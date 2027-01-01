@@ -201,7 +201,7 @@ export class SimulatedCourt {
     /** Takes a change by the server's rule, and tells every open page. */
     decide({ by, change }: Pick<SentChange, 'by' | 'change'>): RoomMoveListChange.Outcome {
         const { outcome, write } = computeRoomMoveListChange(
-            { snapshot: this.snapshot, nowEpochMs: this.timers.nowMs(), list: this.record },
+            { snapshot: this.snapshot, nowEpochMs: this.timers.nowMs(), list: this.record, hidden: null },
             { roomRef: ROOM, principalId: by, sessionId: by },
             change
         );

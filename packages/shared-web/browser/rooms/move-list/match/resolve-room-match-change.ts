@@ -11,8 +11,11 @@ import {
     type RoomMatchState
 } from './room-match-state.ts';
 
+/** What a match asks of its list. */
+export type RoomMatchChange = RoomMoveListChange.Open | RoomMoveListChange.Append | RoomMoveListChange.Report;
+
 /** The one change that the list still needs from this page, or null. */
-export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMoveListChange | null {
+export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMatchChange | null {
     const { principalId, isFull, list, moves, ownMove } = state;
     const { matchId: listId, rulesId } = rules;
     if (!isRoomMatchConnected(state) || principalId === undefined) {

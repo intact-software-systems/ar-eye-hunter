@@ -6,6 +6,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { isDefinitiveApiMutationFailure } from '../../../api/is-definitive-api-mutation-failure.ts';
 import type { RallarRoomMoveList } from '../rallar-room-move-list.ts';
+import type { RoomMatchChange } from './resolve-room-match-change.ts';
 
 const ANSWER_WAIT_MS = 10_000;
 
@@ -25,9 +26,9 @@ export class RoomMatchRequest {
     private readonly dependencies: RoomMatchRequest.Dependencies;
     private readonly retries = new FailureBackoff({ baseMs: 1_000, maxMs: 30_000 });
     private readonly stopped = new AbortController();
-    private due: RoomMoveListChange | null = null;
+    private due: RoomMatchChange | null = null;
     /** A change keeps its request ID until it is answered or has failed for good, so it counts once. */
-    private unanswered: { readonly change: RoomMoveListChange; readonly requestId: string; } | null = null;
+    private unanswered: { readonly change: RoomMatchChange; readonly requestId: string; } | null = null;
     private isInFlight = false;
     private cancelRetry = (): void => {};
 
@@ -36,7 +37,7 @@ export class RoomMatchRequest {
     }
 
     /** Null once the list needs nothing. Another change than before goes out at once, or after the attempt under way. */
-    setDue(due: RoomMoveListChange | null): void {
+    setDue(due: RoomMatchChange | null): void {
         if (jsonEquals(due, this.due)) {
             return;
         }
@@ -71,7 +72,7 @@ export class RoomMatchRequest {
         }
     }
 
-    private async send(change: RoomMoveListChange): Promise<boolean> {
+    private async send(change: RoomMatchChange): Promise<boolean> {
         if (this.unanswered === null || !jsonEquals(this.unanswered.change, change)) {
             this.unanswered = { change, requestId: crypto.randomUUID() };
         }
@@ -93,7 +94,7 @@ export class RoomMatchRequest {
 
     /** Null when no answer came in time. */
     private async readAnswer(
-        change: RoomMoveListChange,
+        change: RoomMatchChange,
         requestId: string
     ): Promise<RoomMoveListChange.Outcome | null> {
         const { list } = this.dependencies;

@@ -219,12 +219,14 @@ function isLaterMoveShown(known: RoomMoveList | null, change: RoomMoveListChange
     return known?.listId === change.listId && known.lastNumber > toPreviousNumber(change);
 }
 
-/** The number of the last move that the page knew when it asked for the change. */
+/** The number of the last move that the page knew when it asked for the change; 0 when the change does not say. */
 function toPreviousNumber(change: RoomMoveListChange): number {
     switch (change.action) {
         case 'open':
+        case 'pass':
             return 0;
         case 'append':
+        case 'deal':
             return change.expectedNumber - 1;
         case 'report':
             return change.lastNumber;

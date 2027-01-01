@@ -16,7 +16,7 @@ function withoutBen(snapshot: GroupSnapshot): GroupSnapshot {
 
 function open(snapshot: GroupSnapshot, listId: string, list: RoomMoveListRecord | null = null) {
     return computeRoomMoveListChange(
-        { snapshot, nowEpochMs: 2, list },
+        { snapshot, nowEpochMs: 2, list, hidden: null },
         { roomRef: snapshot.group, principalId: 'ada', sessionId: 'ada' },
         { action: 'open', listId, rulesId: 'rules@1' }
     );

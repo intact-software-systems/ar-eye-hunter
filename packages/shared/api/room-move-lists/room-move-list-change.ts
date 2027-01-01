@@ -2,12 +2,21 @@ import type { ApiJsonValue } from '../api-json-value.ts';
 import {
     requireEpoch,
     requireExactKeys,
+    requireExactOptionalKeys,
     requireOneOf,
     requirePositiveInteger,
     requireRecord
 } from '../exact-object-decoding.ts';
 import { assertValidRallarJsonPayload } from '../rallar-validation.ts';
 import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
+import {
+    decodeRoomDeal,
+    decodeRoomDealTexts,
+    decodeRoomShareProof,
+    type RoomDeal,
+    type RoomPass,
+    type RoomShareProof
+} from './room-deal.ts';
 import {
     decodeRoomMove,
     decodeRoomMoveList,
@@ -27,6 +36,21 @@ export namespace RoomMoveListChange {
         readonly listId: string;
         readonly expectedNumber: number;
         readonly value: ApiJsonValue;
+        readonly proof?: RoomShareProof;
+    }
+
+    /** Shuffles the values and gives every seat the same number of them. */
+    export interface Deal extends RoomDeal {
+        readonly action: 'deal';
+        readonly listId: string;
+        readonly expectedNumber: number;
+    }
+
+    /** Passes values of the player's own share. It names no number, because all seats may pass at once. */
+    export interface Pass extends RoomPass {
+        readonly action: 'pass';
+        readonly listId: string;
+        readonly values: readonly string[];
     }
 
     export interface Report {
@@ -62,7 +86,12 @@ export namespace RoomMoveListChange {
     export type Outcome = Opened | Appended | Reported | Refused;
 }
 
-export type RoomMoveListChange = RoomMoveListChange.Open | RoomMoveListChange.Append | RoomMoveListChange.Report;
+export type RoomMoveListChange =
+    | RoomMoveListChange.Open
+    | RoomMoveListChange.Append
+    | RoomMoveListChange.Deal
+    | RoomMoveListChange.Pass
+    | RoomMoveListChange.Report;
 
 export const ROOM_MOVE_LIST_REFUSALS = [
     'not-present-player',
@@ -79,31 +108,59 @@ export const ROOM_MOVE_LIST_REFUSALS = [
     'move-too-large',
     'result-too-large',
     'move-limit',
-    'list-too-large'
+    'list-too-large',
+    'server-only',
+    'uneven-deal',
+    'deal-unavailable',
+    'pass-open',
+    'pass-closed',
+    'values-not-held',
+    'values-held'
 ] as const;
 
 export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
     const change = requireRecord(value, 'Room move list change');
-    const action = requireOneOf(change.action, ['open', 'append', 'report'], 'Room move list action');
+    const action = requireOneOf(change.action, ['open', 'append', 'deal', 'pass', 'report'], 'Room move list action');
     const listId = decodeRoomMoveListId(change.listId, 'Room move list id');
     switch (action) {
         case 'open':
             requireExactKeys(change, ['action', 'listId', 'rulesId'], 'Room move list opening');
             return { action, listId, rulesId: decodeRoomMoveListId(change.rulesId, 'Room move list rules id') };
         case 'append':
-            requireExactKeys(change, ['action', 'listId', 'expectedNumber', 'value'], 'Room move');
-            requirePositiveInteger(change.expectedNumber, 'Expected room move number');
-            return {
-                action,
-                listId,
-                expectedNumber: change.expectedNumber,
-                value: decodeJsonPayload(change.value, 'move')
-            };
+            return { action, listId, ...decodeAppend(change) };
+        case 'deal':
+            return { action, listId, ...decodeDeal(change) };
+        case 'pass':
+            requireExactKeys(change, ['action', 'listId', 'deal', 'values'], 'Room pass');
+            requirePositiveInteger(change.deal, 'Room deal number');
+            return { action, listId, deal: change.deal, values: decodeRoomDealTexts(change.values, 'Passed values') };
         case 'report':
             requireExactKeys(change, ['action', 'listId', 'lastNumber', 'value'], 'Room result report');
             requireEpoch(change.lastNumber, 'Reported last room move number');
             return { action, listId, lastNumber: change.lastNumber, value: decodeJsonPayload(change.value, 'result') };
     }
+}
+
+function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' | 'listId'> {
+    const change = requireRecord(value, 'Room move');
+    requireExactOptionalKeys({
+        value: change,
+        required: ['action', 'listId', 'expectedNumber', 'value'],
+        optional: ['proof'],
+        label: 'Room move'
+    });
+    requirePositiveInteger(change.expectedNumber, 'Expected room move number');
+    return {
+        expectedNumber: change.expectedNumber,
+        value: decodeJsonPayload(change.value, 'move'),
+        ...(change.proof === undefined ? {} : { proof: decodeRoomShareProof(change.proof) })
+    };
+}
+
+function decodeDeal(value: unknown): Omit<RoomMoveListChange.Deal, 'action' | 'listId'> {
+    const { action, listId, expectedNumber, ...deal } = requireRecord(value, 'Room deal');
+    requirePositiveInteger(expectedNumber, 'Expected room move number');
+    return { expectedNumber, ...decodeRoomDeal(deal) };
 }
 
 export function decodeRoomMoveListOutcome(value: unknown): RoomMoveListChange.Outcome {
