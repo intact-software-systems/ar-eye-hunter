@@ -62,6 +62,22 @@ test('only the configured immediate peer with one replacement address may assert
     }
 });
 
+test('a request relayed by a Worker has no network, because unrelated visitors share its address', async () => {
+    const workerAddress = '192.0.2.30';
+    const headers = new Headers({ 'x-forwarded-for': workerAddress });
+    const proxied = { ...forwarded, headers };
+    const connected = { ...request, peerAddress: workerAddress };
+    assert.ok(await readNearbyNetwork(proxied));
+    assert.ok(await readNearbyNetwork(connected));
+    for (const visitor of ['198.51.100.7', '203.0.113.8']) {
+        const relay = { 'cf-worker': 'game.example', 'cf-connecting-ip': visitor };
+        const relayed = { ...proxied, headers: new Headers({ ...relay, 'x-forwarded-for': workerAddress }) };
+        assert.equal(await readNearbyNetwork(relayed), undefined);
+        assert.equal(await readNearbyNetworks(relayed), undefined);
+    }
+    assert.equal(await readNearbyNetwork({ ...connected, headers: new Headers({ 'cf-worker': 'game.example' }) }), undefined);
+});
+
 test('the previous key stays available for one lease lifetime after a rotation', async () => {
     const before = await readNearbyNetwork({ ...request, nowEpochMs: 3_599_999 });
     const after = await readNearbyNetwork({ ...request, nowEpochMs: 3_600_000 });

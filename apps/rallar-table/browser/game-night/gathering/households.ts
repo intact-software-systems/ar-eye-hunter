@@ -12,12 +12,18 @@ export async function hostParty(page: Page, name: string, address: string) {
     await page.getByRole('button', { name: 'Create party' }).click();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
     if (!nearby) {
-        await expect(page.getByRole('button', { name: 'Show nearby' })).toBeHidden();
+        await expect(page.getByRole('region', { name: 'People nearby' })).toHaveCount(0);
         return;
     }
-    await page.getByLabel('Public label').fill(name);
-    await page.getByRole('button', { name: 'Show nearby' }).click();
-    await expect(page.getByText(/Visible nearby/)).toBeVisible();
+    await letPeopleFind(page, 'party', name);
+}
+
+/** The host's own choice: the room is hidden until then. */
+export async function letPeopleFind(host: Page, subject: 'table' | 'party' | 'Game Night', name: string) {
+    await host.getByRole('button', { name: 'Let people nearby find this ' + subject }).click();
+    await host.getByLabel('Name to show nearby').fill(name);
+    await host.getByRole('button', { name: 'Turn on' }).click();
+    await expect(host.getByText(`Visible nearby as “${name}”.`)).toBeVisible();
 }
 
 interface Visitor {
@@ -43,7 +49,7 @@ export async function visitParty({ host, phone, address, party, player }: Visito
         await choices.click();
         await phone.getByLabel('Display name').fill(player);
         await phone.getByRole('button', { name: 'Request to join' }).click();
-        const code = await phone.locator('.nearby-search code').innerText();
+        const code = await phone.getByRole('paragraph').filter({ hasText: player }).getByRole('code').innerText();
         await host.getByRole('button', { name: 'Approve ' + player + ' ' + code, exact: true }).click();
     }
     await expect(phone.getByRole('heading', { name: party, exact: true })).toBeVisible();

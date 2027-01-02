@@ -1,13 +1,22 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import {
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState
+} from 'react';
 
 import { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import type { NearbyAdmissionStatus } from '@shared/api/nearby/nearby-admission.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 
-import { scope } from '../../table-participants.ts';
 import { NearbyRooms } from './nearby-rooms.tsx';
-import './nearby.css';
 
-interface SearchProps {
+export interface NearbySearchProps {
+    readonly scope: StateScope;
+    /** What the screen calls one room, such as “table”. */
+    readonly subject: string;
+    /** What it calls several, such as “tables”. */
+    readonly subjects: string;
     onAdmitted(visit: NearbyAdmission.Visit, displayName: string, signal: AbortSignal): Promise<void>;
     onClose(): void;
 }
@@ -19,17 +28,30 @@ type SearchState =
     | { readonly step: 'waiting'; readonly visit: NearbyAdmission.Visit; }
     | { readonly step: 'retry'; };
 
-export function NearbySearch({ onAdmitted, onClose }: SearchProps) {
+export function NearbySearch({ scope, subject, subjects, onAdmitted, onClose }: NearbySearchProps) {
+    const { applicationId, workspaceId } = scope;
     const [state, setState] = useState<SearchState>({ step: 'resume' });
+    const heading = useRef<HTMLHeadingElement>(null);
+    function request(handle: string, displayName: string) {
+        // The form leaves the screen with its focused button.
+        heading.current?.focus();
+        setState({ step: 'request', handle, displayName });
+    }
     useEffect(() => {
         if (state.step !== 'request' && state.step !== 'resume') {
             return;
         }
         const controller = new AbortController();
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
+        const searchScope = { applicationId, workspaceId };
         const request = state.step === 'request'
-            ? NearbyAdmission.request({ scope, handle: state.handle, displayName: state.displayName, signal })
-            : NearbyAdmission.resume(scope, signal);
+            ? NearbyAdmission.request({
+                scope: searchScope,
+                handle: state.handle,
+                displayName: state.displayName,
+                signal
+            })
+            : NearbyAdmission.resume(searchScope, signal);
         void request.then((visit) => {
             if (!controller.signal.aborted) {
                 setState(visit ? { step: 'waiting', visit } : { step: 'search', notice: '' });
@@ -40,26 +62,26 @@ export function NearbySearch({ onAdmitted, onClose }: SearchProps) {
             }
         });
         return () => controller.abort();
-    }, [state]);
+    }, [state, applicationId, workspaceId]);
 
     return (
         <section className="nearby-search">
-            <button type="button" className="back" onClick={onClose}>Back</button>
-            <h1>Find nearby</h1>
+            <button type="button" className="nearby-back" onClick={onClose}>Back</button>
+            <h1 ref={heading} tabIndex={-1}>Find nearby</h1>
             {state.step === 'resume' && <p role="status">Checking for a saved request…</p>}
             {state.step === 'request' && <p role="status">Sending your request…</p>}
             {state.step === 'search' && (
                 <>
                     {state.notice && <p role="status">{state.notice}</p>}
-                    <NearbyRooms
-                        onRequest={(handle, displayName) => setState({ step: 'request', handle, displayName })}
-                    />
+                    <NearbyRooms scope={scope} subjects={subjects} onRequest={request} />
                 </>
             )}
-            {state.step === 'waiting' && <Waiting visit={state.visit} onAdmitted={onAdmitted} update={setState} />}
+            {state.step === 'waiting' && (
+                <Waiting visit={state.visit} subject={subject} onAdmitted={onAdmitted} update={setState} />
+            )}
             {state.step === 'retry' && (
                 <>
-                    <p role="alert">Couldn’t confirm your request. Check again before choosing another room.</p>
+                    <p role="alert">Couldn’t confirm your request. Check again before choosing another {subject}.</p>
                     <button type="button" onClick={() => setState({ step: 'resume' })}>Check request</button>
                 </>
             )}
@@ -69,18 +91,18 @@ export function NearbySearch({ onAdmitted, onClose }: SearchProps) {
 
 interface WaitingProps {
     readonly visit: NearbyAdmission.Visit;
-    readonly onAdmitted: SearchProps['onAdmitted'];
+    readonly subject: string;
+    readonly onAdmitted: NearbySearchProps['onAdmitted'];
     update(state: SearchState): void;
 }
 
 const outcomes = {
-    admitted: 'Approved. Opening the room…',
     declined: 'The host declined your request.',
     cancelled: 'Request cancelled.',
-    unavailable: 'This request is no longer available. Ask the host for a private link.'
+    unavailable: 'This request is no longer available. Ask the host for the link.'
 };
 
-function Waiting({ visit, onAdmitted, update }: WaitingProps) {
+function Waiting({ visit, subject, onAdmitted, update }: WaitingProps) {
     const [cancel, setCancel] = useState(false);
     const [notice, setNotice] = useState('Waiting for the host…');
     const [decided, setDecided] = useState(false);
@@ -104,12 +126,15 @@ function Waiting({ visit, onAdmitted, update }: WaitingProps) {
                 return;
             }
             setDecided(true);
-            setNotice(outcomes[result.status]);
             if (result.status === 'admitted') {
+                setNotice(`Approved. Opening the ${subject}…`);
                 await enter(visit, visit.displayName, signal);
+                await admission.clear();
+                return;
             }
+            setNotice(outcomes[result.status]);
             await admission.clear();
-            if (!signal.aborted && result.status !== 'admitted') {
+            if (!signal.aborted) {
                 update({ step: 'search', notice: outcomes[result.status] });
             }
         }
@@ -121,12 +146,12 @@ function Waiting({ visit, onAdmitted, update }: WaitingProps) {
             admission.watch((status) => void receive(status).catch(failed), signal);
         }
         return () => controller.abort();
-    }, [cancel, update, visit]);
+    }, [cancel, subject, update, visit]);
 
     return (
         <>
             <p role="status">{notice}</p>
-            <p>Show your host this code to confirm your name.</p>
+            <p>Show your host this name and code, so they know it is you.</p>
             <p>
                 <bdi>{visit.displayName}</bdi> <code>{visit.application.slice(0, 6)}</code>
             </p>

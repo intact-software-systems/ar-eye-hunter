@@ -11,9 +11,9 @@ import {
 } from '@shared/api/nearby/nearby-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
-import { readApiBaseUrl } from '../../api-client-config.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath, toStateScopeHttpPath } from '../../api/state-http-path.ts';
+import { readNearbyApiBaseUrl } from './nearby-api-address.ts';
 
 export interface NearbyRoomChange {
     readonly roomRef: GroupRef;
@@ -26,7 +26,7 @@ export interface NearbyRoomChange {
 export async function changeNearbyRoom(change: NearbyRoomChange): Promise<NearbyRoomResult> {
     const path = toStateGroupHttpPath(change.roomRef, change.roomRef.groupId) + '/nearby';
     const response = await sendApiHttpRequest({
-        baseUrl: readApiBaseUrl(),
+        baseUrl: readNearbyApiBaseUrl(),
         path: toApiMutationRequestPath(path, change.requestId),
         method: 'POST',
         body: decodeNearbyRoomRequest(change.request),
@@ -37,7 +37,7 @@ export async function changeNearbyRoom(change: NearbyRoomChange): Promise<Nearby
 
 export async function readNearbyRooms(scope: StateScope, signal: AbortSignal): Promise<NearbyRoomObservation> {
     const response = await sendApiHttpRequest({
-        baseUrl: readApiBaseUrl(),
+        baseUrl: readNearbyApiBaseUrl(),
         path: toStateScopeHttpPath(scope) + '/nearby',
         method: 'GET',
         body: undefined,

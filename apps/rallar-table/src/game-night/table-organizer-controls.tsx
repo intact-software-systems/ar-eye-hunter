@@ -5,11 +5,11 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
+import { TableNearbyHost } from '../table-nearby-host.tsx';
 import { scope } from '../table-participants.ts';
 import { PairDisplay } from './display/pair-display.tsx';
 import type { GameNightVisit } from './event.ts';
 import { PartyInvitation } from './gathering/party-invitation.tsx';
-import { NearbyHost } from './nearby/nearby-host.tsx';
 import { tableRollout } from './table-rollout.ts';
 
 interface TableOrganizerProps extends EventActions {
@@ -29,7 +29,7 @@ export function TableOrganizerControls(props: TableOrganizerProps) {
                     opposing={opposing}
                 />
             )}
-            {!opposing && <NearbyHost roomRef={visit.lobby} />}
+            {!opposing && <TableNearbyHost roomRef={visit.lobby} subject="Game Night" />}
             <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />
             {!opposing && visit.invitationSecret !== null && <GameNightShare link={toGameNightLink(visit)} />}
         </OrganizerControls>

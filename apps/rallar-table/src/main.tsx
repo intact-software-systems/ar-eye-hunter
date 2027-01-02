@@ -12,6 +12,7 @@ import '@shared-react/game-catalogue/game-catalogue.css';
 import '@shared-web/browser/app-install/save-app-offer.css';
 import { startSaveAppOffer } from '@shared-web/browser/app-install/start-save-app-offer.ts';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+import { configureNearbyApi } from '@shared-web/browser/rooms/nearby/nearby-api-address.ts';
 
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
@@ -37,10 +38,11 @@ const Gathering = lazy(async () => ({ default: (await import('./game-night/gathe
 const PairParty = lazy(async () => ({ default: (await import('./game-night/gathering/gathering.tsx')).PairParty }));
 const Display = lazy(async () => ({ default: (await import('./game-night/display/display.tsx')).Display }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
-const nearbyEnabled = enabled && tableRollout.nearby;
 const partiesEnabled = enabled && tableRollout.parties;
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
+// The build gives an address only where people can find each other nearby.
+configureNearbyApi(import.meta.env.TABLE_NEARBY_API);
 takeAccountInvitationCode();
 startSaveAppOffer();
 const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
@@ -54,7 +56,7 @@ const incoming = court ? undefined : gameNightNavigation.takeInvitation();
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');
     const [other, setOther] = useState<TableSelection | undefined>(() =>
-        incoming ? invitationScreen(incoming) : gameNightNavigation.shortcut(query, nearbyEnabled, partiesEnabled)
+        incoming ? invitationScreen(incoming) : gameNightNavigation.shortcut(query, tableRollout.nearby, partiesEnabled)
     );
     const { current, setCurrent, navigation } = useLocalPath(other, setOther);
     const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
@@ -114,17 +116,15 @@ interface ScreenProps {
 }
 
 function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
+    const openRoom = {
+        openNight: () => setCurrent({ mode: 'night', link: '' }),
+        openTable: () => setCurrent({ mode: 'friend', link: '' })
+    };
     if (current?.mode === 'pair') {
-        return <PairParty link={current.link} openNight={() => setCurrent({ mode: 'night', link: '' })} />;
+        return <PairParty link={current.link} {...openRoom} />;
     }
     if (current?.mode === 'gathering') {
-        return (
-            <Gathering
-                action={current.action}
-                value={current.value}
-                openNight={() => setCurrent({ mode: 'night', link: '' })}
-            />
-        );
+        return <Gathering action={current.action} value={current.value} {...openRoom} />;
     }
     if (current?.mode === 'night') {
         return enabled ? <Lobby link={current.link} /> : (
@@ -167,7 +167,7 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
             join={() => setCurrent({ mode: 'friend', link: '' })}
             open={(game, previous) => setCurrent({ mode: 'setup', game, previous })}
         >
-            {nearbyEnabled && (
+            {tableRollout.nearby && (
                 <button onClick={() => setCurrent({ mode: 'gathering', action: 'find', value: '' })}>
                     Find nearby
                 </button>

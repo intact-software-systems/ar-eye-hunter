@@ -49,6 +49,10 @@ export async function readNearbyNetwork(input: NearbyNetworkInput): Promise<stri
 }
 
 function resolveVisitorAddress(peer: string, headers: Headers, policy: NearbyNetworkPolicy): string | undefined {
+    // Cloudflare marks every request a Worker sends. Its address is the Worker's, shared by unrelated visitors.
+    if (headers.has('cf-worker')) {
+        return undefined;
+    }
     if (policy.mode === 'direct') {
         const forwarded = ['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip'].some((name) =>
             headers.has(name)

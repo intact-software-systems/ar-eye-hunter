@@ -82,6 +82,7 @@ printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "\${RALLAR_CONTROL
   "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
 printf '%s' "\${RALLAR_BLACK_BOX_INVITATION_CODE:-}" > "$HOST_HOME/invitation-code"
 printf '%s' "\${RALLAR_API_ADMIN_CLIENT_IDS:-}" > "$HOST_HOME/admin-client-ids"
+printf '%s' "\${TABLE_NEARBY-unset}" > "$HOST_HOME/table-nearby"
 if [[ -n "\${HELD:-}" ]]; then
 	printf 'RALLAR_API_ROLLOUTS_HELD=earlier\\nRALLAR_RUN_SUMMARY=API rollouts are on hold.\\n'
 	exit 1
@@ -232,6 +233,8 @@ async function readConcurrency(workflow: string): Promise<WorkflowConcurrency> {
 
 interface ApiRollout {
     readonly stepNames: readonly string[];
+    /** The repository variable TABLE_NEARBY. A repository without it gives an empty text. */
+    readonly tableNearby?: string;
     readonly environment?: Readonly<Record<string, string>>;
 }
 
@@ -268,7 +271,8 @@ function rollOutApi(context: TestContext, host: ServerHost, rollout: ApiRollout)
             'secrets.HETZNER_HOST': 'api.example.test',
             'secrets.HETZNER_USER': 'root',
             'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': invitationCode,
-            'secrets.RALLAR_API_ADMIN_CLIENT_IDS': adminClientIds
+            'secrets.RALLAR_API_ADMIN_CLIENT_IDS': adminClientIds,
+            'vars.TABLE_NEARBY': rollout.tableNearby ?? ''
         },
         cwd: host.source,
         environment: { ...host.environment, ...rollout.environment }
@@ -545,5 +549,16 @@ describe('the API controller workflow', () => {
             expect(output).not.toContain(secret);
         }
         await expect(stat(path.join(host.hostHome, 'rallar-controller-rollout.env'))).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it.for(['true', undefined])('always hands the rollout the variable TABLE_NEARBY, here %s', async (tableNearby, context) => {
+        const host = await createServerHost(context);
+
+        await rollOutApi(context, host, {
+            stepNames: ['Configure SSH', 'Copy controller scripts', 'Write the rollout settings', 'Run controlled rollout'],
+            tableNearby
+        });
+
+        expect(await readFile(path.join(host.hostHome, 'table-nearby'), 'utf8')).toBe(tableNearby ?? '');
     });
 });

@@ -64,4 +64,6 @@ read_rallar_hand_set_assignments() {
 			[[ "${status}" == "3" ]] || return "${status}"
 		fi
 	done
+	# JSON has quotes, which the reader refuses, so this line goes over as it is written.
+	sed -n '/^RALLAR_NEARBY_JSON=/p' "${env_file}"
 }

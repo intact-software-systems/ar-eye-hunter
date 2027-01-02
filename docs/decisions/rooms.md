@@ -17,7 +17,7 @@
 ### RM1
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by RM25
 - Question: How can someone find a local gathering quickly without publishing a private room?
 - Options: Public listing, a same-network hint, WebRTC reachability or private invitation.
 - Decision: Let a present temporary-room manager or guest event organizer opt into a renewable

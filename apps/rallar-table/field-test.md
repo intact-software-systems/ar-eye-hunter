@@ -9,12 +9,22 @@ Open the same trusted HTTPS site and its `/api/config` path on each device. Chec
 both respond. Stop if the certificate is untrusted. Record reachability failures
 separately from problems joining or playing.
 
+## Find a private table nearby
+
+Use two phones on home Wi-Fi and a third on mobile data. On the first phone host a private table and read its
+waiting screen. It must say that the table is hidden. Open **Find nearby** on the other two. Both must find
+nothing. Choose **Let people nearby find this table**, read the explanation, type a temporary name and choose
+**Turn on**. Only the second phone may see the table. Ask to join, compare the code and approve. Reload the
+second phone, choose **Ready** on both and play a move. Host another table and check that it starts hidden.
+Turn it on, lock the first phone and note how long the second still shows the table. It must be a minute at most.
+
 ## Connect two households
 
 Use two independent home networks with three browser profiles each. Avoid recording links,
-addresses or player identities. Each house hosts a party with a different temporary label.
+addresses or player identities. Each house hosts a party and turns on
+**Let people nearby find this party** under a different temporary name.
 Time **Find nearby** to a usable choice and compare it with opening a private link. Confirm
-only expected labels appear and check the matching codes before approving guests.
+only expected names appear and check the matching codes before approving guests.
 
 Follow [Gather two parties](README.md#gather-two-parties). Verify one pairing, five people
 joining and the sixth choosing to stay home first, then joining. Confirm the lobby refuses a

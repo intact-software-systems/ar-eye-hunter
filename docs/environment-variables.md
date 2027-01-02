@@ -185,7 +185,13 @@ Both features default to disabled. Configure each independently and restart all 
   workspace pairs allowed to exchange [event invitations](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery).
 - `RALLAR_NEARBY_JSON` is a server secret. Keep it in the process secret store and use the same
   value across replicas. Check the [nearby discovery policy](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery)
-  for direct connections and trusted proxies before enabling discovery.
+  for direct connections and trusted proxies before enabling discovery. On the hosted API only a rollout writes it, from the
+  repository variable below.
+- `TABLE_NEARBY` is a GitHub repository variable, not a setting of a server. The value `true` switches Find nearby on
+  Rallar Table on; anything else, or no variable, is off. `deploy.yml` builds the page with it as `VITE_TABLE_NEARBY`, and every
+  API rollout from GitHub writes or removes `RALLAR_NEARBY_JSON` by it
+  ([how](../scripts/hosted-rallar/controller/README.md#find-nearby-on-rallar-table),
+  [the order to follow](../apps/rallar-table/README.md#find-a-table-nearby)).
 
 ### Realtime Topology And Group Formation
 

@@ -521,7 +521,8 @@ describe('hosted controller workflow restoration', () => {
             RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE_INPUT: '',
             RALLAR_RTC_TOPOLOGY_MESH_PARAM_K_INPUT: '',
             RALLAR_BLACK_BOX_INVITATION_CODE: 'summer-party-2027',
-            RALLAR_API_ADMIN_CLIENT_IDS: 'user-7'
+            RALLAR_API_ADMIN_CLIENT_IDS: 'user-7',
+            TABLE_NEARBY: 'true'
         };
         async function execute(applyTopology: string, values: Record<string, string> = {}) {
             await runOwnedTestProcess(context, {

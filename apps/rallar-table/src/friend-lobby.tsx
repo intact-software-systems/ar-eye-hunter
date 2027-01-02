@@ -8,10 +8,10 @@ import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+
 import { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
-
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
@@ -19,6 +19,7 @@ import { useClosedRoom } from './party/use-closed-room.ts';
 import { PrivateEntry } from './private/private-entry.tsx';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
+import { TableNearbyHost } from './table-nearby-host.tsx';
 import { scope } from './table-participants.ts';
 import type { TableRoom } from './table-room.ts';
 import { useLobby, type LobbyLifecycle } from './use-lobby.ts';
@@ -295,6 +296,7 @@ function Waiting({ table, ready, onEnd }: WaitingProps) {
             <h2>{table.game.name}</h2>
             <Help />
             <TableInvitations table={table} />
+            {table.temporary && table.creator && <TableNearbyHost roomRef={table.room.roomRef} subject="table" />}
             <button className="primary" onClick={ready}>Ready</button>
         </>
     );

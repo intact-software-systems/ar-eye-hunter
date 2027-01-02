@@ -33,6 +33,14 @@ describe('the headers of a game page', () => {
             .toBe('\'self\' http://localhost:18084 ws://localhost:18084');
     });
 
+    it('allows requests, and no WebSocket, to the one API that a page also calls directly', () => {
+        const needs = { ...page.needs, directApi: 'https://api.example.test/v1' };
+
+        expect(readPolicy({ ...page, needs }).get('connect-src')).toBe('\'self\' https://api.example.test');
+        expect(() => computePageHeaders({ ...page, needs: { ...needs, directApi: 'https://*.example.test' } }))
+            .toThrow('https://*.example.test');
+    });
+
     it.each(['localhost:8080', 'https://*.example.test', 'ftp://api.example.test'])('stops the build on the API address %s', (apiBaseUrl) => {
         expect(() => computePageHeaders({ ...page, apiBaseUrl })).toThrow('VITE_RALLAR_API_BASE_URL');
     });

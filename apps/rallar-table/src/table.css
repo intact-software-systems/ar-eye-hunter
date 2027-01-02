@@ -7,6 +7,11 @@
     --line: #c4c4ab;
     --save-app-paper: #fcf7ed;
     --save-app-ink: #082f21;
+    --nearby-line: var(--line);
+    --nearby-code-background: #f2e6ca;
+    --nearby-code-text: var(--ink);
+    --nearby-selected-background: var(--ink);
+    --nearby-selected-text: #fffaf0;
 }
 
 * {

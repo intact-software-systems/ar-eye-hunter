@@ -24,14 +24,17 @@ export namespace GuestRoomRequests {
 
 /** Event proof travels in its room bearer. Workspace booking proof stays separate, with room-specific retries. */
 export class GuestRoomRequests {
-    readonly baseUrl = readApiBaseUrl();
+    readonly baseUrl: string;
     readonly key: string;
     private readonly proofKey: string;
 
-    constructor(room: GroupRef, identity: 'room' | 'booking') {
-        this.key = guestRoomProofKey(room, this.baseUrl);
-        this.proofKey = identity === 'room' ? this.key :
-            'rallar.booking.guest.' + JSON.stringify([this.baseUrl, room.applicationId, room.workspaceId]);
+    /** `baseUrl` is only where the requests go. The stored keys always name the page's own API address. */
+    constructor(room: GroupRef, identity: 'room' | 'booking', baseUrl = readApiBaseUrl()) {
+        this.baseUrl = baseUrl;
+        this.key = guestRoomProofKey(room);
+        this.proofKey = identity === 'room'
+            ? this.key
+            : 'rallar.booking.guest.' + JSON.stringify([readApiBaseUrl(), room.applicationId, room.workspaceId]);
     }
 
     proof(): Promise<string> {
@@ -46,7 +49,8 @@ export class GuestRoomRequests {
 
         const key = this.key + slot;
         const choice = action + '.' + code + '.' + (reviewed && reviewed + '.');
-        const candidate = choice + crypto.randomUUID() + '.' + (action === 'issue-transfer' ? createGuestTransferCode() : '');
+        const candidate = choice + crypto.randomUUID() + '.' +
+            (action === 'issue-transfer' ? createGuestTransferCode() : '');
         while (true) {
             const attempt = await browserCredentialStore.readOrCreate(key, candidate);
             // Reviewed fields may contain dots. Only the request ID and issued code are delimiter-free.
@@ -61,7 +65,8 @@ export class GuestRoomRequests {
     async request(path: string, key: string, attempt: string, requestId: string, fields: object, signal?: AbortSignal) {
         try {
             return await this.post(toApiMutationRequestPath(path, requestId), fields, signal);
-        } catch (error) {
+        }
+        catch (error) {
             if (error instanceof ApiHttpError && [400, 403, 404, 409, 410].includes(error.status)) {
                 await browserCredentialStore.removeIfEqual(key, attempt);
             }
@@ -71,6 +76,12 @@ export class GuestRoomRequests {
 
     async post(path: string, fields: object, signal?: AbortSignal): Promise<ApiJsonValue> {
         const guestSecret = await this.proof();
-        return await sendApiHttpRequest({ baseUrl: this.baseUrl, path, method: 'POST', body: { ...fields, guestSecret }, options: { signal, authSession: null } });
+        return await sendApiHttpRequest({
+            baseUrl: this.baseUrl,
+            path,
+            method: 'POST',
+            body: { ...fields, guestSecret },
+            options: { signal, authSession: null }
+        });
     }
 }

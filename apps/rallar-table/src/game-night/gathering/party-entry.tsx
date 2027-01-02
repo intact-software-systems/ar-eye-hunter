@@ -3,6 +3,7 @@ import { useState, type SubmitEvent } from 'react';
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { isPrivateTableName } from '../../private/private-table-rules.ts';
 import type { GameNightInvitation } from '../../read-invitation.ts';
 import {
     createParty,
@@ -40,6 +41,10 @@ export function PartyEntry({ invitation, signal, show }: PartyEntryProps) {
             const name = retry?.displayName ?? String(new FormData(event.currentTarget).get('name') ?? '').trim();
             if (!invitation && !isRoomGuestDisplayName(name)) {
                 setError('Choose a party name of up to 64 characters.');
+                return;
+            }
+            if (!invitation && isPrivateTableName(name)) {
+                setError('That is the name of a game. Choose another party name.');
                 return;
             }
             const result = invitation

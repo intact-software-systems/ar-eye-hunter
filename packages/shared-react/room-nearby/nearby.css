@@ -1,0 +1,141 @@
+/*
+ * The buttons and fields take the game's own look. A game can set --nearby-line,
+ * --nearby-code-background, --nearby-code-text, --nearby-selected-background and --nearby-selected-text. Without them
+ * the colours follow the page's text colour and its color-scheme.
+ */
+.nearby-panel {
+    border-block: 1px solid var(--nearby-line, color-mix(in srgb, currentColor 30%, transparent));
+    padding-block: 20px;
+    margin-block: 20px;
+}
+
+.nearby-panel,
+.nearby-search {
+    overflow-wrap: anywhere;
+}
+
+.nearby-panel h2,
+.nearby-panel h3 {
+    margin: 0;
+}
+
+.nearby-panel h2:focus,
+.nearby-search h1:focus {
+    outline: none;
+}
+
+.nearby-panel p:not(:empty),
+.nearby-search p:not(:empty) {
+    margin-block: 10px;
+}
+
+.nearby-panel button,
+.nearby-search button {
+    min-height: 44px;
+}
+
+.nearby-panel button:disabled,
+.nearby-search button:disabled {
+    opacity: .68;
+}
+
+:where(.nearby-panel, .nearby-search) :is(label, input) {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+:where(.nearby-panel, .nearby-search) input {
+    min-height: 44px;
+    font: inherit;
+}
+
+.nearby-search .nearby-back {
+    margin-bottom: 24px;
+}
+
+@media (max-width: 820px) {
+    .nearby-search .nearby-back {
+        margin-bottom: 16px;
+    }
+}
+
+.nearby-panel code,
+.nearby-search code {
+    display: inline-block;
+    padding: .15em .45em;
+    border-radius: 6px;
+    letter-spacing: .08em;
+    background: var(--nearby-code-background, color-mix(in srgb, currentColor 12%, transparent));
+    color: var(--nearby-code-text, inherit);
+    font-weight: bold;
+}
+
+.nearby-panel dl {
+    margin: 16px 0;
+}
+
+.nearby-panel dt {
+    font-weight: 600;
+}
+
+.nearby-panel dd {
+    margin: 0 0 10px;
+}
+
+.nearby-panel .nearby-hint {
+    margin-block: 6px 0;
+    font-size: .9rem;
+}
+
+.nearby-row,
+.nearby-choices {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.nearby-row {
+    justify-content: space-between;
+    margin-top: 16px;
+}
+
+.nearby-panel form button {
+    flex: 1;
+}
+
+.nearby-panel ul,
+.nearby-search ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 16px;
+}
+
+.nearby-panel ul li,
+.nearby-search ul li {
+    border: 0;
+    padding: 0;
+}
+
+.nearby-panel ul li {
+    border-top: 1px solid var(--nearby-line, color-mix(in srgb, currentColor 30%, transparent));
+    padding-top: 12px;
+}
+
+.nearby-panel .nearby-visible {
+    font-weight: 600;
+}
+
+.nearby-search ul li button {
+    width: 100%;
+    text-align: left;
+    padding: 16px;
+    margin: 10px 0 0;
+    min-height: 52px;
+}
+
+.nearby-search button[aria-pressed=true] {
+    background: var(--nearby-selected-background, CanvasText);
+    color: var(--nearby-selected-text, Canvas);
+}

@@ -248,6 +248,52 @@ Leave guest storage and subscriptions intact. Reopen from the Home Screen and co
 **Resume Game Night** restores the same guest. Check an outstanding alert and verify
 **Turn off alerts** still works.
 
+## Find a table nearby
+
+Two people on one internet connection can find each other's table without a link. It works for private
+tables by itself, and for parties and Game Nights where those are enabled.
+
+The GitHub repository variable `TABLE_NEARBY` switches it on the hosted page and its API. It is off while the
+variable is missing or says anything but `true`.
+
+- **On:** set the variable to `true`. Run **Deploy Hetzner Controller** with `rollout` first, and when that has
+  succeeded, **Deploy Web + API** for `rallar-table`.
+- **Off:** delete the variable or set it to `false`. Publish the page first, then run the API rollout.
+
+Any merge to `main` in between publishes the page with the variable's value, and can roll the API out too. A page
+without its API finds nobody and lists nothing. The server makes the setting's secret itself
+([how the rollout writes it](../../scripts/hosted-rallar/controller/README.md#find-nearby-on-rallar-table)).
+
+On another host, build with `VITE_TABLE_NEARBY=true` and configure
+[trusted API ingress](../api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery)
+for the `rallar-table` / `default` scope.
+
+Nobody can be found unless the host turns it on. Every new table, party and Game Night starts hidden, and
+nothing is remembered from the last one.
+
+1. On the waiting screen the host chooses **Let people nearby find this table**. The page says what others see,
+   who can see it, who gets in and how it stops.
+2. The host types a name to show nearby and chooses **Turn on**. The field starts empty and never takes the
+   player's own name.
+3. A friend chooses **Find nearby** in the library, selects the table, enters a name and chooses **Request to join**.
+   Looking shows them to nobody.
+4. The host compares the code on both screens and chooses **Approve** or **Decline**. An approved friend has the
+   same seat as one who joined by the link, and returns to it after a reload.
+
+**Turn off**, **Ready** and leaving the waiting screen take the table off the list. The page renews the listing every
+20 seconds and pauses it while the page is hidden. A lost connection can turn it off. When the server does not hear
+of the end, the listing expires within a minute.
+
+A shared connection is only a hint. In a café, hotel or workplace, or on mobile data, strangers can share it.
+Private links work without any of this.
+
+The screens are shared with other games, in `packages/shared-react/room-nearby/`. `src/table-nearby-host.tsx` shows the
+host's part where the build enables it, and `src/private/remember-approved-table.ts` opens an approved table.
+
+Nearby requests go from the page straight to the API at `TABLE_API_TARGET`, because a request that the page's own
+origin relays has no network. The page's policy allows that one address, and only in a build with nearby enabled.
+All other calls stay on the page's origin. The API must allow the page's origin in `CORS_ORIGINS`.
+
 ## Gather two parties
 
 Enable `VITE_GAME_NIGHT=true` and `VITE_TABLE_PARTIES=true` for parties. The default API policy allows private tables in the `rallar-table` default workspace.
@@ -257,14 +303,10 @@ with capacity six and the four-hour return window. Party invitations also need
 and `RALLAR_EVENT_INVITATION_SCOPES_JSON` for the `rallar-table` / `default` scope.
 The local API uses six places per room and a four-hour lifetime and return window for parties.
 
-For **Find nearby**, also enable `VITE_TABLE_NEARBY=true` and configure
-[trusted API ingress](../../apps/api-v1/src/configuration/README.md) for this scope. A
-shared network exit is a hint. Anyone on that exit might see your public label. Use a
-temporary label and check each applicant's code before approval. Private links work
-independently. For one gathering, simply advertise an existing Game Night.
+For a party or Game Night that people nearby can find, also follow [Find a table nearby](#find-a-table-nearby).
 
-1. At each house, choose **Host party**. Share a party link privately or select **Show nearby**.
-   Members at that house use **Find nearby** and request approval.
+1. At each house, choose **Host party**. Share a party link privately or choose
+   **Let people nearby find this party**. Members at that house use **Find nearby** and request approval.
 2. One host chooses **Host Game Night** inside the party, creates the game and selects
    **Invite another party**. Send the pairing link privately to the second host.
 3. Open it on the second host's phone, check the party and select **Offer party**.

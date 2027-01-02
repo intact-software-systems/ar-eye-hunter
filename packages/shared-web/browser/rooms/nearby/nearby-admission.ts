@@ -24,6 +24,7 @@ import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import { GuestRoomRequests } from '../entry/guest-room-requests.ts';
 import { saveEventGuestAccess } from '../events/guest-event-access.ts';
+import { readNearbyApiBaseUrl } from './nearby-api-address.ts';
 
 interface Selection {
     readonly roomRef: GroupRef;
@@ -69,7 +70,7 @@ export class NearbyAdmission {
 
     constructor(visit: NearbyAdmission.Visit) {
         this.visit = visit;
-        this.guest = new GuestRoomRequests(visit.roomRef, 'room');
+        this.guest = new GuestRoomRequests(visit.roomRef, 'room', readNearbyApiBaseUrl());
     }
 
     static async request(
@@ -78,7 +79,7 @@ export class NearbyAdmission {
         const body = { handle: decodeNearbyHandle(handle) };
         const name = decodeApplicantName(displayName);
         const response = await sendApiHttpRequest({
-            baseUrl: readApiBaseUrl(),
+            baseUrl: readNearbyApiBaseUrl(),
             method: 'POST',
             path: toStateScopeHttpPath(scope) + '/nearby/resolve',
             body,
@@ -215,7 +216,7 @@ async function submitSelection(scope: StateScope, saved: string, signal: AbortSi
     if (application) {
         return { ...target, requestId, application: decodeNearbyApplication(application) };
     }
-    const guest = new GuestRoomRequests(target.roomRef, 'room');
+    const guest = new GuestRoomRequests(target.roomRef, 'room', readNearbyApiBaseUrl());
     const result = decodeNearbyAdmissionResult(
         await guest.request(path(target.roomRef) + '/admissions', key, saved, requestId, {
             action: 'request',

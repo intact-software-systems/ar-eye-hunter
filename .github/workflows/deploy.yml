@@ -136,6 +136,7 @@ jobs:
           VITE_GAME_NIGHT: ${{ matrix.app == 'rallar-table' && vars.TABLE_GAME_NIGHT || 'false' }}
           VITE_TABLE_PARTIES: ${{ matrix.app == 'rallar-table' && vars.TABLE_PARTIES || 'false' }}
           VITE_TABLE_MATCHMAKING: ${{ matrix.app == 'rallar-table' && vars.TABLE_MATCHMAKING || 'false' }}
+          VITE_TABLE_NEARBY: ${{ matrix.app == 'rallar-table' && vars.TABLE_NEARBY || 'false' }}
         working-directory: apps/${{ matrix.app }}
         run: |
           build_id="$(git rev-parse HEAD)"

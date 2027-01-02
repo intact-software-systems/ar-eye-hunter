@@ -1,20 +1,16 @@
 import { load } from 'js-yaml';
-import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { startCaddyContainer, type CaddyContainer } from '@shared-test/hosted-caddy/start-caddy-container.ts';
-import { writeHostedApiCaddyfile } from '@shared-test/hosted-caddy/write-hosted-api-caddyfile.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
+
+import { startHostedApiCaddy, type HostedApiCaddy } from './start-hosted-api-caddy.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const openApiDocument = path.join(repoRoot, 'apps/api-v1/resources/api-v1-openapi.yaml');
-const apiReplicaPorts = [8080, 8081, 8082];
 const methods = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
 const workspace = '/api/state/apps/{applicationId}/workspaces/{workspaceId}';
 const heartbeats = [
@@ -22,30 +18,18 @@ const heartbeats = [
     `POST ${workspace}/groups/{groupId}/sessions/{sessionId}/heartbeat/requests/{requestId}`
 ];
 const heartbeatOfGroup = '/api/state/apps/a/workspaces/w/groups/g/sessions/s/heartbeat/requests/r';
-const execFileAsync = promisify(execFile);
 
-// The api role's own Caddyfile in the real Caddy: its replicas' ports are a second site, which answers every request alike.
+// The replicas answer every request alike.
 describe('hosted api host compression', () => {
-    let container: CaddyContainer | undefined;
-    let directory: string;
-    let port: number;
+    let api: HostedApiCaddy | undefined;
 
     beforeAll(async () => {
-        directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-compression-'));
-        const caddyfile = path.join(directory, 'Caddyfile');
-        // Without a host name Caddy serves the API without TLS.
-        await writeHostedApiCaddyfile({ destination: caddyfile, apiHost: ':80', apiReplicaPorts });
-        const replicaAddresses = apiReplicaPorts.map((replicaPort) => `:${replicaPort}`).join(', ');
-        await appendFile(caddyfile, `\n${replicaAddresses} {\n\theader Content-Type application/json\n\trespond ${'x'.repeat(4000)}\n}\n`);
-        container = await startCaddyContainer({ caddyfile, network: ['--publish', '127.0.0.1::80'], hostPorts: [] });
-        const { stdout } = await execFileAsync('docker', ['port', container.name, '80/tcp']);
-        port = Number(stdout.trim().split(':').at(-1));
+        api = await startHostedApiCaddy(['header Content-Type application/json', `respond ${'x'.repeat(4000)}`]);
         await vi.waitFor(async () => expect((await readAnswer('GET', '/', undefined)).statusCode).toBe(200), { timeout: 20_000 });
     }, 60_000);
 
     afterAll(async () => {
-        await rm(directory, { recursive: true, force: true });
-        await container?.stop();
+        await api?.stop();
     });
 
     it.for(['zstd', 'gzip'])('answers the two heartbeats in %s and every other operation of the API plain', async (encoding) => {
@@ -74,7 +58,7 @@ describe('hosted api host compression', () => {
 
     async function readAnswer(method: string, target: string, acceptEncoding: string | undefined): Promise<IncomingMessage> {
         const headers = acceptEncoding === undefined ? {} : { 'accept-encoding': acceptEncoding };
-        const [answer] = await once(request({ host: '127.0.0.1', port, method, path: target, headers }).end(), 'response') as [IncomingMessage];
+        const [answer] = await once(request({ host: '127.0.0.1', port: api?.port, method, path: target, headers }).end(), 'response') as [IncomingMessage];
         answer.resume();
         return answer;
     }

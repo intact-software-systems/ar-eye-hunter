@@ -158,7 +158,7 @@ sanitize_api_environment_file() {
 	allowed_names+="RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS|RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT|RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE|RALLAR_RTC_TOPOLOGY_MESH_PARAM_K|RALLAR_WS_COMPRESSION|"
-	allowed_names+="AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE|"
+	allowed_names+="AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE|RALLAR_NEARBY_JSON|"
 
 	if [[ ! -f "${env_file}" ]]; then
 		echo "Missing ${env_file}. Run 02-deploy-controller.sh first." >&2
@@ -177,6 +177,7 @@ sanitize_api_environment_file() {
 	rm -f "${tmp_file}"
 }
 
+# The value can be a secret, so awk gets it in its environment: every user of the server can read a command line.
 update_env_value() {
 	local env_file="$1"
 	local key="$2"
@@ -189,8 +190,8 @@ update_env_value() {
 	fi
 
 	tmp_file="$(mktemp)"
-	awk -v key="${key}" -v value="${value}" '
-    BEGIN { replaced = 0 }
+	VALUE="${value}" awk -v key="${key}" '
+    BEGIN { value = ENVIRON["VALUE"]; replaced = 0 }
     $0 ~ "^" key "=" {
       if (!replaced && value != "") {
         print key "=" value
@@ -321,6 +322,30 @@ write_api_github_secret() {
 		echo "Remove ${key} from ${RALLAR_API_SECRET_FILE}: it overrides the GitHub secret ${secret_name}." >&2
 		return 1
 	fi
+}
+
+# The switch for Find nearby on Rallar Table. Every API rollout from GitHub brings the repository variable TABLE_NEARBY, empty
+# when there is none: `true` is on, and anything else is off. A rollout by hand brings none, so the server keeps what it has.
+write_api_nearby_setting() {
+	local key=RALLAR_NEARBY_JSON status secret value=''
+	[[ "${TABLE_NEARBY+x}" == x ]] || return 0
+	if [[ -e "${RALLAR_API_SECRET_FILE}" || -L "${RALLAR_API_SECRET_FILE}" ]]; then
+		status=0
+		read_rallar_api_file_value "${RALLAR_API_SECRET_FILE}" "${key}" >/dev/null 2>&1 || status=$?
+		if [[ "${status}" != 3 ]]; then
+			echo "Remove ${key} from ${RALLAR_API_SECRET_FILE}: it overrides the GitHub variable TABLE_NEARBY." >&2
+			return 1
+		fi
+	fi
+	if [[ "${TABLE_NEARBY}" == true ]]; then
+		# Another secret would hide the tables that are listed at that moment.
+		secret="$(sed -nE "s/^${key}=.*\"secret\":\"([0-9a-f]{64})\".*/\\1/p" "${RALLAR_API_ENV_FILE}")" || return 1
+		[[ -n "${secret}" ]] || secret="$(openssl rand -hex 32)" || return 1
+		# Caddy on this server reaches the replicas at the loopback address they bind, and so from that address.
+		value='{"scopes":[{"applicationId":"rallar-table","workspaceId":"default"}],"policy":{"mode":"trusted-proxy",'
+		value+="\"secret\":\"${secret}\",\"trustedProxyAddresses\":[\"${RALLAR_LOOPBACK_SERVER_HOSTNAME}\"]}}"
+	fi
+	update_env_value "${RALLAR_API_ENV_FILE}" "${key}" "${value}"
 }
 
 require_writable_api_diagnostic_configuration() {
@@ -556,6 +581,9 @@ update_api_environment() {
 
 	echo "==> Writing the administrators of the GitHub secret, when there is one"
 	write_api_admin_client_ids
+
+	echo "==> Writing the nearby setting of the GitHub variable, when a workflow brings it"
+	write_api_nearby_setting
 
 	echo "==> Writing API timing env"
 	write_api_timing_environment

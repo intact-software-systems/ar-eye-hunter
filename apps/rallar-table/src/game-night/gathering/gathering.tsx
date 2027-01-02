@@ -1,44 +1,51 @@
 import { useEffect, useState } from 'react';
 
+import { NearbySearch } from '@shared-react/room-nearby/nearby-search.tsx';
+import '@shared-react/room-nearby/nearby.css';
 import { rallar, type RallarRoomMember } from '@shared-web/browser/rallar.ts';
 import type { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { rememberApprovedTable } from '../../private/remember-approved-table.ts';
 import { readPairingSecret, readPartyInvitation } from '../../read-invitation.ts';
 import { GameNightShare } from '../../table-invitation.tsx';
+import { TableNearbyHost } from '../../table-nearby-host.tsx';
 import { scope } from '../../table-participants.ts';
 import { setupTableGuest, stopGameNight } from '../event.ts';
 import { saveApprovedVisit } from '../game-night-admission.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { forgetRoomVisit, useRoomVisits } from '../game-night-visits.ts';
-import { NearbyHost } from '../nearby/nearby-host.tsx';
-import { NearbySearch } from '../nearby/nearby-search.tsx';
 import { tableRollout } from '../table-rollout.ts';
 import { PartyEntry } from './party-entry.tsx';
 import { PartyInvitation } from './party-invitation.tsx';
 import { openParty, type PartyRoom } from './party-room.ts';
 import '../lobby.css';
 
-interface GatheringProps {
+interface OpenRoom {
+    /** Opens the Game Night, or the private table, that navigation remembers. */
+    openNight(): void;
+    openTable(): void;
+}
+
+interface GatheringProps extends OpenRoom {
     readonly action: 'host' | 'find' | 'resume' | 'link';
     readonly value: string;
     readonly pairingSecret?: string;
-    openNight(): void;
 }
 
 function back() {
     gameNightNavigation.returnToLibrary(false);
 }
 
-export function PairParty({ link, openNight }: { link: string; openNight(): void; }) {
+export function PairParty({ link, ...openRoom }: OpenRoom & { readonly link: string; }) {
     const parties = useRoomVisits(tableRollout.parties, 'party');
     const [chosen, choose] = useState<string>();
     const secret = readPairingSecret(link);
     const groupId = chosen ?? (parties.length === 1 ? parties[0] : undefined);
     if (secret && groupId) {
-        return <Gathering action="resume" value={groupId} pairingSecret={secret} openNight={openNight} />;
+        return <Gathering action="resume" value={groupId} pairingSecret={secret} {...openRoom} />;
     }
     return (
         <main className="page lobby night">
@@ -101,13 +108,16 @@ function usePartyRoom({ action, value }: GatheringProps) {
 }
 
 export function Gathering(props: GatheringProps) {
-    const { action, value, pairingSecret, openNight } = props;
+    const { action, value, pairingSecret, openNight, openTable } = props;
     const { ready, room, error, signal, show } = usePartyRoom(props);
     const invitation = action === 'link' ? readPartyInvitation(value) : null;
     async function admitted(visit: NearbyAdmission.Visit, displayName: string, signal: AbortSignal) {
         if (visit.kind === 'event') {
             await saveApprovedVisit(visit.roomRef, displayName, signal);
             openNight();
+        }
+        else if (await rememberApprovedTable(visit.roomRef, signal)) {
+            openTable();
         }
         else {
             show(await openParty(visit.roomRef, null, signal));
@@ -118,7 +128,13 @@ export function Gathering(props: GatheringProps) {
     if (action === 'find' && ready && !room) {
         return (
             <main className="page lobby night">
-                <NearbySearch onAdmitted={admitted} onClose={back} />
+                <NearbySearch
+                    scope={scope}
+                    subject="table"
+                    subjects="tables"
+                    onAdmitted={admitted}
+                    onClose={back}
+                />
             </main>
         );
     }
@@ -182,7 +198,7 @@ function Party(
                     openNight={openNight}
                 />
             )}
-            {host && <NearbyHost roomRef={room.roomRef} />}
+            {host && <TableNearbyHost roomRef={room.roomRef} subject="party" />}
             {host && room.link && <GameNightShare link={room.link} label="Party link" />}
         </>
     );
