@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { buildSync } from 'esbuild';
-import { act, createElement, StrictMode } from 'react';
+import { act, createElement, StrictMode, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -36,6 +36,13 @@ function decodeScore({ score }: ApiJsonObject): string {
     return score;
 }
 
+function drawScore(score: string): ReactElement {
+    if (score.startsWith('undrawable')) {
+        throw new RangeError('No place for this score');
+    }
+    return createElement('output', null, score);
+}
+
 let container: HTMLElement;
 let root: Root;
 
@@ -51,6 +58,7 @@ afterEach(async () => {
     await act(async () => root.unmount());
     configureApiClient({});
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
 async function openLink(hash: string): Promise<void> {
@@ -59,7 +67,7 @@ async function openLink(hash: string): Promise<void> {
         root.render(createElement(
             StrictMode,
             null,
-            createElement(RoomViewer<string>, { decodeView: decodeScore, renderView: (score) => createElement('output', null, score) })
+            createElement(RoomViewer<string>, { decodeView: decodeScore, renderView: drawScore })
         ))
     );
 }
@@ -98,6 +106,32 @@ it('says that there is nothing to show for a view that the app refuses, and draw
     expect(readSentence('status')).toContain('nothing to show');
     await connection.receive({ kind: 'view', view: { score: '1-0' } });
     expect(readPicture()).toBe('1-0');
+});
+
+it('keeps the page when a view cannot be drawn, says that there is nothing to show, and draws the next good one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await openLink('viewing-1');
+    const [connection] = readOpen();
+    for (const score of ['undrawable', 'undrawable again']) {
+        await connection.receive({ kind: 'view', view: { score: '1-0' } });
+        expect([readPicture(), readSentence('status')]).toEqual(['1-0', undefined]);
+        await connection.receive({ kind: 'view', view: { score } });
+        await connection.receive({ kind: 'view', view: { score } });
+        expect(readPicture()).toBeUndefined();
+        expect(readSentence('status')).toContain('There is nothing to show. This page cannot read');
+    }
+    await connection.receive({ kind: 'paused' });
+    expect(readSentence('status')).toContain('nothing to show right now');
+});
+
+it('keeps what the picture remembers from one view to the next', async () => {
+    await openLink('viewing-1');
+    const [connection] = readOpen();
+    await connection.receive({ kind: 'view', view: { score: '1-0' } });
+    const picture = container.querySelector('output');
+    await connection.receive({ kind: 'view', view: { score: '2-0' } });
+    expect(picture!.textContent).toBe('2-0');
+    expect(container.querySelector('output')).toBe(picture);
 });
 
 it('follows the address to another viewing and shows nothing of the one before', async () => {
