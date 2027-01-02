@@ -22,7 +22,7 @@ import {
 } from '../../src/db/api-v1-database-lifecycle.ts';
 import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
-import type { ConfiguredApi } from '../../src/runtime/start-configured-api.ts';
+import type { ServeApiApplicationInput } from '../../src/runtime/serve-api-application.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import {
     createTestCertificateAuthority,
@@ -33,7 +33,8 @@ import { createTracedApiTestApp } from '../services/create-traced-api-test-app.t
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
 
 /** The default server on an in-process app, with no listener. */
-export interface TracedRallarServer extends ConfiguredApi {
+export interface TracedRallarServer extends ServeApiApplicationInput {
+    readonly databaseLifecycle: ApiV1DatabaseLifecycle;
     readonly sql: PSqlSql;
     readonly stop: () => Promise<void>;
 }

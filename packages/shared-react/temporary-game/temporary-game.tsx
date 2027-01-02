@@ -18,16 +18,13 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
 import { CatalogueCard, CatalogueHeading } from '../game-catalogue/game-catalogue.tsx';
-import { GameAudience } from './game-audience.tsx';
 import {
     GameInvitations,
     InvitationPreview,
     privateHostingNotice
 } from './game-invitations.tsx';
 import { GameMessagesContext } from './game-messages.ts';
-import { PublicGameViewer } from './public-game-viewer.tsx';
 import {
-    hasPublicGameLink,
     readTemporaryGameLink,
     readTemporaryGameReturn
 } from './temporary-game-link.ts';
@@ -63,14 +60,10 @@ interface GuestEntryOptions {
 }
 
 export interface GuestEntryProps extends GuestEntryOptions {
-    /** Whether an invitation mentions that the players can show a match in Arena. */
-    readonly publication: boolean;
     readonly children: (entry: TemporaryGameEntry) => ReactNode;
 }
 
 export interface TemporaryGameProps<T> extends GuestEntryOptions {
-    readonly gameTitle?: string;
-    readonly renderPublic?: (view: object) => ReactNode;
     readonly decodeView: (value: ApiJsonValue) => T;
     readonly received?: (view: T, action: object) => boolean;
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
@@ -102,11 +95,8 @@ export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry |
 }
 
 export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
-    if (hasPublicGameLink(location.search)) {
-        return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
-    }
     return (
-        <GuestEntry {...props} publication={!!props.renderPublic}>
+        <GuestEntry {...props}>
             {(entry) => <GameSession {...props} entry={entry} />}
         </GuestEntry>
     );
@@ -114,7 +104,7 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
 
 /** Lets a guest host a room, or join or watch one by its link, until the page knows which room it enters. */
 export function GuestEntry(
-    { catalogue, court, hostLabel, capacity, scope, publication, children }: GuestEntryProps
+    { catalogue, court, hostLabel, capacity, scope, children }: GuestEntryProps
 ) {
     const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() => court ?? readSavedRoom(scope));
     const [problem, setProblem] = useInvitationProblem(entry, scope, setLink);
@@ -151,7 +141,7 @@ export function GuestEntry(
                         }}
                     />
                 </label>
-                {invitation && <InvitationPreview publication={publication} invitation={invitation} key={link} />}
+                {invitation && <InvitationPreview invitation={invitation} key={link} />}
                 <button
                     onClick={() => invitation ? setEntry(invitation) : setProblem('join')}
                 >
@@ -274,7 +264,7 @@ interface GameViewProps<T> extends TemporaryGameProps<T> {
     readonly seat: TemporaryGameSeat;
 }
 
-function GameView<T>({ seat, decodeView, children, received, renderPublic, gameTitle }: GameViewProps<T>) {
+function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>) {
     const text = useContext(GameMessagesContext);
     const [state, publish] = useState<TemporaryGameObservation<T>>();
     const [feed, setFeed] = useState<TemporaryGameFeed<T>>();
@@ -305,15 +295,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
                         {text.checkingSeat} <button onClick={() => location.reload()}>Reconnect</button>
                     </p>
                 )}
-            {renderPublic && !seat.court && (
-                <GameAudience
-                    key={seat.sessionId}
-                    seat={seat}
-                    gameTitle={gameTitle ?? seat.roomRef.applicationId}
-                    connected={!!state?.snapshot}
-                />
-            )}
-            {state?.snapshot && seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}
+            {state?.snapshot && seat.invitationSecret && <GameInvitations seat={seat} />}
         </>
     );
 }

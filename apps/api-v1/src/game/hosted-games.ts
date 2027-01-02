@@ -14,13 +14,13 @@ import {
 } from '../../../rallar-party/public-description.ts';
 import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
 import { sketchCapacity } from '../../../rallar-party/sketch.ts';
-import type { ConfiguredApi } from '../runtime/start-configured-api.ts';
+import type { ServeApiApplicationInput } from '../runtime/serve-api-application.ts';
 import { installTemporaryGame } from './serve-temporary-game.ts';
 import { temporaryPlayerRoomPolicy } from './temporary-game-environment.ts';
 
 export interface HostedGame {
     readonly binding: RoomOwnedAppData.Binding;
-    install(api: ConfiguredApi): void;
+    install(api: ServeApiApplicationInput): void;
 }
 
 const night = publicOrigins('rallar-game-night');

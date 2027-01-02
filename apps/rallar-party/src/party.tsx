@@ -96,7 +96,6 @@ function TriviaLibrary() {
             scope={triviaScope}
             capacity={publicDescription.capacity}
             hostLabel={'Host ' + publicDescription.name}
-            publication={false}
             catalogue={toPartyCatalogue(language)}
         >
             {(entry) => (

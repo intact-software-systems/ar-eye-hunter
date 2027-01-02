@@ -179,7 +179,6 @@ it('retries across the initial return window and closes only the current live co
             materialize: () => null,
             compute: () => Either.ofLeft('No turns'),
             view: () => ({}),
-            publication: () => ({ matchId: 'hand', started: nowEpochMs, sessionIds: [], view: {} }),
             clock: {
                 deadline: (occurrence) => ({ groupId, occurrence, due: nowEpochMs }),
                 close: (state, snapshot) => snapshot.group.eventRoom?.destination?.occurrence === Number(state) ? 'closed' : null
@@ -196,7 +195,6 @@ it('retries across the initial return window and closes only the current live co
         };
         const initial = { ...key, schemaVersion: 1, expireAtTimestamp: launched.closesAt, value: String(destination.occurrence) };
         await saves.upsert(initial);
-        expect(await service.readPublication(room)).toBeNull();
         expect(await deliver('1', nowEpochMs - 1)).toMatchObject({ value: '1', revision: 0 });
         expect(await deliver('stale', nowEpochMs)).toMatchObject({ value: '1', revision: 0 });
 

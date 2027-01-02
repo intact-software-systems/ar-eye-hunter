@@ -10,19 +10,16 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { readApiV1Configuration } from '../configuration/read-api-v1-configuration.ts';
 import { createApiProcessConfigurationInput } from '../runtime/create-api-process-configuration-input.ts';
-import { startConfiguredApi, type ConfiguredApi } from '../runtime/start-configured-api.ts';
+import type { ServeApiApplicationInput } from '../runtime/serve-api-application.ts';
+import { startConfiguredApi } from '../runtime/start-configured-api.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import { gameFailure, requireGuest } from './game-http.ts';
-import { registerGamePublicationRoutes } from './register-game-publication-routes.ts';
 
 export async function serveTemporaryGame<States extends [object, ...object[]]>(
     ...games: { [Index in keyof States]: TemporaryGame<States[Index]>; }
 ) {
     const input = createApiProcessConfigurationInput();
     const configuration = await readApiV1Configuration(input);
-    if (!configuration.stateApi.strictReadAuthorization && games.some((game) => game.publication)) {
-        throw new Error('Game publication requires strict read authorization.');
-    }
     const bindings = configuration.group.roomOwnedAppDataBindings;
     const applications = new Set<string>();
     for (const { binding } of games) {
@@ -40,8 +37,8 @@ export async function serveTemporaryGame<States extends [object, ...object[]]>(
     });
 }
 
-export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryGame<State>) {
-    const { app, configuration, rallar, databaseLifecycle } = api;
+export function installTemporaryGame<State>(api: ServeApiApplicationInput, game: TemporaryGame<State>) {
+    const { app, configuration, rallar } = api;
     const dependencies = {
         groups: rallar.runtime.groupsRepository,
         outbox: rallar.runtime.outboxQueueReader,
@@ -50,19 +47,6 @@ export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryG
         now: Date.now
     };
     const service = new TemporaryGameService(game, dependencies);
-    if (game.publication) {
-        registerGamePublicationRoutes(app, {
-            scope: game.binding,
-            game: service,
-            appInbox: rallar.appInbox,
-            auth: rallar.runtime.authSessionRepository,
-            staticAccounts: new Set(configuration.authentication.staticClients.map((account) => account.clientId)),
-            runtime: rallar.runtime.runtimeStateReader,
-            database: databaseLifecycle.database,
-            now: Date.now,
-            createId: () => crypto.randomUUID()
-        });
-    }
     registerGameRoutes(app, game.binding, service);
 }
 

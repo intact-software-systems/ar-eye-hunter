@@ -48,13 +48,6 @@ export interface TemporaryGameTurn<State> {
     readonly now: number;
 }
 
-export interface TemporaryGameProjection {
-    readonly matchId: string;
-    readonly started: number;
-    readonly sessionIds: readonly string[];
-    readonly view: object;
-}
-
 export interface TemporaryGame<State> {
     readonly binding: RoomOwnedAppData.Binding;
     readonly decode: (raw: JsonWireValue, roomRef: GroupRef) => State;
@@ -69,8 +62,6 @@ export interface TemporaryGame<State> {
         readonly deadline: (state: State) => TemporaryGameDeadline | null;
         readonly close: (state: State, snapshot: GroupSnapshot) => State | null;
     };
-    readonly publication?: (turn: TemporaryGameTurn<State>) => TemporaryGameProjection | null;
-    readonly acceptConcurrent?: (action: JsonWireValue) => boolean;
 }
 
 interface Dependencies extends GameReadDependencies {
@@ -212,30 +203,6 @@ export class TemporaryGameService<State> {
         });
     }
 
-    async readPublication(roomRef: GroupRef) {
-        if (
-            !this.game.publication || roomRef.applicationId !== this.game.binding.applicationId ||
-            roomRef.workspaceId !== this.game.binding.workspaceId
-        ) {
-            return null;
-        }
-        const read = await readGame({
-            game: this.game,
-            dependencies: this.dependencies,
-            roomRef,
-            requester: 'publication'
-        });
-        if (!read || read.turn.snapshot.group.eventRoom) {
-            return null;
-        }
-        const projection = this.game.publication(read.turn);
-        if (!projection) {
-            return null;
-        }
-        const { guard, deadline, observations, turn: { snapshot, now } } = read;
-        return { projection, snapshot, now, guard, deadline, observations };
-    }
-
     private async applyTurn(command: Command, context: AppInboxMessageContext<Receipt>) {
         const { applicationId, workspaceId } = this.game.binding;
         const { groupId, clientId, sessionId } = command;
@@ -278,7 +245,7 @@ function computeTransition<State>({ game, command, read, traceId }: TransitionIn
         return { receipt: { requestId, revision, error: 'An active player is required.' }, signals: [], save: null };
     }
     const { turn } = read;
-    if (revision > turn.revision || (revision !== turn.revision && !game.acceptConcurrent?.(action))) {
+    if (revision !== turn.revision) {
         return {
             receipt: { requestId, revision: turn.revision, error: 'The game changed. Check your turn.' },
             signals: [],

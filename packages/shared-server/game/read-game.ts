@@ -8,10 +8,7 @@ import {
     type ObservedGroupAuthority
 } from '../rallar-system/group-state/persistence/aggregate/observed-group-authority.ts';
 import type { GroupStateRepository } from '../rallar-system/group-state/persistence/group-state-repository.ts';
-import {
-    GROUPS_NAMESPACE,
-    SESSIONS_NAMESPACE
-} from '../rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
+import { SESSIONS_NAMESPACE } from '../rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStatePresenceSessionStorageKey } from '../rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
 import type { RuntimeStateObservation } from '../runtime-state/observation/runtime-state-observation.ts';
 import { RuntimeStateWriteConflictError } from '../runtime-state/optimistic-runtime-state-write.ts';
@@ -29,14 +26,13 @@ export interface GameReadDependencies {
     readonly now: () => number;
 }
 
-type GameRequester = RoomGuestRequest | 'deadline' | 'publication';
+type GameRequester = RoomGuestRequest | 'deadline';
 
 export interface Observation<State> {
     readonly turn: TemporaryGameTurn<State>;
     readonly save: RoomOwnedAppData.Read;
     readonly guard: ObservedGroupAuthority;
     readonly deadline: number;
-    readonly observations: readonly RuntimeStateObservation[];
 }
 
 interface GameReadInput<State> {
@@ -90,10 +86,6 @@ export async function readGame<State>(
         },
         save,
         guard,
-        observations: [
-            { namespace: GROUPS_NAMESPACE, key: guard.key, entry: group.authorityGuard.entry },
-            ...observations
-        ],
         deadline: Math.min(
             access.deadline,
             ...activeSessions.filter((row) => row.expiresAtEpochMs > at).map((row) => row.expiresAtEpochMs)
@@ -122,7 +114,7 @@ async function readGameAccess(
 ) {
     const { groups, now } = dependencies;
     if (group.eventRoom) {
-        if (requester === 'publication' || !group.eventRoom.destination) {
+        if (!group.eventRoom.destination) {
             return null;
         }
         return groups.readCourtDestinationAccess(group, now(), requester);

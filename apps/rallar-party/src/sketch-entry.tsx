@@ -24,7 +24,6 @@ export default function SketchEntry() {
         <TemporaryGame
             scope={sketchScope}
             capacity={sketchCapacity}
-            gameTitle="Sketch"
             hostLabel="Host Sketch"
             decodeView={decodeSketchView}
         >

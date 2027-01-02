@@ -32,7 +32,6 @@ export function HeartsEntry() {
                     scope={cardsScope}
                     capacity={publicDescription.capacity}
                     hostLabel={'Host ' + publicDescription.name}
-                    publication={false}
                     catalogue={cardLibrary}
                 >
                     {(entry) => (

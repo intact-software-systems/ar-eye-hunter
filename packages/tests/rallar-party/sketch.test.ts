@@ -21,7 +21,6 @@ function begin() {
 }
 
 it('limits each action to the right active seat and phase', () => {
-    expect(game.publication).toBeUndefined();
     expect(game.compute({ ...turn, sessionId: 'guest' }, start, 'boat').left).toBeTruthy();
     expect(game.compute({ ...turn, snapshot: { ...snapshot, activeSessions: snapshot.activeSessions.slice(0, 1) } }, start, 'boat').left).toBeTruthy();
     const active = { ...turn, state: begin() };
