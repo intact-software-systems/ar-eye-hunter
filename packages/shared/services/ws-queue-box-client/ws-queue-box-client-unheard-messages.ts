@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
+import { ALWaitingMessages } from '../../alm/inbound/live-value/al-waiting-messages.ts';
 import { toError } from '../../resilience/to-error.ts';
-import { WsQueueBoxClientWaitingMessages } from './ws-queue-box-client-waiting-messages.ts';
 
 export namespace WsQueueBoxClientUnheardMessages {
     export interface Dependencies {
@@ -20,12 +20,12 @@ export namespace WsQueueBoxClientUnheardMessages {
  */
 export class WsQueueBoxClientUnheardMessages {
     private readonly dependencies: WsQueueBoxClientUnheardMessages.Dependencies;
-    private readonly unheard: WsQueueBoxClientWaitingMessages;
+    private readonly unheard: ALWaitingMessages;
     private handingOver = Promise.resolve();
 
     constructor(dependencies: WsQueueBoxClientUnheardMessages.Dependencies) {
         this.dependencies = dependencies;
-        this.unheard = new WsQueueBoxClientWaitingMessages(dependencies.expiryClock);
+        this.unheard = new ALWaitingMessages(dependencies.expiryClock);
     }
 
     keep(message: ALMessage): void {

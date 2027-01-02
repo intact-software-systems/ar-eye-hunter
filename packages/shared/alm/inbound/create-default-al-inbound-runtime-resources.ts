@@ -2,12 +2,14 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '../al-runtime-stores.ts';
+import { DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS } from '../ALStoreRetention.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type {
     ALInboundMessageRuntime,
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
 } from './al-inbound-message-runtime.ts';
+import { ALNewestLiveValues } from './live-value/al-newest-live-values.ts';
 
 export interface DefaultALInboundRuntimeResourceInput {
     readonly selfPeerId: string;
@@ -37,6 +39,8 @@ export function createDefaultALInboundRuntimeResources(
         storageHealth: stores.storageHealth,
         createStorageRecovery: stores.createStorageRecovery,
         volatileStores: input.volatileStores,
+        newestLiveValues: input.volatileStores?.newestLiveValues ??
+            new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS),
         effectWorkerId: `al-inbound:${crypto.randomUUID()}`,
         effectPreparation: {
             newControlId,

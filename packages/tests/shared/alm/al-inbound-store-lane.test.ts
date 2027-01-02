@@ -7,6 +7,7 @@ import { toALFrozenMulticastMessage, toALMissingRecipientsMessage } from '@share
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import {
     AL_VOLATILE_STORE_EVICTION_INTERVAL_MS,
+    DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS,
     normalizeALRuntimeStoreRetention
 } from '@shared/alm/ALStoreRetention.ts';
 import {
@@ -18,6 +19,7 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
+import { ALNewestLiveValues } from '@shared/alm/inbound/live-value/al-newest-live-values.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -319,7 +321,8 @@ function createObservedInboundPairs(): ObservedInboundPairs {
         }),
         workQueue: backend.workQueue,
         evictExpired,
-        budget: undefined
+        budget: undefined,
+        newestLiveValues: new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS)
     };
     return {
         durable: { backend: durable.backend as InMemoryAdmissionBackend, stores: durable.stores },
