@@ -417,7 +417,7 @@ describe('the lobby', () => {
         expect(racer.text).toContain('Anyone here can start.');
         expect(racer.text).toContain('Warm-up');
         racer.press('Start race');
-        expect(racer.start).toHaveBeenCalledOnce();
+        expect(racer.asked).toEqual(['start']);
         racer.show({ refusal: 'players-missing' });
         expect(racer.text).toContain('The race did not start. Try again.');
         racer.show({ status: 'opening', canStart: false, refusal: null });
@@ -436,7 +436,7 @@ describe('the lobby', () => {
         expect(racer.button('Play again')).toBeUndefined();
         racer.show({ canPlayAgain: true });
         racer.press('Play again');
-        expect(racer.playAgain).toHaveBeenCalledOnce();
+        expect(racer.asked).toEqual(['play-again']);
         racer.show({ isConnected: false });
         expect(racer.canPress('Play again')).toBe(false);
     });
@@ -463,7 +463,7 @@ describe('the end', () => {
         racer.show({ status: 'agreed', canPlayAgain: true });
         expect([...racer.container.querySelectorAll('ol b')].map((rank) => rank.textContent)).toEqual(['1', '2']);
         racer.press('Play again');
-        expect(racer.playAgain).toHaveBeenCalledOnce();
+        expect(racer.asked).toEqual(['play-again']);
         racer.show({ isConnected: false });
         expect(racer.canPress('Play again')).toBe(false);
         for (const options of [{ seat: 2, isCourt: true }, { seat: null, isWatching: true }]) {
@@ -487,7 +487,7 @@ describe('the end', () => {
         expect(visitor.button(again)).toBeUndefined();
         visitor.show({ canPlayAgain: true });
         visitor.press(again);
-        expect(visitor.playAgain).toHaveBeenCalledOnce();
+        expect(visitor.asked).toEqual(['play-again']);
     });
 
     it('speaks of a confirmed result only in a court, and of different results everywhere', () => {

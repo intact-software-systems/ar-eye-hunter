@@ -60,7 +60,10 @@ function compose(field: HTMLInputElement, type: 'compositionstart' | 'compositio
 }
 
 it('credits only committed readings, once, and ignores cancellations and commits after closure', () => {
-    const onWord = vi.fn();
+    let completedWords = 0;
+    const onWord = () => {
+        completedWords += 1;
+    };
     const props = {
         language: 'ja',
         course: 'ja-kana',
@@ -70,10 +73,10 @@ it('credits only committed readings, once, and ignores cancellations and commits
     const field = renderRace(props);
     compose(field, 'compositionstart');
     edit(field, 'しま', 'insertCompositionText');
-    expect(onWord).not.toHaveBeenCalled();
+    expect(completedWords).toBe(0);
     compose(field, 'compositionend');
     expect(field.value).toBe('');
-    expect(onWord).not.toHaveBeenCalled();
+    expect(completedWords).toBe(0);
 
     compose(field, 'compositionstart');
     edit(field, 'シマ', 'insertCompositionText');
@@ -81,17 +84,20 @@ it('credits only committed readings, once, and ignores cancellations and commits
     compose(field, 'compositionend', 'シマ');
     edit(field, 'シマ', 'insertFromComposition');
     expect(field.value).toBe('');
-    expect(onWord).toHaveBeenCalledOnce();
+    expect(completedWords).toBe(1);
 
     compose(field, 'compositionstart');
     edit(field, 'しま', 'insertCompositionText');
     renderRace({ ...props, word: null });
     compose(field, 'compositionend', 'しま');
-    expect(onWord).toHaveBeenCalledOnce();
+    expect(completedWords).toBe(1);
 });
 
 it('keeps an alternate spelling and focus through a menu language change and accepts corrections', () => {
-    const onWord = vi.fn();
+    let completedWords = 0;
+    const onWord = () => {
+        completedWords += 1;
+    };
     const word = { ...island, target: 'shima', accepted: ['shima', 'sima'], points: 5 };
     const props = {
         language: 'en',
@@ -110,13 +116,16 @@ it('keeps an alternate spelling and focus through a menu language change and acc
     edit(field, 'si', 'deleteContentBackward');
     edit(field, 'sima');
     edit(field, ' ');
-    expect(onWord).toHaveBeenCalledOnce();
+    expect(completedWords).toBe(1);
     expect(field.value).toBe('');
     expect(document.activeElement).toBe(field);
 });
 
 it('inserts Norwegian keys at a selection and keeps the draft private on paste, drop or autofill', () => {
-    const onWord = vi.fn();
+    let completedWords = 0;
+    const onWord = () => {
+        completedWords += 1;
+    };
     const field = renderRace({
         language: 'nb',
         course: 'nb',
@@ -134,7 +143,7 @@ it('inserts Norwegian keys at a selection and keeps the draft private on paste, 
     expect(field.value).toBe('bø');
     expect(document.activeElement).toBe(field);
     edit(field, 'bølge');
-    expect(onWord).toHaveBeenCalledOnce();
+    expect(completedWords).toBe(1);
 });
 
 it('offers repeatable practice with local feedback', () => {

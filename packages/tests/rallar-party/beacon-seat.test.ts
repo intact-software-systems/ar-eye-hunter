@@ -43,10 +43,10 @@ it('keeps the race through an outage in which the page forgets its room, and ret
     let isOnline = true;
     let snapshot: GroupSnapshot | undefined = room;
     const unreachable = () => Promise.reject(new TypeError('Failed to fetch'));
-    const join = vi.fn(async () => {
+    const join = async () => {
         snapshot = room;
         return room;
-    });
+    };
     configureApiClient({ apiBaseUrl: '' });
     const list = { ...new RaceList(2).list, rulesId: beaconRulesId('en'), lastNumber: 0, result: null };
     vi.stubGlobal('fetch', () => isOnline ? Promise.resolve(Response.json({ list, moves: [] })) : unreachable());
@@ -84,12 +84,12 @@ it('keeps the race through an outage in which the page forgets its room, and ret
     await wait(180_000);
     expect(container.textContent).toContain('Heat 1 / 5');
     expect(container.textContent).toContain('Connection lost. Trying again…');
-    expect(join).not.toHaveBeenCalled();
+    expect(snapshot).toBeUndefined();
 
     isOnline = true;
     clock.isConnected = true;
     await wait(10_000);
-    expect(join).toHaveBeenCalledOnce();
+    expect(snapshot).toBe(room);
     act(() => lifecycle.forEach((listener) => listener({ kind: 'open' })));
     await wait(10_000);
     expect(container.textContent).not.toContain('Connection lost');

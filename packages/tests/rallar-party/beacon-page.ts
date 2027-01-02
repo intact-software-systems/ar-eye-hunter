@@ -81,8 +81,8 @@ export interface BeaconPageOptions {
 export class BeaconPage {
     readonly container = document.createElement('div');
     readonly played: { readonly value: ApiJsonValue; readonly atEpochMs: number; }[] = [];
-    readonly start = vi.fn();
-    readonly playAgain = vi.fn();
+    /** What the player asked the match for. */
+    readonly asked: ('start' | 'play-again')[] = [];
     private readonly root = createRoot(this.container);
     private readonly browser: BeaconBrowser;
     private readonly race: RaceList;
@@ -200,8 +200,8 @@ export class BeaconPage {
             },
             deal: () => {},
             pass: () => {},
-            start: this.start,
-            playAgain: this.playAgain,
+            start: () => this.asked.push('start'),
+            playAgain: () => this.asked.push('play-again'),
             reconnect: null,
             seatEnd
         }));
