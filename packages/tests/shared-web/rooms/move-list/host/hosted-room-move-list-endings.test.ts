@@ -25,13 +25,14 @@ describe('a hand-over that the app stops', () => {
         await play(room, ['ada', 'ben'], [1, 2]);
         const controller = new AbortController();
         room.carry = ({ to }) => to === 'ben' ? [] : [10];
+        void room.browser('ada').append(3, 'move 3');
         const handOver = room.browser('ada').list.handOver({ principalId: 'ben', signal: controller.signal });
         handOver.catch(() => {});
         await room.advance(1_000);
         controller.abort(STOPPED);
         room.carry = () => [10];
         await expect(room.answer(handOver)).rejects.toBe(STOPPED);
-        await expectStillHosted(room, 2);
+        await expectStillHosted(room, 3);
     });
 
     it('ends just before the appointment changes', async () => {

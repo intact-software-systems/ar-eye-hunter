@@ -183,14 +183,9 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
 
     // Game apps
-    // API-v1 hosts Checkers with the same rules and match contracts as Table.
+    // API-v1 reads Checkers' public description for the settings of Game Night.
     {
-        paths: [
-            /^apps\/rallar-table\/public-description\.ts$/u,
-            /^apps\/rallar-table\/server\/checkers-court\.ts$/u,
-            /^apps\/rallar-table\/src\/checkers\/(?:checkers|is-position|movement)\.ts$/u,
-            /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u
-        ],
+        paths: [/^apps\/rallar-table\/(?:public-description|src\/games)\.ts$/u],
         lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
     },
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },

@@ -21,14 +21,6 @@ export namespace RoomMoveListPlace {
             /** Until when a host that lost its connection may return; null when no host is awaited. */
             readonly hostReturnsByEpochMs: number | null;
         }
-        /** The host played and left, so this list takes no more moves. Another list may be opened. */
-        | {
-            readonly status: 'ended';
-            readonly place: 'host';
-            readonly reason: 'host-left';
-            readonly list: RoomMoveList;
-            readonly moves: readonly RoomMoveList.Move[];
-        }
         /**
          * The host's list contradicts what this browser saw accepted: `lostMoves` are not in it. This page shows it until
          * another list opens or the host gets them back. It is not stored, so after a reload the host's list is `current`.

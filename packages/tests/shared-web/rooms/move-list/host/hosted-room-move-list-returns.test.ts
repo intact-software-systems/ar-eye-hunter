@@ -88,23 +88,6 @@ describe('a host that asks again', () => {
 });
 
 describe('a browser that returns to a host with an older copy', () => {
-    it('gives the host the end of the game that the host did not hear of', async () => {
-        const room = await openRoom(['ada', 'ben']);
-        await play(room, ['ada', 'ben'], [1, 2]);
-        const adaTab = room.vanish('ada');
-        await room.advance(75_000);
-        expect(room.browser('ben').last.status).toBe('ended');
-        const benTab = room.vanish('ben');
-        room.return('ada', adaTab);
-        await room.advance(75_000);
-        expect(room.hostName).toBe('ada');
-        room.return('ben', benTab);
-        await room.advance(8_000);
-        for (const name of ['ada', 'ben']) {
-            expect(room.browser(name).last).toMatchObject({ status: 'ended', list: { lastNumber: 2 } });
-        }
-    });
-
     it('gives the host the moves that the host lacks while the host has taken no change', async () => {
         const { room, tab } = await openShorterList();
         room.return('ben', tab);
