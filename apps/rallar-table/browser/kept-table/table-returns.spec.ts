@@ -146,10 +146,9 @@ test('the library hides a private table when the time of its seat is over by the
     await expect(late.getByRole('button', { name: 'Play with friends' })).toBeVisible();
     await late.waitForTimeout(1000);
     await expect(continueButton(late)).toHaveCount(0);
-    await late.close();
-    const corrected = await host.newPage();
-    await corrected.goto('/');
-    await expect(continueButton(corrected)).toBeVisible({ timeout: 15000 });
+    await late.clock.setSystemTime(Date.now());
+    await late.reload();
+    await expect(continueButton(late)).toBeVisible({ timeout: 15000 });
     await host.close();
 });
 

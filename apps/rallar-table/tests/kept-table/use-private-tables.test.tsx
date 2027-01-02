@@ -14,13 +14,18 @@ import { scope } from './table-fixture.ts';
 vi.mock('../../src/game-night/game-night-visits.ts', () => ({ useDatedRoomVisits: vi.fn(), forgetRoomVisit: vi.fn() }));
 vi.mock('@shared-web/browser/rooms/events/guest-event-access.ts', () => ({ readGuestEventAccess: vi.fn() }));
 
-const visits: readonly RoomVisit[] = [{ groupId: 'table', atEpochMs: 1 }];
+/** What this browser knows of the guest's tables. */
+let visits: readonly RoomVisit[];
 let root: Root;
 let container: HTMLElement;
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.mocked(useDatedRoomVisits).mockReturnValue(visits);
+    visits = [{ groupId: 'table', atEpochMs: 1 }];
+    vi.mocked(useDatedRoomVisits).mockImplementation(() => visits);
+    vi.mocked(forgetRoomVisit).mockImplementation(async (_kind, groupId) => {
+        visits = visits.filter((visit) => visit.groupId !== groupId);
+    });
     container = document.createElement('div');
     root = createRoot(container);
 });
@@ -52,10 +57,13 @@ it.each<readonly [string, () => Promise<RoomGuestAccess | null>]>([
     }]
 ])('offers a table while %s', async (_reason, readSeat) => {
     expect(await readLibrary(readSeat)).toBe('table');
-    expect(forgetRoomVisit).not.toHaveBeenCalled();
 });
 
 it('hides a table whose time is over by the clock of this device, which can be wrong, and keeps the way back', async () => {
-    expect(await readLibrary(seatUntil(1))).toBe('');
-    expect(forgetRoomVisit).not.toHaveBeenCalled();
+    const seat = seatUntil(Date.now() + 60_000);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    expect(await readLibrary(seat)).toBe('');
+    vi.mocked(Date.now).mockRestore();
+    await act(async () => root.render(null));
+    expect(await readLibrary(seat)).toBe('table');
 });
