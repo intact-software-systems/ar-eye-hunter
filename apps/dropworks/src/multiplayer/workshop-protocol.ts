@@ -12,7 +12,18 @@ import type { DrawingInk } from '../drawing/ink.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 /** Peers must understand the same board keys, drawing rules and packet shapes to share a round. */
-export const WORKSHOP_PROTOCOL = 7;
+export const WORKSHOP_PROTOCOL = 8;
+
+/**
+ * Whom a packet is for, and which of its sender's packets it is. RTC offers a packet to every peer of the page's rooms,
+ * so each packet names its room and seats; builds of different protocols read each other's envelope.
+ */
+export interface WorkshopEnvelope {
+    readonly roomRef: GroupRef;
+    readonly recipientPeerIds: readonly string[];
+    /** The copies of one packet carry the same number, and no other packet of this sender does. */
+    readonly sendNumber: number;
+}
 
 export namespace WorkshopPacket {
     /** A guest asks the host for the state of its join; the host answers with state or a pulse. */
@@ -55,14 +66,12 @@ export namespace WorkshopPacket {
     export interface Incompatible {
         readonly type: 'incompatible';
         readonly directorEpoch: number;
-        readonly recipient: string;
     }
 
     /** A stroke a player is drawing now; null clears it. */
     export interface Preview {
         readonly type: 'preview';
         readonly directorEpoch: number;
-        readonly roomRef: GroupRef;
         readonly epoch: number;
         readonly number: number;
         readonly stroke: DrawingInk | null;
@@ -71,15 +80,14 @@ export namespace WorkshopPacket {
     export interface Motion {
         readonly type: 'motion';
         readonly directorEpoch: number;
-        readonly roomRef: GroupRef;
         readonly epoch: number;
         readonly number: number;
         readonly motion: WorldMotion;
     }
 
-    /** Packets that ride the WebSocket channel only and carry the round. */
+    /** Packets that carry the round. */
     export type Control = Hello | Action | State | Pulse | Incompatible;
-    /** Short-lived packets that prefer RTC. */
+    /** Packets that show what moves now; the next one makes up for a lost one. */
     export type Live = Preview | Motion;
 
     /** `other-protocol-hello` is the one packet from another build the host answers. */
@@ -139,8 +147,15 @@ export function decodeWorkshopPacket(value: unknown): Either<WorkshopPacket.Reje
     return packet === undefined ? Either.ofLeft('malformed-packet') : Either.ofRight(packet);
 }
 
-export function isWorkshopLivePacket(packet: WorkshopPacket): packet is WorkshopPacket.Live {
-    return packet.type === 'preview' || packet.type === 'motion';
+export function decodeWorkshopEnvelope(value: unknown): WorkshopEnvelope | undefined {
+    if (!isApiJsonObject(value)) {
+        return undefined;
+    }
+    const roomRef = decodeRoomRef(value.roomRef);
+    const { recipientPeerIds, sendNumber } = value;
+    return roomRef !== undefined && isStringList(recipientPeerIds) && isSafeInteger(sendNumber)
+        ? { roomRef, recipientPeerIds, sendNumber }
+        : undefined;
 }
 
 function decodePacketByType(value: ApiJsonObject, directorEpoch: number): WorkshopPacket | undefined {
@@ -156,9 +171,7 @@ function decodePacketByType(value: ApiJsonObject, directorEpoch: number): Worksh
         case 'pulse':
             return decodePulse(value, directorEpoch);
         case 'incompatible':
-            return typeof value.recipient === 'string'
-                ? { type: 'incompatible', directorEpoch, recipient: value.recipient }
-                : undefined;
+            return { type: 'incompatible', directorEpoch };
         case 'preview':
             return decodePreview(value, directorEpoch);
         case 'motion':
@@ -213,18 +226,16 @@ function decodeRoundState(value: unknown): WorkshopRound.State | undefined {
 
 function decodePreview(value: ApiJsonObject, directorEpoch: number): WorkshopPacket.Preview | undefined {
     const { epoch, number, stroke } = value;
-    const roomRef = decodeRoomRef(value.roomRef);
     const ink = stroke === null ? null : decodeDrawingInk(stroke).right;
-    return roomRef !== undefined && isSafeInteger(epoch) && isSafeInteger(number) && ink !== undefined
-        ? { type: 'preview', directorEpoch, roomRef, epoch, number, stroke: ink }
+    return isSafeInteger(epoch) && isSafeInteger(number) && ink !== undefined
+        ? { type: 'preview', directorEpoch, epoch, number, stroke: ink }
         : undefined;
 }
 
 function decodeMotion(value: ApiJsonObject, directorEpoch: number): WorkshopPacket.Motion | undefined {
     const { epoch, number, motion } = value;
-    const roomRef = decodeRoomRef(value.roomRef);
-    return roomRef !== undefined && isSafeInteger(epoch) && isSafeInteger(number) && isWorldMotion(motion)
-        ? { type: 'motion', directorEpoch, roomRef, epoch, number, motion }
+    return isSafeInteger(epoch) && isSafeInteger(number) && isWorldMotion(motion)
+        ? { type: 'motion', directorEpoch, epoch, number, motion }
         : undefined;
 }
 

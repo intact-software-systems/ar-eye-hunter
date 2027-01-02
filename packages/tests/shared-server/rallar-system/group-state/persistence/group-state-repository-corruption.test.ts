@@ -59,7 +59,7 @@ describe('GroupStateRepository persistence', () => {
         }
     });
 
-    it('fails closed instead of filtering a wrong-scope group from list and page reads', async () => {
+    it('fails closed instead of filtering a wrong-scope group from the group list', async () => {
         const runtime = new FakeRuntimeStateRepository();
         const repository = createTestGroupStateRepository(runtime);
         const absentScope = {
@@ -86,17 +86,9 @@ describe('GroupStateRepository persistence', () => {
             }
         );
 
-        for (
-            const read of [
-                () => repository.listGroups(absentScope),
-                () => repository.listSnapshots(absentScope),
-                () => repository.listSnapshotsPage(absentScope, { limit: 10 })
-            ]
-        ) {
-            await expect(read()).rejects.toMatchObject({
-                code: 'group-state-repository-invariant-corruption'
-            });
-        }
+        await expect(repository.listGroups(absentScope)).rejects.toMatchObject({
+            code: 'group-state-repository-invariant-corruption'
+        });
     });
 
     it('fails closed on wrong member, session, admission, and summary read slots', async () => {

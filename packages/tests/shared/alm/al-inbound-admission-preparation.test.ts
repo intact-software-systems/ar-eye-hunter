@@ -39,6 +39,8 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS } from '@shared/alm/ALStoreRetention.ts';
+import { ALNewestLiveValues } from '@shared/alm/inbound/live-value/al-newest-live-values.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { restoreInboundWritesOnRetention, toInboundTestCompetingCommit } from './inbound-runtime-test-fixture.ts';
 
@@ -700,6 +702,7 @@ function createRuntimeDependencies(stores: ALInboundRuntimeStores): ALInboundMes
         storageHealth: undefined,
         createStorageRecovery: undefined,
         volatileStores: undefined,
+        newestLiveValues: new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS),
         carrier: 'ws',
         orderingObserver: 'addressed',
         planIncomingMessage,

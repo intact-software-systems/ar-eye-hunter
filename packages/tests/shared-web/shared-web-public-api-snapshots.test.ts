@@ -58,6 +58,15 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         expected: { values: ['RallarRoomMoveList'], types: [], starExports: [], namespaceExports: [] }
     },
     {
+        filePath: 'packages/shared-web/browser/rooms/move-list/turn-alerts/room-turn-alerts.ts',
+        expected: {
+            values: ['RoomTurnAlerts', 'disableRoomTurnAlerts', 'enableRoomTurnAlerts'],
+            types: [],
+            starExports: [],
+            namespaceExports: []
+        }
+    },
+    {
         filePath: 'packages/shared-web/browser/rooms/move-list/rallar-room-match.ts',
         expected: { values: ['RallarRoomMatch', 'createRallarRoomMatch'], types: [], starExports: [], namespaceExports: [] }
     },
@@ -615,7 +624,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
     {
         filePath: 'packages/shared-web/browser/rallar-realtime.ts',
         expected: {
-            values: ['DEFAULT_REALTIME_DATA_CHANNEL_LANE', 'sendRoomRealtimeWithWsTopUp'],
+            values: ['DEFAULT_REALTIME_DATA_CHANNEL_LANE', 'sendRoomRealtimeAndWs', 'sendRoomRealtimeWithWsTopUp'],
             types: [
                 'RallarRealtimeBinarySendInput',
                 'RallarRealtimeFacade',

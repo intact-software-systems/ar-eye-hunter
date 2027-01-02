@@ -8,7 +8,7 @@ import type { GroupRetentionService } from './group-retention-service.ts';
 import { isGroupRetirementDue } from './is-group-retirement-due.ts';
 
 export interface StartGroupRetentionReconciliationInput {
-    readonly repository: Pick<GroupStateRepository, 'listGroupsPage'>;
+    readonly repository: Pick<GroupStateRepository, 'listGroupsPage' | 'listPurgeDueGroups'>;
     readonly enqueue: (command: GroupRetentionService.Command) => Promise<void>;
     readonly timers: Timers;
     readonly now: () => number;
@@ -21,7 +21,7 @@ interface RetentionScanCursor {
     afterKey: string | null;
 }
 
-/** One bounded page per run; stop cancels the next run and drains the current one before returning. */
+/** The rooms past their purge time and one page of all rooms per run, both bounded; stop cancels the next run and drains the current one before returning. */
 export function startGroupRetentionReconciliation(input: StartGroupRetentionReconciliationInput): () => Promise<void> {
     if (!Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 500) {
         throw new TypeError('Retention page size must be an integer from 1 through 500');
@@ -42,18 +42,18 @@ async function reconcileGroupRetention(
     cursor: RetentionScanCursor,
     stopping: AbortSignal
 ): Promise<void> {
-    const page = await input.repository.listGroupsPage({
-        limit: input.pageSize,
-        ...(cursor.afterKey === null ? {} : { afterKey: cursor.afterKey })
-    });
-    if (stopping.aborted) {
-        return;
-    }
     const nowEpochMs = input.now();
+    const [purgeDue, page] = await Promise.all([
+        input.repository.listPurgeDueGroups(nowEpochMs, input.pageSize),
+        input.repository.listGroupsPage({
+            limit: input.pageSize,
+            ...(cursor.afterKey === null ? {} : { afterKey: cursor.afterKey })
+        })
+    ]);
     // Every process names the same command for a room and interval, so the inbox keeps one of them.
     const observedAtEpochMs = nowEpochMs - nowEpochMs % input.intervalMs;
     const requestId = `retention-scan-${observedAtEpochMs}`;
-    for (const group of page.groups) {
+    for (const group of [...purgeDue, ...page.groups]) {
         if (stopping.aborted) {
             return;
         }
@@ -64,10 +64,8 @@ async function reconcileGroupRetention(
     cursor.afterKey = page.nextKey;
 }
 
-/** An active room's row does not say whether someone is present, so only its command can tell. */
+/** An active temporary room's row does not say whether someone is present, so only its command can tell. */
 function mayGroupRetentionBeDue(group: Group, nowEpochMs: number): boolean {
-    if (readGroupRetentionState(group.metadata) === null) {
-        return false;
-    }
-    return group.status === 'active' || isGroupRetirementDue(group, nowEpochMs);
+    return isGroupRetirementDue(group, nowEpochMs) ||
+        (group.status === 'active' && readGroupRetentionState(group.metadata) !== null);
 }

@@ -1,5 +1,6 @@
 import { Either } from '@shared/resilience/Either.ts';
 
+import type { WorkshopDrawing } from '../workshop-drawing.ts';
 import type { WorkshopCommand } from '../workshop-protocol.ts';
 import type { WorkshopRole } from '../workshop-role.ts';
 import type { WorkshopTransport } from '../workshop-transport.ts';
@@ -7,8 +8,9 @@ import type { WorkshopTransport } from '../workshop-transport.ts';
 export namespace WorkshopGuestCommands {
     export interface Dependencies {
         /** The appointment whose host the commands are sent to. */
-        readonly directorEpoch: number;
+        readonly director: WorkshopDrawing.Director;
         readonly transport: Pick<WorkshopTransport, 'sendControl'>;
+        readonly signal: AbortSignal;
     }
 }
 
@@ -39,11 +41,16 @@ export class WorkshopGuestCommands {
     resend(): void {
         const pending = this.commands.values().next().value;
         if (pending !== undefined) {
-            this.dependencies.transport.sendControl({
-                type: 'action',
-                directorEpoch: this.dependencies.directorEpoch,
-                command: pending.command
-            }, undefined);
+            const { director, transport, signal } = this.dependencies;
+            transport.sendControl(
+                {
+                    type: 'action',
+                    directorEpoch: director.epoch,
+                    command: pending.command
+                },
+                [director.sessionId],
+                signal
+            );
         }
     }
 

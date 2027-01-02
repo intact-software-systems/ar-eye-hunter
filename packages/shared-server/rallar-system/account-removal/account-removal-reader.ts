@@ -24,6 +24,7 @@ import { FRIENDS_PROFILE_NAMESPACE, friendsProfileKey } from '../friends/friends
 import { decodeFriendsProfileRead } from '../friends/friends-repository.ts';
 import { MATCHMAKING_ACCOUNTS_NAMESPACE } from '../matchmaking/matchmaking-storage-codec.ts';
 import { PARTY_ACCOUNTS_NAMESPACE } from '../parties/persistence/party-account.ts';
+import { ROOM_TURN_ALERTS_NAMESPACE } from '../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import { readAccountPersonalDocuments } from './account-personal-documents.ts';
 import type { AccountRemovalAuthorityRead } from './account-removal-authority.ts';
 import type { CloseAccountCommand, EraseAccountPageCommand } from './account-removal-command.ts';
@@ -195,13 +196,20 @@ export class AccountRemovalReader {
     private async readRows(user: PersistedAuthUser, nowEpochMs: number): Promise<AccountRowsRead> {
         const { clientId } = user;
         const keySuffix = `:principal=${encodeURIComponent(clientId)}`;
-        const scoped = [PARTY_ACCOUNTS_NAMESPACE, MATCHMAKING_ACCOUNTS_NAMESPACE, CLIENT_STATE_PRINCIPALS_NAMESPACE];
-        const [parties = [], searches = [], principals = []] = await this.readSelections(scoped.map((namespace) => ({
-            selectorId: namespace,
-            kind: 'suffix',
-            namespace,
-            keySuffix
-        })));
+        const scoped = [
+            PARTY_ACCOUNTS_NAMESPACE,
+            MATCHMAKING_ACCOUNTS_NAMESPACE,
+            CLIENT_STATE_PRINCIPALS_NAMESPACE,
+            ROOM_TURN_ALERTS_NAMESPACE
+        ];
+        const [parties = [], searches = [], principals = [], turnAlerts = []] = await this.readSelections(
+            scoped.map((namespace) => ({
+                selectorId: namespace,
+                kind: 'suffix',
+                namespace,
+                keySuffix
+            }))
+        );
         const devices = await this.readSelections(
             principals.flatMap(({ key }) =>
                 [CLIENT_STATE_SESSIONS_NAMESPACE, CLIENT_STATE_INSTANCES_NAMESPACE].map((namespace) => ({
@@ -219,7 +227,7 @@ export class AccountRemovalReader {
         ]);
         return {
             rows: {
-                before: [...devices.flat(), ...parties, ...searches, ...principals, ...own.flat()],
+                before: [...devices.flat(), ...parties, ...searches, ...turnAlerts, ...principals, ...own.flat()],
                 last: await this.readLastRows(user)
             },
             stillNamed: isAccountStillNamed({ parties, searches }, nowEpochMs)

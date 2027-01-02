@@ -174,6 +174,12 @@ const budgetedEntries: readonly BundleBoundary[] = [
         brotliBudgetKiB: budgetFor('browser/rooms/move-list/rallar-room-move-list.ts')
     },
     {
+        label: 'browser/rooms/move-list/turn-alerts/room-turn-alerts.ts',
+        entry: 'packages/shared-web/browser/rooms/move-list/turn-alerts/room-turn-alerts.ts',
+        output: 'room-turn-alerts.min.js',
+        brotliBudgetKiB: budgetFor('browser/rooms/move-list/turn-alerts/room-turn-alerts.ts')
+    },
+    {
         label: 'browser/rooms/directory/rallar-room-directory.ts',
         entry: 'packages/shared-web/browser/rooms/directory/rallar-room-directory.ts',
         output: 'rallar-room-directory.boundary.min.js',
@@ -277,6 +283,7 @@ describe('shared-web browser bundle boundaries', () => {
         'browser/parties/rallar-party.ts',
         'browser/rooms/move/rallar-room-move.ts',
         'browser/rooms/move-list/rallar-room-move-list.ts',
+        'browser/rooms/move-list/turn-alerts/room-turn-alerts.ts',
         'browser/rooms/entry/rallar-room-entry.ts',
         'browser/rooms/recent-rooms/rallar-recent-rooms.ts',
         'browser/rooms/directory/rallar-room-directory.ts'

@@ -29,6 +29,22 @@ describe('the arrivals a WS client holds until a consumer takes them', () => {
         expect(session.mostAtOnce).toBe(1);
     });
 
+    it('let a live value that comes meanwhile pass them', async () => {
+        const session = createHeldArrivals();
+        const first = createArrival('first');
+        const live: ALMessage = {
+            ...createArrival('live'),
+            delivery: { reliability: 'best-effort', ack: 'none' },
+            qos: { durability: { algo: 'volatile' }, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'pose' } } }
+        };
+        await session.held.accept(first);
+
+        session.consumes = () => true;
+        const released = session.held.release();
+        expect((await session.held.accept(live)).right).toEqual({ kind: 'admitted' });
+        await released;
+    });
+
     it('stay held while another kind is let in, and one that fails does not stop the next', async () => {
         const errors = captureConsoleErrors();
         const session = createHeldArrivals();

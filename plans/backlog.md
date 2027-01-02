@@ -1294,7 +1294,8 @@ fault that was only read before building its repair.
   next copy, and the wait for that copy doubles while the socket is closed. Measured when the first copy of an offer came after 2 s; with the first
   wait of 3 s (D1504) it may take longer, which is not measured. [run: D1427]
 - The WebSocket top-up that Grumpy Town and Dropworks share still stores each of its values on the server. It sends them best-effort and not as
-  a `live` channel, so the server does not pass them on directly as it does `live` values (D1521). Done when the top-up sends through a `live`
+  a `live` channel, so the server does not pass them on directly as it does `live` values (D1521), and the receiving page
+  still queues them (D1527). Done when the top-up sends through a `live`
   channel and both games play as before. [read in code, not run]
 - Room rows that name the connection they were written for, so that a session's old socket is refused them, as client rows do (D1154, "Client rows now, room next").
   Two releases, readers first (D1140): room presence accepts an optional connection number, then presence writes it and room rows and room CRDT rows carry it
@@ -1883,8 +1884,8 @@ fault that was only read before building its repair.
   [run: local runs of 2026-12-24, by the session of #1342]
 - Grumpy Town carries its checkpoint as a string inside a string: it stringifies the snapshot
   (`apps/grumpy-town/src/match/agreement/match-snapshot.ts`) and then the whole frame
-  (`apps/grumpy-town/src/match/realtime/town-match-transport.ts`) before the platform adds its own
-  two levels. Sending the frame as a value removes the app's levels; the "all four levels" row
+  (`apps/grumpy-town/src/match/realtime/town-match-transport.ts`) before the platform
+  sends it. Sending the frame as a value removes the app's levels; the "all four levels" row
   that slice 1 of `plans/active/rallar-wire.md` derives is the target. Outside that plan by ruling
   (2026-12-23). The snapshot digest is taken over the snapshot text, so the change has to keep
   what the digest covers. [read in code, not run]

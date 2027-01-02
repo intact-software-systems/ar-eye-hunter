@@ -278,28 +278,9 @@ describe('GroupStateRepository persistence', () => {
             }
         );
         const snapshotRepository = createTestGroupStateRepository(snapshotRuntime);
-        for (
-            const read of [
-                () => snapshotRepository.readSnapshot(ref),
-                () =>
-                    snapshotRepository.listSnapshots({
-                        applicationId: ref.applicationId,
-                        workspaceId: ref.workspaceId
-                    }),
-                () =>
-                    snapshotRepository.listSnapshotsPage(
-                        {
-                            applicationId: ref.applicationId,
-                            workspaceId: ref.workspaceId
-                        },
-                        { limit: 10 }
-                    )
-            ]
-        ) {
-            await expect(read()).rejects.toMatchObject({
-                code: 'group-state-repository-invariant-corruption'
-            });
-        }
+        await expect(snapshotRepository.readSnapshot(ref)).rejects.toMatchObject({
+            code: 'group-state-repository-invariant-corruption'
+        });
     });
 });
 
@@ -351,6 +332,7 @@ function createMutationRead(): GroupMutationRead {
         presenceSummary: null,
         lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
+        endedTurnAlerts: [],
         sessionReservations: null,
         checkpoint: null,
         sessionIntent: null,

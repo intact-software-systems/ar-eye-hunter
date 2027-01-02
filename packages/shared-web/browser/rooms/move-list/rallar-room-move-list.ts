@@ -48,6 +48,11 @@ export namespace RallarRoomMoveList {
         readonly value: ApiJsonValue;
         /** What the move says about this seat's own share of a deal. Every member can read it. */
         readonly proof?: RoomShareProof;
+        /**
+         * The seats that wait for this move. The server tells each of them that is away, on the devices it enabled with
+         * `enableRoomTurnAlerts`. A list in the host's browser refuses them with `alerts-need-server`.
+         */
+        readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
     /** The server shuffles the values and gives every seat the same number of them. */
@@ -88,8 +93,11 @@ export class RallarRoomMoveList {
         return this.change({ action: 'open', ...opening }, 'opened', { requestId, signal });
     }
 
-    append({ requestId, signal, ...move }: RallarRoomMoveList.AppendInput): RallarRoomMoveList.Answer<'appended'> {
-        return this.change({ action: 'append', ...move }, 'appended', { requestId, signal });
+    append(
+        { requestId, signal, alertSeats = [], ...move }: RallarRoomMoveList.AppendInput
+    ): RallarRoomMoveList.Answer<'appended'> {
+        const alerted = alertSeats.length === 0 ? {} : { alertSeats };
+        return this.change({ action: 'append', ...move, ...alerted }, 'appended', { requestId, signal });
     }
 
     /** Deals hidden values. Only a list on the server takes it. */

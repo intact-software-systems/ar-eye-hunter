@@ -7,7 +7,7 @@ import type { GroupMutationCommand, GroupMutationRead } from '../mutation/group-
 export function requiresGroupLobbyRead(command: GroupMutationCommand, read: GroupMutationRead, lobbyDefault: boolean): boolean {
     if (read.idempotency) return false;
     if (command.operation === 'createGroup') {
-        return read.expiredGroupEntry !== null || (command.input.roomLobby === undefined ? lobbyDefault : command.input.roomLobby !== null);
+        return command.input.roomLobby === undefined ? lobbyDefault : command.input.roomLobby !== null;
     }
     if (command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'configure') return true;
     if (!read.group || !readRoomLobbyPolicy(read.group.value.metadata)) return false;

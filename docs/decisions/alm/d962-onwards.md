@@ -7364,7 +7364,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1120
 
 - Date: 2026-12-20
-- Status: In force; amended by D1129
+- Status: In force; amended by D1129, D1527
 - Question: #1195 round 14 rulings. Four questions ruled by the maintainer, each relayed (R-A2 from
   the previous owner's hand-over, Q1 to Q3 by the analysis session through the orchestrator); two
   decisions first made overnight (O1, O2), then ruled by the maintainer in person on 2026-12-20; and
@@ -7921,7 +7921,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1237
 
 - Date: 2026-12-23
-- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Status: In force; amended by D1530. Decided by the coordinating session under delegation, not by the maintainer.
 - Question: when Grumpy Town's players have no direct (RTC) connection, the server never delivers about 17%
   of the host's checkpoint messages, and a round can pause although nobody left. What should give way?
 - Cause: the server takes 20 sends a second from one player, with a burst of 40 and a floor of 2 a second
@@ -10906,7 +10906,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1168
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1530
 - Other entries: D1163 (the lost drawing whose test runs showed the slow saves).
 - Question, as the coordinating session relayed it: "How should Dropworks send its own small control
   messages (a guest's regular "I'm here", a player's commands, the host's round state)?", with the

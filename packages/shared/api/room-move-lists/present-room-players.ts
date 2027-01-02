@@ -44,6 +44,16 @@ export function isPresentRoomPlayer(
             resolveRoomGuestSeat({ roomRef, clientId: principalId, sessionId }, snapshot, nowEpochMs) !== 'expired');
 }
 
+/** Whether this principal is one of the players of an open room, present or not. */
+export function isOpenRoomPlayer(snapshot: GroupSnapshot, principalId: PrincipalId, nowEpochMs: number): boolean {
+    const { status, expiresAtEpochMs } = snapshot.group;
+    return status === 'active' && (expiresAtEpochMs === null || expiresAtEpochMs > nowEpochMs) &&
+        snapshot.members.some((member) =>
+            member.principalId === principalId && member.status === 'active' &&
+            isRoomPlayer(snapshot, member, nowEpochMs)
+        );
+}
+
 function isRoomPlayer({ group }: GroupSnapshot, member: GroupMember, nowEpochMs: number): boolean {
     return !isGroupSpectator(member) &&
         !(hasOffCourtOrganizer(group) && member.principalId === group.ownerPrincipalId) &&

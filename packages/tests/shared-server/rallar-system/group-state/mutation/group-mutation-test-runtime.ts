@@ -197,6 +197,7 @@ export function createGroupAuthorityRead(
         presenceSummary: null,
         lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
+        endedTurnAlerts: [],
         sessionReservations: null,
         checkpoint: null,
         sessionIntent: null,

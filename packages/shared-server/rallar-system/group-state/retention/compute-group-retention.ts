@@ -3,11 +3,16 @@ import type { AuditStamp, Group } from '@shared/api/group-types.ts';
 import { computeRuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import { groupStateUpdateGroupDescriptor } from '../persistence/aggregate/group-aggregate-write-descriptors.ts';
+import { isGroupPurgeDue } from '../policy/group-lifecycle-policy.ts';
 import { computeEmptyGroupLifetime, type GroupRetentionObservation } from './compute-empty-group-lifetime.ts';
-import { computeGroupRetentionWrite, toGroupRetentionReceipt } from './compute-group-retention-write.ts';
+import {
+    computeGroupRetentionWrite,
+    toGroupRetentionReceipt,
+    type GroupRetirementReason
+} from './compute-group-retention-write.ts';
 import { GROUP_DOCUMENT_PAGE_SIZE } from './group-document-page-size.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
-import { isGroupRetirementDue, type EndedGroup } from './is-group-retirement-due.ts';
+import { isGroupRetirementDue } from './is-group-retirement-due.ts';
 
 const RETENTION_REASON = 'temporary-room-retention';
 
@@ -20,12 +25,12 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
         return { outcome: 'absent', receipt: null };
     }
     const group = stored.value;
-    const policy = readGroupRetentionState(group.metadata);
-    if (policy === null) {
-        return noChange(read, group);
+    if (isGroupRetirementDue(group, read.attemptAtEpochMs)) {
+        return computeGroupRetirement(read, stored.entry, group);
     }
-    if (group.status !== 'active') {
-        return computeEndedGroupRetention(read, stored.entry, group);
+    const policy = readGroupRetentionState(group.metadata);
+    if (policy === null || group.status !== 'active') {
+        return noChange(read, group);
     }
     const lifetime = computeEmptyGroupLifetime(read.authority, policy, read.attemptAtEpochMs);
     if (lifetime !== 'expired') {
@@ -34,7 +39,7 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
             ? noChange(read, group)
             : computeGroupRetentionWrite(read, updateObservation(read, group, lifetime), RETENTION_REASON);
     }
-    const audit = retentionAudit(read);
+    const audit = retentionAudit(read, RETENTION_REASON);
     return computeGroupRetentionWrite(read, {
         ...group,
         status: 'archived',
@@ -46,14 +51,11 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
     }, RETENTION_REASON);
 }
 
-function computeEndedGroupRetention(
+function computeGroupRetirement(
     read: GroupRetentionService.Read,
     entry: RuntimeStateEntry,
-    group: EndedGroup
+    group: Group
 ): GroupRetentionService.Computed {
-    if (!isGroupRetirementDue(group, read.attemptAtEpochMs)) {
-        return noChange(read, group);
-    }
     if (read.documents.length > GROUP_DOCUMENT_PAGE_SIZE) {
         return {
             outcome: 'document-page',
@@ -62,13 +64,15 @@ function computeEndedGroupRetention(
             documents: read.documents.slice(0, GROUP_DOCUMENT_PAGE_SIZE)
         };
     }
+    const reason = isGroupPurgeDue({ group, nowEpochMs: read.attemptAtEpochMs }) ? 'room-purge-time' : RETENTION_REASON;
+    const audit = retentionAudit(read, reason);
     return computeGroupRetentionWrite(read, {
         ...group,
         status: 'deleted',
-        deleted: group.status === 'deleted' ? group.deleted : retentionAudit(read),
+        deleted: group.status === 'deleted' ? group.deleted : audit,
         snapshotVersion: group.snapshotVersion + 1,
-        updated: retentionAudit(read)
-    }, RETENTION_REASON);
+        updated: audit
+    }, reason);
 }
 
 function noChange(read: GroupRetentionService.Read, group: Group): GroupRetentionService.Computed {
@@ -93,15 +97,15 @@ function updateObservation(
         },
         snapshotVersion: group.snapshotVersion + 1,
         metadataVersion: group.metadataVersion + 1,
-        updated: retentionAudit(read)
+        updated: retentionAudit(read, RETENTION_REASON)
     };
 }
 
-function retentionAudit(read: GroupRetentionService.Read): AuditStamp {
+function retentionAudit(read: GroupRetentionService.Read, reason: GroupRetirementReason): AuditStamp {
     return {
         atEpochMs: read.attemptAtEpochMs,
         actor: { kind: 'service', serviceId: read.ingress.serviceId },
-        reason: RETENTION_REASON,
+        reason,
         traceId: read.traceId,
         requestId: read.ingress.command.requestId
     };
