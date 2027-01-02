@@ -5,14 +5,15 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { gameNightNavigation } from '../../src/game-night/game-night-navigation.ts';
 import { HeldTable } from '../../src/kept-table/held-table.ts';
-import { withdrawTurnAlerts } from '../../src/kept-table/turn-alerts/withdraw-turn-alerts.ts';
 import type { TableRoom } from '../../src/table-room.ts';
 import { checkers, chess, scope, tableOf } from './table-fixture.ts';
 
+/** The tables whose notifications this page no longer counts as on. */
+const forgotten = vi.hoisted((): string[] => []);
 vi.mock('../../src/kept-table/turn-alerts/withdraw-turn-alerts.ts', () => ({
-    withdrawTurnAlerts: vi.fn(),
-    forgetTurnAlerts: async () => {},
-    endTurnAlerts: async () => {}
+    forgetTurnAlerts: async (groupId: string) => {
+        forgotten.push(groupId);
+    }
 }));
 
 /** What the server learned, in its order. */
@@ -22,6 +23,7 @@ let held: HeldTable;
 
 beforeEach(() => {
     told = [];
+    forgotten.length = 0;
     isReachable = true;
     held = new HeldTable();
     vi.spyOn(rallar, 'session').mockReturnValue({ clientId: 'ada' } as ReturnType<typeof rallar.session>);
@@ -101,11 +103,44 @@ it('closes the room that a friend left behind', async () => {
     expect(told).toEqual(['archived']);
 });
 
-it('turns the notifications off while the player still has the seat', async () => {
-    vi.mocked(withdrawTurnAlerts).mockImplementationOnce(async (groupId) => {
-        told.push('silent about ' + groupId);
+it('counts the notifications as on until the table has ended', async () => {
+    held.hold(openTable(), true);
+    isReachable = false;
+    await expect(held.end('table')).rejects.toThrow('offline');
+    expect(forgotten).toEqual([]);
+    isReachable = true;
+    await held.end('table');
+    expect(forgotten).toEqual(['table']);
+});
+
+it('forgets the notifications of a room that a friend left behind', async () => {
+    held.hold(openTable(), true);
+    held.close();
+    await held.leave();
+    expect(forgotten).toEqual(['table']);
+});
+
+it.each(['the end arrives', 'the end fails'])('lets go of a table only after its end, when %s', async (outcome) => {
+    const answer = Promise.withResolvers<void>();
+    vi.mocked(rallar.rooms.archive).mockImplementation(async () => {
+        await answer.promise;
+        told.push('archived');
+        return tableOf();
     });
     held.hold(openTable(), true);
-    await held.end('table');
-    expect(told).toEqual(['silent about table', 'archived']);
+    const ending = held.end('table').catch(() => {});
+    let hasLeft = false;
+    const leaving = held.leave().then(() => {
+        hasLeft = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect([hasLeft, told]).toEqual([false, []]);
+    if (outcome === 'the end arrives') {
+        answer.resolve();
+    }
+    else {
+        answer.reject(new Error('offline'));
+    }
+    await Promise.all([ending, leaving]);
+    expect(told).toEqual([outcome === 'the end arrives' ? 'archived' : 'disconnected']);
 });

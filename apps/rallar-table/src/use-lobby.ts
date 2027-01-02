@@ -7,7 +7,8 @@ import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
-import { HeldTable } from './kept-table/held-table.ts';
+import type { TableEnding } from './kept-table/end-table.tsx';
+import type { HeldTable } from './kept-table/held-table.ts';
 import { resumeTable } from './kept-table/resume-table.ts';
 import { toTableRefusal } from './kept-table/table-refusal.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
@@ -22,6 +23,9 @@ import {
 import { useLobbySession } from './use-lobby-session.ts';
 
 export interface LobbyLifecycle {
+    readonly held: HeldTable;
+    /** Back to the library. */
+    leave(): void;
     /** The page now runs as a guest instead of the stored login. */
     becameGuest(): void;
     /** The lobby is gone, and its table and guest session have been left. */
@@ -31,14 +35,13 @@ export interface LobbyLifecycle {
 /** Runs an action of the page and shows the message when it fails. */
 type LobbyRun = (action: (signal: AbortSignal) => Promise<void>, message: string) => void;
 
-export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
+export function useLobby({ held, leave, becameGuest, closed }: LobbyLifecycle) {
     const [user, setUser] = useState<string>();
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
     const [table, setTable] = useState<TableRoom>();
     // The library of this page reads the running tables again after each try to open one.
     const [attempt, setAttempt] = useState(0);
-    const [held] = useState(() => new HeldTable());
     const { lifetime, pending } = useLobbySession({ held, closed, setUser, setBusy, setError, open });
     function open({ left, right }: Either<string, TableRoom>) {
         const isShown = !lifetime.signal.aborted;
@@ -72,7 +75,26 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
         setUser(undefined);
         open(Either.ofLeft('Your sign-in has ended. Sign in to continue this game.'));
     }
-    return { user, busy, error, table, attempt, held, ...entry, ...account, signedOut, clearError: () => setError('') };
+    /** Rejects when it could not. A player who already left can be at another table by now, and stays there. */
+    async function endTable(ending: TableEnding) {
+        await held.end(ending);
+        if (!lifetime.signal.aborted) {
+            leave();
+        }
+    }
+    return {
+        user,
+        busy,
+        error,
+        table,
+        attempt,
+        ...entry,
+        ...account,
+        signedOut,
+        endTable,
+        closeTable: () => held.close(),
+        clearError: () => setError('')
+    };
 }
 
 interface TableEntryPort extends Pick<LobbyLifecycle, 'becameGuest'> {
@@ -119,6 +141,7 @@ interface AccountEntryPort extends Pick<TableEntryPort, 'run' | 'open'> {
 
 function useAccountEntry({ run, setUser, setError, open }: AccountEntryPort) {
     const [asksInvitationCode, setAsksInvitationCode] = useState(false);
+    const [isSigningOut, setSigningOut] = useState(false);
 
     function login(form: FormData, register: boolean) {
         run(async (signal) => {
@@ -138,14 +161,18 @@ function useAccountEntry({ run, setUser, setError, open }: AccountEntryPort) {
     }
 
     function signOut() {
-        run(async (signal) => {
-            await logout(signal);
-            if (!signal.aborted) {
+        setSigningOut(true);
+        run(async () => {
+            try {
+                await logout();
                 setUser(undefined);
+            }
+            finally {
+                setSigningOut(false);
             }
         }, 'Sign out failed.');
     }
-    return { asksInvitationCode, login, signOut };
+    return { asksInvitationCode, login, signOut, isSigningOut };
 }
 
 function entryFailure(request: FormData | TableRoom['game'] | OpenTable) {

@@ -87,15 +87,24 @@ export function useTapLeavesTable(groupId: string, leave: () => void): void {
 /** The player decides, because this screen cannot come back as it is. */
 export function TappedTableChoice({ open }: { open(visit: FriendVisit): void; }) {
     const tapped = useContext(TappedTableContext);
-    if (!tapped?.visit) {
-        return null;
-    }
-    const { visit, dismiss } = tapped;
+    const visit = tapped?.visit;
     return (
-        <section className="page" aria-label="Your friend has played">
-            <p role="status">Your friend has played in Checkers. Opening that game ends what is on this screen.</p>
-            <button className="primary" onClick={() => open(visit)}>Open Checkers</button>
-            <button onClick={dismiss}>Not now</button>
+        <section className={visit && 'page'} aria-label={visit && 'Your friend has played'}>
+            {/* A screen reader announces only what comes into a region that is already there. */}
+            <div aria-live="polite">
+                {visit && (
+                    <p>
+                        Your friend has played in Checkers. Opening that game leaves this screen. An unfinished game
+                        here ends.
+                    </p>
+                )}
+            </div>
+            {visit && (
+                <>
+                    <button className="primary" onClick={() => open(visit)}>Open Checkers</button>
+                    <button onClick={tapped.dismiss}>Not now</button>
+                </>
+            )}
         </section>
     );
 }

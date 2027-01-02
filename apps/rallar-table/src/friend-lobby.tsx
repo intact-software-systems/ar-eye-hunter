@@ -12,6 +12,7 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
+import { HeldTable } from './kept-table/held-table.ts';
 import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { useRunningTables } from './kept-table/running-tables.ts';
 import { TappedTableChoice, TappedTableContext, useTapOpensTable } from './kept-table/turn-alerts/tapped-table.tsx';
@@ -41,12 +42,14 @@ export function FriendLobby(props: LobbyProps) {
     const [leaving, setLeaving] = useState(false);
     const [guest, setGuest] = useState(() => !!gameNightNavigation.friendTable?.privateSeat);
     const [closed] = useState(() => Promise.withResolvers<void>());
+    const [held] = useState(() => new HeldTable());
     const tapped = useContext(TappedTableContext);
     // Only a fresh page brings the stored login back. It loads before the player can open anything else.
     function leave() {
         if (guest) {
             setLeaving(true);
-            const limit = new Promise((resolve) => setTimeout(resolve, longestLeaveMs));
+            // The reload would cut an end short that the server does not have yet.
+            const limit = held.settle().then(() => new Promise((resolve) => setTimeout(resolve, longestLeaveMs)));
             void Promise.race([closed.promise, limit]).then(() =>
                 tapped?.visit
                     ? gameNightNavigation.reopenAtTable(tapped.visit)
@@ -59,16 +62,13 @@ export function FriendLobby(props: LobbyProps) {
     }
     useTapOpensTable(ended !== undefined && !leaving, leave);
     if (leaving) {
-        return (
-            <main className="page lobby">
-                <p role="status">Leaving the table…</p>
-            </main>
-        );
+        return <Departure status="Leaving the table…" />;
     }
     if (!ended) {
         return (
             <ActiveLobby
                 {...props}
+                held={held}
                 leave={leave}
                 becameGuest={() => setGuest(true)}
                 closed={closed.resolve}
@@ -86,7 +86,16 @@ export function FriendLobby(props: LobbyProps) {
     );
 }
 
-interface ActiveLobbyProps extends LobbyProps, LobbyLifecycle {
+/** Nothing can be opened here until it is over. */
+function Departure({ status }: { readonly status: string; }) {
+    return (
+        <main className="page lobby">
+            <p role="status">{status}</p>
+        </main>
+    );
+}
+
+interface ActiveLobbyProps extends Omit<LobbyProps, 'leave'>, LobbyLifecycle {
     readonly onEnd: (ended: EndedTable) => void;
 }
 
@@ -101,7 +110,11 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const selected = table?.game ?? invitation?.game ?? game;
     const Kept = selected && resolveKeptBoard(selected);
     const running = useRunningTables(user, lobby.attempt);
-    useTapOpensTable(!table && !busy, props.leave);
+    // While the lobby has no connection it is busy, and says why. Leaving loses nothing then.
+    useTapOpensTable(!table && !link && (!busy || error !== ''), props.leave);
+    if (lobby.isSigningOut) {
+        return <Departure status="Signing out…" />;
+    }
     if (table && Kept) {
         return <KeptLobbyTable {...props} Kept={Kept} table={table} lobby={lobby} />;
     }
@@ -118,6 +131,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                 isInvalid={!!link && !invitation && !privateLink}
                 error={error}
             />
+            {!table && link && <TappedTableChoice open={props.leave} />}
             {!table && !busy && <ContinueButtons tables={running.tables} open={lobby.resume} />}
             <fieldset disabled={busy}>
                 {!table && !invitation && (
@@ -177,21 +191,18 @@ function useTableLink(opened: string, clearError: () => void): TableLink {
 interface KeptLobbyTableProps extends Pick<ActiveLobbyProps, 'leave' | 'onEnd'> {
     readonly Kept: NonNullable<ReturnType<typeof resolveKeptBoard>>;
     readonly table: TableRoom;
-    readonly lobby: Pick<ReturnType<typeof useLobby>, 'held' | 'signedOut'>;
+    readonly lobby: Pick<ReturnType<typeof useLobby>, 'endTable' | 'closeTable' | 'signedOut'>;
 }
 
-function KeptLobbyTable({ Kept, table, lobby: { held, signedOut }, leave, onEnd }: KeptLobbyTableProps) {
+function KeptLobbyTable({ Kept, table, lobby, leave, onEnd }: KeptLobbyTableProps) {
     return (
         <Kept
             table={table}
             leave={leave}
-            signedOut={signedOut}
-            endTable={async (ending) => {
-                await held.end(ending);
-                leave();
-            }}
+            signedOut={lobby.signedOut}
+            endTable={lobby.endTable}
             onEnd={(ended) => {
-                if (held.close()) {
+                if (lobby.closeTable()) {
                     onEnd(ended);
                 }
             }}

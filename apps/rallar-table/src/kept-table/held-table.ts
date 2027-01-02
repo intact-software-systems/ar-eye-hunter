@@ -6,12 +6,13 @@ import { leaveTable, type TableRoom } from '../table-room.ts';
 import { endKeptTable } from './end-kept-table.ts';
 import type { TableEnding } from './end-table.tsx';
 import { resolveKeptBoard } from './kept-table.ts';
-import { endTurnAlerts, forgetTurnAlerts, withdrawTurnAlerts } from './turn-alerts/withdraw-turn-alerts.ts';
+import { forgetTurnAlerts } from './turn-alerts/withdraw-turn-alerts.ts';
 
 /** The table of a lobby, and what becomes of it when the player leaves the page. */
 export class HeldTable {
     private table: TableRoom | undefined;
     private onLeave: 'close' | 'keep' | 'ended' = 'close';
+    private ending: Promise<void> | undefined;
 
     /**
      * A game that the room keeps stays from here on, also before the friend came. `isShown` is false when the player left
@@ -32,16 +33,13 @@ export class HeldTable {
         }
         // The room tells this page of its own departure as it does of the friend's.
         this.onLeave = 'ended';
-        const { groupId } = this.table.room.roomRef;
-        await withdrawTurnAlerts(groupId);
-        try {
-            await endKeptTable(this.table, ending);
-        }
-        catch (error) {
-            this.onLeave = 'keep';
-            throw error;
-        }
-        await forgetTurnAlerts(groupId);
+        this.ending = this.endTable(this.table, ending);
+        await this.ending;
+    }
+
+    /** Waits for an end that is on its way, whatever comes of it. */
+    async settle(): Promise<void> {
+        await this.ending?.catch(() => undefined);
     }
 
     /** False when this page ends the table itself. Otherwise leaving the page also closes what the friend left behind. */
@@ -50,13 +48,11 @@ export class HeldTable {
             return false;
         }
         this.onLeave = 'close';
-        if (this.table) {
-            void endTurnAlerts(this.table.room.roomRef.groupId);
-        }
         return true;
     }
 
     async leave(): Promise<void> {
+        await this.settle();
         if (!this.table) {
             return;
         }
@@ -65,12 +61,26 @@ export class HeldTable {
             await rallar.disconnect();
             return;
         }
+        const { groupId } = this.table.room.roomRef;
         if (this.table.temporary) {
-            await forgetRoomVisit('friend-table', this.table.room.roomRef.groupId);
+            await forgetRoomVisit('friend-table', groupId);
         }
         if (this.onLeave === 'close') {
             await leaveTable(this.table);
+            await forgetTurnAlerts(groupId);
         }
+    }
+
+    /** The seat takes the consent for the notifications with it, so the page forgets them only after the end. */
+    private async endTable(table: TableRoom, ending: TableEnding): Promise<void> {
+        try {
+            await endKeptTable(table, ending);
+        }
+        catch (error) {
+            this.onLeave = 'keep';
+            throw error;
+        }
+        await forgetTurnAlerts(table.room.roomRef.groupId);
     }
 }
 

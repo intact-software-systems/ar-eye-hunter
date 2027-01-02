@@ -21,31 +21,23 @@ export async function turnOffTurnAlerts(groupId: string): Promise<void> {
     await forgetTurnAlerts(groupId);
 }
 
-/** Before the player leaves the table. Never keeps the player there: leaving also withdraws the consent of a seat. */
-export async function withdrawTurnAlerts(groupId: string): Promise<void> {
-    try {
-        if (await (await openTurnAlertRooms()).get(groupId) !== undefined) {
-            await turnOffTurnAlerts(groupId);
-        }
-    }
-    catch {
-        console.warn('Could not turn off the notifications of a table');
-    }
-}
-
-/** Before the account signs out, which by itself ends no consent. A table that failed keeps its mark for the next time. */
-export async function withdrawAccountTurnAlerts(): Promise<void> {
-    const account = rallar.session()?.clientId;
+/**
+ * Turns off what the signed-in player turned on, before a sign-in ends that no departure from the room ends. Never keeps
+ * the player waiting for more than the limit. A table that failed keeps its mark for the next time.
+ */
+export async function withdrawTurnAlerts(): Promise<void> {
+    const player = rallar.session()?.clientId;
     const rooms = await openTurnAlertRooms().then((store) => store.getEntries()).catch(() => []);
     await Promise.all(
-        rooms.filter(([, principalId]) => principalId === account).map(([groupId]) => withdrawTurnAlerts(groupId))
+        rooms.filter(([, principalId]) => principalId === player).map(async ([groupId]) => {
+            try {
+                await turnOffTurnAlerts(groupId);
+            }
+            catch {
+                console.warn('Could not turn off the notifications of a table');
+            }
+        })
     );
-}
-
-/** The table ended elsewhere. The server can still hold a message about the friend's last move. */
-export async function endTurnAlerts(groupId: string): Promise<void> {
-    await withdrawTurnAlerts(groupId);
-    await forgetTurnAlerts(groupId);
 }
 
 /** The seat is gone, and the server's consent with it. */

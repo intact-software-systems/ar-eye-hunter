@@ -3,6 +3,7 @@ import { createRoomGuestSecret } from '@shared-web/browser/rooms/entry/redeem-gu
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 
+import { withdrawTurnAlerts } from '../kept-table/turn-alerts/withdraw-turn-alerts.ts';
 import type { TableRoom } from '../table-room.ts';
 
 /** Ends the player's guest session, also when the server refuses the rest. */
@@ -33,4 +34,6 @@ async function closeRoom(room: TableRoom['room']) {
     if (failed) {
         throw failed.reason;
     }
+    // The host stays a member of the room, and a last move of the friend can still be on its way to this device.
+    await withdrawTurnAlerts();
 }
