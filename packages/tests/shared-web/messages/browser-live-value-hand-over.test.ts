@@ -74,7 +74,7 @@ function openPage(neighbours: readonly string[]): Page {
     const runtime = createDefaultOutboundTestRuntime({
         carrier: 'rtc',
         queueEngine: engine,
-        volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({})),
+        volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
         settlements: (settlement) => deliveries.record(settlement),
         planOutgoingMessage: (msg) => ({
             msg,
