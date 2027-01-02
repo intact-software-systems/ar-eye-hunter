@@ -12,7 +12,7 @@ import { readRoomGuestSession } from '../../../../packages/shared-server/http/ro
 import { toEventCourtGuestCredential } from '../../../../packages/shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
-import { eventGames } from './event-games.ts';
+import { eventGames } from '../../fixtures/event-games.ts';
 import { openRound, startReferee } from './round-table.ts';
 
 const lobby = { applicationId: 'rallar-game-night', workspaceId: 'default', groupId: 'night' };

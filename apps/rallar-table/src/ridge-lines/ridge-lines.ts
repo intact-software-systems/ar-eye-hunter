@@ -1,12 +1,18 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { nextOrder } from '../party/round-order.ts';
 import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
-import { ridgeLinesMetadata } from './ridge-lines-metadata.ts';
-import { computeIncome, computeSupply, sites, trails, type Post } from './trails.ts';
+import {
+    computeIncome,
+    computeSupply,
+    sites,
+    trails,
+    type Post
+} from './trails.ts';
 
 export type Action = number;
 export interface Position<S extends number = number> extends TurnState<S> {
@@ -16,7 +22,7 @@ export interface Position<S extends number = number> extends TurnState<S> {
     readonly last: number;
 }
 export const ridgeLines: PartyGame<Position, Action, Position> = {
-    ...ridgeLinesMetadata,
+    ...serverGames.ridgeLines,
     colours: coloursForSeats,
     rules: (count) => createRidgeLines(Array.from({ length: count }, (_, seat) => seat)),
     view: (position) => position,
@@ -34,7 +40,7 @@ export function toRidgeAction(move: string): Action | undefined {
 
 export function createRidgeLines<S extends number>(seats: readonly S[]): TableRules<Position<S>, Action> {
     return {
-        ...ridgeLinesMetadata,
+        ...serverGames.ridgeLines,
         initial() {
             const board = sites.map((_, site) =>
                 site < seats.length ? { owner: site, strength: 1 } : { owner: -1, strength: 0 }

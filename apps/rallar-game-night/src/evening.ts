@@ -13,8 +13,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import type { NightGame } from '../../rallar-table/src/game-night/round.ts';
-import { isEventGame } from '../../rallar-table/src/game-night/table-layout.ts';
+import { isEventGame, type NightGame } from '../../rallar-table/public-description.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {

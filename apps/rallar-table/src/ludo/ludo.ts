@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { ludoGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { rollDie } from '../roll-die.ts';
 import type {
@@ -23,7 +23,7 @@ export const lane = 51;
 export const pass = -1;
 export const colours = ['Ruby', 'Jade', 'Gold', 'Ocean'] as const;
 export const ludo: PartyGame<Position, number, Position> = {
-    ...ludoGame,
+    ...serverGames.ludo,
     colours(count) {
         return Array.from({ length: count }, (_, seat) => colours[corner(count, seat)]);
     },
@@ -45,7 +45,7 @@ export function createLudo<S extends number>(
     const count = seats.length;
     const names = ludo.colours(count);
     return {
-        ...ludoGame,
+        ...serverGames.ludo,
         initial() {
             return { side: seats[0], die: roll(), pawns: seats.map(() => [-1, -1, -1, -1]) };
         },

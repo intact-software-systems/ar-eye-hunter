@@ -1,6 +1,7 @@
 import { computeShuffledOrder } from '../../../../packages/shared/random/compute-shuffled-order.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
@@ -10,7 +11,6 @@ import type {
     TableRules,
     TurnState
 } from '../table-match.ts';
-import { festivalFacesMetadata } from './festival-faces-metadata.ts';
 
 export type Mask = readonly number[];
 export type Action = 'hide' | Mask;
@@ -33,7 +33,7 @@ export interface View<S extends number = number> extends PublicBoard<S> {
 
 export const squares = Array.from({ length: 25 }, (_, index) => index);
 export const festivalFaces: PartyGame<Position, Action, View> = {
-    ...festivalFacesMetadata,
+    ...serverGames.festivalFaces,
     colours: coloursForSeats,
     rules: (count) => createFestivalFaces(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
@@ -47,7 +47,7 @@ export function createFestivalFaces<S extends number>(
     dealMasks: () => readonly Mask[] = shuffle
 ): TableRules<Position<S>, Action> {
     return {
-        ...festivalFacesMetadata,
+        ...serverGames.festivalFaces,
         initial: () => ({
             side: seats[0],
             deal: dealMasks(),

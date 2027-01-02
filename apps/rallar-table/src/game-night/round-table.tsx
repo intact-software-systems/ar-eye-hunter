@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { nightGames } from '../../public-description.ts';
 import { BackgammonBoard } from '../backgammon/backgammon-board.tsx';
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import type { View } from '../battleship/battleship.ts';
@@ -35,7 +36,6 @@ import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
 import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
 import { XiangqiBoard } from '../xiangqi/xiangqi-board.tsx';
 import {
-    nightGames,
     timeExpired,
     type PublicPositions,
     type RoundView

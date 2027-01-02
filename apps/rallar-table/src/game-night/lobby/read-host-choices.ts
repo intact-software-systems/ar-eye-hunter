@@ -1,9 +1,10 @@
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
+import { isEventGame } from '../../../public-description.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import type { GameNightChoices } from '../pending-creation.ts';
 import { nightTitle } from '../round.ts';
-import { isEventGame, matchedNight } from '../table-layout.ts';
+import { matchedNight } from '../table-layout.ts';
 
 export function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;

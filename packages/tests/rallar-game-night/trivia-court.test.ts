@@ -10,7 +10,7 @@ import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-ev
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { resolveNightDestination } from '../../../apps/rallar-game-night/night-activities.ts';
-import { eventGames } from '../../../apps/rallar-table/tests/game-night/event-games.ts';
+import { eventGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
 
 const lobby = { applicationId: 'rallar-game-night', workspaceId: 'default', groupId: 'lobby' };
 const court = { groupId: 'party', activity: 'trivia', capacity: 6, availableSeats: 0, occurrence: 2 };

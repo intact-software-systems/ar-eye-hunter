@@ -4,8 +4,8 @@ import {
     useState
 } from 'react';
 
+import { stigespillGames } from '../../public-description.ts';
 import { BoardViewport } from '../board/board-viewport.tsx';
-import { stigespillGames } from '../party/games.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
     colours,

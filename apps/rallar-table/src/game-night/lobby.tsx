@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { nightGames } from '../../public-description.ts';
 import { NextGameNight } from '../tournament/reuse-roster.tsx';
 import { ActiveLobby } from './active-lobby.tsx';
 import {
@@ -16,7 +17,6 @@ import type { GameNightChoices } from './pending-creation.ts';
 import {
     activityNames,
     clockLabel,
-    nightGames,
     turnSeconds
 } from './round.ts';
 import { tableLayouts } from './table-layout.ts';

@@ -3,11 +3,8 @@ import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-seria
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '../../../packages/shared/resilience/timing/schedule-at-deadline.ts';
 
-import {
-    turnSeconds,
-    type NightGame,
-    type RoundView
-} from '../src/game-night/round.ts';
+import type { NightGame } from '../public-description.ts';
+import { turnSeconds, type RoundView } from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
 import { completedTurn, computeRoundAction } from './compute-round-action.ts';
 import type { EveningScores } from './evening-scores.ts';

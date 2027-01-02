@@ -1,8 +1,12 @@
-import { assert, expect, it } from 'vitest';
+import {
+    assert,
+    expect,
+    it
+} from 'vitest';
 
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import type { NightGame } from '../../../src/game-night/round.ts';
+import type { NightGame } from '../../../public-description.ts';
 import { tournamentFinishes } from '../../persistence/tournament-finishes.ts';
 import { mockDice } from '../../tournament/replay/mock-dice.ts';
 import {

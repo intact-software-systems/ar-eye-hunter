@@ -4,8 +4,7 @@ import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts'
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { roomGuestAccessMode } from '../../../packages/shared/api/room-guests/access.ts';
 
-import type { NightGame } from '../src/game-night/round.ts';
-import { isEventGame } from '../src/game-night/table-layout.ts';
+import { isEventGame, type NightGame } from '../public-description.ts';
 import { scope } from '../src/table-participants.ts';
 import {
     readActivePlayer,

@@ -1,7 +1,11 @@
 import { lazy } from 'react';
 
-import { publicDescription as checkers } from '../public-description.ts';
-import { festivalFacesMetadata } from './festival-faces/festival-faces-metadata.ts';
+import {
+    goGames,
+    publicDescription as checkers,
+    serverGames,
+    stigespillGames
+} from '../public-description.ts';
 import {
     backgammonGame,
     chessGame,
@@ -14,27 +18,6 @@ import {
     shogiGame,
     xiangqiGame
 } from './games.ts';
-import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
-import { lanternCaseMetadata } from './lantern-case/lantern-case-metadata.ts';
-import { mistPatrolMetadata } from './mist-patrol/mist-patrol-metadata.ts';
-import { nightMarketMetadata } from './night-market/night-market-metadata.ts';
-import {
-    battleshipGame,
-    blackHoleGame,
-    chineseCheckersGame,
-    dominoesGame,
-    go13Game,
-    go19Game,
-    goGame,
-    goGames,
-    ludoGame,
-    stigespillGames,
-    sugorokuGame
-} from './party/games.ts';
-import { ridgeLinesMetadata } from './ridge-lines/ridge-lines-metadata.ts';
-import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
-import { waypointsMetadata } from './waypoints/waypoints-metadata.ts';
-import { wordFerriesMetadata } from './word-ferries/word-ferries-metadata.ts';
 
 export const catalogue = [
     {
@@ -116,7 +99,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./mancala/friend-match.tsx')).FriendMatch }))
     },
     {
-        ...ludoGame,
+        ...serverGames.ludo,
         image: '/ludo.webp',
         category: 'Strategy',
         duration: '20–40 min',
@@ -126,7 +109,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./ludo/friend-match.tsx')).FriendMatch }))
     },
     {
-        ...chineseCheckersGame,
+        ...serverGames.chineseCheckers,
         image: '/chinese-checkers.webp',
         category: 'Strategy',
         duration: '20–40 min',
@@ -140,7 +123,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./chinese-checkers/friend-match.tsx')).FriendMatch }))
     },
     {
-        ...battleshipGame,
+        ...serverGames.battleship,
         image: '/battleship.webp',
         category: 'Strategy',
         duration: '15–30 min',
@@ -150,7 +133,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./battleship/friend-match.tsx')).FriendMatch }))
     },
     {
-        ...dominoesGame,
+        ...serverGames.dominoes,
         image: '/dominoes.webp',
         category: 'Strategy',
         duration: '10–20 min',
@@ -159,7 +142,7 @@ export const catalogue = [
         load: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesGame })),
         friend: lazy(async () => ({ default: (await import('./dominoes/friend-match.tsx')).FriendMatch }))
     },
-    goEntry(goGame),
+    goEntry(serverGames.go),
     {
         ...hexGame,
         image: '/hex.webp',
@@ -180,7 +163,7 @@ export const catalogue = [
         load: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiGame })),
         friend: lazy(async () => ({ default: (await import('./shogi/friend-match.tsx')).FriendMatch }))
     },
-    goEntry(go13Game),
+    goEntry(serverGames.go13),
     {
         ...xiangqiGame,
         image: '/xiangqi.webp',
@@ -191,9 +174,9 @@ export const catalogue = [
         load: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiGame })),
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
-    goEntry(go19Game),
+    goEntry(serverGames.go19),
     {
-        ...mistPatrolMetadata,
+        ...serverGames.mistPatrol,
         image: '/mist-patrol.svg',
         category: 'Strategy',
         duration: '5–15 min',
@@ -203,7 +186,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).FriendMatch }))
     },
     {
-        ...festivalFacesMetadata,
+        ...serverGames.festivalFaces,
         image: '/festival-faces.svg',
         category: 'Memory',
         duration: '5–10 min',
@@ -217,7 +200,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./festival-faces/festival-faces-game.tsx')).FriendMatch }))
     },
     {
-        ...ridgeLinesMetadata,
+        ...serverGames.ridgeLines,
         image: '/ridge-lines.svg',
         category: 'Strategy',
         duration: '10–15 min',
@@ -227,7 +210,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).FriendMatch }))
     },
     {
-        ...nightMarketMetadata,
+        ...serverGames.nightMarket,
         image: '/night-market.svg',
         category: 'Economy',
         duration: '10–15 min',
@@ -237,7 +220,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).FriendMatch }))
     },
     {
-        ...waypointsMetadata,
+        ...serverGames.waypoints,
         image: '/waypoints.svg',
         category: 'Journey',
         duration: '10–15 min',
@@ -247,7 +230,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).FriendMatch }))
     },
     {
-        ...lanternCaseMetadata,
+        ...serverGames.lanternCase,
         image: '/lantern-case.svg',
         category: 'Deduction',
         duration: '10–15 min',
@@ -257,7 +240,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).FriendMatch }))
     },
     {
-        ...wordFerriesMetadata,
+        ...serverGames.wordFerries,
         image: '/word-ferries.svg',
         category: 'Words',
         duration: '10–15 min',
@@ -267,7 +250,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).FriendMatch }))
     },
     {
-        ...signalRunsMetadata,
+        ...serverGames.signalRuns,
         image: '/signal-runs.svg',
         category: 'Strategy',
         duration: '10–15 min',
@@ -277,7 +260,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).FriendMatch }))
     },
     {
-        ...harborTilesMetadata,
+        ...serverGames.harborTiles,
         image: '/harbor-tiles.svg',
         category: 'Strategy',
         duration: '5–10 min',
@@ -288,7 +271,7 @@ export const catalogue = [
     },
     ...stigespillGames.map(stigespillEntry),
     {
-        ...sugorokuGame,
+        ...serverGames.sugoroku,
         image: '/sugoroku.svg',
         category: 'Race',
         duration: '5–10 min',
@@ -298,7 +281,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).FriendMatch }))
     },
     {
-        ...blackHoleGame,
+        ...serverGames.blackHole,
         image: '/black-hole.svg',
         category: 'Strategy',
         duration: '5–10 min',

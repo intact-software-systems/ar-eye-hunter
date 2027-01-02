@@ -1,5 +1,6 @@
 import type { ApiJsonObject, ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
+import type { goGames } from '../../public-description.ts';
 import { toBackgammonAction, toBackgammonRolls } from '../../src/backgammon/is-position.ts';
 import { labels } from '../../src/black-hole/black-hole.ts';
 import { holes } from '../../src/chinese-checkers/star.ts';
@@ -16,7 +17,6 @@ import * as Ludo from '../../src/ludo/ludo.ts';
 import { toMancalaAction } from '../../src/mancala/is-position.ts';
 import { legalTurns, morris } from '../../src/morris/morris.ts';
 import { toMarketAction } from '../../src/night-market/night-market.ts';
-import type { goGames } from '../../src/party/games.ts';
 import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
 import { isDie } from '../../src/roll-die.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';

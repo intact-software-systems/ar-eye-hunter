@@ -1,6 +1,15 @@
-import { lazy, useEffect, useMemo, useState } from 'react';
+import {
+    lazy,
+    useEffect,
+    useMemo,
+    useState
+} from 'react';
 
-import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
+import {
+    readSavedRoom,
+    SeatedGame,
+    useTemporaryGameNavigation
+} from '@shared-react/temporary-game/temporary-game.tsx';
 import { useCourtMatch, type CourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
 import {
     readTemporaryGameCourt,
@@ -8,14 +17,21 @@ import {
     type TemporaryGameSeat
 } from '@shared-web/game/temporary-game-seat.ts';
 
-import { tableRulesId } from '../../public-description.ts';
+import {
+    isEventGame,
+    nightGames,
+    tableRulesId,
+    type NightGame
+} from '../../public-description.ts';
 import { CourtBoard } from '../checkers/checkers-court.tsx';
 import { computeCheckersRanks } from '../checkers/replay-checkers-court.ts';
 import { scope } from '../table-participants.ts';
 import { CourtNotices } from './court-notices.tsx';
-import { computeCourtRanks, isFinalRefusal, nextCourtMove } from './court-result.ts';
-import { nightGames, type NightGame } from './round.ts';
-import { isEventGame } from './table-layout.ts';
+import {
+    computeCourtRanks,
+    isFinalRefusal,
+    nextCourtMove
+} from './court-result.ts';
 import { useRoundSocket } from './use-round.ts';
 import './lobby.css';
 

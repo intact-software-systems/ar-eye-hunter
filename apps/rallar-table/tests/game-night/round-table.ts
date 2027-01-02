@@ -12,9 +12,10 @@ import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
+import type { NightGame } from '../../public-description.ts';
 import { attachTables } from '../../server/attach-tables.ts';
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
-import { nightTitle, type NightGame } from '../../src/game-night/round.ts';
+import { nightTitle } from '../../src/game-night/round.ts';
 
 export interface RoundClient {
     readonly socket: WebSocket;

@@ -1,6 +1,11 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
-import { tableGames } from '../../public-description.ts';
+import {
+    goGames,
+    isEventGame,
+    nightGames,
+    type NightGame
+} from '../../public-description.ts';
 import type * as Backgammon from '../backgammon/legal-turns.ts';
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
@@ -20,7 +25,6 @@ import type * as Mancala from '../mancala/mancala.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import type * as Morris from '../morris/morris.ts';
 import type * as NightMarket from '../night-market/night-market.ts';
-import { goGames } from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
 import type * as RidgeLines from '../ridge-lines/ridge-lines.ts';
 import type * as Shogi from '../shogi/shogi.ts';
@@ -31,11 +35,7 @@ import type { Match, Seat } from '../table-match.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
 import type * as Xiangqi from '../xiangqi/xiangqi.ts';
-import {
-    courtGames,
-    isEventGame,
-    secondTableGames
-} from './table-layout.ts';
+import { courtGames, secondTableGames } from './table-layout.ts';
 
 export interface PublicPositions {
     readonly backgammon: Backgammon.Position;
@@ -63,22 +63,10 @@ export interface PublicPositions {
     readonly 'four-in-a-row': FourInARow.Position;
 }
 
-export const nightGames = Object.fromEntries(tableGames.map(({ id, name }) => [id, name])) as {
-    [Game in typeof tableGames[number] as Game['id']]: Game['name'];
-} satisfies Record<
-    | keyof PublicPositions
-    | 'word-ferries'
-    | 'lantern-case'
-    | 'waypoints'
-    | 'festival-faces'
-    | 'dominoes'
-    | 'battleship'
-    | 'signal-runs'
-    | 'mist-patrol',
+export const activityNames = { ...nightGames, hearts: 'Hearts' } satisfies Record<
+    VisibleMatch['game'] | 'hearts',
     string
 >;
-export const activityNames = { ...nightGames, hearts: 'Hearts' };
-export type NightGame = keyof typeof nightGames;
 
 export const turnSeconds = 30;
 export const timeExpired = 'Time expired';

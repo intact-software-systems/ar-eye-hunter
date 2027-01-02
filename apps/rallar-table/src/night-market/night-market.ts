@@ -1,11 +1,11 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { nextOrder } from '../party/round-order.ts';
 import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
-import { nightMarketMetadata } from './night-market-metadata.ts';
 
 export type Action = number;
 export interface Position<S extends number = number> extends TurnState<S> {
@@ -31,7 +31,7 @@ export const orders = [
     ...stalls.map((name) => 'Invest in ' + name)
 ];
 export const nightMarket: PartyGame<Position, Action, Position> = {
-    ...nightMarketMetadata,
+    ...serverGames.nightMarket,
     colours: coloursForSeats,
     rules: (count) => createNightMarket(Array.from({ length: count }, (_, seat) => seat)),
     view: (position) => position,
@@ -42,7 +42,7 @@ export const nightMarket: PartyGame<Position, Action, Position> = {
 
 export function createNightMarket<S extends number>(seats: readonly S[]): TableRules<Position<S>, Action> {
     return {
-        ...nightMarketMetadata,
+        ...serverGames.nightMarket,
         initial: () => ({
             side: seats[0],
             day: 1,

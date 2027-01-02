@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { goGame, goGames } from '../party/games.ts';
+import { goGames, serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type {
     Seat,
@@ -30,7 +30,7 @@ export interface Position extends TurnState {
 export const colours = ['Black', 'White'] as const;
 
 export const goDefinitions = goGames.map(createGo);
-export const go = definitionFor(goGame.id);
+export const go = definitionFor(serverGames.go.id);
 
 export function definitionFor(id: string) {
     const game = goDefinitions.find((option) => option.id === id);

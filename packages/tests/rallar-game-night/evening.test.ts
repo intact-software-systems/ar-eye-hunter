@@ -9,7 +9,7 @@ import {
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 
 import { enterEvening } from '../../../apps/rallar-game-night/src/evening.ts';
-import { eventGames } from '../../../apps/rallar-table/tests/game-night/event-games.ts';
+import { eventGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
 
 vi.mock('@shared-web/browser/rooms/events/guest-lobby.ts', () => ({
     joinGuestLobby: async ({ displayName }: { displayName: string; }) => displayName,

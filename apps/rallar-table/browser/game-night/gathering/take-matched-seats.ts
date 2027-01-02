@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import type { NightGame, nightGames } from '../../../src/game-night/round.ts';
+import type { NightGame, nightGames } from '../../../public-description.ts';
 import { expectVisitor, takeSeat } from '../guest-lobby.ts';
 import { hostParty } from './households.ts';
 

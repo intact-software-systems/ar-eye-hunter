@@ -1,12 +1,9 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
-import {
-    timeExpired,
-    type NightGame
-} from '../src/game-night/round.ts';
+import { goGames, type NightGame } from '../public-description.ts';
+import { timeExpired } from '../src/game-night/round.ts';
 import { rotatingGames } from '../src/game-night/table-layout.ts';
-import { goGames } from '../src/party/games.ts';
 import type { Outcome, Seat } from '../src/table-match.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 

@@ -1,7 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { nightGames, type NightGame } from '../../rallar-table/src/game-night/round.ts';
-import { host, join, returnToNight, takeSeat } from './evening.ts';
+import { nightGames, type NightGame } from '../../rallar-table/public-description.ts';
+import {
+    host,
+    join,
+    returnToNight,
+    takeSeat
+} from './evening.ts';
 
 async function openTable(page: Page, guest: Page, game: NightGame) {
     const name = nightGames[game];

@@ -6,8 +6,8 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { heartsCourt } from '../../../rallar-cards/public-description.ts';
+import { nightGames, type NightGame } from '../../public-description.ts';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
-import { nightGames, type NightGame } from './round.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {

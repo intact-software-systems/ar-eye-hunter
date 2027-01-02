@@ -6,8 +6,8 @@ import {
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 import { jsonEquals } from '../../../../packages/shared/repository/state-utils.ts';
 
+import type { goGames } from '../../public-description.ts';
 import type { Position } from '../../src/go/go.ts';
-import type { goGames } from '../../src/party/games.ts';
 import type { Match } from '../../src/table-match.ts';
 import type { CupAssignment, CupState } from '../../src/tournament/cup.ts';
 import { entrantLimit } from '../../src/tournament/roster.ts';

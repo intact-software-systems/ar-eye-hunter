@@ -2,9 +2,9 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 
+import { isEventGame, type NightGame } from '../public-description.ts';
 import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
-import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
-import { isEventGame } from '../src/game-night/table-layout.ts';
+import { turnSeconds } from '../src/game-night/round.ts';
 import type { TournamentReply } from '../src/tournament/roster.ts';
 import { EveningScores } from './evening-scores.ts';
 import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';

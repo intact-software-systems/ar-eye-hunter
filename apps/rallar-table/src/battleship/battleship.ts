@@ -1,9 +1,14 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { battleshipGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
-import { coordinate, legalFleet, shipCells, ships } from './fleet.ts';
+import {
+    coordinate,
+    legalFleet,
+    shipCells,
+    ships
+} from './fleet.ts';
 
 export type Action = number | readonly number[];
 
@@ -27,7 +32,7 @@ export interface View extends TurnState {
 const sides = ['Navy', 'Gold'];
 
 const rules: TableRules<Position, Action> = {
-    ...battleshipGame,
+    ...serverGames.battleship,
     initial() {
         return { side: 0, fleets: [], attacks: [[], []] };
     },
@@ -64,7 +69,7 @@ const rules: TableRules<Position, Action> = {
 };
 
 export const battleship: PartyGame<Position, Action, View> = {
-    ...battleshipGame,
+    ...serverGames.battleship,
     colours: () => sides,
     rules: () => rules,
     view({ fleets, side, attacks, result }, seat) {

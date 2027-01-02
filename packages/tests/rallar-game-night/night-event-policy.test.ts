@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { activityNames, isNightCourt } from '../../../apps/rallar-game-night/night-activities.ts';
 import { nightEventPolicy } from '../../../apps/rallar-game-night/night-event-policy.ts';
-import { eventGames } from '../../../apps/rallar-table/tests/game-night/event-games.ts';
+import { eventGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
 
 const policy = nightEventPolicy({
     night: 'https://night.test',

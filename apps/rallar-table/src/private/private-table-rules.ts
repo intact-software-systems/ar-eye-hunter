@@ -1,31 +1,8 @@
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { toGroupDirectoryListing } from '../../../../packages/shared/api/group-directory/group-directory-listing.ts';
 
-import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
-import * as classicGames from '../games.ts';
-import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
-import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
-import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
-import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
-import * as partyGames from '../party/games.ts';
-import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
-import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
-import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
-import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
-
-const titles = [
-    ...Object.values(classicGames),
-    ...Object.values(partyGames).flat(),
-    festivalFacesMetadata,
-    harborTilesMetadata,
-    lanternCaseMetadata,
-    mistPatrolMetadata,
-    nightMarketMetadata,
-    ridgeLinesMetadata,
-    signalRunsMetadata,
-    waypointsMetadata,
-    wordFerriesMetadata
-];
+import { tableGames } from '../../public-description.ts';
+import * as hostableGames from '../games.ts';
 
 export type FriendAuthority = 'host' | 'server';
 
@@ -43,7 +20,7 @@ interface FriendRules {
 }
 
 export function isClassic(gameId: string): boolean {
-    return Object.values(classicGames).some((game) => game.id === gameId);
+    return Object.values(hostableGames).some((game) => game.id === gameId);
 }
 
 export function resolveAuthority(gameId: string, classic: FriendAuthority): FriendAuthority {
@@ -69,8 +46,8 @@ export function tableRules(group: GroupSnapshot['group']): FriendRules | undefin
         ) {
             return;
         }
-        const game = titles.find((game) => privateTableName(game) === group.displayName) ??
-            Object.values(classicGames).find((game) => privateTableName(game, 'server') === group.displayName);
+        const game = tableGames.find((game) => privateTableName(game) === group.displayName) ??
+            Object.values(hostableGames).find((game) => privateTableName(game, 'server') === group.displayName);
         if (!game || !group.maxMembers || !supportsCount(game, group.maxMembers)) {
             return;
         }
@@ -79,7 +56,7 @@ export function tableRules(group: GroupSnapshot['group']): FriendRules | undefin
     }
 
     const { gameId, rulesVersion, playerCount } = group.metadata;
-    const game = titles.find((game) => game.id === gameId);
+    const game = tableGames.find((game) => game.id === gameId);
     if (!game || typeof playerCount !== 'number' || !supportsCount(game, playerCount)) {
         return;
     }
@@ -91,6 +68,6 @@ export function tableRules(group: GroupSnapshot['group']): FriendRules | undefin
     }
 }
 
-function supportsCount(game: typeof titles[number], count: number) {
+function supportsCount(game: typeof tableGames[number], count: number) {
     return 'counts' in game ? game.counts.some((value) => value === count) : count === 2;
 }

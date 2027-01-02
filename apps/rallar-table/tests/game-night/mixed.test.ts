@@ -7,10 +7,10 @@ import {
 
 import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import type { NightGame } from '../../public-description.ts';
 import { playComputerTurns } from '../../server/play-computer-turns.ts';
 import * as Checkers from '../../src/checkers/choose-turn.ts';
 import * as CheckersRules from '../../src/checkers/is-position.ts';
-import type { NightGame } from '../../src/game-night/round.ts';
 import * as Hex from '../../src/hex/choose-turn.ts';
 import * as HexRules from '../../src/hex/is-position.ts';
 import * as Hnefatafl from '../../src/hnefatafl/choose-turn.ts';

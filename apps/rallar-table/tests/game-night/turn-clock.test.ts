@@ -10,7 +10,7 @@ import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { goGames } from '../../fixtures/event-games.ts';
 import { forcedPassOpening } from '../../fixtures/forced-pass-opening.ts';
-import { nightGames, type NightGame } from '../../src/game-night/round.ts';
+import { nightGames, type NightGame } from '../../public-description.ts';
 import { goldFleet, navyFleet } from '../battleship/won-battleship-game.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
 import { openTable, startTable } from './round-table.ts';

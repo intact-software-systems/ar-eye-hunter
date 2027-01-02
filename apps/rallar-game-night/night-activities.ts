@@ -1,7 +1,6 @@
 import { heartsCourt } from '../rallar-cards/public-description.ts';
 import { minimumPlayers, publicDescription as trivia } from '../rallar-party/public-description.ts';
-import { nightGames } from '../rallar-table/src/game-night/round.ts';
-import { isEventGame } from '../rallar-table/src/game-night/table-layout.ts';
+import { isEventGame, nightGames } from '../rallar-table/public-description.ts';
 
 export const activityNames = { ...nightGames, [heartsCourt.id]: heartsCourt.name, [trivia.id]: trivia.name };
 export const courtCapacities = { table: 2, [heartsCourt.id]: heartsCourt.capacity, [trivia.id]: trivia.capacity };

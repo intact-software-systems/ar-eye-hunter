@@ -7,9 +7,9 @@ import {
     vi
 } from 'vitest';
 
+import type { NightGame } from '../../public-description.ts';
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
-import type { NightGame } from '../../src/game-night/round.ts';
 import { navyFleet } from '../battleship/won-battleship-game.ts';
 import { openTable, startTable } from '../game-night/round-table.ts';
 import {

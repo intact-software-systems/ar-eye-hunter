@@ -10,9 +10,10 @@ import {
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import type { NightGame } from '../../public-description.ts';
 import { NightDiagnostics } from '../diagnostics/night.ts';
 import { credentials } from '../party/credentials.ts';
-import type { NightGame, RoundView } from './round.ts';
+import type { RoundView } from './round.ts';
 
 export interface RoundSelection {
     readonly groupId: string;

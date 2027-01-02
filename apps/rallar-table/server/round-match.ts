@@ -1,23 +1,19 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
+import { stigespillGames, type NightGame } from '../public-description.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
 import * as Dominoes from '../src/dominoes/dominoes.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
-import {
-    type NightGame,
-    type PublicPositions,
-    type VisibleMatch
-} from '../src/game-night/round.ts';
+import { type PublicPositions, type VisibleMatch } from '../src/game-night/round.ts';
 import { definitionFor } from '../src/go/go.ts';
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import * as LanternCase from '../src/lantern-case/lantern-case.ts';
 import { createLudo, ludo } from '../src/ludo/ludo.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
-import { stigespillGames } from '../src/party/games.ts';
 import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
 import { rollDie } from '../src/roll-die.ts';
 import {

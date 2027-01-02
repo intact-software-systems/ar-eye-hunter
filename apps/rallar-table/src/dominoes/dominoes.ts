@@ -1,7 +1,7 @@
 import { computeShuffledOrder } from '../../../../packages/shared/random/compute-shuffled-order.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { dominoesGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type {
     Outcome,
@@ -43,7 +43,7 @@ function sample() {
 }
 
 export const dominoes: PartyGame<Position, Action, View> = {
-    ...dominoesGame,
+    ...serverGames.dominoes,
     colours: () => names,
     rules: () => createDominoes(sample),
     view: toView,
@@ -56,7 +56,7 @@ export const dominoes: PartyGame<Position, Action, View> = {
 
 export function createDominoes(random: () => number): TableRules<Position, Action> {
     return {
-        ...dominoesGame,
+        ...serverGames.dominoes,
         initial() {
             return toOpening(computeShuffledOrder(doubleSix, random));
         },
