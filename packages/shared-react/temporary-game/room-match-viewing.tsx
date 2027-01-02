@@ -19,24 +19,22 @@ interface RoomMatchViewingProps extends ShownMatch {
     };
 }
 
-interface OpenMatchViewingProps extends ShownMatch {
-    readonly listId: string;
-    readonly moves: readonly RoomMoveList.Move[];
-}
-
 /**
- * Lets the players of the match on this page agree that others watch it. Each match needs an agreement of its own. There
- * is nothing to agree to before the match is open, for a seat that has ended, or for a match that this page cannot read.
+ * Lets the players of the match on this page agree that others watch it. Each match needs an agreement of its own. While
+ * the page cannot read a match, it offers no agreement and sends nothing, and shows one that the player already made: the
+ * other players' pages may go on sending. With the seat also its agreement ends.
  */
 export function RoomMatchViewing({ match: { view, seatEnd }, ...shown }: RoomMatchViewingProps) {
-    const { listId, moves, status } = view;
-    return listId === null || status === 'rules-differ' || seatEnd !== null
-        ? null
-        : <OpenMatchViewing {...shown} listId={listId} moves={moves} />;
+    return seatEnd === null ? <SeatedMatchViewing {...shown} view={view} /> : null;
 }
 
-function OpenMatchViewing({ room, toView, listId, moves, ...panel }: OpenMatchViewingProps) {
-    const viewing = useRoomViewing({ browser: rallar, room, subjectId: listId, state: moves, toView });
+function SeatedMatchViewing(
+    { room, toView, view, ...panel }: ShownMatch & Pick<RoomMatchViewingProps['match'], 'view'>
+) {
+    const subjectId = view.status === 'rules-differ' ? null : view.listId;
+    const viewing = useRoomViewing({ browser: rallar, room, subjectId, state: view.moves, toView });
     // Somebody who only watches in the room has nothing to decide.
-    return viewing.isPlayer || viewing.canWithdraw ? <RoomViewingPanel {...panel} viewing={viewing} /> : null;
+    return viewing.canWithdraw || (viewing.isPlayer && subjectId !== null)
+        ? <RoomViewingPanel {...panel} viewing={viewing} />
+        : null;
 }

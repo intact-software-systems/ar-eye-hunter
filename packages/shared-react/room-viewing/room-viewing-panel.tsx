@@ -42,10 +42,15 @@ function toSign({ view, subjectId, canWithdraw }: RoomViewingControls): string |
     if (view === null) {
         return canWithdraw ? 'Others may be watching' : null;
     }
-    if (view.subjectId !== subjectId || view.agreedCount === 0) {
+    if (!isShownSubject(view, subjectId) || view.agreedCount === 0) {
         return null;
     }
     return view.open ? 'Others can watch now' : `${view.agreedCount} of ${view.playerCount} agreed`;
+}
+
+/** Whether the players agreed to what this page shows. A page that can show nothing speaks of whatever they agreed to. */
+function isShownSubject(view: RoomViewing.Member, subjectId: string | null): boolean {
+    return view.subjectId !== null && (subjectId === null || view.subjectId === subjectId);
 }
 
 interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing'> {
@@ -55,9 +60,9 @@ interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing'> 
 function RoomViewingChoice({ viewing, page }: RoomViewingChoiceProps) {
     const { view, subjectId, isPlayer, underWay, canWithdraw, agree, withdraw } = viewing;
     const status = useRef<HTMLParagraphElement>(null);
-    const isForThis = view?.subjectId === subjectId;
+    const isForThis = view !== null && isShownSubject(view, subjectId);
     const isOpen = isForThis && view.open;
-    const needsChoice = view !== null && isPlayer && !(isForThis && view.agreed);
+    const needsChoice = view !== null && isPlayer && subjectId !== null && !(isForThis && view.agreed);
     const link = isOpen && view.viewingId !== null
         ? toRoomViewingLink(page, view.viewingId)
         : undefined;
@@ -118,7 +123,7 @@ function toStatus({ view, error, subjectId, isPlayer, unanswered }: RoomViewingC
             ? 'This page cannot see who has agreed.'
             : 'Checking who has agreed…';
     }
-    const isForThis = view.subjectId === subjectId;
+    const isForThis = isShownSubject(view, subjectId);
     const count = `Players who agreed: ${isForThis ? view.agreedCount : 0} of ${view.playerCount}.`;
     if (unanswered) {
         return `${count} ${UNSURE_STATE[unanswered]}`;

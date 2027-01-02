@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { RoomMatchViewing } from '@shared-react/temporary-game/room-match-viewing.tsx';
@@ -55,12 +55,50 @@ it('needs a new agreement for the next match', async () => {
     expect(page.sent).toEqual([]);
 });
 
-it.each([
-    ['before the match is open', { listId: null }, null],
-    ['when the page cannot read the match', { status: 'rules-differ' as const }, null],
-    ['after the seat ended', {}, 'Your seat at this table has ended.']
-])('shows nothing %s', async (_, match, seatEnd) => {
-    await show(match, seatEnd);
+const unreadable = [
+    ['before the match is open', { listId: null, moves: [] }],
+    ['when the match has other rules than this page', { status: 'rules-differ' as const }]
+] as const;
+
+it.each(unreadable)('offers no agreement %s', async (_, match) => {
+    page.subjectId = 'match-1';
+    page.agreed = ['ben'];
+    await show(match);
+    expect(page.container.textContent).toBe('');
+});
+
+it.each(unreadable)('says that others can watch and lets the player stop it %s', async (_, match) => {
+    page.subjectId = 'match-1';
+    page.agreed = ['ada', 'ben'];
+    await show(match);
+    expect(page.line()).toBe('Let people watch · Others can watch now');
+    expect(page.text('status')).toBe('Players who agreed: 2 of 2. You agreed. Anyone with the link can watch now.');
+    expect(page.buttons()).toEqual(['Copy link', 'Stop the viewing']);
+    expect(page.sent).toEqual([]);
+
+    await page.press('Stop the viewing');
+    expect(page.changes).toEqual([{ room: 'one', action: 'withdraw' }]);
+    expect(page.container.textContent).toBe('');
+});
+
+it('sends no more once this page cannot read the match any longer', async () => {
+    vi.useFakeTimers();
+    try {
+        page.subjectId = 'match-1';
+        page.agreed = ['ada', 'ben'];
+        await show({});
+        expect(page.sent).toHaveLength(1);
+        await show({ status: 'rules-differ' });
+        await act(async () => vi.advanceTimersByTimeAsync(10_000));
+        expect(page.sent).toHaveLength(1);
+    }
+    finally {
+        vi.useRealTimers();
+    }
+});
+
+it('shows nothing after the seat ended, which also ended the agreement', async () => {
+    await show({}, 'Your seat at this table has ended.');
     expect(page.container.textContent).toBe('');
     expect(page.readCount).toBe(0);
 });

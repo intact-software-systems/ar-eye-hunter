@@ -131,10 +131,15 @@ export class RallarRoomViewSender<State> {
         this.sendWhenDue();
     }
 
-    stop(): void {
-        this.subscriptions.unsubscribe();
+    /** The page has nothing to show. `show` goes on. */
+    hide(): void {
         this.shown = null;
         this.withhold();
+    }
+
+    stop(): void {
+        this.subscriptions.unsubscribe();
+        this.hide();
     }
 
     private sendWhenDue(): void {

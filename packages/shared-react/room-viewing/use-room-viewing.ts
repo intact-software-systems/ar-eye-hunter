@@ -19,8 +19,11 @@ type RoomViewingBrowser = RallarRoomViewing.Browser & RallarRoomViewSender.Brows
 
 interface UseRoomViewingInput<State> extends Pick<RallarRoomViewSender.Input<State>, 'room' | 'toView'> {
     readonly browser: RoomViewingBrowser;
-    /** What the players agree to show, by the app's own id, for example the match on this page. */
-    readonly subjectId: string;
+    /**
+     * What the players agree to show, by the app's own id, for example the match on this page. Null while the page cannot
+     * show anything: it then sends nothing and takes no agreement, and an earlier one can still be taken back.
+     */
+    readonly subjectId: string | null;
     /** The newest state of that subject. A change is a new object. */
     readonly state: State;
 }
@@ -37,7 +40,7 @@ export interface RoomViewingControls {
     readonly canWithdraw: boolean;
     readonly error: string | null;
     /** What the page shows now; the players may have agreed to something else. */
-    readonly subjectId: string;
+    readonly subjectId: string | null;
     /** False for a spectator, and for anybody else who is no player of the room. */
     readonly isPlayer: boolean;
     readonly agree: () => void;
@@ -49,7 +52,7 @@ const PLAYER_CHECK_MS = 1_000;
 
 interface Decision {
     readonly action: RoomViewingChange['action'];
-    readonly subjectId: string;
+    readonly subjectId: string | null;
     /** What the page had read when the player decided. */
     readonly seen: RoomViewing.Member | null;
 }
@@ -119,12 +122,24 @@ export function useRoomViewing<State>(
             viewing.stop();
         };
     }, [browser, applicationId, workspaceId, groupId]);
-    useEffect(() => opened?.sender.show(subjectId, state), [opened, subjectId, state]);
-    function decide(action: RoomViewingChange['action']): void {
+    useEffect(
+        () => subjectId === null ? opened?.sender.hide() : opened?.sender.show(subjectId, state),
+        [opened, subjectId, state]
+    );
+    function noteDecision(action: RoomViewingChange['action']): void {
         setKnown((known) => ({ ...known, decision: { action, subjectId, seen: known.lastView } }));
-        void (action === 'agree' ? opened?.viewing.agree(subjectId) : opened?.viewing.withdraw());
     }
-    return { ...toShownViewing(known), subjectId, agree: () => decide('agree'), withdraw: () => decide('withdraw') };
+    function agree(): void {
+        if (subjectId !== null) {
+            noteDecision('agree');
+            void opened?.viewing.agree(subjectId);
+        }
+    }
+    function withdraw(): void {
+        noteDecision('withdraw');
+        void opened?.viewing.withdraw();
+    }
+    return { ...toShownViewing(known), subjectId, agree, withdraw };
 }
 
 function computeKnownViewing(known: KnownViewing, state: KnownViewing['state'], isPlayer: boolean): KnownViewing {
