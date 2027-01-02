@@ -277,7 +277,15 @@ admission, repair retransmission, work loop and engine task over its one pair, a
 shared engine. The WS server builds the runtime without a memory pair (`volatileStores: undefined`), so
 every server message keeps its one backend.
 
-- **Routing by durability.** An admission goes to the lane its plan's `lane` names, and every
+- **A page's live values take no lane.** [`ALOutboundLiveValues`](./live-value/al-outbound-live-values.ts) sends each at
+  once, the page's own and one it passes on (D1529). It plans and signs the value and offers it to each neighbour's
+  channel before the send answers; it writes no row. A copy the channel does not take waits in memory as the newest of its stream
+  for that neighbour, and is offered again after the delay the carrier names, until a newer one takes its place, its
+  deadline passes, or its message or the page ends. Attempts, replacements and expiries are stated as a lane states them, so a fallback
+  carrier is chosen as before (D56). A refusal of the WS server is matched to the values sent here until their deadline (D482). Which messages are live values is
+  [`isALDirectLiveValue`](../../al-contracts/publication/is-al-direct-live-value.ts). The carrier of a page opts in with
+  `liveValueCarrier`; the WS server does not, so there every message takes its lane.
+- **Routing by durability.** Any other admission goes to the lane its plan's `lane` names, and every
   browser planner states `lane` as `resolveALOutboundStoreDurability(effective.durability.algo)`: the
   message's effective durability, except a first admission of its own room send that names an ordering key, which
   owns its track's sequence and names `durable` whatever its durability (`toALOutboundMintingPlan`). `local-outbox` and `local-inbox` name `durable` and go to
@@ -1624,7 +1632,8 @@ between them, so the page can draw.
 - Copies keep their order per child and stream, a stream being one sender's sends of one topic and type in one room.
   Streams never wait for each other. A copy whose submission fails keeps its place for 100 ms, then only its row's
   own retries go on.
-- A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
+- A newest-value (`latest-wins`) stream keeps no order: only the newest leaves. `ALOutboundLiveValues` replaces the held copy of a
+  live value; one that asks for a receipt has a row, whose own check does it.
 - At most 128 copies, relayed and own together, are kept per child over all streams; own sends are counted at the first
   run of their copies and can exceed that by up to 20. A frame past the bound goes out without the child, which the `late-child-left-out` diagnostic states; newest-value copies do not count.
 - The order is in memory. A page that was lost without an orderly disconnect, whose rows stay claimed until their lease

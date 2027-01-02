@@ -1911,8 +1911,7 @@ alike, and waits for none of them (D1527): no slow listener of any message holds
 a live value up. Listeners are still given each value once, and never one older
 than a value of its stream they were given before. A value that waited for a
 listener is given once the turn that registered the listener ends, so listeners
-registered together all get it. A live value can reach a listener before
-another message that was sent earlier; put the round or epoch in the value. A listener that only stores or shows the value needs no change.
+registered together all get it. A listener that only stores or shows the value needs no change.
 One that waits for something checks afterwards that it still has the newest value:
 
 ```ts
@@ -1930,6 +1929,13 @@ poses.onRtc(async (pose, message) => {
 
 With `ordering: 'edge'` the page still gives each stream's values to the listeners
 one at a time.
+
+**A `live` value can arrive before an ordinary message that was sent earlier.** The
+sending page, and a page that passes the value on, send it at once, before the
+messages that wait there (D1529). So a pose of round 2 can be heard before the
+`command` that starts round 2. Put the round or epoch in the value, and drop a value
+of another round. While a neighbour cannot take values, only the newest of each
+stream waits for it; an older one ends `superseded`.
 
 **Choosing `ttlMs` for `live` values, and hearing that nobody keeps them.**
 Set `ttlMs`, on each send, to the greatest age at which a value is still worth

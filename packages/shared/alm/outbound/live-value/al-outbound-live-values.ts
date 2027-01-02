@@ -75,8 +75,8 @@ export namespace ALOutboundLiveValues {
 export class ALOutboundLiveValues<TPrepared> {
     private readonly dependencies: ALOutboundLiveValues.Dependencies<TPrepared>;
     private readonly unsentCopies = new Map<string, UnsentCopy<TPrepared>>();
-    /** The values sent from here until their deadline: a server may still refuse one. */
-    private readonly sentMsgIds = new LatestRepository<string, true>({
+    /** The values given to this page to send, until their deadline: a server may still refuse one. */
+    private readonly takenMsgIds = new LatestRepository<string, true>({
         maxEntries: AL_VOLATILE_SESSION_LIMITS.maxAdmissions
     });
     private unsentBytes = 0;
@@ -91,6 +91,12 @@ export class ALOutboundLiveValues<TPrepared> {
         msg: ALMessage,
         readPlan: () => ALOutboundDispatchPlan<TPrepared>
     ): Promise<ALOutboundEnqueueResult> {
+        this.takenMsgIds.acceptAt({
+            key: msg.id.msgId,
+            value: true,
+            nowEpochMs: this.dependencies.clock.nowMs(),
+            expireAtEpochMs: toExpiresAtMs(msg)
+        });
         try {
             return await this.sendPlanned(msg, readPlan());
         }
@@ -121,11 +127,14 @@ export class ALOutboundLiveValues<TPrepared> {
         return toResult(message, { kind: 'admitted', durable: false, queuedAttempts }, plan);
     }
 
-    /** Ends the copies of a message that still wait; `false` when none does. */
+    /** Ends the copies of a value that still wait; `false` for a message that is no live value of this page. */
     endMessage(msgId: string): boolean {
-        const ended = [...this.unsentCopies.values()].filter((copy) => copy.message.id.msgId === msgId);
-        ended.forEach((copy) => this.endUnsent(copy, ENDED_MESSAGE));
-        return ended.length > 0;
+        for (const copy of [...this.unsentCopies.values()]) {
+            if (copy.message.id.msgId === msgId) {
+                this.endUnsent(copy, ENDED_MESSAGE);
+            }
+        }
+        return this.isTaken(msgId);
     }
 
     /** States the server's refusal of a value sent from here; `false` for any other control. */
@@ -133,7 +142,7 @@ export class ALOutboundLiveValues<TPrepared> {
         const decoded = decodeALControlMessage(control).right;
         if (
             decoded?.type !== 'nack' || !isALOutboundRelayRejectionReason(decoded.payload.reason) ||
-            this.sentMsgIds.readAt(decoded.payload.msgId, this.dependencies.clock.nowMs()) === undefined
+            !this.isTaken(decoded.payload.msgId)
         ) {
             return false;
         }
@@ -152,14 +161,7 @@ export class ALOutboundLiveValues<TPrepared> {
     private toCopies(message: ALMessage, plan: ALOutboundDispatchPlan<TPrepared>): readonly UnsentCopy<TPrepared>[] {
         const plannedAtMs = this.dependencies.clock.nowMs();
         const bytes = toALMessageEnvelopeBytes(message);
-        const expiresAtMs = resolveALMessageEffectiveExpireAtMs(message) ??
-            computeALOutboundDefaultExpiresAtMs(message);
-        this.sentMsgIds.acceptAt({
-            key: message.id.msgId,
-            value: true,
-            nowEpochMs: plannedAtMs,
-            expireAtEpochMs: expiresAtMs
-        });
+        const expiresAtMs = toExpiresAtMs(message);
         return plan.preparedMessages.map((prepared) => ({
             key: JSON.stringify([toLiveStreamKey(message), this.dependencies.toHopPeerId(prepared)]),
             prepared,
@@ -268,6 +270,10 @@ export class ALOutboundLiveValues<TPrepared> {
         }
     }
 
+    private isTaken(msgId: string): boolean {
+        return this.takenMsgIds.readAt(msgId, this.dependencies.clock.nowMs()) !== undefined;
+    }
+
     private remove(copy: UnsentCopy<TPrepared>): void {
         this.unsentCopies.delete(copy.key);
         this.unsentBytes -= copy.bytes;
@@ -296,6 +302,10 @@ export class ALOutboundLiveValues<TPrepared> {
             detail: 'The message deadline passed before its carrier took it.'
         });
     }
+}
+
+function toExpiresAtMs(msg: ALMessage): number {
+    return resolveALMessageEffectiveExpireAtMs(msg) ?? computeALOutboundDefaultExpiresAtMs(msg);
 }
 
 function toUnsentResult(
