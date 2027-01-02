@@ -3,6 +3,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     ROOM_VIEW_SILENCE_MS,
     ROOM_VIEWING_ENDED_CLOSE,
+    ROOM_VIEWING_PAUSED_REPEAT_MS,
     type RoomViewingFrame
 } from '@shared/api/room-viewing/room-view.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -16,15 +17,12 @@ import type { RoomViewingReader } from './room-viewing-reader.ts';
 /** The least time between two checks of one viewing, however often its room changes. */
 const MIN_CHECK_INTERVAL_MS = 250;
 
-/** A viewing is checked this often although nothing told of a change, so a lost notice costs at most this long. */
-const CHECK_INTERVAL_MS = 10_000;
-
 /** For a viewer that this process cannot serve now, which comes back later. */
 export const ROOM_VIEWING_UNAVAILABLE_CLOSE = { code: 1013, reason: 'viewing-unavailable' } as const;
 
 /** One connection of somebody who watches. */
 export interface RoomViewer {
-    /** Takes a view, or leaves it out while an earlier one is still on its way: a later one makes up for it. */
+    /** Takes the frame, or leaves it out while an earlier one is still on its way: a later one makes up for it. */
     offer(frame: string): void;
     write(frame: string): void;
     close(code: number, reason: string): void;
@@ -140,7 +138,8 @@ export class WatchedRoomViewing {
         const stopObserving = this.dependencies.observers.subscribe(roomRef, ['members', 'room-viewing'], checkSoon);
         const stopRepeating = startRepeating({
             timers: this.dependencies.timers,
-            intervalMs: CHECK_INTERVAL_MS,
+            // Also without a notice of a change: a lost one costs at most this long.
+            intervalMs: ROOM_VIEWING_PAUSED_REPEAT_MS,
             firstRun: 'after-interval',
             run: checkSoon
         });
@@ -165,13 +164,15 @@ export class WatchedRoomViewing {
     }
 
     private turn(standing: 'open' | 'paused'): void {
-        if (this.standing === 'ended' || this.standing === standing) {
+        if (this.standing === 'ended') {
             return;
         }
+        const isRepeated = this.standing === standing;
         this.standing = standing;
         if (standing === 'paused') {
             this.newest = null;
-            this.viewers.forEach((viewer) => viewer.write(toFrame({ kind: 'paused' })));
+            const frame = toFrame({ kind: 'paused' });
+            this.viewers.forEach((viewer) => isRepeated ? viewer.offer(frame) : viewer.write(frame));
         }
     }
 

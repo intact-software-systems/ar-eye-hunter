@@ -1679,6 +1679,38 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/room-viewings/{viewingId}/watch:
+    get:
+      tags: [Group State]
+      summary: Watch a room from outside by its viewing id
+      description: |
+        Upgrades to a read-only WebSocket for somebody outside the room. The viewing id is all it takes: no sign-in, no
+        seat and no database row. Every frame is a RoomViewingFrame, either the players' newest view or the word that
+        the viewing is paused. While views arrive, silence of 10 seconds means that the picture is out of date. A paused
+        viewing says so again about every 10 seconds.
+
+        The connection closes with code 4410 and reason `viewing-ended` when the viewing has ended and when the id is
+        unknown. The two look the same. Code 1013 means that the server cannot check the viewing now and the viewer
+        may try again. A viewer sends nothing: any frame from it closes the connection with code 1008.
+      security: []
+      parameters:
+        - name: viewingId
+          in: path
+          required: true
+          description: The id that the room's players share.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '101':
+          description: Websocket upgrade accepted. Each message is JSON, a RoomViewingFrame.
+        '426':
+          description: '`Upgrade: websocket` header missing; a request without it is plain HTTP and echoes its trace.'
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+        '503':
+          description: This viewing, or this API process, has as many viewers as it takes.
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing:
     get:
       tags: [Group State]
@@ -11346,6 +11378,27 @@ components:
         - move-limit
         - list-too-large
 
+    RoomViewingFrame:
+      description: All that a viewer ever gets. Nothing in it names the room or who is in it, unless the app's own view does.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, view]
+          properties:
+            kind:
+              type: string
+              const: view
+            view:
+              type: object
+              description: What the app lets everybody see. The server does not look into it.
+              additionalProperties: true
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              const: paused
     RoomViewing:
       type: object
       additionalProperties: false

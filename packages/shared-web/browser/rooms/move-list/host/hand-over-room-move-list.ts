@@ -1,10 +1,10 @@
 import { computePresentRoomPlayers } from '@shared/api/group-presence/present-room-players.ts';
 
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
+import { toObservedRoomPresence } from '../../to-observed-room-presence.ts';
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
 import type { RoomMoveListDirector } from './room-move-list-director.ts';
 import type { RoomMoveListHost } from './room-move-list-host.ts';
-import { toObservedRoomPresence } from './to-observed-room-presence.ts';
 
 const SUCCESSOR_WAIT_MS = 10_000;
 

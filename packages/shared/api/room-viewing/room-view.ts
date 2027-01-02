@@ -17,6 +17,9 @@ export const ROOM_VIEW_REPEAT_MS = 3_000;
  */
 export const ROOM_VIEW_SILENCE_MS = 10_000;
 
+/** How often a viewer is told again that the viewing is paused, so that a dead connection can be told from a quiet one. */
+export const ROOM_VIEWING_PAUSED_REPEAT_MS = 10_000;
+
 /** How a viewer's connection ends when its viewing has ended or never was. Both read the same. */
 export const ROOM_VIEWING_ENDED_CLOSE = { code: 4410, reason: 'viewing-ended' } as const;
 

@@ -1,9 +1,17 @@
 {
-  "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. So is an agreement decided before a withdrawal of anybody. A retried agreement returns its receipt.",
+  "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. So is an agreement decided before a withdrawal of anybody. A retried agreement returns its receipt. While it is open, a connection without an account, at the second server where there is one, gets the view that a player sends in the room, and nothing besides; the withdrawal closes it, and a later connection with that id is closed the same way.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
       "default": "http://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "viewerWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL_SECONDARY",
+      "default": "ws://127.0.0.1:18080"
     },
     "applicationId": {
       "env": "RALLAR_BB_VIEWING_APPLICATION_ID",
@@ -40,6 +48,18 @@
       "headers": {
         "Content-Type": "application/json"
       },
+      "timeoutMs": 10000
+    },
+    "wsPlayerA": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsViewer": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsLateViewer": {
+      "type": "ws",
       "timeoutMs": 10000
     }
   },
@@ -654,6 +674,180 @@
       }
     },
     {
+      "name": "createPlayerAWsTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/viewing-ws-ticket-playera-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "derivePlayerAWsUrl",
+      "type": "set",
+      "output": "playeraWsUrl",
+      "secret": true,
+      "redactAs": "playeraWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.playeraSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.playeraWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openPlayerAWs",
+      "type": "ws.open",
+      "connection": "wsPlayerA",
+      "request": {
+        "url": "{playeraWsUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "deriveTheViewerUrl",
+      "type": "set",
+      "output": "viewerUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.viewerWsBaseUrl"
+          },
+          "/api/room-viewings/",
+          {
+            "path": "outputs.firstViewingId"
+          },
+          "/watch"
+        ]
+      }
+    },
+    {
+      "name": "aViewerWithoutAnAccountWatches",
+      "type": "ws.open",
+      "connection": "wsViewer",
+      "request": {
+        "url": "{viewerUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "theViewerHearsNothingBeforeAViewIsSent",
+      "type": "ws.wait",
+      "connection": "wsViewer",
+      "expect": {
+        "connection": "wsViewer",
+        "withinMs": 1000,
+        "absent": {
+          "kind": "view"
+        }
+      }
+    },
+    {
+      "name": "describeTheView",
+      "type": "set",
+      "output": "roomView",
+      "transform": {
+        "jsonStringify": {
+          "subjectId": "match-1-{runId}",
+          "view": {
+            "score": "1-0"
+          }
+        }
+      }
+    },
+    {
+      "name": "playerASendsTheView",
+      "type": "ws.send",
+      "connection": "wsPlayerA",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "viewing-view-1-{runId}",
+            "ts": 0,
+            "senderId": "{playeraSessionId}",
+            "sessionId": "{playeraSessionId}",
+            "traceId": "viewing-view-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.viewing",
+            "resourceId": "view",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "qos": {
+            "durability": {
+              "algo": "volatile"
+            },
+            "supersedence": {
+              "algo": "latest-wins",
+              "opts": {
+                "supersedenceKey": "view"
+              }
+            }
+          },
+          "payload": {
+            "typeId": "room.viewing",
+            "contentType": "application/json",
+            "resource": "{roomView}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theViewerGetsTheViewAndNothingBesides",
+      "type": "ws.wait",
+      "connection": "wsViewer",
+      "expect": {
+        "connection": "wsViewer",
+        "withinMs": 5000,
+        "comparison": "exact",
+        "message": {
+          "kind": "view",
+          "view": {
+            "score": "1-0"
+          }
+        }
+      }
+    },
+    {
       "name": "playerAWithdraws",
       "type": "http",
       "connection": "api",
@@ -673,6 +867,41 @@
         "comparison": "compatible-complete",
         "body": {
           "status": "withdrawn"
+        }
+      }
+    },
+    {
+      "name": "theWithdrawalClosesTheViewer",
+      "type": "ws.wait",
+      "connection": "wsViewer",
+      "expect": {
+        "connection": "wsViewer",
+        "withinMs": 5000,
+        "close": {
+          "code": 4410,
+          "reason": "viewing-ended"
+        }
+      }
+    },
+    {
+      "name": "aLateViewerConnectsWithTheUsedUpId",
+      "type": "ws.open",
+      "connection": "wsLateViewer",
+      "request": {
+        "url": "{viewerUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "theLateViewerIsClosedTheSameWay",
+      "type": "ws.wait",
+      "connection": "wsLateViewer",
+      "expect": {
+        "connection": "wsLateViewer",
+        "withinMs": 5000,
+        "close": {
+          "code": 4410,
+          "reason": "viewing-ended"
         }
       }
     },
@@ -962,6 +1191,15 @@
           "viewingId": null,
           "choiceToken": "string"
         }
+      }
+    },
+    {
+      "name": "closePlayerAWs",
+      "type": "ws.close",
+      "connection": "wsPlayerA",
+      "request": {
+        "code": 1000,
+        "reason": "api-v1 black-box recipe done"
       }
     }
   ]

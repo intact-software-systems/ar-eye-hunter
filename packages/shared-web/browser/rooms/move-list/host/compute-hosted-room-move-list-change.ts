@@ -5,8 +5,8 @@ import { computeRoomMoveListValueBytes } from '@shared/api/room-move-lists/room-
 import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
+import { toObservedRoomPresence } from '../../to-observed-room-presence.ts';
 import type { RoomMoveListLog } from './room-move-list-log.ts';
-import { toObservedRoomPresence } from './to-observed-room-presence.ts';
 
 export interface HostedRoomMoveListChangeInput {
     readonly log: RoomMoveListLog | null;

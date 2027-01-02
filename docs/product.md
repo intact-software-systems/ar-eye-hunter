@@ -278,7 +278,7 @@ Players trust the host as they trust each other, so use the server for a list wh
 
 ## Agreeing that a room may be viewed
 
-Players can agree that people outside their room may view it. This is the agreement alone: no view leaves the room yet.
+Players can agree that people outside their room may view it. What such a viewer then sees is the next section.
 Use `RallarRoomViewing` from `@shared-web/browser/rooms/viewing/rallar-room-viewing.ts` and create `new
 RallarRoomViewing(rallar, roomRef)`. Call `start()` after entering the room and `stop()` when the page leaves it.
 `onChange(listener)` delivers the current state, which the class reads again after a room notice, a reconnect and a
@@ -306,6 +306,54 @@ A member reads `{ subjectId, agreed, agreedCount, playerCount, open, viewingId, 
 `viewingId` is given to present players, and only while the viewing is open. A withdrawal ends that id for good: when the
 players agree again, the viewing has another one. `choiceToken` is for the class itself, which sends it with `agree`. The
 record is deleted with the room.
+
+## Showing a room to people outside it
+
+Once the players agreed, one player's page sends a public view of the game, and anybody with the viewing id can watch. The
+app supplies one pure function that turns its state into that view.
+
+**Build the view from nothing, field by field.** Never copy the state and remove fields: a field that somebody adds to the
+state later would reach strangers. Leave out cards in a hand, answers before they are shown, words to guess, names, account
+and session ids, the room's id and its invitation. The server cannot know what an app hides, and it does not look. Test the
+function with a state that holds secrets, and compare the whole view with what you expect.
+
+Every player's page creates a sender with `createRoomViewSender({ browser: rallar, room: roomRef, viewing, toView })` from
+`@shared-web/browser/rooms/viewing/rallar-room-view-sender.ts`, where `viewing` is the page's started `RallarRoomViewing`.
+
+```ts
+const sender = createRoomViewSender<Match>({
+    browser: rallar,
+    room: roomRef,
+    viewing,
+    toView: (match) => ({
+        score: match.score,
+        board: match.board.map(({ x, y, colour }) => ({ x, y, colour }))
+    })
+});
+sender.show(match.id, match); // after every change, with the subject that the players agree to
+sender.stop(); // when the page leaves the room
+```
+
+- The player who entered first sends. When that page is silent for 7 seconds, the next one takes over. Every page calls
+  `show`, so each must be able to compute the same public view.
+- At most four views a second leave the page, and only the newest counts. A view that does not change is repeated every 3 seconds.
+- A view and its subject may take 16 KiB as JSON. A larger one is not shown, and the console says so once.
+- Players are trusted to send a true view. The room's other members receive it too.
+
+The viewer's page needs no account and no room client. `watchRoomViewing(viewingId, onChange)` from
+`@shared-web/browser/rooms/viewing/rallar-room-viewer.ts` calls `onChange` with a `status` and returns a function that stops it:
+
+- `live`, with the newest `view`.
+- `paused`: not every player agrees now, for example because somebody entered. It goes on by itself.
+- `connecting`: no current picture. The page tries again by itself.
+- `ended`: for good. A link that was never valid reads the same.
+
+`view` is `null` in all but `live`, so a page cannot go on showing an old picture. Check the view's fields before you draw
+them: a player's page made it, perhaps an older build. The link to share is the app's own page with the viewing id in it.
+Put the id after `#`, so that it is not sent to the server that hosts the page.
+
+After a withdrawal the viewers are cut off at once. A view that is on its way can still pass within one second. What somebody
+saw or recorded before cannot be taken back, so say that on the page that asks for the agreement.
 
 ## Temporary games and pickup events
 

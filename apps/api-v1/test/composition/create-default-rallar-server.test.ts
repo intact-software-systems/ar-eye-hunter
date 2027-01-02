@@ -6,6 +6,7 @@ import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-cont
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { ROOM_MOVE_LIST_HOST_TOPIC } from '@shared/api/room-move-lists/room-move-list-host-topic.ts';
+import { ROOM_VIEW_TOPIC } from '@shared/api/room-viewing/room-view.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
@@ -104,7 +105,9 @@ test('/api/config states the WS topic policy as declared when the request is ans
         assert.deepEqual(wsTopicPolicy, server.rallar.ws.getTopicPolicy());
         assert.equal(wsTopicPolicy.maxPayloadBytes, 65_536);
         assert.deepEqual(
-            wsTopicPolicy.topics.filter(({ topicId }: { topicId: string; }) => !topicId.endsWith('.crdt') && topicId !== ROOM_MOVE_LIST_HOST_TOPIC),
+            wsTopicPolicy.topics.filter(({ topicId }: { topicId: string; }) =>
+                !topicId.endsWith('.crdt') && topicId !== ROOM_MOVE_LIST_HOST_TOPIC && topicId !== ROOM_VIEW_TOPIC
+            ),
             [
                 { topicId: 'room.bb-granted-feed', participation: 'granted', scope: 'room', fanout: 'outbox' },
                 { topicId: 'app.room-scoped-feed', participation: 'members', scope: 'room', fanout: 'none' },
