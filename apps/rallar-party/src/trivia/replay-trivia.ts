@@ -3,8 +3,8 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import { letters, playerNames, questionCount, type Letter } from '../trivia.ts';
-import { toSeatRanks, type PlayerPlace } from './compute-places.ts';
+import { letters, playerNames, questionCount, type Letter } from '../../trivia.ts';
+import { toSeatRanks, type PlayerPlace } from '../compute-places.ts';
 import { computeTriviaStandings } from './compute-trivia-standings.ts';
 import { triviaPack } from './trivia-pack.ts';
 

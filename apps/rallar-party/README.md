@@ -115,16 +115,16 @@ and watch links. Players already in the game can keep playing.
   admission and recovery.
 - A quiz is the room's [move list](../../packages/shared-web/browser/rooms/move-list/rallar-room-match.ts)
   on Rallar Server, which numbers and stamps the moves and knows no rule of Trivia.
-  Each page [replays the moves](src/replay-trivia.ts) with the
-  [questions](src/trivia-pack.ts) it ships. A question opens and closes by the
+  Each page [replays the moves](src/trivia/replay-trivia.ts) with the
+  [questions](src/trivia/trivia-pack.ts) it ships. A question opens and closes by the
   server's stamps, so a wrong clock on a device changes nothing. Nobody hosts a
   quiz, and a page reads only after a notice of a new move.
-- An answer counts [wherever it lands](src/compute-due-trivia-move.ts) in the
+- An answer counts [wherever it lands](src/trivia/compute-due-trivia-move.ts) in the
   list, so six answers at the same moment cost six requests. Only the move to
   the next question names its place. An answer that arrives after the end
   changes no rank, and the pages report the result once more. The last question
   ends by itself when an answer stays away.
-- `triviaRulesId` in the [public description](public-description.ts) names the
+- `triviaRoom.rulesId` in the [public description](public-description.ts) names the
   rules and the questions. A change of either needs a new version.
 
 Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`

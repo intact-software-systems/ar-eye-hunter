@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
-import { computeTriviaStandings } from '../../../apps/rallar-party/src/compute-trivia-standings.ts';
-import { triviaPack } from '../../../apps/rallar-party/src/trivia-pack.ts';
+import { computeTriviaStandings } from '../../../apps/rallar-party/src/trivia/compute-trivia-standings.ts';
+import { triviaPack } from '../../../apps/rallar-party/src/trivia/trivia-pack.ts';
 
 it('pairs five distinct questions with four choices, one factual answer and an explanation each', () => {
     expect(triviaPack.map(({ question, reveal }) => question.choices[reveal.correct])).toEqual([

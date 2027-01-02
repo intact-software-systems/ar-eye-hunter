@@ -5,14 +5,14 @@ import { vi } from 'vitest';
 import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 import type { RallarRoomMatch } from '@shared-web/browser/rooms/move-list/rallar-room-match.ts';
 
-import { triviaRulesId } from '../../../apps/rallar-party/public-description.ts';
-import { computeTriviaRanks } from '../../../apps/rallar-party/src/replay-trivia.ts';
-import { TriviaRoom } from '../../../apps/rallar-party/src/trivia-room.tsx';
+import { triviaRoom } from '../../../apps/rallar-party/public-description.ts';
+import { computeTriviaRanks } from '../../../apps/rallar-party/src/trivia/replay-trivia.ts';
+import { TriviaRoom } from '../../../apps/rallar-party/src/trivia/trivia-room.tsx';
 import { createWatchedRoom, SimulatedCourt } from '../shared-web/rooms/move-list/match/simulated-match-list.ts';
 
 export const privateRules: Partial<RoomMatchRules> = {
     matchId: null,
-    rulesId: triviaRulesId,
+    rulesId: triviaRoom.rulesId,
     minimumPlayers: 2,
     computeRanks: computeTriviaRanks
 };

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import { triviaRulesId } from '../../../apps/rallar-party/public-description.ts';
-import { computeTriviaRanks, replayTrivia } from '../../../apps/rallar-party/src/replay-trivia.ts';
-import { triviaPack } from '../../../apps/rallar-party/src/trivia-pack.ts';
+import { triviaRoom } from '../../../apps/rallar-party/public-description.ts';
+import { computeTriviaRanks, replayTrivia } from '../../../apps/rallar-party/src/trivia/replay-trivia.ts';
+import { triviaPack } from '../../../apps/rallar-party/src/trivia/trivia-pack.ts';
 import { openedAtEpochMs, TriviaList } from './trivia-list.ts';
 
 /** Every seat answers right away, and seat one goes on a second later. */
@@ -159,5 +159,5 @@ describe('the result', () => {
 
 it('names the questions with the version of the rules, so a changed pack needs a new version', () => {
     const pack = createHash('sha256').update(JSON.stringify(triviaPack)).digest('hex').slice(0, 16);
-    expect([triviaRulesId, pack]).toEqual(['trivia.v2', 'afb634f488aa46f6']);
+    expect([triviaRoom.rulesId, pack]).toEqual(['trivia.v2', 'afb634f488aa46f6']);
 });

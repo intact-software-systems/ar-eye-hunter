@@ -6,7 +6,7 @@ import {
     beaconDescription,
     beaconScope,
     publicDescription as trivia,
-    triviaScope
+    triviaRoom
 } from '../public-description.ts';
 import { sketchCapacity } from '../sketch.ts';
 import { sketchGame } from './sketch-game.ts';
@@ -19,7 +19,7 @@ Object.assign(
         bindings: [sketchGame.binding],
         roomPoliciesByApplication: {
             [beaconScope.applicationId]: temporaryPlayerRoomPolicy(beaconDescription.capacity),
-            [triviaScope.applicationId]: temporaryPlayerRoomPolicy(trivia.capacity),
+            [triviaRoom.scope.applicationId]: temporaryPlayerRoomPolicy(trivia.capacity),
             [sketchGame.binding.applicationId]: temporaryPlayerRoomPolicy(sketchCapacity)
         }
     })

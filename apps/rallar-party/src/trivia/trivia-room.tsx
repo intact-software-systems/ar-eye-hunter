@@ -4,10 +4,10 @@ import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-g
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 
+import { toDueMoveNotices } from '../use-due-move.ts';
 import { replayTrivia } from './replay-trivia.ts';
 import { TriviaLobby } from './trivia-lobby.tsx';
 import { TriviaQuestion } from './trivia-question.tsx';
-import { toDueMoveNotices } from './use-due-move.ts';
 
 export interface TriviaRoomProps extends RoomMatch {
     /** A court plays one quiz. Another room plays again. */

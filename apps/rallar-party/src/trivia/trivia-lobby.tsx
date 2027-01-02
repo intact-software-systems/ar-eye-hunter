@@ -1,7 +1,7 @@
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
-import { publicDescription } from '../public-description.ts';
-import { playerNames } from '../trivia.ts';
+import { publicDescription } from '../../public-description.ts';
+import { playerNames } from '../../trivia.ts';
 import type { TriviaRoomProps } from './trivia-room.tsx';
 
 const { name, objective, capacity, minimumPlayers } = publicDescription;

@@ -38,7 +38,7 @@ export interface TemporaryGamePlay<T> {
     readonly pending: boolean;
 }
 
-interface GuestCatalogue {
+export interface GuestCatalogue {
     readonly title: string;
     readonly host: {
         readonly image: string;

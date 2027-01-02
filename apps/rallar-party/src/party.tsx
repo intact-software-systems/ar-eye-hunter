@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { CatalogueBrand, CatalogueCard } from '@shared-react/game-catalogue/game-catalogue.tsx';
-import { GuestEntry, SeatedGame } from '@shared-react/temporary-game/temporary-game.tsx';
+import { GuestEntry, SeatedGame, type GuestCatalogue } from '@shared-react/temporary-game/temporary-game.tsx';
 import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
 import {
@@ -10,11 +10,11 @@ import {
     beaconDescription,
     publicArtwork,
     publicDescription,
-    triviaScope
+    triviaRoom
 } from '../public-description.ts';
 import { beaconCards, type BeaconLanguage } from './beacon-catalogue.ts';
 import { beaconText, useBeaconLanguage } from './beacon-language.ts';
-import { TriviaSeat } from './trivia-seat.tsx';
+import { TriviaSeat } from './trivia/trivia-seat.tsx';
 import '@shared-react/game-catalogue/game-catalogue.css';
 import '@shared-react/game-catalogue/guest-catalogue.css';
 import './trivia.css';
@@ -25,7 +25,7 @@ const Sketch = lazy(() => import('./sketch-entry.tsx'));
 const drawing = location.pathname === '/sketch';
 const court = typing || drawing ? undefined : readTemporaryGameCourt();
 
-function toPartyCatalogue(language: BeaconLanguage) {
+function toPartyCatalogue(language: BeaconLanguage): GuestCatalogue {
     return {
         title: 'Party games',
         rules: (
@@ -93,13 +93,13 @@ function TriviaLibrary() {
     return (
         <GuestEntry
             court={court}
-            scope={triviaScope}
+            scope={triviaRoom.scope}
             capacity={publicDescription.capacity}
             hostLabel={'Host ' + publicDescription.name}
             catalogue={toPartyCatalogue(language)}
         >
             {(entry) => (
-                <SeatedGame entry={entry} scope={triviaScope}>
+                <SeatedGame entry={entry} scope={triviaRoom.scope}>
                     {(seat) => <TriviaSeat seat={seat} />}
                 </SeatedGame>
             )}

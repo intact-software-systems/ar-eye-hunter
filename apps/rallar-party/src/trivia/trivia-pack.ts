@@ -1,4 +1,4 @@
-import type { TriviaQuestion, TriviaReveal } from '../trivia.ts';
+import type { TriviaQuestion, TriviaReveal } from '../../trivia.ts';
 
 export interface PackEntry {
     readonly question: TriviaQuestion;

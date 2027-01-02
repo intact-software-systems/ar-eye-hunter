@@ -82,7 +82,7 @@ describe('the automatic update of the API', () => {
         pageFile,
         'apps/rallar-cards/src/hearts-entry.tsx',
         'apps/rallar-cards/src/hearts/hearts-rules.ts',
-        'apps/rallar-party/src/trivia-pack.ts',
+        'apps/rallar-party/src/trivia/trivia-pack.ts',
         'packages/shared-web/browser/rallar.ts',
         'packages/shared/README.md',
         'packages/shared/alm/a.test.ts',

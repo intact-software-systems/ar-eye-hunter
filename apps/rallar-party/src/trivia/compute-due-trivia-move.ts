@@ -1,6 +1,6 @@
-import { questionCount } from '../trivia.ts';
+import { questionCount } from '../../trivia.ts';
+import { toEndingMove, type DueMove } from '../use-due-move.ts';
 import type { TriviaMove, TriviaQuiz } from './replay-trivia.ts';
-import { toEndingMove, type DueMove } from './use-due-move.ts';
 
 interface DueTriviaMoveInput {
     readonly quiz: TriviaQuiz;

@@ -6,8 +6,8 @@ import {
     type Letter,
     type TriviaQuestion,
     type TriviaReveal
-} from '../trivia.ts';
-import type { PlayerPlace } from './compute-places.ts';
+} from '../../trivia.ts';
+import type { PlayerPlace } from '../compute-places.ts';
 
 interface TriviaRoundProps {
     readonly question: TriviaQuestion;

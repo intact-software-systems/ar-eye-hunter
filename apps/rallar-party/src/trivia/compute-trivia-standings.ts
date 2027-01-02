@@ -1,5 +1,5 @@
-import type { Letter } from '../trivia.ts';
-import { computePlaces, type NamedSeat, type PlayerPlace } from './compute-places.ts';
+import type { Letter } from '../../trivia.ts';
+import { computePlaces, type NamedSeat, type PlayerPlace } from '../compute-places.ts';
 import type { PackEntry } from './trivia-pack.ts';
 
 interface PlayerAnswers extends NamedSeat {

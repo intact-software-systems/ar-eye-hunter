@@ -10,7 +10,7 @@ import {
     beaconDescription as beacon,
     beaconScope,
     publicDescription as trivia,
-    triviaScope
+    triviaRoom
 } from '../../../rallar-party/public-description.ts';
 import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
 import { sketchCapacity } from '../../../rallar-party/sketch.ts';
@@ -26,7 +26,7 @@ export interface HostedGame {
 const night = publicOrigins('rallar-game-night');
 const table = publicOrigins('rallar-table');
 const cards = publicOrigins(cardsScope.applicationId);
-const party = publicOrigins(triviaScope.applicationId);
+const party = publicOrigins(triviaRoom.scope.applicationId);
 
 export const gameOrigins = [...night, ...table, ...cards, ...party];
 
@@ -36,7 +36,7 @@ export const gameNight = nightEventPolicy({ night: night[0], table: table[0], ca
 /** The rooms of every app whose players come with a temporary account, also where the players' pages judge the game. */
 export const hostedRooms: Readonly<Record<string, TemporaryRoomPolicy>> = Object.fromEntries([
     toHostedRoom(cardsScope, hearts.capacity),
-    toHostedRoom(triviaScope, trivia.capacity),
+    toHostedRoom(triviaRoom.scope, trivia.capacity),
     toHostedRoom(beaconScope, beacon.capacity),
     toHostedRoom(sketchGame.binding, sketchCapacity)
 ]);

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 
-import type { TriviaMove } from '../../../apps/rallar-party/src/replay-trivia.ts';
+import type { TriviaMove } from '../../../apps/rallar-party/src/trivia/replay-trivia.ts';
 import { PARTY_COURT, SimulatedCourt } from '../shared-web/rooms/move-list/match/simulated-match-list.ts';
 import { COURT_MATCH_ID } from '../shared/to-court-room-snapshot.ts';
 import {

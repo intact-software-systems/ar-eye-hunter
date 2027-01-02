@@ -8,8 +8,7 @@ import {
     beaconRulesId,
     beaconScope,
     publicDescription as trivia,
-    triviaRulesId,
-    triviaScope
+    triviaRoom
 } from '../rallar-party/public-description.ts';
 import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
@@ -42,10 +41,10 @@ export function nightEventPolicy(origins: NightOrigins) {
         },
         {
             activity: trivia.id,
-            destination: triviaScope,
+            destination: triviaRoom.scope,
             launchUrl: origins.party + '/',
             returnUrl,
-            protocol: triviaRulesId,
+            protocol: triviaRoom.rulesId,
             capacity: courtCapacities.trivia,
             minimumPlayers: trivia.minimumPlayers
         },

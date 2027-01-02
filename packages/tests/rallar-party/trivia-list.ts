@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import { computeTriviaRanks, replayTrivia } from '../../../apps/rallar-party/src/replay-trivia.ts';
+import { computeTriviaRanks, replayTrivia } from '../../../apps/rallar-party/src/trivia/replay-trivia.ts';
 
 export const openedAtEpochMs = 1_000_000;
 

@@ -6,10 +6,11 @@ export const publicDescription = {
     objective: 'Score one point for each correct answer. The highest score wins.'
 } as const;
 
-export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' } as const;
-
-/** Names the rules and the questions by which every page replays a quiz. A change of either needs a new version. */
-export const triviaRulesId = publicDescription.id + '.v2';
+export const triviaRoom = {
+    scope: { applicationId: 'rallar-party', workspaceId: 'default' },
+    /** Names the rules and the questions by which every page replays a quiz. A change of either needs a new version. */
+    rulesId: publicDescription.id + '.v2'
+} as const;
 
 export const publicArtwork = '/trivia.webp';
 
@@ -18,7 +19,9 @@ export const beaconDescription = {
     name: 'Beacon Dash',
     capacity: 6,
     minimumPlayers: 2,
-    objective: 'Race to light the coast by typing words in English, Norwegian or Japanese.'
+    objective: 'Race to light the coast by typing words in English, Norwegian or Japanese.',
+    /** Names the words of every course. */
+    packVersion: 'coast-1'
 } as const;
 
 export const beaconArtwork = '/beacon-dash.svg';
@@ -40,9 +43,6 @@ export const courseNames = {
     'ja-kana': '日本語 · かな'
 };
 
-/** Names the words of every course. */
-export const beaconPackVersion = 'coast-1';
-
 export function beaconActivity(course: BeaconCourse) {
     return `${beaconDescription.id}-${course}` as const;
 }
@@ -52,5 +52,5 @@ export function beaconActivity(course: BeaconCourse) {
  * Pages that differ in one of them do not play together.
  */
 export function beaconRulesId(course: BeaconCourse) {
-    return `${beaconDescription.id}.v2.${course}.${beaconPackVersion}`;
+    return `${beaconDescription.id}.v2.${course}.${beaconDescription.packVersion}`;
 }
