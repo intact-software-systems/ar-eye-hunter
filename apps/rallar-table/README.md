@@ -528,8 +528,11 @@ hosting to keep the ordinary queue, computer and tournament options.
 
 ## Table and Hearts together
 
-Deploy the Table referee that recognizes all 31 pairings before serving the
-updated picker. Keep it running for open evenings during a client rollback.
+For the first switch to `hearts.v2`, follow the
+[coordinated release instructions](../../docs/production-deployment.md#game-workers)
+while no evening or Hearts match is active. Deploy the Table referee that
+recognizes all 31 pairings before serving the updated picker. Keep that
+referee running for open evenings during a Table-only client rollback.
 
 For local play, run these three commands in separate terminals at the repository root.
 The Table API serves both apps on the port used by Cards.

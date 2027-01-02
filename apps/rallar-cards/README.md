@@ -38,7 +38,7 @@ A temporary room lasts at most four hours, also while a match goes on. The page 
 ## Game Night
 
 Accept an assigned Hearts offer in [Game Night](../rallar-game-night/README.md) or in a
-[Table evening](../rallar-table/README.md#checkers-and-hearts-together). Cards exchanges the handoff for
+[Table evening](../rallar-table/README.md#table-and-hearts-together). Cards exchanges the handoff for
 one destination guest seat. Reloading Cards recovers that seat. Once four
 players are connected, any assigned player can deal. Use **Return to Game
 Night** to go back to the registered host. The host collects the result once all

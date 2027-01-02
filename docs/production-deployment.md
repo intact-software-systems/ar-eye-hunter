@@ -203,9 +203,11 @@ moved Checkers and Hearts to the room's move list (RM16, RM20) while no evening 
 - A match of Hearts that runs during the update is lost.
 
 The hosted API registers the same games on every replica. Game Night offers
-Checkers through Table, Hearts through Cards and Trivia through Party. Party
-also hosts standalone Sketch. Private
-rooms and event results stay out of public listings.
+one of 31 two-seat Table games alongside Hearts through Cards and Trivia
+through Party. Checkers is the default. For the other 30 games the Table
+referee keeps the round in memory. Only the round ID and each player's outcome
+go to the room's move list. Party also hosts standalone Sketch. Private rooms
+and event results stay out of public listings.
 
 Verify the API rollout separately from Worker publication.
 Check **Run Hetzner Supported Distributed Manifests** for the deployed
@@ -213,13 +215,17 @@ commit and compare `/api/time`. The staged configuration check validates
 the profile, strict state reads, database, both origins of each Worker, policies
 and bindings before stopping services. If the controller overrides
 `RALLAR_API_CORS_ORIGINS`, include both origins of the four game Workers, including
-Table for Checkers. An alternate API must serve the same contracts.
+Table for all 31 games. An alternate API must serve the same contracts.
 Keep Table, Cards, Party and Game Night on the same API.
 
 Confirm that each selected route requires guest authorization. With test
 guests on an approved deployment, create an invitation, join in another
 profile, reload and confirm private access. Collect results from Checkers, Hearts and Trivia back
-in Game Night. Verify an unrelated room cannot read a hand or answer.
+in Game Night. Repeat with a different Table game, such as Battleship.
+Reopen a seat in the same browser and resume play. Verify that both pages
+confirm the result and collecting it twice awards points only once.
+If the Table referee loses an unfinished round, abandon it without points
+and claim fresh seats. Verify an unrelated room cannot read a hand or answer.
 Keep private links and credentials out of logs.
 
 To roll back, restore the last compatible Worker version and keep its API
