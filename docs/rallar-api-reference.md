@@ -1932,7 +1932,7 @@ one at a time.
 
 **A `live` value can arrive before an ordinary message that was sent earlier.** The
 sending page, and a page that passes the value on, send it at once, before the
-messages that wait there (D1529). So a pose of round 2 can be heard before the
+messages that wait there (D1530). So a pose of round 2 can be heard before the
 `command` that starts round 2. Put the round or epoch in the value, and drop a value
 of another round. While a neighbour cannot take values, only the newest of each
 stream waits for it; an older one ends `superseded`.

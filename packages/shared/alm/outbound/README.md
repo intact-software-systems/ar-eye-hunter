@@ -278,7 +278,7 @@ shared engine. The WS server builds the runtime without a memory pair (`volatile
 every server message keeps its one backend.
 
 - **A page's live values take no lane.** [`ALOutboundLiveValues`](./live-value/al-outbound-live-values.ts) sends each at
-  once, the page's own and one it passes on (D1529). It plans and signs the value and offers it to each neighbour's
+  once, the page's own and one it passes on (D1530). It plans and signs the value and offers it to each neighbour's
   channel before the send answers; it writes no row. A copy the channel does not take waits in memory as the newest of its stream
   for that neighbour, and is offered again after the delay the carrier names, until a newer one takes its place, its
   deadline passes, or its message or the page ends. Attempts, replacements and expiries are stated as a lane states them, so a fallback
