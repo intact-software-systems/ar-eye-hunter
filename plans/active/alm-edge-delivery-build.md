@@ -294,7 +294,7 @@ RALLAR_BLACK_BOX_ALM_CARRIERS=rtc RALLAR_BLACK_BOX_ALM_SCOPE=full npm run test:r
 A hold or a drop of the lane names a message's type or id, or ACKs. Edge delivery puts both in frames of its own, so at first
 none of them did anything. A scripted fault now meets a copy by the message in it, and a confirmation as an ACK.
 
-Scope `full`, in-memory API, one machine with 4 cores. One run each on 2027-01-02 on the frozen code, with nothing beside it. Cells that passed:
+Scope `full`, in-memory API, one machine with 4 cores. One run each on 2027-01-02 on the frozen code, with nothing heavy beside it. Cells that passed:
 
 | Family           | `rtc`, off | `rtc`, on | `rtc-with-ws-fallback`, off | `rtc-with-ws-fallback`, on |
 | ---------------- | ---------- | --------- | --------------------------- | -------------------------- |
