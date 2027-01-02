@@ -5,8 +5,9 @@ import {
 } from '../schedule/group-session-intent-storage.ts';
 import { groupStateScopeStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
 
+import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
-import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
+import { decodeJsonWireValue, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
     canonicalStoredRoomMove,
     canonicalStoredRoomMoveList,
@@ -195,10 +196,7 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
                 canonicalStoredTopicSubscription(stored, ref);
                 return;
             case GROUP_LIFECYCLE_POLICIES_NAMESPACE:
-                if (entry.key !== groupStateGroupStorageKey(ref)) {
-                    throw new TypeError('Lifecycle policy key differs from room');
-                }
-                decodeStoredGroupLifecyclePolicy(stored.value, ref);
+                validateLifecyclePolicy(stored, ref);
                 return;
             case GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE:
                 validateConnectTriggerLatch(entry, ref);
@@ -213,6 +211,13 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
             error instanceof Error ? error.message : 'Invalid retirement child'
         );
     }
+}
+
+function validateLifecyclePolicy({ entry, value }: RuntimeStateEntryValue<JsonWireValue>, ref: GroupRef): void {
+    if (entry.key !== groupStateGroupStorageKey(ref)) {
+        throw new TypeError('Lifecycle policy key differs from room');
+    }
+    decodeStoredGroupLifecyclePolicy(value, ref);
 }
 
 function validateConnectTriggerLatch(entry: RuntimeStateEntry, ref: GroupRef): void {
