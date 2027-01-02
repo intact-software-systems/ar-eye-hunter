@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startRoomViewProcesses, type RoomViewProcesses } from './room-view-processes.ts';
 import { createRoomViewingFixture, type RoomViewingFixture } from './room-viewing-fixture.ts';
 
+const OUTAGE = ['Whether a room may be viewed cannot be read; it is read again:', { name: 'Error' }];
+
 let room: RoomViewingFixture;
 let processes: RoomViewProcesses;
 beforeEach(async () => {
@@ -17,6 +19,13 @@ afterEach(async () => {
     processes.second.audience.stop();
     await room.storage.close();
 });
+
+/** The lines that the server writes to its error log from now on. */
+function recordErrorLog(): unknown[][] {
+    const lines: unknown[][] = [];
+    vi.spyOn(console, 'error').mockImplementation((...line) => void lines.push(line));
+    return lines;
+}
 
 it('reads a room before it looks up viewing ids, and looks up none that nobody waits for', async () => {
     const { first } = processes;
@@ -72,7 +81,7 @@ it('shows no view after one that arrived later', async () => {
 });
 
 it('reports once for each outage that a room cannot be read, and nothing of what the database said', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorLog = recordErrorLog();
     const reads = vi.spyOn(room.viewings, 'find');
     for (let outage = 0; outage < 2; outage++) {
         reads.mockRejectedValueOnce(new Error('secret of the database'));
@@ -82,23 +91,19 @@ it('reports once for each outage that a room cannot be read, and nothing of what
         await processes.first.send('ada', { n: 3 });
         await processes.advance(1_000);
     }
-    expect(report.mock.calls).toEqual(Array.from({ length: 2 }, () => [
-        'Whether a room may be viewed cannot be read; it is read again:',
-        { name: 'Error' }
-    ]));
+    expect(errorLog).toEqual([OUTAGE, OUTAGE]);
 });
 
 it('reports once that viewing ids cannot be looked up', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorLog = recordErrorLog();
     vi.spyOn(room.viewings, 'findViewedRoom').mockRejectedValue(new Error('secret of the database'));
     const viewers = ['viewing-1', 'viewing-2'].map((viewingId) => processes.first.watch(viewingId));
     await processes.until(() => viewers.every(({ closed }) => closed?.code === 1013));
-    expect(report).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(report.mock.calls)).not.toContain('secret');
+    expect(errorLog).toEqual([OUTAGE]);
 });
 
 it('reports once that a watched room cannot be read, keeps its viewers, and reads it again', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorLog = recordErrorLog();
     const viewer = processes.first.watch('viewing-1');
     await vi.waitUntil(async () => {
         await processes.first.send('ada', { n: 1 });
@@ -111,6 +116,6 @@ it('reports once that a watched room cannot be read, keeps its viewers, and read
         await processes.advance(10_000);
         await processes.until(() => reads.mock.calls.length >= check);
     }
-    expect(report).toHaveBeenCalledTimes(1);
+    expect(errorLog).toEqual([OUTAGE]);
     expect(viewer.closed).toBeNull();
 });

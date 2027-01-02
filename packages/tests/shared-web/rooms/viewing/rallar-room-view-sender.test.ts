@@ -154,14 +154,15 @@ it('keeps its intervals when the clock of the device is set back', async () => {
 });
 
 it('goes on with the next state when one cannot be shown, and says so once without what the state holds', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorLog: object[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...line) => void errorLog.push(line));
     ada.show('broken');
     await timers.advance(3_000);
     ada.show('broken');
     expect(ada.sent).toEqual([]);
     ada.show('1-0');
     expect(ada.sent).toEqual([VIEW('1-0')]);
-    expect(report.mock.calls).toEqual([['A public view is not shown, because it could not be made:', { name: 'RangeError' }]]);
+    expect(errorLog).toEqual([['A public view is not shown, because it could not be made:', { name: 'RangeError' }]]);
 });
 
 describe('when a player has the game open on two devices', () => {
