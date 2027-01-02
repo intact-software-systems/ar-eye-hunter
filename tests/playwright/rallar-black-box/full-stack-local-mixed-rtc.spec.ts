@@ -129,7 +129,7 @@ for (const { github, cloudflare, schedule } of fleets) {
         );
         const evidence = { runId, roster, rows, events };
         const report = computeFleetReceipts(evidence);
-        const { ready, delivery, passed, diagnosis } = report;
+        const { ready, delivery, passed, diagnosis, roomEntries } = report;
         const readiness = { observed: 0, targets: 0, readyPeers: 0, readyNotDeclared: 0, declaredNotReady: 0 };
         for (const { targets, formation } of report.agents) {
             if (formation.status === 'observed') {
@@ -150,6 +150,7 @@ for (const { github, cloudflare, schedule } of fleets) {
                 passed,
                 readiness,
                 diagnosis,
+                roomEntries,
                 planned,
                 sampled,
                 measured,
@@ -159,6 +160,7 @@ for (const { github, cloudflare, schedule } of fleets) {
         expect(measured, 'Each observer needs a selected direct or TURN route with an RTT').toBe(fleet.total);
         expect(passed, 'Connected reciprocal fleet delivery').toBe(true);
         expect(ready).toBe(fleet.total);
+        expect(roomEntries, 'Every page states its room join').toMatchObject({ joins: fleet.total, returns: 0 });
         expect(readiness.observed).toBe(fleet.total);
         expect(diagnosis.sendLayouts.status, 'All sends must observe the same active layout').toBe('agreed');
         expect(diagnosis.selectionAgents).toEqual({ observed: fleet.total, missing: 0, invalid: 0 });
@@ -205,7 +207,7 @@ for (const { github, cloudflare, schedule } of fleets) {
             if (!diagnostic || !final) {
                 throw new Error('A withheld agent needs both final and command-only evidence');
             }
-            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 9, passed: 9, failed: 0 });
+            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 8, passed: 8, failed: 0 });
             expect(diagnostic.steps).toEqual([
                 { commandId: 'rtc-absence-connect', status: 'success' },
                 { commandId: 'mixed-connected', status: 'success' },

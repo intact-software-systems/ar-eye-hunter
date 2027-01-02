@@ -18,12 +18,29 @@ export function toPublicationWorkloadRecordingLines(
         '',
         ...toPairLines(recordings),
         '',
+        ...toRoomEntryLines(recordings.roomEntries),
+        '',
         'A connect holds the room join and no sign-in. Every agent\'s but the room owner\'s, the first publisher\'s, ' +
         'also holds the wait for one ready RTC peer.',
         '',
         '| Agent | Connect | Samples | Relayed | Most held | Oldest held | Most staged | Dropped, deferred, handed over | Rate limited, circuit open |',
         '| ----- | ------- | ------- | ------- | --------- | ----------- | ----------- | ------------------------------ | -------------------------- |',
         ...recordings.agents.map(toAgentRow)
+    ];
+}
+
+/** A run passes with slow joins, so its summary states them. */
+function toRoomEntryLines({ noted, ...all }: PublicationWorkloadRecordings['roomEntries']): readonly string[] {
+    return [
+        `Room joins: ${all.joins}, stated by ${all.agentsWithJoin} of ${all.agents} agents; ${all.answered503} answers of 503, asked again ${all.askedAgain} times; the longest ` +
+        `join took ${all.longestJoinMs === null ? NOT_RECORDED : `${all.longestJoinMs} ms`}. ` +
+        `Pages that came back into their room: ${all.returns} times.`,
+        ...(noted.length === 0 ? [] : ['']),
+        ...noted.map((agent) =>
+            `- ${agent.agentId}: ${agent.answered503} answers of 503, asked again ${agent.askedAgain} times, longest ` +
+            `join ${agent.longestJoinMs === null ? NOT_RECORDED : `${agent.longestJoinMs} ms`}, ` +
+            `came back ${agent.returns} times`
+        )
     ];
 }
 

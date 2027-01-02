@@ -1785,21 +1785,41 @@ attempt. It waits while the page is hidden or offline, and gives up after 15 min
 or 404. The connect's `timeoutMs` does not bound an attempt, as the games
 state none. The page's `close` ends it.
 
+The same way back serves the connect itself. When the page was hidden or offline at any time during the connect and the
+connect or its room join then fails, the command goes on: the page comes back once it is shown, joins, and the connect
+succeeds, within its own command's `timeoutMs`. A connect that fails on a page shown all the time fails as before.
+
 The page states each step as a `rallar.browser.rejoin.*` diagnostic, whose `atEpochMs` is the page's own clock:
 
 - `disconnected`: `reason`, the product's text, and `rejoins`, false for an end the page does not come back from by
   itself (`connection-replaced`).
 - `attempt_started`: `attempt`, counted on through every disconnect of the connect, and `connectState`, the page's
-  state then. `attempt_failed` has the `attempt` and the `error`.
+  state then. `attempt_failed` has the `attempt`, the `error`, and `roomJoin` where it had come to
+  its join.
 - `connected`: `connectedBy`, `rejoin` when an attempt found the page idle and connected it, `operation` when something
   else on the page had connected it or was connecting it. The room is not entered yet.
-- `completed`: an `attempt` is connected and in the room, with the last `connectedBy`; absent for a page that was
+- `connect_interrupted`: the `rtc.connect` itself failed on a page that was hidden or offline meanwhile, with the
+  `error`, and `roomJoin` where it had come to its join. The attempts that follow are this connect's.
+- `completed`: an `attempt` is connected and in the room, with the last `connectedBy` and its `roomJoin`; absent for a page that was
   resumed without having been disconnected. An `operation` that connects a page after it gave up is followed by no
   `completed`: the product restores the room of a page that an outage disconnected, not of one that was hidden.
 - `gave_up`: the last `attempt` and its `error`. Nothing more is attempted.
 - `resume_requested`: `window.__blackBoxRallar.resumeConnection()` was called, which a process outside the page can do
   while the page's recipe is running. The page tries at once, with 15 minutes again. The call resolves once it asked,
   and rejects on a page whose connect states no rejoin.
+
+### The lane-only `rallar.roomJoinAttempts` connect field
+
+`rtc.connect.rallar.roomJoinAttempts` is a whole number of at least 1: how often the connect may ask each request
+of its room join, admission and presence, while the server answers 503. Every repeat has the first one's request id, so it asks for the result of the same join and
+adds none. Any other answer fails the connect at once. Absent, the join is asked once, the product's default. Any other
+value fails the connect, in the page only. `rallar.timeoutMs` bounds each ask, and the command's `timeoutMs` all of them.
+
+A connect with a room states its join under `data.roomJoin`, whether the field is set or not: `answered503`,
+`askedAgain` and `durationMs`, the time of the whole join with its repeats. It stands in
+`rallar.browser.connect.phase_completed` or, for a join that failed, `phase_failed` of the phase `room-join`, and in
+`rallar.browser.rejoin.connect_interrupted`. The way back asks as often, and states the join of each attempt in its
+`attempt_failed` or `completed`. `computeRoomEntries` adds these up for a run, with the returns.
 
 ### The `rallar.messageSelector.access` connect field
 
