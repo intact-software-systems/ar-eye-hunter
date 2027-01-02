@@ -19,7 +19,7 @@ test('only the host pairs a seatless TV, which clears on disconnect, offline and
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
             await Promise.all([join(guest, invitation, 'Bea'), expect(tv.getByLabel('arrival')).toBeVisible()]);
             await expect(guest.getByText('Pair TV')).toHaveCount(0);
-            await expect(tv.getByText(/Alex|Bea/)).toHaveCount(0);
+            await expect(tv.getByText(/\b(?:Alex|Bea)\b/)).toHaveCount(0);
             await guest.getByRole('button', { name: 'Send celebrate' }).click();
             await expect(page.getByLabel('celebrate', { exact: true })).toBeVisible();
             await expect(tv.getByLabel('celebrate')).toBeVisible();

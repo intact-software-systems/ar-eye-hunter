@@ -176,7 +176,7 @@ function decodeGroupStateRuntimeRows(
     rows: readonly PSqlAdminRuntimeStateRow[],
     scope?: StateScope
 ): readonly AdminGroupStateRuntimeRow[] {
-    return rows.map((row) => decodeAdminGroupRuntimeRow('group', row, scope));
+    return rows.flatMap((row) => decodeAdminGroupRuntimeRow('group', row, scope) ?? []);
 }
 
 function decodeGroupMemberRuntimeRows(

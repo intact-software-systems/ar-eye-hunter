@@ -1,17 +1,16 @@
 import { expect, test } from '@playwright/test';
 
 import { decodeMatchWire, startTownMatch } from './match-browser.ts';
-import { installGrumpyTownRtcTrial } from './match-rtc-browser.ts';
+import { installGrumpyTownRtcTrial, keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 for (const initialTransport of ['rtc', 'ws'] as const) {
     test(`live controls and host poses use ${initialTransport} without waiting for checkpoint agreement`, async ({ browser }) => {
         test.setTimeout(60000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
         for (const context of contexts) {
-            await context.addInitScript(installGrumpyTownRtcTrial);
-            if (initialTransport === 'ws') {
-                await context.addInitScript(() => window.__grumpyTownRtcTrial.setBlocked(true));
-            }
+            await (initialTransport === 'ws'
+                ? keepMatchOnWebSocket(context)
+                : context.addInitScript(installGrumpyTownRtcTrial));
         }
         const [host, guest] = await Promise.all(contexts.map((context) => context.newPage()));
         let holdCheckpoints = false;
@@ -51,6 +50,7 @@ for (const initialTransport of ['rtc', 'ws'] as const) {
                 intervals: [20]
             }).toBeGreaterThan(previous);
             holdCheckpoints = true;
+            await guest.evaluate(() => window.__grumpyTownRtcTrial.checkpointDelayMs = Infinity);
             // Measure the live channel from the injected delivery fault, once the route has actually withheld agreement.
             await expect.poll(() => checkpointWithheld, { timeout: 1000, intervals: [20] }).toBe(true);
             const tick = Number(await guest.locator('#online-game').getAttribute('data-tick'));
@@ -72,6 +72,7 @@ for (const initialTransport of ['rtc', 'ws'] as const) {
                 tick + 6
             );
             holdCheckpoints = false;
+            await guest.evaluate(() => window.__grumpyTownRtcTrial.checkpointDelayMs = 0);
             if (initialTransport === 'rtc') {
                 await Promise.all(
                     [host, guest].map((page) => page.evaluate(() => window.__grumpyTownRtcTrial.setBlocked(true)))

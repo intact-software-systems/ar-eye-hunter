@@ -45,7 +45,8 @@ export namespace RallarServerWsTopicDeclarations {
         readonly maxPayloadBytes?: number;
         /**
          * Whether a page may send with `reliability: 'fast'` on the topic: straight to the recipients, once, with nothing
-         * stored (D1425). Absent: it may not, and such a send is refused.
+         * stored (D1425). Absent: it may not, and such a send is refused. A topic without a declaration allows it by a name
+         * that starts with `room.fast.` or `app.fast.` (D1522).
          */
         readonly allowsFast?: boolean;
     }

@@ -137,7 +137,7 @@ export class WorkshopHost implements WorkshopRole {
         if (!this.allowAnswer(sender)) {
             return;
         }
-        this.send({ type: 'incompatible', directorEpoch: this.director.epoch, recipient: sender }, [sender]);
+        this.send({ type: 'incompatible', directorEpoch: this.director.epoch }, [sender]);
         this.incompatiblePeers.add(sender);
         this.members.delete(sender);
         this.joins.delete(sender);
@@ -330,7 +330,7 @@ export class WorkshopHost implements WorkshopRole {
 
     private send(packet: WorkshopPacket.Control, recipients: readonly string[]): void {
         if (recipients.length > 0) {
-            this.dependencies.transport.sendControl(packet, recipients);
+            this.dependencies.transport.sendControl(packet, recipients, this.dependencies.signal);
         }
     }
 }

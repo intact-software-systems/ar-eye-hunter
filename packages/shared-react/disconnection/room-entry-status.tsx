@@ -1,6 +1,8 @@
 import { isRoomEntryRefused } from '@shared-web/browser/rooms/entry/is-room-entry-refused.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 
+import { StillTryingStatus } from './still-trying-status.tsx';
+
 interface RoomEntryStatusProps {
     readonly entry: RallarRoomEntry.State;
     /** The page lost its connection and goes on trying to get back into its room. */
@@ -16,7 +18,7 @@ export function RoomEntryStatus({ entry, rejoining, longReconnect, enteringText 
     const stillTrying = rejoining || longReconnect && entry.status === 'entered';
     // One attempt's failure is not the last word while the page goes on trying. A session preview enters no room.
     if (stillTrying && entry.destination?.intent === 'join' && !isRoomEntryRefused(entry.failure)) {
-        return <p role="status">No connection to the room right now. Still trying to connect you…</p>;
+        return <StillTryingStatus />;
     }
     return (
         <>

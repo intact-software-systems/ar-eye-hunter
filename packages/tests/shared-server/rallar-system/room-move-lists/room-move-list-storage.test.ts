@@ -5,6 +5,10 @@ import {
     ROOM_MOVES_NAMESPACE,
     roomMoveStorageKey
 } from '@shared-server/rallar-system/room-move-lists/room-move-list-storage.ts';
+import {
+    ROOM_TURN_ALERTS_NAMESPACE,
+    roomTurnAlertsStorageKey
+} from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { expect, it } from 'vitest';
 
@@ -34,6 +38,22 @@ async function createStoredList(rows: { readonly head: object; readonly move: ob
 it('reads a stored list with its move', async () => {
     const { moveLists } = await createStoredList({ head, move });
     expect(await moveLists.readPage(roomRef, 1)).toMatchObject({ list: { listId: 'list-1', lastNumber: 1, result: null }, moves: [move.move] });
+});
+
+it('fails closed for the room\'s deletion on turn alerts that name another player', async () => {
+    const { runtimeRepository: runtime, repository } = await createAuthorityHarness([]);
+    const subscription = { endpoint: 'https://web.push.apple.com/ada', p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) };
+    const store = (principalId: string) =>
+        runtime.upsert({
+            namespace: ROOM_TURN_ALERTS_NAMESPACE,
+            key: roomTurnAlertsStorageKey(roomRef, 'ada'),
+            value: JSON.stringify({ roomRef, principalId: 'ada', devices: [{ principalId, revision: 1, subscription }] }),
+            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+        });
+    await store('ada');
+    expect((await repository.readRetirementEntries(roomRef)).map(({ namespace }) => namespace)).toEqual([ROOM_TURN_ALERTS_NAMESPACE]);
+    await store('ben');
+    await expect(repository.readRetirementEntries(roomRef)).rejects.toMatchObject({ code: 'group-state-repository-invariant-corruption' });
 });
 
 it.each([

@@ -1,15 +1,15 @@
 import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
+import { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { toAccountConnectionState } from './to-account-connection-state.ts';
-import { TownConnection } from './town-connection.ts';
 import { TownLeave, TownLeaveRefusedError } from './town-leave.ts';
 
 export interface AccountTownRecovery {
-    readonly connection: TownConnection;
-    getState(): TownConnection.State;
+    readonly connection: RoomConnection;
+    getState(): RoomConnection.State;
     /** The account leaves its town, so a way back must not enter it again. */
     forgetTown(): void;
     /** Takes the player out of the town on this page at once, also while no server can be told (D1205). */
@@ -104,10 +104,10 @@ export function trackAccountTownRecovery(
         return town && leave.isLeft(town) ? { rooms: rooms.rooms, shownRoom: undefined, members: [] } : rooms;
     };
     lifetime.addEventListener('abort', stop, { once: true });
-    const connection = new TownConnection({
+    const connection = new RoomConnection({
         ws: browser.ws,
         signal: lifetime,
-        enterTown: async (signal) => {
+        enterRoom: async (signal) => {
             const session = browser.session();
             if (!session) {
                 return;

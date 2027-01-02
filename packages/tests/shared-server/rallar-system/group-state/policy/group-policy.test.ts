@@ -3,7 +3,7 @@ import {
     canChangeGroupLifecycle,
     canCommandGroupLifecycleTransition,
     canMutateActiveGroup,
-    shouldPlanGroupPurge
+    isGroupPurgeDue
 } from '@shared-server/rallar-system/group-state/policy/group-lifecycle-policy.ts';
 import {
     canActivateGroupMember,
@@ -225,19 +225,19 @@ describe('group policy helpers', () => {
 
     it('plans purge eligibility from purgeAfterEpochMs without mutating state', () => {
         expect(
-            shouldPlanGroupPurge({
+            isGroupPurgeDue({
                 group: snapshot({ purgeAfterEpochMs: NOW - 1 }).group,
                 nowEpochMs: NOW
             })
         ).toBe(true);
         expect(
-            shouldPlanGroupPurge({
+            isGroupPurgeDue({
                 group: snapshot({ purgeAfterEpochMs: NOW + 1 }).group,
                 nowEpochMs: NOW
             })
         ).toBe(false);
         expect(
-            shouldPlanGroupPurge({
+            isGroupPurgeDue({
                 group: snapshot().group,
                 nowEpochMs: NOW
             })

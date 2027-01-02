@@ -29,7 +29,11 @@ function createFastMessage(topicId = 'app.input'): ALMessage {
     });
 }
 
-const refuse = (message: ALMessage): string | undefined => resolveRallarServerWsFastRefusal(DECLARATIONS, message, SERVER_PEER_ID);
+const NAMED_TOPIC = 'room.fast.jump';
+const NAMED_MEMBERS = { topicId: NAMED_TOPIC, participation: 'members', scope: 'room' } as const;
+
+const refuse = (message: ALMessage, declarations: RallarServerWsTopicDeclarations = DECLARATIONS): string | undefined =>
+    resolveRallarServerWsFastRefusal(declarations, message, SERVER_PEER_ID);
 
 describe('resolveRallarServerWsFastRefusal', () => {
     it('lets a fast message pass on a topic that allows it: to the room, or to one member of it', () => {
@@ -44,8 +48,40 @@ describe('resolveRallarServerWsFastRefusal', () => {
         expect(refuse({ ...createFastMessage('app.chat'), delivery: { reliability: 'best-effort', ack: 'none' } })).toBeUndefined();
     });
 
-    it.each(['app.chat', 'app.undeclared'])('refuses it on %s, whose declaration does not allow it', (topicId) => {
-        expect(refuse(createFastMessage(topicId))).toMatch(/does not allow/);
+    it.each(['app.chat', 'app.undeclared', 'app.faster.jump', 'room.fast', 'room.granted.fast.jump'])(
+        'refuses it on %s, which neither a declaration nor its name allows',
+        (topicId) => {
+            expect(refuse(createFastMessage(topicId))).toMatch(/does not allow/);
+        }
+    );
+
+    it.each<[string, string, Partial<RallarServerWsTopicDeclarations>]>([
+        ['room.fast.', NAMED_TOPIC, {}],
+        ['app.fast.', 'app.fast.jump', {}],
+        ['room.fast., beside what the server declares for other types of it', NAMED_TOPIC, {
+            topics: [{ ...NAMED_MEMBERS, typeId: 'chat.v1', fanout: 'outbox' }],
+            proxyRoutes: [{ from: { topicId: NAMED_TOPIC, typeId: 'chat.v1' } }]
+        }]
+    ])('lets one pass on an undeclared topic whose id starts with %s', (_name, topicId, change) => {
+        expect(refuse(createFastMessage(topicId), { ...NO_DECLARATIONS, ...change })).toBeUndefined();
+    });
+
+    it.each<[string, Partial<RallarServerWsTopicDeclarations>]>([
+        ['carries no undeclared topic', { allowImplicitUserTopics: false }],
+        ['stores what it does not declare', { defaultFanout: 'outbox' }],
+        ['passes on nothing it does not declare', { defaultFanout: 'none' }],
+        ['has a proxy route for the topic', { proxyRoutes: [{ from: { topicId: NAMED_TOPIC } }] }],
+        ['has a proxy route for the type', { proxyRoutes: [{ from: { typeId: 'input.v1' } }] }],
+        ['declares it without the permission', { topics: [NAMED_MEMBERS] }],
+        ['declares it granted for another type', { topics: [{ ...NAMED_MEMBERS, typeId: 'chat.v1', participation: 'granted' }] }]
+    ])('refuses one on a topic named for it where the server %s', (_name, change) => {
+        expect(refuse(createFastMessage(NAMED_TOPIC), { ...NO_DECLARATIONS, ...change })).toMatch(/does not allow/);
+    });
+
+    it('asks no less of a message on a topic named for it', () => {
+        const message: ALMessage = { ...createFastMessage(NAMED_TOPIC), targets: { mode: 'broadcast', scope: 'world' } };
+
+        expect(refuse(message, NO_DECLARATIONS)).toMatch(/names no room/);
     });
 
     it.each<[string, Partial<ALMessage>, RegExp]>([

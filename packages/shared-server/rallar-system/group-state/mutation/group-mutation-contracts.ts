@@ -56,11 +56,11 @@ import type {
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
+import type { StoredRoomTurnAlerts } from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { RetiredGroupIdentity } from '../persistence/aggregate/retired-group-identity.ts';
 import type { StoredGroupCheckpoint } from '../persistence/group-checkpoint-storage.ts';
 import type { GroupConnectTriggerLatchRow } from '../persistence/group-connect-trigger-latch-repository.ts';
 import type { GroupLifecyclePolicyRead } from '../persistence/group-lifecycle-policy-repository.ts';
-import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type {
     GroupAcceptedLayoutRow,
     GroupPlannedLayoutRow,
@@ -571,6 +571,8 @@ export interface GroupMutationRead {
     readonly lapsedPresenceSessionIds: readonly string[];
     /** The target's publication-grant row, loaded only for the grant commands and departures the read scope names. */
     readonly targetPublicationGrant: RuntimeStateEntryValue<GroupPublicationGrant> | null;
+    /** The turn alert rows the command deletes: the target's for a departure, every player's when the room ends. */
+    readonly endedTurnAlerts: readonly RuntimeStateEntryValue<StoredRoomTurnAlerts>[];
     /** The live row for the command's (session, topic), loaded only for subscribe and unsubscribe. */
     readonly targetTopicSubscription: RuntimeStateEntryValue<GroupTopicSubscription> | null;
     /**
@@ -775,7 +777,7 @@ export interface GroupMutationDomainWrite {
     readonly outcome: 'write';
     readonly guard: GroupGuardCandidate | PresenceGuardCandidate | SubscriptionGuardCandidate;
     readonly members: readonly GroupMember[];
-    readonly initialPresenceSummary: InitialGroupPresenceSummaryCandidate | null;
+    readonly initialPresenceSummary: GroupPresenceSummary | null;
     readonly presenceAdmission: PresenceAdmissionCandidate | null;
     /** Null for a subscription write, which records no event. */
     readonly event: GroupEvent | null;

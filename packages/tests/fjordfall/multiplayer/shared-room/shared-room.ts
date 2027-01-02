@@ -27,6 +27,7 @@ interface RelayConfig {
 }
 
 type Hear = (packet: Transmission, message: { senderId: string; raw: object; }) => void;
+type HearDirectly = (message: { peerId: string; data: Transmission; }) => void;
 
 /** One player's page: what stands in for its connection to the platform. */
 class Page {
@@ -37,6 +38,7 @@ class Page {
     connected = true;
     watch: RoomWatch = { dropped: () => {}, lost: () => {} };
     hear: Hear = () => {};
+    hearDirectly: HearDirectly = () => {};
     relay?: RelayConfig;
 
     constructor(session: string, room: SharedRoom) {
@@ -60,6 +62,16 @@ class Page {
             }
         });
         return Promise.resolve({ status: 'sent' });
+    }
+
+    /** Every other page has a direct link to this one, or none has; an open link is as fast as a server that is not late. */
+    sendDirectly(packet: Transmission) {
+        const { links, pages } = this.room;
+        const linked = links === 'none' ? [] : [...pages.values()].filter((page) => page !== this && page.relay);
+        for (const page of links === 'open' ? linked : []) {
+            after(NETWORK_MS, () => page.hearDirectly({ peerId: this.session, data: packet }));
+        }
+        return linked.map(({ session }) => ({ peerId: session, laneId: 'realtime', result: { status: 'sent', bufferedAmount: 0 } }));
     }
 
     /** Settles once the host's page has confirmed the command, as the platform does. */
@@ -117,6 +129,18 @@ export function createPageRallar() {
                 };
             }
         },
+        realtime: {
+            room: ({ roomRef }: { roomRef: GroupRef; }) => {
+                const page = pageOf(roomRef);
+                return {
+                    on: (hear: HearDirectly) => {
+                        page.hearDirectly = hear;
+                        return () => page.hearDirectly = () => {};
+                    },
+                    send: async (packet: Transmission) => ({ results: page.sendDirectly(packet) })
+                };
+            }
+        },
         messages: {
             readUsage: () => hosting!.server.readUsage(HOST),
             room: ({ roomRef }: { roomRef: GroupRef; }) => {
@@ -126,7 +150,7 @@ export function createPageRallar() {
                         page.hear = hear;
                         return () => page.hear = () => {};
                     },
-                    send: (packet: Transmission, { recipientPeerIds }: { recipientPeerIds?: readonly string[]; }) => page.send(packet, recipientPeerIds)
+                    sendWs: (packet: Transmission, { recipientPeerIds }: { recipientPeerIds?: readonly string[]; }) => page.send(packet, recipientPeerIds)
                 };
             }
         },
@@ -150,6 +174,10 @@ export function createPageConnection() {
         disconnectRoom: async () => {},
         // Whoever left is no longer among the people in the room. `ann@2` is Ann once more, in another session.
         resolvePrincipal: (roomRef: GroupRef, session: string) => pageOf(roomRef).room.pages.get(session)?.relay && session.split('@')[0],
+        readOtherSessionIds: ({ roomRef, own }: { roomRef: GroupRef; own: string; }) => {
+            const { pages } = pageOf(roomRef).room;
+            return [...pages.values()].filter((page) => page.relay && page.session !== own).map((page) => page.session);
+        },
         isRoomReachable: (roomRef: GroupRef) => pageOf(roomRef).connected,
         watchRoomConnection: (roomRef: GroupRef, watch: RoomWatch) => {
             pageOf(roomRef).watch = watch;
@@ -172,6 +200,8 @@ export interface Player {
 export class SharedRoom {
     readonly server = new RoomServer();
     readonly pages = new Map<string, Page>();
+    /** The direct links between the pages: `dead` ones take every signal and deliver none. */
+    links: 'none' | 'open' | 'dead' = 'none';
 
     open(world: FjordWorld): Promise<Player> {
         hosting = this;

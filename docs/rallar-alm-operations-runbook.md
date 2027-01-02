@@ -602,8 +602,9 @@ On the server:
   counted in `fastMessages.counts`, beside `rtcSignals` and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
   `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second, or
   within the messages' own shorter `ttlMs`.
-  `link-full` starts at 4 MiB, half of what signals have, so it rises first when a peer is slow. A sender on a topic without
-  `allowsFast` is refused and counted in none of these.
+  `link-full` starts at 4 MiB, half of what signals have, so it rises first when a peer is slow. A sender on a topic that allows
+  no fast message is refused and counted in none of these. A topic allows one by its declaration (`allowsFast`) or, without
+  one, by an id that starts with `room.fast.` or `app.fast.` ([D1522](decisions/alm/d1522.md#d1522)).
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
   notification listeners makes its `LISTEN` again after a lost database session, with
   `{ channel, subscriptions }`

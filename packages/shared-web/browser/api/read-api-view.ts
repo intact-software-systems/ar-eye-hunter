@@ -111,6 +111,11 @@ export function isApiAnswer(error: Error, statuses: readonly number[]): boolean 
         (error.cause instanceof Error && isApiAnswer(error.cause, statuses));
 }
 
+/** Whether the error, or a cause of it, is the server's word that the thing is gone or that the person may not see it. */
+export function isAccessEnded(error: Error): boolean {
+    return isApiAnswer(error, [401, 403, 404, 410]);
+}
+
 export function isRetryableApiViewStatus(status: number): boolean {
     return status === 408 || status === 429 || status >= 500;
 }

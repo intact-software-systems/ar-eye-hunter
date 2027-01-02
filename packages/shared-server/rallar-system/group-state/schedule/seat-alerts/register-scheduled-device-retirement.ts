@@ -1,55 +1,47 @@
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
-import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RallarServerAppInbox } from '../../../../rallar-server/rallar-server-app-inbox.ts';
 import { encodeRuntimeStateJsonValue } from '../../../../runtime-state/runtime-state-json-store.ts';
-import { decodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { registerPushDeviceRetirement } from '../../../room-events/register-push-device-retirement.ts';
 import {
     computeGuardedViewPublication,
-    writeGuardedViewPublication
+    type GuardedViewPublication
 } from '../../../websocket/outbox/guarded-view-publication.ts';
 import type { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../reservations/group-session-reservation-storage.ts';
 import { decodeScheduledSeatAlert, scheduledSeatAlertRoute, type ScheduledSeatAlert } from './scheduled-seat-alert.ts';
 
-/** A provider's terminal response can retire only the consent revision used for that send. */
 export function registerScheduledDeviceRetirement(appInbox: RallarServerAppInbox, groups: GroupStateRepository) {
-    return appInbox.register<ScheduledSeatAlert, ScheduledSeatAlert>({
+    return registerPushDeviceRetirement<ScheduledSeatAlert>({
+        appInbox,
         type: 'app:rallar-session:retire-device',
-        decodeEnvelope: ({ data }) => decodeScheduledSeatAlert(data),
-        encodeEnvelope: (command) => ({ data: decodeJsonWireValue(command, 'Scheduled device retirement') }),
-        toBinding: scheduledSeatAlertRoute,
-        toLogicalCommand: (command) => decodeJsonWireValue(command, 'Scheduled device retirement'),
-        materialize: (command) => command,
-        encodeResult: (result) => decodeJsonWireValue(result, 'Retired scheduled device'),
-        decodeResult: (value, command) => {
-            const result = decodeScheduledSeatAlert(value);
-            if (!jsonEquals(result, command)) {
-                throw new TypeError('Scheduled device retirement differs from its receipt.');
-            }
-            return result;
-        },
-        writeQueuedCommand: async (alert, context) => {
-            const current = await groups.findSessionReservationsEntry(alert.lobby);
-            const previous = current?.value.alerts ?? [];
-            const alerts = previous.filter((device) =>
-                device.principalId !== alert.principalId || device.revision !== alert.consentRevision
-            );
-            if (!current || previous.length === alerts.length) {
-                return await appInbox.commit(context, alert, async () => {});
-            }
-            const { alerts: _previous, ...seats } = current.value;
-            const storage = computeGuardedViewPublication({
-                guard: {
-                    operation: 'update',
-                    namespace: GROUP_SESSION_RESERVATIONS_NAMESPACE,
-                    key: current.entry.key,
-                    expectedRevision: current.entry.revision,
-                    expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
-                    value: encodeRuntimeStateJsonValue(alerts.length ? { ...seats, alerts } : seats)
-                },
-                effects: []
-            }, []);
-            return await appInbox.commit(context, alert, (tx) => writeGuardedViewPublication(tx, storage));
-        }
+        route: scheduledSeatAlertRoute,
+        decode: decodeScheduledSeatAlert,
+        prepare: (alert) => prepareScheduledDeviceRemoval(alert, groups)
     });
+}
+
+async function prepareScheduledDeviceRemoval(
+    alert: ScheduledSeatAlert,
+    groups: GroupStateRepository
+): Promise<GuardedViewPublication | null> {
+    const current = await groups.findSessionReservationsEntry(alert.lobby);
+    const previous = current?.value.alerts ?? [];
+    const alerts = previous.filter((device) =>
+        device.principalId !== alert.principalId || device.revision !== alert.consentRevision
+    );
+    if (!current || previous.length === alerts.length) {
+        return null;
+    }
+    const { alerts: _previous, ...seats } = current.value;
+    return computeGuardedViewPublication({
+        guard: {
+            operation: 'update',
+            namespace: GROUP_SESSION_RESERVATIONS_NAMESPACE,
+            key: current.entry.key,
+            expectedRevision: current.entry.revision,
+            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
+            value: encodeRuntimeStateJsonValue(alerts.length ? { ...seats, alerts } : seats)
+        },
+        effects: []
+    }, []);
 }

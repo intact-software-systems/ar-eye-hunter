@@ -1,28 +1,32 @@
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RallarMessage } from '@shared-web/browser/rallar.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { isNewerLine, type GuestLine } from './guest-line.ts';
+import { resolveSender, type SenderRoom } from './resolve-sender.ts';
 import type { ShowState } from './show-state.ts';
 
-interface ShowArrival {
+interface Arrival<T> {
     readonly shown: ShowState | undefined;
-    readonly received: ShowState;
-    readonly senderId: string;
-    /** The room the message itself names. */
-    readonly messageRoom: GroupRef | undefined;
+    readonly received: T;
+    /** As the platform handed it over. */
+    readonly message: Pick<RallarMessage, 'senderId' | 'raw'>;
 }
 
-interface ShowRoom {
+interface ShowRoom extends SenderRoom {
     readonly group: GroupRef & Pick<GroupSnapshot['group'], 'ownerPrincipalId'>;
-    readonly activeSessions: readonly Pick<GroupPresenceSession, 'sessionId' | 'principalId' | 'status'>[];
+}
+
+/** Only the host's newest state of this room. A guest on stage may send on the same topic, but never a state. */
+export function acceptsShow({ shown, received, message }: Arrival<ShowState>, room: ShowRoom): boolean {
+    return resolveSender(message, room) === room.group.ownerPrincipalId &&
+        (shown === undefined || (shown.phase === 'live' && received.revision > shown.revision));
 }
 
 /**
- * Only the host's newest state of this room. The server already lets nobody else publish; this keeps a follower right
- * also if the host ever gave somebody else that right.
+ * Only the newest line of the guest on stage, and of this turn. Each page decides by the show it has, since the server
+ * and the other devices let a line through until they know that the right to send is gone.
  */
-export function acceptsShow({ shown, received, senderId, messageRoom }: ShowArrival, room: ShowRoom): boolean {
-    const sender = room.activeSessions.find(({ sessionId, status }) => sessionId === senderId && status === 'active');
-    return messageRoom !== undefined && isSameGroupRef(messageRoom, room.group) &&
-        sender?.principalId === room.group.ownerPrincipalId &&
-        (shown === undefined || (shown.phase === 'live' && received.revision > shown.revision));
+export function acceptsGuestLine({ shown, received, message }: Arrival<GuestLine>, room: ShowRoom): boolean {
+    return shown?.phase === 'live' && shown.scene.kind === 'guest' && shown.scene.turnId === received.turnId &&
+        resolveSender(message, room) === shown.scene.principalId && isNewerLine(received.line, shown.scene);
 }

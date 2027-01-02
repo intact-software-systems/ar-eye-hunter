@@ -10,12 +10,12 @@ import {
     replayHeartsMatch,
     toHeartsHand
 } from '../../../apps/rallar-cards/src/hearts/replay-hearts-match.ts';
-import { SimulatedCourt, toPrivateRoomSnapshot } from '../shared-web/rooms/move-list/match/simulated-match-list.ts';
+import { createWatchedRoom, SimulatedCourt } from '../shared-web/rooms/move-list/match/simulated-match-list.ts';
 
 const names = ['ada', 'ben', 'cy', 'dot'];
 
 it('plays a hand between four open pages, each with nothing but the public list and its own share', async () => {
-    const room = new SimulatedCourt(toPrivateRoomSnapshot(names, 'eve'));
+    const room = new SimulatedCourt(createWatchedRoom(names, names.length));
     const pages = names.map((name) => room.open(name, { matchId: null, computeRanks: computeHeartsRanks, findDeal: findHeartsDeal }));
     const watcher = room.open('eve', { matchId: null, computeRanks: computeHeartsRanks, findDeal: findHeartsDeal });
     await room.advance(1_000);

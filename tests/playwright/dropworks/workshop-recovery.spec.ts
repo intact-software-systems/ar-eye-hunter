@@ -13,6 +13,7 @@ import { isTemporaryRoomAdmission } from '../../../packages/shared/api/room-gues
 import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
 import { readBoundingBox } from './board-browser.ts';
 import { expectSharedPoses } from './expect-shared-poses.ts';
+import { installLiveRtcFault } from './live-rtc-trial.ts';
 import { workshopTest } from './workshop-test.ts';
 import {
     decodeWorkshopFrame,
@@ -356,8 +357,9 @@ workshopTest('a guest reload resends the stroke it saved but never delivered', a
     const host = await player('/');
     let withholding = true;
     const withheld = Promise.withResolvers<void>();
-    const guest = await player(await host.locator('#invite').inputValue(), (page) =>
-        page.routeWebSocket(/.*/, (ws) => {
+    const guest = await player(await host.locator('#invite').inputValue(), async (page) => {
+        await page.evaluate(installLiveRtcFault, true);
+        await page.routeWebSocket(/.*/, (ws) => {
             const server = ws.connectToServer();
             ws.onMessage((frame) => {
                 const packet = decodeWorkshopFrame(frame);
@@ -367,7 +369,8 @@ workshopTest('a guest reload resends the stroke it saved but never delivered', a
                 }
                 server.send(frame);
             });
-        }));
+        });
+    });
     await tapShape(guest);
     await withheld.promise;
     await expect(host.locator('#count')).toHaveText('0 shapes');
@@ -565,8 +568,9 @@ workshopTest(
     'a guest that pauses after the host counted its ready vote keeps the vote when it joins again',
     async ({ player }) => {
         let silent = false;
-        const host = await player('/', (page) =>
-            page.routeWebSocket(/.*/, (ws) => {
+        const host = await player('/', async (page) => {
+            await page.evaluate(installLiveRtcFault, true);
+            await page.routeWebSocket(/.*/, (ws) => {
                 const server = ws.connectToServer();
                 ws.onMessage((frame) => {
                     const type = decodeWorkshopFrame(frame)?.type;
@@ -575,7 +579,8 @@ workshopTest(
                     }
                     server.send(frame);
                 });
-            }));
+            });
+        });
         const guest = await player(await host.locator('#invite').inputValue());
         await tapShape(guest);
         await expect(host.locator('#count')).toHaveText('1 shape');
@@ -598,8 +603,9 @@ workshopTest(
     async ({ player }) => {
         let losing = false;
         let lost = 0;
-        const host = await player('/', (page) =>
-            page.routeWebSocket(/.*/, (ws) => {
+        const host = await player('/', async (page) => {
+            await page.evaluate(installLiveRtcFault, true);
+            await page.routeWebSocket(/.*/, (ws) => {
                 const server = ws.connectToServer();
                 ws.onMessage((frame) => {
                     if (losing && decodeWorkshopFrame(frame)?.type === 'state') {
@@ -608,7 +614,8 @@ workshopTest(
                     }
                     server.send(frame);
                 });
-            }));
+            });
+        });
         const guest = await player(await host.locator('#invite').inputValue());
         await tapShape(guest);
         await expect(host.locator('#count')).toHaveText('1 shape');

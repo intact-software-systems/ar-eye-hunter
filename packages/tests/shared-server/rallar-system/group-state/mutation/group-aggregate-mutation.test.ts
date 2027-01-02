@@ -342,84 +342,18 @@ describe('group creation with a declared publication grant', () => {
         }
     });
 
-    it('recreation over an expired room rewrites the creator\'s surviving row with its declaration', async () => {
+    it('a create of a room past its purge time is refused and writes nothing', async () => {
         const runtime = await expireRoomWithCreatorGrant();
-        const surviving = await runtime.findEntry(
-            PUBLICATION_GRANTS_NAMESPACE,
-            groupStatePublicationGrantStorageKey(GRANT_ROOM_REF, 'alice')
-        );
-        const declared = { 'room.other': { publish: true, subscribe: false } };
-        const request = createRequest(declared, 'create-grant-room-second-life');
-        const { read, computed } = await computeDescriptorMutation({
+        const before = await readGrantRow(runtime, 'alice');
+        const { computed } = await computeDescriptorMutation({
             runtime,
             actorPrincipalId: 'alice',
-            descriptor: describeCreate(request),
+            descriptor: describeCreate(createRequest({}, 'create-grant-room-same-name')),
             nowEpochMs: 3_000
         });
 
-        expect(read.expiredGroupEntry).not.toBeNull();
-        expect(requireWrite(computed).publicationGrantEffects).toMatchObject([
-            { operation: 'update', expectedRevision: surviving!.revision, value: { principalId: 'alice', topics: declared } }
-        ]);
-        const { result } = await createService({
-            runtimeRepository: runtime,
-            nowEpochMs: 3_000,
-            attemptCount: 1,
-            injectedRandomId: undefined,
-            timing: undefined
-        }).createGroup(SCOPE, request);
-        expect((await readGrantRow(runtime, 'alice'))?.topics).toEqual(declared);
-        expect(result.snapshot.publicationGrants.map((grant) => grant.topics)).toEqual([declared]);
-    });
-
-    it('recreation over an expired room with {} deletes the creator\'s surviving row', async () => {
-        const runtime = await expireRoomWithCreatorGrant();
-        const request = createRequest({}, 'create-grant-room-second-life');
-        const { computed } = await computeDescriptorMutation({ runtime, actorPrincipalId: 'alice', descriptor: describeCreate(request), nowEpochMs: 3_000 });
-
-        expect(requireWrite(computed).publicationGrantEffects).toMatchObject([{ operation: 'delete' }]);
-        const { result } = await createService({
-            runtimeRepository: runtime,
-            nowEpochMs: 3_000,
-            attemptCount: 1,
-            injectedRandomId: undefined,
-            timing: undefined
-        }).createGroup(SCOPE, request);
-        expect(await readGrantRow(runtime, 'alice')).toBeUndefined();
-        expect(result.snapshot.publicationGrants).toEqual([]);
-    });
-
-    it('a create whose actor differs from its creator reads the creator\'s surviving row and is rejected', async () => {
-        const runtime = await expireRoomWithCreatorGrant();
-        const surviving = await runtime.findEntry(
-            PUBLICATION_GRANTS_NAMESPACE,
-            groupStatePublicationGrantStorageKey(GRANT_ROOM_REF, 'alice')
-        );
-        const request = createRequest({ 'room.other': { publish: true, subscribe: false } }, 'create-grant-room-other-actor');
-        const { service, command } = await computeDescriptorMutation({
-            runtime,
-            actorPrincipalId: 'alice',
-            descriptor: describeCreate(request),
-            nowEpochMs: 3_000
-        });
-        const authority = command.facts.authenticatedAuthority;
-        if (command.command.operation !== 'createGroup' || authority === null) {
-            throw new Error('Expected an authenticated createGroup command');
-        }
-        // A shared command can carry an actor other than its creator; the effect keys on the creator, so the read
-        // scope must load the creator's row whatever the actor is.
-        const otherActor = {
-            ...command,
-            command: { ...command.command, input: { ...command.command.input, actorPrincipalId: 'mallory' } },
-            facts: { ...command.facts, authenticatedAuthority: { ...authority, principalId: 'mallory' } }
-        };
-
-        const read = await service.read(otherActor);
-        const computed = service.compute(otherActor, read);
-
-        expect(read.targetPublicationGrant).toMatchObject({ entry: { revision: surviving!.revision }, value: { principalId: 'alice' } });
-        expect(computed).toMatchObject({ outcome: 'rejected', rejectionCode: 'group-mutation-rejected' });
-        expect(await readGrantRow(runtime, 'alice')).toMatchObject({ topics: { 'room.feed': { publish: true, subscribe: true } } });
+        expect(computed).toMatchObject({ outcome: 'rejected', rejectionCode: 'group-retired' });
+        expect(await readGrantRow(runtime, 'alice')).toEqual(before);
     });
 
     it('create refuses a 65-topic or both-false declaration', async () => {

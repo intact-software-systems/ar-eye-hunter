@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { decodeMatchWire, INTERRUPTION_SHOWN_WITHIN_MS } from './match-browser.ts';
+import { keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 test('an interrupted guest can read consented connection diagnostics on a phone', async ({ page, browser }) => {
     test.setTimeout(80000);
@@ -13,6 +14,7 @@ test('an interrupted guest can read consented connection diagnostics on a phone'
     await page.getByRole('button', { name: 'Invite guests' }).click();
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     try {
+        await keepMatchOnWebSocket(guest);
         let stall = false;
         let close: (() => void) | undefined;
         await guest.routeWebSocket(/\/api\/ws\//, socket => {

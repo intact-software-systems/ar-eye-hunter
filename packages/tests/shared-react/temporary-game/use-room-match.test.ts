@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { englishGameMessages, GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
+import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
@@ -49,7 +51,7 @@ let session: AuthSession | undefined;
 const authListeners = new Set<(state: RallarAuthState) => void>();
 
 /** Mounts the page of a seat in a room with this list. */
-async function mount(played: TemporaryGameSeat, list: RoomMoveList | null) {
+async function mount(played: TemporaryGameSeat, list: RoomMoveList | null, text = englishGameMessages) {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     configureApiClient({ apiBaseUrl: '' });
     vi.stubGlobal('fetch', async () => Response.json({ list, moves: [] }));
@@ -70,7 +72,7 @@ async function mount(played: TemporaryGameSeat, list: RoomMoveList | null) {
     });
     const container = document.createElement('div');
     const root = createRoot(container);
-    await act(async () => root.render(createElement(Table, { seat: played })));
+    await act(async () => root.render(createElement(GameMessagesContext.Provider, { value: text }, createElement(Table, { seat: played }))));
     return { browser, container, root };
 }
 
@@ -100,6 +102,16 @@ it('tells a player of a private room how long a room lasts once the seat ended',
         'Your seat in this room has ended. A room lasts at most 4 hours. Exit the game to host or join another.'
     );
     await act(async () => root.unmount());
+});
+
+it('says in the menu language that the seat ended', async () => {
+    const ends = [[seat, 'Du har ikke lenger plassen din ved dette bordet.'], [{ ...seat, court: undefined }, 'høyst 4 timer']] as const;
+    for (const [played, end] of ends) {
+        const { container, root } = await mount(played, null, gameTranslations.nb);
+        await endSession();
+        expect(container.querySelector('strong')?.textContent).toContain(end);
+        await act(async () => root.unmount());
+    }
 });
 
 it('plays the court’s own match, and in a private room the list that the room has', async () => {

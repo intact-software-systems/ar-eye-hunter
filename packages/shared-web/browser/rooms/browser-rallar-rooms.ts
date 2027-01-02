@@ -224,8 +224,12 @@ export interface BrowserRallarRooms extends RoomTimeOperations, RoomDirectorOper
         topicId: string,
         permissions: GroupPublicationTopicPermissions
     ): Promise<GroupSnapshot>;
-    /** Revokes both permissions on the topic; a partial revocation is the REST route's. */
-    revokeTopic(member: RallarRoomTopicMember, topicId: string): Promise<GroupSnapshot>;
+    /** Takes back each permission that is `true`; the member keeps the other. */
+    revokeTopic(
+        member: RallarRoomTopicMember,
+        topicId: string,
+        permissions: GroupPublicationTopicPermissions
+    ): Promise<GroupSnapshot>;
     transferOwnership(
         room: string | GroupRef | RallarRoomTargetInput,
         principalId: string,
@@ -486,8 +490,8 @@ function createRoomMembershipOperations(
             }),
         grantTopic: async (member, topicId, permissions) =>
             await grantRoomTopic({ ...input, ...member, topicId, permissions }),
-        revokeTopic: async (member, topicId) =>
-            await revokeRoomTopic({ ...input, ...member, topicId, permissions: { publish: true, subscribe: true } }),
+        revokeTopic: async (member, topicId, permissions) =>
+            await revokeRoomTopic({ ...input, ...member, topicId, permissions }),
         transferOwnership: async (room, principalId, options = {}) =>
             await transferRoomOwnership({ ...input, room, principalId, options })
     };

@@ -381,7 +381,7 @@ describe('group publication grant mutation', () => {
         ).toEqual(feedKeys);
     });
 
-    it('a revoke of publish only keeps them', async () => {
+    it('a revoke of publish only keeps them and the subscribe grant', async () => {
         const runtime = await seededRoom();
         await writeGrantRow(runtime, 'bob', { 'room.feed': { publish: true, subscribe: true } });
         await writeSubscriptionRow(runtime, groupRef(GRANT_ROOM), subscriptionRowFor('bob', 'bob-session', 'room.feed'));
@@ -394,6 +394,9 @@ describe('group publication grant mutation', () => {
 
         expect(read.targetPrincipalSubscriptions).toBeNull();
         expect(requireWrite(computed).subscriptionEffects).toEqual([]);
+        expect(requireWrite(computed).publicationGrantEffects).toMatchObject([
+            { operation: 'update', value: { topics: { 'room.feed': { publish: false, subscribe: true } } } }
+        ]);
     });
 
     it('a grant that adds subscribe deletes the principal\'s existing rows for that topic in the grant batch', async () => {
