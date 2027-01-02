@@ -146,5 +146,10 @@ under `rtc`. A browser session
 receives the topic once it calls the channel's
 `subscribe(listener)`, which returns a `RallarTopicSubscription` token that
 renews itself, re-subscribes after a reconnect and releases on
-`unsubscribe()`; owners and admins grant with `rooms.grantTopic` and revoke with
-`rooms.revokeTopic`.
+`unsubscribe()`. A token that ends `refused` or `lapsed` has detached its
+listener: call `subscribe(listener)` again, for example once the grant is given.
+Keep a token that still reads `active`, or `unsubscribe()` it first: each live
+token receives its own copy of every message.
+Owners and admins grant with `rooms.grantTopic` and revoke with
+`rooms.revokeTopic`; each takes `{ publish, subscribe }` and changes only the
+permissions that are `true`.

@@ -3249,6 +3249,32 @@
       "description": "No-browser API-v1 publication grants over REST: the creator's declared initial grant, an owner's grant read back on the snapshot and named by publication-grant-changed, a change-less grant that writes no revision and no event, a changed-body idempotency conflict and a replay after the revoke that answers the first result, a grant on an unknown group refused 400 group-mutation-rejected, forbidden-role for an admin granting an admin, a member granting itself and a publish grant to a spectator, the 65th topic refused capacity with limit topics-per-principal, a revoke removing the row, and a member who leaves or is banned and rejoins coming back holding no grant."
     },
     {
+      "id": "api-v1-fast-by-name-topic",
+      "recipe": "tests/api-v1/api-v1-fast-by-name-topic.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-fast-by-name-topic",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 room topic that lets fast messages pass by its name alone (D1522): its id starts with room.fast. and ends with this run's id, so no server configuration can name it. Alice sends a fast message on it and Bob gets it, still marked fast. The same message on a topic with an ordinary name is refused with an unsupported NACK and reaches nobody."
+    },
+    {
       "id": "api-v1-granted-by-name-topic",
       "recipe": "tests/api-v1/api-v1-granted-by-name-topic.json",
       "category": "api-v1-black-box",

@@ -362,8 +362,10 @@ export interface RallarTypedMessageChannel<T> {
     onWs(listener: RallarTypedPayloadListener<T>): RallarUnsubscribe;
     /**
      * Elects this session to receive a granted room channel's topic and registers the listener; the server delivers
-     * only to a session holding `subscribe` that elected to receive. A members channel and a channel without a
-     * `roomRef` throw the `unsupported` issue.
+     * only to a session holding `subscribe` that elected to receive. A refused or lapsed token is over and its
+     * listener detached: subscribe again to receive. Each live token hears its own copy, so keep an `active` token,
+     * which asks the server again at its next renewal, or `unsubscribe()` it before you subscribe again. A members
+     * channel and a channel without a `roomRef` throw the `unsupported` issue.
      */
     subscribe(listener: RallarTypedPayloadListener<T>): RallarTopicSubscription;
 }
@@ -372,6 +374,7 @@ export interface RallarTypedMessageChannel<T> {
  * `pending` until the server first answers; `active` while the election holds; `refused` when the server denies it
  * (no `subscribe` grant, not an active member, no such room); `lapsed` once it ended without a refusal (unsubscribed,
  * the session ended or was replaced, or no renewal succeeded within the lease).
+ * `refused` and `lapsed` are final and detach the token's listener.
  */
 export type RallarTopicSubscriptionStatus = 'pending' | 'active' | 'refused' | 'lapsed';
 
@@ -379,7 +382,7 @@ export interface RallarTopicSubscription {
     status(): RallarTopicSubscriptionStatus;
     /** Settles when the status first leaves `pending`. */
     wait(): Promise<RallarTopicSubscriptionStatus>;
-    /** Detaches the listener; the last token of its room and topic releases the election remotely. */
+    /** Ends the token `lapsed`; the last token of its room and topic releases the election remotely. */
     unsubscribe(): Promise<void>;
 }
 

@@ -60,19 +60,21 @@ describe('room topic grants through the browser facade', () => {
         expect(facade.rooms.state().rooms.find((room) => room.roomId === 'granted-room')?.snapshot).toEqual(snapshot);
     });
 
-    it('revokeTopic revokes both permissions', async () => {
+    it.each([
+        ['send', { publish: true, subscribe: false }],
+        ['read', { publish: false, subscribe: true }]
+    ])('revokeTopic takes back only the right to %s when the caller names only that', async (_right, permissions) => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         respond(() => json(createRoomSnapshot('granted-room', ['session-1'])));
 
-        await createRallarFacade().rooms.revokeTopic({ room: roomRef, principalId: 'reader-1' }, 'room.feed');
+        await createRallarFacade().rooms.revokeTopic({ room: roomRef, principalId: 'reader-1' }, 'room.feed', permissions);
 
         expect(requests).toEqual([{
             url: expect.stringMatching(/\/groups\/granted-room\/publication-grants\/reader-1\/revoke\/requests\/[\w-]{20,}$/),
             method: 'POST',
             body: {
                 topicId: 'room.feed',
-                publish: true,
-                subscribe: true,
+                ...permissions,
                 actorPrincipalId: 'principal-1',
                 actorSessionId: 'session-1'
             }
