@@ -77,7 +77,7 @@ Start with Black Hole, Stigespill Classic, Stigespill Tactical, Sugoroku, Harbor
 
 1. Exercise the host picker and Room Events with each game in either position. Extend `courtGames` in Table's table layout. Keep the six paired league games in `rotatingGames` unchanged. That list also controls clocks, matching and tournament partners.
 2. Verify title creation and parsing, display-name limits, queue choice, offer, release, reconnect and TV through the existing court and round owners. Include the case where both boards now show the same game. Restore only the original pair under [RT60](../../docs/decisions/rallar-table/rt60.md).
-3. Check [local guest policy](../../apps/rallar-cards/server/local-environment.ts) and publish matching hosted `courtActivities` instructions before enabling new choices. Keep Hearts fixed to its own layout here. Mixed human games must stay untimed and separate from Computer at Table 2.
+3. Check [local guest policy](../../apps/rallar-table/local-api.ts) and publish matching hosted `courtActivities` instructions before enabling new choices. Keep Hearts fixed to its own layout here. Mixed human games must stay untimed and separate from Computer at Table 2.
 4. Accept when all 210 ordered distinct pairs round-trip, an unrelated third choice is refused, and real browsers can queue, play, watch, release and return with a public and a private game. Verify both private projections, continued play and reconnection. Keep the previous eight working.
 
 ### 2. Complete Checkers and Four in a Row events

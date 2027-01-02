@@ -12,7 +12,7 @@ export default defineConfig({
     use: { baseURL, actionTimeout: 45000, trace: 'off', screenshot: 'off', video: 'off' },
     webServer: [
         {
-            command: 'bun run --no-env-file serve-mixed-api.ts',
+            command: 'bun run --no-env-file serve-night.ts',
             stderr: 'ignore',
             url: target + '/api/config',
             timeout: 120000

@@ -1,13 +1,9 @@
-import { PSqlRoomDocumentRepository } from '@shared-server/rallar-system/crdt/persistence/psql-room-document-repository.ts';
-import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import { ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE } from '@shared-server/rallar-system/room-move-lists/room-move-list-storage.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createAuditStampFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
 import { createRoomMoveListFixture, MOVE_LIST_ROOM, type RoomMoveListFixture } from './room-move-list-fixture.ts';
 
 let room: RoomMoveListFixture;
@@ -30,33 +26,6 @@ async function readNotices() {
     const rows = await room.storage.sql<{ resource: string; }[]>`
         select ri_resource as resource from resource_inbox where ri_type_id = ${EnqueuedType.WS_OUTBOX}`;
     return rows.map(({ resource }) => decodeViewInvalidationMessage(decodePersistedALMessage(resource)));
-}
-
-function createRetention(): GroupRetentionService {
-    return new GroupRetentionService({
-        runtime: room.runtime,
-        repository: room.groups,
-        groupOwnedAppData: { read: async () => [] },
-        groupDocuments: new PSqlRoomDocumentRepository(room.storage.sql)
-    }, { finishedRetentionMs: 60_000, serviceId: 'retention-test', now: Date.now });
-}
-
-/** Stores the room as a temporary room archived long ago, then lets retention delete it. */
-async function deleteRoom(): Promise<void> {
-    const group = (await room.groups.findGroup(MOVE_LIST_ROOM))!;
-    await room.groups.putGroup({
-        ...group,
-        status: 'archived',
-        archived: createAuditStampFixture(1, 'ada'),
-        deleted: null,
-        metadata: { [GROUP_RETENTION_METADATA_KEY]: { mode: 'temporary', reconnectGraceMs: 1_000, emptyPresenceFingerprint: null } }
-    });
-    const retention = createRetention();
-    const ingress = retention.capture({ groupRef: MOVE_LIST_ROOM, requestId: 'delete-room', observedAtEpochMs: Date.now() });
-    const read = await retention.read(ingress, { attemptCount: 1, traceId: 'delete-room' });
-    const computed = retention.compute(read);
-    expect(computed.outcome).toBe('write');
-    await room.storage.sql.begin((transaction) => retention.write(transaction, computed));
 }
 
 async function expectNoMoveListRows(): Promise<void> {
@@ -117,13 +86,13 @@ describe('deletion of a room with a move list', () => {
     });
 
     it('deletes the list and every move with the room', async () => {
-        await deleteRoom();
+        await room.retire();
         expect(await room.groups.findGroup(MOVE_LIST_ROOM)).toBeUndefined();
         await expectNoMoveListRows();
     });
 
     it('leaves no row behind for a move whose room is deleted before the write', async () => {
-        changeAfterRead(deleteRoom);
+        changeAfterRead(() => room.retire());
         expect(await room.append('ada', 3)).toEqual({ status: 'refused', code: 'not-present-player' });
         await expectNoMoveListRows();
     });

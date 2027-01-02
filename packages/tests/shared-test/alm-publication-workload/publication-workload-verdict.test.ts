@@ -24,6 +24,7 @@ import {
     EXACT_RUN,
     OVERTAKEN_RUN,
     toAdmissionRow,
+    toDiagnosticRow,
     toSentAtApiEpochMs,
     toStatsRow,
     toVerdictInput,
@@ -489,6 +490,15 @@ describe('publication workload verdict', () => {
             expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain('percentiles are not usable');
         });
 
+        it('states the range 95 % of the frames arrived in, and each subscriber over 1 s', () => {
+            const toMarkdown = (sampleAgesMs: Readonly<Record<string, number>>) => toPublicationWorkloadVerdictMarkdown(judged({ sampleAgesMs }));
+
+            expect(toMarkdown({})).toContain('95 % of the frames arrived within: 20 ms. Subscribers over 1 s: none.');
+            expect(toMarkdown({ 'agent-3': 1_500 })).toContain(
+                '95 % of the frames arrived within: 1000 to 1500 ms. Subscribers over 1 s: agent-3 (1500 ms).'
+            );
+        });
+
         it('says a lowest age below the two uncertainties is no error of the readings', () => {
             const verdict = judged({ sampleAgeClock: { toleranceMs: 256, zeroedSamples: 1, lowestAgeMs: -40 } });
             expect(verdict.ages[0]).toMatchObject({ lowestAgeMs: -40, lowestAgeWithinUncertainty: false });
@@ -672,6 +682,27 @@ describe('publication workload verdict', () => {
             expect(markdown).toContain('| agent-2 | 41207 ms, failed | 0 |');
             expect(markdown).toContain(
                 'A connect holds the room join and no sign-in. Every agent\'s but the room owner\'s, the first publisher\'s, also holds the wait for one ready RTC peer.'
+            );
+        });
+
+        it('states a passed run\'s slow joins, every 503 and every return, and names the agents', () => {
+            const toJoinRow = (agentId: string, answered503: number, durationMs: number) =>
+                toDiagnosticRow(agentId, toSentAtApiEpochMs(1), 'connect.phase_completed', {
+                    phase: 'room-join',
+                    roomJoin: { answered503, askedAgain: answered503, durationMs }
+                });
+            const verdict = judged({
+                extraRows: {
+                    'agent-1': [toJoinRow('agent-1', 0, 900)],
+                    'agent-2': [toJoinRow('agent-2', 1, 41_207)],
+                    'agent-3': [toJoinRow('agent-3', 0, 800), toDiagnosticRow('agent-3', toSentAtApiEpochMs(1), 'rejoin.completed', { attempt: 1 })]
+                }
+            });
+            expect(verdict.outcome).toBe('passed');
+            expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain(
+                'Room joins: 3, stated by 3 of 3 agents; 1 answers of 503, asked again 1 times; the longest join took 41207 ms. Pages that came back into their room: 1 times.\n\n' +
+                    '- agent-2: 1 answers of 503, asked again 1 times, longest join 41207 ms, came back 0 times\n' +
+                    '- agent-3: 0 answers of 503, asked again 0 times, longest join 800 ms, came back 1 times\n'
             );
         });
 

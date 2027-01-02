@@ -115,6 +115,26 @@ Distributed Recipe" in the mode `hetzner-control`. Set `rollout_control_plane` t
 run a `room_id` of its own, and `agents_per_job` 3: that is 17, 25 and 34 agent jobs beside the operator's
 job. Run them in that order, and start the next one only when the one before has passed.
 
+Their subscribers connect 15 at a time, 12 s apart: over 36, 48 and 72 s. Each request of a room join that the server
+answers 503 is asked again with the same request id, 4 times in all at most, and the verdict states every 503. The five
+measured minutes start once all are in, and nothing about them changed.
+
+#### Pass criteria of manifests 35 to 37
+
+They were written before the first run. They are the same for 50, 75 and 100. Read them in
+`analysis/publication-workload-verdict.md`. Start the next size only when the one before has met every row.
+
+| What       | Passes                                                                                                                  | Otherwise                                                                                                                             |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Deliveries | The verdict is passed: every frame the publisher's page admitted reached every subscriber once, or is proven overtaken. | The run failed. The ladder stops.                                                                                                     |
+| Delays     | 95 % of the frames arrive within 1 second. The verdict also names each subscriber over it.                              | The run passes, but the ladder waits until the cause is known. The level is ruled for 15 players only (D1414); here it is a proposal. |
+| Joins      | Every agent states its join. No 503, and the longest join took at most 30 s.                                            | The run passes, but the ladder waits until the cause is known. State all three figures.                                               |
+| Returns    | 0: these recipes state no way back.                                                                                     | A page that loses its room fails the run if it also misses a frame.                                                                   |
+| Room       | The owner's two checks pass: the API's default topology config, and a mesh.                                             | The run failed. Clear the topology key an earlier run left, and repeat the same size.                                                 |
+
+A run that fails before its first frame says nothing about deliveries. Find the cause, then repeat the same size. Report
+a pass with its joins: how many 503, how often asked again, the longest.
+
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
 minutes so traffic covers the proof's whole 75-minute window, at 2 Hz because
 agents refuse an `rtc.stream` above 10,000 frames (78 minutes at 2 Hz is

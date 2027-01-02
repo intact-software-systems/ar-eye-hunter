@@ -84,7 +84,16 @@ ownership turns true reports the lane's recovery. Inbound commits name no rows, 
 applies a foreign one (`applyForeignCommit()`) as its own: a head read and an undescribed commit. The
 WS server and Node keep the always-owned default.
 
-- **The durability is the sender's, carried on the envelope.** A data message goes to
+- **A page's live values take no lane.** [`ALInboundLiveValues`](./live-value/al-inbound-live-values.ts) judges each
+  as it arrives, and in that turn hands it to its consumers and to the relay's sender (D1527). It waits for no consumer, and
+  writes no row: the newest value of each stream is kept in [`ALNewestLiveValues`](./live-value/al-newest-live-values.ts),
+  which both carriers share, and a second copy is known by it and by the tab's record of hand-overs. A value no consumer takes
+  waits in memory, one per stream and carrier, until the turn that called `releaseLiveValues()` ends; those past their deadline go
+  when the next is kept. A repeat goes on to the hops that only a newer layout adds (D1439), unless a newer value came. Which messages are live values is
+  [`isALDirectLiveValue`](./live-value/is-al-direct-live-value.ts). The composition names the consumers
+  (`readLiveValueConsumers`); the WS server names none, so there every message takes a lane. No `effect-drain` or
+  `claim-settled` is stated for a live value, only its `admission-outcome`.
+- **The durability is the sender's, carried on the envelope.** Any other data message goes to
   the lane [`resolveALInboundStoreDurability`](./lane/resolve-al-inbound-store-durability.ts)
   names from the envelope's normalized `qos.durability`: the IndexedDB lane exactly when
   it is `local-inbox`. `local-checkpoint` and `local-outbox` keep the sender's copy
@@ -160,7 +169,7 @@ as well. Before S3c-ii the owner row stayed for an hour and the history row
 30 min. The acknowledgement-history row of a relay row whose message named no deadline keeps its 30 min
 (`controlHistoryTtlMs`), since it has no deadline to be cut to (R-S3c-ii-1).
 
-An inbound data admission on the volatile pair is recorded in the session's volatile budget
+An inbound data admission on the volatile pair, and that of a live value, is recorded in the session's volatile budget
 ([`admitALInboundVolatileBudget`](./lane/admit-al-inbound-volatile-budget.ts)) and released at the earlier of the
 message deadline and 30 s after its arrival (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6); it is
 never refused for capacity (D74, D78); over RTC a message can be given up before that, while it waits for its turn

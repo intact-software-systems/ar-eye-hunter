@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 
-import type { CourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
+import { RoomMatchNotices } from '@shared-react/temporary-game/room-match-notices.tsx';
+import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
-import { CourtNotices } from '../game-night/destination/court-notices.tsx';
+import { courtWords } from '../game-night/destination/court-words.ts';
 import { toResultLabel, type Match, type Seat } from '../table-match.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp } from './checkers-game.tsx';
@@ -11,7 +12,9 @@ import { colours, type Position } from './checkers.ts';
 import { replayCheckersCourt, type CheckersCourtMove } from './replay-checkers-court.ts';
 
 /** The board with what this player may do and what the page waits for. */
-export function CourtBoard({ view, play, reconnect }: CourtMatch) {
+export function CourtBoard(
+    { view, play, reconnect, seatEnd }: Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'>
+) {
     const [confirm, setConfirm] = useState(false);
     const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
     const { position, result } = match;
@@ -33,8 +36,8 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                 <div className="table-head">
                     <h1>Checkers</h1>
                 </div>
-                <p role="status">{toTurnLabel(view, match, seat)}</p>
-                <CourtNotices manualMoves view={view} reconnect={reconnect} />
+                {(result || !seatEnd) && <p role="status">{toTurnLabel(view, match, seat)}</p>}
+                <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={courtWords} />
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
                 {result

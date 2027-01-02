@@ -1,4 +1,5 @@
 import { computeShuffledOrder } from '../../../../packages/shared/random/compute-shuffled-order.ts';
+import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import { serverGames } from '../../public-description.ts';
@@ -38,14 +39,10 @@ const names = ['Ruby', 'Ivory'];
 const doubleSix = Array.from({ length: 7 }, (_, low) => Array.from({ length: 7 - low }, (_, i): Tile => [low, low + i]))
     .flat();
 
-function sample() {
-    return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
-}
-
 export const dominoes: PartyGame<Position, Action, View> = {
     ...serverGames.dominoes,
     colours: () => names,
-    rules: () => createDominoes(sample),
+    rules: () => createDominoes(drawForDeal),
     view: toView,
     isAction(value): value is Action {
         return value === 'draw' || value === 'pass' ||

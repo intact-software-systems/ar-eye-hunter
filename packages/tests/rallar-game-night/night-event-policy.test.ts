@@ -11,19 +11,19 @@ const policy = nightEventPolicy({
     party: 'https://party.test'
 });
 
-it('keeps three courts and the server results for Hearts and Trivia', () => {
+it('keeps three courts with player agreement for Hearts and a server result for Trivia', () => {
     expect(policy).toMatchObject({ maximumCourts: 3, defaultCapacity: 6, maximumCapacity: 6 });
     expect(policy.courtActivities?.toSorted()).toEqual([...eventGames.map(([game]) => game), 'hearts', 'trivia'].sort());
-    const serverCourts = policy.courtDestinations?.filter(({ result }) => result.from === 'room-save');
-    expect(serverCourts).toEqual([
+    const otherCourts = policy.courtDestinations?.filter(({ destination }) => destination.applicationId !== 'rallar-table');
+    expect(otherCourts).toEqual([
         {
             activity: 'hearts',
             capacity: 4,
             destination: { applicationId: 'rallar-cards', workspaceId: 'default' },
             launchUrl: 'https://cards.test/',
             returnUrl: 'https://night.test/',
-            protocol: 'hearts.v1',
-            result: { from: 'room-save', authority: 'rallar-cards', namespace: 'rallar-cards', storeName: 'hearts' }
+            protocol: 'hearts.v2',
+            result: { from: 'player-agreement' }
         },
         {
             activity: 'trivia',

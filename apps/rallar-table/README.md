@@ -532,7 +532,7 @@ Deploy the Table referee that recognizes all 31 pairings before serving the
 updated picker. Keep it running for open evenings during a client rollback.
 
 For local play, run these three commands in separate terminals at the repository root.
-The Table API serves both games on the port used by Cards.
+The Table API serves both apps on the port used by Cards.
 
 ```sh
 TABLE_API_PORT=18381 npm --workspace rallar-table run dev:api
@@ -545,8 +545,9 @@ Open Table at `http://127.0.0.1:5181` and leave Cards running on port 5381.
 Use the same API for both origins with an explicit
 Table guest-event policy for workspace `default`. Allow `hearts` in
 `courtActivities` and register its four-seat `courtDestinations` entry with
-the trusted Cards launch URL, Table return URL, Cards scope, server authority,
-protocol and room-owned save binding. Configure each proxy to serve its own
+the trusted Cards launch URL, Table return URL, Cards scope, the rules id of
+Hearts as `protocol` and `player-agreement` as the source of the result.
+Give `rallar-cards` a temporary room policy for four players. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 
 Choose any of the 31 Table games, **Two tables**, then Hearts.
@@ -558,14 +559,14 @@ reopen the event on the original device and choose **Open Hearts** again.
 The return link selects an existing local visit. It cannot transfer a seat.
 
 After the game, choose **Collect Hearts result**. Each player receives
-four minus their native rank in evening points, including equal points for
+four minus their rank in evening points, including equal points for
 tied ranks. The host can then **Release Hearts**. To end an interrupted hand
 without points, choose **Abandon Hearts** and confirm. The next hand needs
 fresh seat claims. Cards keeps hands private on Table and on public displays.
 
-The event server verifies Hearts results against the Cards referee’s saved
-match and records each player's award once. The Table referee continues to
-count wins, draws and losses at the first table in Evening standings. This release
+The event server records each player’s award once all four players’ pages
+report the same Hearts result. The Table referee continues to count wins,
+draws and losses at the first table in Evening standings. This release
 shows Hearts points separately and has no combined ranking.
 
 ## A computer at the second table

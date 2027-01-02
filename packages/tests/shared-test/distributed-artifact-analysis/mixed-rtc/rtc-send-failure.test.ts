@@ -89,7 +89,6 @@ function createRecipeChildren(sendError: RallarBlackBoxTestError) {
     const success = { startedAtEpochMs: 2, endedAtEpochMs: 3, durationMs: 1, ok: true, status: 'ok' };
     return [
         { ...success, commandId: 'rtc-absence-ensure-group', kind: 'http.request' },
-        { ...success, commandId: 'rtc-absence-ensure-member', kind: 'http.request' },
         { ...success, commandId: 'rtc-absence-connect', kind: 'rtc.connect' },
         {
             ...success,

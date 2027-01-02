@@ -4,7 +4,7 @@ import { acceptsShow } from '../../../apps/rallar-stage/src/show/accepts-show.ts
 import { startShow, toNextShow } from '../../../apps/rallar-stage/src/show/show-state.ts';
 
 const first = startShow('Friday quiz', 'a'.repeat(64));
-const second = toNextShow(first, { line: 'Welcome!' });
+const second = toNextShow(first, { scene: { kind: 'line', line: 'Welcome!' } });
 const roomRef = { applicationId: 'rallar-stage', workspaceId: 'default', groupId: 'show-room' };
 const room = {
     group: { ...roomRef, ownerPrincipalId: 'host' },

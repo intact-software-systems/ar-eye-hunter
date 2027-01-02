@@ -5,12 +5,13 @@ import {
     useState
 } from 'react';
 
+import { RoomMatchStatus } from '@shared-react/temporary-game/room-match-notices.tsx';
 import {
     readSavedRoom,
     SeatedGame,
     useTemporaryGameNavigation
 } from '@shared-react/temporary-game/temporary-game.tsx';
-import { useCourtMatch, type CourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
+import { useRoomMatch, type RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import {
     readTemporaryGameCourt,
     type TemporaryGameEntry,
@@ -27,12 +28,12 @@ import { CourtBoard } from '../../checkers/court-board.tsx';
 import { computeCheckersRanks } from '../../checkers/replay-checkers-court.ts';
 import { scope } from '../../table-participants.ts';
 import { useRoundSocket } from '../use-round.ts';
-import { CourtNotices } from './court-notices.tsx';
 import {
     computeCourtRanks,
     isFinalRefusal,
     nextCourtMove
 } from './court-result.ts';
+import { courtWords } from './court-words.ts';
 import '../lobby.css';
 
 const RoundSurface = lazy(async () => ({ default: (await import('../round-table.tsx')).RoundSurface }));
@@ -80,7 +81,7 @@ function AssignedCourt(props: CourtProps) {
         rulesId: tableRulesId(game),
         computeRanks: game === 'checkers' ? computeCheckersRanks : computeCourtRanks
     }), [game]);
-    const court = useCourtMatch(seat, options);
+    const court = useRoomMatch(seat, options);
     if (!court) {
         return <p role="status">Checking your seat…</p>;
     }
@@ -91,8 +92,8 @@ function AssignedCourt(props: CourtProps) {
     return (
         <section className="night-round" data-game={game}>
             <h1>{nightGames[game]}</h1>
-            <CourtNotices manualMoves={false} {...court} />
-            {view.status === 'rules-differ'
+            <RoomMatchStatus {...court} words={courtWords} />
+            {court.seatEnd ? null : view.status === 'rules-differ'
                 ? <p role="alert">This game started with different rules. Reload the page.</p>
                 : view.seat === null
                 ? <p role="status">Waiting for opponent</p>
@@ -102,7 +103,7 @@ function AssignedCourt(props: CourtProps) {
 }
 
 function RefereedCourt(
-    { seat, game, matchId, court, player }: CourtProps & { readonly court: CourtMatch; readonly player: number; }
+    { seat, game, matchId, court, player }: CourtProps & { readonly court: RoomMatch; readonly player: number; }
 ) {
     const { moves, status, ownMove, refusal, isConnected } = court.view;
     const [ticket] = useState(() => ({

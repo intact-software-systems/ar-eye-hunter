@@ -1,9 +1,16 @@
 import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 
-import { heartsGame } from '../rallar-cards/server/hearts-game.ts';
-import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.ts';
+import {
+    cardsScope,
+    heartsCourt,
+    heartsRulesId
+} from '../rallar-cards/public-description.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
-import { minimumPlayers, triviaProtocol } from '../rallar-party/trivia.ts';
+import {
+    minimumPlayers,
+    triviaProtocol,
+    triviaScope
+} from '../rallar-party/trivia.ts';
 import { tableGames, tableRulesId } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
@@ -15,23 +22,7 @@ interface NightOrigins {
 }
 
 export function nightEventPolicy(origins: NightOrigins) {
-    const serverGames = [
-        {
-            binding: heartsGame.binding,
-            launchUrl: origins.cards + '/',
-            protocol: heartsProtocol,
-            capacity: courtCapacities.hearts,
-            authority: heartsGame.binding.applicationId
-        },
-        {
-            binding: triviaGame.binding,
-            launchUrl: origins.party + '/',
-            protocol: triviaProtocol,
-            capacity: courtCapacities.trivia,
-            authority: 'trivia',
-            minimumPlayers
-        }
-    ];
+    const { namespace, storeName } = triviaGame.binding;
     const returnUrl = origins.night + '/';
     const courtDestinations = [
         ...tableGames.map(({ id: activity }) => ({
@@ -43,16 +34,25 @@ export function nightEventPolicy(origins: NightOrigins) {
             capacity: courtCapacities.table,
             result: { from: 'player-agreement' }
         })),
-        ...serverGames.map(({ binding, authority, ...game }) => {
-            const { applicationId, workspaceId, namespace, storeName } = binding;
-            return {
-                ...game,
-                activity: storeName,
-                destination: { applicationId, workspaceId },
-                returnUrl,
-                result: { from: 'room-save', authority, namespace, storeName }
-            };
-        })
+        {
+            activity: heartsCourt.id,
+            destination: cardsScope,
+            launchUrl: origins.cards + '/',
+            returnUrl,
+            protocol: heartsRulesId,
+            capacity: courtCapacities.hearts,
+            result: { from: 'player-agreement' }
+        },
+        {
+            activity: storeName,
+            destination: triviaScope,
+            launchUrl: origins.party + '/',
+            returnUrl,
+            protocol: triviaProtocol,
+            capacity: courtCapacities.trivia,
+            minimumPlayers,
+            result: { from: 'room-save', authority: 'trivia', namespace, storeName }
+        }
     ];
     return decodeGuestEventPolicy({
         workspaceId: 'default',

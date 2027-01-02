@@ -1,7 +1,11 @@
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+import type { RallarMessage } from '@shared-web/browser/rallar.ts';
 import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import type { GuestMessage } from '../../../apps/rallar-stage/src/audience/guest-message.ts';
+import { startHostedShow } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
 import { startShow, type ShowState } from '../../../apps/rallar-stage/src/show/show-state.ts';
 import { SHOW_TOPIC_ID, STAGE_SCOPE } from '../../../apps/rallar-stage/src/show/show-topic.ts';
 
@@ -12,7 +16,7 @@ const VERIFIER = 'b'.repeat(64);
 export function toSavedShow(roomId: string) {
     return {
         roomId,
-        show: startShow('Friday quiz', SECRET),
+        ...startHostedShow(startShow('Friday quiz', SECRET)),
         invitation: { secret: SECRET, verifier: VERIFIER, issuedAtEpochMs: Date.now() }
     };
 }
@@ -29,6 +33,7 @@ export class FakeStageRallar {
     deliver = async (): Promise<void> => {};
     activateGuest = async (): Promise<void> => {};
     updateRoom = async (): Promise<void> => {};
+    private readonly guestListeners = new Set<(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void>();
     private readonly roomListeners = new Set<() => void>();
     private readonly authListeners = new Set<RallarAuthChangeListener>();
 
@@ -74,10 +79,22 @@ export class FakeStageRallar {
                     this.sent.push(show);
                     await this.deliver();
                     return { wait: async () => {} };
-                }
+                },
+                onWs: (listener: (payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void) => {
+                    this.guestListeners.add(listener);
+                    return () => this.guestListeners.delete(listener);
+                },
+                onRtc: () => () => {}
             })
         }
     } as object as RallarFacade;
+
+    /** A message that the server hands to the host's page, with the sender that the server has proven. */
+    tellHost(guest: string, message: GuestMessage, groupId = 'show-room'): void {
+        const raw = { targets: { mode: 'multicast', groupRef: { ...STAGE_SCOPE, groupId } } };
+        const received = { senderId: `${guest}-page`, raw } as object as RallarMessage<ApiJsonObject>;
+        this.guestListeners.forEach((listener) => listener({ ...message }, received));
+    }
 
     changeRoom(guests: readonly string[]): void {
         this.guests = guests;
@@ -111,6 +128,7 @@ export class FakeStageRallar {
             members: [HOST, ...this.guests].map((principalId) => ({ principalId, status: 'active' })),
             activeSessions: this.guests.map((guest) => ({
                 principalId: guest,
+                sessionId: `${guest}-page`,
                 generationId: guest,
                 status: 'active'
             })),

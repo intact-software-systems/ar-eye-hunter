@@ -8,18 +8,26 @@ import { CourtBoard } from '../../src/checkers/court-board.tsx';
 const playing: RoomMatchView = {
     status: 'playing',
     isConnected: true,
+    hasRead: true,
     error: null,
     isFull: true,
     seat: 1,
     moves: [],
     ownMove: null,
-    refusal: null
+    refusal: null,
+    share: null
 };
 const resigned = [{ number: 1, seat: 2, acceptedAtEpochMs: 1, value: { resign: true } }];
 const away = 'Your opponent is away. The game waits for them, and your own move still counts.';
 
-const toPage = (view: Partial<RoomMatchView>, reconnect: (() => void) | null = null): string =>
-    renderToStaticMarkup(<CourtBoard view={{ ...playing, ...view }} play={() => {}} reconnect={reconnect} />);
+const toPage = (
+    view: Partial<RoomMatchView>,
+    reconnect: (() => void) | null = null,
+    seatEnd: string | null = null
+): string =>
+    renderToStaticMarkup(
+        <CourtBoard view={{ ...playing, ...view }} play={() => {}} reconnect={reconnect} seatEnd={seatEnd} />
+    );
 const canMove = (page: string): boolean => /<button[^>]*aria-label="c3 [^>]*>/u.exec(page)?.[0].includes('disabled') === false;
 
 describe('the Checkers court', () => {
@@ -31,6 +39,7 @@ describe('the Checkers court', () => {
         ['Sending your move…', { ownMove: 'sending' }],
         ['Your move has not arrived yet. Trying again…', { ownMove: 'unanswered' }],
         ['Connection lost. Trying again…', { isConnected: false }],
+        ['Connecting…', { isConnected: false, hasRead: false }],
         ['The room is full.', { isConnected: false, error: 'The room is full.' }],
         ['You won', { status: 'reporting', moves: resigned }],
         ['Saving the result…', { status: 'reporting', moves: resigned }],
@@ -44,6 +53,13 @@ describe('the Checkers court', () => {
     ])('says "%s" and takes no move', (text, view) => {
         const page = toPage(view);
         expect(page).toContain(text);
+        expect(canMove(page)).toBe(false);
+    });
+
+    it('says only that the seat ended once it did', () => {
+        const page = toPage({ isConnected: false, seat: null, error: 'Sign in to continue.' }, null, 'Your seat has ended.');
+        expect(page).toContain('Your seat has ended.');
+        expect(page).not.toMatch(/Sign in|Connection lost|Your turn|Opponent’s turn/);
         expect(canMove(page)).toBe(false);
     });
 

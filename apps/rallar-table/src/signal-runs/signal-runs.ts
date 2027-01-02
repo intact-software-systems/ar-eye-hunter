@@ -1,4 +1,5 @@
 import { computeShuffledOrder } from '../../../../packages/shared/random/compute-shuffled-order.ts';
+import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import { serverGames } from '../../public-description.ts';
@@ -46,7 +47,7 @@ export const signalRuns: PartyGame<Position, Action, View> = {
 };
 
 function shuffle() {
-    return computeShuffledOrder(tiles, () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+    return computeShuffledOrder(tiles, drawForDeal);
 }
 
 export function createSignalRuns<S extends number>(

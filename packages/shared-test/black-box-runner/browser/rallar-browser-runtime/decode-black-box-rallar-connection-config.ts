@@ -1,4 +1,5 @@
 import { RALLAR_BLACK_BOX_ALM_DIAGNOSTICS } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
+import { decodePositiveInteger } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { toRallarRtcCaptureContext } from '@shared-web/browser/rallar-operation-options.ts';
 import { decodeALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { decodeALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/decode-al-ordered-track-rate-limits.ts';
@@ -84,7 +85,8 @@ export function decodeBlackBoxRallarConfigFields(value: unknown): Partial<BlackB
         recoveryOwner: optionalChoice(record.recoveryOwner, ['record']),
         trackBreakListener: optionalChoice(record.trackBreakListener, ['record']),
         channelOrder: optionalChoice(record.channelOrder, ['edge']),
-        rejoin: optionalChoice(record.rejoin, ['none', 'after-suspension'])
+        rejoin: optionalChoice(record.rejoin, ['none', 'after-suspension']),
+        roomJoinAttempts: optionalAttempts(optionalNumber(record.roomJoinAttempts))
     };
 }
 
@@ -133,6 +135,13 @@ function optionalNumber(value: unknown): number | undefined {
         return value;
     }
     throw new TypeError('Rallar connection option must be a finite number.');
+}
+
+function optionalAttempts(value: number | undefined): number | undefined {
+    if (value !== undefined && decodePositiveInteger(value) === undefined) {
+        throw new TypeError('rallar.roomJoinAttempts must be a positive integer.');
+    }
+    return value;
 }
 
 function optionalBoolean(value: unknown): boolean | undefined {

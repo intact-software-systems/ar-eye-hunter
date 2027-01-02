@@ -1,9 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type SubmitEvent } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { ConnectionNotice } from '../connection/connection-notice.tsx';
-import { SHOW_LINE_MAX_LENGTH } from '../show/show-state.ts';
 import type { HostStage } from './host-stage.ts';
+import { QuestionDesk } from './question-desk.tsx';
 import { ShowLinks } from './show-links.tsx';
+import { StageControls } from './stage-controls.tsx';
 
 interface ShowDeskProps {
     readonly stage: HostStage;
@@ -12,7 +13,8 @@ interface ShowDeskProps {
 
 export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
     const state = useSyncExternalStore(stage.onChange, stage.getState);
-    const { show, connection, present, isBehind, isOver } = state;
+    const { hosted, connection, present, isBehind, isOver } = state;
+    const { show } = hosted;
 
     useEffect(() => {
         stage.start();
@@ -41,13 +43,12 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
             <div className="desk" hidden={connection.kind === 'replaced'}>
                 <section className="card" aria-label="The show">
                     <h2>{show.showName}</h2>
-                    <p className="on-screen">
-                        <span>On the big screen now</span>
-                        <output aria-label="On the big screen now">{show.line || 'Nothing yet'}</output>
-                    </p>
-                    <LineForm putOnScreen={(line) => stage.putOnScreen(line)} isDisabled={isEnding} />
-                    <EndShow isEnding={isEnding} end={() => stage.end()} />
+                    <StageControls stage={stage} hosted={hosted} isDisabled={isEnding} />
+                </section>
+                <section className="card" aria-label="The audience">
+                    <QuestionDesk stage={stage} hosted={hosted} isDisabled={isEnding} />
                     <InTheRoom names={present} />
+                    <EndShow isEnding={isEnding} end={() => stage.end()} />
                 </section>
                 <ShowLinks roomId={state.roomId} invitationSecret={show.invitationSecret} />
             </div>
@@ -55,7 +56,15 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
     );
 }
 
-function InTheRoom({ names }: { readonly names: readonly string[]; }) {
+function InTheRoom({ names }: { readonly names: readonly string[] | undefined; }) {
+    if (!names) {
+        return (
+            <>
+                <h3>In the room</h3>
+                <p>Shown as soon as this page is connected.</p>
+            </>
+        );
+    }
     return (
         <>
             <h3>In the room: {names.length}</h3>
@@ -63,32 +72,6 @@ function InTheRoom({ names }: { readonly names: readonly string[]; }) {
                 ? <p>Nobody yet</p>
                 : <ul className="present">{names.map((name, index) => <li key={index}>{name}</li>)}</ul>}
         </>
-    );
-}
-
-interface LineFormProps {
-    readonly isDisabled: boolean;
-    putOnScreen(line: string): void;
-}
-
-function LineForm({ putOnScreen, isDisabled }: LineFormProps) {
-    const submit = (event: SubmitEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        putOnScreen(String(new FormData(event.currentTarget).get('line')).trim());
-        event.currentTarget.reset();
-    };
-
-    return (
-        <form onSubmit={submit}>
-            <label htmlFor="line">Next line</label>
-            <input id="line" name="line" maxLength={SHOW_LINE_MAX_LENGTH} autoComplete="off" required />
-            <div className="actions">
-                <button type="submit" disabled={isDisabled}>Put it on the screen</button>
-                <button type="button" className="quiet" disabled={isDisabled} onClick={() => putOnScreen('')}>
-                    Clear the screen
-                </button>
-            </div>
-        </form>
     );
 }
 
@@ -105,14 +88,11 @@ function EndShow({ isEnding, end }: EndShowProps) {
     }
     return (
         <div className="actions end-show">
-            {isAsking
-                ? (
-                    <>
-                        <button type="button" className="danger" onClick={end}>End it for everyone</button>
-                        <button type="button" className="quiet" onClick={() => setAsking(false)}>Keep going</button>
-                    </>
-                )
-                : <button type="button" className="quiet" onClick={() => setAsking(true)}>End the show</button>}
+            {/* The same button in the same place: it keeps the focus, and a second press or click ends nothing. */}
+            <button type="button" className="quiet" onClick={() => setAsking(!isAsking)}>
+                {isAsking ? 'Keep going' : 'End the show'}
+            </button>
+            {isAsking && <button type="button" className="danger" onClick={end}>End it for everyone</button>}
         </div>
     );
 }
