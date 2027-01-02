@@ -554,6 +554,7 @@ It performs:
 6. On api/games: prepare the replica link certificates, new ones when needed.
    Ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
+   On api, this also prepares the translated code that the servers start from.
    Then put the certificates in place (api/games) or copy the stored runs
    (control; a failed copy ends the rollout here too).
 7. Do what the old build need not stop for. On api: copy the static SPA files to
@@ -692,6 +693,23 @@ going back to a build from before the check works: its own scripts do not ask. B
 hand, copy that commit's scripts to the server first. `02-deploy-controller.sh`
 makes the same check on api and games before it stops a service or writes a unit, but writes the live
 environment files and certificates first.
+
+#### The translated code of the API servers
+
+Bun translates each TypeScript and JavaScript file when a process loads it. The configuration check loads every module of the
+API server, so on api its translations are kept, and the three servers start from them ([D1524](../../../docs/decisions/alm/d1524.md)).
+
+- **Place.** `node_modules/.cache/bun-transpiler` in the build's folder, about 12 MB. They go when the folder goes, and a kept build has its own for an undo.
+- **Who writes it.** Only the check: its transient unit has that folder in `ReadWritePaths`. The servers' units name it in
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` and cannot write it. `06-restart-controller.sh`
+  runs the same check, so it fills the folder again when something is missing.
+- **When a file is missing, damaged or of another Bun.** Bun translates that source again. The start is slower and the code is the same.
+  Bun does not check one part, the table of lines: when only that is damaged, the line numbers in an error can be wrong until the folder is deleted.
+- **When it cannot be written.** The rollout goes on. The log says `::warning::The translated code of the new build could not be kept`.
+  Otherwise it says from how many files the servers will start.
+- To remove it by hand, delete the folder. The servers start without it.
+
+The game servers and the control server translate at every start (`BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`).
 
 #### Replica link certificates
 
@@ -1750,7 +1768,7 @@ to a new folder on the VM, waits there up to 30 minutes for the controller lock,
 - **Kept build.** A rollout of the API leaves the build before the running one in place, so up to three builds of about 1 GB each lie in
   `/opt/rallar/releases`. After an undo the build further back stays too, when it is still there. An undo starts a kept build only when the list names its folder,
   git finds the commit's files unchanged, and the names, modes and sizes of all files of the packages and pages are as they were when the rollout completed.
-  Otherwise it says so, and installs and builds again. The pages keep the settings they were built with.
+  Otherwise it says so, and installs and builds again. The translated code does not count: an undo from a build without it only starts slower. The pages keep the settings they were built with.
 - **Hold.** It is the file `API-ROLLOUTS-ARE-ON-HOLD` in the folder of the running build, and names the one commit that may still roll out. Until an
   undo completes, a second line names the commit it leaves, and `undo` once more completes that same one. `02-deploy-controller.sh` does not read the hold. The rollout
   script reads it under the controller lock before it changes anything, and carries it into the folder of the build that it lets through. A rollout

@@ -1,6 +1,5 @@
 import type { RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { toError } from '@shared/resilience/to-error.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import {
     decodeGuestMessage,
@@ -10,9 +9,10 @@ import {
     type Vote
 } from '../audience/guest-message.ts';
 import type { Scene } from '../show/scene.ts';
+import { RepeatedSend, TRY_MS } from './repeated-send.ts';
+import { readTabCopy, writeTabCopy } from './tab-copy.ts';
 
-/** How long one try has to reach the host's page before the phone sends the message again. */
-const TRY_MS = 5_000;
+const NOTHING_KEPT: MessagesToHost.Kept = { votes: [], question: undefined, confirmedIds: [] };
 
 export namespace MessagesToHost {
     /** What this phone said last, until the show no longer asks for it. */
@@ -43,15 +43,13 @@ export namespace MessagesToHost {
  */
 export class MessagesToHost {
     private readonly input: MessagesToHost.Input;
-    private readonly timers = createDefaultTimers();
+    private readonly sends = new RepeatedSend();
     private kept: MessagesToHost.Kept;
     private surroundings: MessagesToHost.Surroundings = { scene: undefined, hostSessionIds: [] };
-    private lastTry: { readonly messageId: string; readonly atMs: number; } | undefined;
-    private cancelNextTry = (): void => {};
 
     constructor(input: MessagesToHost.Input) {
         this.input = input;
-        this.kept = readKept(input.roomId);
+        this.kept = readTabCopy(toKeptKey(input.roomId), decodeKept) ?? NOTHING_KEPT;
     }
 
     getKept(): MessagesToHost.Kept {
@@ -80,7 +78,7 @@ export class MessagesToHost {
     }
 
     stop(): void {
-        this.cancelNextTry();
+        this.sends.stop();
     }
 
     /** By the device's clock, which all tabs of this guest share and which goes on while a phone sleeps. */
@@ -98,31 +96,18 @@ export class MessagesToHost {
     }
 
     private sendMissing(): void {
-        this.cancelNextTry();
         const { scene, hostSessionIds } = this.surroundings;
         const missing = [this.kept.votes.at(-1), this.kept.question].find((message) =>
             message && scene && resolveReceipt(message, scene) === 'missing'
         );
-        if (!missing || hostSessionIds.length === 0) {
-            // Whoever comes back gets the message at once.
-            this.lastTry = undefined;
-            return;
-        }
-        const nowMs = this.timers.nowMs();
-        if (this.lastTry?.messageId !== missing.id || nowMs - this.lastTry.atMs >= TRY_MS) {
-            this.lastTry = { messageId: missing.id, atMs: nowMs };
-            void this.send(missing, hostSessionIds);
-        }
-        this.cancelNextTry = this.timers.schedule(() => this.sendMissing(), this.lastTry.atMs + TRY_MS - nowMs);
-    }
-
-    private async send(message: GuestMessage, hostSessionIds: readonly string[]): Promise<void> {
-        try {
-            await this.input.channel.sendWs(message, { recipientPeerIds: hostSessionIds, ttlMs: TRY_MS });
-        }
-        catch (error) {
-            console.warn('The message to the host waits for the next try:', toError(error).message);
-        }
+        this.sends.follow(
+            missing && hostSessionIds.length > 0
+                ? {
+                    key: missing.id,
+                    send: () => this.input.channel.sendWs(missing, { recipientPeerIds: hostSessionIds, ttlMs: TRY_MS })
+                }
+                : undefined
+        );
     }
 }
 
@@ -154,28 +139,16 @@ function toKeptKey(roomId: string): string {
     return 'rallar-stage.to-host.' + roomId;
 }
 
-/** A tab that keeps nothing still votes and asks; only a reload of it forgets what was said. */
-function readKept(roomId: string): MessagesToHost.Kept {
-    try {
-        const stored = JSON.parse(sessionStorage.getItem(toKeptKey(roomId)) ?? '{"messages":[],"confirmedIds":[]}');
-        const messages: readonly (GuestMessage | undefined)[] = stored.messages.map(decodeGuestMessage);
-        return {
-            votes: messages.filter((message) => message?.kind === 'vote'),
-            question: messages.find((message) => message?.kind === 'question'),
-            confirmedIds: stored.confirmedIds
-        };
-    }
-    catch {
-        return { votes: [], question: undefined, confirmedIds: [] };
-    }
+function decodeKept(copy: ApiJsonValue): MessagesToHost.Kept | undefined {
+    const { messages, confirmedIds } = copy as { messages: readonly ApiJsonValue[]; confirmedIds: readonly string[]; };
+    const decoded = messages.map(decodeGuestMessage);
+    return {
+        votes: decoded.filter((message) => message?.kind === 'vote'),
+        question: decoded.find((message) => message?.kind === 'question'),
+        confirmedIds
+    };
 }
 
 function writeKept(roomId: string, { votes, question, confirmedIds }: MessagesToHost.Kept): void {
-    try {
-        const messages = toMessages(votes, question);
-        sessionStorage.setItem(toKeptKey(roomId), JSON.stringify({ messages, confirmedIds }));
-    }
-    catch (error) {
-        console.warn('A reload of this page will forget the vote:', toError(error).message);
-    }
+    writeTabCopy(toKeptKey(roomId), { messages: toMessages(votes, question), confirmedIds });
 }

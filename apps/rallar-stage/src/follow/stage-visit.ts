@@ -7,12 +7,12 @@ import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { SCREEN_NAME } from '../audience/resolve-guest-sender.ts';
 import { STAGE_SCOPE } from '../show/show-topic.ts';
 import { toStageLink, type StageLink } from '../show/stage-link.ts';
 import { admitGuest, type JoinRefusal } from './admit-guest.ts';
 import { ShowFollower } from './show-follower.ts';
 
-export const SCREEN_NAME = 'Big screen';
 /** How far the time that the page reads can be behind the server's. */
 const CLOCK_TOLERANCE_MS = 60_000;
 

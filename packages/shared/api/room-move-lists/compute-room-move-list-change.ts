@@ -2,6 +2,7 @@ import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
 import {
     computePresentRoomPlayers,
+    hasEnoughRoomPlayers,
     isPresentRoomPlayer,
     type RoomPlayerSession
 } from '../group-presence/present-room-players.ts';
@@ -12,6 +13,7 @@ import {
     type RoomMoveRequest
 } from './compute-requested-room-move.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
+import { isRoomMoveListInUse } from './is-room-move-list-in-use.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 import {
     addRoomMove,
@@ -90,10 +92,10 @@ function computeRoomMoveListOpening(
     if (match && change.listId !== match.matchId) {
         return toRefusal('another-match');
     }
-    if (match && players.length !== snapshot.group.maxMembers || players.length < (change.seatCount ?? 0)) {
+    if (!hasEnoughRoomPlayers(snapshot.group, players.length) || players.length < (change.seatCount ?? 0)) {
         return toRefusal('players-missing');
     }
-    if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
+    if (list && isRoomMoveListInUse(toRoomMoveList(list), players)) {
         return toRefusal('list-in-use');
     }
     if (players.length > (change.seatCount ?? ROOM_MOVE_LIST_LIMITS.seats)) {
@@ -131,11 +133,19 @@ function computeRoomMove(
     if (change.action !== 'pass' && change.expectedNumber !== list.lastNumber + 1) {
         return toRefusal('number-conflict');
     }
+    if (change.action === 'append' && !canAlertSeats(list, seat, change.alertSeats ?? [])) {
+        return toRefusal('alert-seat-invalid');
+    }
     const next = { number: list.lastNumber + 1, seat, acceptedAtEpochMs: nowEpochMs };
     return computeRequestedRoomMove({ list, next, hidden }, change).fold(
         toRefusal,
         (requested) => computeMoveAcceptance(list, requested)
     );
+}
+
+/** A move alerts the other seats of its list only. */
+function canAlertSeats(list: RoomMoveListRecord, mover: number, alertSeats: readonly number[]): boolean {
+    return alertSeats.every((alerted) => alerted !== mover && list.seats.some(({ seat }) => seat === alerted));
 }
 
 function computeMoveAcceptance(

@@ -9,6 +9,7 @@ import type {
     RuntimeStateGuardedBatchEffect,
     RuntimeStateGuardedBatchGuard
 } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type { AppOutboxInsert } from '../app-outbox/app-outbox-insert.ts';
 import { groupStateGroupStorageKey } from '../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import {
     computeRoomPlayerMutation,
@@ -23,6 +24,7 @@ import {
     roomMoveStorageKey,
     roomSharesStorageKey
 } from './room-move-list-storage.ts';
+import { computeRoomTurnAlertSignals } from './turn-alerts/room-turn-alert.ts';
 
 export function computeRoomMoveListMutation(
     read: RoomMoveListRead,
@@ -52,6 +54,7 @@ export function computeRoomMoveListMutation(
         fencesRoom: command.change.action === 'open',
         guard: toListGuard(read, write),
         effects: [...toMoveEffects(read, write), ...toSharesEffects(read, write)],
+        outbox: computeAlerts(read, write, config),
         resource: 'room-move-list'
     }, config);
     return { outcome, mutation };
@@ -92,6 +95,14 @@ function toMoveEffects(
             value: JSON.stringify({ roomRef, move }),
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         }];
+}
+
+function computeAlerts(
+    { alertConsents: consents, traceId }: RoomMoveListRead,
+    { list, move }: RoomMoveListWrite,
+    { serviceId }: RoomPlayerMutationConfig
+): readonly AppOutboxInsert[] {
+    return move === null ? [] : computeRoomTurnAlertSignals({ list, move, consents, serviceId, traceId });
 }
 
 /** A deal inserts its shares and a pass rewrites them. */

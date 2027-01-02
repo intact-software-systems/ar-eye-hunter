@@ -4,7 +4,7 @@ import {
     type GroupMemberPresence
 } from '../group-member-presence.ts';
 import { isGroupSpectator } from '../group-spectating.ts';
-import type { GroupMember, GroupRef, GroupSnapshot, PrincipalId, SessionId } from '../group-types.ts';
+import type { Group, GroupMember, GroupRef, GroupSnapshot, PrincipalId, SessionId } from '../group-types.ts';
 import { hasOffCourtOrganizer } from '../room-events/room-event-binding.ts';
 import { roomGuestAccessMode } from '../room-guests/access.ts';
 import { resolveRoomGuestSeat } from '../room-guests/room-guest-seat.ts';
@@ -33,6 +33,15 @@ export function computePresentRoomPlayers(snapshot: GroupSnapshot, nowEpochMs: n
         );
 }
 
+/** Whether the room's list may open with this many present players. Only an event's court asks for a number of them. */
+export function hasEnoughRoomPlayers({ eventRoom, maxMembers }: Group, playerCount: number): boolean {
+    const court = eventRoom?.destination;
+    if (!court) {
+        return true;
+    }
+    return court.minimumPlayers === undefined ? playerCount === maxMembers : playerCount >= court.minimumPlayers;
+}
+
 /** Whether the player's own session still speaks for one of the room's players. */
 export function isPresentRoomPlayer(
     snapshot: GroupSnapshot,
@@ -43,6 +52,16 @@ export function isPresentRoomPlayer(
     return member?.principalId === principalId && isRoomPlayer(snapshot, member, nowEpochMs) &&
         (!member.guestLease ||
             resolveRoomGuestSeat({ roomRef, clientId: principalId, sessionId }, snapshot, nowEpochMs) !== 'expired');
+}
+
+/** Whether this principal is one of the players of an open room, present or not. */
+export function isOpenRoomPlayer(snapshot: GroupSnapshot, principalId: PrincipalId, nowEpochMs: number): boolean {
+    const { status, expiresAtEpochMs } = snapshot.group;
+    return status === 'active' && (expiresAtEpochMs === null || expiresAtEpochMs > nowEpochMs) &&
+        snapshot.members.some((member) =>
+            member.principalId === principalId && member.status === 'active' &&
+            isRoomPlayer(snapshot, member, nowEpochMs)
+        );
 }
 
 function isRoomPlayer({ group }: GroupSnapshot, member: GroupMember, nowEpochMs: number): boolean {

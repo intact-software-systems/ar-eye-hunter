@@ -58,6 +58,7 @@ export class EventRoomAccessEffects {
             const reads = await Promise.all(roomChanges.map((change) => this.readChange(input, ref, change)));
             const initial = reads[0]?.read.group;
             const writes: GroupMutationComputedWrite[] = [];
+            const endedTurnAlertKeys = new Set<string>();
             let group = initial;
             let activeMembers = reads[0]?.read.activeMembers ?? null;
             for (const [index, change] of roomChanges.entries()) {
@@ -65,7 +66,13 @@ export class EventRoomAccessEffects {
                 if (data.read.group?.entry.revision !== initial?.entry.revision) {
                     throw new RuntimeStateWriteConflictError();
                 }
-                const current = { ...data, read: { ...data.read, group: group ?? null, activeMembers } };
+                const endedTurnAlerts = data.read.endedTurnAlerts.filter(({ entry }) =>
+                    !endedTurnAlertKeys.has(entry.key)
+                );
+                const current = {
+                    ...data,
+                    read: { ...data.read, group: group ?? null, activeMembers, endedTurnAlerts }
+                };
                 const computed = computeEventRoomChange(input, change, current);
                 if (!computed) {
                     continue;
@@ -74,6 +81,7 @@ export class EventRoomAccessEffects {
                     throw new TypeError('Event room access change refused.');
                 }
                 writes.push(computed);
+                endedTurnAlerts.forEach(({ entry }) => endedTurnAlertKeys.add(entry.key));
                 if (!group) {
                     continue;
                 }
@@ -134,8 +142,8 @@ export class EventRoomAccessEffects {
     }
 }
 
-function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, change: RoomChange): GroupMutationCommand {
-    const stamp = computeSha256CanonicalJson({
+function computeRoomChangeStamp(input: EventRoomAccessEffects.Input, roomRef: GroupRef, change: RoomChange): string {
+    return computeSha256CanonicalJson({
         request: input.requestId,
         lobby: input.lobbyRef.groupId,
         group: roomRef.groupId,
@@ -143,6 +151,10 @@ function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, cha
         operation: change.kind,
         principal: 'principal' in change ? change.principal : null
     });
+}
+
+function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, change: RoomChange): GroupMutationCommand {
+    const stamp = computeRoomChangeStamp(input, roomRef, change);
     const requestId = 'event-' + stamp;
     const actor = { actorPrincipalId: input.actor?.principalId, actorSessionId: input.actor?.sessionId, requestId };
     const scope = { scope: roomRef, groupId: roomRef.groupId };
@@ -189,7 +201,11 @@ function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, cha
         );
     }
     return toAggregateMutationCommand(
-        mutationDescriptor({ ...scope, operation: 'updateGroup', request: actor }),
+        mutationDescriptor({
+            ...scope,
+            operation: 'updateGroup',
+            request: change.kind === 'close' ? { ...actor, status: 'archived' } : actor
+        }),
         () => requestId
     );
 }

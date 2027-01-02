@@ -11,9 +11,13 @@ import { PlayerRoomPage, ROOM_ONE } from '../room-viewing/player-room-page.ts';
 const entry = vi.hoisted(() => ({ rallar: {} }));
 vi.mock('@shared-web/browser/rallar.ts', () => entry);
 
-type ShownView = Pick<RoomMatch['view'], 'listId' | 'moves' | 'status'>;
+type ShownView = Pick<RoomMatch['view'], 'list' | 'moves' | 'status'>;
 
 const move: RoomMoveList.Move = { number: 1, seat: 1, acceptedAtEpochMs: 1, value: 'e4' };
+
+function toList(listId: string): ShownView['list'] {
+    return { listId, openedAtEpochMs: 1, seats: [] };
+}
 
 let page: PlayerRoomPage;
 beforeEach(() => {
@@ -27,7 +31,7 @@ afterEach(async () => {
 
 function show(match: Partial<ShownView>, seatEnd: string | null = null) {
     return page.render(createElement(RoomMatchViewing, {
-        match: { view: { listId: 'match-1', moves: [move], status: 'playing', ...match }, seatEnd },
+        match: { view: { list: toList('match-1'), moves: [move], status: 'playing', ...match }, seatEnd },
         room: ROOM_ONE,
         toView: (moves: readonly RoomMoveList.Move[]) => ({ moveCount: moves.length }),
         whatViewersSee: 'Viewers see the number of moves.',
@@ -49,14 +53,14 @@ it('asks the player to agree to the match that is played now, and sends its view
 it('needs a new agreement for the next match', async () => {
     page.subjectId = 'match-1';
     page.agreed = ['ada', 'ben'];
-    await show({ listId: 'match-2', moves: [] });
+    await show({ list: toList('match-2'), moves: [] });
     expect(page.line()).toBe('Let people watch');
     expect(page.link()).toBeUndefined();
     expect(page.sent).toEqual([]);
 });
 
 const unreadable = [
-    ['before the match is open', { listId: null, moves: [] }],
+    ['before the match is open', { list: null, moves: [] }],
     ['when the match has other rules than this page', { status: 'rules-differ' as const }]
 ] as const;
 

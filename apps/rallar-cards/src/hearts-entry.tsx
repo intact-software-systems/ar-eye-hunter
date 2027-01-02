@@ -63,7 +63,7 @@ function HeartsSeat({ seat }: { readonly seat: TemporaryGameSeat; }) {
                     viewerPage="/watch"
                 />
             )}
-            {match ? <HeartsRoom {...match} isCourt={!!seat.court} /> : <p role="status">Checking your seat…</p>}
+            {match ? <HeartsRoom {...match} /> : <p role="status">Checking your seat…</p>}
             {match && !match.seatEnd && seat.invitationSecret && <GameInvitations seat={seat} />}
         </>
     );

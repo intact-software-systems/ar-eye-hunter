@@ -1,0 +1,42 @@
+.beacon {
+    margin: auto;
+    max-width: 30rem;
+    overflow-wrap: anywhere;
+}
+.beacon > a { display: block; margin-block: 1rem; color: #103943; }
+.beacon select {
+    font: inherit;
+    margin: .25rem .6rem;
+    min-height: 44px;
+    padding: .35rem;
+    border: 1px solid #527674;
+    border-radius: .65rem;
+    color: #103943;
+    background: #fffdfa;
+}
+.beacon-language { display: block; text-align: end; }
+.beacon-coast { width: 100%; border-radius: 1rem; }
+.beacon .confirm { margin-block: 1rem; }
+.beacon-windows {
+    overflow: hidden;
+    display: flex;
+    gap: .35rem;
+    align-items: center;
+    padding: .65rem;
+    background: #103943;
+    border-radius: .75rem;
+    margin-block-start: .6rem;
+}
+.beacon-windows i { width: .9rem; height: 1.15rem; border-radius: .5rem .5rem 0 0; border: 2px solid #99ccbd; }
+.beacon-windows i[data-lit=true] { background: #ffdb7d; border-color: #fff9df; }
+.beacon-windows[data-beam=true]::after {
+    content: "";
+    flex: 1;
+    height: 1.25rem;
+    background: linear-gradient(90deg,#ffdb7d,transparent);
+    clip-path: polygon(0 44%,100% 0,100% 100%,0 56%);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .beacon-windows[data-beam=true]::after { animation: beam .55s ease-out; transform-origin: left; }
+    @keyframes beam { from { transform: scaleX(0); } }
+}

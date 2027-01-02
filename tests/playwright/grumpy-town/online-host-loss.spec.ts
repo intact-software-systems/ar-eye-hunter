@@ -4,6 +4,7 @@ import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '../../../packages
 
 import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agreement/match-snapshot.ts';
 import { decodeMatchWire, startTownMatch } from './match-browser.ts';
+import { keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 /**
  * From the network's return to being in the round again. Software rendering measured 4.5 to 6.1 s, and up to 8.7 s on a
@@ -52,6 +53,7 @@ async function recordShownResults(page: Page): Promise<readonly string[]> {
 async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void> {
     test.setTimeout(150_000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+    await Promise.all(contexts.map(keepMatchOnWebSocket));
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const [alice, bob, carol] = pages;
     const epochs: number[] = [];

@@ -359,7 +359,11 @@ function createFeatureInputs(): Pick<
 > {
     return {
         accountRemoval: { remove: rejectUnusedOperation },
-        roomMoveLists: { change: { submit: rejectUnusedOperation }, moveLists: { readPage: rejectUnusedOperation, readOwnShare: rejectUnusedOperation } },
+        roomMoveLists: {
+            change: { submit: rejectUnusedOperation },
+            moveLists: { readPage: rejectUnusedOperation, readOwnShare: rejectUnusedOperation },
+            turnAlerts: null
+        },
         roomViewing: { change: { submit: rejectUnusedOperation }, readMemberViewing: rejectUnusedOperation },
         parties: {
             offers: null,

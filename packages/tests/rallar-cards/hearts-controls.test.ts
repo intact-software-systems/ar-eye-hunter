@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,7 +14,7 @@ import {
 import { ranks, toSortedHand } from '../../../apps/rallar-cards/src/card-deck.ts';
 import { seats, type Seat } from '../../../apps/rallar-cards/src/card-seats.ts';
 import { HeartsEntry } from '../../../apps/rallar-cards/src/hearts-entry.tsx';
-import { HeartsRoom, type HeartsRoomProps } from '../../../apps/rallar-cards/src/hearts-room.tsx';
+import { HeartsRoom } from '../../../apps/rallar-cards/src/hearts-room.tsx';
 import { HeartsList } from './hearts-list.ts';
 
 const container = document.createElement('div');
@@ -82,18 +83,23 @@ it('plays a discard with the cards that the hand must lack for it', async () => 
     expect(plays).toEqual([{ value: { card: '♠A' }, proof: { deal: 1, holds: ['♠A'], lacks } }]);
 });
 
-async function showRoom(list: HeartsList, seat: Seat, actions: Partial<HeartsRoomProps>) {
+async function showRoom(list: HeartsList, seat: Seat, actions: Partial<RoomMatch>) {
     await act(() =>
         root.render(createElement(HeartsRoom, {
-            isCourt: false,
             view: {
                 status: 'playing',
                 isConnected: true,
                 hasRead: true,
                 error: null,
                 isFull: true,
+                canStart: false,
+                canPlayAgain: false,
+                list: {
+                    listId: 'match-first',
+                    openedAtEpochMs: 1,
+                    seats: seats.map((index) => ({ seat: index + 1, principalId: `player-${index + 1}` }))
+                },
                 seat: seat + 1,
-                listId: 'match-1',
                 moves: list.moves,
                 ownMove: null,
                 refusal: null,
@@ -103,6 +109,7 @@ async function showRoom(list: HeartsList, seat: Seat, actions: Partial<HeartsRoo
             pass: () => {},
             play: () => {},
             playAgain: () => {},
+            start: () => {},
             reconnect: null,
             seatEnd: null,
             ...actions

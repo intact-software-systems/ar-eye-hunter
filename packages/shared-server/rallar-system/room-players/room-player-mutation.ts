@@ -1,4 +1,3 @@
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { ViewInvalidation } from '@shared/api/views/view-invalidation.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
@@ -44,7 +43,8 @@ interface RoomPlayerMutation {
     readonly storage: RuntimeStateConditionalBatch;
     readonly authority: RuntimeStateObservations;
     readonly outbox: readonly AppOutboxInsert[];
-    readonly validBeforeEpochMs: number;
+    /** Null when the write holds at any time. */
+    readonly validBeforeEpochMs: number | null;
 }
 
 export interface RoomPlayerMutationConfig {
@@ -52,45 +52,61 @@ export interface RoomPlayerMutationConfig {
     readonly finishedRetentionMs: number;
 }
 
-interface RoomPlayerMutationInput {
+interface SilentRoomPlayerMutationInput {
     readonly command: RoomPlayerRequest;
-    readonly traceId: string;
-    readonly nowEpochMs: number;
     readonly room: RoomWithSessions;
     /** False for a change that an absent member may make too. */
     readonly needsPresence: boolean;
     readonly fencesRoom: boolean;
     readonly guard: RuntimeStateGuardedBatchGuard;
     readonly effects: readonly RuntimeStateGuardedBatchEffect[];
+    readonly outbox: readonly AppOutboxInsert[];
+}
+
+interface RoomPlayerMutationInput extends SilentRoomPlayerMutationInput {
+    readonly traceId: string;
+    readonly nowEpochMs: number;
+    /** What the active members read again. */
     readonly resource: (ViewInvalidation.RoomMoveList | ViewInvalidation.RoomViewing)['resource'];
 }
 
-/**
- * The write of a member's accepted change: it holds while the room, and the session of a player who has to be present,
- * stay as read. The room's row changes with every membership.
- */
+/** The write of a member's accepted change, with a notice for every active member. */
 export function computeRoomPlayerMutation(
     input: RoomPlayerMutationInput,
     config: RoomPlayerMutationConfig
 ): RoomPlayerMutation {
-    const { command, room: { group, sessions }, needsPresence, fencesRoom, guard, effects } = input;
+    const notices = computeNotices(input, config);
+    return computeSilentRoomPlayerMutation({
+        ...input,
+        effects: [...input.effects, ...notices.provenance],
+        outbox: [...notices.outbox, ...input.outbox]
+    });
+}
+
+/**
+ * The same write for a change that concerns nobody else. It holds while the room, and the session of a player who has to
+ * be present, stay as read. The room's row changes with every membership.
+ */
+export function computeSilentRoomPlayerMutation(
+    { command, room: { group, sessions }, needsPresence, fencesRoom, guard, effects, outbox }:
+        SilentRoomPlayerMutationInput
+): RoomPlayerMutation {
     const session = needsPresence ? requirePlayerSession(sessions, command) : null;
     const observations: readonly RuntimeStateObservation[] = session === null
         ? []
         : [{ namespace: SESSIONS_NAMESPACE, key: session.entry.key, entry: session.entry }];
     const authority = group.authorityGuard.entry;
-    const notices = computeNotices(input, group.snapshot, config);
     return {
         roomFence: fencesRoom ? computeObservedGroupAuthority({ group, observations }) : null,
         storage: {
             creation: null,
-            batch: computeRuntimeStateGuardedBatchWrite({ guard, effects: [...effects, ...notices.provenance] }),
+            batch: computeRuntimeStateGuardedBatchWrite({ guard, effects }),
             inserts: []
         },
         authority: computeRuntimeStateObservations(
             fencesRoom ? [] : [{ namespace: GROUPS_NAMESPACE, key: authority.key, entry: authority }, ...observations]
         ),
-        outbox: notices.outbox,
+        outbox,
         validBeforeEpochMs: Math.min(
             session?.value.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP,
             group.snapshot.group.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP
@@ -144,8 +160,7 @@ async function writeRoomPlayerMutation(transaction: PSqlSql, mutation: RoomPlaye
 
 /** One notice for each active member. The receiving sockets are resolved after the commit, so a late joiner is told. */
 function computeNotices(
-    { command, traceId, nowEpochMs, resource }: RoomPlayerMutationInput,
-    { members }: GroupSnapshot,
+    { command, traceId, nowEpochMs, room: { group }, resource }: RoomPlayerMutationInput,
     { serviceId, finishedRetentionMs }: RoomPlayerMutationConfig
 ): ViewInvalidationPublication {
     const { applicationId, workspaceId, groupId } = command.roomRef;
@@ -153,7 +168,8 @@ function computeNotices(
         resource,
         groupId,
         scope: { applicationId, workspaceId },
-        principalIds: members.filter((member) => member.status === 'active').map((member) => member.principalId),
+        principalIds: group.snapshot.members.filter((member) => member.status === 'active')
+            .map((member) => member.principalId),
         changeId: computeSha256CanonicalJson([command.principalId, command.requestId]),
         createdAtEpochMs: nowEpochMs,
         retentionMs: finishedRetentionMs,

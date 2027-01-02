@@ -1,5 +1,5 @@
 import type { GroupPublicationGrant } from '@shared/api/group-publication/group-publication-grants.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import type {
     RuntimeStateReadBatchSelection,
     RuntimeStateReadBatchSelector,
@@ -10,7 +10,7 @@ import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-stat
 import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { toSessionPurgeAfterEpochMs } from '../../presence/session-expiry.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { groupStateGroupStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
+import { groupStateGroupStorageKey, groupStateScopeStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
 import { toGroupStateReadBatchLiveSelections } from './group-state-persistence-contracts.ts';
 import {
     GROUPS_NAMESPACE,
@@ -21,6 +21,9 @@ import {
     SESSIONS_NAMESPACE
 } from './group-state-runtime-namespaces.ts';
 import { canonicalStoredPublicationGrants } from './publication/group-publication-grant-codec.ts';
+
+/** A group's key is its application, workspace and group part; a child's key goes on after them. */
+const GROUP_STORAGE_KEY_PARTS = 3;
 
 export interface GroupStateAuthorityBatchRead {
     readonly group: RuntimeStateEntryValue<JsonWireValue> | undefined;
@@ -43,6 +46,21 @@ export async function readGroupStateAuthorityBatch(
     observedAtEpochMs: number
 ): Promise<GroupStateAuthorityBatchRead> {
     const selectors = toGroupStateAuthoritySelectors(ref);
+    return toGroupStateAuthorityBatchRead({
+        ref,
+        selectors,
+        selections: await repository.readRuntimeStateBatch(selectors),
+        observedAtEpochMs
+    });
+}
+
+/** A group snapshot's rows at the instant, from one statement. */
+export async function readGroupStateSnapshotBatch(
+    repository: RuntimeStateRepositoryLike,
+    ref: GroupRef,
+    observedAtEpochMs: number
+): Promise<GroupStateAuthorityBatchRead> {
+    const selectors = toGroupStateSnapshotSelectors(ref, observedAtEpochMs);
     return toGroupStateAuthorityBatchRead({
         ref,
         selectors,
@@ -74,14 +92,17 @@ export async function readVersionedGroupStateSnapshotBatch(
     };
 }
 
-interface GroupStateAuthorityBatchSelections {
+export interface GroupStateAuthorityBatchSelections {
     readonly ref: GroupRef;
     readonly selectors: readonly RuntimeStateReadBatchSelector[];
     readonly selections: readonly RuntimeStateReadBatchSelection[];
     readonly observedAtEpochMs: number;
 }
 
-function toGroupStateAuthorityBatchRead(input: GroupStateAuthorityBatchSelections): GroupStateAuthorityBatchRead {
+/** Decodes the selected rows of one group. */
+export function toGroupStateAuthorityBatchRead(
+    input: GroupStateAuthorityBatchSelections
+): GroupStateAuthorityBatchRead {
     const [group, members, summary, sessions, publicationGrants] = toGroupStateReadBatchLiveSelections(
         input.selectors,
         input.selections,
@@ -124,6 +145,58 @@ function toGroupStateSnapshotSelectors(
             ? toLivePresenceSessionsSelector(`${groupStateGroupStorageKey(ref)}:`, observedAtEpochMs)
             : selector
     );
+}
+
+/** One group's own key and the rows a scope selection holds for it, not decoded yet. */
+export interface GroupStateScopeRows {
+    readonly groupKey: string;
+    readonly selections: readonly RuntimeStateReadBatchSelection[];
+}
+
+/** The rows each group of the scope is assembled from, in key order and from one statement. */
+export async function readGroupStateScopeRows(
+    repository: Pick<RuntimeStateRepositoryLike, 'readRuntimeStateBatch'>,
+    scope: GroupScope,
+    observedAtEpochMs: number
+): Promise<readonly GroupStateScopeRows[]> {
+    const [groups, ...children] = await repository.readRuntimeStateBatch(
+        toGroupStateScopeSelectors(scope, observedAtEpochMs)
+    );
+    const childrenByGroupKey = children.map(({ selectorId, entries }) => ({
+        selectorId,
+        entriesByGroupKey: Map.groupBy(entries, ({ key }) => key.split(':', GROUP_STORAGE_KEY_PARTS).join(':'))
+    }));
+    return groups.entries.map((entry) => ({
+        groupKey: entry.key,
+        selections: [
+            { selectorId: groups.selectorId, entries: [entry] },
+            ...childrenByGroupKey.map(({ selectorId, entriesByGroupKey }) => ({
+                selectorId,
+                entries: entriesByGroupKey.get(entry.key) ?? []
+            }))
+        ]
+    }));
+}
+
+/** The selectors of a group snapshot, in the same order, for every group of the scope. */
+function toGroupStateScopeSelectors(
+    scope: GroupScope,
+    observedAtEpochMs: number
+): readonly RuntimeStateReadBatchSelector[] {
+    const keyPrefix = `${groupStateScopeStorageKey(scope)}:`;
+    const toPrefixSelector = (selectorId: string, namespace: string): RuntimeStateReadBatchSelector => ({
+        selectorId,
+        kind: 'prefix',
+        namespace,
+        keyPrefix
+    });
+    return [
+        toPrefixSelector('groups', GROUPS_NAMESPACE),
+        toPrefixSelector('members', MEMBERS_NAMESPACE),
+        toPrefixSelector('presence-summaries', PRESENCE_SUMMARIES_NAMESPACE),
+        toLivePresenceSessionsSelector(keyPrefix, observedAtEpochMs),
+        toPrefixSelector('publication-grants', PUBLICATION_GRANTS_NAMESPACE)
+    ];
 }
 
 /** The presence sessions under the key prefix, a group's or a scope's, whose lease outlasts the instant. */

@@ -1,6 +1,7 @@
 import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
+import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
 import type { RoomDeal } from '@shared/api/room-move-lists/room-deal.ts';
@@ -12,6 +13,7 @@ import { PLAYERS_ROOM, RoomPlayersFixture } from '../room-players/room-players-f
 
 export class RoomMoveListFixture extends RoomPlayersFixture {
     readonly moveLists: RoomMoveListRepository;
+    readonly turnAlerts: RoomTurnAlertRepository;
     readonly service: RoomMoveListService;
     /** Every draw of a shuffle. */
     readonly draws: number[] = [];
@@ -19,10 +21,12 @@ export class RoomMoveListFixture extends RoomPlayersFixture {
     constructor(storage: ResourceInboxTestStorage) {
         super(storage);
         this.moveLists = new RoomMoveListRepository(this.runtime);
+        this.turnAlerts = new RoomTurnAlertRepository(this.runtime);
         this.service = new RoomMoveListService({
             appInbox: this.queue.inbox,
             groups: this.groups,
             moveLists: this.moveLists,
+            turnAlerts: this.turnAlerts,
             nowEpochMs: Date.now,
             random: () => this.draw()
         }, { serviceId: 'move-list-test', finishedRetentionMs: 60_000 });

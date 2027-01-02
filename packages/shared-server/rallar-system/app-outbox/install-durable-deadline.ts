@@ -18,7 +18,13 @@ export interface DurableDeadlineDelivery<Deadline> {
     readonly enqueue: (command: Deadline, traceId: string) => Promise<void>;
 }
 
-export function installDurableDeadline<Deadline extends { readonly dueAtEpochMs: number; }>(
+export interface DurableDeadline {
+    readonly dueAtEpochMs: number;
+    /** When the work has no use any more, done or not, and its row expires; absent for work that stays until it is done. */
+    readonly expiresAtEpochMs?: number;
+}
+
+export function installDurableDeadline<Deadline extends DurableDeadline>(
     input: DurableDeadlineDelivery<Deadline> & {
         readonly typeId: string;
         readonly topicId: string;
@@ -33,7 +39,7 @@ export function installDurableDeadline<Deadline extends { readonly dueAtEpochMs:
             if (
                 !jsonEquals(message.route, route) || message.id.msgId !== route.resourceId ||
                 message.payload.typeId !== input.typeId || message.targets !== undefined ||
-                message.constraints?.expiresAtMs !== NEVER_EXPIRE_AT_TIMESTAMP
+                message.constraints?.expiresAtMs !== (deadline.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP)
             ) {
                 throw new TypeError('Deadline envelope differs from its durable identity');
             }

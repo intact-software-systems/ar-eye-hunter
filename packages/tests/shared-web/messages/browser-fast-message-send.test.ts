@@ -111,7 +111,7 @@ describe('a fast send from the page', () => {
         ['does not name', []],
         ['names without the permission', [{ ...FAST_TOPIC, allowsFast: undefined }]]
     ])('is refused on a topic the server %s, and never falls back to a stored delivery', async (_name, topics) => {
-        const page = createPage({}, topics);
+        const page = createPage({}, { topics });
 
         const handle = await page.sender.sendTyped(FAST_SEND, COMMAND);
 
@@ -122,6 +122,19 @@ describe('a fast send from the page', () => {
         expect(handle.lifecycle().evidence.reason).toContain('does not allow a fast message on app.jump');
         expect(page.sent).toEqual([]);
         expect(page.outboxed).toEqual([]);
+    });
+
+    it('goes out on a topic the app made up and named for it, unless the server stores what it does not declare', async () => {
+        const live = createPage({}, {});
+        const storing = createPage({}, { defaultFanout: 'outbox' });
+        const made = { ...FAST_SEND, topicId: 'room.fast.jump' };
+
+        const sent = await live.sender.sendTyped(made, COMMAND);
+        const refused = await storing.sender.sendTyped(made, COMMAND);
+
+        expect([sent.lifecycle().state, refused.lifecycle().state]).toEqual(['transport-accepted', 'rejected']);
+        expect(live.sent.map(({ id }) => id.msgId)).toEqual([sent.msgId]);
+        expect([live.outboxed, storing.sent, storing.outboxed]).toEqual([[], [], []]);
     });
 
     it('leaves a send that does not ask for it in the outbox, also on a topic that allows it', async () => {
@@ -136,7 +149,7 @@ describe('a fast send from the page', () => {
 
 function createPage(
     socket: Partial<Pick<WsQueueBoxClientService, 'sendLive'>> = {},
-    topics: readonly RallarServerWsTopicPolicy.Topic[] = [FAST_TOPIC]
+    wsTopicPolicy: Partial<RallarServerWsTopicPolicy> = { topics: [FAST_TOPIC] }
 ) {
     const sent: ALMessage[] = [];
     const outboxed: ALMessage[] = [];
@@ -153,7 +166,7 @@ function createPage(
                 },
                 ...socket
             },
-            wsTopicPolicy: { topics }
+            wsTopicPolicy
         }
     });
     return {

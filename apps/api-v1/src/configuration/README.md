@@ -167,6 +167,8 @@ maps server secrets. The notes below explain selected settings. See the
   `{"from":"room-save","authority":"...","namespace":"...","storeName":"..."}` when the game's server judges the
   match and saves it, or `{"from":"player-agreement"}` when every player of the match reports the same result to
   the room's move list. An event never shows the second kind as confirmed by the server.
+  Its optional `minimumPlayers` is the fewest players a match may have. Without it the court needs every seat. Change it
+  while no evening runs: a court launched before the change cannot be entered again.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
@@ -205,8 +207,9 @@ maps server secrets. The notes below explain selected settings. See the
   entry's are. api-v1 installs each with `scope: 'room'` and `participation: 'members'`: every member of the room
   publishes, and a send whose targets name no room `GroupRef` is refused `unauthorized`. `allowsFast: true` lets a page
   send with `reliability: 'fast'` on the topic, straight to the recipients and stored nowhere (D1425), and is taken only
-  beside `fanout: 'live-only'`. A topic id the granted list also names or that starts with `room.granted.`, or an invalid
-  entry, rejects startup.
+  beside `fanout: 'live-only'`. A topic whose id starts with `room.fast.` or `app.fast.` allows that without an entry
+  (D1522); with one, the entry decides. A topic id the granted list also names or that starts with `room.granted.`, or
+  an invalid entry, rejects startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact

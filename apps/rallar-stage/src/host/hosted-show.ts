@@ -15,6 +15,14 @@ export interface ReceivedQuestion {
     readonly isWaiting: boolean;
 }
 
+/** A guest or the big screen, in the room now. */
+export interface PresentGuest {
+    readonly principalId: string;
+    readonly name: string;
+    /** This one has the right to send on the topic of the show. */
+    readonly canSend: boolean;
+}
+
 /** The show that everyone follows, and beside it what only the host's page knows. */
 export interface HostedShow {
     readonly show: ShowState;
@@ -24,13 +32,21 @@ export interface HostedShow {
     readonly votes: readonly ReceivedVote[];
     /** Each guest's last question. */
     readonly questions: readonly ReceivedQuestion[];
+    /** The guest on stage came up while the host took questions, and the host goes on with them afterwards. */
+    readonly isBetweenQuestions: boolean;
 }
 
 export function startHostedShow(show: ShowState): HostedShow {
-    return { show, rightChoice: null, votes: [], questions: [] };
+    return { show, rightChoice: null, votes: [], questions: [], isBetweenQuestions: false };
 }
 
-/** Ends an open vote; the questions stay with the host. */
+/** Ends an open vote or a guest's turn; the questions stay with the host. */
 export function toScene(hosted: HostedShow, scene: Scene): HostedShow {
-    return { ...hosted, show: toNextShow(hosted.show, { scene }), rightChoice: null, votes: [] };
+    return {
+        ...hosted,
+        show: toNextShow(hosted.show, { scene }),
+        rightChoice: null,
+        votes: [],
+        isBetweenQuestions: false
+    };
 }

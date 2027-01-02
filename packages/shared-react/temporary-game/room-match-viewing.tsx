@@ -15,7 +15,7 @@ interface ShownMatch extends Omit<RoomViewingPanelProps, 'viewing'> {
 
 interface RoomMatchViewingProps extends ShownMatch {
     readonly match: Pick<RoomMatch, 'seatEnd'> & {
-        readonly view: Pick<RoomMatch['view'], 'listId' | 'moves' | 'status'>;
+        readonly view: Pick<RoomMatch['view'], 'list' | 'moves' | 'status'>;
     };
 }
 
@@ -31,7 +31,7 @@ export function RoomMatchViewing({ match: { view, seatEnd }, ...shown }: RoomMat
 function SeatedMatchViewing(
     { room, toView, view, ...panel }: ShownMatch & Pick<RoomMatchViewingProps['match'], 'view'>
 ) {
-    const subjectId = view.status === 'rules-differ' ? null : view.listId;
+    const subjectId = view.status === 'rules-differ' ? null : view.list?.listId ?? null;
     const viewing = useRoomViewing({ browser: rallar, room, subjectId, state: view.moves, toView });
     // Somebody who only watches in the room has nothing to decide.
     return viewing.canWithdraw || (viewing.isPlayer && subjectId !== null)

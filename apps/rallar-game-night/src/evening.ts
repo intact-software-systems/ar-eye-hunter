@@ -1,6 +1,7 @@
 import { readTemporaryGameLink, type TemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { redeemGuestAdmission, startGuestAdmission } from '@shared-web/browser/rooms/events/guest-admission.ts';
@@ -13,6 +14,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
+import { beaconActivity, beaconDescription, type BeaconCourse } from '../../rallar-party/public-description.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {
@@ -20,6 +22,7 @@ export interface Evening {
     readonly displayName: string;
     readonly invitationSecret: string;
     readonly event: RallarRoomEvent;
+    readonly connection: GuestLobbyConnection;
 }
 
 export type Entry =
@@ -28,7 +31,7 @@ export type Entry =
     | { readonly kind: 'return'; readonly lobby: GroupRef; }
     | { readonly kind: 'invalid'; };
 
-interface Admission extends Omit<Evening, 'event'> {
+interface Admission extends Omit<Evening, 'event' | 'connection'> {
     readonly access: TemporaryRoomCreation.Created['access'];
 }
 
@@ -73,7 +76,7 @@ export async function startEvening(signal: AbortSignal) {
 }
 
 export async function enterEvening(
-    entry: Entry,
+    entry: Exclude<Entry, { kind: 'host'; }> | { readonly kind: 'host'; readonly course: BeaconCourse; },
     displayName: string,
     signal: AbortSignal
 ): Promise<Evening | undefined> {
@@ -84,12 +87,17 @@ export async function enterEvening(
         const admission = await readEveningAdmission(entry, displayName, signal);
         return admission && openLobby(admission, signal);
     }
-    const creation = new TemporaryRoomCreation(scope);
+    const activity = beaconActivity(entry.course);
+    // A lost response may only be retried for the same course.
+    const creation = new TemporaryRoomCreation(scope, {
+        readOrCreate: (key, candidate) => browserCredentialStore.readOrCreate(key + '.' + activity, candidate),
+        removeIfEqual: (key, saved) => browserCredentialStore.removeIfEqual(key + '.' + activity, saved)
+    });
     const { room: lobby, invitationSecret, access } = await creation.startEvent({
         displayName: 'Game Night',
         capacity: courtCapacities.trivia,
-        courtActivities: Object.keys(courtCapacities),
-        courtCapacities: Object.values(courtCapacities)
+        courtActivities: [...Object.keys(courtCapacities), activity],
+        courtCapacities: [...Object.values(courtCapacities), beaconDescription.capacity]
     }, signal);
     await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);
     const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);
@@ -144,6 +152,6 @@ async function openLobby(
     const name = await joinGuestLobby({ lobby, displayName }, access, signal);
     signal.throwIfAborted();
     history.replaceState({ groupId: lobby.groupId }, '', location.pathname);
-    const event = await startGuestEvent(lobby, signal);
-    return { event, lobby, displayName: name, invitationSecret };
+    const started = await startGuestEvent(lobby, signal);
+    return { ...started, lobby, displayName: name, invitationSecret };
 }

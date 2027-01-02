@@ -183,5 +183,7 @@ describe('the automatic update of the API', () => {
 
         expect(loaded.length).toBeGreaterThan(1_000);
         expect(uncounted).toEqual([]);
+        // Beacon Dash runs in its players' pages. The API only knows its description, for the settings of Game Night.
+        expect(loaded.filter((file) => file.includes('beacon'))).toEqual([]);
     }, 30_000);
 });

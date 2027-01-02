@@ -2,13 +2,14 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import type { EventWebPush } from './event-web-push.ts';
 import type { RoomEventCourtAlert } from './room-event-court-alert.ts';
 
 export interface CourtAlertDelivery {
     readonly nowEpochMs: () => number;
     readonly readEvent: (lobby: GroupRef) => Promise<RoomEvent | null>;
     readonly canReceive: (lobby: GroupRef, principalId: string, now: number) => Promise<boolean>;
-    readonly send: (subscription: EventPushSubscription, alert: RoomEventCourtAlert, deadline: number) => Promise<'accepted' | 'gone'>;
+    readonly send: (subscription: EventPushSubscription, alert: RoomEventCourtAlert, deadline: number) => Promise<EventWebPush.Delivery>;
     readonly retireDevice: (alert: RoomEventCourtAlert) => Promise<void>;
 }
 

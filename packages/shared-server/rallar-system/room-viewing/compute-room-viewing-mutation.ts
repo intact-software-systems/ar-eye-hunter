@@ -51,6 +51,7 @@ export function computeRoomViewingMutation(
         fencesRoom: guard.operation === 'insert',
         guard,
         effects: computeViewedRoomEffects(read, record),
+        outbox: [],
         resource: 'room-viewing'
     }, config);
     return { outcome, mutation };

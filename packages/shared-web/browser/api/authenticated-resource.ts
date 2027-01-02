@@ -89,6 +89,7 @@ export class AuthenticatedResource<View, Request> {
     private state: AuthenticatedResource.State<View> = { view: null, busy: false, retryPending: false, error: null };
     /** A later read clears only a failed read's error; an operation's error stays until the next operation. */
     private errorFromRead = false;
+    private readFailure: Error | undefined;
 
     constructor(
         dependencies: AuthenticatedResource.Dependencies,
@@ -103,6 +104,11 @@ export class AuthenticatedResource<View, Request> {
 
     getState(): AuthenticatedResource.State<View> {
         return this.state;
+    }
+
+    /** Why the last read failed; undefined once one succeeds. */
+    getReadFailure(): Error | undefined {
+        return this.readFailure;
     }
 
     onChange(listener: (state: AuthenticatedResource.State<View>) => void): () => void {
@@ -259,6 +265,7 @@ export class AuthenticatedResource<View, Request> {
             const view = await this.api.read(attempt);
             if (this.#isCurrentRead(attempt, revision)) {
                 this.updateReadRecovery(this.api.shouldRetryPartialRead?.(view));
+                this.readFailure = undefined;
                 this.publish({
                     ...this.state,
                     view: this.resolveReadView(view, attempt),
@@ -274,6 +281,7 @@ export class AuthenticatedResource<View, Request> {
                 const retryable = shouldRetryRead(failure);
                 const superseded = previousView !== this.state.view && retryable;
                 this.errorFromRead = true;
+                this.readFailure = failure;
                 this.publish({
                     ...this.state,
                     view: superseded ? this.state.view : null,
@@ -392,6 +400,7 @@ export class AuthenticatedResource<View, Request> {
         this.reads = null;
         void reads?.stop();
         this.pending = null;
+        this.readFailure = undefined;
         this.publishEmpty();
     }
 

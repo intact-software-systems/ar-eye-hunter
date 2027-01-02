@@ -1,7 +1,7 @@
 import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SimulatedCourt, toPrivateRoomSnapshot } from './simulated-match-list.ts';
+import { createWatchedRoom, SimulatedCourt } from './simulated-match-list.ts';
 
 const PLAYERS = ['ada', 'ben', 'cy', 'dot'];
 const VALUES = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2', 'd1', 'd2'];
@@ -16,10 +16,13 @@ const RULES: Partial<RoomMatchRules> = {
     findDeal: (moves) => moves.findLast(({ dealt }) => dealt)?.number ?? null
 };
 
+/** A room that plays match after match, each with two players or more. */
+const PARTY_RULES: Partial<RoomMatchRules> = { matchId: null, minimumPlayers: 2 };
+
 let room: SimulatedCourt;
 
 beforeEach(() => {
-    room = new SimulatedCourt(toPrivateRoomSnapshot(PLAYERS, 'eve'));
+    room = new SimulatedCourt(createWatchedRoom(PLAYERS, PLAYERS.length));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -144,7 +147,7 @@ describe('a match with hidden values', () => {
 describe('a room that plays one match after another', () => {
     it('opens one next match for the same players, whoever asks', async () => {
         const pages = await openAll();
-        expect(pages[0].match.getView().listId).toBe('match-first');
+        expect(pages[0].match.getView().list?.listId).toBe('match-first');
         pages[0].match.playAgain();
         await room.advance(1_000);
         expect(room.sent.filter(({ change }) => change.action === 'open').every(({ change }) => change.listId === 'match-first')).toBe(true);
@@ -156,14 +159,14 @@ describe('a room that plays one match after another', () => {
         const finished = room.record!.openedAtEpochMs;
         pages[1].match.playAgain();
         pages[2].match.playAgain();
-        expect(room.view('ben')).toMatchObject({ status: 'opening', listId: 'match-first' });
+        expect(room.view('ben')).toMatchObject({ status: 'opening', list: { listId: 'match-first' } });
         await room.advance(1_000);
         expect(room.record).toMatchObject({ lastNumber: 0, seats: { length: 4 } });
         expect(room.record!.openedAtEpochMs).toBeGreaterThan(finished);
         for (const name of PLAYERS) {
             expect(room.view(name)).toMatchObject({
                 status: 'playing',
-                listId: `match-after-${finished}`,
+                list: { listId: `match-after-${finished}` },
                 moves: [],
                 share: null,
                 ownMove: null
@@ -222,4 +225,258 @@ describe('a room that plays one match after another', () => {
         await room.advance(31_000);
         expect(room.record).toMatchObject({ seats: { length: 4 } });
     });
+
+    it('opens the next match below capacity without a player who left, and the pages of those who stay follow', async () => {
+        room = await openStartedMatch(['ada', 'ben', 'cy']);
+        room.close('cy');
+        await room.play('ben', 'won');
+        await room.advance(1_000);
+        expect(room.view('ada')).toMatchObject({ status: 'report-missing', isFull: false });
+        expect(room.record!.seats).toHaveLength(3);
+        room.pages.get('ada')!.match.playAgain();
+        await room.advance(1_000);
+        for (const [name, seat] of [['ada', 1], ['ben', 2]] as const) {
+            expect(room.view(name)).toMatchObject({
+                status: 'playing',
+                seat,
+                list: { seats: [{ principalId: 'ada' }, { principalId: 'ben' }] },
+                moves: [],
+                refusal: null
+            });
+        }
+        expect(room.sent.filter(({ change }) => change.action === 'open')).toHaveLength(2);
+    });
+
+    it('seats a newcomer in the next match, who only watched the one before', async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        room.open('cy', PARTY_RULES);
+        await room.advance(1_000);
+        await room.play('cy', 'won');
+        expect(room.view('cy')).toMatchObject({ status: 'playing', seat: null, list: { seats: { length: 2 } }, moves: [] });
+        await room.play('ada', 'won');
+        await room.advance(1_000);
+        room.pages.get('ben')!.match.playAgain();
+        await room.advance(1_000);
+        expect(room.view('cy')).toMatchObject({ status: 'playing', seat: 3, list: { seats: { length: 3 } }, moves: [] });
+        await room.play('cy', 'won');
+        await room.advance(1_000);
+        expect(['ada', 'ben', 'cy'].map((name) => room.view(name).status)).toEqual(Array(3).fill('agreed'));
+    });
+
+    it('sends its own report before the next match replaces the list', async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        const ada = room.pages.get('ada')!;
+        ada.connection = 'unreachable';
+        await room.play('ben', 'won');
+        await room.advance(1_000);
+        expect(room.view('ada').status).toBe('reporting');
+        ada.match.playAgain();
+        await room.advance(100);
+        const unanswered = room.sent.length;
+        ada.connection = 'answers';
+        await room.advance(31_000);
+        expect(room.sent.slice(unanswered).map(({ by, change }) => [by, change.action])).toEqual([['ada', 'report'], ['ada', 'open']]);
+        expect(room.view('ada')).toMatchObject({ status: 'playing', moves: [] });
+        expect(room.record!.listId).not.toBe('match-first');
+    });
+
+    it('keeps the wish for a next match while its page is away', async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        await room.play('ada', 'won');
+        await room.advance(1_000);
+        const ada = room.pages.get('ada')!;
+        room.close('ben');
+        ada.match.playAgain();
+        ada.setSocketOpen(false);
+        await room.advance(60_000);
+        room.open('ben', PARTY_RULES);
+        await room.advance(1_000);
+        expect(room.view('ben').status).toBe('agreed');
+        ada.setSocketOpen(true);
+        await room.advance(1_000);
+        expect(room.view('ben')).toMatchObject({ status: 'playing', moves: [] });
+    });
+
+    it('waits with the next match until enough players are there, and never opens it for a spectator', async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        await room.play('ada', 'won');
+        await room.advance(1_000);
+        room.close('ben');
+        const eve = room.open('eve', PARTY_RULES);
+        await room.advance(1_000);
+        eve.match.playAgain();
+        expect(room.view('eve').status).toBe('agreed');
+        room.pages.get('ada')!.match.playAgain();
+        await room.advance(60_000);
+        // The finished match stays on the page meanwhile.
+        expect(room.view('ada')).toMatchObject({
+            status: 'waiting-for-players',
+            canStart: false,
+            seat: 1,
+            list: { seats: { length: 2 } },
+            moves: [{ value: 'won' }]
+        });
+        expect(room.record!.lastNumber).toBe(1);
+        room.open('ben', PARTY_RULES);
+        await room.advance(1_000);
+        expect(room.view('ben')).toMatchObject({ status: 'playing', seat: 2, moves: [] });
+        expect(room.sentBy('eve', 'open')).toEqual([]);
+    });
 });
+
+describe('an unfinished match that its players left', () => {
+    beforeEach(async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        await room.play('ada', 'x');
+        ['cy', 'dot'].forEach((name) => room.open(name, PARTY_RULES));
+        await room.advance(1_000);
+    });
+
+    it('can be followed by a match of the newcomers, once none of its seats is present', async () => {
+        const cy = room.pages.get('cy')!;
+        room.close('ada');
+        cy.match.playAgain();
+        await room.advance(1_000);
+        expect(room.view('cy')).toMatchObject({ status: 'playing', canPlayAgain: false, moves: [{ value: 'x' }] });
+        expect(room.sentBy('cy', 'open')).toEqual([]);
+        room.close('ben');
+        expect(room.view('cy')).toMatchObject({ status: 'playing', canPlayAgain: true });
+        cy.match.playAgain();
+        await room.advance(1_000);
+        const seats = [{ seat: 1, principalId: 'cy' }, { seat: 2, principalId: 'dot' }];
+        for (const [name, seat] of [['cy', 1], ['dot', 2]] as const) {
+            expect(room.view(name)).toMatchObject({ status: 'playing', canPlayAgain: false, seat, list: { seats }, moves: [] });
+        }
+    });
+
+    it('goes on when one of its players returns before enough newcomers are there', async () => {
+        ['ada', 'ben', 'dot'].forEach((name) => room.close(name));
+        room.pages.get('cy')!.match.playAgain();
+        await room.advance(1_000);
+        expect(room.view('cy').status).toBe('waiting-for-players');
+        room.open('ben', PARTY_RULES);
+        await room.advance(60_000);
+        expect(room.view('cy')).toMatchObject({ status: 'playing', canPlayAgain: false, moves: [{ value: 'x' }] });
+        expect(room.sentBy('cy', 'open')).toEqual([]);
+        await room.play('ben', 'won');
+        await room.advance(60_000);
+        expect(room.record!.listId).toBe('match-first');
+    });
+
+    it('goes on when the server still sees one of its players, and nobody hears of a refusal', async () => {
+        room.close('ada');
+        const ben = room.pages.get('ben')!;
+        ben.isInRoom = false;
+        room.tellRoomChange();
+        // The server takes the player back before the page of the newcomer hears of it.
+        vi.spyOn(room, 'decide').mockReturnValueOnce({ status: 'refused', code: 'list-in-use' });
+        room.pages.get('cy')!.match.playAgain();
+        await room.advance(60_000);
+        expect(room.view('cy')).toMatchObject({ status: 'playing', refusal: null, moves: [{ value: 'x' }] });
+        expect(room.sentBy('cy', 'open')).toHaveLength(1);
+    });
+
+    it('is over for a player who returns after the next one opened, and whose page follows without an error', async () => {
+        room.close('ada');
+        const ben = room.pages.get('ben')!;
+        ben.connection = 'unreachable';
+        await room.play('ben', 'late');
+        ben.setSocketOpen(false);
+        room.tellRoomChange();
+        room.pages.get('dot')!.match.playAgain();
+        await room.advance(1_000);
+        ben.connection = 'answers';
+        ben.setSocketOpen(true);
+        room.tellRoomChange();
+        await room.advance(60_000);
+        expect(room.view('ben')).toMatchObject({
+            status: 'playing',
+            canPlayAgain: false,
+            error: null,
+            refusal: null,
+            ownMove: null,
+            seat: null,
+            list: { seats: [{ principalId: 'cy' }, { principalId: 'dot' }] },
+            moves: []
+        });
+    });
+});
+
+it('says who may ask for the next match of a finished one, and never for another match of a court', async () => {
+    room = await openStartedMatch(['ada', 'ben']);
+    room.open('eve', PARTY_RULES);
+    await room.advance(1_000);
+    expect(room.view('ada').canPlayAgain).toBe(false);
+    await room.play('ada', 'won');
+    await room.advance(1_000);
+    expect(['ada', 'ben', 'eve'].map((name) => room.view(name).canPlayAgain)).toEqual([true, true, false]);
+    const court = new SimulatedCourt();
+    await court.openBoth();
+    await court.play('ada', 'won');
+    await court.advance(1_000);
+    expect(court.view('ada')).toMatchObject({ status: 'agreed', canPlayAgain: false });
+});
+
+describe('a match that one seat reports before its end', () => {
+    beforeEach(async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        room.open('cy', PARTY_RULES);
+        await room.play('ada', 'x');
+        reportAs('ben', 'early');
+        await room.advance(1_000);
+        expect(room.record!.reports).toHaveLength(1);
+    });
+
+    it('goes on, and no page asks for the next one before the rules say that it is over', async () => {
+        for (const name of ['ada', 'cy']) {
+            expect(room.view(name)).toMatchObject({ status: 'playing', canPlayAgain: false });
+            room.pages.get(name)!.match.playAgain();
+        }
+        await room.advance(1_000);
+        expect(room.view('ada').moves).toMatchObject([{ value: 'x' }]);
+        await room.play('ada', 'won');
+        await room.advance(1_000);
+        expect(room.record!.listId).toBe('match-first');
+        expect(['ada', 'ben', 'cy'].map((name) => room.view(name).canPlayAgain)).toEqual([true, true, true]);
+    });
+
+    it('can be followed once all its players left, until one of them is back', async () => {
+        ['ada', 'ben'].forEach((name) => room.close(name));
+        expect(room.view('cy').canPlayAgain).toBe(true);
+        room.pages.get('cy')!.match.playAgain();
+        await room.advance(1_000);
+        room.open('ada', PARTY_RULES);
+        await room.advance(1_000);
+        expect(room.view('cy')).toMatchObject({ status: 'playing', canPlayAgain: false, moves: [{ value: 'x' }] });
+        expect(room.sentBy('cy', 'open')).toEqual([]);
+    });
+});
+
+it('follows a match of other rules once all its seats agreed, not on the report of one', async () => {
+    room = await openStartedMatch(['ada', 'ben']);
+    room.open('cy', { ...PARTY_RULES, rulesId: 'rules@2' });
+    reportAs('ben', 'done');
+    await room.advance(1_000);
+    expect(room.view('cy')).toMatchObject({ status: 'rules-differ', canPlayAgain: false });
+    reportAs('ada', 'done');
+    await room.advance(1_000);
+    expect(room.view('cy').canPlayAgain).toBe(true);
+    room.pages.get('cy')!.match.playAgain();
+    await room.advance(1_000);
+    expect(room.view('cy')).toMatchObject({ status: 'playing', seat: 3, moves: [] });
+});
+
+/** A report that the player's page did not send by these rules. */
+function reportAs(by: string, value: string): void {
+    const { listId, lastNumber } = room.record!;
+    room.decide({ by, change: { action: 'report', listId, lastNumber, value } });
+}
+
+/** A match that ada started with these players, in a room with six places that starts with two. */
+async function openStartedMatch(names: readonly string[]): Promise<SimulatedCourt> {
+    const party = new SimulatedCourt(createWatchedRoom(PLAYERS, 6));
+    names.forEach((name) => party.open(name, PARTY_RULES));
+    await party.advance(1_000);
+    await party.start('ada');
+    return party;
+}

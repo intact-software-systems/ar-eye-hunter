@@ -1,9 +1,13 @@
 import { expect, it } from 'vitest';
 
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
+
 import { resolveGuestSender } from '../../../apps/rallar-stage/src/audience/resolve-guest-sender.ts';
+import { STAGE_SCOPE } from '../../../apps/rallar-stage/src/show/show-topic.ts';
+import { toMessageFrom } from './stage-fakes.ts';
 
 const room = {
-    group: { ownerPrincipalId: 'host' },
+    group: { ...STAGE_SCOPE, groupId: 'show-room', ownerPrincipalId: 'host' },
     members: [
         { principalId: 'host', status: 'active' },
         { principalId: 'maja', status: 'active', guestLease: { displayName: 'Maja' } },
@@ -15,16 +19,16 @@ const room = {
         { sessionId: 'maja-old-page', principalId: 'maja', status: 'expired' },
         { sessionId: 'gone-page', principalId: 'gone', status: 'active' }
     ]
-} as object as NonNullable<Parameters<typeof resolveGuestSender>[0]>;
+} as object as GroupSnapshot;
 
 it('knows a guest by the session the server has proven', () => {
-    expect(resolveGuestSender(room, 'maja-page')).toEqual({ principalId: 'maja', name: 'Maja' });
+    expect(resolveGuestSender(toMessageFrom('maja-page'), room)).toEqual({ principalId: 'maja', name: 'Maja' });
 });
 
 it.each(['host-page', 'maja-old-page', 'gone-page', 'unknown-page', 'maja'])('knows no guest by %s', (senderId) => {
-    expect(resolveGuestSender(room, senderId)).toBeUndefined();
+    expect(resolveGuestSender(toMessageFrom(senderId), room)).toBeUndefined();
 });
 
-it('knows nobody without a room', () => {
-    expect(resolveGuestSender(undefined, 'maja-page')).toBeUndefined();
+it('knows no guest by a message for another room', () => {
+    expect(resolveGuestSender(toMessageFrom('maja-page', 'other-room'), room)).toBeUndefined();
 });

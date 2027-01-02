@@ -1,6 +1,8 @@
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import type { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import type { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
+import { decodeSupportedRoomTurnAlertChange } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-command.ts';
+import type { RoomTurnAlertService } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-service.ts';
 import { requirePositiveInteger } from '@shared/api/exact-object-decoding.ts';
 import type { RoomPlayerSession } from '@shared/api/group-presence/present-room-players.ts';
 import { decodeRoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
@@ -20,6 +22,8 @@ import { ApiMutationRouteFailure, createApiMutationFailure } from '../routes/api
 export interface RoomMoveListRouteDependencies extends RoomPlayerRequestDependencies {
     readonly change: Pick<RoomMoveListService['change'], 'submit'>;
     readonly moveLists: Pick<RoomMoveListRepository, 'readPage' | 'readOwnShare'>;
+    /** Null on a server without a Web Push key. */
+    readonly turnAlerts: Pick<RoomTurnAlertService['change'], 'submit'> | null;
 }
 
 const MOVE_LIST_PATH = `${ROOM_PATH}/move-list`;
@@ -39,6 +43,25 @@ export function registerRoomMoveListRoutes(app: Hono, dependencies: RoomMoveList
             decodeChange: decodeRoomMoveListChange,
             submit: (input) => dependencies.change.submit(input)
         }));
+    app.post(`${MOVE_LIST_PATH}/turn-alerts/requests/:requestId`, (context) =>
+        respondToRoomPlayerChange(context, {
+            dependencies,
+            decodeChange: decodeSupportedRoomTurnAlertChange,
+            submit: (input) => requireTurnAlerts(dependencies).submit(input)
+        }));
+}
+
+function requireTurnAlerts(
+    { turnAlerts }: RoomMoveListRouteDependencies
+): NonNullable<RoomMoveListRouteDependencies['turnAlerts']> {
+    if (turnAlerts === null) {
+        throw new ApiMutationRouteFailure(createApiMutationFailure({
+            code: 'turn-alerts-unavailable',
+            status: 503,
+            message: 'This server sends no turn alerts.'
+        }));
+    }
+    return turnAlerts;
 }
 
 async function readRoomMoveListPage(

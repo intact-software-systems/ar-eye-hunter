@@ -11,6 +11,7 @@ import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-j
 import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
 import { validateComputedProjection } from '../computed-data-validation.ts';
 import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
+import type { LiveRoomRow } from '../room-players/read-live-room-rows.ts';
 import {
     readRoomWithSessions,
     type RoomWithSessions,
@@ -25,11 +26,15 @@ import {
     type RoomMoveListCommand
 } from './room-move-list-command.ts';
 import type { RoomMoveListRepository } from './room-move-list-repository.ts';
+import type { RoomTurnAlertRepository } from './turn-alerts/room-turn-alert-repository.ts';
+import type { StoredRoomTurnAlerts } from './turn-alerts/room-turn-alert-storage.ts';
 
 export namespace RoomMoveListService {
     export interface Dependencies extends RoomWithSessionsReader {
         readonly appInbox: RallarServerAppInbox;
         readonly moveLists: RoomMoveListRepository;
+        /** Null when the server has no Web Push key: an append then alerts nobody. */
+        readonly turnAlerts: Pick<RoomTurnAlertRepository, 'readPlayers'> | null;
         /** From 0 up to but not including 1. Nobody may be able to foresee it, because it shuffles what a deal hides. */
         readonly random: () => number;
     }
@@ -44,8 +49,10 @@ export interface RoomMoveListRead {
     readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
     /** The shares of the deal that a pass or a proof names. */
     readonly shares: RuntimeStateEntryValue<RoomSharesRecord> | null;
+    /** The consents of the seats that this move alerts. */
+    readonly alertConsents: readonly StoredRoomTurnAlerts[];
     /** The moves and shares of the list that this command would replace. */
-    readonly replacedRows: readonly RoomMoveListRepository.ReplacedRow[];
+    readonly replacedRows: readonly LiveRoomRow[];
 }
 
 /** The room's shared move list and its players' result. The service orders, bounds and stores; it judges no move. */
@@ -103,8 +110,23 @@ export class RoomMoveListService {
             room,
             list,
             shares,
+            alertConsents: list === null ? [] : await this.readAlertConsents(command, list.value),
             replacedRows: replaces ? await moveLists.readReplacedRows(roomRef) : []
         };
+    }
+
+    private async readAlertConsents(
+        { roomRef, change }: RoomMoveListCommand,
+        list: RoomMoveListRecord
+    ): Promise<readonly StoredRoomTurnAlerts[]> {
+        const { turnAlerts } = this.dependencies;
+        if (turnAlerts === null || change.action !== 'append' || change.alertSeats === undefined) {
+            return [];
+        }
+        const alertSeats = change.alertSeats;
+        const players = list.seats.filter(({ seat }) => alertSeats.includes(seat));
+        const stored = await turnAlerts.readPlayers(roomRef, players.map(({ principalId }) => principalId));
+        return stored.map(({ value }) => value);
     }
 }
 

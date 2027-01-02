@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, spyOn, test, type
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { generateVAPIDKeys } from 'web-push';
+
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AUTH_SESSIONS_BY_TOKEN_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -160,7 +162,10 @@ describe('a route whose database fails', () => {
                 stateApi: { strictReadAuthorization: true }
             },
             database.toServerDatabase,
-            { nearby: NEARBY }
+            {
+                nearby: NEARBY,
+                webPushVapid: JSON.stringify({ subject: 'mailto:alerts@example.com', ...generateVAPIDKeys() })
+            }
         );
         server.rallar.mountWebSocket(server.app).mountRest(server.app).start();
         administrator = await issueTracedTestSession(server.rallar.runtime, 'reader');

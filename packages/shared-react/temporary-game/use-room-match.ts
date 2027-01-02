@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 
 import {
     startRejoinAfterSuspension,
@@ -11,7 +11,9 @@ import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connect
 import { rejoinTemporaryGame, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
-type RoomMatchActions = Pick<RallarRoomMatch, 'play' | 'deal' | 'pass' | 'playAgain'>;
+import { GameMessagesContext } from './game-messages.ts';
+
+type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'deal' | 'pass' | 'playAgain'>;
 
 export interface RoomMatch extends RoomMatchActions {
     readonly view: RoomMatchView;
@@ -38,6 +40,7 @@ export function useRoomMatch(
     seat: TemporaryGameSeat,
     options: Omit<RallarRoomMatch.Options, 'matchId' | 'place'>
 ): RoomMatch | undefined {
+    const text = useContext(GameMessagesContext);
     const [opened, setOpened] = useState<OpenedMatch>();
     const [view, setView] = useState<RoomMatchView>();
     const [isStranded, setStranded] = useState(false);
@@ -52,6 +55,7 @@ export function useRoomMatch(
         const wayBack = startSeatReturn(seat, setStranded);
         setOpened({
             actions: {
+                start: () => match.start(),
                 play: (value, proof) => match.play(value, proof),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),
@@ -69,17 +73,12 @@ export function useRoomMatch(
         view,
         ...opened.actions,
         reconnect: isStranded && hasSeat ? () => opened.wayBack.resume() : null,
-        seatEnd: hasSeat ? null : toSeatEnd(seat)
+        seatEnd: hasSeat
+            ? null
+            : seat.court
+            ? text.tableSeatEnded
+            : text.roomSeatEnded(ROOM_GUEST_LIFETIME_MS / 3_600_000)
     };
-}
-
-/** The server names no cause. Most seats in a private room end with the room, and the others are told how it works too. */
-function toSeatEnd({ court }: TemporaryGameSeat): string {
-    return court
-        ? 'Your seat at this table has ended.'
-        : `Your seat in this room has ended. A room lasts at most ${
-            ROOM_GUEST_LIFETIME_MS / 3_600_000
-        } hours. Exit the game to host or join another.`;
 }
 
 /** Takes the seat again after a lost connection. `setStranded` learns whether the page waits for its player instead. */

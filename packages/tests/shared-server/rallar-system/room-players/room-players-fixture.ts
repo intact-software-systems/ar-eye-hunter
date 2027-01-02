@@ -33,6 +33,8 @@ import { storeCourtEvent } from '../room-events/store-court-event.ts';
 
 export const PLAYERS_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
+export const SESSION_LEASE_MS = 60_000;
+
 /** One stored room. Principals join in the given order; each has one live session of the same name. */
 export class RoomPlayersFixture {
     readonly storage: ResourceInboxTestStorage;
@@ -86,15 +88,33 @@ export class RoomPlayersFixture {
         }
     }
 
-    /** Puts the stored session of this principal back, or ends it. */
+    /** Renews the stored session of this principal as a heartbeat does, or ends it. */
     async setPresent(sessionId: string, present: boolean): Promise<void> {
-        const session = await this.groups.findPresenceSession({ ...PLAYERS_ROOM, sessionId });
-        await this.groups.putPresenceSession({ ...session!, expiresAtEpochMs: Date.now() + (present ? 60_000 : -1) });
+        const session = (await this.groups.findPresenceSession({ ...PLAYERS_ROOM, sessionId }))!;
+        const now = Date.now();
+        await this.groups.putPresenceSession(
+            present
+                ? { ...session, lastHeartbeatAtEpochMs: now, expiresAtEpochMs: now + SESSION_LEASE_MS }
+                : { ...session, expiresAtEpochMs: now - 1 }
+        );
+    }
+
+    /** The player's browser comes back as another session, and nothing ends the earlier one. */
+    async reconnect(principalId: string, sessionId: string): Promise<void> {
+        const session = (await this.groups.findPresenceSession({ ...PLAYERS_ROOM, sessionId: principalId }))!;
+        const { entry, value: admission } = (await this.groups.findPresenceAdmissionEntry({ ...PLAYERS_ROOM, principalId }))!;
+        const now = Date.now();
+        const generation = { sessionId, generationId: `generation-${sessionId}`, generationVersion: now, connectedAtEpochMs: now };
+        await this.groups.putPresenceSession({ ...session, ...generation, lastHeartbeatAtEpochMs: now, expiresAtEpochMs: now + SESSION_LEASE_MS });
+        await this.groups.updatePresenceAdmission(
+            { ...admission, admittedSessions: [...admission.admittedSessions, generation], updatedAtEpochMs: now },
+            entry.revision
+        );
     }
 
     private async admitSession(session: GroupPresenceSession): Promise<void> {
         const { sessionId, generationId, generationVersion, connectedAtEpochMs, principalId } = session;
-        await this.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + 60_000 });
+        await this.groups.putPresenceSession({ ...session, lastHeartbeatAtEpochMs: Date.now(), expiresAtEpochMs: Date.now() + SESSION_LEASE_MS });
         const admission = {
             ...PLAYERS_ROOM,
             principalId,

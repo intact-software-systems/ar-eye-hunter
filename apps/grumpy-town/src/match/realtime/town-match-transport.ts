@@ -1,5 +1,6 @@
 import type { RallarMessageHandle, RallarTypedMessageChannel } from '@shared-web/browser/rallar-core.ts';
 import {
+    sendRoomRealtimeAndWs,
     sendRoomRealtimeWithWsTopUp,
     type RallarRoomRealtimeJsonChannel
 } from '@shared-web/browser/rallar-realtime.ts';
@@ -43,7 +44,10 @@ export namespace TownMatchTransport {
     export type LiveSend = 'rtc' | 'ws' | 'mixed' | 'none';
 }
 
-/** Game transport policy: expiring live frames prefer RTC; agreement always uses WS. */
+/**
+ * Game transport policy: live frames prefer RTC, since the next one makes up for a lost one. Agreement goes over RTC and
+ * WS at once: RTC neither repeats what it loses nor tells that a link is dead, and a slow server can outlast a message.
+ */
 export class TownMatchTransport {
     private readonly dependencies: TownMatchTransport.Dependencies;
     private readonly subscriptions = new SubscriptionScope();
@@ -75,10 +79,7 @@ export class TownMatchTransport {
         }));
         this.subscriptions.add(this.dependencies.realtime.on(async (message) => {
             const frame = decodeTownMatchFrame(message.data).right;
-            if (
-                frame && !this.lifetime.signal.aborted &&
-                (frame.action.kind === 'controls' || frame.action.kind === 'poses')
-            ) {
+            if (frame && !this.lifetime.signal.aborted) {
                 await receiver({ frame, senderId: message.peerId, targetRoomRef: frame.roomRef, transport: 'rtc' });
             }
         }));
@@ -132,7 +133,10 @@ export class TownMatchTransport {
         });
     }
 
-    /** Repeat a lost agreement at most once a second per peer; failed admissions can retry immediately. */
+    /**
+     * Repeat a lost agreement at most once a second per peer; failed admissions can retry immediately. Receivers take
+     * an agreement message that reaches them twice, or late, only once.
+     */
     private async writeAgreement(frame: TownMatchFrame, wire: string, recipients: readonly string[]): Promise<void> {
         const now = this.dependencies.timers.nowMs();
         for (const [key, deadline] of this.retryAfter) {
@@ -162,7 +166,17 @@ export class TownMatchTransport {
             }
         };
         try {
-            await this.awaitAgreementAdmission(await this.sendAgreement(wire, [...reserved.values()]), release);
+            const handle = await sendRoomRealtimeAndWs(this.dependencies, {
+                payload: wire,
+                recipientPeerIds: [...reserved.values()],
+                rtcKey: JSON.stringify([frame.roomRef, frame.matchId, frame.epoch, frame.action.kind, ...decision]),
+                rtcMaxAgeMs: TOWN_AGREEMENT_TTL_MS,
+                wsTtlMs: TOWN_AGREEMENT_TTL_MS,
+                signal: this.lifetime.signal
+            });
+            if (handle) {
+                await this.awaitAgreementAdmission(handle, release);
+            }
         }
         catch (error) {
             release();
@@ -170,7 +184,7 @@ export class TownMatchTransport {
         }
     }
 
-    /** Admission can arrive after `sendWs` returns. The host keeps ticking while it settles. */
+    /** Admission can arrive after the send returns. The host keeps ticking while it settles. */
     private async awaitAgreementAdmission(handle: RallarMessageHandle, release: () => void): Promise<void> {
         const delivery = handle.lifecycle();
         if (isALDeliveryAdmitted(delivery)) {
@@ -188,15 +202,6 @@ export class TownMatchTransport {
                 release();
             }
         }, release);
-    }
-
-    private sendAgreement(wire: string, recipientPeerIds: readonly string[]): Promise<RallarMessageHandle> {
-        return this.dependencies.messages.sendWs(wire, {
-            recipientPeerIds,
-            ttlMs: TOWN_AGREEMENT_TTL_MS,
-            reliability: 'best-effort',
-            ack: 'none'
-        });
     }
 }
 

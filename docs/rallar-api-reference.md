@@ -293,7 +293,8 @@ error is rethrown.
 previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
-`purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
+`purgeAfterEpochMs`, and `lifecyclePolicy`. `purgeAfterEpochMs` must be in the future; from then on the
+room is not found, its data is deleted, and its `groupId` cannot be used again. A `displayName` holds at most 256 characters, a
 `description` 4,096, and a `groupId` or a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
@@ -534,9 +535,10 @@ principal activate that membership.
 membership governance workflows. `rooms.grantTopic({ room, principalId,
 options? }, topicId, { publish, subscribe })` adds publication permissions on
 one granted topic and `rooms.revokeTopic({ room, principalId, options? },
-topicId)` removes both; each answers the written `GroupSnapshot` (see Group
-Policy And State Routes below). They call server-side policy endpoints instead
-of exposing raw membership mutation. The legacy self-upsert route remains
+topicId, { publish, subscribe })` removes the ones that are `true` and keeps the
+other, so taking back the right to send leaves the member receiving; each
+answers the written `GroupSnapshot` (see Group Policy And State Routes below).
+They call server-side policy endpoints instead of exposing raw membership mutation. The legacy self-upsert route remains
 limited to self `active` or `left` transitions and ignores role changes.
 
 When a member is removed or banned, every other page closes its peer connection to that member as soon as
@@ -1703,14 +1705,21 @@ subscription holds, `refused` when the server denies it (no `subscribe` grant,
 not an active member, no such room), and `lapsed` once it ended otherwise
 (unsubscribed, the session ended or its tab was replaced, or no renewal
 succeeded within the lease); `wait()` settles when the status first leaves
-`pending`, and `unsubscribe()` detaches the listener. A members channel, or one
-without a `roomRef`, throws the `unsupported` issue; a room session's
+`pending`, and `unsubscribe()` ends the token `lapsed`. `refused` and `lapsed`
+are final: the token's listener is detached from both carriers, whatever ended
+it, so a page refused before its grant subscribes again after it and hears each
+message once. An `active` token keeps its listener while its socket reconnects.
+A members channel, or one without a `roomRef`, throws the `unsupported` issue; a room session's
 `message(...)` binds its `roomRef`. One owner per tab counts
 tokens per room and topic: the first token subscribes, each later token asks
-the server again (tokens taken while a request waits share it), so a grant given
-back after a revoke resumes delivery at the next `subscribe`, and the last one
-unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
-session heartbeat cadence and
+the server again (tokens taken while a request waits share it), and the last one
+unsubscribes. When the right to read is taken back and given again before the
+page's next renewal, the token still reads `active` and recovers by itself at
+that renewal, at most 20 s later: keep it, or `unsubscribe()` it before you
+subscribe again to resume at once. Each live token receives its own copy, so an
+app that subscribes again beside an `active` token hears every message twice.
+The held subscriptions renew on the owner's own timer at the 20 s session
+heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
 tab whose socket was replaced sends nothing, and session end releases them. On
 the same reopen the page restores the session's presence in every room it
@@ -2420,10 +2429,13 @@ handed to the other carrier:
   reason, so this is felt only on a server that sets its limit lower;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
-- a send with `reliability: 'fast'` on a topic whose declaration does not say
-  `allowsFast`, one that names no room or addresses the server, one that asks for
-  a receipt, an order, a claim, storage, a retry, a repair or a replacement, and
-  one whose strategy is `rtc`: `unsupported`, and the reason names the setting;
+- a send with `reliability: 'fast'` on a topic that does not allow it, one that
+  names no room or addresses the server, one that asks for a receipt, an order, a
+  claim, storage, a retry, a repair or a replacement, and one whose strategy is `rtc`: `unsupported`, and the reason names the setting.
+  A declared topic allows it when its declaration says `allowsFast`. A topic with
+  no declaration allows it when its id starts with `room.fast.` or `app.fast.`,
+  the server carries it, `defaultFanout` is `live-only` and no rule in
+  `proxyRoutes` meets the message ([D1522](decisions/alm/d1522.md#d1522));
 - a send on a granted topic (its id starts with `room.granted.`, or the policy
   declares it `granted`) without `publish` in the
   page's cached room: `no-publish-grant`, on every carrier, whatever the channel
@@ -4159,6 +4171,15 @@ the call. The result names `rtcPeerIds`, the recipients whose lane accepted the
 payload (a local send result, not a receipt), `wsPeerIds`, and the WS copy's
 handle `ws`. A receiver registers on both carriers and deduplicates.
 
+`sendRoomRealtimeAndWs(channels, input)` takes the same input and sends both
+copies at once: the RTC copy as above, and the WS copy to every named recipient,
+whatever its RTC lane answers. Neither waits for the other. An RTC lane accepts
+what a dead link never delivers, so use this for what a recipient must get, and
+the top-up for a stream whose next value makes up for a lost one. The server
+carries as many messages as without RTC. It resolves with the WS copy's handle,
+or `undefined` when no recipient is named or the `signal` is aborted; a failed
+RTC send is no failure, and a WS send that throws rejects the call.
+
 ### Rallar Motion
 
 Rallar Motion is an engine-agnostic toolkit for smoothing remote entity motion
@@ -5130,10 +5151,13 @@ The server application exposes:
   recipients first and keeps it nowhere. Declaring it throws on a topic that is not a
   `'members'` topic with `scope: 'room'`, has a `validate` or an `authorize`, has
   another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
-  declared first. A `ws.on` listener hears a fast message after that write, outside
-  AppInbox, and nobody waits for it: hand work that must last to AppInbox. The same holds for a
-  `live` value on a topic without a `validate` or an `authorize` (D1521): its runs can overlap,
-  and a message that arrives again with the same id reaches the listener again. Defining
+  declared first. A topic whose id starts with `room.fast.` or `app.fast.` allows fast
+  messages without a definition; once it is defined, `allowsFast` alone decides.
+  A `ws.on` listener hears a fast message after that write, outside AppInbox, and
+  nobody waits for it: hand work that must last to AppInbox. It hears one id twice
+  when it arrives twice. The same holds for a `live` value on a topic without a
+  `validate` or an `authorize` (D1521), and its runs can overlap. A selector with a `typeId` alone also meets fast messages
+  on topics an app named `room.fast.` or `app.fast.`; name the `topicId` to leave them out. Defining
   one `topicId` with two participations, an id that starts with `room.granted.` and
   another participation than `'granted'`, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`

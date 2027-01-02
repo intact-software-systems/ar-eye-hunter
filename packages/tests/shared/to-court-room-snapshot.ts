@@ -5,7 +5,7 @@ import { createActiveGroupMemberFixture } from '../shared-web/authoritative-grou
 export const COURT_MATCH_ID = 'match-1';
 
 /** The snapshot as a court room of an event: its members are the players of a full court, and a member that never connects owns it. */
-export function toCourtRoomSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+export function toCourtRoomSnapshot(snapshot: GroupSnapshot, minimumPlayers?: number): GroupSnapshot {
     const { applicationId, workspaceId, groupId } = snapshot.group;
     const room = { applicationId, workspaceId, groupId };
     const lobby = { applicationId: 'night', workspaceId, groupId: 'lobby' };
@@ -30,6 +30,7 @@ export function toCourtRoomSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
                     occurrence: 1,
                     matchId: COURT_MATCH_ID,
                     activity: 'board',
+                    ...(minimumPlayers !== undefined && { minimumPlayers }),
                     returnUrl: 'https://night.test/'
                 }
             }
