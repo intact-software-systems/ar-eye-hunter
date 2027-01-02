@@ -56,7 +56,6 @@ export interface BeaconRaceHeat {
 }
 
 export interface BeaconRaceReplay {
-    readonly course: BeaconCourse;
     readonly players: readonly BeaconRacer[];
     readonly earlierHeats: readonly BeaconRaceHeat[];
     readonly heat: BeaconRaceHeat;
@@ -103,7 +102,7 @@ export function replayBeaconRace(
         words: computeBeaconHeat(course, seed, position)
     });
     const points = players.map(({ seat }) => computeTotalPoints([...earlierHeats, heat], seat));
-    return { course, players, earlierHeats, heat, standings: computePlaces(players, points), isOver: race.isOver };
+    return { players, earlierHeats, heat, standings: computePlaces(players, points), isOver: race.isOver };
 }
 
 /** Each seat's rank in seat order, or null while the race goes on. */
