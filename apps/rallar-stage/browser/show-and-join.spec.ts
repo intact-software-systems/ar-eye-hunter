@@ -27,7 +27,7 @@ test('a guest and the big screen follow the show without an account', async ({ b
     await expect(guest.getByRole('heading', { name: 'Friday quiz' })).toBeVisible();
     await expect(host.getByRole('listitem')).toHaveText(['Ada', 'Big screen']);
     await expect(host.getByRole('heading', { name: 'In the room: 2' })).toBeInViewport({ ratio: 1 });
-    await expect(host.getByText('Ada')).toBeInViewport({ ratio: 1 });
+    await expect(host.getByRole('listitem').filter({ hasText: 'Ada' })).toBeInViewport({ ratio: 1 });
 
     for (const line of ['Welcome, everybody!', 'First question']) {
         await putOnScreen(host, line);
