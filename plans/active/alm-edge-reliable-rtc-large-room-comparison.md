@@ -5,6 +5,8 @@ A fourth way was added the same day ("Add it to the comparison"). **Measurement 
 
 **Checked again on the `main` of 2027-01-01: the verdict on T and O at 100 pages [stands](#result-on-the-main-of-2027-01-01), by the bytes as before.** T's processor still says no, but only just, and its slowest confirmations still take seconds. EB and EQ were not run again.
 
+**The complete edge version, #1626 as frozen, [was run beside T, O and M2+](#result-the-complete-edge-version-beside-t-o-and-m2) on 2027-01-02.** It holds at 100 pages on the good network, as O and M2+ do, and is the lightest of the four in all 16 rounds. T does not hold.
+
 **Status: the judging runs of stage 2 and the check of one page in real Chromium are done and recounted, and the [verdict](#verdict) stands (2026-12-31).** Rooms of 200 pages had [one short round](#one-round-at-200-pages-short-form-one-round-judges-nothing), which judges nothing. Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything between the verdict and that part is stage 1, the building and tuning, and judges nothing.
 
 ## Verdict
@@ -1041,3 +1043,100 @@ Round by round, and in a round the ways in an order that turns by one. First the
 7. Where two ways hold and are close, the plan's rule for the simpler one applies. This page does not judge simplicity.
 
 **What it cannot say:** above 30 pages the bench was never compared with a browser; the good network's rooms say nothing about bad ones at 100; one page in Chromium is one page.
+
+### Result: the complete edge version beside T, O and M2
+
+**Draft, being corrected after its recount.** The answers by the marks stand. The busiest page is to be read for each message, as [counted before](#what-is-counted), and some figures against X are still missing here.
+
+**O, M2+ and X hold at 100 pages on the good network, and T does not. X is the lightest of the four in every one of the 16 rounds.** 64 runs in four cells and 12 replays. No round was void.
+
+| Mark                                               | T                                        | O           | M2+         | X           |
+| -------------------------------------------------- | ---------------------------------------- | ----------- | ----------- | ----------- |
+| 1 Truth, all four cells                            | clean                                    | clean       | clean       | clean       |
+| 2 Under 94 kB a second, one sender (five rounds)   | **past it in all five: not good enough** | in all five | in all five | in all five |
+| 2 Under 94 kB a second, all sending (three rounds) | in all three, 92.7 at most               | in all      | in all      | in all      |
+| 3 Processor, replays that keep up                  | **0 of 3**                               | 3 of 3      | 3 of 3      | 3 of 3      |
+| **4 Holds at 100 pages**                           | **no**                                   | **yes**     | **yes**     | **yes**     |
+
+**Truth.** 88,647 pairs were due in each way, and in every way none was missed and none given twice. **Wrong `acknowledged`: T 0, O 0, M2+ 0, X 0, in each of the four cells.** So this round did not meet T's known wrong `acknowledged`. It does not show that the fault is gone: rooms with a real browser and server found it, and this bench with its simulated time may not make it.
+
+**The busiest page**, kB a second, by round:
+
+| Cell                                | Way | Rounds                            |  Mean | RTC kB a message, mean |
+| ----------------------------------- | --- | --------------------------------- | ----: | ---------------------: |
+| 1: good, 100 pages, one sender      | T   | 150.7, 170.1, 200.7, 195.9, 111.1 | 165.7 |                  3,995 |
+|                                     | O   | 72.1, 62.1, 72.8, 50.4, 54.5      |  62.4 |                  2,609 |
+|                                     | M2+ | 60.2, 62.1, 57.4, 46.7, 54.5      |  56.2 |                  2,607 |
+|                                     | X   | 46.2, 43.8, 48.9, 35.6, 39.2      |  42.8 |                  1,901 |
+| 2: good, 100 pages, all send        | T   | 92.7, 72.2, 72.8                  |  79.2 |                  3,764 |
+|                                     | O   | 42.7, 39.4, 38.1                  |  40.1 |                  2,466 |
+|                                     | M2+ | 42.2, 40.2, 40.6                  |  41.0 |                  2,520 |
+|                                     | X   | 27.4, 28.0, 27.0                  |  27.5 |                  1,827 |
+| 3: mobile-like, 30 pages, all send  | T   | 35.1, 34.1, 31.2, 32.7, 34.0      |  33.4 |                    614 |
+|                                     | O   | 28.9, 26.5, 27.1, 26.9, 28.9      |  27.7 |                    511 |
+|                                     | M2+ | 31.6, 30.4, 32.1, 30.7, 33.3      |  31.6 |                    590 |
+|                                     | X   | 17.7, 16.5, 17.2, 18.8, 18.9      |  17.8 |                    334 |
+| 4: mobile-like, 30 pages, one sends | T   | 55.9, 52.0, 64.0                  |  57.3 |                    697 |
+|                                     | O   | 33.6, 29.6, 62.1                  |  41.7 |                    538 |
+|                                     | M2+ | 40.9, 30.5, 48.4                  |  40.0 |                    543 |
+|                                     | X   | 27.0, 22.5, 34.3                  |  27.9 |                    361 |
+
+**Lighter, by mark 5.** The share is of the means of the busiest page. Cells 2 and 4 have three rounds, so there it reads "lighter in three rounds".
+
+| Of two ways | Cell 1            | Cell 2            | Cell 3                | Cell 4            |
+| ----------- | ----------------- | ----------------- | --------------------- | ----------------- |
+| X to O      | X lighter, 0.69   | X lighter, 0.69   | X lighter, 0.64       | X lighter, 0.67   |
+| X to M2+    | X lighter, 0.76   | X lighter, 0.67   | X lighter, 0.56       | X lighter, 0.70   |
+| X to T      | X lighter, 0.26   | X lighter, 0.35   | X lighter, 0.53       | X lighter, 0.49   |
+| M2+ to O    | close, 0.90       | close, 1.02       | **M2+ heavier, 1.14** | close, 0.96       |
+| O to T      | O lighter, 0.38   | O lighter, 0.51   | O lighter, 0.83       | O lighter, 0.73   |
+| M2+ to T    | M2+ lighter, 0.34 | M2+ lighter, 0.52 | close, 0.95           | M2+ lighter, 0.70 |
+
+By the RTC bytes of the whole room every one of these answers is the same.
+
+- **X's gain is its confirmations.** At 100 pages with one sender it sends 168 confirmation frames of about 1,840 bytes a message, and O 491, of about 1,390 bytes alone or 3,050 bundled. The copies are as many and as large in all ways.
+- **M2+ beside O in cell 1:** two of the five rounds are the same to the byte, since nothing was resent. On mobile-like with all sending M2+ sends 85 copies a message where O sends 71. That is the price of resending sooner.
+
+**Lateness, told and not judged**
+
+| Figure                                                         | T                 | O                 | M2+               | X                 |
+| -------------------------------------------------------------- | ----------------- | ----------------- | ----------------- | ----------------- |
+| Cell 1, half of the messages `acknowledged` after, ms by round | 69-84             | 160-184           | 160-208           | 114-128           |
+| Cell 2, the same                                               | 90-91             | 182-186           | 183-190           | 126-128           |
+| Cell 3, the same                                               | 1,516-1,860       | 1,445-1,550       | 1,477-1,589       | 1,558-1,764       |
+| Cell 4, the same                                               | 8,533 3,723 8,547 | 1,814 1,332 8,481 | 3,448 1,269 2,428 | 1,886 1,606 1,621 |
+| Cells 1 and 2, pairs later than 5 s, of 68,661                 | 49                | 48                | 0                 | 0                 |
+| Cells 1 and 2, the slowest pair, ms                            | 8,135             | 8,134             | 1,508             | 1,801             |
+| Cell 4, `expired` of 270 messages                              | 40                | 16                | 11                | 12                |
+| Of these, every player had the message                         | 29                | 6                 | 1                 | 2                 |
+
+- **A page that joins while a message is under way** is who waits 8 s in T and O. It then gets the message over the WebSocket. M2+ and X bring it over RTC within two seconds on the good network.
+- **The `expired` ends where somebody lacked the message** are about a player who left at most 0.3 s before the send, or after it without the message. So they are true ends, and no mark counts them. In one of them, round 40207, a player left 7.9 s after the send and still lacked the message in T and O, as its second try comes after 8 s. In M2+ and X that player had it. The ones where all had it are honest but too careful. They come in T and in O's third round of cell 4, which also have the slowest half. Their cause was not looked for.
+- **Two messages ended open, one in T and one in M2+, both in cell 3.** Each sender left 2.2 and 2.5 s after sending, before the confirmations were in, and all had the message.
+
+**Processor**, page p75 of round 40205, the busiest page of all four ways there, so one page serves for all:
+
+| Way | Keeps up | Main thread, % | All threads, % | Confirmations due, sent in time | Half of the messages: ms to the last confirmation | 95 %, ms      |
+| --- | -------: | -------------: | -------------: | ------------------------------- | ------------------------------------------------: | ------------- |
+| T   |   0 of 3 |      56.0-62.7 |      66.8-74.5 | 5,814; 5,492 to 5,557           |                                     730, 776, 861 | never         |
+| O   |   3 of 3 |      19.1-21.7 |      23.5-26.7 | 6,236; all                      |                                     190, 190, 210 | 407, 431, 473 |
+| M2+ |   3 of 3 |      14.2-17.3 |      18.0-21.5 | 6,346; all                      |                                     163, 164, 164 | 305, 562, 571 |
+| X   |   3 of 3 |      22.1-25.9 |      26.2-30.7 | 2,891; all                      |                                     203, 222, 246 | 367, 381, 412 |
+
+**What speaks against it**
+
+- **X is not the lightest for the processor.** On this page it takes 22 to 26 % of the main thread, O 19 to 22 and M2+ 14 to 17, though it sends the fewest bytes. It checks more signatures a message in the room, 439 against 389 and 373 in cell 1. All three are far from the mark.
+- **X is not the quickest.** T is quicker on the good network. On mobile-like with all sending O is quicker in all five rounds, by 36 to 216 ms of about 1,600.
+- **X's known weakness is not in this round.** Its session says that X does not recover after a relay's page was slow for 30 s. No page on this bench is ever slow.
+- **Above 30 pages the bench was never compared with a browser**, and no room of 100 was run on a bad network.
+- **Cell 4 swings:** O goes from 29.6 to 62.1 between rounds. Three rounds are few for its means, and O and M2+ may not be told apart there.
+- **The replay is one page on one machine.** The main thread's share fell from the first run to the third in every way, so a difference of a few points between ways is not sure.
+- **M2+ is a trial and not product code.** It is measured with patches on `main` and holds an earlier form of O.
+
+**Adjustments on the way**
+
+- M2+ took M2's place, by the rule written before.
+- The lanes stopped taking new runs after 65 minutes, so that none met the time limit of a command. No run was cut off and none was repeated.
+- T took 43 to 86 minutes of computing for one run of cell 4, where the others mostly took 3 to 6, and O 27 in its slow third round. Time on the bench is simulated, so no figure moves by it. Why T takes so long was not looked for.
+
+Raw figures: [`four-ways-2027-01-02.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/four-ways-2027-01-02.csv) for the 64 runs and [`chromium-four-ways-2027-01-02.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium-four-ways-2027-01-02.csv) for the 12 replays.

@@ -1,0 +1,13 @@
+pages,messages a second,page,way,run,keeps up,main thread %,all threads %,confirmations due,sent in time,half of messages: ms to last confirmation,95 % of messages: ms,bench half ms,bench 95 % ms,messages fully confirmed,messages,given to the application,tries refused,sent on a channel at the limit,sent taking a channel over it,most unsent bytes,nacks,keeps up as first read,half ms as first read,not due: no longer asked for,not due: sent late on the bench
+100,1.0,p75,T,1,no,62.7,74.5,5814,5557,861,inf,42,118,82,90,90,0,0,19,66749,3,no,828,0,0
+100,1.0,p75,T,2,no,56.6,67.6,5814,5492,776,inf,42,118,78,90,90,0,0,15,66725,2,no,733,0,0
+100,1.0,p75,T,3,no,56.0,66.8,5814,5493,730,inf,42,118,79,90,90,2,0,26,66741,3,no,598,0,0
+100,1.0,p75,O,1,yes,21.7,26.7,6236,6236,210,473,126,234,90,90,90,20,0,21,76258,2,yes,210,0,2
+100,1.0,p75,O,2,yes,20.7,25.6,6236,6236,190,407,126,234,90,90,90,5,0,7,78158,0,yes,190,0,2
+100,1.0,p75,O,3,yes,19.1,23.5,6236,6236,190,431,126,234,90,90,90,1,0,5,70231,2,yes,190,0,2
+100,1.0,p75,M2+,1,yes,17.3,21.5,6346,6346,164,571,126,275,90,90,90,13,0,8,72491,1,yes,164,0,0
+100,1.0,p75,M2+,2,yes,16.4,20.7,6346,6346,164,562,126,275,90,90,90,0,0,0,61846,1,yes,164,0,0
+100,1.0,p75,M2+,3,yes,14.2,18.0,6346,6346,163,305,126,275,90,90,90,0,0,0,54215,0,yes,163,0,0
+100,1.0,p75,X,1,yes,25.9,30.7,2891,2891,246,412,99,260,90,90,90,0,0,0,17110,0,yes,246,0,0
+100,1.0,p75,X,2,yes,23.7,28.1,2891,2891,222,367,99,260,90,90,90,0,0,0,17543,0,yes,222,0,0
+100,1.0,p75,X,3,yes,22.1,26.2,2891,2891,203,381,99,260,90,90,90,0,0,0,18004,0,yes,203,0,0
