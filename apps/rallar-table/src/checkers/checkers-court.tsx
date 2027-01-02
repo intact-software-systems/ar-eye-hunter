@@ -25,7 +25,6 @@ const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRa
 const words: RoomMatchWords = {
     game: 'Checkers',
     away: 'Your opponent is away. The game waits for them, and your own move still counts.',
-    tooLong: 'this game has reached its longest length.',
     endings: {
         reporting: 'Saving the result…',
         'report-missing': 'Waiting for your opponent’s page to confirm the result.',

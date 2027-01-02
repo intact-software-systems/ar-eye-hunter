@@ -52,6 +52,25 @@ exercise with all four apps, and a Trivia round that two people play.
 It uses the same ports as the manual setup. The first Hearts match plays to its end. The pages deal, pass and play a
 first trick, and the test plays the other cards for the seats, with the functions of the pages.
 
+## Choose a Beacon Dash race
+
+Before hosting, choose one course for the evening.
+The fourth table seats two to six people. Anyone who has opened Party can start, once two have.
+The evening still admits six friends. An existing evening keeps its original
+tables. Start a new evening to change the course.
+
+Choose **Play Beacon Dash** and **Take seat** on each device. After your
+claim, open the race in Party. Wait for everyone who wants to race, because
+whoever opens Party after the start only watches. Return to the lobby after
+five heats, once the page says that every racer's page confirmed the result.
+Whoever left before that opens Party again from their seat, and that confirms it.
+Then collect it and release the table. Evening points follow ranks, including
+ties. An abandoned race earns no points. Reopening Party during a race keeps
+the seat and the schedule of the heats.
+
+The players' pages count the words and agree on the result. The API checks
+neither.
+
 ## Play Trivia with two to six people
 
 After collecting and releasing the two smaller

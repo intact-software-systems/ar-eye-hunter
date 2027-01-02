@@ -1,4 +1,5 @@
 import {
+    useContext,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -23,6 +24,7 @@ import {
     InvitationPreview,
     privateHostingNotice
 } from './game-invitations.tsx';
+import { GameMessagesContext } from './game-messages.ts';
 import { PublicGameViewer } from './public-game-viewer.tsx';
 import {
     hasPublicGameLink,
@@ -223,6 +225,7 @@ export interface SeatedGameProps {
 
 /** Takes this browser's seat in the game's room, shows the game while it has one, and leaves with the page. */
 export function SeatedGame({ entry, scope, children }: SeatedGameProps) {
+    const text = useContext(GameMessagesContext);
     const [seat, setSeat] = useState<TemporaryGameSeat>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -255,14 +258,14 @@ export function SeatedGame({ entry, scope, children }: SeatedGameProps) {
             {seat ? children(seat) : failed
                 ? (
                     <section role="alert">
-                        Could not enter. The room may be full, expired or offline.
-                        <button onClick={() => setAttempt(attempt + 1)}>Retry</button>
+                        {text.entryFailed}
+                        <button onClick={() => setAttempt(attempt + 1)}>{text.retry}</button>
                     </section>
                 )
-                : <p role="status">Connecting…</p>}
+                : <p role="status">{text.connecting}</p>}
             {seat?.court
-                ? <a href={seat.court.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
-                : <a href={location.pathname}>Exit game</a>}
+                ? <a href={seat.court.returnUrl} referrerPolicy="no-referrer">{text.returnToNight}</a>
+                : <a href={location.pathname}>{text.exit}</a>}
         </>
     );
 }
@@ -272,6 +275,7 @@ interface GameViewProps<T> extends TemporaryGameProps<T> {
 }
 
 function GameView<T>({ seat, decodeView, children, received, renderPublic, gameTitle }: GameViewProps<T>) {
+    const text = useContext(GameMessagesContext);
     const [state, publish] = useState<TemporaryGameObservation<T>>();
     const [feed, setFeed] = useState<TemporaryGameFeed<T>>();
     useEffect(() => {
@@ -285,7 +289,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
             {feed && state?.snapshot
                 ? (
                     <>
-                        {state.reconnecting && <p role="status">Connection lost. Trying again…</p>}
+                        {state.reconnecting && <p role="status">{text.reconnecting}</p>}
                         {state.error && <p role="alert">{state.error}</p>}
                         {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
                         {children({
@@ -298,7 +302,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
                 )
                 : (
                     <p role="status">
-                        Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
+                        {text.checkingSeat} <button onClick={() => location.reload()}>Reconnect</button>
                     </p>
                 )}
             {renderPublic && !seat.court && (

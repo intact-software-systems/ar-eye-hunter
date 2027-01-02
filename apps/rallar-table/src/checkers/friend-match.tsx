@@ -2,6 +2,11 @@ import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from
 
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/room-match/room-match-notices.tsx';
 import { useRoomMatch, type RoomMatch } from '@shared-react/room-match/use-room-match.ts';
+import {
+    englishGameMessages,
+    GameMessagesContext,
+    type GameMessages
+} from '@shared-react/temporary-game/game-messages.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { PrincipalId } from '@shared/api/group-types.ts';
@@ -37,8 +42,13 @@ const listOptions = { rulesId: 'checkers-friends.v1', computeRanks: () => null }
 const words: RoomMatchWords = {
     game: 'Checkers',
     away: 'Your friend is away. The game waits for them, and your own move still counts.',
-    tooLong: 'this table has reached its longest length. End the game and open a new table.',
     endings: {}
+};
+
+const gameMessages: GameMessages = {
+    ...englishGameMessages,
+    gameTooLong:
+        'Your move did not count, because this table has reached its longest length. End the game and open a new table.'
 };
 
 const endingStatus: Readonly<Record<TableEnd, string>> = {
@@ -190,12 +200,14 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
             controls={
                 <div className="connection">
                     {/* The browser's own words for a failed request mean nothing to a player. */}
-                    <RoomMatchNotices
-                        view={{ ...view, error: null }}
-                        reconnect={reconnect}
-                        seatEnd={seatEnd}
-                        words={words}
-                    />
+                    <GameMessagesContext.Provider value={gameMessages}>
+                        <RoomMatchNotices
+                            view={{ ...view, error: null }}
+                            reconnect={reconnect}
+                            seatEnd={seatEnd}
+                            words={words}
+                        />
+                    </GameMessagesContext.Provider>
                     {view.isConnected && view.isFull && '● Your friend is here'}
                     <AfterGame view={view} game={game} seat={seat} />
                     <TurnAlertControls alerts={alerts} />

@@ -1,17 +1,24 @@
+import { useContext } from 'react';
+
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
+import { GameMessagesContext } from '../temporary-game/game-messages.ts';
 import type { RoomMatch } from './use-room-match.ts';
 
 /** What a game calls the things that every match has. */
 export interface RoomMatchWords {
     readonly game: string;
-    /** While another player is away and the match goes on. */
-    readonly away: string;
-    /** Why a move does not count after the list reached its longest length. */
-    readonly tooLong: string;
+    /** While a seat of the room has no present player and the match goes on. Null in a game that plays with fewer. */
+    readonly away: string | null;
     /** What becomes of the result after the last move. */
     readonly endings: Partial<Record<RoomMatchView.Status, string>>;
 }
+
+const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, 'moveOvertaken' | 'gameTooLong'>> = {
+    'number-conflict': 'moveOvertaken',
+    'move-limit': 'gameTooLong',
+    'list-too-large': 'gameTooLong'
+};
 
 interface RoomMatchNoticesProps extends Pick<RoomMatch, 'view' | 'reconnect' | 'seatEnd'> {
     readonly words: RoomMatchWords;
@@ -21,6 +28,7 @@ interface RoomMatchNoticesProps extends Pick<RoomMatch, 'view' | 'reconnect' | '
 export function RoomMatchNotices(
     { view, reconnect, seatEnd, words }: RoomMatchNoticesProps
 ) {
+    const text = useContext(GameMessagesContext);
     const { status, isConnected, hasRead, error, isFull, ownMove, refusal } = view;
     const isPlaying = status === 'playing';
     const ending = words.endings[status];
@@ -29,36 +37,22 @@ export function RoomMatchNotices(
     }
     return (
         <>
-            {status === 'rules-differ' && (
-                <p role="status">
-                    {`This match started with another version of ${words.game}. Reloading the page may help.`}
-                </p>
-            )}
+            {status === 'rules-differ' && <p role="status">{text.otherVersion(words.game)}</p>}
             {ending && <p role="status">{ending}</p>}
             {!isConnected && (error || !reconnect) && (
-                <p role="status">{error ?? (hasRead ? 'Connection lost. Trying again…' : 'Connecting…')}</p>
+                <p role="status">
+                    {error ? text.listError(error) : hasRead ? text.reconnecting : text.connecting}
+                </p>
             )}
             {reconnect && (
                 <p role="alert">
-                    This page is not connected. <button onClick={reconnect}>Play here</button>
+                    {text.notConnected} <button onClick={reconnect}>{text.playHere}</button>
                 </p>
             )}
-            {isPlaying && isConnected && !isFull && <p role="status">{words.away}</p>}
-            {isPlaying && ownMove === 'sending' && <p role="status">Sending your move…</p>}
-            {isPlaying && ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
-            {isPlaying && refusal && <p role="alert">{toRefusal(refusal, words)}</p>}
+            {isPlaying && isConnected && !isFull && words.away && <p role="status">{words.away}</p>}
+            {isPlaying && ownMove === 'sending' && <p role="status">{text.sendingMove}</p>}
+            {isPlaying && ownMove === 'unanswered' && <p role="status">{text.moveUnanswered}</p>}
+            {isPlaying && refusal && <p role="alert">{text[refusals[refusal] ?? 'moveRefused']}</p>}
         </>
     );
-}
-
-function toRefusal(refusal: NonNullable<RoomMatchView['refusal']>, { tooLong }: RoomMatchWords): string {
-    switch (refusal) {
-        case 'number-conflict':
-            return 'Your move did not count, because another move came first.';
-        case 'move-limit':
-        case 'list-too-large':
-            return 'Your move did not count, because ' + tooLong;
-        default:
-            return 'Your move did not count.';
-    }
 }

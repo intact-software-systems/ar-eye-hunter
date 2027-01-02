@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 
 import {
     startRejoinAfterSuspension,
@@ -10,6 +10,8 @@ import { createRallarRoomMatch, type RallarRoomMatch } from '@shared-web/browser
 import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connection-end.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
+import { GameMessagesContext, type GameMessages } from '../temporary-game/game-messages.ts';
+
 /** This page's place in the room, and the match that the room's list holds. */
 export interface RoomMatchPlace {
     readonly roomRef: GroupRef;
@@ -19,7 +21,7 @@ export interface RoomMatchPlace {
     /** Connects and enters the room again after a lost connection. */
     readonly rejoin: (signal: AbortSignal) => Promise<void>;
     /** What the player reads once this page's sign-in ended; null where the page leaves by itself then. */
-    readonly seatEnd: string | null;
+    readonly seatEnd: ((text: GameMessages) => string) | null;
 }
 
 type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'deal' | 'pass' | 'playAgain'>;
@@ -31,7 +33,7 @@ export interface RoomMatch extends RoomMatchActions {
      * once the sign-in of the seat ended, because nothing takes that back.
      */
     readonly reconnect: (() => void) | null;
-    /** The place's `seatEnd` once the sign-in ended, and null until then. */
+    /** What the place says once the sign-in ended, and null until then. */
     readonly seatEnd: string | null;
 }
 
@@ -48,6 +50,7 @@ export function useRoomMatch(
     place: RoomMatchPlace,
     options: Omit<RallarRoomMatch.Options, 'matchId' | 'place'>
 ): RoomMatch | undefined {
+    const text = useContext(GameMessagesContext);
     const [opened, setOpened] = useState<OpenedMatch>();
     const [view, setView] = useState<RoomMatchView>();
     const [isStranded, setStranded] = useState(false);
@@ -80,7 +83,7 @@ export function useRoomMatch(
         view,
         ...opened.actions,
         reconnect: isStranded && hasSeat ? () => opened.wayBack.resume() : null,
-        seatEnd: hasSeat ? null : place.seatEnd
+        seatEnd: hasSeat ? null : place.seatEnd?.(text) ?? null
     };
 }
 

@@ -20,7 +20,6 @@ import {
 const words: RoomMatchWords = {
     game: 'Hearts',
     away: 'Another player is away. The match goes on, and your own cards still count.',
-    tooLong: 'this game has reached its longest length.',
     endings: {
         reporting: 'Saving the result…',
         'report-missing': 'Waiting for the other players’ pages to confirm the result.',
