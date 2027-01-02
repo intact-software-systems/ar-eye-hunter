@@ -939,6 +939,25 @@ The review of #1626 wrote 35 cases without chance, over RTC alone in simulated p
 - **M2+ stays in the test as it is,** by a ruling of the session that owns the plan before the first counted round. The loss is told as a fault of mark 1 beside every figure of its verdict, so M2+ cannot be recommended for shipping as it stands.
 - **An option, not built:** a wait never longer than half of what is left of the message's life. It would mend the two cases. **It nearly, but not wholly, leaves the counted figures as they are** (read in M2+'s code and calculated). For messages that live 30 s it never binds without the server if the first copy left within 5.5 s of the send, and with it within 14 s. In the pilots no message with the server and none on mobile-like left later, but 4 of 271 on poor without the server did (measured). So figures of the counted rounds would hold for the mended form but for about 1 message in 70 there.
 
+### Random outages in the simulated pages
+
+Cases 2000 to 2099 of #1626's own generator, used by nobody before: one player's link goes away for 1 to 15 s again and again, with up to half of its frames lost, and up to eight messages follow. Run here on 2027-01-02 for all four ways, before any counted round ([results](alm-edge-reliable-rtc-joint-trial/outage-cases.jsonl)). 300 were planned; the number was cut to 100 before any result was read, since each takes half a minute. All measured.
+
+| Player and message pairs that lack the message | T     | O+    | M2+    | Edge   |
+| ---------------------------------------------- | ----- | ----- | ------ | ------ |
+| Over RTC alone, 216 messages, 864 pairs        | 90    | 86    | 116    | 81     |
+| – only under this way, not under T             | –     | 6     | 46     | 14     |
+| With a server, before it steps in, 213 and 852 | 85    | 89    | 133    | 82     |
+| – only under this way, not under T             | –     | 12    | 63     | 22     |
+| Cases with fewer lacking than T, and with more | –     | 10, 8 | 11, 38 | 15, 11 |
+| `acknowledged` though somebody lacks it        | 0     | 0     | 0      | 0      |
+| Frames on the links                            | 6,023 | 5,400 | 4,904  | 5,203  |
+
+- **M2+ leaves more players without the message than today's way when a link goes away for seconds.** Worse in 38 cases and better in 11. Its waits double with each miss, so fewer tries fall in the time when the link is back (not traced). With a server the server is asked for these.
+- **O+ and Edge are close to today here,** better in some cases and worse in others.
+- **The receipt here is the shipped one,** which ends after 8 s. The counted test without the server gives every way twice as long.
+- These cases choose the outage. How often such ones come in the trial's networks, the counted rounds show.
+
 ### The counted test without the server
 
 - **One `main` for all four:** the one that #1626's frozen commit stands on, today e83ba0ea3. O's patch applies to it without a conflict (tried). M2's has to be moved to the place where #1626 has the path rule. If #1626 moves, all move with it.
