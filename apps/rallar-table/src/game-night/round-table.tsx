@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { seatColours } from '../party/seat-colours.ts';
 
 import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
@@ -32,6 +33,7 @@ import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
 import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
 import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
+import { labelRoundConnection, RoundReconnect } from './round-reconnect.tsx';
 import {
     nightGames,
     timeExpired,
@@ -41,6 +43,8 @@ import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {
     onBack(): void;
+    /** Leaves a round its server no longer knows. */
+    onReopen(): void;
 }
 
 const sides = {
@@ -92,21 +96,16 @@ export function turnLabel({ game, seat, match, paused, interrupted }: RoundView)
 
 export function OtherTableStatus(props: Omit<RoundConnection, 'watch'>) {
     const round = useRound({ ...props, watch: true });
-    return <RoundStatus round={round} mode="summary" />;
+    return <RoundStatus round={round} link={props.link} mode="summary" />;
 }
 
 interface RoundStatusProps {
     readonly round: ReturnType<typeof useRound>;
+    readonly link: GuestLobbyConnection.State;
     readonly mode: 'summary' | 'watch' | 'play';
+    /** Leaves a round that is gone; where there is nothing to leave, the round is asked for again. */
+    reopenLobby?(): void;
 }
-
-const connectionLabels = {
-    offline: 'Connection lost',
-    gone: 'Round unavailable. Reopen the lobby to check your table.',
-    denied: 'Could not verify access.',
-    joining: 'Connecting…',
-    pending: 'Sending…'
-};
 
 function TurnClock({ deadline }: { readonly deadline: number; }) {
     const remaining = useCountdown(deadline);
@@ -121,10 +120,10 @@ function TurnClock({ deadline }: { readonly deadline: number; }) {
     );
 }
 
-function RoundStatus({ round, mode }: RoundStatusProps) {
+function RoundStatus({ round, link, mode, reopenLobby }: RoundStatusProps) {
     const { view, status, retry } = round;
     const player = view?.seat != null ? 'You · ' + sides[view.game][view.seat] : 'Player';
-    const label = status === 'online' ? view && turnLabel(view) : connectionLabels[status];
+    const label = status === 'online' ? view && turnLabel(view) : labelRoundConnection(status, link);
     return (
         <>
             <div className="round-status" role="status">
@@ -133,10 +132,13 @@ function RoundStatus({ round, mode }: RoundStatusProps) {
             </div>
             {view?.turnDeadline !== undefined && <TurnClock key={view.turnDeadline} deadline={view.turnDeadline} />}
             {view?.match?.result?.reason === timeExpired && <p>{timeExpired}</p>}
-            {status === 'gone' && <button onClick={() => location.reload()}>Reopen lobby</button>}
-            {(status === 'offline' || status === 'denied') && (
-                <button onClick={retry}>{mode === 'summary' ? 'Reconnect table status' : 'Reconnect'}</button>
-            )}
+            <RoundReconnect
+                status={status}
+                link={link}
+                label={mode === 'summary' ? 'Reconnect table status' : 'Reconnect'}
+                reconnect={retry}
+                reopenLobby={reopenLobby ?? retry}
+            />
         </>
     );
 }
@@ -152,7 +154,7 @@ export function Broadcast(props: Omit<RoundConnection, 'watch' | 'setInterrupted
     }, [result, finished]);
     return (
         <div data-game={props.game} className="night-round">
-            <RoundStatus round={round} mode="watch" />
+            <RoundStatus round={round} link={props.link} mode="watch" />
             {round.view?.match && (
                 <div className="play">
                     <PlayingSurface round={round} ended={!!result || round.view.interrupted} />
@@ -170,7 +172,12 @@ export function RoundTable(props: RoundTableProps) {
     const ended = !!(match?.result || view?.interrupted);
     return (
         <section aria-label={nightGames[props.game] + ' round'} data-game={props.game} className="night-round">
-            <RoundStatus round={round} mode={props.watch ? 'watch' : 'play'} />
+            <RoundStatus
+                round={round}
+                link={props.link}
+                mode={props.watch ? 'watch' : 'play'}
+                reopenLobby={props.onReopen}
+            />
             {match && (
                 <>
                     <div className="play">

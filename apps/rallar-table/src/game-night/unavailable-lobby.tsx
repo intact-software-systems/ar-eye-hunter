@@ -1,30 +1,37 @@
 import { useContext, useEffect, useState } from 'react';
 
+import { StillTryingStatus } from '@shared-react/disconnection/still-trying-status.tsx';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isAccessEnded } from '@shared-web/browser/api/read-api-view.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import { previewRoomGuestInvitation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { GameNightInvitation } from '../read-invitation.ts';
 import { NextGameNight } from '../tournament/reuse-roster.tsx';
 import type { GameNightVisit } from './event.ts';
-import { accessEnded } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { forgetRoomVisit } from './game-night-visits.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 interface UnavailableLobbyProps {
     readonly visit: GameNightVisit;
+    readonly event: RallarRoomEvent;
+    readonly link: GuestLobbyConnection.State;
     readonly closed: boolean;
     readonly requestedClose: boolean;
 }
 
-export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableLobbyProps) {
+export function UnavailableLobby({ visit, event, link, closed, requestedClose }: UnavailableLobbyProps) {
     const draft = useContext(NextGameNight);
     const canRestart = draft && !draft.reviewing && draft.names.length > 0;
     const checkInvitation = !closed && requestedClose && visit.invitationSecret !== null ? visit : undefined;
     const [access, setAccess] = useState<'checking' | 'retry' | 'ended' | 'moved'>('checking');
+    const readFailure = event.getReadFailure();
+    const refused = readFailure !== undefined && isAccessEnded(readFailure);
     useEffect(() => {
         const lifetime = new AbortController();
         const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(3000)]);
@@ -40,7 +47,7 @@ export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableL
         setAccess('checking');
         void confirm();
         return () => lifetime.abort();
-    }, [visit, closed]);
+    }, [visit, closed, refused]);
     return (
         <>
             <h1>Game Night lobby</h1>
@@ -49,12 +56,14 @@ export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableL
             {access === 'ended' && (closed
                 ? <p role="status">Game Night is closed.</p>
                 : <p role="alert">Game Night is closed or your access has ended.</p>)}
-            {access === 'retry' && (
-                <>
-                    <p role="alert">Could not load Game Night. Check your connection and try again.</p>
-                    <button onClick={() => location.reload()}>Retry</button>
-                </>
-            )}
+            {access === 'retry' && link.connection.kind === 'steady' && (link.isReturning
+                ? <StillTryingStatus />
+                : (
+                    <>
+                        <p role="alert">Could not load Game Night. This page asks again by itself.</p>
+                        <button onClick={() => event.refresh()}>Retry</button>
+                    </>
+                ))}
             {access === 'ended' && canRestart && (closed || checkInvitation) && (
                 <HostAgain invitation={checkInvitation} host={draft.host} />
             )}
@@ -130,7 +139,7 @@ async function checkLobbyAccess(visit: GameNightVisit, signal: AbortSignal): Pro
         }
     }
     catch (error) {
-        if (!accessEnded(toError(error))) {
+        if (!isAccessEnded(toError(error))) {
             return 'retry';
         }
     }

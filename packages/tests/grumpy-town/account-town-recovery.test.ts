@@ -3,11 +3,11 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarFacade, RallarRoomState, RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
+import type { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { CommandCancelledError } from '@shared/cache/Command.ts';
 
-import type { TownConnection } from '../../../apps/grumpy-town/src/online/connection/town-connection.ts';
 import { trackAccountTownRecovery } from '../../../apps/grumpy-town/src/online/connection/track-account-town-recovery.ts';
 import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 
@@ -34,7 +34,7 @@ function openAccountPage() {
         /** Rejects as the server refuses a town to one who is no member. */
         refresh: async (): Promise<void> => {},
         refused: [] as string[],
-        told: [] as TownConnection.State['kind'][]
+        told: [] as RoomConnection.State['kind'][]
     };
     const browser = {
         session: () => page.session,
