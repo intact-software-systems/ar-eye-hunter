@@ -182,23 +182,6 @@ describe('the score of a heat', () => {
         expect(after.played.map(({ value }) => value)).toEqual([{ kind: 'score', heat: 1, count: 5 }]);
     });
 
-    it('goes out again after another move came first, without a word about it', async () => {
-        const racer = open({ seat: 2 });
-        await waitUntil(firstCutoff + 1_500);
-        race.add(1, browser.now(), { kind: 'score', heat: 1, count: 9 });
-        racer.refuse('number-conflict');
-        await wait(0);
-        expect(racer.played.map(({ value }) => value)).toEqual([
-            { kind: 'score', heat: 1, count: 0 },
-            { kind: 'score', heat: 1, count: 0 }
-        ]);
-        expect(racer.text).not.toContain('did not count');
-        racer.accept();
-        expect(race.replay().heat).toMatchObject({ closed: true, counts: [9, 0] });
-        await wait(5_000);
-        expect(racer.played).toHaveLength(2);
-    });
-
     it('goes out again when the list stamped it before the cutoff', async () => {
         const racer = open({ seat: 1 });
         await waitUntil(firstCutoff + 200);
@@ -303,6 +286,39 @@ describe('going on', () => {
         expect(racer.text).toContain('Final standings');
         await wait(30_000);
         expect(racer.played).toHaveLength(2);
+    });
+
+    it('ends the last heat again after another move came first', async () => {
+        const { moves } = playWholeRace([4, 9, 1]);
+        race = new RaceList(3);
+        race.moves.push(...moves.slice(0, -1));
+        const { closes } = race.replay().heat;
+        const racer = open({ seat: 2 });
+        await waitUntil(closes + 12_100);
+        expect(racer.played).toMatchObject([{ value: { kind: 'next', heat: 5 }, landsAnywhere: false }]);
+        race.add(1, browser.now(), { kind: 'score', heat: 5, count: 4 });
+        racer.refuse('number-conflict');
+        await wait(0);
+        expect(racer.played.map(({ value }) => value)).toEqual([{ kind: 'next', heat: 5 }, { kind: 'next', heat: 5 }]);
+        racer.accept();
+        expect(race.ranks()).toEqual([2, 1, 3]);
+        await wait(30_000);
+        expect(racer.played).toHaveLength(2);
+    });
+
+    it('says nothing when another racer ended the last heat first', async () => {
+        const { moves } = playWholeRace([4, 9, 1]);
+        race = new RaceList(3);
+        race.moves.push(...moves.slice(0, -1));
+        const { closes } = race.replay().heat;
+        const racer = open({ seat: 2 });
+        await waitUntil(closes + 12_100);
+        race.add(1, browser.now(), { kind: 'next', heat: 5 });
+        racer.refuse('number-conflict');
+        await wait(30_000);
+        expect(racer.played).toHaveLength(1);
+        expect(racer.text).toContain('Final standings');
+        expect(racer.text).not.toContain('did not count');
     });
 
     it('leaves the end of the last heat to a seat whose turn came first', async () => {

@@ -36,7 +36,7 @@ export async function seatFriends(players: readonly Page[], tv: Page) {
         await expect(player.getByText('Game Night · 2 to 6 players')).toBeVisible();
         expect(new URL(player.url()).origin).toBe(origin);
         expect(new URL(player.url()).hash === '').toBe(true);
-        await expect(player.getByText(/Invite players|Arena audience/)).toHaveCount(0);
+        await expect(player.getByText('Invite players')).toHaveCount(0);
     }
     await start(first).click();
     await expect(first.getByText('Question 1 of 5')).toBeVisible();

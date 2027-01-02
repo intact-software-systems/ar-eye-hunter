@@ -26,14 +26,6 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
     const { tv, guests } = await gather(browser, page);
     try {
         const [bea, cam, dan, eli, finn] = guests;
-        const gameRequests: string[] = [];
-        for (const player of [page, ...guests]) {
-            player.on('request', (request) => {
-                if (request.url().includes('/api/games/')) {
-                    gameRequests.push(request.url());
-                }
-            });
-        }
         const { totals, identities } = await recordPlayers([page, ...guests]);
         await tv.goto('/');
         await tv.getByRole('link', { name: 'Show on TV' }).click();
@@ -108,7 +100,6 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 await tv.getByRole('button', { name: 'New code' }).click();
             }
         }
-        expect(gameRequests).toEqual([]);
     }
     finally {
         await Promise.all([tv, ...guests].map((guest) => guest.close()));

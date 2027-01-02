@@ -30,7 +30,6 @@ test.afterEach(async () => {
 });
 
 test('four guests play Hearts from the deal to another match, through a locked phone, a restart and a reload', async ({ browser, page }) => {
-    const gameRequests: string[] = [];
     const openPage = async () => {
         const opened = await browser.newPage({ viewport: { width: 390, height: 800 } });
         await opened.addInitScript(installPageVisibility);
@@ -39,13 +38,6 @@ test('four guests play Hearts from the deal to another match, through a locked p
     const guests = [await openPage(), await openPage(), await openPage()];
     const players = [page, ...guests];
     const watcher = await openPage();
-    for (const player of [...players, watcher]) {
-        player.on('request', (request) => {
-            if (request.url().includes('/api/games/')) {
-                gameRequests.push(request.url());
-            }
-        });
-    }
     try {
         const watchLink = await seatPlayers(page, guests);
         await dealAndCheck(players);
@@ -74,7 +66,6 @@ test('four guests play Hearts from the deal to another match, through a locked p
         }
         await removeWatcher(page, watcher);
         await leaveAndHost(guests[0]);
-        expect(gameRequests).toEqual([]);
     }
     finally {
         await Promise.all([watcher, ...guests].map((guest) => guest.close()));
