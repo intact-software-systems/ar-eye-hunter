@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect } from 'react';
 
+import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
 import type { TableSelection } from '../local/use-local-path.tsx';
-import { gameNightNavigation } from './game-night-navigation.ts';
 import { invitationScreen } from './invitation-screen.ts';
 
 interface IncomingLinks {

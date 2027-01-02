@@ -15,9 +15,9 @@ import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
-import { invitationScreen } from './game-night/invitation-screen.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
-import { useIncomingLinks } from './game-night/use-incoming-links.ts';
+import { invitationScreen } from './incoming-links/invitation-screen.ts';
+import { useIncomingLinks } from './incoming-links/use-incoming-links.ts';
 import { SaveTable } from './install/save-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
