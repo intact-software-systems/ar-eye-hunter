@@ -205,8 +205,9 @@ same list: it can wait for an away friend, the seats stay and the colours swap.
 Tap it and the game opens, also from a locked phone, and after the sign-in when yours has ended. If another game is open in
 Rallar Table, a move that is on its way is sent first. A game that would end, and an invitation you have open, ask you first. The choice is for one table on one device.
 **Stop telling me** and **End game** turn it off. So does **Sign out** when the server can be reached: the page says
-**Signing out…** meanwhile. If you close the tab before that is done, or the server cannot be reached, this device can still
-get notifications for the account that signed out, until that player gives up the seat or turns them off here.
+**Signing out…** for that, for at most about three seconds. If you close the tab before that is done, or the server cannot be reached,
+this device can still get notifications for the account that signed out, until that player gives up the seat or turns them off here.
+The page also says when the server did not confirm the end of the sign-in itself.
 On iPhone and iPad this works only in the app on the Home Screen: save it first, close the page, then sign in there. A guest's private table stays in the browser where it was opened.
 The button is missing when the server has no [Web Push key](#table-ready-alerts), and until all Table windows were
 closed once after an update.
