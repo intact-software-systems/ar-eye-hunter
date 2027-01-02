@@ -35,7 +35,7 @@ function Visit({ page, visit }: FollowPageProps & { readonly visit: StageVisit; 
                 : <p role="status">Opening the big screen…</p>;
         case 'following': {
             const View = page === 'join' ? PhoneView : ScreenView;
-            return <View view={state.view} roomId={visit.link.roomId} reconnect={() => visit.reconnect()} />;
+            return <View view={state.view} follower={state.follower} roomId={visit.link.roomId} />;
         }
         case 'over':
             return <ShowOver />;
