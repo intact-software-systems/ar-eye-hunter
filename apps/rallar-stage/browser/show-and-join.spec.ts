@@ -27,7 +27,7 @@ test('a guest and the big screen follow the show without an account', async ({ b
     await expect(guest.getByRole('heading', { name: 'Friday quiz' })).toBeVisible();
     await expect(host.getByRole('listitem')).toHaveText(['Ada', 'Big screen']);
     await expect(host.getByRole('heading', { name: 'In the room: 2' })).toBeInViewport({ ratio: 1 });
-    await expect(host.getByText('Ada')).toBeInViewport({ ratio: 1 });
+    await expect(host.getByRole('listitem').filter({ hasText: 'Ada' })).toBeInViewport({ ratio: 1 });
 
     for (const line of ['Welcome, everybody!', 'First question']) {
         await putOnScreen(host, line);
@@ -147,7 +147,7 @@ test('a newcomer who cannot be given the right does not hold up the others', asy
     await host.route('**/publication-grants/**', (route) => route.abort());
     const newcomer = await joinAs(browser, host, 'Grace');
     await expect(newcomer.getByText('Getting the show…')).toBeVisible();
-    await expect(host.getByText('Not everyone may see the latest yet. Trying again…')).toBeVisible();
+    await expect(host.getByText('Not everything is up to date yet. Trying again…')).toBeVisible();
 
     await putOnScreen(host, 'The show goes on');
     await expect(guest.getByText('The show goes on')).toBeVisible();

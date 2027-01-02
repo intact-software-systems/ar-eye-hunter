@@ -7,6 +7,7 @@ import { browserCredentialStore } from '@shared-web/browser/auth/browser-credent
 
 import { createShow } from '../../../apps/rallar-stage/src/host/create-show.ts';
 import { openQuestions, receiveQuestion } from '../../../apps/rallar-stage/src/host/guest-questions.ts';
+import { inviteGuest } from '../../../apps/rallar-stage/src/host/guest-turn.ts';
 import { openPoll, receiveVote } from '../../../apps/rallar-stage/src/host/poll/poll.ts';
 import { decodeSavedShow, readSavedShow, type SavedShow } from '../../../apps/rallar-stage/src/host/saved-show.ts';
 import { FakeStageRallar, HOST, toSavedShow } from './stage-fakes.ts';
@@ -29,6 +30,9 @@ it('reads back the show the host saved, with every vote and question', () => {
     expect(voted).toMatchObject({ rightChoice: 1, votes: [{}], questions: [{}] });
     expect(decodeSavedShow(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
     expect(decodeSavedShow(JSON.parse(JSON.stringify(voted)))).toEqual(voted);
+    const onStage = { ...saved, ...inviteGuest(asked, { principalId: 'maja', name: 'Maja' }) };
+    expect(onStage.isBetweenQuestions).toBe(true);
+    expect(decodeSavedShow(JSON.parse(JSON.stringify(onStage)))).toEqual(onStage);
 });
 
 it.each([

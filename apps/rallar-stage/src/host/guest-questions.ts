@@ -51,7 +51,7 @@ export function removeQuestion(hosted: HostedShow, questionId: string): HostedSh
         : { ...removed, show: toNextShow(removed.show, {}) };
 }
 
-function toDone(hosted: HostedShow, questionId: string): HostedShow {
+export function toDone(hosted: HostedShow, questionId: string): HostedShow {
     return {
         ...hosted,
         questions: hosted.questions.map((received) =>
