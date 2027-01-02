@@ -977,7 +977,7 @@ Median and 95th percentile in ms and the share later than 3 s, of messages sent 
 
 ### The same four ways with the server
 
-After the test without it, on the same code:
+On the same code:
 
 | Room        | Pages, a page sends every | Rounds | Round numbers from | In place of a void one |
 | ----------- | ------------------------: | -----: | ------------------ | ---------------------- |
@@ -986,9 +986,11 @@ After the test without it, on the same code:
 | Slowed page |                 10, 1.5 s |     20 | 66400              | None, as before        |
 
 - **Time:** 8.3 hours (calculated).
+- **The slowed page runs first of all rooms,** also before the test without the server. Set on 2027-01-02, before any counted round: a pair lost among the other pages can take a way out there, and a way that is out need not run in the other rooms. Rules, seeds and numbers of rounds stay.
 - **The marks are those of [the first trial](#what-decides):** truth first, then later than 8 s and the 99th percentile, later than 3 s, the server's price, the busiest page.
 - **What it decides:** it can take a way out, by truth in any room or by mark 3 in the two bad networks, each against T. It does not turn the order round that the test without the server gave. If the way that was kept there is taken out here, the next by the same rule is kept. Mark 4 between the ways is told.
 - **Recovery is told for the slowed page, for all four ways:** the median and the 95th percentile of the messages sent from 15 s after that page is fast again, and the share the server delivered. Pairs with the slowed page itself are left out. It was **added after the pilots and before any counted round,** since they showed a room that stays down though nothing is lost, which no mark of this room would tell. It is told and takes no way out. Beside it stands the yardstick of #1626's session: a room has recovered when the median is under 1 s and less than a tenth came later than 3 s.
+- **The slowed page's own lost pairs are told for all four ways,** as a figure of their own beside the pairs among the others, with their messages told wrongly. It was **added after the pilots and before any counted round:** #1626's session had a form of edge that lost 864 of 7,569 of those pairs, against 58 of 8,048 under today's way, and it looked good while they were left out (measured there). The harness counted them from the start. In the pilots here no way lost one. By the rule on truth they take no way out.
 - **The slowed page has truth as its only mark,** so it can take a way out and ranks none. It runs on a server that reads the oldest message first. In the first trial the server took messages in by the sender's id, and that touched the losses there. The change is a scratch patch of another session, the same for all four ways, and no proposal for `main` from here. The other two rooms run on the server as it is.
 
 **The patch for the slowed page** is [order.patch](alm-edge-reliable-rtc-joint-trial/order.patch), from `claude/alm-large-room-today` at 2fcb48084. It applies to this branch, to e83ba0ea3 and to #1626 (tried). It changes the server's in-memory store alone; pages keep their own order. Its session measured and warns:
