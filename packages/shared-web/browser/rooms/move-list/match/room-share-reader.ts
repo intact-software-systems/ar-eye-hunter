@@ -16,11 +16,15 @@ export namespace RoomShareReader {
     }
 }
 
-/** Reads the one version of this seat's share that the match still needs, until it has it. */
+/**
+ * Reads the one version of this seat's share that the match still needs, until it has it. Another version that becomes due
+ * ends the read under way, so its answer is never used after a newer one.
+ */
 export class RoomShareReader {
     private readonly dependencies: RoomShareReader.Dependencies;
     private readonly attempts: DueAttempts<RoomShareVersion>;
-    private readonly stopped = new AbortController();
+    /** The read under way or the last one. Aborted once another version is due or the page closes. */
+    private reading = new AbortController();
 
     constructor(dependencies: RoomShareReader.Dependencies) {
         this.dependencies = dependencies;
@@ -28,23 +32,28 @@ export class RoomShareReader {
     }
 
     setDue(version: RoomShareVersion | null): void {
+        if (version !== null && !this.attempts.isDue(version)) {
+            this.reading.abort();
+        }
         this.attempts.setDue(version);
     }
 
     stop(): void {
         this.setDue(null);
-        this.stopped.abort();
+        this.reading.abort();
     }
 
     private async read(version: RoomShareVersion): Promise<boolean> {
         const { list, onShare } = this.dependencies;
-        const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(ANSWER_WAIT_MS)]);
+        const reading = new AbortController();
+        this.reading = reading;
+        const signal = AbortSignal.any([reading.signal, AbortSignal.timeout(ANSWER_WAIT_MS)]);
         try {
             onShare(await list.readShare(version.deal, { signal }), version);
             return true;
         }
         catch (error) {
-            if (!this.stopped.signal.aborted) {
+            if (!reading.signal.aborted) {
                 console.warn('A room match could not read its share yet', error);
             }
             return false;

@@ -136,9 +136,9 @@ class MatchPage {
             deal: change as RallarRoomMoveList['deal'],
             pass: change as RallarRoomMoveList['pass'],
             report: change as RallarRoomMoveList['report'],
-            readShare: (deal) => {
+            readShare: (deal, { signal } = {}) => {
                 this.shareReads += 1;
-                return this.court.readShare(this, this.name, deal);
+                return Promise.race([this.court.readShare(this, this.name, deal), rejectOnAbort(signal)]);
             },
             watch: (listener) => {
                 this.listener = listener;
@@ -148,6 +148,10 @@ class MatchPage {
             close: () => {}
         };
     }
+}
+
+function rejectOnAbort(signal: AbortSignal | undefined): Promise<never> {
+    return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason), { once: true }));
 }
 
 interface SentChange {

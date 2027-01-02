@@ -182,6 +182,48 @@ describe('a match with a pile', () => {
         expect(shown.filter((values) => values !== undefined)).toEqual([['a1', 'p1', 'p2']]);
     });
 
+    it('reads a later take at once while an earlier read hangs, whose late answer changes nothing', async () => {
+        const [ada] = await openDealt();
+        const hanging = Promise.withResolvers<void>();
+        ada.heldAnswer = hanging.promise;
+        ada.match.play('draw', TAKE);
+        await room.advance(1_000);
+        ada.heldAnswer = null;
+        room.decide({ by: 'ada', change: { action: 'append', listId: room.record!.listId, expectedNumber: 3, value: 'draw', ...TAKE } });
+        await room.advance(1_000);
+        expect(sharesOf(['ada'])).toEqual([['a1', 'p1', 'p2']]);
+        const shown: (readonly string[] | undefined)[] = [];
+        ada.match.onChange(({ share }) => shown.push(share?.values));
+        hanging.resolve();
+        await room.advance(1_000);
+        expect(shown).toEqual([]);
+    });
+
+    it('reads the share of the deal in play only for its own last pass and takes', async () => {
+        const pages = await openAll();
+        const readCounts = () => pages.map(({ shareReads }) => shareReads);
+        const dealAndPass = async (deal: number) => {
+            pages[0].match.deal({ ...PILE_DEAL, pass: { count: 1, offset: 1 } });
+            await room.advance(1_000);
+            pages.forEach(({ match }, index) => match.pass(deal, [PILE_DEAL.values[index]]));
+            await room.advance(1_000);
+        };
+        await dealAndPass(1);
+        pages[0].match.play('draw', TAKE);
+        await room.advance(1_000);
+        expect(readCounts()).toEqual([3, 2, 2, 2]);
+        await dealAndPass(7);
+        expect(sharesOf()).toEqual([['d1'], ['a1'], ['b1'], ['c1']]);
+        pages[0].match.play('draw', { take: { deal: 7, count: 1 } });
+        await room.advance(1_000);
+        expect(sharesOf()).toEqual([['p1', 'd1'], ['a1'], ['b1'], ['c1']]);
+        expect(readCounts()).toEqual([6, 4, 4, 4]);
+        pages[0].match.play('draw', TAKE);
+        await room.advance(1_000);
+        expect(room.moves.at(-1)).toMatchObject({ number: 13, take: { deal: 1 } });
+        expect(readCounts()).toEqual([6, 4, 4, 4]);
+    });
+
     it('shows what another page of the same player took, and everything after a reload', async () => {
         await openDealt();
         for (const expectedNumber of [2, 3]) {
