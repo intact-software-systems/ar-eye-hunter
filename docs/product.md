@@ -346,7 +346,7 @@ Beside it, `isConnected` is false while this page cannot hear of new moves, `isF
 leaves the room.
 
 A court's match has its own id. In another room give `matchId: null`, and the match follows the room's list. After a
-match that `computeRanks` calls finished and that has a report, or once none of an unfinished match's players is present (the view's `canPlayAgain`), the page of any present player can then call `match.playAgain()`, which opens the next one for all once the room is full,
+match that `computeRanks` calls finished and that has a report, a match of other rules whose reports agree or differ, or once none of an unfinished match's players is present (the view's `canPlayAgain`), the page of any present player can then call `match.playAgain()`, which opens the next one for all once the room is full,
 or with `minimumPlayers` once that many players are present. It seats whoever is present then: a player who left has no seat in it, and one who
 only watched the match before gets one. The call keeps waiting until enough players are there, also while this page is away, and the page
 first sends its own report on the finished match. Until it opens, the pages keep showing the finished match. The page of a spectator shows the moves, and never
