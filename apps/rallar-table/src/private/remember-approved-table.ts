@@ -4,7 +4,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
 import { tableRollout } from '../game-night/table-rollout.ts';
-import { resolvePrivateGame } from './open-private-table.ts';
+import { isPrivateTableName } from './private-table-rules.ts';
 
 /**
  * Keeps a seat that the host approved nearby as this tab's private table. The friend lobby then opens it the way it
@@ -20,7 +20,7 @@ export async function rememberApprovedTable(roomRef: GroupRef, signal: AbortSign
             authSession: { ...access, guestRoom: roomRef, username: access.clientId },
             signal
         });
-        if (!resolvePrivateGame(group)) {
+        if (!isPrivateTableName(group.displayName ?? '')) {
             return false;
         }
     }

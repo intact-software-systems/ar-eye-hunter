@@ -52,6 +52,67 @@ test('friends on one connection find a private table that its host made visible,
     await host.close();
 });
 
+test('a host who is ready first stays listed until the friend has joined and the match starts', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const connection = { extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.34' } };
+    const host = await browser.newPage(connection);
+    const visitor = await browser.newPage(connection);
+    const latecomer = await browser.newPage(connection);
+    await host.goto('/');
+    await hostPrivateTable(host);
+    await letPeopleFind(host, 'table', 'Red lamp');
+    const listings = host.getByRole('region', { name: 'People nearby' });
+    const code = await listings.getByRole('code').first().innerText();
+    await host.getByRole('button', { name: 'Ready' }).click();
+    await expect(host.getByText('Waiting for both players to confirm readiness…')).toBeVisible({ timeout: 30_000 });
+    await expect(listings).toHaveCount(1);
+    await expect(listings).toContainText('Visible nearby as “Red lamp”.');
+    await expect(listings.getByRole('code').first()).toHaveText(code);
+
+    await lookNearby(latecomer);
+    await expect(latecomer.getByRole('button', { name: /Red lamp/ })).toContainText(code);
+    await lookNearby(visitor);
+    await visitor.getByRole('button', { name: /Red lamp/ }).click({ timeout: 15_000 });
+    await visitor.getByLabel('Display name').fill('Dee');
+    await visitor.getByRole('button', { name: 'Request to join' }).click();
+    await host.getByRole('button', { name: /^Approve Dee/ }).click();
+    await expect(host.getByText('Dee can come in now.')).toBeVisible();
+    await visitor.getByRole('button', { name: 'Ready' }).click({ timeout: 30_000 });
+    await play(host, ['a3', 'b4']);
+    await expect(visitor.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(listings).toHaveCount(0);
+    await expect(latecomer.getByText(/No tables nearby yet/)).toBeVisible({ timeout: 15_000 });
+    await Promise.all([latecomer.close(), visitor.close(), host.close()]);
+});
+
+test('a visitor who goes back leaves no request, and a waiting host can list the table again after a reload', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const connection = { extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.35' } };
+    const host = await browser.newPage(connection);
+    const visitor = await browser.newPage(connection);
+    await host.goto('/');
+    await hostPrivateTable(host);
+    await letPeopleFind(host, 'table', 'Oak stool');
+    await lookNearby(visitor);
+    await visitor.getByRole('button', { name: /Oak stool/ }).click();
+    await visitor.getByLabel('Display name').fill('Eli');
+    await visitor.getByRole('button', { name: 'Request to join' }).click();
+    await expect(host.getByRole('button', { name: /^Approve Eli/ })).toBeVisible();
+    await visitor.getByRole('button', { name: 'Back' }).click();
+    await expect(visitor.getByRole('button', { name: 'Find nearby' })).toBeVisible();
+    await expect(host.getByText('Nobody is asking to join.')).toBeVisible({ timeout: 15_000 });
+
+    await host.getByRole('button', { name: 'Ready' }).click();
+    const waiting = host.getByText('Waiting for both players to confirm readiness…');
+    await expect(waiting).toBeVisible({ timeout: 30_000 });
+    await host.reload();
+    await expect(waiting).toBeVisible({ timeout: 30_000 });
+    await expect(host.getByText('This table is hidden. Only people with the link can join.')).toBeVisible();
+    await letPeopleFind(host, 'table', 'Oak bench');
+    await visitor.close();
+    await host.close();
+});
+
 test('a visitor whose host leaves the waiting screen is told, and the table leaves the list', async ({ browser }) => {
     test.setTimeout(90_000);
     const connection = { extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.33' } };
@@ -68,7 +129,7 @@ test('a visitor whose host leaves the waiting screen is told, and the table leav
 
     await host.reload();
     await expect(host.getByText(/This table is hidden/)).toBeVisible({ timeout: 30_000 });
-    await expect(visitor.getByText(/This request is no longer available/)).toBeVisible({ timeout: 75_000 });
+    await expect(visitor.getByText(/Your request has ended/)).toBeVisible({ timeout: 75_000 });
     await expect(visitor.getByText(/No tables nearby yet/)).toBeVisible();
     await visitor.close();
     await host.close();

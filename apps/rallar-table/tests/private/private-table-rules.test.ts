@@ -46,5 +46,8 @@ it('tells a private table from a party, whose name no game has', () => {
     expect(resolvePrivateGame({ ...table, displayName: 'Blue house', maxMembers: 6 })).toBeUndefined();
     expect(resolvePrivateGame({ ...table, maxMembers: 6 })).toBeUndefined();
     expect(isPrivateTableName('Chinese Checkers')).toBe(true);
+    expect(isPrivateTableName('Checkers v2')).toBe(true);
+    expect(isPrivateTableName('Checkers v10')).toBe(true);
+    expect(isPrivateTableName('Checkers vikings')).toBe(false);
     expect(isPrivateTableName('Blue house')).toBe(false);
 });

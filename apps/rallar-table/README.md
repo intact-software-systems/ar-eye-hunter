@@ -195,6 +195,7 @@ for precise placement. Each board size has its own invitation and saved setup.
 
 Set TABLE_API_TARGET on Vite to use a configured API. For phones, open the same trusted
 HTTPS origin on every device before creating the table. A loopback link stays on one device.
+With **Find nearby** on, the phones call TABLE_API_TARGET themselves, so they must be able to reach that address.
 Route /api (including WebSockets) to Rallar and both /table-play and /table-offers to the Table server.
 The Vite dev and preview configurations attach that server automatically. A static build by
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
@@ -276,23 +277,30 @@ nothing is remembered from the last one.
 2. The host types a name to show nearby and chooses **Turn on**. The field starts empty and never takes the
    player's own name.
 3. A friend chooses **Find nearby** in the library, selects the table, enters a name and chooses **Request to join**.
-   Looking shows them to nobody.
+   Looking shows them to nobody. **Back** withdraws an open request.
 4. The host compares the code on both screens and chooses **Approve** or **Decline**. An approved friend has the
    same seat as one who joined by the link, and returns to it after a reload.
 
-**Turn off**, **Ready** and leaving the waiting screen take the table off the list. The page renews the listing every
-20 seconds and pauses it while the page is hidden. A lost connection can turn it off. When the server does not hear
-of the end, the listing expires within a minute.
+The table stays on the list while the host waits for players, also after **Ready**. **Turn off**, leaving the table and
+the start of the match take it off. After a reload it is hidden, and a host who still waits can turn it on again.
+
+The page renews the listing every 20 seconds. It pauses while the page is in the background, for example on a locked
+phone: open requests end, and the table comes back with a new code. A request also ends after two minutes. The friend
+can then ask again. A lost connection can turn the listing off. When the server does not hear of the end, the listing
+expires within a minute.
+
+If the list stays empty, check that both devices use the same Wi-Fi and that neither uses a VPN.
 
 A shared connection is only a hint. In a café, hotel or workplace, or on mobile data, strangers can share it.
 Private links work without any of this.
 
-The screens are shared with other games, in `packages/shared-react/room-nearby/`. `src/table-nearby-host.tsx` shows the
-host's part where the build enables it, and `src/private/remember-approved-table.ts` opens an approved table.
+The screens are shared with other games, in `packages/shared-react/room-nearby/`. `src/game-night/gathering/table-nearby-host.tsx`
+shows the host's part where the build enables it, and `src/private/remember-approved-table.ts` opens an approved table.
 
 Nearby requests go from the page straight to the API at `TABLE_API_TARGET`, because a request that the page's own
 origin relays has no network. The page's policy allows that one address, and only in a build with nearby enabled.
-All other calls stay on the page's origin. The API must allow the page's origin in `CORS_ORIGINS`.
+All other calls stay on the page's origin. The API must allow the page's origin in `CORS_ORIGINS`. A build with
+`VITE_TABLE_NEARBY=true` stops when `TABLE_API_TARGET` is missing.
 
 ## Gather two parties
 

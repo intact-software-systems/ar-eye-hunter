@@ -68,16 +68,17 @@ async function openTablePage() {
         creator: true
     } as TableRoom;
     const ends: EndedTable[] = [];
+    const started: boolean[] = [];
     const ended = (end: EndedTable) => void ends.push(end);
     let connection: ReturnType<typeof useTableConnection>;
     function Page() {
-        connection = useTableConnection({ table, onEnd: ended, leave: () => {} });
+        connection = useTableConnection({ table, onEnd: ended, leave: () => {}, onStarted: (next) => void started.push(next) });
         return <ReconnectControls connection={connection} />;
     }
     const container = document.createElement('div');
     const root = createRoot(container);
     await act(async () => root.render(<Page />));
-    return { container, ends, connection: () => connection, close: () => act(async () => root.unmount()) };
+    return { container, ends, started, connection: () => connection, close: () => act(async () => root.unmount()) };
 }
 
 it('keeps one table connection when the way back starts before the first one has opened', async () => {
@@ -121,7 +122,7 @@ it('ends with the result of the match on the table, not of an earlier game', asy
     try {
         const [socket] = TableSocket.opened;
         await act(async () => socket.answer({ game: 'checkers', series: 'first' }));
-        page.connection().showHosted({ match: finishedMatch('Ivory has no legal moves.'), seat: 0 });
+        page.connection().showHosted({ match: finishedMatch('Ivory has no legal moves.'), waiting: false, seat: 0 });
         const match = finishedMatch('Lower sum wins.');
         await act(async () => socket.answer({ game: 'black-hole', series: 'second', seat: 1, match }));
         page.connection().end('Black Hole is over.');
@@ -131,6 +132,22 @@ it('ends with the result of the match on the table, not of an earlier game', asy
             ['Black Hole', 'You lost · Lower sum wins.'],
             ['Checkers', undefined]
         ]);
+    }
+    finally {
+        await page.close();
+    }
+});
+
+it('tells whether a player-hosted match has started only when its host’s page knows', async () => {
+    const page = await openTablePage();
+    try {
+        await act(async () => TableSocket.opened[0].answer({ game: 'checkers', series: 'first' }));
+        page.connection().showHosted({ waiting: false, seat: 0 });
+        expect(page.started).toEqual([]);
+        page.connection().showHosted({ waiting: true, seat: 0 });
+        expect(page.started).toEqual([false]);
+        page.connection().showHosted({ match: finishedMatch('Ivory has no legal moves.'), waiting: false, seat: 0 });
+        expect(page.started).toEqual([false, true]);
     }
     finally {
         await page.close();

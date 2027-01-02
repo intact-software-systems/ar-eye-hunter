@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 import { NearbySearch } from '@shared-react/room-nearby/nearby-search.tsx';
-import '@shared-react/room-nearby/nearby.css';
 import { rallar, type RallarRoomMember } from '@shared-web/browser/rallar.ts';
 import type { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
@@ -9,21 +8,21 @@ import { toParticipantCode } from '@shared/api/room-events/to-participant-code.t
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { rememberApprovedTable } from '../../private/remember-approved-table.ts';
-import { readPairingSecret, readPartyInvitation } from '../../read-invitation.ts';
+import { readPartyInvitation } from '../../read-invitation.ts';
 import { GameNightShare } from '../../table-invitation.tsx';
-import { TableNearbyHost } from '../../table-nearby-host.tsx';
 import { scope } from '../../table-participants.ts';
 import { setupTableGuest, stopGameNight } from '../event.ts';
 import { saveApprovedVisit } from '../game-night-admission.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { forgetRoomVisit, useRoomVisits } from '../game-night-visits.ts';
+import { forgetRoomVisit } from '../game-night-visits.ts';
 import { tableRollout } from '../table-rollout.ts';
 import { PartyEntry } from './party-entry.tsx';
 import { PartyInvitation } from './party-invitation.tsx';
 import { openParty, type PartyRoom } from './party-room.ts';
+import { TableNearbyHost } from './table-nearby-host.tsx';
 import '../lobby.css';
 
-interface OpenRoom {
+export interface OpenRoom {
     /** Opens the Game Night, or the private table, that navigation remembers. */
     openNight(): void;
     openTable(): void;
@@ -37,30 +36,6 @@ interface GatheringProps extends OpenRoom {
 
 function back() {
     gameNightNavigation.returnToLibrary(false);
-}
-
-export function PairParty({ link, ...openRoom }: OpenRoom & { readonly link: string; }) {
-    const parties = useRoomVisits(tableRollout.parties, 'party');
-    const [chosen, choose] = useState<string>();
-    const secret = readPairingSecret(link);
-    const groupId = chosen ?? (parties.length === 1 ? parties[0] : undefined);
-    if (secret && groupId) {
-        return <Gathering action="resume" value={groupId} pairingSecret={secret} {...openRoom} />;
-    }
-    return (
-        <main className="page lobby night">
-            <button className="back" onClick={back}>Back to library</button>
-            <h1>Connect your party</h1>
-            {!secret ? <p role="alert">Invalid pairing link.</p> : (
-                <>
-                    <p>Open this link on the phone hosting your party.</p>
-                    {parties.map((id, index) => (
-                        <button key={id} onClick={() => choose(id)}>Review party {index + 1}</button>
-                    ))}
-                </>
-            )}
-        </main>
-    );
 }
 
 function usePartyRoom({ action, value }: GatheringProps) {

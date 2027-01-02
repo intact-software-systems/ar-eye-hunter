@@ -12,9 +12,10 @@ import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
 
 import { attachTournamentStorage } from './server/persistence/attach-tournament-storage.ts';
 
+const nearby = process.env.VITE_TABLE_NEARBY === 'true';
 const target = process.env.TABLE_API_TARGET ?? 'http://127.0.0.1:8080';
 /** The page's Worker relays API calls, and a relayed call has no network, so nearby requests go to the API directly. */
-const nearbyApi = process.env.VITE_TABLE_NEARBY === 'true' ? target : undefined;
+const nearbyApi = nearby ? target : undefined;
 
 export default defineConfig({
     define: { 'import.meta.env.TABLE_NEARBY_API': JSON.stringify(nearbyApi ?? '') },
@@ -26,6 +27,17 @@ export default defineConfig({
             unpacksTextures: false,
             directApi: nearbyApi
         }),
+        {
+            name: 'table-nearby-address',
+            config(_config, { command }) {
+                if (command === 'build' && nearby && !process.env.TABLE_API_TARGET) {
+                    throw new Error(
+                        'Set TABLE_API_TARGET to the API address that players can reach. A page built with ' +
+                            'VITE_TABLE_NEARBY=true asks that address directly.'
+                    );
+                }
+            }
+        },
         {
             name: 'table-play',
             configureServer(server) {

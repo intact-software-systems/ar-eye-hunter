@@ -108,6 +108,8 @@ jobs:
             api_base_url: https://api.rallar.intactss.com
     env:
       CF_SEND_TELEMETRY: 'false'
+      # The page and the Worker that serves it must name the same API. Only a prebuilt app has a Worker of its own.
+      GAME_API_TARGET: ${{ matrix.prebuilt && vars[matrix.api_variable] || matrix.api_base_url }}
 
     steps:
       - name: Checkout repo
@@ -142,7 +144,7 @@ jobs:
           build_id="$(git rev-parse HEAD)"
           build_committed_at_seconds="$(git show -s --format=%ct HEAD)"
           if [[ -n "${{ matrix.api_variable }}" ]]; then
-            export "${{ matrix.api_variable }}=${{ matrix.api_base_url }}"
+            export "${{ matrix.api_variable }}=${GAME_API_TARGET}"
           fi
           RALLAR_BUILD_ID="${build_id}" \
             RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="$((build_committed_at_seconds * 1000))" \
@@ -160,8 +162,6 @@ jobs:
 
       - name: Package game Worker
         if: matrix.prebuilt
-        env:
-          GAME_API_TARGET: ${{ vars[matrix.api_variable] || matrix.api_base_url }}
         working-directory: apps/${{ matrix.app }}
         run: node ../../scripts/game-worker/build.ts
 

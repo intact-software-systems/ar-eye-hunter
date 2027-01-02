@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
-
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
 
@@ -92,22 +90,14 @@ async function restoreVisit(
 ) {
     const visit = gameNightNavigation.friendTable;
     if (visit) {
-        const table = await resumeTable(visit, signal).catch((error) => {
-            if (
-                !signal.aborted && error instanceof Error &&
-                [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
-            ) {
-                return undefined;
-            }
-            throw error;
-        });
+        const { left, right: table } = await resumeTable(visit, signal);
         signal.throwIfAborted();
         if (table) {
             setTable(table);
         }
         else {
             gameNightNavigation.rememberFriendTable(undefined);
-            setError('Cannot resume this table. Please join again.');
+            setError(left ?? '');
         }
     }
 }

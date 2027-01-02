@@ -67,22 +67,29 @@ export function useLobby({ becameGuest, closed }: LobbyLifecycle) {
     function enterPrivate(entry: TemporaryGameEntry) {
         becameGuest();
         run(async (signal) => {
-            const result = await openPrivateTable(entry, signal);
+            const { left, right: result } = await openPrivateTable(entry, signal);
             current.current = result;
-            const principalId = rallar.session()?.clientId;
-            if (!signal.aborted && principalId) {
-                gameNightNavigation.rememberFriendTable({
-                    groupId: result.room.roomRef.groupId,
-                    principalId,
-                    series: '',
-                    privateSeat: 'waiting'
-                });
+            if (!signal.aborted) {
+                setError(left ?? '');
+                rememberWaitingSeat(result);
                 setTable(result);
             }
         }, 'Cannot open this private table. Check your connection or invitation and try again.');
     }
     const account = useAccountEntry({ run, setUser, setError });
     return { user, busy, error, table, enter, enterPrivate, ...account, clearError: () => setError('') };
+}
+
+function rememberWaitingSeat(table: TableRoom | undefined) {
+    const principalId = rallar.session()?.clientId;
+    if (table && principalId) {
+        gameNightNavigation.rememberFriendTable({
+            groupId: table.room.roomRef.groupId,
+            principalId,
+            series: '',
+            privateSeat: 'waiting'
+        });
+    }
 }
 
 interface AccountEntryPort {

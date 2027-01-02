@@ -38,7 +38,9 @@ export function NearbyRooms({ scope, subjects, onRequest }: RoomsProps) {
             <p>Looking shows you to nobody. The host sees your name only when you ask to join.</p>
             {rooms.length === 0 && (
                 <p role="status">
-                    {failed ? `Cannot look for ${subjects} right now.` : `No ${subjects} nearby yet.`}{' '}
+                    {failed
+                        ? `Cannot look for ${subjects} right now.`
+                        : `No ${subjects} nearby yet. Put both devices on the same Wi-Fi, without a VPN.`}{' '}
                     You can always join with the host’s link.
                 </p>
             )}

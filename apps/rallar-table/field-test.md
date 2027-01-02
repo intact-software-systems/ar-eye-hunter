@@ -14,8 +14,9 @@ separately from problems joining or playing.
 Use two phones on home Wi-Fi and a third on mobile data. On the first phone host a private table and read its
 waiting screen. It must say that the table is hidden. Open **Find nearby** on the other two. Both must find
 nothing. Choose **Let people nearby find this table**, read the explanation, type a temporary name and choose
-**Turn on**. Only the second phone may see the table. Ask to join, compare the code and approve. Reload the
-second phone, choose **Ready** on both and play a move. Host another table and check that it starts hidden.
+**Turn on**. Only the second phone may see the table. Choose **Ready** on the
+first phone. The table must stay on the list. Ask to join, compare the code and approve. Reload the second phone,
+choose **Ready** there and play a move. The table must leave the list. Host another table and check that it starts hidden.
 Turn it on, lock the first phone and note how long the second still shows the table. It must be a minute at most.
 
 ## Connect two households

@@ -9,6 +9,8 @@ export interface OnlineView<P extends TurnState> {
     readonly boardGeneration: number;
     readonly principals?: readonly string[];
     readonly match: Match<P> | undefined;
+    /** The table is known to wait for its players. Without this and a match, the page does not know yet. */
+    readonly waiting: boolean;
     readonly seat: Seat;
     readonly status: string;
     readonly pending: boolean;
@@ -46,6 +48,7 @@ export function computeOnlineView<P extends TurnState>(state: OnlineViewState<P>
             ? snapshot.seats.flatMap((player) => player ? [player.principalId] : [])
             : undefined,
         match: snapshot?.phase === 'lobby' ? undefined : snapshot?.match,
+        waiting: snapshot?.phase === 'lobby',
         seat: seat ?? (principal === state.owner ? 0 : 1),
         connected,
         pending,

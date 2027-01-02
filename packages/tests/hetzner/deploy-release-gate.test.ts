@@ -41,6 +41,7 @@ interface DeployWorkflowJob {
     readonly uses?: string;
     readonly needs?: string;
     readonly if?: string;
+    readonly env?: Readonly<Record<string, string>>;
     readonly strategy?: { readonly matrix: { readonly include: readonly CloudflareWebTarget[]; }; };
     readonly steps?: readonly DeployWorkflowStep[];
 }
@@ -191,6 +192,36 @@ describe('Deploy workflow release gate', () => {
             });
 
             expect(stdout).toBe(`${checkout.commitId} ${checkout.committedAtEpochMs} run build\n`);
+        }
+    });
+
+    it('builds each prebuilt page for the API its Worker relays to', async (context) => {
+        const job = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const steps = job.steps ?? [];
+        expect(job.env?.GAME_API_TARGET).toBe(
+            '${{ matrix.prebuilt && vars[matrix.api_variable] || matrix.api_base_url }}'
+        );
+        expect(steps.filter((step) => step.env?.GAME_API_TARGET !== undefined)).toEqual([]);
+
+        const checkout = await createBuildCheckout(context);
+        const npm = path.join(checkout.directory, 'npm');
+        await writeFile(npm, '#!/usr/bin/env bash\nprintf "%s" "${!PAGE_API_VARIABLE}"\n');
+        await chmod(npm, 0o755);
+        const build = steps.find((step) => step.name === 'Build for production')?.run ?? '';
+        for (const { api_variable } of (job.strategy?.matrix.include ?? []).filter((target) => target.prebuilt)) {
+            const { stdout } = await runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: ['-e', '-c', build.replaceAll('${{ matrix.api_variable }}', String(api_variable))],
+                options: {
+                    cwd: checkout.directory,
+                    env: {
+                        PATH: `${checkout.directory}:${process.env.PATH}`,
+                        PAGE_API_VARIABLE: String(api_variable),
+                        GAME_API_TARGET: 'https://chosen.synthetic.invalid'
+                    }
+                }
+            });
+            expect(stdout).toBe('https://chosen.synthetic.invalid');
         }
     });
 

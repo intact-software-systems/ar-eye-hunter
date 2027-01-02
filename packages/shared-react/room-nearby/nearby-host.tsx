@@ -138,7 +138,8 @@ function toStatusText(view: HostView, subject: string): string {
             case 'active':
                 return `Visible nearby as “${view.label}”.`;
             case 'paused':
-                return `Paused. This ${subject} is back in the list when this page is open and online.`;
+                return `Paused, and open requests have ended. This ${subject} is back in the list, with a new code, ` +
+                    'when this page is open and online.';
             default:
                 return `Taking this ${subject} off the list. ${mayStay}`;
         }
@@ -187,9 +188,8 @@ function OptIn({ subject, invalid, turnOn, decline }: OptInProps) {
                 </dd>
                 <dt>How it stops</dt>
                 <dd>
-                    Turn it off or leave this screen. It pauses while this page is in the background. This {subject}
-                    {' '}
-                    can then stay in the list for up to a minute.
+                    Turn it off, or leave. It pauses while this page is in the background: open requests end, and the
+                    code changes. This {subject} can then stay in the list for up to a minute.
                 </dd>
             </dl>
             <label>

@@ -35,7 +35,7 @@ const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
     : undefined;
 const Lobby = lazy(async () => ({ default: (await import('./game-night/lobby.tsx')).Lobby }));
 const Gathering = lazy(async () => ({ default: (await import('./game-night/gathering/gathering.tsx')).Gathering }));
-const PairParty = lazy(async () => ({ default: (await import('./game-night/gathering/gathering.tsx')).PairParty }));
+const PairParty = lazy(async () => ({ default: (await import('./game-night/gathering/pair-party.tsx')).PairParty }));
 const Display = lazy(async () => ({ default: (await import('./game-night/display/display.tsx')).Display }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
 const partiesEnabled = enabled && tableRollout.parties;

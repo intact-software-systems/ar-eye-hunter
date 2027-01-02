@@ -13,6 +13,8 @@ export interface GroupTableProps {
     readonly table: TableRoom;
     readonly leave: () => void;
     readonly onEnd: (ended: EndedTable) => void;
+    /** Told once the page knows whether the match has started, and again when it starts. */
+    readonly onStarted: (started: boolean) => void;
 }
 
 export function GroupTable(props: GroupTableProps) {

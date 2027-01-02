@@ -32,10 +32,17 @@ export function privateTableName(game: { readonly name: string; readonly version
     return game.version === 1 ? game.name : game.name + ' v' + game.version;
 }
 
-/** A temporary room that is no table, such as a party, must not take such a name. */
+/**
+ * True for a name that `privateTableName` gives a game, also one of another page with other rules. A temporary room that
+ * is no table, such as a party, must not take such a name.
+ */
 export function isPrivateTableName(name: string): boolean {
-    return titles.some((game) => privateTableName(game) === name);
+    const title = name.replace(/ v\d+$/, '');
+    return titles.some((game) => game.name === title);
 }
+
+/** The pages at one table were built with different rules for its game. */
+export const rulesChangedNotice = 'The rules have changed. Update both browsers and create a new table.';
 
 // Temporary rooms carry a title and a seat limit. Account tables carry explicit rules metadata.
 export function tableRules(group: GroupSnapshot['group']) {

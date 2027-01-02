@@ -14,7 +14,7 @@ it.each([
     { built: 'without', setting: 'false', shown: '' }
 ])('a page built $built Find nearby shows a host "$shown"', async ({ setting, shown }) => {
     vi.stubEnv('VITE_TABLE_NEARBY', setting);
-    const { TableNearbyHost } = await import('../src/table-nearby-host.tsx');
+    const { TableNearbyHost } = await import('../../src/game-night/gathering/table-nearby-host.tsx');
     const host = document.createElement('main');
     host.innerHTML = renderToStaticMarkup(<TableNearbyHost roomRef={roomRef} subject="table" />);
     expect(host.querySelector('button')?.textContent ?? '').toBe(shown);

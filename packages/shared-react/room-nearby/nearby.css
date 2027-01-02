@@ -19,7 +19,7 @@
     margin: 0;
 }
 
-.nearby-panel h2:focus,
+.nearby-panel :is(h2, h3):focus,
 .nearby-search h1:focus {
     outline: none;
 }

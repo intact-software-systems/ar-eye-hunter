@@ -545,6 +545,15 @@ li::marker {
     max-width: 580px;
 }
 
+/* What stays below a lobby while its screens change, such as the people nearby. */
+.lobby.lobby-constant {
+    padding-top: 0;
+}
+
+.lobby:has(+ .lobby-constant) {
+    padding-bottom: 0;
+}
+
 .lobby h1 {
     font-size: clamp(2.8rem, 6vw, 4rem);
     margin-bottom: 12px;

@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { createRoot, type Root } from 'react-dom/client';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { NearbySearch } from '@shared-react/room-nearby/nearby-search.tsx';
 import { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
@@ -91,9 +98,94 @@ it('looks in the scope of its game and calls the rooms what the game calls them'
         await vi.waitFor(() => expect(paths[0]).toMatch(/cards.*friends.*nearby$/));
         expect(container.textContent).toContain('Parties on your internet connection');
         expect(container.textContent).toContain('No parties nearby yet.');
+        expect(container.textContent).toContain('the same Wi-Fi, without a VPN');
         expect(container.textContent).not.toMatch(/table/i);
     }
     finally {
         await act(async () => root.unmount());
     }
+});
+
+describe('with a request that the host has not answered', () => {
+    const visit = {
+        roomRef,
+        displayName: 'Ava',
+        application: 'a'.repeat(64),
+        requestId: 'request',
+        kind: 'room'
+    } as const;
+    const cancel = vi.fn<NearbyAdmission['cancel']>();
+    let forgotten: boolean;
+    let closed: boolean;
+    let decide: Parameters<NearbyAdmission['watch']>[0];
+    let container: HTMLElement;
+    let root: Root;
+
+    beforeEach(async () => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+        vi.stubGlobal('fetch', async () => Response.json({ observedAtEpochMs: 0, rooms: [] }));
+        vi.spyOn(NearbyAdmission, 'resume').mockResolvedValue(visit);
+        vi.spyOn(NearbyAdmission.prototype, 'watch').mockImplementation((notify) => {
+            decide = notify;
+            return () => {};
+        });
+        vi.spyOn(NearbyAdmission.prototype, 'cancel').mockImplementation(cancel);
+        vi.spyOn(NearbyAdmission.prototype, 'clear').mockImplementation(async () => {
+            forgotten = true;
+        });
+        cancel.mockReset().mockResolvedValue({ status: 'cancelled' });
+        forgotten = closed = false;
+        container = document.createElement('div');
+        root = createRoot(container);
+        await act(async () =>
+            root.render(createElement(NearbySearch, {
+                scope: roomRef,
+                subject: 'table',
+                subjects: 'tables',
+                async onAdmitted() {},
+                onClose: () => {
+                    closed = true;
+                }
+            }))
+        );
+    });
+
+    afterEach(async () => {
+        vi.useRealTimers();
+        await act(async () => root.unmount());
+    });
+
+    async function goBack() {
+        await act(async () => container.querySelector<HTMLElement>('.nearby-back')!.click());
+    }
+
+    it('withdraws the request when the visitor goes back', async () => {
+        await goBack();
+        expect(cancel).toHaveBeenCalledOnce();
+        expect(forgotten).toBe(true);
+        expect(closed).toBe(true);
+    });
+
+    it('leaves within a second when the server does not answer, and keeps the request to check later', async () => {
+        vi.useFakeTimers();
+        cancel.mockReturnValue(new Promise(() => {}));
+        await goBack();
+        await act(() => vi.advanceTimersByTimeAsync(1000));
+        expect(closed).toBe(true);
+        expect(forgotten).toBe(false);
+    });
+
+    it('leaves when the withdrawal fails, and keeps the request to check later', async () => {
+        cancel.mockRejectedValue(new Error('offline'));
+        await goBack();
+        expect(closed).toBe(true);
+        expect(forgotten).toBe(false);
+    });
+
+    it('says that an ended request can be asked again while the room is listed', async () => {
+        await act(async () => decide({ status: 'unavailable' }, undefined));
+        await vi.waitFor(() => expect(container.textContent).toContain('Your request has ended.'));
+        expect(container.textContent).toContain('If the table is in the list, you can ask again.');
+        expect(container.textContent).toContain('host’s link');
+    });
 });

@@ -18,6 +18,7 @@ import { catalogue, playerCounts } from './catalogue.ts';
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
+import { rulesChangedNotice } from './private/private-table-rules.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
@@ -169,7 +170,7 @@ export async function admitPlayer(
         await room.leave();
         return Either.ofLeft(
             group.metadata.gameId === game.id
-                ? 'The rules have changed. Update both browsers and create a new table.'
+                ? rulesChangedNotice
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
@@ -188,16 +189,39 @@ export async function leaveTable(table: TableRoom) {
     }
 }
 
-export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<TableRoom | undefined> {
-    if (visit.privateSeat === 'waiting' || visit.privateSeat === 'playing') {
-        const table = await openPrivateTable({ kind: 'return', roomRef: { ...scope, groupId: visit.groupId } }, signal);
-        if (rallar.session()?.clientId !== visit.principalId) {
-            return;
+const cannotResume = 'Cannot resume this table. Please join again.';
+
+/** Left says in words for the player why they are no longer at the table. */
+export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<Either<string, TableRoom>> {
+    try {
+        return await reopenTable(visit, signal);
+    }
+    catch (error) {
+        if (!signal.aborted && error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
+            return Either.ofLeft(cannotResume);
         }
-        return visit.privateSeat === 'playing' ? { ...table, resuming: { series: visit.series } } : table;
+        throw error;
+    }
+}
+
+async function reopenTable(visit: FriendVisit, signal: AbortSignal): Promise<Either<string, TableRoom>> {
+    if (visit.privateSeat === 'waiting' || visit.privateSeat === 'playing') {
+        const opened = await openPrivateTable(
+            { kind: 'return', roomRef: { ...scope, groupId: visit.groupId } },
+            signal
+        );
+        if (!opened.right) {
+            return opened;
+        }
+        if (rallar.session()?.clientId !== visit.principalId) {
+            return Either.ofLeft(cannotResume);
+        }
+        return visit.privateSeat === 'playing'
+            ? Either.ofRight({ ...opened.right, resuming: { series: visit.series } })
+            : opened;
     }
     if (rallar.session()?.clientId !== visit.principalId) {
-        return;
+        return Either.ofLeft(cannotResume);
     }
     const roomRef = { ...scope, groupId: visit.groupId };
     const room = rallar.rooms.session(roomRef);
@@ -209,22 +233,22 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
             member.principalId === visit.principalId && member.status === 'active' && member.role !== 'spectator'
         )
     ) {
-        return;
+        return Either.ofLeft(cannotResume);
     }
     const { group } = snapshot;
     const game = catalogue.find((entry) => entry.id === group.metadata.gameId);
     const count = game && readPlayerCount(group, game);
     if (!game || count === undefined) {
-        return;
+        return Either.ofLeft(cannotResume);
     }
     await rallar.rooms.enter({ roomRef, presenceOnly: true, leaveCurrent: false, signal });
-    return {
+    return Either.ofRight({
         room,
         game,
         creator: group.ownerPrincipalId === visit.principalId,
         count,
         resuming: { series: visit.series }
-    };
+    });
 }
 
 export async function reconnectTable(room: RallarRoomSession, signal: AbortSignal) {
