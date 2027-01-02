@@ -5,6 +5,7 @@ import { needsInvitationCode, toSignInFailure } from '@shared-web/browser/auth/t
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade, RallarRoomState, RallarStartResult } from '@shared-web/browser/rallar.ts';
+import type { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession, RegisterRequest } from '@shared/api/api-config.ts';
@@ -16,7 +17,6 @@ import { SynchronousNotifications } from '@shared/cache/synchronous-notification
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { connectOrReturn } from './connection/connect-or-return.ts';
-import type { TownConnection } from './connection/town-connection.ts';
 import { trackAccountTownRecovery, type AccountTownRecovery } from './connection/track-account-town-recovery.ts';
 import { issueTownInvitation } from './issue-town-invitation.ts';
 import { finishTownSearch, leaveCurrentTown } from './leave-current-town.ts';
@@ -32,7 +32,7 @@ export namespace OnlineSession {
         readonly ownsTown: boolean;
         readonly invitation: URL | null;
         readonly connected: boolean;
-        readonly connection: TownConnection.State;
+        readonly connection: RoomConnection.State;
         readonly busy: boolean;
         readonly error: string;
         /** The server refused a new account without an invitation code, or with one it does not take. */

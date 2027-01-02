@@ -9,6 +9,7 @@ import {
 } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
@@ -34,6 +35,8 @@ const view: RoomEvent.View = {
     offer: null
 };
 
+const steadyLink: GuestLobbyConnection.State = { connection: { kind: 'steady' }, isReturning: false, returns: 0, hasMissedLobby: false };
+
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -53,6 +56,8 @@ function guestSession(groupId: string) {
 it.each(['joined', 'failed'])('allows watching after release only with lobby presence (%s)', async (outcome) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const event = new RallarRoomEvent(rallar, lobby);
+    const lifetime = new AbortController();
+    const connection = new GuestLobbyConnection({ browser: rallar, lobby, event, signal: lifetime.signal });
     const session = vi.spyOn(rallar, 'session').mockReturnValue(guestSession('court'));
     const idle = { view, busy: false, retryPending: false, error: null };
     vi.spyOn(event, 'getState').mockReturnValue(idle);
@@ -78,7 +83,7 @@ it.each(['joined', 'failed'])('allows watching after release only with lobby pre
     const root = createRoot(container);
     const watch = () => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Watch');
     try {
-        await act(async () => root.render(<ActiveLobby kind="active" game="checkers" event={event} visit={visit} />));
+        await act(async () => root.render(<ActiveLobby kind="active" game="checkers" event={event} connection={connection} visit={visit} />));
         expect(watch()?.disabled).toBe(true);
         await act(async () => activate.resolve());
         expect(watch()?.disabled).toBe(true);
@@ -93,6 +98,7 @@ it.each(['joined', 'failed'])('allows watching after release only with lobby pre
         }
     }
     finally {
+        lifetime.abort();
         await act(async () => root.unmount());
     }
 });
@@ -114,11 +120,13 @@ it.each([
                 <Court
                     view={{ ...view, courts: [court], isOrganizer: true }}
                     event={event}
+                    link={steadyLink}
                     game="hex"
                     rotation={['checkers', 'hex']}
                     index={0}
                     disabled={false}
                     select={() => {}}
+                    reopen={() => {}}
                     act={(_, command) => commands.push(command)}
                 />
             )
@@ -159,9 +167,11 @@ it('offers exactly the agreed pair and releases the table with the selected game
                     event={new RallarRoomEvent(rallar, lobby)}
                     game="festival-faces"
                     rotation={['ridge-lines', 'festival-faces']}
+                    link={steadyLink}
                     index={0}
                     disabled={false}
                     select={() => {}}
+                    reopen={() => {}}
                     act={(_, command) => commands.push(command)}
                 />
             )

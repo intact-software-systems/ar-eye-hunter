@@ -1,6 +1,5 @@
 import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
-
-import type { TownConnection } from './town-connection.ts';
+import type { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 
 /**
  * Tells the player about a lost connection, over the lobby, a round and its results alike. The text's element is always
@@ -22,7 +21,7 @@ export class TownConnectionNotice {
         this.show({ kind: 'steady' });
     }
 
-    show(state: TownConnection.State): void {
+    show(state: RoomConnection.State): void {
         const text = toNoticeText(state);
         this.notice.dataset.kind = state.kind;
         this.button.hidden = state.kind === 'steady' || state.kind === 'reconnecting';
@@ -32,7 +31,7 @@ export class TownConnectionNotice {
     }
 }
 
-function toNoticeText(state: TownConnection.State): string {
+function toNoticeText(state: RoomConnection.State): string {
     switch (state.kind) {
         case 'steady':
             return '';

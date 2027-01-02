@@ -45,17 +45,18 @@ function GameNight({ link }: { readonly link: string; }) {
     const [entry, setEntry] = useState<GameNightEntry>();
     const [lifetime] = useState(() => new AbortController());
     const { signal } = lifetime;
-    useEffect(() => {
-        async function open() {
-            const next = await openGameNight(link, signal).catch((error): GameNightEntry => {
-                const failure = gameNightFailure(toError(error));
-                return gameNightNavigation.active ? failure : { kind: 'unavailable', message: failure.message };
-            });
-            if (!signal.aborted) {
-                setEntry(next);
-            }
+    async function open(link: string) {
+        setEntry(undefined);
+        const next = await openGameNight(link, signal).catch((error): GameNightEntry => {
+            const failure = gameNightFailure(toError(error));
+            return gameNightNavigation.active ? failure : { kind: 'unavailable', message: failure.message };
+        });
+        if (!signal.aborted) {
+            setEntry(next);
         }
-        void open();
+    }
+    useEffect(() => {
+        void open(link);
         function dispose() {
             lifetime.abort();
             stopGameNight();
@@ -78,7 +79,7 @@ function GameNight({ link }: { readonly link: string; }) {
                     Back to library
                 </button>
             )}
-            <LobbyContent entry={entry} signal={signal} entered={setEntry} />
+            <LobbyContent entry={entry} signal={signal} entered={setEntry} reopen={() => open('')} />
         </main>
     );
 }
@@ -87,9 +88,11 @@ interface LobbyContentProps {
     readonly entry: GameNightEntry | undefined;
     readonly signal: AbortSignal;
     entered(value: GameNightEntry): void;
+    /** Opens the Game Night this page remembers, without leaving the page. */
+    reopen(): void;
 }
 
-function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
+function LobbyContent({ entry, signal, entered, reopen }: LobbyContentProps) {
     const [transferring, setTransferring] = useState(false);
     switch (entry?.kind) {
         case 'transfer':
@@ -112,7 +115,7 @@ function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
             return (
                 <>
                     <p role="alert">{entry.message}</p>
-                    <button onClick={() => location.reload()}>Retry</button>
+                    <button onClick={reopen}>Retry</button>
                 </>
             );
         case 'invalid':
@@ -124,7 +127,7 @@ function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
     }
 }
 
-export interface WelcomeProps<Kind extends GameNightEntry['kind']> extends LobbyContentProps {
+export interface WelcomeProps<Kind extends GameNightEntry['kind']> extends Omit<LobbyContentProps, 'reopen'> {
     readonly entry: Extract<GameNightEntry, { kind: Kind; }>;
 }
 

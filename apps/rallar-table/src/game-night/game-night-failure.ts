@@ -1,12 +1,9 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isAccessEnded } from '@shared-web/browser/api/read-api-view.ts';
 import type { GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
 import { TableRequestClosed } from '../party/request-table.ts';
 import type { GameNightEntry } from './event.ts';
-
-export function accessEnded(error: Error) {
-    return error instanceof ApiHttpError && [401, 403, 404, 410].includes(error.status);
-}
 
 export function gameNightFailure(
     error: Error,
@@ -28,7 +25,7 @@ export function gameNightFailure(
         if (refusal === 'group-full') {
             return { kind: 'unavailable', message: 'This Game Night is full.' };
         }
-        if (accessEnded(error)) {
+        if (isAccessEnded(error)) {
             return {
                 kind: 'unavailable',
                 message: 'This Game Night is closed or the invitation is invalid or expired.'
