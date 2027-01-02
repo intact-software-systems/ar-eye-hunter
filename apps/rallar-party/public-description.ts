@@ -5,6 +5,9 @@ export const publicDescription = {
     objective: 'Score one point for each correct answer. The highest score wins.'
 } as const;
 
+/** Names the rules and the questions by which every page replays a quiz. A change of either needs a new version. */
+export const triviaRulesId = publicDescription.id + '.v2';
+
 export const publicArtwork = '/trivia.webp';
 
 export const beaconDescription = {

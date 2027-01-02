@@ -2,7 +2,7 @@ import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 import type { RallarMatchStanding } from '@shared/rallar-match/types.ts';
 
 import type { Letter, TriviaStanding } from '../trivia.ts';
-import type { PackEntry } from './pilot-pack.ts';
+import type { PackEntry } from './trivia-pack.ts';
 
 interface TriviaStandings {
     readonly ranked: readonly RallarMatchStanding[];

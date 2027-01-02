@@ -1,10 +1,10 @@
 import type { TemporaryGameProjection, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 
-import type { PublicTriviaView, TriviaView } from '../trivia.ts';
-import { pilotPack } from './pilot-pack.ts';
+import { triviaPack } from '../src/trivia-pack.ts';
+import { playerNames, type PublicTriviaView, type TriviaView } from '../trivia.ts';
 import { computeTriviaRoster } from './trivia-roster.ts';
-import { names, type TriviaState } from './trivia-state.ts';
+import type { TriviaState } from './trivia-state.ts';
 
 export function toTriviaPublication(
     { state, snapshot, now }: TemporaryGameTurn<TriviaState>
@@ -26,7 +26,7 @@ export function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
     const seating = {
         host,
         ...(destination && { court: true as const }),
-        roster: seats.map((_, index) => names[index])
+        roster: seats.map((_, index) => playerNames[index])
     };
     if (!state) {
         return { ...seating, round: null };
@@ -79,7 +79,7 @@ export function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
 }
 
 function toPublicTriviaView(state: TriviaState): PublicTriviaView {
-    const { question, reveal } = pilotPack.questions[state.position - 1];
+    const { question, reveal } = triviaPack.questions[state.position - 1];
     const { A, B, C, D } = question.choices;
     return {
         position: state.position,

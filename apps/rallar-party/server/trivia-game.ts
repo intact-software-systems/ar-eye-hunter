@@ -5,11 +5,11 @@ import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { setRallarGameRematchReady } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { capacity, letters, minimumPlayers, triviaScope } from '../trivia.ts';
-import { pilotPack } from './pilot-pack.ts';
+import { triviaPack } from '../src/trivia-pack.ts';
+import { capacity, letters, minimumPlayers, playerNames, triviaScope } from '../trivia.ts';
 import { toTriviaPublication, toTriviaView } from './trivia-projection.ts';
 import { computeTriviaRoster, matchesTriviaAssignment, type TriviaRoster } from './trivia-roster.ts';
-import { closeQuestion, decodeTriviaState, names, type TriviaState } from './trivia-state.ts';
+import { closeQuestion, decodeTriviaState, type TriviaState } from './trivia-state.ts';
 
 export const triviaGame: TemporaryGame<TriviaState> = {
     binding: { ...triviaScope, namespace: 'rallar-party', storeName: 'trivia' },
@@ -117,14 +117,14 @@ function startMatch(
         matchId: destination?.matchId ?? matchId,
         ...(destination && { courtOccurrence: destination.occurrence }),
         roomRef,
-        pack: pilotPack.version,
+        pack: triviaPack.version,
         position: 1,
         started: now,
         opens: now,
         closes: now + 20000,
         players: seats.map((sessionId, index) => ({
             sessionId,
-            alias: names[index],
+            alias: playerNames[index],
             answers: [],
             ...(destination &&
                 {

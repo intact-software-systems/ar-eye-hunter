@@ -31,6 +31,8 @@ export interface TriviaStanding {
 export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' };
 export const { capacity } = publicDescription;
 export const minimumPlayers = 2;
+/** By seat, in the order of the alphabet, so players with the same points stay in seat order. */
+export const playerNames = ['Atlas', 'Comet', 'Nova', 'Orbit', 'Solis', 'Vega'] as const;
 
 export interface TriviaView {
     /** True for the host, and for any seated player while the host cannot act. */

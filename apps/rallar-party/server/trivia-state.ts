@@ -15,11 +15,17 @@ import { createRallarGameRematch, isRallarGameRematch, type RallarGameRematch } 
 import type { RallarServerValidatedMatchResult } from '@shared/rallar-match/types.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { capacity, letters, minimumPlayers, triviaProtocol, type Letter, type TriviaStanding } from '../trivia.ts';
-import { computeTriviaStandings } from './compute-trivia-standings.ts';
-import { pilotPack } from './pilot-pack.ts';
-
-export const names = ['Atlas', 'Comet', 'Nova', 'Orbit', 'Solis', 'Vega'] as const;
+import { computeTriviaStandings } from '../src/compute-trivia-standings.ts';
+import { triviaPack } from '../src/trivia-pack.ts';
+import {
+    capacity,
+    letters,
+    minimumPlayers,
+    playerNames,
+    triviaProtocol,
+    type Letter,
+    type TriviaStanding
+} from '../trivia.ts';
 
 interface TriviaPlayer {
     readonly sessionId: string;
@@ -65,9 +71,9 @@ export function closeQuestion(state: TriviaState): TriviaState {
             ? player
             : { ...player, answers: [...player.answers, null] }
     );
-    const { ranked, standings } = computeTriviaStandings(pilotPack.questions.slice(0, state.position), players);
+    const { ranked, standings } = computeTriviaStandings(triviaPack.questions.slice(0, state.position), players);
     const closed = { ...state, players, closed: true, standings };
-    if (state.position < pilotPack.questions.length) {
+    if (state.position < triviaPack.questions.length) {
         return closed;
     }
     const result = createRallarServerValidatedMatchResult({
@@ -126,8 +132,8 @@ export function decodeTriviaState(raw: JsonWireValue, expectedRoom: GroupRef): T
     requireEpoch(closes, 'Deadline');
     const roomRef = decodeExactGroupRef(value.roomRef, 'Room');
     if (
-        !isSameGroupRef(roomRef, expectedRoom) || pack !== pilotPack.version ||
-        position > pilotPack.questions.length ||
+        !isSameGroupRef(roomRef, expectedRoom) || pack !== triviaPack.version ||
+        position > triviaPack.questions.length ||
         typeof closed !== 'boolean' || !Array.isArray(value.players) || value.players.length < minimumPlayers ||
         value.players.length > capacity ||
         opens < started || closes !== opens + 20000
@@ -175,7 +181,7 @@ function decodeRoster(roster: readonly JsonWireValue[], progress: TriviaProgress
     if (
         new Set(players.map((player) => player.sessionId)).size !== players.length ||
         (progress.court && new Set(players.map((player) => player.principalId)).size !== players.length) ||
-        players.some((player, index) => player.alias !== names[index])
+        players.some((player, index) => player.alias !== playerNames[index])
     ) {
         throw new TypeError('Duplicate Trivia player');
     }

@@ -5,7 +5,7 @@ export interface PackEntry {
     readonly reveal: TriviaReveal;
 }
 
-export const pilotPack = {
+export const triviaPack = {
     version: 'pilot-1',
     questions: [
         {

@@ -6,8 +6,8 @@ import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game
 import { evaluateRallarGameRematchStart, type RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 
 import { publicDescription } from '../public-description.ts';
+import { triviaPack } from '../src/trivia-pack.ts';
 import { capacity, minimumPlayers } from '../trivia.ts';
-import { pilotPack } from './pilot-pack.ts';
 import type { TriviaState } from './trivia-state.ts';
 
 export interface TriviaRoster {
@@ -75,7 +75,7 @@ export function computeTriviaRoster({ snapshot, state, sessionId, now }: Tempora
     }
     const eligible = evaluateRallarGameRematchStart(state.rematch, {
         completedGameId: state.matchId,
-        settingsKey: pilotPack.version,
+        settingsKey: triviaPack.version,
         actorSessionId: sessionId,
         leaderSessionId: sessionId,
         participants
