@@ -7,7 +7,7 @@ import { rallar, type RallarRoomSession } from '@shared-web/browser/rallar.ts';
 import { createApiMutationDenial } from '../../../packages/tests/shared-web/api/create-api-mutation-denial.ts';
 
 import { gameNightNavigation, type FriendVisit } from '../src/game-night/game-night-navigation.ts';
-import { resumeTable } from '../src/table-room.ts';
+import { resumeTable } from '../src/resume-table.ts';
 import { scope, tableOf } from './kept-table/table-fixture.ts';
 
 const visit: FriendVisit = { groupId: 'table', principalId: 'ada', series: '' };

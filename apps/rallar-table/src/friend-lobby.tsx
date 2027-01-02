@@ -94,7 +94,6 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
     const selected = table?.game ?? invitation?.game ?? game;
-    const account = rallar.session()?.clientId;
     const Kept = selected && resolveKeptBoard(selected);
     const running = useRunningTables(user, lobby.attempt);
     if (table && Kept) {
@@ -141,9 +140,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                 )}
                 {user && !table && props.friends && tableRollout.parties && <AccountParty key={user} />}
             </fieldset>
-            {user && !table && props.friends && account && (
-                <OpponentsPanel key={account} owner={account} enter={enter} busy={busy} />
-            )}
+            {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
     );
 }

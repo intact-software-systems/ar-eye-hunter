@@ -62,13 +62,11 @@ export function readRateLimitedMessage(error: Error): string | undefined {
 
 function findApiHttpError(error: Error, isMatch: (error: ApiHttpError) => boolean): ApiHttpError | undefined {
     const seen = new Set<Error>();
-    let cause: Error | undefined = error;
-    while (cause !== undefined && !seen.has(cause)) {
+    for (let cause: Error['cause'] = error; cause instanceof Error && !seen.has(cause); cause = cause.cause) {
         if (cause instanceof ApiHttpError && isMatch(cause)) {
             return cause;
         }
         seen.add(cause);
-        cause = cause.cause instanceof Error ? cause.cause : undefined;
     }
     return undefined;
 }

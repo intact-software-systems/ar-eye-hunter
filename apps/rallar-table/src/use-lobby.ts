@@ -10,12 +10,12 @@ import type { FriendVisit } from './game-night/game-night-navigation.ts';
 import { HeldTable } from './kept-table/held-table.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
+import { resumeTable } from './resume-table.ts';
 import {
     authenticate,
     createTable,
     joinTable,
     logout,
-    resumeTable,
     type TableRoom
 } from './table-room.ts';
 import { useLobbySession } from './use-lobby-session.ts';

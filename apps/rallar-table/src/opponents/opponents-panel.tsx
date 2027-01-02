@@ -14,24 +14,19 @@ interface PanelProps {
     readonly enter: (request: OpenTable | TableRoom['game']) => void;
 }
 
-interface OpponentsPanelProps extends PanelProps {
-    /** The account whose opponents these are. */
-    readonly owner: string;
-}
-
 interface Waiting {
     readonly name: string;
     readonly cancel: AbortController;
 }
 
-export function OpponentsPanel({ owner, busy, enter }: OpponentsPanelProps) {
+export function OpponentsPanel({ busy, enter }: PanelProps) {
     const [waiting, setWaiting] = useState<Waiting>();
     const [saved, setSaved] = useState<readonly (readonly [string, string])[]>([]);
     const [failed, setFailed] = useState(false);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         let active = true;
-        void readOpponents(owner).then((entries) => {
+        void readOpponents().then((entries) => {
             if (active) {
                 setSaved(entries);
             }
@@ -39,10 +34,10 @@ export function OpponentsPanel({ owner, busy, enter }: OpponentsPanelProps) {
         return () => {
             active = false;
         };
-    }, [owner, revision]);
+    }, [revision]);
     async function forget(id?: string) {
         try {
-            const store = await opponents(owner);
+            const store = await opponents();
             if (id) {
                 await store.delete(id);
             }

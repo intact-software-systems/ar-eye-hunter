@@ -175,13 +175,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
                         />
                     )}
                     <EndTable isWaiting={false} end={() => endTable(false)} />
-                    {leaving.isWaiting && (
-                        <div role="status">
-                            <p>Your move is still on its way. The library opens once it has arrived.</p>
-                            <button onClick={leave}>Leave anyway</button>
-                            <button onClick={leaving.stay}>Stay</button>
-                        </div>
-                    )}
+                    {leaving.isWaiting && <MoveUnderway leave={leave} stay={leaving.stay} />}
                 </div>
             }
             pending={!canPlay || rematchFrom === seat}
@@ -189,6 +183,16 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
             onResign={() => submit({ resign: true })}
             onRematch={askForRematch}
         />
+    );
+}
+
+function MoveUnderway({ leave, stay }: { leave(): void; stay(): void; }) {
+    return (
+        <div role="status">
+            <p>Your move is still on its way. The library opens once it has arrived.</p>
+            <button onClick={leave}>Leave anyway</button>
+            <button onClick={stay}>Stay</button>
+        </div>
     );
 }
 

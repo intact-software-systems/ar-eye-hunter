@@ -15,19 +15,18 @@ export function RememberOpponent({ principals, colours }: Names) {
     return (
         <>
             {principals.map((id, index) =>
-                id === me ? null : <SaveOpponent key={id} owner={me} principal={id} colour={colours[index]} />
+                id === me ? null : <SaveOpponent key={id} principal={id} colour={colours[index]} />
             )}
         </>
     );
 }
 
 interface SaveOpponentProps {
-    readonly owner: string;
     readonly principal: string;
     readonly colour: string;
 }
 
-function SaveOpponent({ owner, principal, colour }: SaveOpponentProps) {
+function SaveOpponent({ principal, colour }: SaveOpponentProps) {
     const [saved, setSaved] = useState('');
     const [error, setError] = useState(false);
     if (saved) {
@@ -44,7 +43,7 @@ function SaveOpponent({ owner, principal, colour }: SaveOpponentProps) {
                         return;
                     }
                     try {
-                        const store = await opponents(owner);
+                        const store = await opponents();
                         await store.set(principal, name);
                         setSaved(name);
                     }

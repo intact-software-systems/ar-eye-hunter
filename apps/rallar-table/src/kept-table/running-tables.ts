@@ -79,7 +79,7 @@ export function useRunningTables(account: string | undefined, attempt: number): 
 async function readRunningTables(principalId: PrincipalId, signal: AbortSignal): Promise<RunningTables> {
     try {
         const snapshots = await listStateGroups(scope, { signal });
-        const names = snapshots.length > 0 ? await readOpponents(principalId).catch(() => []) : [];
+        const names = snapshots.length > 0 ? await readOpponents().catch(() => []) : [];
         return { tables: toRunningTables(snapshots, principalId, new Map(names)), needsSignIn: false };
     }
     catch (error) {

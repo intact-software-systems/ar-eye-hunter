@@ -1,4 +1,4 @@
-import { ApiHttpError, hasApiDenialCode, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
@@ -7,7 +7,6 @@ import {
     type RallarStartOptions
 } from '@shared-web/browser/rallar.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
-import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -16,11 +15,8 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { catalogue } from './catalogue.ts';
-import { gameNightNavigation, type FriendVisit } from './game-night/game-night-navigation.ts';
-import { forgetRoomVisit } from './game-night/game-night-visits.ts';
-import { resolveJoinedTable, resolvePlayerCount } from './kept-table/kept-table.ts';
+import { resolvePlayerCount } from './kept-table/kept-table.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
-import { openPrivateTable } from './private/open-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
@@ -190,74 +186,6 @@ export async function leaveTable(table: TableRoom) {
 function isOwner({ room, creator }: TableRoom): boolean {
     const owner = room.snapshot()?.group.ownerPrincipalId;
     return owner === undefined ? creator : owner === rallar.session()?.clientId;
-}
-
-/** Left says why there is no way back to the table now, in words for the player. A table that is gone is forgotten. */
-export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<Either<string, TableRoom>> {
-    try {
-        return (visit.privateSeat
-            ? await resumePrivateTable(visit, signal)
-            : await resumeAccountTable(visit, signal)) ??
-            await forgetTable(visit);
-    }
-    catch (cause) {
-        const error = toError(cause);
-        if (signal.aborted) {
-            // The player left while the page entered the room. Nobody holds the table yet, so the connection ends here.
-            await rallar.disconnect();
-            throw error;
-        }
-        if (hasApiDenialCode(error, 'member-session-limit-reached')) {
-            return Either.ofLeft('This game is open on another device. Close it there, or try again in two minutes.');
-        }
-        // A guest whose room is closed is no longer signed in.
-        const statuses = visit.privateSeat ? [401, ...goneStatuses] : goneStatuses;
-        if (statuses.some((status) => hasApiErrorStatus(error, status))) {
-            return await forgetTable(visit);
-        }
-        throw error;
-    }
-}
-
-async function forgetTable({ groupId, privateSeat }: FriendVisit): Promise<Either<string, TableRoom>> {
-    gameNightNavigation.rememberFriendTable(undefined);
-    if (privateSeat) {
-        await forgetRoomVisit('friend-table', groupId);
-    }
-    return Either.ofLeft('Cannot resume this table. It was ended, or its time is over.');
-}
-
-const goneStatuses = [403, 404, 410];
-
-async function resumePrivateTable({ groupId, privateSeat, series }: FriendVisit, signal: AbortSignal) {
-    const roomRef = { ...scope, groupId };
-    if (!await new GuestEventTransfer(roomRef).savedAccess()) {
-        return;
-    }
-    const opened = await openPrivateTable({ kind: 'return', roomRef }, signal);
-    return opened.right && privateSeat === 'playing'
-        ? Either.ofRight<string, TableRoom>({ ...opened.right, resuming: { series } })
-        : opened;
-}
-
-async function resumeAccountTable({ groupId, principalId, series }: FriendVisit, signal: AbortSignal) {
-    const session = rallar.session();
-    if (!session) {
-        return Either.ofLeft<string, TableRoom>('Sign in to continue at this table.');
-    }
-    if (!principalId || session.clientId !== principalId) {
-        return;
-    }
-    const roomRef = { ...scope, groupId };
-    const room = rallar.rooms.session(roomRef);
-    await room.refresh({ signal });
-    const snapshot = room.snapshot();
-    const table = snapshot && resolveJoinedTable(snapshot, principalId);
-    if (!table) {
-        return;
-    }
-    await rallar.rooms.enter({ roomRef, presenceOnly: true, leaveCurrent: false, signal });
-    return Either.ofRight<string, TableRoom>({ ...table, room, resuming: { series } });
 }
 
 export async function reconnectTable(room: RallarRoomSession, signal: AbortSignal) {
