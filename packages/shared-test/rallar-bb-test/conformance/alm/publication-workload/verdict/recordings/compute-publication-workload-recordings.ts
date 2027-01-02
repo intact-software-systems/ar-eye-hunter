@@ -2,6 +2,10 @@ import type { ALCongestionCounters } from '@shared/alm/outbound/al-outbound-mess
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { decodeRallarBlackBoxTestResult } from '../../../../../composite-results.ts';
+import {
+    computeRoomEntries,
+    type RoomEntries
+} from '../../../../../distributed-artifact-analysis/room-entries/compute-room-entries.ts';
 import type { RallarBlackBoxTestResult } from '../../../../../rallar-black-box-test-contracts.ts';
 import { decodeRecord } from '../../../../../runtime/decode-runtime-result-values.ts';
 import type { RallarBlackBoxTestAlmUsage } from '../../../../../runtime/runtime-stats-contracts.ts';
@@ -27,6 +31,7 @@ const CONNECT_COMMAND_IDS = ROLE_KINDS.map((kind) => `${toPublicationWorkloadCom
 
 /** What the run's pages recorded of themselves beside their frames. None of it is judged. */
 export interface PublicationWorkloadRecordings extends PublicationWorkloadConnectionReport {
+    readonly roomEntries: RoomEntries;
     readonly agents: readonly PublicationWorkloadAgentRecording[];
 }
 
@@ -93,6 +98,7 @@ export function computePublicationWorkloadRecordings(
                 samples: samples.filter(({ agentId }) => agentId === run.agentId)
             })
         ),
+        roomEntries: computeRoomEntries([...agentIds], eventRows),
         ...computePublicationWorkloadConnectionReport(samples)
     };
 }

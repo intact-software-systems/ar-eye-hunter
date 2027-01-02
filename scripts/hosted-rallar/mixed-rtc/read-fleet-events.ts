@@ -7,6 +7,7 @@ import {
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 import { isFleetBarrierEvent } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/timing/compute-receiver-histories.ts';
+import { isRoomEntryEvent } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/room-entries/compute-room-entries.ts';
 
 import { streamMixedRtcRows } from './read-mixed-rtc-rows.ts';
 
@@ -27,7 +28,7 @@ export async function readFleetEvents(
         }
         else if (
             isFleetFormationCandidate(event, roomRef) || decodeReceipt(runId, event) !== undefined ||
-            isFleetBarrierEvent(event)
+            isFleetBarrierEvent(event) || isRoomEntryEvent(event)
         ) {
             events.push(row);
         }

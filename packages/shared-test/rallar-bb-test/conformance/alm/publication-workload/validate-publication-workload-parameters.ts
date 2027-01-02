@@ -19,6 +19,10 @@ import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-va
 
 import { ALM_CONFORMANCE_CARRIERS, type AlmConformanceCarrier } from '../alm-conformance-carriers.ts';
 import {
+    validatePublicationWorkloadArrival,
+    type PublicationWorkloadArrival
+} from './arrival/validate-publication-workload-arrival.ts';
+import {
     validatePublicationWorkloadClock,
     type PublicationWorkloadClock
 } from './clock/validate-publication-workload-clock.ts';
@@ -77,6 +81,7 @@ export interface PublicationWorkloadParameters {
      */
     readonly minSendSuccessRatio: number;
     readonly readyTimeoutMs: number;
+    readonly arrival: PublicationWorkloadArrival;
     readonly loss: PublicationWorkloadLoss;
     readonly churn: PublicationWorkloadChurn;
     readonly topic: PublicationWorkloadTopic;
@@ -107,7 +112,7 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic`, `lateness`,
+ * A field contributes the first bound it breaks; each group, `publication`, `arrival`, `loss`, `churn`, `topic`, `lateness`,
  * `topology` and `clock` contribute every issue of their own validators. A bound stated against another field is checked
  * only when that other field holds its own bound.
  */
@@ -137,6 +142,7 @@ export function validatePublicationWorkloadParameters(
         validateShare(parameters, 'minReceiveRatio', 'invalid-min-receive-ratio'),
         sendSuccessIssue,
         validatePositiveMilliseconds(parameters, 'readyTimeoutMs', 'invalid-ready-timeout-ms'),
+        ...validatePublicationWorkloadArrival(parameters.arrival),
         ...validatePublicationWorkloadLoss(parameters, {
             frameCount,
             minAcceptedSends: frameCount === undefined || sendSuccessIssue !== undefined

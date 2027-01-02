@@ -1,3 +1,5 @@
+import { computeRoomEntries, type RoomEntries } from '../room-entries/compute-room-entries.ts';
+
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
 import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
 import {
@@ -50,6 +52,7 @@ export interface FleetReport {
     readonly unresolvedTargets: number;
     readonly invalidParticipants: number;
     readonly delivery: Record<Direction, Counts>;
+    readonly roomEntries: RoomEntries;
     readonly passed: boolean;
 }
 
@@ -110,6 +113,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         invalidParticipants,
         unresolvedTargets,
         delivery: matrix,
+        roomEntries: computeRoomEntries([...github, ...cloudflare], evidence.events),
         passed
     };
 }

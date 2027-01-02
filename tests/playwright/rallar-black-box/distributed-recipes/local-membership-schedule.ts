@@ -19,7 +19,7 @@ export namespace LocalMembershipSchedule {
     }
 }
 
-/** Pace the recipe's real membership writes. Neither transport messages nor results are modified. */
+/** Pace the real room joins of the recipe's connects. Neither transport messages nor results are modified. */
 export class LocalMembershipSchedule {
     private readonly mode: LocalMembershipSchedule.Mode;
     private readonly runId: string;
@@ -45,8 +45,8 @@ export class LocalMembershipSchedule {
                 socket.on('framesent', ({ payload }) => this.observe(payload.toString(), agentId, index));
             }
         });
-        await page.route(`**/groups/${this.runId}/members/*/requests/*`, async (route) => {
-            if (route.request().method() === 'PUT' && !this.pending.has(agentId)) {
+        await page.route(`**/groups/${this.runId}/join/requests/*`, async (route) => {
+            if (route.request().method() === 'POST' && !this.pending.has(agentId)) {
                 this.pending.add(agentId);
                 if (this.pending.size === this.count) {
                     this.allRequested.resolve();

@@ -212,6 +212,20 @@ it('ends at 50 GitHub and 25 Cloudflare browsers when that is the target', () =>
     }
 });
 
+it('stops before the next size when the joins of a passed stage are not met, and says why', () => {
+    const root = mkdtempSync(join(tmpdir(), 'campaign-joins-'));
+    try {
+        const result = simulate('slowJoins', scale, join(root, 'evidence'));
+        expect(result.status).toBe(1);
+        expect(result.summary).toMatchObject({ planned: 50, stopReason: 'joins', passed: false, delivery: { passed: true } });
+        expect(result.events).toContain('dispatch50');
+        expect(result.events).not.toContain('dispatch75');
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+}, 90000);
+
 it.each(['scale', 'partialScale'])('drains paid sessions during %s and admits only verified cohorts', (scenario) => {
     const root = mkdtempSync(join(tmpdir(), 'campaign-'));
     const directory = join(root, 'evidence');
@@ -691,6 +705,17 @@ function createFleetReceipt(size: number, scenario: string, observers: readonly 
         unresolvedTargets: 0,
         commandOnly: [],
         unavailableAgents: [],
+        roomEntries: {
+            agents: size,
+            agentsWithJoin: size,
+            joins: size,
+            answered503: 0,
+            askedAgain: 0,
+            longestJoinMs: 900,
+            returns: 0,
+            noted: [],
+            ...(scenario === 'slowJoins' && size === 50 ? { agentsWithJoin: 49 } : {})
+        },
         reachableAgents: size,
         oneWayTargets: [],
         agents: observers.map(({ agentId }, i) =>
