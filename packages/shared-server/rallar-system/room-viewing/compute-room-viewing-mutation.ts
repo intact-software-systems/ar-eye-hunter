@@ -6,7 +6,10 @@ import { hasAgreed, type RoomViewingRecord, type RoomViewingState } from '@share
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import type { RuntimeStateGuardedBatchGuard } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type {
+    RuntimeStateGuardedBatchEffect,
+    RuntimeStateGuardedBatchGuard
+} from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
 import { groupStateGroupStorageKey } from '../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import {
@@ -16,7 +19,11 @@ import {
 } from '../room-players/room-player-mutation.ts';
 import type { RoomViewingCommand } from './room-viewing-command.ts';
 import type { RoomViewingRead } from './room-viewing-service.ts';
-import { ROOM_VIEWINGS_NAMESPACE } from './room-viewing-storage.ts';
+import {
+    ROOM_VIEWINGS_NAMESPACE,
+    toViewedRoomStorageKey,
+    VIEWED_ROOMS_NAMESPACE
+} from './room-viewing-storage.ts';
 import { toRoomViewingChoiceToken } from './to-room-viewing-choice-token.ts';
 
 export function computeRoomViewingMutation(
@@ -30,10 +37,11 @@ export function computeRoomViewingMutation(
         return { outcome: { status: 'refused', code: next.left }, mutation: null };
     }
     const outcome: RoomViewingChange.Outcome = { status: change.action === 'agree' ? 'agreed' : 'withdrawn' };
-    if (room === null || next.right === undefined || next.right === viewing?.value) {
+    const record = next.right ?? null;
+    if (room === null || record === null || record === viewing?.value) {
         return { outcome, mutation: null };
     }
-    const guard = toViewingGuard(command, viewing, next.right);
+    const guard = toViewingGuard(command, viewing, record);
     const mutation = computeRoomPlayerMutation({
         command,
         traceId,
@@ -42,7 +50,7 @@ export function computeRoomViewingMutation(
         needsPresence: change.action === 'agree',
         fencesRoom: guard.operation === 'insert',
         guard,
-        effects: [],
+        effects: computeViewedRoomEffects(read, record),
         resource: 'room-viewing'
     }, config);
     return { outcome, mutation };
@@ -84,20 +92,26 @@ function computeAgreement(
 }
 
 /**
- * The record without this member's agreement. It counts the withdrawal also when there is none to take back, because one
- * may still be on its way. An agreement that has ended by itself is taken back like any other.
+ * The record without this member's agreement. It counts a player's withdrawal also when there is none to take back,
+ * because one may still be on its way. One of a member who plays no more is refused without that: it was decided in another
+ * stay. An agreement that has ended by itself is taken back like any other.
  */
 function computeWithdrawal(
     { command, nowEpochMs, room, viewing }: RoomViewingRead
-): Either<RoomViewingChange.Refusal, RoomViewingRecord> {
+): Either<RoomViewingChange.Refusal, RoomViewingRecord | null> {
     const snapshot = room?.group.snapshot;
     if (!snapshot || !resolveActiveMember(snapshot, command.principalId)) {
         return Either.ofLeft('not-member');
     }
     const record = viewing?.value ?? null;
     const stored = record?.viewing ?? null;
+    const endsAgreement = stored?.agreements.some(({ principalId }) => principalId === command.principalId) ?? false;
+    const isPlayer = computeRoomPlayers(snapshot, nowEpochMs)
+        .some(({ member }) => member.principalId === command.principalId);
+    if (!endsAgreement && !isPlayer) {
+        return Either.ofRight(record);
+    }
     const agreements = computeOtherAgreements(command, snapshot, { viewing: stored, nowEpochMs });
-    const endsAgreement = stored?.agreements.some(({ principalId }) => principalId === command.principalId);
     return Either.ofRight({
         roomRef: command.roomRef,
         withdrawalCount: (record?.withdrawalCount ?? 0) + 1,
@@ -150,4 +164,32 @@ function toViewingGuard(
     return stored === null
         ? { ...row, operation: 'insert' }
         : { ...row, operation: 'update', expectedRevision: stored.entry.revision };
+}
+
+/** Keeps the room of the current viewing id findable, and of no earlier one. */
+function computeViewedRoomEffects(
+    { command, viewing, viewedRoom }: RoomViewingRead,
+    next: RoomViewingRecord
+): readonly RuntimeStateGuardedBatchEffect[] {
+    const storedId = viewing?.value.viewing?.viewingId;
+    const nextId = next.viewing?.viewingId;
+    if (storedId === nextId) {
+        return [];
+    }
+    const ended: readonly RuntimeStateGuardedBatchEffect[] = viewedRoom === null ? [] : [{
+        effectId: 'ended-viewing',
+        operation: 'delete',
+        namespace: VIEWED_ROOMS_NAMESPACE,
+        key: viewedRoom.entry.key,
+        expectedRevision: viewedRoom.entry.revision
+    }];
+    const started: readonly RuntimeStateGuardedBatchEffect[] = nextId === undefined ? [] : [{
+        effectId: 'started-viewing',
+        operation: 'insert',
+        namespace: VIEWED_ROOMS_NAMESPACE,
+        key: toViewedRoomStorageKey(nextId),
+        value: JSON.stringify(command.roomRef),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    }];
+    return [...ended, ...started];
 }

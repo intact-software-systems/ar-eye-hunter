@@ -201,13 +201,25 @@ describe('withdrawing the agreement', () => {
         expect(await room.readStored()).toMatchObject({ viewingId: 'viewing-5', agreed: ['ben'] });
     });
 
-    it('keeps the link of the others when that member has not agreed, and still tells everybody', async () => {
+    it('keeps the link of the others when that player has not agreed, and still tells everybody', async () => {
+        await room.agree('ada', { subjectId: 'match-2' });
         const stored = await room.readStored();
         const { length } = await room.readNotices();
-        expect(await room.withdraw('eve')).toEqual({ status: 'withdrawn' });
+        expect(await room.withdraw('ben')).toEqual({ status: 'withdrawn' });
         expect(await room.readStored()).toEqual(stored);
-        expect(await room.readAs('ada')).toMatchObject({ open: true, viewingId: 'viewing-1' });
         expect(await room.readNotices()).toHaveLength(length + 3);
+    });
+
+    it.each(['somebody has', 'nobody has'])('writes and tells nothing for a spectator who has not agreed when %s', async (agreed) => {
+        if (agreed === 'nobody has') {
+            await room.withdraw('ada');
+            await room.withdraw('ben');
+        }
+        const record = await room.viewings.find(PLAYERS_ROOM);
+        const { length } = await room.readNotices();
+        expect(await room.withdraw('eve')).toEqual({ status: 'withdrawn' });
+        expect(await room.viewings.find(PLAYERS_ROOM)).toEqual(record);
+        expect(await room.readNotices()).toHaveLength(length);
     });
 
     it('counts once for one request, and the count outlives the subject', async () => {

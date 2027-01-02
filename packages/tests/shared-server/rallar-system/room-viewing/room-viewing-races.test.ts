@@ -1,4 +1,4 @@
-import { ROOM_VIEWINGS_NAMESPACE } from '@shared-server/rallar-system/room-viewing/room-viewing-storage.ts';
+import { ROOM_VIEWINGS_NAMESPACE, VIEWED_ROOMS_NAMESPACE } from '@shared-server/rallar-system/room-viewing/room-viewing-storage.ts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PLAYERS_ROOM } from '../room-players/room-players-fixture.ts';
@@ -104,11 +104,13 @@ it('rebases the withdrawal of an absent player on a membership that changed befo
     expect(await room.withdraw('ben')).toEqual({ status: 'refused', code: 'not-member' });
 });
 
-it('deletes the record with the room', async () => {
+it('deletes the record with the room, and what finds the room by its viewing id', async () => {
     await room.agree('ada');
+    expect(await room.runtime.findAllEntries(VIEWED_ROOMS_NAMESPACE)).toHaveLength(1);
     await room.deleteRoom();
     expect(await room.groups.findGroup(PLAYERS_ROOM)).toBeUndefined();
     expect(await room.runtime.findAllEntries(ROOM_VIEWINGS_NAMESPACE)).toEqual([]);
+    expect(await room.runtime.findAllEntries(VIEWED_ROOMS_NAMESPACE)).toEqual([]);
 });
 
 it.each(['the first agreement', 'a further agreement', 'the first withdrawal'])(
@@ -121,5 +123,21 @@ it.each(['the first agreement', 'a further agreement', 'the first withdrawal'])(
         expect(await (change === 'the first withdrawal' ? room.withdraw('ada') : room.agree('ada')))
             .toEqual({ status: 'refused', code: change === 'the first withdrawal' ? 'not-member' : 'not-present-player' });
         expect(await room.runtime.findAllEntries(ROOM_VIEWINGS_NAMESPACE)).toEqual([]);
+        expect(await room.runtime.findAllEntries(VIEWED_ROOMS_NAMESPACE)).toEqual([]);
     }
 );
+
+it('finds the room by the current viewing id, and by no id that has ended', async () => {
+    const findRoom = async (viewingId: string) => (await room.viewings.findViewedRoom(viewingId))?.value ?? null;
+    await room.agree('ada');
+    await room.agree('ben');
+    expect(await findRoom('viewing-1')).toEqual(PLAYERS_ROOM);
+    await room.withdraw('ada');
+    expect(await findRoom('viewing-1')).toBeNull();
+    const { viewingId } = (await room.readStored())!;
+    expect(await findRoom(viewingId)).toEqual(PLAYERS_ROOM);
+    await room.agree('ben', { subjectId: 'match-2' });
+    expect(await findRoom(viewingId)).toBeNull();
+    await room.withdraw('ben');
+    expect(await room.runtime.findAllEntries(VIEWED_ROOMS_NAMESPACE)).toEqual([]);
+});

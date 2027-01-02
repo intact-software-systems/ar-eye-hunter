@@ -13,7 +13,12 @@ import {
     ROOM_MOVE_LISTS_NAMESPACE,
     ROOM_MOVES_NAMESPACE
 } from '../../room-move-lists/room-move-list-storage.ts';
-import { canonicalStoredRoomViewing, ROOM_VIEWINGS_NAMESPACE } from '../../room-viewing/room-viewing-storage.ts';
+import {
+    canonicalStoredRoomViewing,
+    ROOM_VIEWINGS_NAMESPACE,
+    toViewedRoomStorageKey,
+    VIEWED_ROOMS_NAMESPACE
+} from '../../room-viewing/room-viewing-storage.ts';
 import {
     RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
     RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE
@@ -108,7 +113,7 @@ export async function readGroupRetirementEntries(
             })
         )
     ]);
-    return selections.flatMap((selection) =>
+    const owned = selections.flatMap((selection) =>
         selection.entries.map((entry) => {
             // A layout is derived and nothing reads it after its room, so one that no longer decodes goes as well.
             if (!LAYOUT_NAMESPACES.includes(selection.selectorId)) {
@@ -117,6 +122,30 @@ export async function readGroupRetirementEntries(
             return { namespace: selection.selectorId, entry };
         })
     );
+    return [...owned, ...await readViewedRoomEntries(repository, ref, owned)];
+}
+
+/** The viewing id is not the room's key, so only the room's own record names that row. */
+async function readViewedRoomEntries(
+    repository: RuntimeStateRepositoryLike,
+    ref: GroupRef,
+    owned: readonly GroupRetirementEntry[]
+): Promise<readonly GroupRetirementEntry[]> {
+    const keys = owned.filter(({ namespace }) => namespace === ROOM_VIEWINGS_NAMESPACE).flatMap(({ entry }) => {
+        const value = decodeJsonWireValue(JSON.parse(entry.value), 'Retirement child');
+        const { viewing } = canonicalStoredRoomViewing({ entry, value }, ref).value;
+        return viewing === null ? [] : [toViewedRoomStorageKey(viewing.viewingId)];
+    });
+    if (keys.length === 0) {
+        return [];
+    }
+    const selections = await repository.readRuntimeStateBatch(keys.map((key) => ({
+        selectorId: key,
+        kind: 'key' as const,
+        namespace: VIEWED_ROOMS_NAMESPACE,
+        key
+    })));
+    return selections.flatMap(({ entries }) => entries.map((entry) => ({ namespace: VIEWED_ROOMS_NAMESPACE, entry })));
 }
 
 function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, ref: GroupRef): void {

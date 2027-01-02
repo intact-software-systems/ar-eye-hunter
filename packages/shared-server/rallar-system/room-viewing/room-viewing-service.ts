@@ -1,4 +1,5 @@
 import type { RoomPlayerSession } from '@shared/api/group-presence/present-room-players.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     decodeRoomViewingOutcome,
     type RoomViewingChange
@@ -42,6 +43,8 @@ export interface RoomViewingRead {
     /** Null when the room is gone or has ended. */
     readonly room: RoomWithSessions | null;
     readonly viewing: RuntimeStateEntryValue<RoomViewingRecord> | null;
+    /** The row that finds the room by the stored viewing's id; null while no viewing is stored. */
+    readonly viewedRoom: RuntimeStateEntryValue<GroupRef> | null;
 }
 
 /** The players' agreement that people outside their room may view it. */
@@ -100,8 +103,11 @@ export class RoomViewingService {
     }
 
     private async read(command: RoomViewingCommand, traceId: string): Promise<RoomViewingRead> {
+        const { viewings, nowEpochMs } = this.dependencies;
         const room = await readRoomWithSessions(this.dependencies, command.roomRef);
-        const viewing = await this.dependencies.viewings.find(command.roomRef);
-        return { command, traceId, nowEpochMs: this.dependencies.nowEpochMs(), room, viewing };
+        const viewing = await viewings.find(command.roomRef);
+        const viewingId = viewing?.value.viewing?.viewingId;
+        const viewedRoom = viewingId === undefined ? null : await viewings.findViewedRoom(viewingId);
+        return { command, traceId, nowEpochMs: nowEpochMs(), room, viewing, viewedRoom };
     }
 }

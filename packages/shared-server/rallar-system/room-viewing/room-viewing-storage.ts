@@ -16,6 +16,19 @@ import type { JsonWireValue } from '../protocol/json-wire-identity.ts';
 /** One row per room in which a member has agreed or withdrawn. */
 export const ROOM_VIEWINGS_NAMESPACE = 'group-state:room-viewings';
 
+/** One row per viewing id that a room's record names, holding that room: a viewer knows nothing but the id. */
+export const VIEWED_ROOMS_NAMESPACE = 'group-state:viewed-rooms';
+
+export function toViewedRoomStorageKey(viewingId: string): string {
+    return `viewing=${encodeURIComponent(viewingId)}`;
+}
+
+export function canonicalStoredViewedRoom(
+    { entry, value }: RuntimeStateEntryValue<JsonWireValue>
+): RuntimeStateEntryValue<GroupRef> {
+    return { entry, value: decodeExactGroupRef(value, 'Stored viewed room') };
+}
+
 export function canonicalStoredRoomViewing(
     stored: RuntimeStateEntryValue<JsonWireValue>,
     roomRef: GroupRef
