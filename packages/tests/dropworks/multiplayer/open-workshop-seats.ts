@@ -79,9 +79,11 @@ export async function openSeat(room: FakeWorkshopRoom, sessionId: string): Promi
 /** The host opens the room first, then each guest joins its round; other sessions in the room stay silent. */
 export async function openWorkshop(
     guests: readonly string[],
-    silent: readonly string[] = []
+    silent: readonly string[] = [],
+    links: FakeWorkshopRoom.Links = 'none'
 ): Promise<{ room: FakeWorkshopRoom; host: OpenedSeat; guests: OpenedSeat[]; }> {
     const room = new FakeWorkshopRoom(['host', ...guests, ...silent]);
+    room.links = links;
     const host = await openSeat(room, 'host');
     const opened: OpenedSeat[] = [];
     for (const guest of guests) {
