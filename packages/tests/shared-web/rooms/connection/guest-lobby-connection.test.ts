@@ -283,6 +283,7 @@ it('is back in a replaced tab only once its player is present at the table whose
     expect(connection.getState()).toMatchObject({ isReturning: true, returns: 0 });
     page.restoreNetwork();
     await passTime(SOME_ATTEMPTS_MS);
+    // The way back enters the room once more after the seat did.
     expect(new Set(page.joins)).toEqual(new Set([court]));
     expect(connection.getState()).toMatchObject({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
 });
