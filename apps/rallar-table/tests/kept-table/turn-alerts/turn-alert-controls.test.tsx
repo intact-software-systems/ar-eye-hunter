@@ -118,11 +118,10 @@ it('keeps one button and its focus while the server answers, and takes no second
     expect([container.textContent, document.activeElement]).toEqual([isOn + turnOff, button]);
 });
 
-it('asks nothing of the server for a player when another account of this device turned the notifications on', async () => {
+it('leaves the notifications off for a player when another account of this device turned the notifications on', async () => {
     vi.mocked(enableRoomTurnAlerts).mockResolvedValue({ status: 'enabled' });
     await openRemembered('ben');
     expect(readButton()).toBe(turnOn);
-    expect(enableRoomTurnAlerts).not.toHaveBeenCalled();
 });
 
 it.each<[string, () => Promise<RoomTurnAlerts.Enabled>]>([

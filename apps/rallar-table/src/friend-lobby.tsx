@@ -1,21 +1,20 @@
 import { useContext, useState } from 'react';
 
-import { FriendsPanel } from '@shared-react/friends-panel.tsx';
-import { PartyPanel } from '@shared-react/party-panel.tsx';
-import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
-import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
-import { rallar } from '@shared-web/browser/rallar.ts';
-import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { AccountAccess } from './accounts/account-access.tsx';
+import { AccountTables } from './accounts/account-tables.tsx';
 import { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
-import { tableRollout } from './game-night/table-rollout.ts';
 
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
 import { HeldTable } from './kept-table/held-table.ts';
 import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { useRunningTables } from './kept-table/running-tables.ts';
-import { TappedTableChoice, TappedTableContext, useTapOpensTable } from './kept-table/turn-alerts/tapped-table.tsx';
+import {
+    TappedTableChoice,
+    TappedTableContext,
+    TapWithoutTable,
+    useTapOpensTable
+} from './kept-table/turn-alerts/tapped-table.tsx';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
@@ -23,7 +22,6 @@ import { useClosedRoom } from './party/use-closed-room.ts';
 import { PrivateEntry } from './private/private-entry.tsx';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
-import { scope } from './table-participants.ts';
 import type { TableRoom } from './table-room.ts';
 import { useLobby, type LobbyLifecycle } from './use-lobby.ts';
 
@@ -101,17 +99,9 @@ interface ActiveLobbyProps extends Omit<LobbyProps, 'leave'>, LobbyLifecycle {
 
 function ActiveLobby(props: ActiveLobbyProps) {
     const lobby = useLobby(props);
-    const { user, busy, error, table, enter, clearError } = lobby;
+    const { table } = lobby;
     const [ready, setReady] = useState(false);
-    const { link, editedLink, editLink, privateLink, invitation } = useTableLink(props.link, clearError);
-    const [count, setCount] = useState(2);
-    const [choice, choose] = useState(catalogue[0]);
-    const game = props.friends ? choice : props.game;
-    const selected = table?.game ?? invitation?.game ?? game;
-    const Kept = selected && resolveKeptBoard(selected);
-    const running = useRunningTables(user, lobby.attempt);
-    // While the lobby has no connection it is busy, and says why. Leaving loses nothing then.
-    useTapOpensTable(!table && !link && (!busy || error !== ''), props.leave);
+    const Kept = table && resolveKeptBoard(table.game);
     if (lobby.isSigningOut) {
         return <Departure status="Signing out…" />;
     }
@@ -121,6 +111,23 @@ function ActiveLobby(props: ActiveLobbyProps) {
     if (table && (ready || table.resuming)) {
         return <PageTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
+    return <TableEntry {...props} lobby={lobby} ready={() => setReady(true)} />;
+}
+
+interface TableEntryProps extends ActiveLobbyProps {
+    readonly lobby: ReturnType<typeof useLobby>;
+    readonly ready: () => void;
+}
+
+/** Everything that leads to a table, until its game is in view. */
+function TableEntry({ lobby, ready, ...props }: TableEntryProps) {
+    const { user, busy, error, table, enter, clearError } = lobby;
+    const { link, editedLink, editLink, privateLink, invitation } = useTableLink(props.link, clearError);
+    const [count, setCount] = useState(2);
+    const [choice, choose] = useState(catalogue[0]);
+    const game = props.friends ? choice : props.game;
+    const selected = table?.game ?? invitation?.game ?? game;
+    const running = useRunningTables(user, lobby.attempt);
     return (
         <main className="page lobby">
             <LobbyHeading
@@ -131,7 +138,10 @@ function ActiveLobby(props: ActiveLobbyProps) {
                 isInvalid={!!link && !invitation && !privateLink}
                 error={error}
             />
-            {!table && link && <TappedTableChoice open={props.leave} />}
+            {!table && (
+                // While the lobby has no connection it is busy, and says why. Leaving loses nothing then.
+                <TapWithoutTable canLeave={!busy || error !== ''} hasInvitation={link !== ''} leave={props.leave} />
+            )}
             {!table && !busy && <ContinueButtons tables={running.tables} open={lobby.resume} />}
             <fieldset disabled={busy}>
                 {!table && !invitation && (
@@ -148,17 +158,18 @@ function ActiveLobby(props: ActiveLobbyProps) {
                     />
                 )}
                 {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
-                {table && <Waiting {...props} table={table} ready={() => setReady(true)} />}
-                {user && !table && !props.friends && !privateLink && (
-                    <ChooseTable
+                {table && <Waiting {...props} table={table} ready={ready} />}
+                {user && !table && (props.friends || !privateLink) && (
+                    <AccountTables
+                        key={user}
                         count={count}
+                        friends={props.friends}
                         game={props.game}
                         link={editedLink ?? (invitation ? props.link : '')}
                         editLink={editLink}
                         enter={enter}
                     />
                 )}
-                {user && !table && props.friends && tableRollout.parties && <AccountParty key={user} />}
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
@@ -188,13 +199,13 @@ function useTableLink(opened: string, clearError: () => void): TableLink {
     };
 }
 
-interface KeptLobbyTableProps extends Pick<ActiveLobbyProps, 'leave' | 'onEnd'> {
+interface KeptLobbyTableProps extends Pick<ActiveLobbyProps, 'held' | 'leave' | 'onEnd'> {
     readonly Kept: NonNullable<ReturnType<typeof resolveKeptBoard>>;
     readonly table: TableRoom;
-    readonly lobby: Pick<ReturnType<typeof useLobby>, 'endTable' | 'closeTable' | 'signedOut'>;
+    readonly lobby: Pick<ReturnType<typeof useLobby>, 'endTable' | 'signedOut'>;
 }
 
-function KeptLobbyTable({ Kept, table, lobby, leave, onEnd }: KeptLobbyTableProps) {
+function KeptLobbyTable({ Kept, table, lobby, held, leave, onEnd }: KeptLobbyTableProps) {
     return (
         <Kept
             table={table}
@@ -202,7 +213,7 @@ function KeptLobbyTable({ Kept, table, lobby, leave, onEnd }: KeptLobbyTableProp
             signedOut={lobby.signedOut}
             endTable={lobby.endTable}
             onEnd={(ended) => {
-                if (lobby.closeTable()) {
+                if (held.close()) {
                     onEnd(ended);
                 }
             }}
@@ -246,59 +257,6 @@ function TableNotice({ selected }: { readonly selected?: TableRoom['game']; }) {
                     </>
                 )}
         </p>
-    );
-}
-
-function AccountParty() {
-    const [party] = useState(() => RallarParty.createBrowser(rallar, { scope }));
-    const [entry] = useState(() => RallarRoomEntry.createBrowser(rallar, { scope }));
-    const [friends] = useState(() => RallarFriends.createBrowser(rallar, entry, { scope }));
-    return (
-        <>
-            <FriendsPanel owner={friends} enabled={true} roomRef={null} scope={scope} />
-            <PartyPanel owner={party} friends={friends} />
-        </>
-    );
-}
-
-function ChooseTable(
-    { link, editLink, enter, game, count }: {
-        readonly count: number;
-        readonly link: string;
-        readonly editLink: (value: string) => void;
-        readonly enter: (request: FormData | TableRoom['game'], count?: number) => void;
-        readonly game?: TableRoom['game'];
-    }
-) {
-    return (
-        <>
-            {game && (
-                <>
-                    <button onClick={() => enter(game, count)}>Create table</button>
-                    <h2>Or join a table</h2>
-                </>
-            )}
-            <form
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    enter(new FormData(event.currentTarget));
-                }}
-            >
-                <label>
-                    Table link<input
-                        type="url"
-                        name="link"
-                        value={link}
-                        onChange={(event) => editLink(event.currentTarget.value)}
-                        required
-                    />
-                </label>
-                <label>
-                    Join code<input name="code" autoComplete="off" required />
-                </label>
-                <button>Join table</button>
-            </form>
-        </>
     );
 }
 

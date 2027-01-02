@@ -108,3 +108,15 @@ export function TappedTableChoice({ open }: { open(visit: FriendVisit): void; })
         </section>
     );
 }
+
+interface TapWithoutTableProps {
+    readonly canLeave: boolean;
+    readonly hasInvitation: boolean;
+    leave(): void;
+}
+
+/** In a lobby without a table there is only an invitation to lose, so only then the player decides. */
+export function TapWithoutTable({ canLeave, hasInvitation, leave }: TapWithoutTableProps) {
+    useTapOpensTable(canLeave && !hasInvitation, leave);
+    return hasInvitation && <TappedTableChoice open={leave} />;
+}

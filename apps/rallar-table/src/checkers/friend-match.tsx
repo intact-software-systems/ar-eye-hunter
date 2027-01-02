@@ -193,13 +193,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
                         words={words}
                     />
                     {view.isConnected && view.isFull && '● Your friend is here'}
-                    {rematchFrom !== null && <p role="status">{toOfferStatus(rematchFrom === seat)}</p>}
-                    {match.result && (
-                        <RememberOpponent
-                            principals={side === seat - 1 ? view.players : view.players.toReversed()}
-                            colours={colours}
-                        />
-                    )}
+                    <AfterGame view={view} game={game} seat={seat} />
                     <TurnAlertControls alerts={alerts} />
                     <EndTable ending="game" end={endTable} />
                     {view.refusal !== null && <TappedTableChoice open={leave} />}
@@ -211,6 +205,21 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
             onResign={() => submit({ resign: true })}
             onRematch={askForRematch}
         />
+    );
+}
+
+function AfterGame({ view, game, seat }: Pick<FriendBoardProps, 'game' | 'seat'> & { readonly view: RoomMatchView; }) {
+    const { match, rematchFrom } = game;
+    return (
+        <>
+            {rematchFrom !== null && <p role="status">{toOfferStatus(rematchFrom === seat)}</p>}
+            {match.result && (
+                <RememberOpponent
+                    principals={toSide(game, seat) === seat - 1 ? view.players : view.players.toReversed()}
+                    colours={colours}
+                />
+            )}
+        </>
     );
 }
 

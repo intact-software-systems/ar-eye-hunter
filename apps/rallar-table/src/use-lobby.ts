@@ -92,7 +92,6 @@ export function useLobby({ held, leave, becameGuest, closed }: LobbyLifecycle) {
         ...account,
         signedOut,
         endTable,
-        closeTable: () => held.close(),
         clearError: () => setError('')
     };
 }
