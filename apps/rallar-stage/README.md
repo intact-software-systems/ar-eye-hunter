@@ -36,8 +36,9 @@ that blocks the window opens a tab instead, and the host is away until the host'
   puts the question on the big screen or removes it, and then the guest can ask the next one.
 - **Come up on stage.** The host invites a guest who waits with a question, or anyone from the list of who is in the
   room. That guest's phone gets a field, and each line of up to 120 characters goes straight to the big screen and every
-  phone. This lasts until the host takes the stage back. The list tells the big screen only by its name, **Big screen**,
-  so a guest with exactly that name cannot be invited.
+  phone. This lasts until the host takes the stage back. Two guests can have the same name. To invite the right one,
+  let them ask a question and invite from there. The list leaves out the big screen, which it knows only by its name,
+  **Big screen**. A guest with exactly that name can be invited after asking a question.
 - **Cheer.** A clap, a heart or a star shows for two seconds on the big screen and every phone that the connections
   between the devices reach. **Hide cheers** hides them on that phone until its page is loaded again.
 
@@ -92,7 +93,7 @@ line then. A copy that arrives twice or late does no harm, because the follower 
   line is in the show".
 - **Both may be away for a moment.** A guest who reloads or locks the phone is still on stage, with the line and the
   unsent text. The host's page says that the guest is away. While the host is away, lines still reach everyone who is
-  there, and the phone says that it sends again until the host is back.
+  there, and the phone says that it keeps the line for the host.
 
 ### Votes and questions
 
