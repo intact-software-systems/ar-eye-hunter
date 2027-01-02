@@ -15,7 +15,7 @@ interface RoomViewingPanelProps {
     readonly viewerPage: string;
 }
 
-const UNKNOWN_STATE: Readonly<Record<RoomViewingChange['action'], string>> = {
+const UNSURE_STATE: Readonly<Record<RoomViewingChange['action'], string>> = {
     agree: 'We do not know whether your agreement arrived.',
     withdraw: 'We do not know whether you took your agreement back. Press the button again.'
 };
@@ -48,7 +48,7 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
     const isOpen = isForThis && view.open;
     const hasAgreed = isForThis && view.agreed;
     const needsChoice = isPlayer && !hasAgreed;
-    const unknown = unanswered === 'agree' && hasAgreed ? null : unanswered;
+    const unsure = unanswered === 'agree' && hasAgreed ? null : unanswered;
     const link = isOpen && view.viewingId !== null
         ? toRoomViewingLink(page, view.viewingId)
         : undefined;
@@ -67,8 +67,8 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
                 </p>
             )}
             <p role="status" ref={status} tabIndex={-1}>
-                Players who agreed: {isForThis ? view.agreedCount : 0} of {view.playerCount}. {unknown
-                    ? UNKNOWN_STATE[unknown]
+                Players who agreed: {isForThis ? view.agreedCount : 0} of {view.playerCount}. {unsure
+                    ? UNSURE_STATE[unsure]
                     : `${toOwnState({ view, isForThis, isPlayer })} ${
                         isOpen ? 'Anyone with the link can watch now.' : 'Nobody outside can watch this now.'
                     }`}
@@ -77,7 +77,7 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
             {needsChoice && (
                 <button type="button" disabled={underWay !== null} onClick={() => decide(agree)}>I agree</button>
             )}
-            {(view.agreed || underWay || unknown) && (
+            {(view.agreed || underWay || unsure) && (
                 <button
                     type="button"
                     disabled={underWay === 'withdraw'}
