@@ -1135,8 +1135,8 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit",
             "packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.replayControlAdmission",
             "packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.readRepairAuthority",
-            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#ALOutboundMessageRuntime.planAdmission",
-            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#toPlannedOnce",
+            "packages/shared/alm/outbound/send-plan/al-outbound-send-planner.ts#ALOutboundSendPlanner.planAdmission",
+            "packages/shared/alm/outbound/send-plan/al-outbound-send-planner.ts#toPlannedOnce",
             "packages/shared/alm/outbound/admission/compute-al-outbound-dispatch-plan.ts#computeALOutboundDispatchPlan"
           ],
           "evidence": [
