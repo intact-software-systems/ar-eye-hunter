@@ -27,6 +27,8 @@ export interface RoomShare {
 export interface RoomHiddenState {
     /** The values of the asked deal in the order they are given out; null for every other change. */
     readonly shuffled: readonly string[] | null;
+    /** The values of the asked roll, which nobody sees before the list takes the move; null for every other change. */
+    readonly rolled: readonly number[] | null;
     /** The shares of the deal that the change names; null when it names none or there is no such deal. */
     readonly shares: RoomSharesRecord | null;
 }
@@ -79,10 +81,13 @@ export function computeRoomSharesPass(
 
 /** Why a move with this proof is refused, or null when the proof is true. */
 export function findRoomShareProofRefusal(
-    shares: RoomSharesRecord,
+    shares: RoomSharesRecord | null,
     seat: number,
     { holds, lacks }: RoomShareProof
 ): RoomMoveListChange.Refusal | null {
+    if (shares === null) {
+        return 'deal-unavailable';
+    }
     if (isPassOpen(shares)) {
         return 'pass-open';
     }

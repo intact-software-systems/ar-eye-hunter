@@ -25,7 +25,7 @@ export interface RoomMoveListState {
     readonly snapshot: GroupSnapshot | null;
     readonly nowEpochMs: number;
     readonly list: RoomMoveListRecord | null;
-    /** Null where the list runs without a place for hidden values: a deal, a pass and a proof are refused there. */
+    /** Null where the list runs without a place for hidden values: a deal, a pass, a proof and a roll are refused there. */
     readonly hidden: RoomHiddenState | null;
 }
 

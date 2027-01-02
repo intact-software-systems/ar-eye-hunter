@@ -39,6 +39,7 @@ class DealtList {
         const deal = change.action === 'pass' ? change.deal : change.action === 'append' ? change.proof?.deal : undefined;
         return this.changeWith(principalId, change, {
             shuffled: change.action === 'deal' ? shuffled : null,
+            rolled: null,
             shares: this.shares.get(deal ?? 0) ?? null
         });
     }

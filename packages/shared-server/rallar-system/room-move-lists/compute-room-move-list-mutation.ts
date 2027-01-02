@@ -63,7 +63,11 @@ export function computeRoomMoveListMutation(
             snapshot: read.room?.group.snapshot ?? null,
             nowEpochMs: read.nowEpochMs,
             list: read.list?.value ?? null,
-            hidden: { shuffled: read.command.shuffled ?? null, shares: read.shares?.value ?? null }
+            hidden: {
+                shuffled: read.command.shuffled ?? null,
+                rolled: read.command.rolled ?? null,
+                shares: read.shares?.value ?? null
+            }
         },
         read.command,
         read.command.change

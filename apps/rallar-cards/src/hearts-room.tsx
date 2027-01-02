@@ -201,8 +201,6 @@ function isTurn({ table: { turn } }: HeartsMatch, seat: Seat, hand: readonly Car
 
 function playCard({ play }: HeartsRoomProps, match: HeartsMatch, card: Card): void {
     play({ card } satisfies HeartsMove, {
-        deal: match.deal!,
-        holds: [card],
-        lacks: computeRequiredLacks(match, card)
+        proof: { deal: match.deal!, holds: [card], lacks: computeRequiredLacks(match, card) }
     });
 }

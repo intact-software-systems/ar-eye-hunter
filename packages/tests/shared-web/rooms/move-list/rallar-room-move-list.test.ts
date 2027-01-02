@@ -80,6 +80,19 @@ it('names the seats to tell only when there are any', async () => {
     expect(bodies).toEqual([{ ...change, alertSeats: [2] }, change, { ...change, proof, alertSeats: [2] }]);
 });
 
+it('asks for a roll and returns what the server rolled', async () => {
+    const bodies: object[] = [];
+    const roll = { dice: 2, sides: 6 };
+    const rolledMove = { ...move, roll, rolled: [4, 1] };
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return Response.json({ status: 'appended', move: rolledMove });
+    });
+    const append = { listId: 'list-1', expectedNumber: 1, value: { step: 1 }, roll };
+    await expect(createMoveList().append({ ...append, alertSeats: [2], requestId })).resolves.toEqual({ status: 'appended', move: rolledMove });
+    expect(bodies).toEqual([{ action: 'append', ...append, alertSeats: [2] }]);
+});
+
 it('returns a refusal as a value and rejects the answer to another change', async () => {
     const append = { listId: 'list-1', expectedNumber: 1, value: 0, requestId };
     const moveList = createMoveList();

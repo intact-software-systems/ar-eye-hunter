@@ -11,7 +11,9 @@ import { computeRoomMoveListChange } from '@shared/api/room-move-lists/compute-r
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { toRoomMoveList, type RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import { computeRolledValues } from '@shared/api/room-move-lists/room-roll.ts';
 import { toRoomShare, type RoomShare, type RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { createManualTimers } from '../../../../shared/resilience/manual-timers.ts';
 import { COURT_MATCH_ID, toCourtRoomSnapshot } from '../../../../shared/to-court-room-snapshot.ts';
@@ -152,6 +154,7 @@ export class SimulatedCourt {
     moves: RoomMoveList.Move[] = [];
     /** The server's shares by the number of their deal. Dealt values go out in the order they were asked. */
     readonly shares = new Map<number, RoomSharesRecord>();
+    private readonly random = createSeededRandom(1);
     private readonly room: GroupSnapshot;
     private readonly pages = new Map<string, MatchPage>();
     private readonly answers = new Map<string, RoomMoveListChange.Outcome>();
@@ -248,7 +251,11 @@ export class SimulatedCourt {
                 snapshot: this.serverSnapshot,
                 nowEpochMs: this.timers.nowMs(),
                 list: this.record,
-                hidden: { shuffled: change.action === 'deal' ? change.values : null, shares: this.shares.get(resolveNamedDeal(change)) ?? null }
+                hidden: {
+                    shuffled: change.action === 'deal' ? change.values : null,
+                    rolled: change.action === 'append' && change.roll ? computeRolledValues(change.roll, this.random) : null,
+                    shares: this.shares.get(resolveNamedDeal(change)) ?? null
+                }
             },
             { roomRef: ROOM, principalId: by, sessionId: by },
             change

@@ -97,11 +97,11 @@ describe('a match with hidden values', () => {
         const [ada] = await openAll();
         ada.match.deal({ ...DEAL, pass: null });
         await room.advance(1_000);
-        ada.match.play('x', { deal: 1, holds: ['b1'], lacks: [] });
+        ada.match.play('x', { proof: { deal: 1, holds: ['b1'], lacks: [] } });
         await room.advance(1_000);
         expect(room.view('ada').refusal).toBe('values-not-held');
         const proof = { deal: 1, holds: ['a1'], lacks: ['b1'] };
-        ada.match.play('x', proof);
+        ada.match.play('x', { proof });
         await room.advance(1_000);
         expect(room.view('ben').moves[1]).toMatchObject({ seat: 1, value: 'x', proof });
         expect(room.view('ada').refusal).toBeNull();

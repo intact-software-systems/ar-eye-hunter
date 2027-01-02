@@ -52,7 +52,7 @@ export function useRoomMatch(
         const wayBack = startSeatReturn(seat, setStranded);
         setOpened({
             actions: {
-                play: (value, proof) => match.play(value, proof),
+                play: (value, facts) => match.play(value, facts),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),
                 playAgain: () => match.playAgain()

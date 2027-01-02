@@ -3,6 +3,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomRoll } from '@shared/api/room-move-lists/room-roll.ts';
 import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
@@ -48,6 +49,11 @@ export namespace RallarRoomMoveList {
         readonly value: ApiJsonValue;
         /** What the move says about this seat's own share of a deal. Every member can read it. */
         readonly proof?: RoomShareProof;
+        /**
+         * Dice for this move. The server draws their values once it has the move, and every member reads them in `rolled`
+         * of the accepted one. A list in the host's browser refuses them with `server-only`.
+         */
+        readonly roll?: RoomRoll;
         /**
          * The seats that wait for this move. The server tells each of them that is away, on the devices it enabled with
          * `enableRoomTurnAlerts`. A list in the host's browser refuses them with `alerts-need-server`.

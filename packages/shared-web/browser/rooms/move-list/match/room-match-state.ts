@@ -164,7 +164,7 @@ function resolveOwnChange(state: RoomMatchState): RoomMatchState {
         return state;
     }
     const isOwn = request.action === 'append' && taken.seat === seat && jsonEquals(taken.value, request.value) &&
-        jsonEquals(taken.proof, request.proof);
+        jsonEquals(taken.proof, request.proof) && jsonEquals(taken.roll, request.roll);
     // Whoever deals first deals for everyone, so a player whose deal came second has lost nothing.
     return { ...state, ownChange: null, refusal: isOwn || request.action === 'deal' ? null : 'number-conflict' };
 }

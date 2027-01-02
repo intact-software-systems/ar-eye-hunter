@@ -31,7 +31,7 @@ export function computeRequestedRoomMove(
     { list, next, hidden }: RoomMoveRequestState,
     change: RoomMoveRequest
 ): Either<RoomMoveListChange.Refusal, RequestedRoomMove> {
-    if (change.action === 'append' && change.proof === undefined) {
+    if (change.action === 'append' && change.proof === undefined && change.roll === undefined) {
         return Either.ofRight({ move: { ...next, value: change.value }, shares: null });
     }
     if (hidden === null) {
@@ -40,12 +40,9 @@ export function computeRequestedRoomMove(
     if (change.action === 'deal') {
         return computeDealMove({ list, next, hidden }, { values: change.values, pass: change.pass });
     }
-    if (hidden.shares === null) {
-        return Either.ofLeft('deal-unavailable');
-    }
     return change.action === 'pass'
         ? computePassMove(hidden.shares, next, change)
-        : computeProvedMove(hidden.shares, next, change);
+        : computeServerMove(hidden, next, change);
 }
 
 function computeDealMove(
@@ -65,21 +62,40 @@ function computeDealMove(
 }
 
 function computePassMove(
-    held: RoomSharesRecord,
+    held: RoomSharesRecord | null,
     next: RoomMoveRequestState['next'],
     { deal, values }: RoomMoveListChange.Pass
 ): Either<RoomMoveListChange.Refusal, RequestedRoomMove> {
+    if (held === null) {
+        return Either.ofLeft('deal-unavailable');
+    }
     return computeRoomSharesPass(held, next.seat, values)
         .mapRight((shares) => ({ move: { ...next, value: null, passed: { deal } }, shares }));
 }
 
-function computeProvedMove(
-    held: RoomSharesRecord,
+/** A move whose claim the server checks, whose dice it rolls, or both. Neither depends on the other. */
+function computeServerMove(
+    { shares, rolled }: RoomHiddenState,
     next: RoomMoveRequestState['next'],
-    { value, proof }: RoomMoveListChange.Append
+    { value, proof, roll }: RoomMoveListChange.Append
 ): Either<RoomMoveListChange.Refusal, RequestedRoomMove> {
-    const refusal = findRoomShareProofRefusal(held, next.seat, proof!);
+    const refusal = proof === undefined ? null : findRoomShareProofRefusal(shares, next.seat, proof);
     return refusal === null
-        ? Either.ofRight({ move: { ...next, value, proof }, shares: null })
+        ? Either.ofRight({
+            move: {
+                ...next,
+                value,
+                ...(proof === undefined ? {} : { proof }),
+                ...(roll === undefined ? {} : { roll, rolled: requireRolledValues(rolled) })
+            },
+            shares: null
+        })
         : Either.ofLeft(refusal);
+}
+
+function requireRolledValues(rolled: RoomHiddenState['rolled']): readonly number[] {
+    if (rolled === null) {
+        throw new TypeError('A room roll needs its drawn values');
+    }
+    return rolled;
 }

@@ -31,11 +31,17 @@ export function addRoomReport(list: RoomMoveListRecord, report: RoomMoveList.Rep
     return { ...list, reports: [...list.reports, report] };
 }
 
-/** The size of what a player put into a move: its value, and what makes it a deal, a pass or a move with a proof. */
-export function computeRoomMoveBytes({ value, dealt, passed, proof }: RoomMoveList.Move): number {
+/**
+ * The size of what a player put into a move: its value, and what makes it a deal, a pass or a move with a proof or a
+ * roll. A roll counts with its longest values, so a refusal for size says nothing about the values that were drawn.
+ */
+export function computeRoomMoveBytes({ value, dealt, passed, proof, roll }: RoomMoveList.Move): number {
     const shareFact = dealt ?? passed ?? proof;
     return computeRoomMoveListValueBytes(value) +
-        (shareFact === undefined ? 0 : computeRoomMoveListValueBytes(shareFact));
+        (shareFact === undefined ? 0 : computeRoomMoveListValueBytes(shareFact)) +
+        (roll === undefined
+            ? 0
+            : computeRoomMoveListValueBytes({ ...roll, rolled: Array<number>(roll.dice).fill(roll.sides) }));
 }
 
 export function computeRoomMoveListValueBytes(

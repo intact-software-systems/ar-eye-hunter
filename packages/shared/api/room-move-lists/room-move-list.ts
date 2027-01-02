@@ -18,6 +18,7 @@ import {
     type RoomPass,
     type RoomShareProof
 } from './room-deal.ts';
+import { decodeRolledValues, decodeRoomRoll, type RoomRoll } from './room-roll.ts';
 
 export const ROOM_MOVE_LIST_LIMITS = {
     seats: 32,
@@ -25,7 +26,11 @@ export const ROOM_MOVE_LIST_LIMITS = {
     moveBytes: 4_096,
     listBytes: 1_048_576,
     resultBytes: 4_096,
-    readMoves: 100
+    readMoves: 100,
+    /** More dice than a turn of a board or dice game throws at once, and at most 81 bytes of values in a move. */
+    rollDice: 20,
+    /** A percentile die, the largest die in common use; a list does not need wider random numbers. */
+    rollSides: 100
 } as const;
 
 /** The room's current list of moves. Whoever runs it, the server or the room's host, orders and stamps the moves and never judges one. */
@@ -44,7 +49,10 @@ export namespace RoomMoveList {
         readonly principalId: PrincipalId;
     }
 
-    /** One entry of the list. An ordinary move has none of `dealt`, `passed` and `proof`, and no entry has two of them. */
+    /**
+     * One entry of the list. An ordinary move has none of `dealt`, `passed` and `proof`, and no entry has two of them. A
+     * move can have a `roll`, also beside its `proof`; a deal and a pass have none.
+     */
     export interface Move {
         readonly number: number;
         readonly seat: number;
@@ -54,6 +62,10 @@ export namespace RoomMoveList {
         readonly dealt?: RoomDeal;
         readonly passed?: RoomPass;
         readonly proof?: RoomShareProof;
+        /** The dice that the player asked for. A page checks them against its rules. */
+        readonly roll?: RoomRoll;
+        /** What the server rolled for `roll`, one value for each of the dice. Present exactly when `roll` is. */
+        readonly rolled?: readonly number[];
     }
 
     export interface Report {
@@ -128,7 +140,7 @@ export function decodeRoomMove(value: unknown): RoomMoveList.Move {
     requireExactOptionalKeys({
         value: move,
         required: ['number', 'seat', 'acceptedAtEpochMs', 'value'],
-        optional: ['dealt', 'passed', 'proof'],
+        optional: ['dealt', 'passed', 'proof', 'roll', 'rolled'],
         label: 'Room move'
     });
     requirePositiveInteger(move.number, 'Room move number');
@@ -139,7 +151,8 @@ export function decodeRoomMove(value: unknown): RoomMoveList.Move {
         seat: move.seat,
         acceptedAtEpochMs: move.acceptedAtEpochMs,
         value: move.value as ApiJsonValue,
-        ...decodeRoomMoveShareFacts(move)
+        ...decodeRoomMoveShareFacts(move),
+        ...decodeRoomMoveRoll(move)
     };
 }
 
@@ -153,6 +166,18 @@ function decodeRoomMoveShareFacts(value: unknown): Pick<RoomMoveList.Move, 'deal
         ...(passed === undefined ? {} : { passed: decodeRoomPass(passed) }),
         ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) })
     };
+}
+
+function decodeRoomMoveRoll(value: unknown): Pick<RoomMoveList.Move, 'roll' | 'rolled'> {
+    const { dealt, passed, roll, rolled } = requireRecord(value, 'Room move');
+    if (roll === undefined && rolled === undefined) {
+        return {};
+    }
+    if (dealt !== undefined || passed !== undefined) {
+        throw new TypeError('Room move that deals or passes has no roll');
+    }
+    const asked = decodeRoomRoll(roll);
+    return { roll: asked, rolled: decodeRolledValues(rolled, asked) };
 }
 
 export function decodeRoomMoveListSeats(value: unknown): readonly RoomMoveList.Seat[] {
