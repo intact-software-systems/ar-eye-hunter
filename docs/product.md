@@ -248,18 +248,32 @@ opening lists.
 A list on Rallar Server can hide values, such as cards. Every other value of a list stays public. A list in the host's
 browser refuses these changes as `server-only`.
 
-- A seated player calls `moveList.deal({ listId, expectedNumber, values, pass, requestId })` with texts. The server shuffles
-  them, gives each seat the same number and stores the shares apart from the moves. Every page sees which texts were dealt, and
+- A seated player calls `moveList.deal({ listId, expectedNumber, values, handSize, pass, requestId })` with texts. The server shuffles
+  them, gives each seat `handSize` of them and stores the shares apart from the moves. Every page sees which texts were dealt, and
   only a seat reads its own share, with `moveList.readShare(deal)`. `deal` is the number of the deal's entry in the list.
+- What the hands leave over is the pile of the deal. Nobody can read it. With `handSize: 0` everything is in the pile.
 - A deal can ask for one round of passing, `pass: { count, offset }`. Each seat then calls
   `moveList.pass({ listId, deal, values, requestId })` with texts from its share. The list shows that the seat passed, not what.
   The texts change seats once every seat has passed, so read the share again then.
 - A move can carry a `proof: { deal, holds, lacks }`: texts that the seat holds, and texts that it does not. Both are public. The server takes the
   move only when they are true of the share. It does not remove anything from a share, so the app's rules say what was
   played already.
+- A move can carry a `take: { deal, count }`. The seat gets the next `count` texts of the pile, all of them or none, and reads them in its
+  own share. The accepted move repeats the `take`, so every page knows how many a seat took and how many are left: `values.length`, less
+  `handSize` for each seat, less every `take` of that deal. More than are left is refused as `pile-empty`, and a take before the last
+  pass as `pass-open`.
+- A `take` goes together with `alertSeats`, a `roll` and a `proof`. The proof names the same deal and speaks about the share before the
+  take. So one move can show that its seat holds nothing that it could play, and draw.
+
+A take has happened when the list has it, also when the rules did not allow it: the seat holds the texts and the pile is smaller. A page
+cannot ignore it as it ignores a roll. Everyone sees such a take, so let the rules end the match with that seat last. An honest page does
+not take by accident: `expectedNumber` refuses its take when another entry came first. A take from a deal that is not in play changes
+nothing in the match.
 
 The server does not know what a text means. The shares are deleted with their list and with the room.
-Deploy API processes that know shares everywhere before the first deal.
+Deploy API processes that know shares everywhere before the first deal. A process from before `handSize` can neither take such a deal nor
+read it, and no page or process reads a deal without `handSize` any more. A room with such a list opens another one after a report or
+once none of its seats is present, and its pages show the match again from then on.
 
 ### Rolling dice that every player can trust
 
@@ -273,7 +287,7 @@ dice. Every member reads it with the move. Players need not trust each other for
 - The server does not know which dice the rules want. A move counts only when its turn, its value and its `roll` are all what the rules want.
   Otherwise every page ignores the whole entry with its dice, and it is still the turn of the same player. Nobody gains: those dice were
   never used, and the next ones are drawn anew.
-- A roll goes together with `alertSeats` and with a `proof`. A deal and a pass have none.
+- A roll goes together with `alertSeats`, with a `proof` and with a `take`. A deal and a pass have none.
 - A list in the host's browser refuses it as `server-only`, because a host who plays could choose the dice.
 
 Deploy API processes that know rolls everywhere before a page asks for one: an older process can neither take such a move nor read it. Pages
@@ -359,9 +373,10 @@ the same answer. Everything else a turn needs comes with the match:
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
 - A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
-  `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, { proof })` adds a proof. When
-  two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the
-  moves shown. It is read once after the deal and once after the passing, and `null` meanwhile.
+  `match.deal({ values, handSize, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, { proof, take })` adds
+  a proof, a take from the pile, or both. When two players deal at once the second deal is dropped without a word. The view's `share` is
+  what this player's seat holds after the moves shown. It is read once after the deal, once after the passing and once after each take of
+  this seat, also one that the rules ignore or that another page of this player made. It is `null` meanwhile.
 - `match.play(value, { roll: { dice, sides } })` asks the server for dice. Their values come with the move, as `rolled`.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
   when it is open again.
