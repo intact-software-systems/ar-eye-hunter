@@ -271,10 +271,33 @@ describe('a result the players agree on', () => {
         }
     });
 
-    it('ranks every player of the court also where a result may hold fewer', async () => {
+    it('gives points to the seats of the list only, where a court plays with fewer', async () => {
+        const party = { ...agreement, minimumPlayers: 2 };
+        const played = (count: number) => {
+            const standings = value.standings.slice(0, count).map(({ principalId }, index) => ({ principalId, rank: index + 1 }));
+            return recorded({
+                seats: record.seats.slice(0, count),
+                reports: record.reports.slice(0, count).map(({ seat }) => ({ seat, value: { standings } }))
+            });
+        };
+        for (const [count, points] of [[2, [1, 0]], [3, [2, 1, 0]]] as const) {
+            const { awards } = await collectReceipt(played(count), launch, party);
+            expect(awards).toEqual(points.map((value, index) => ({ principalId: 'player-' + index, points: value })));
+        }
+        await expect(collectReceipt(played(1), launch, party)).rejects.toThrow('Incomplete court roster');
+        await expect(collectReceipt(played(3), launch, agreement)).rejects.toThrow('Incomplete court roster');
+        await expect(collectReceipt(played(3), { ...launch, grants: grants.slice(1) }, party)).rejects.toThrow('outside this court');
+        await expect(collectReceipt(recorded({}), launch, { ...party, capacity: 3 })).rejects.toThrow('Incomplete court roster');
+    });
+
+    it('ranks exactly the players of the list also where a match may have fewer than the court', async () => {
         const { standings: [, second, third] } = value;
+        const party = { ...agreement, minimumPlayers: 2 };
         const reports = record.reports.map(({ seat }) => ({ seat, value: { standings: [second, third] } }));
-        await expect(collectReceipt(recorded({ reports }), launch, { ...agreement, minimumPlayers: 2 })).rejects.toThrow('every player');
+        await expect(collectReceipt(recorded({ reports }), launch, party)).rejects.toThrow('every player');
+        const seats = record.seats.slice(0, 2);
+        const unseated = record.reports.slice(0, 2).map(({ seat }) => ({ seat, value: { standings: [second, third] } }));
+        await expect(collectReceipt(recorded({ seats, reports: unseated }), launch, party)).rejects.toThrow('every player');
     });
 
     it('reads the source that the settings name, whatever the other one holds', async () => {

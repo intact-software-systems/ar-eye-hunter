@@ -11307,9 +11307,9 @@ components:
           description: >-
             Opens a list for the players present now, or returns the current list when it has this id and rules id. A new
             id replaces the current list once that has a result or none of its seats is present. In the court room of an
-            event, only the list whose id is `eventRoom.destination.matchId` opens, and only while every one of the
-            court's `maxMembers` players is present. Another id is refused as `another-match`, a missing player as
-            `players-missing`.
+            event, only the list whose id is `eventRoom.destination.matchId` opens, and only while at least
+            `eventRoom.destination.minimumPlayers` of the court's players are present, or all `maxMembers` of them when the
+            court names no minimum. Another id is refused as `another-match`, too few players as `players-missing`.
           properties:
             action: { type: string, const: open }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
