@@ -41,7 +41,7 @@ export const catalogue = [
         ...checkers,
         category: 'Strategy',
         duration: '15–30 min',
-        help: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersHelp })),
+        help: lazy(async () => ({ default: (await import('./checkers/checkers-help.tsx')).CheckersHelp })),
         load: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersGame })),
         friend: lazy(async () => ({ default: (await import('./checkers/friend-match.tsx')).FriendMatch }))
     },

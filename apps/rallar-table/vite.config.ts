@@ -54,6 +54,7 @@ export default defineConfig({
             writeFileSync(worker, 'const tableRelease=' + manifest + ';\n' + readFileSync(worker, 'utf8'));
         }
     }],
+    build: { rolldownOptions: { input: ['index.html', 'checkers-watch.html'] } },
     worker: {
         rolldownOptions: {
             output: {

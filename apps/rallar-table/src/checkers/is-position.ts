@@ -1,4 +1,6 @@
-import type { Position } from './checkers.ts';
+import type { Piece, Position } from './checkers.ts';
+
+const pieces: readonly Piece[] = ['red', 'ivory', 'redKing', 'ivoryKing'];
 
 function isSquare(value: unknown): value is string {
     return typeof value === 'string' && /^[a-h][1-8]$/.test(value) &&
@@ -6,6 +8,11 @@ function isSquare(value: unknown): value is string {
 }
 export function isPath(value: unknown): value is readonly string[] {
     return Array.isArray(value) && value.length >= 2 && value.length <= 13 && value.every(isSquare);
+}
+/** Squares that pieces can stand on, each with its piece. */
+export function isBoard(value: unknown): value is Readonly<Record<string, Piece>> {
+    return !!value && typeof value === 'object' && !Array.isArray(value) &&
+        Object.entries(value).every(([square, piece]) => isSquare(square) && pieces.includes(piece));
 }
 export function isPosition(value: unknown): value is Position {
     if (
@@ -21,7 +28,7 @@ export function isPosition(value: unknown): value is Position {
         return false;
     }
     if (
-        !board || typeof board !== 'object' || Array.isArray(board) || !occurrences ||
+        !isBoard(board) || !occurrences ||
         typeof occurrences !== 'object' || Array.isArray(occurrences)
     ) {
         return false;
@@ -35,7 +42,5 @@ export function isPosition(value: unknown): value is Position {
             return false;
         }
     }
-    return Object.entries(board).every(([key, piece]) =>
-        isSquare(key) && ['red', 'ivory', 'redKing', 'ivoryKing'].includes(piece)
-    ) && Object.values(occurrences).every((count) => Number.isInteger(count) && count > 0 && count <= 3);
+    return Object.values(occurrences).every((count) => Number.isInteger(count) && count > 0 && count <= 3);
 }
