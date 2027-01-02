@@ -1,3 +1,4 @@
+import type { RallarMessageHandle } from '@shared-web/browser/rallar.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -6,7 +7,7 @@ export const TRY_MS = 5_000;
 
 interface WantedMessage {
     readonly key: string;
-    send(): Promise<unknown>;
+    send(): Promise<RallarMessageHandle>;
 }
 
 /** Sends a message at once, and again every few seconds for as long as the show does not have it. */

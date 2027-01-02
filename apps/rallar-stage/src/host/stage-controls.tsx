@@ -52,14 +52,12 @@ export function StageControls({ stage, hosted, present, isDisabled }: StageContr
                 </>
             )}
             {scene.kind === 'guest' && (
-                <>
-                    <p role="status">{toGuestStatus(scene, present)}</p>
-                    <div className="actions">
-                        <button type="button" disabled={isDisabled} onClick={() => step(takeStageBack)}>
-                            Take the stage back
-                        </button>
-                    </div>
-                </>
+                <GuestControls
+                    guest={scene}
+                    isAway={present?.every(({ principalId }) => principalId !== scene.principalId) ?? false}
+                    isDisabled={isDisabled}
+                    takeBack={() => step(takeStageBack)}
+                />
             )}
             {/* Hidden and not removed, so that what the host has written so far stays. */}
             <div className="next" hidden={isTakenUp(scene)}>
@@ -81,10 +79,26 @@ export function StageControls({ stage, hosted, present, isDisabled }: StageContr
     );
 }
 
-function toGuestStatus({ principalId, name }: GuestScene, present: StageControlsProps['present']): string {
-    return present?.every((guest) => guest.principalId !== principalId)
-        ? `${name} is away. Wait a moment, or take the stage back.`
-        : `What ${name} sends goes straight to everyone.`;
+interface GuestControlsProps {
+    readonly guest: GuestScene;
+    readonly isAway: boolean;
+    readonly isDisabled: boolean;
+    takeBack(): void;
+}
+
+function GuestControls({ guest: { name }, isAway, isDisabled, takeBack }: GuestControlsProps) {
+    return (
+        <>
+            <p role="status">
+                {isAway
+                    ? `${name} is away. Wait a moment, or take the stage back.`
+                    : `What ${name} sends goes straight to everyone.`}
+            </p>
+            <div className="actions">
+                <button type="button" disabled={isDisabled} onClick={takeBack}>Take the stage back</button>
+            </div>
+        </>
+    );
 }
 
 function toScreenText(scene: Scene): string {

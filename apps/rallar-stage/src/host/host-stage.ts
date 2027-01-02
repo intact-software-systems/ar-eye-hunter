@@ -263,13 +263,13 @@ export class HostStage {
             return;
         }
         // A member who cannot be served must hold up neither the others nor the invitation.
-        this.isRoomBehind = await this.isBehindAfter(() =>
-            settleAll([this.correctRights(room), this.renewInvitation(room)])
-        );
+        this.isRoomBehind = await this.isBehindAfter(async () => {
+            await settleAll([this.correctRights(room), this.renewInvitation(room)]);
+        });
         this.publishState();
     }
 
-    private async isBehindAfter(work: () => Promise<unknown>): Promise<boolean> {
+    private async isBehindAfter(work: () => Promise<void>): Promise<boolean> {
         try {
             await work();
             return false;
