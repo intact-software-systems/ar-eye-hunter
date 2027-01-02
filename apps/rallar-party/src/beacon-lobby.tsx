@@ -1,4 +1,5 @@
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 
 import { beaconAliases } from '../beacon-protocol.ts';
 import type { BeaconCourse } from '../public-description.ts';
@@ -6,25 +7,18 @@ import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconWarmup } from './beacon-input.tsx';
 import { beaconText } from './beacon-language.ts';
 
-/** Who is in the room, as this page sees it. */
-export interface BeaconRoomPeople {
-    /** The present players in the order in which a start seats them. */
-    readonly playerIds: readonly string[];
-    readonly ownId: string | undefined;
-    readonly isWatching: boolean;
-}
-
 interface BeaconLobbyProps extends Pick<RoomMatch, 'view' | 'start'> {
-    readonly people: BeaconRoomPeople;
+    readonly people: RoomPeople | undefined;
+    readonly ownId: string | undefined;
     readonly course: BeaconCourse;
     readonly isCourt: boolean;
     readonly language: BeaconLanguage;
 }
 
 /** Before a race: who is here, the warm-up and the start. */
-export function BeaconLobby({ view, start, people, course, isCourt, language }: BeaconLobbyProps) {
+export function BeaconLobby({ view, start, people, ownId, course, isCourt, language }: BeaconLobbyProps) {
     const text = beaconText[language];
-    const { playerIds, ownId, isWatching } = people;
+    const { playerIds, isWatching } = people ?? { playerIds: [], isWatching: false };
     return (
         <>
             <p>{isCourt ? text.court : text.private}</p>

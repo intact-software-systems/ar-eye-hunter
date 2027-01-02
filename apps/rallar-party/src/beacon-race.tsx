@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -11,14 +12,17 @@ import { courseNames, type BeaconCourse } from '../public-description.ts';
 import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconHeat } from './beacon-heat.tsx';
 import { beaconText } from './beacon-language.ts';
-import { BeaconLobby, type BeaconRoomPeople } from './beacon-lobby.tsx';
+import { BeaconLobby } from './beacon-lobby.tsx';
 import { replayBeaconRace, type BeaconRaceReplay } from './replay-beacon-race.ts';
-import { canAddBeaconMove } from './use-due-beacon-move.ts';
+import { toDueMoveNotices } from './use-due-move.ts';
 import { useServerTimePassed } from './use-server-time-passed.ts';
 
 export interface BeaconRoomProps extends RoomMatch {
     readonly roomRef: GroupRef;
-    readonly people: BeaconRoomPeople;
+    /** Undefined while the page does not know its room or the server's time. */
+    readonly people: RoomPeople | undefined;
+    /** This page's own guest. Undefined once the seat ended. */
+    readonly ownId: string | undefined;
     readonly course: BeaconCourse;
     /** A court plays one race. Another room plays again. */
     readonly isCourt: boolean;
@@ -58,7 +62,6 @@ export function BeaconRoom(room: BeaconRoomProps) {
     );
 }
 
-/** The page sends its score by itself, so the player hears of a move only when it is late or refused for good. */
 function BeaconNotices({ view, reconnect, seatEnd, language }: BeaconRoomProps) {
     const text = beaconText[language];
     const words: RoomMatchWords = {
@@ -70,12 +73,7 @@ function BeaconNotices({ view, reconnect, seatEnd, language }: BeaconRoomProps) 
             disputed: text.disputed
         }
     };
-    const notable = {
-        ...view,
-        ownMove: view.ownMove === 'sending' ? null : view.ownMove,
-        refusal: view.refusal === 'number-conflict' ? null : view.refusal
-    };
-    return <RoomMatchNotices view={notable} reconnect={reconnect} seatEnd={seatEnd} words={words} />;
+    return <RoomMatchNotices view={toDueMoveNotices(view)} reconnect={reconnect} seatEnd={seatEnd} words={words} />;
 }
 
 interface RaceStatusProps {
@@ -107,11 +105,11 @@ interface BeaconRaceProps {
 }
 
 function BeaconRace({ room, list, race }: BeaconRaceProps) {
-    const { view, people, isCourt, language, playAgain } = room;
+    const { view, people, ownId, isCourt, language, playAgain } = room;
     const text = beaconText[language];
     return (
         <>
-            {view.seat === null && people.ownId && (
+            {view.seat === null && ownId && people && (
                 <p>{people.isWatching ? text.watching : isCourt ? text.late : text.wait}</p>
             )}
             <BeaconHeat key={list.listId + ':' + race.heat.heat} room={room} list={list} race={race} />
@@ -127,13 +125,14 @@ function BeaconRace({ room, list, race }: BeaconRaceProps) {
 function NextHeat({ room: { view, play, language }, race: { heat } }: Pick<BeaconRaceProps, 'room' | 'race'>) {
     const isTimeUp = useServerTimePassed(heat.closes);
     const canEndWithoutScore = useServerTimePassed(heat.endsFrom);
+    const canAddMove = view.status === 'playing' && view.isConnected && view.ownMove === null;
     if (view.seat === null || !isTimeUp || heat.heat === beaconHeatCount) {
         return null;
     }
     return (
         <button
             className="confirm"
-            disabled={!canAddBeaconMove(view) || !heat.closed && !canEndWithoutScore}
+            disabled={!canAddMove || !heat.closed && !canEndWithoutScore}
             onClick={() => play({ kind: 'next', heat: heat.heat })}
         >
             {beaconText[language].next}

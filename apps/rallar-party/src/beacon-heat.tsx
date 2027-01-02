@@ -4,10 +4,11 @@ import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconInput } from './beacon-input.tsx';
 import { beaconText } from './beacon-language.ts';
 import type { BeaconRoomProps } from './beacon-race.tsx';
+import { computeDueBeaconMove } from './compute-due-beacon-move.ts';
 import { useOwnWordCount } from './own-word-count.ts';
 import type { BeaconRaceReplay } from './replay-beacon-race.ts';
 import { useBeaconProgress } from './use-beacon-progress.ts';
-import { useDueBeaconMove } from './use-due-beacon-move.ts';
+import { useDueMove } from './use-due-move.ts';
 import { useRoundTimer } from './use-round-timer.ts';
 import { compareServerTime } from './use-server-time-passed.ts';
 
@@ -32,7 +33,7 @@ export function BeaconHeat({ room, list, race }: BeaconHeatProps) {
         heat: heat.heat,
         ownCount: isRunning && seat !== null ? count : null
     });
-    useDueBeaconMove(room, race, count);
+    useDueMove(room, seat === null ? null : computeDueBeaconMove(race, seat, count));
     const own = players.find((player) => player.seat === seat);
     const others = players.filter((player) => player !== own);
     return (

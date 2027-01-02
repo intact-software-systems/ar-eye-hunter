@@ -3,20 +3,16 @@ import { useMemo } from 'react';
 import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
 import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import { useRoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import { useRoomSnapshot } from '@shared-react/temporary-game/use-room-snapshot.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { toObservedRoomPresence } from '@shared-web/browser/rooms/move-list/host/to-observed-room-presence.ts';
 import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
-import type { GroupSnapshot } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
-import { isGroupSpectator } from '@shared/api/group-spectating.ts';
-import { computePresentRoomPlayers } from '@shared/api/room-move-lists/present-room-players.ts';
 
 import { resolveBeaconCourse } from '../beacon-protocol.ts';
 import { beaconDescription, beaconRulesId, type BeaconCourse } from '../public-description.ts';
 import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { beaconText } from './beacon-language.ts';
-import type { BeaconRoomPeople } from './beacon-lobby.tsx';
 import { BeaconRoom } from './beacon-race.tsx';
 import { computeBeaconRanks } from './replay-beacon-race.ts';
 
@@ -33,17 +29,17 @@ export function BeaconSeat({ seat, language }: BeaconSeatProps) {
         return <p role="status">{gameTranslations[language].checkingSeat}</p>;
     }
     return course
-        ? <SeatedRace seat={seat} language={language} room={room} course={course} />
+        ? <SeatedRace seat={seat} language={language} course={course} />
         : <p role="alert">{beaconText[language].invalid}</p>;
 }
 
 interface SeatedRaceProps extends BeaconSeatProps {
-    readonly room: GroupSnapshot;
     readonly course: BeaconCourse;
 }
 
-function SeatedRace({ seat, language, room, course }: SeatedRaceProps) {
+function SeatedRace({ seat, language, course }: SeatedRaceProps) {
     const match = useRoomMatch(seat, useMemo(() => toBeaconRules(course), [course]));
+    const people = useRoomPeople(seat.roomRef);
     return (
         <>
             {match
@@ -51,7 +47,8 @@ function SeatedRace({ seat, language, room, course }: SeatedRaceProps) {
                     <BeaconRoom
                         {...match}
                         roomRef={seat.roomRef}
-                        people={toBeaconRoomPeople(room)}
+                        people={people}
+                        ownId={rallar.session()?.clientId}
                         course={course}
                         isCourt={!!seat.court}
                         language={language}
@@ -68,16 +65,5 @@ function toBeaconRules(course: BeaconCourse): Omit<RoomMatchRules, 'matchId'> {
         rulesId: beaconRulesId(course),
         minimumPlayers: beaconDescription.minimumPlayers,
         computeRanks: (moves, list) => computeBeaconRanks(course, list, moves)
-    };
-}
-
-function toBeaconRoomPeople(room: GroupSnapshot): BeaconRoomPeople {
-    const ownId = rallar.session()?.clientId;
-    const now = rallar.deadlineAfter(0);
-    const players = now === undefined ? [] : computePresentRoomPlayers(toObservedRoomPresence(room, now), now);
-    return {
-        ownId,
-        playerIds: players.map(({ principalId }) => principalId),
-        isWatching: isGroupSpectator(room.members.find(({ principalId }) => principalId === ownId))
     };
 }

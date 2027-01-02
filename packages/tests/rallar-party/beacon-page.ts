@@ -175,11 +175,8 @@ export class BeaconPage {
             course,
             language,
             isCourt,
-            people: {
-                isWatching,
-                playerIds: this.playerIds,
-                ownId: seatEnd ? undefined : isWatching ? 'watcher' : seat === null ? 'late' : 'guest-' + seat
-            },
+            people: { isWatching, playerIds: this.playerIds },
+            ownId: seatEnd ? undefined : isWatching ? 'watcher' : seat === null ? 'late' : 'guest-' + seat,
             view: {
                 status: 'playing',
                 isConnected: true,
