@@ -1,8 +1,11 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
-import { goGames, type NightGame } from '../public-description.ts';
-import { timeExpired } from '../src/game-night/round.ts';
+import {
+    supportsTurnClock,
+    timeExpired,
+    type NightGame
+} from '../src/game-night/round.ts';
 import { rotatingGames } from '../src/game-night/table-layout.ts';
 import type { Outcome, Seat } from '../src/table-match.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
@@ -22,14 +25,6 @@ interface RoundDecision {
 
 const strictTurnGames: readonly NightGame[] = [
     ...rotatingGames,
-    ...goGames.map(({ id }) => id),
-    'ludo',
-    'chinese-checkers',
-    'backgammon',
-    'dominoes',
-    'chess',
-    'shogi',
-    'xiangqi',
     'mist-patrol',
     'signal-runs',
     'harbor-tiles',
@@ -42,7 +37,7 @@ export function computeRoundAction(
     play: RoundMatch,
     { seat, paused, action, turnDeadline, now }: RoundAction
 ): RoundDecision {
-    if (turnDeadline !== undefined && now >= turnDeadline) {
+    if (supportsTurnClock(play.game) && turnDeadline !== undefined && now >= turnDeadline) {
         return { play: expireTurn(play), interrupted: false };
     }
     const unchanged = { play, interrupted: false };
@@ -82,13 +77,6 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
         case 'night-market':
         case 'ridge-lines':
         case 'harbor-tiles':
-        case 'reversi':
-        case 'ludo':
-        case 'chinese-checkers':
-        case 'go':
-        case 'go-13':
-        case 'go-19':
-        case 'mancala':
             return true;
         default:
             return next.match.position.side !== previous.match.position.side;

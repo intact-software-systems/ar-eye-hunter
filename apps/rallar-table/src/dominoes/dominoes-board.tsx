@@ -1,43 +1,33 @@
 import { usePrivateDraft } from '../local/private-turn.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
-    dominoes,
     legalTurns,
     type Action,
-    type PublicView,
     type Tile,
     type View
 } from './dominoes.ts';
 import './dominoes.css';
 
-interface DominoesBoardProps extends BoardProps<View | PublicView, Action, number> {
-    readonly lastMove?: string;
-}
+type DominoesBoardProps = BoardProps<View, Action, number>;
 
-export function DominoesBoard({ position, lastMove, ...controls }: DominoesBoardProps) {
-    const names = dominoes.colours(2);
-    const reversed = controls.orientation === 1;
+export function DominoesBoard(props: DominoesBoardProps) {
+    const { position, orientation } = props;
+    const reversed = orientation === 1;
     const chain = reversed ? position.chain.toReversed().map(([left, right]): Tile => [right, left]) : position.chain;
     return (
         <div className="bones" role="group" aria-label="Dominoes board">
             <div className="bones-counts">
-                {'hand' in position
-                    ? <span>Opponent · {position.opponentCount}</span>
-                    : position.counts.map((count, index) => <span key={names[index]}>{names[index]} · {count}</span>)}
+                <span>Opponent · {position.opponentCount}</span>
                 <span>Stock · {position.stockCount}</span>
             </div>
             <Chain chain={chain} />
             {reversed && <small>Moves use Ruby’s view. Your left is recorded as right, and your right as left.</small>}
-            {'hand' in position
-                ? <PlayerHand {...controls} position={position} />
-                : <div className="bones-options">{position.result?.reason ?? lastMove}</div>}
+            <PlayerHand {...props} />
         </div>
     );
 }
 
-function PlayerHand(
-    { position, disabled, ended, onTurn, onActionPending, orientation }: BoardProps<View, Action, number>
-) {
+function PlayerHand({ position, disabled, ended, onTurn, onActionPending, orientation }: DominoesBoardProps) {
     const { chain, hand } = position;
     const [{ tile: selection }, save] = usePrivateDraft();
     const selected = selection ? hand.findIndex(([low, high]) => low === selection[0] && high === selection[1]) : -1;

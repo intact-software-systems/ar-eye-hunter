@@ -1,6 +1,8 @@
 import type { ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
 
-import { isEventGame, tableGames, type NightGame } from './public-description.ts';
+import { tableGames } from './public-description.ts';
+
+type TableGame = typeof tableGames[number]['id'];
 
 const dice = 'It rolls dice, and the moves of the players cannot say what the dice show.';
 const deal = 'It shuffles and deals values that the other player may not see.';
@@ -23,18 +25,18 @@ export const gamesBeyondReplay = {
     'word-ferries': deal,
     battleship: 'Each player places a fleet that the other may not see.',
     'mist-patrol': 'Each player moves patrols that the other may not see.'
-} as const satisfies Partial<Record<NightGame, string>>;
+} as const satisfies Partial<Record<TableGame, string>>;
 
-export type ReplayedGame = Exclude<NightGame, keyof typeof gamesBeyondReplay>;
+export type ReplayedGame = Exclude<TableGame, keyof typeof gamesBeyondReplay>;
 
 /** The games of the standalone Game Night, in the order of `tableGames`. */
-export const replayedGames = tableGames.filter((game) => isReplayedGame(game.id)) as readonly Extract<
+export const replayedGames = tableGames.filter(({ id }) => !(id in gamesBeyondReplay)) as readonly Extract<
     typeof tableGames[number],
     { readonly id: ReplayedGame; }
 >[];
 
 export function isReplayedGame(activity: ApiJsonValue | undefined): activity is ReplayedGame {
-    return isEventGame(activity) && !(activity in gamesBeyondReplay);
+    return replayedGames.some(({ id }) => id === activity);
 }
 
 /** Names the rules that both pages replay. The event policy and the move list must agree on it. */

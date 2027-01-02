@@ -1,4 +1,4 @@
-import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { matchesNotation } from '../online/matches-notation.ts';
 import { maximumPlies } from './adjudication.ts';

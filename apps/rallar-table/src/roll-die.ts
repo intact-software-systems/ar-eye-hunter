@@ -7,7 +7,3 @@ export function rollDie(): number {
     while (byte[0] >= 252);
     return 1 + byte[0] % 6;
 }
-
-export function isDie(value: unknown): value is number {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 6;
-}

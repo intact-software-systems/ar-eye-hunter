@@ -1,46 +1,33 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
-import {
-    goGames,
-    isEventGame,
-    nightGames,
-    type NightGame
-} from '../../public-description.ts';
-import type * as Backgammon from '../backgammon/legal-turns.ts';
+import { serverGames } from '../../public-description.ts';
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
-import type * as Chess from '../chess/chess.ts';
-import type * as ChineseCheckers from '../chinese-checkers/chinese-checkers.ts';
-import type * as Dominoes from '../dominoes/dominoes.ts';
 import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
-import type * as Go from '../go/go.ts';
+import {
+    checkersGame,
+    fourInARowGame,
+    hexGame,
+    reversiGame
+} from '../games.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
-import type * as Hnefatafl from '../hnefatafl/hnefatafl.ts';
 import type * as LanternCase from '../lantern-case/lantern-case.ts';
-import type * as Ludo from '../ludo/ludo.ts';
-import type * as Mancala from '../mancala/mancala.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
-import type * as Morris from '../morris/morris.ts';
 import type * as NightMarket from '../night-market/night-market.ts';
 import type * as Reversi from '../reversi/reversi.ts';
 import type * as RidgeLines from '../ridge-lines/ridge-lines.ts';
-import type * as Shogi from '../shogi/shogi.ts';
 import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
-import type * as Xiangqi from '../xiangqi/xiangqi.ts';
-import { courtGames, secondTableGames } from './table-layout.ts';
+import { courtGames, isCourtGame, rotatingGames } from './table-layout.ts';
 
 export interface PublicPositions {
-    readonly backgammon: Backgammon.Position;
-    readonly ludo: Ludo.Position<Seat>;
-    readonly 'chinese-checkers': ChineseCheckers.Position<Seat>;
     readonly 'night-market': NightMarket.Position<Seat>;
     readonly 'ridge-lines': RidgeLines.Position<Seat>;
     readonly 'harbor-tiles': HarborTiles.Position<Seat>;
@@ -49,41 +36,59 @@ export interface PublicPositions {
     readonly 'stigespill-tactical': Stigespill.Position<Seat>;
     readonly 'black-hole': BlackHole.Position;
     readonly checkers: Checkers.Position;
-    readonly xiangqi: Xiangqi.Position;
-    readonly shogi: Shogi.Position;
-    readonly chess: Chess.Position;
-    readonly go: Go.Position;
-    readonly 'go-13': Go.Position;
-    readonly 'go-19': Go.Position;
     readonly hex: Hex.Position;
-    readonly 'nine-mens-morris': Morris.Position;
-    readonly mancala: Mancala.Position;
-    readonly hnefatafl: Hnefatafl.Position;
     readonly reversi: Reversi.Position;
     readonly 'four-in-a-row': FourInARow.Position;
 }
 
-export const activityNames = { ...nightGames, hearts: 'Hearts' } satisfies Record<
-    VisibleMatch['game'] | 'hearts',
+/** The games of Table's own evenings. The standalone Game Night offers `replayedGames`. */
+export const nightGames = {
+    [checkersGame.id]: checkersGame.name,
+    battleship: serverGames.battleship.name,
+    'black-hole': serverGames.blackHole.name,
+    stigespill: serverGames.stigespill.name,
+    'mist-patrol': serverGames.mistPatrol.name,
+    'signal-runs': serverGames.signalRuns.name,
+    'harbor-tiles': serverGames.harborTiles.name,
+    sugoroku: serverGames.sugoroku.name,
+    'stigespill-tactical': serverGames.stigespillTactical.name,
+    'festival-faces': serverGames.festivalFaces.name,
+    'ridge-lines': serverGames.ridgeLines.name,
+    'night-market': serverGames.nightMarket.name,
+    waypoints: serverGames.waypoints.name,
+    'lantern-case': serverGames.lanternCase.name,
+    'word-ferries': serverGames.wordFerries.name,
+    [hexGame.id]: hexGame.name,
+    reversi: reversiGame.name,
+    'four-in-a-row': fourInARowGame.name
+} satisfies Record<
+    | keyof PublicPositions
+    | 'word-ferries'
+    | 'lantern-case'
+    | 'waypoints'
+    | 'festival-faces'
+    | 'battleship'
+    | 'signal-runs'
+    | 'mist-patrol',
     string
 >;
+export const activityNames = { ...nightGames, hearts: 'Hearts' };
+export type NightGame = keyof typeof nightGames;
+
+export function isNightGame(value: unknown): value is NightGame {
+    return typeof value === 'string' && Object.hasOwn(nightGames, value);
+}
 
 export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
-export function clockLabel(game: string, seconds: number, placement: 'label' | 'invitation' | 'lobby' = 'label') {
-    const perShot = game === 'battleship';
-    const scoringReview = goGames.some(({ id }) => id === game);
-    if (placement === 'invitation' && !perShot && !scoringReview) {
-        return 'Each turn lasts ' + seconds + ' seconds, even if you disconnect.';
-    }
-
-    const label = seconds + (perShot ? ' seconds per shot' : ' seconds per turn') +
-        (scoringReview ? ', paused during scoring review' : '');
-    if (placement === 'label') {
-        return label;
-    }
-    return label + (perShot ? '. Setup is untimed.' : '.') + ' The clock runs even if you disconnect.';
+export function supportsTurnClock(game: string) {
+    return rotatingGames.some((entry) => entry === game) ||
+        game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
+        game === 'four-in-a-row' ||
+        game === 'black-hole' ||
+        game === 'stigespill' ||
+        game === 'stigespill-tactical';
 }
 
 export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
@@ -91,7 +96,7 @@ export function nightTitle(game: NightGame, host: string, settings?: Pick<NightT
     if (secondGame) {
         return nightGames[game] + ' + ' + activityNames[secondGame] + ' · ' + host;
     }
-    return nightGames[game] + (timed ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
+    return nightGames[game] + (timed && supportsTurnClock(game) ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
 export interface NightTitle {
@@ -102,19 +107,27 @@ export interface NightTitle {
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
+    const hearts = nightTitle('checkers', '', { timed: false, secondGame: 'hearts' });
+    if (value.startsWith(hearts) && value.length > hearts.length) {
+        return { game: 'checkers', secondGame: 'hearts', host: value.slice(hearts.length), timed: false };
+    }
     for (const game of courtGames) {
-        if (!value.startsWith(nightGames[game])) {
-            continue;
-        }
-        for (const secondGame of secondTableGames) {
+        for (const secondGame of courtGames) {
             const prefix = nightTitle(game, '', { timed: false, secondGame });
             if (game !== secondGame && value.startsWith(prefix) && value.length > prefix.length) {
                 return { game, secondGame, host: value.slice(prefix.length), timed: false };
             }
         }
-        const timedPrefix = nightTitle(game, '', { timed: true });
-        if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
-            return { game, host: value.slice(timedPrefix.length), timed: true };
+    }
+    for (const game of Object.keys(nightGames)) {
+        if (!isNightGame(game)) {
+            continue;
+        }
+        if (supportsTurnClock(game)) {
+            const timedPrefix = nightTitle(game, '', { timed: true });
+            if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
+                return { game, host: value.slice(timedPrefix.length), timed: true };
+            }
         }
         const prefix = nightTitle(game, '');
         if (value.startsWith(prefix) && value.length > prefix.length) {
@@ -126,7 +139,7 @@ export function readNightTitle(value: string): NightTitle | undefined {
 
 export function readRotation(courts: RoomEvent.View['courts'], title: string): readonly NightGame[] {
     const [first, second] = courts.map((court) => court.activity);
-    if (!isEventGame(first) || !isEventGame(second)) {
+    if (!isCourtGame(first) || !isCourtGame(second)) {
         return [];
     }
     if (first !== second) {
@@ -136,7 +149,7 @@ export function readRotation(courts: RoomEvent.View['courts'], title: string): r
     // Table invitation then names the second choice. Room Events enforces the original pair.
     const opening = readNightTitle(title);
     if (
-        opening && isEventGame(opening.secondGame) &&
+        opening && isCourtGame(opening.game) && isCourtGame(opening.secondGame) &&
         (first === opening.game || first === opening.secondGame)
     ) {
         return [opening.game, opening.secondGame];
@@ -153,17 +166,15 @@ interface RoundState {
 }
 
 export type VisibleMatch =
-    | { readonly game: NightGame; readonly match?: never; }
     | {
-        [Game in keyof PublicPositions]: { readonly game: Game; readonly match: Match<PublicPositions[Game]>; };
+        [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
-    | { readonly game: 'lantern-case'; readonly match: Match<LanternCase.View<Seat>>; }
-    | { readonly game: 'word-ferries'; readonly match: Match<WordFerries.View<Seat>>; }
-    | { readonly game: 'waypoints'; readonly match: Match<Waypoints.View<Seat>>; }
-    | { readonly game: 'festival-faces'; readonly match: Match<FestivalFaces.View<Seat>>; }
-    | { readonly game: 'mist-patrol'; readonly match: Match<MistPatrol.View>; }
-    | { readonly game: 'signal-runs'; readonly match: Match<SignalRuns.View<Seat>>; }
-    | { readonly game: 'dominoes'; readonly match: Match<Dominoes.View | Dominoes.PublicView>; }
-    | { readonly game: 'battleship'; readonly match: Match<View | Omit<View, 'fleet'>>; };
+    | { readonly game: 'lantern-case'; readonly match?: Match<LanternCase.View<Seat>>; }
+    | { readonly game: 'word-ferries'; readonly match?: Match<WordFerries.View<Seat>>; }
+    | { readonly game: 'waypoints'; readonly match?: Match<Waypoints.View<Seat>>; }
+    | { readonly game: 'festival-faces'; readonly match?: Match<FestivalFaces.View<Seat>>; }
+    | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }
+    | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }
+    | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };
 
 export type RoundView = RoundState & VisibleMatch;

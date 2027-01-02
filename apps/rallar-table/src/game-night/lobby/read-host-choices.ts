@@ -1,23 +1,23 @@
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import { isEventGame } from '../../../public-description.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import type { GameNightChoices } from '../pending-creation.ts';
-import { nightTitle } from '../round.ts';
-import { matchedNight } from '../table-layout.ts';
+import { isNightGame, nightTitle, supportsTurnClock } from '../round.ts';
+import { isCourtGame, matchedNight } from '../table-layout.ts';
 
 export function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
     const game = match ? gameNightNavigation.matchedGame : form.get('game');
-    if (typeof game !== 'string' || !isEventGame(game)) {
+    if (!isNightGame(game)) {
         return 'Choose an available game.';
     }
-    const timed = match ? matchedNight.timed : !form.get('secondGame') && form.has('timed');
+    const timed = match ? matchedNight.timed : !form.get('secondGame') && supportsTurnClock(game) && form.has('timed');
     const second = String(form.get('secondGame') ?? '');
     const secondGame = second && second !== game ? second : undefined;
     if (
         secondGame !== undefined && (match || !form.has('twoTables') || form.has('computer') ||
-            (!isEventGame(secondGame) && secondGame !== 'hearts'))
+            !isCourtGame(game) ||
+            (!isCourtGame(secondGame) && !(secondGame === 'hearts' && game === 'checkers')))
     ) {
         return 'Choose supported games for two human tables.';
     }

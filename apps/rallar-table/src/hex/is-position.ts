@@ -4,7 +4,6 @@ import { matchesOutcome } from '../online/matches-outcome.ts';
 import {
     coordinate,
     hex,
-    isSwapAvailable,
     size,
     type Action,
     type Position
@@ -17,13 +16,6 @@ export function isAction(value: unknown): value is Action {
         (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < cells.size);
 }
 
-export function toHexAction(move: string, before: Position): Action | undefined {
-    if (isSwapAvailable(before) && move === hex.describe('swap', before)) {
-        return 'swap';
-    }
-    return cells.get(move);
-}
-
 // Replaying the short, public move list also proves the swap window and the first winning turn.
 export function isPosition(value: unknown, history: readonly string[]): value is Position {
     if (
@@ -34,12 +26,9 @@ export function isPosition(value: unknown, history: readonly string[]): value is
     }
     let expected = hex.initial();
     for (const move of history) {
-        const action = toHexAction(move, expected);
-        if (action === undefined) {
-            return false;
-        }
+        const action = cells.get(move) ?? 'swap';
         const next = hex.apply(expected, action).right;
-        if (!next) {
+        if (!next || hex.describe(action, expected, next) !== move) {
             return false;
         }
         expected = next;

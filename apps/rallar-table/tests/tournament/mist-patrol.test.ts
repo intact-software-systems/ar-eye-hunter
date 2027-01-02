@@ -15,7 +15,6 @@ import {
 import { decodeTournamentSnapshot } from '../../server/tournament/decode-tournament-snapshot.ts';
 import { RoundBoard } from '../../src/game-night/round-table.tsx';
 import { GameBoard } from '../../src/tournament/game-board.tsx';
-import { mistPatrolActions } from './replay/party-actions.ts';
 
 const entrants = [1, 2].map((id) => ({
     id,
@@ -44,7 +43,19 @@ test('private orders replay legally after restart and public boards never includ
     const first = computeCup(called, { ...pair, type: 'ready', seat: 0 }, access).right!;
     expect(toCupView(first, second).assignments[0].view.match).toBeUndefined();
     let cup = computeCup(first, { ...pair, type: 'ready', seat: 1 }, second).right!;
-    for (const [revision, action] of mistPatrolActions.entries()) {
+    const actions = [
+        'deploy LRT',
+        'deploy TLR',
+        'step A1 A2',
+        'step B5 B4',
+        'step A2 A3',
+        'step B4 B5',
+        'step C1 C2',
+        'step B5 B4',
+        'step C2 C3',
+        'step B4 B5'
+    ];
+    for (const [revision, action] of actions.entries()) {
         const seat = revision % 2 ? 1 : 0;
         const next = computeCup(cup, { ...pair, type: 'turn', seat, id: '300/1/1', revision, action }, seat ? second : access);
         assert(next.right);

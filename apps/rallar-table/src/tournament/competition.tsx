@@ -1,4 +1,4 @@
-import { nightGames } from '../../public-description.ts';
+import { nightGames } from '../game-night/round.ts';
 import {
     alternateGame,
     gameFor,

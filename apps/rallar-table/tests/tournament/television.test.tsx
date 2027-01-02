@@ -105,72 +105,12 @@ test('a completed draw counts toward progress and the next mixed round announces
     expect(display).toContain('Next · Player 3 vs Player 1 · Checkers');
 });
 
-const blackHoleDraw = { winner: 'draw', reason: 'A1 · Red 1 · Blue 1. Equal sums.' } as const;
-const repetition = { winner: 'draw', reason: 'Position repeated three times.' } as const;
-const fullBoard = { winner: 'draw', reason: 'Full board' } as const;
-const tiedBoards = [
-    {
-        title: 'Black Hole',
-        game: 'black-hole',
-        match: {
-            result: blackHoleDraw,
-            id: '6/1/1',
-            history: [],
-            revision: 20,
-            position: {
-                board: [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10],
-                side: 1,
-                last: 20,
-                next: 10,
-                result: blackHoleDraw
-            }
-        }
-    },
-    {
-        title: 'Checkers',
-        game: 'checkers',
-        match: {
-            result: repetition,
-            id: '6/1/1',
-            history: [],
-            revision: 36,
-            position: {
-                board: { a1: 'redKing', h8: 'ivoryKing' },
-                side: 0,
-                quiet: 8,
-                occurrences: { '0:a1:redKing,h8:ivoryKing': 3 },
-                result: repetition
-            }
-        }
-    },
-    {
-        title: 'Four in a Row',
-        game: 'four-in-a-row',
-        match: {
-            result: fullBoard,
-            id: '6/1/1',
-            history: [],
-            revision: 42,
-            position: {
-                columns: [
-                    [1, 0, 0, 1, 1, 1],
-                    [0, 1, 1, 0, 0, 1],
-                    [0, 1, 0, 0, 1, 0],
-                    [0, 1, 1, 1, 0, 1],
-                    [1, 0, 0, 0, 1, 1],
-                    [0, 0, 1, 0, 1, 1],
-                    [0, 0, 1, 0, 1, 0]
-                ],
-                side: 0,
-                result: fullBoard
-            }
-        }
-    }
-] as const;
-
-test.each(tiedBoards)('Auto shows the tied $title board for twelve seconds across TV polls', async ({ title, ...board }) => {
+test('Auto shows the last tied Black Hole board once, then returns to joint champions across TV polls', async () => {
     const draw = createDraw([1, 2], 'round-robin').right!;
     const completed = computeDraw(draw, { slot: 1, attempt: 1, outcome: 'draw' }).right!;
+    const result = { winner: 'draw', reason: 'A1 · Red 1 · Blue 1. Equal sums.' } as const;
+    const board = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10];
+    const position = { board, side: 1, last: 20, next: 10, result } as const;
     const finish: AssignmentView = {
         table: 1,
         slot: 1,
@@ -181,11 +121,12 @@ test.each(tiedBoards)('Auto shows the tied $title board for twelve seconds acros
         allowed: [],
         ready: [0, 1],
         view: {
-            ...board,
+            game: 'black-hole',
             ready: 2,
             seat: null,
             paused: false,
-            interrupted: false
+            interrupted: false,
+            match: { id: '6/1/1', position, revision: 20, result, history: [] }
         }
     };
     const screen: TournamentScreen = {
@@ -201,35 +142,27 @@ test.each(tiedBoards)('Auto shows the tied $title board for twelve seconds acros
             stations: [1],
             entrants: [],
             preview: null,
-            cup: { game: board.game, mixedGames: false, tableCount: 1, draw: completed, assignments: [], finishes: [finish] }
+            cup: { game: 'black-hole', mixedGames: false, tableCount: 1, draw: completed, assignments: [], finishes: [finish] }
         }
     };
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const container = document.createElement('div');
     const root = createRoot(container);
-    const selector = '[aria-label="' + title + ' board"]';
     try {
         await act(async () => root.render(<Television screen={screen} />));
-        expect(container.querySelector(selector)).not.toBeNull();
-        if (board.game === 'black-hole') {
-            expect(container.textContent).toContain('Around A1');
-        }
-        expect(container.querySelector(selector + ' button:not([disabled])')).toBeNull();
-        let elapsed = 0;
-        for (const milliseconds of [6000, 5999, 1, 4000]) {
-            elapsed += milliseconds;
+        expect(container.textContent).toContain('Around A1');
+        for (let second = 1; second <= 16; second++) {
             await act(async () => {
-                vi.advanceTimersByTime(milliseconds);
+                vi.advanceTimersByTime(1000);
                 root.render(<Television screen={structuredClone(screen)} />);
             });
-            expect(!!container.querySelector(selector)).toBe(elapsed < 12000);
         }
         expect(container.textContent).toContain('Joint champions · Player 1, Player 2');
         expect(container.textContent).toContain('Championship points');
-        expect(container.querySelector(selector)).toBeNull();
+        expect(container.textContent).not.toContain('Around A1');
         await act(async () => root.render(<Television screen={{ ...screen, mode: 1 }} />));
-        expect(container.querySelector(selector)).not.toBeNull();
+        expect(container.textContent).toContain('Around A1');
         await act(async () => root.render(<Television screen={screen} />));
         expect(container.textContent).toContain('Joint champions');
     }

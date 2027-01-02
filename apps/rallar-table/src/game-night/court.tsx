@@ -6,8 +6,8 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { heartsCourt } from '../../../rallar-cards/public-description.ts';
-import { nightGames, type NightGame } from '../../public-description.ts';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
+import { nightGames, type NightGame } from './round.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {
@@ -24,10 +24,10 @@ export function Court({ view, game, rotation = [], event, index, selection, sele
     const [interrupted, setInterrupted] = useState(false);
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
-    if (court.activity === heartsCourt.id) {
+    if (court.activity === 'hearts') {
         return <DestinationCourt {...actions} destination={heartsCourt} event={event} view={view} index={index} />;
     }
-    const fixed = view.courts.some((c) => c.activity === heartsCourt.id);
+    const fixed = view.courts.some((c) => c.activity === 'hearts');
     const occupied = capacity - availableSeats;
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;

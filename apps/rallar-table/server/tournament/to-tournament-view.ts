@@ -1,16 +1,11 @@
 import { toParticipantCode } from '../../../../packages/shared/api/room-events/to-participant-code.ts';
-import type { NightGame } from '../../public-description.ts';
+import type { NightGame } from '../../src/game-night/round.ts';
 import type { CupAttempt } from '../../src/tournament/cup.ts';
 import { entrantLabel } from '../../src/tournament/entrant-label.ts';
 import type { TournamentView } from '../../src/tournament/roster.ts';
 import type { ScreenMode } from '../../src/tournament/screen.ts';
 import type { LiveStation } from '../../src/tournament/station-view.ts';
-import {
-    createCup,
-    toCupView,
-    type Cup,
-    type CupAccess
-} from './cup.ts';
+import { createCup, toCupView, type Cup, type CupAccess } from './cup.ts';
 
 interface TournamentProjection {
     readonly game: NightGame;

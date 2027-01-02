@@ -5,9 +5,9 @@ import {
     clickSquare,
     createInvitation,
     play,
-    register
+    register,
+    wonCheckersGame
 } from '../../../../apps/rallar-table/browser/players.ts';
-import { wonCheckersGame } from '../../../../apps/rallar-table/fixtures/won-checkers-game.ts';
 import { asPlayer } from '../as-player.ts';
 import { SEATED_WITHIN_MS, toAccountAddress, type GameRoom, type GameTurn, type GatherRoomInput } from './game-room.ts';
 

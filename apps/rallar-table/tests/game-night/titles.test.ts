@@ -7,9 +7,6 @@ import { startTable } from './round-table.ts';
 
 const openings = [
     { game: 'hex', illegal: 'swap', action: 58, notation: 'D6' },
-    { game: 'nine-mens-morris', illegal: { from: null, to: 0, remove: 1 }, action: { from: null, to: 0, remove: null }, notation: 'a7' },
-    { game: 'hnefatafl', illegal: { from: 56, to: 46 }, action: { from: 56, to: 45 }, notation: 'b6–b7' },
-    { game: 'mancala', illegal: 7, action: 0, notation: 'Pit 1' },
     { game: 'reversi', illegal: 'a1', action: 'c4', notation: 'c4' },
     { game: 'four-in-a-row', illegal: 7, action: 3, notation: '4' }
 ] as const;
@@ -62,7 +59,7 @@ it('opens mixed invitations with distinct games in either court order and preser
         timed: false,
         host: 'Bo'
     });
-    expect(readNightTitle('Hearts + Festival Faces · Bo')).toBeUndefined();
-    expect(readNightTitle('Festival Faces + Hearts (30s) · Bo')).toBeUndefined();
+    expect(readNightTitle('Checkers + Hearts · Bo')).toMatchObject({ secondGame: 'hearts' });
+    expect(readNightTitle('Festival Faces + Hearts · Bo')).toBeUndefined();
     expect(readNightTitle('Festival Faces + Festival Faces · Bo')).toBeUndefined();
 });

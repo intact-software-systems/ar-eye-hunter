@@ -1,8 +1,9 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import type { NightGame } from '../../public-description.ts';
+import type { NightGame } from '../../src/game-night/round.ts';
 import {
     gameFor,
+    isCupGame,
     type AssignmentView,
     type CupAssignment,
     type CupCommand,
@@ -55,6 +56,9 @@ interface DigitalAction {
 }
 
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
+    if (!isCupGame(game)) {
+        return Either.ofLeft('Choose a game that supports Tournament Night.');
+    }
     if (!tables.includes(tableCount)) {
         return Either.ofLeft('Choose one or two tables.');
     }
@@ -132,6 +136,9 @@ function playDigital({ cup, assignment, command, access }: DigitalAction): Eithe
     const { winner } = next.match.result;
     const outcome = winner === 'draw' ? winner : players[winner];
     const released = releaseAssignment(cup, assignment, outcome);
+    if (next.game === 'checkers' || next.game === 'four-in-a-row') {
+        return released;
+    }
     const { play: _play, ...details } = assignment;
     const finish: AssignmentView = {
         ...details,

@@ -4,7 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import { nightGames, type NightGame } from '../../rallar-table/public-description.ts';
+import type { ReplayedGame } from '../../rallar-table/replayed-games.ts';
+import { activityNames } from '../night-activities.ts';
 import {
     host,
     join,
@@ -12,8 +13,8 @@ import {
     takeSeat
 } from './evening.ts';
 
-async function openTable(page: Page, guest: Page, game: NightGame) {
-    const name = nightGames[game];
+async function openTable(page: Page, guest: Page, game: ReplayedGame) {
+    const name = activityNames[game];
     await host(page, game);
     await page.getByText('Invite players').click();
     await join(guest, await page.getByLabel('Private link').inputValue(), 'Bea');

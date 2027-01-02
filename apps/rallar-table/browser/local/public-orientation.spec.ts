@@ -5,11 +5,12 @@ import {
 } from '@playwright/test';
 import sharp from 'sharp';
 
-import { forcedPassOpening } from '../../fixtures/forced-pass-opening.ts';
 import { readyBeforeKeyboardMove, startOrientedGame } from './start-oriented-game.ts';
 
 const portrait = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
+/** White plays f8, after which Black has to pass. */
+const forcedPassOpening = ['e6', 'f6', 'c4', 'e7', 'e8', 'd8', 'g6', 'f8'];
 test.use({ hasTouch: true, viewport: portrait });
 
 for (const rendering of ['canvas', 'flat'] as const) {

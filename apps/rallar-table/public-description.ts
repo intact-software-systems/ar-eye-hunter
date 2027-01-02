@@ -1,5 +1,3 @@
-import type { ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
-
 import {
     backgammonGame,
     checkersGame,
@@ -68,6 +66,7 @@ export const serverGames = {
 export const goGames = [serverGames.go, serverGames.go13, serverGames.go19] as const;
 export const stigespillGames = [serverGames.stigespill, serverGames.stigespillTactical] as const;
 
+/** Every game that Table offers. */
 export const tableGames = [
     checkersGame,
     serverGames.battleship,
@@ -99,12 +98,3 @@ export const tableGames = [
     xiangqiGame,
     ...goGames
 ] as const;
-
-export const nightGames = Object.fromEntries(tableGames.map(({ id, name }) => [id, name])) as {
-    [Game in typeof tableGames[number] as Game['id']]: Game['name'];
-};
-export type NightGame = keyof typeof nightGames;
-
-export function isEventGame(activity: ApiJsonValue | undefined): activity is NightGame {
-    return tableGames.some(({ id }) => id === activity);
-}

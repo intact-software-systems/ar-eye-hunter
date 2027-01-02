@@ -1,21 +1,8 @@
-import { Either } from '../../../../packages/shared/resilience/Either.ts';
-
+import { Either } from '@shared/resilience/Either.ts';
 import { backgammonGame } from '../games.ts';
 import { rollDie } from '../roll-die.ts';
-import type {
-    Outcome,
-    Seat,
-    TableRules
-} from '../table-match.ts';
-import {
-    bar,
-    legalTurns,
-    off,
-    playStep,
-    sameStep,
-    type Action,
-    type Position
-} from './legal-turns.ts';
+import type { Outcome, Seat, TableRules } from '../table-match.ts';
+import { bar, legalTurns, off, playStep, sameStep, type Action, type Position } from './legal-turns.ts';
 
 export const colours = ['Ivory', 'Onyx'] as const;
 

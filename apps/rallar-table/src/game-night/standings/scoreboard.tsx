@@ -1,20 +1,12 @@
-import {
-    useCallback,
-    useEffect,
-    useState
-} from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-import {
-    isEventGame,
-    nightGames,
-    type NightGame
-} from '../../../public-description.ts';
 import { requestTable } from '../../party/request-table.ts';
 import { Broadcast } from '../round-table.tsx';
-import { activityNames } from '../round.ts';
+import { activityNames, nightGames, type NightGame } from '../round.ts';
+import { isCourtGame } from '../table-layout.ts';
 import type { EveningStandings, Standing } from './standings.ts';
 import './scoreboard.css';
 
@@ -39,14 +31,14 @@ export function TvView({ view, game, event, exit }: TvViewProps) {
                     <section key={groupId + ':' + occurrence} aria-label={'Table ' + (index + 1)}>
                         <h2>
                             Table {index + 1}
-                            {(isEventGame(activity) || activity === 'hearts') && ' · ' + activityNames[activity]}
+                            {(isCourtGame(activity) || activity === 'hearts') && ' · ' + activityNames[activity]}
                             {capacity === 1 && ' · Computer'}
                         </h2>
                         {activity === 'hearts' ? <p>Private game in Cards</p> : availableSeats === capacity
                             ? <p>Waiting for players</p>
                             : (
                                 <Broadcast
-                                    game={isEventGame(activity) ? activity : game}
+                                    game={isCourtGame(activity) ? activity : game}
                                     lobbyId={view.lobby.groupId}
                                     groupId={groupId}
                                     occurrence={occurrence}

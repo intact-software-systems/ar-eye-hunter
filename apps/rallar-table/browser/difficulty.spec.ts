@@ -4,7 +4,6 @@ import {
     type Page
 } from '@playwright/test';
 
-import { playDiceTurn } from './game-night/race-turns.ts';
 import { observeComputer } from './private-views.ts';
 
 test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
@@ -43,7 +42,7 @@ for (const level of ['Beginner', 'Expert']) {
                 await expect(humanTurn).toBeVisible();
                 const onyxStarts = await history.count() === 0;
                 if (onyxStarts) {
-                    await playDiceTurn(page, 'backgammon');
+                    await playBackgammonTurn(page);
                 }
                 await expect(history.nth(onyxStarts ? 1 : 0)).toHaveText(/^[1-6]-[1-6] /);
             }
@@ -113,6 +112,19 @@ async function chooseDifficulty(page: Page, game: string, level: string) {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.getByRole('button', { name: level }).tap();
+}
+
+async function playBackgammonTurn(page: Page) {
+    const available = page.getByRole('button', { name: / available$/ }).first();
+    if (await page.getByRole('button', { name: 'Pass available' }).isVisible()) {
+        await available.press('Enter');
+        return;
+    }
+    do {
+        await available.press('Enter');
+        await available.press('Enter');
+    }
+    while (await page.getByRole('button', { name: 'Reset turn' }).isVisible());
 }
 
 async function reopenSavedSetup(page: Page, game: string, level: string) {

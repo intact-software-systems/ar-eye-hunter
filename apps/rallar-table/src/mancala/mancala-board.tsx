@@ -12,12 +12,8 @@ import {
 } from './mancala.ts';
 import './mancala.css';
 
-interface MancalaBoardProps extends BoardProps<Position, number> {
-    readonly watching?: boolean;
-}
-
 export function MancalaBoard(
-    { position, seat, orientation = seat, disabled, ended, onTurn, watching }: MancalaBoardProps
+    { position, seat, orientation = seat, disabled, ended, onTurn }: BoardProps<Position, number>
 ) {
     const top = orientation === 0 ? 1 : 0;
     const available = disabled ? [] : legalTurns(position);
@@ -61,7 +57,7 @@ export function MancalaBoard(
             </div>
             {!position.result && <p aria-live="polite">{toScore(position.board)}</p>}
             {!ended && !disabled && <p>Choose a pit in your row · {direction}</p>}
-            {!watching && !ended && disabled && seat === orientation && <p>Your store is on the right →</p>}
+            {!ended && disabled && seat === orientation && <p>Your store is on the right →</p>}
         </div>
     );
 }

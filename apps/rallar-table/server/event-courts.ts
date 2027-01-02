@@ -1,21 +1,17 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
+import { socketOpen, type TableSocket } from './table-socket.ts';
 
-import { isEventGame, type NightGame } from '../public-description.ts';
 import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
-import { turnSeconds } from '../src/game-night/round.ts';
+import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
+import { isCourtGame } from '../src/game-night/table-layout.ts';
 import type { TournamentReply } from '../src/tournament/roster.ts';
 import { EveningScores } from './evening-scores.ts';
 import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';
 import { TableRound } from './table-round.ts';
-import { socketOpen, type TableSocket } from './table-socket.ts';
 import { Tournament } from './tournament/tournament.ts';
-import {
-    readTableEvent,
-    verifyRound,
-    type LobbyAccess
-} from './verify-round.ts';
+import { readTableEvent, verifyRound, type LobbyAccess } from './verify-round.ts';
 
 export namespace EventCourts {
     export interface Dependencies {
@@ -94,7 +90,7 @@ export class EventCourts {
                 const round = lobby.courts.get(groupId);
                 const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
                 return {
-                    ...((isEventGame(activity) || activity === 'hearts') && { activity }),
+                    ...((isCourtGame(activity) || activity === 'hearts') && { activity }),
                     computer: capacity === 1,
                     view: occupied ? round.publicView() : null
                 };
@@ -182,7 +178,7 @@ export class EventCourts {
                 new TableRound({
                     ...this.dependencies,
                     scores,
-                    game: isEventGame(activity) ? activity : game,
+                    game: isCourtGame(activity) ? activity : game,
                     timed,
                     capacity,
                     occurrence,

@@ -9,7 +9,8 @@ import * as Dominoes from '../src/dominoes/choose-turn.ts';
 import {
     createDominoes,
     dominoes,
-    toOpening
+    type Position,
+    type Tile
 } from '../src/dominoes/dominoes.ts';
 import type { PartyGame } from '../src/party/party-game.ts';
 import type {
@@ -60,7 +61,13 @@ it.each([0, 1] as const)('targets corners or central shipping lanes independentl
 
 it.each([0, 1] as const)('chooses distinct placements without knowing the rival hand or stock for seat %i', (seat) => {
     const rules = createDominoes(createSeededRandom(seat === 0 ? 5 : 23));
-    const { deal } = rules.initial();
+    const start = rules.initial();
+    const deal = [...start.hands.flat(), ...start.stock];
+    const toOpening = (tiles: readonly Tile[]): Position => ({
+        ...start,
+        hands: [tiles.slice(0, 7), tiles.slice(7, 14)],
+        stock: tiles.slice(14)
+    });
     const rival = seat === 0 ? 7 : 1;
     const swapped = deal.with(rival, deal[14]).with(14, deal[rival]);
     const choices = [];

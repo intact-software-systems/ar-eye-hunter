@@ -10,7 +10,6 @@ import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared
 import { coordinate } from '../../src/battleship/fleet.ts';
 import type { Seat } from '../../src/table-match.ts';
 import { deployFleet, type Deployment } from '../battleship/deploy-fleet.ts';
-import { takeMatchedSeats } from './gathering/take-matched-seats.ts';
 import {
     copyInvitation,
     createGameNight,
@@ -20,7 +19,6 @@ import {
     releaseTable,
     takeSeat
 } from './guest-lobby.ts';
-import { pairDisplay } from './pair-display.ts';
 
 interface Battle {
     readonly id: string;
@@ -30,71 +28,6 @@ interface Battle {
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
-
-test('Battleship times shots only after both fleets deploy on a timed night', async ({ browser, page: host }) => {
-    test.setTimeout(90000);
-    await host.goto('/');
-    await host.getByRole('button', { name: 'Host Game Night' }).click();
-    await host.getByLabel('Display name').fill('Alex');
-    await host.getByRole('combobox', { name: 'Game', exact: true }).selectOption('battleship');
-    const timed = host.getByRole('checkbox', { name: '30 seconds per shot' });
-    await expect(timed).not.toBeChecked();
-    await timed.check();
-    await host.getByRole('button', { name: /^Create/ }).click();
-    const guest = await browser.newPage({ viewport: { width: 375, height: 745 } });
-    const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    try {
-        await openInvitation(guest, await copyInvitation(host));
-        await expect(guest.getByText(/30 seconds per shot.*Setup is untimed/)).toBeVisible();
-        await join(guest, 'Bea');
-        await pairDisplay(tv, host);
-        await takeSeat(host);
-        await expect(host.getByText('Waiting for opponent')).toBeVisible();
-        await takeSeat(guest);
-        await expect(tv.getByText('Deploying fleets')).toBeVisible();
-        const clocks = [
-            host.getByRole('timer', { name: 'Turn clock' }),
-            guest.getByRole('timer', { name: 'Turn clock' }),
-            tv.getByText(/^\d+s to move$/)
-        ];
-        await Promise.all(clocks.map((clock) => expect(clock).toBeHidden()));
-
-        await deployFleet(host);
-        await expect(guest.getByText('Your turn')).toBeVisible();
-        await expect(tv.getByText('Gold to move')).toBeVisible();
-        await Promise.all(clocks.map((clock) => expect(clock).toBeHidden()));
-        await deployFleet(guest);
-        await expect(host.getByText('Your turn')).toBeVisible();
-        await Promise.all(clocks.map((clock) => expect(clock).toBeVisible()));
-        await Promise.all(clocks.map((clock) => expect(clock).toHaveText(/^\d+s to move$/)));
-
-        await host.getByRole('button', { name: 'Fire A1', exact: true }).click();
-        await expect(guest.getByText('Your turn')).toBeVisible();
-        await expect(tv.getByRole('button', { name: /^A1 (Hit|Miss)$/ })).toBeDisabled();
-        await expect(host.getByRole('button', { name: 'Fire A2', exact: true })).toBeDisabled();
-        await expect(guest.getByRole('timer', { name: 'Turn clock' })).toHaveText(/^\d+s to move$/);
-    }
-    finally {
-        await Promise.all([guest.close(), tv.close()]);
-    }
-});
-
-test('party hosts keep Battleship through reload, confirmation, invitations and play', async ({ browser, page: navy }) => {
-    test.skip(process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING === 'false', 'Requires matching');
-    test.setTimeout(150000);
-    const gold = await browser.newPage();
-    try {
-        await takeMatchedSeats(navy, gold, { game: 'battleship', title: 'Battleship' });
-        await playBattle(navy, gold, true);
-        await expect(navy.getByText('You won')).toBeVisible();
-        await expect(gold.getByText('You lost')).toBeVisible();
-        await gold.getByRole('button', { name: 'Back to lobby' }).click();
-        await expectVisitor(gold, 'Battleship');
-    }
-    finally {
-        await gold.close();
-    }
-});
 
 test('watchers stop seeing deployment when a player confirms leaving during setup', async ({ browser, page: host }) => {
     await createGameNight(host, 1, 'battleship');
@@ -214,7 +147,6 @@ async function playBattle(navy: Page, gold: Page, finish: boolean): Promise<Omit
     await expect(gold.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['Navy deployed']);
     const away = await deployFleet(gold);
     await expect(navy.getByText('Your turn')).toBeVisible();
-    await expect(navy.getByRole('timer', { name: 'Turn clock' })).toBeHidden();
     // Each ship's cells are in grid order. Gold fires in that same order starting at A1.
     const shots: Battle['shots'][number][] = [];
     for (const [index, target] of away.targets.entries()) {

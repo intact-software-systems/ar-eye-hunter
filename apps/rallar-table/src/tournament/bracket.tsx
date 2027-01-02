@@ -1,9 +1,5 @@
-import { nightGames } from '../../public-description.ts';
-import {
-    equipmentLabel,
-    gameFor,
-    reportLabel
-} from './cup.ts';
+import { nightGames } from '../game-night/round.ts';
+import { equipmentLabel, gameFor, reportLabel } from './cup.ts';
 import { isComplete, type DrawMatch } from './draw.ts';
 import { entrantLabel } from './entrant-label.ts';
 import { estimateFinish } from './estimate-finish.ts';

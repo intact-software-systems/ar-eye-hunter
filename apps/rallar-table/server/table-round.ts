@@ -3,8 +3,11 @@ import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-seria
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '../../../packages/shared/resilience/timing/schedule-at-deadline.ts';
 
-import type { NightGame } from '../public-description.ts';
-import { turnSeconds, type RoundView } from '../src/game-night/round.ts';
+import {
+    turnSeconds,
+    type NightGame,
+    type RoundView
+} from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
 import { completedTurn, computeRoundAction } from './compute-round-action.ts';
 import type { EveningScores } from './evening-scores.ts';
@@ -13,7 +16,6 @@ import {
     compareSeats,
     createRoundMatch,
     isRoundPaused,
-    isTimedTurn,
     resolveSeat,
     toVisibleMatch,
     type RoundMatch
@@ -124,11 +126,13 @@ export class TableRound {
         const players = current.filter((peer) => peer.access.offerRevision !== null);
         if (!this.play && !this.interrupted && players.length === this.config.capacity) {
             this.roster = players.map((peer) => peer.access).sort(compareSeats);
+            this.play = createRoundMatch(this.config.game, this.config.newMatchId());
+            this.updateTurn(this.play);
         }
         const connected = players.map((player) => resolveSeat(this.roster, player.access)).filter((seat) =>
             seat !== null
         );
-        if (this.roster.length && this.config.capacity === 1) {
+        if (this.play && this.config.capacity === 1) {
             connected.push(1);
         }
         this.advanceRound(connected, null);
@@ -145,21 +149,21 @@ export class TableRound {
     }
 
     private advanceRound(connected: readonly Seat[], seat: Seat | null, action?: ApiJsonValue) {
-        if (!this.roster.length || this.interrupted || this.play?.match.result) {
+        if (!this.play || this.interrupted || this.play.match.result) {
             return;
         }
         const previous = this.play;
-        const play = previous ?? createRoundMatch(this.config.game, this.config.newMatchId());
-        const next = computeRoundAction(play, {
+        const next = computeRoundAction(this.play, {
             seat,
-            paused: isRoundPaused(play, connected, this.config.timed),
+            paused: isRoundPaused(this.play, connected, this.config.timed),
             action,
             turnDeadline: this.turnDeadline,
             now: this.config.timers.nowMs()
         });
         this.play = this.config.capacity === 1 ? playComputerTurns(next.play, this.config.random) : next.play;
         this.interrupted = next.interrupted;
-        if (!previous || this.interrupted || this.play.match.result || completedTurn(previous, next.play)) {
+        const turnPassed = completedTurn(previous, next.play);
+        if (this.interrupted || this.play.match.result || turnPassed) {
             this.updateTurn(this.play);
         }
     }
@@ -185,14 +189,13 @@ export class TableRound {
         }
     }
 
-    private updateTurn(play: RoundMatch) {
-        const { match } = play;
+    private updateTurn({ match }: RoundMatch) {
         this.cancelExpiry?.();
         this.turnDeadline = undefined;
         if (match.result) {
             this.config.scores.record(this.roster, match.result);
         }
-        else if (this.config.timed && !this.interrupted && isTimedTurn(play)) {
+        else if (this.config.timed && !this.interrupted) {
             this.turnDeadline = this.config.timers.nowMs() + turnSeconds * 1000;
             this.scheduleExpiry(this.turnDeadline);
         }

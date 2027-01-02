@@ -1,6 +1,6 @@
 import { Chess } from '@weshell/xiangqi.js';
 
-import { Either } from '../../../../packages/shared/resilience/Either.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { xiangqiGame } from '../games.ts';
 import type {

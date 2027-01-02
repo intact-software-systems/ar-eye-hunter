@@ -1,11 +1,22 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import type { View } from '../src/dominoes/dominoes.ts';
-import { dominoesMove, playDominoesTurn } from './dominoes-turn.ts';
 import { test } from './install/library-test.ts';
 import { reconnect } from './players.ts';
 import { observeComputer, observeViews } from './private-views.ts';
 import { startParty } from './start-party.ts';
+
+function dominoesMove(page: Page) {
+    return page.getByRole('group', { name: 'Dominoes board' }).getByRole('button', { disabled: false }).first();
+}
+
+async function playDominoesTurn(page: Page) {
+    await dominoesMove(page).press('Enter');
+    const left = page.getByRole('button', { name: 'Play left' });
+    if (await left.isVisible()) {
+        await left.press('Enter');
+    }
+}
 
 function checkView(view: View) {
     expect(Object.keys(view).sort()).toEqual(
