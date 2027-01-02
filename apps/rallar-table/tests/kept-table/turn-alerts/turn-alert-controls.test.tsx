@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
@@ -89,9 +89,12 @@ it('says what to do about too many devices', async () => {
     expect(remembered.size).toBe(0);
 });
 
-it('offers another try to a player whom the server does not see at the table', async () => {
+it('keeps in mind what a lost answer can have turned on when the server then does not see the player', async () => {
+    vi.mocked(enableRoomTurnAlerts).mockRejectedValue(new Error('offline'));
     await open();
+    await act(async () => container.querySelector('button')!.click());
     expect(await tap({ status: 'refused', code: 'not-present-player' })).toContain('try again');
+    expect([...remembered]).toEqual([['table', 'ada']]);
 });
 
 it('remembers the notifications before the server answers, because a lost answer can have turned them on', async () => {
@@ -124,14 +127,24 @@ it('leaves the notifications off for a player when another account of this devic
     expect(readButton()).toBe(turnOn);
 });
 
-it.each<[string, () => Promise<RoomTurnAlerts.Enabled>]>([
+describe.each<[string, () => Promise<RoomTurnAlerts.Enabled>]>([
     ['the server cannot be reached', () => Promise.reject(new Error('offline'))],
     ['the server does not see the player yet', async () => ({ status: 'refused', code: 'not-present-player' })]
-])('can still turn the notifications off when %s as the table opens', async (_, answer) => {
-    vi.mocked(enableRoomTurnAlerts).mockImplementation(answer);
-    await openRemembered('ada');
-    expect(container.textContent).toBe(isOn + turnOff);
-    expect(remembered.size).toBe(1);
+])('when %s as the table opens', (_, answer) => {
+    beforeEach(() => void vi.mocked(enableRoomTurnAlerts).mockImplementation(answer));
+
+    it('can still turn the notifications off', async () => {
+        vi.mocked(readAlertDevice).mockResolvedValue({ manager: {} as PushManager, subscribed: true, publicKey: 'key' });
+        await openRemembered('ada');
+        expect(container.textContent).toBe(isOn + turnOff);
+        expect(remembered.size).toBe(1);
+    });
+
+    it('offers another try in a browser that lost its address for notifications', async () => {
+        await openRemembered('ada');
+        expect(container.textContent).toBe('Could not turn notifications on. Check your connection and try again.' + turnOn);
+        expect(remembered.size).toBe(1);
+    });
 });
 
 it('offers nothing more once the player turned the notifications of a server without a key off', async () => {

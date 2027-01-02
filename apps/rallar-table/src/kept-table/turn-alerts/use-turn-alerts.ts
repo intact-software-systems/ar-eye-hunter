@@ -47,7 +47,7 @@ interface PreparedAlerts {
     readonly device: TurnAlertDevice | undefined;
 }
 
-interface TurnAlertDevice extends Pick<AlertDevice, 'manager'> {
+interface TurnAlertDevice extends Pick<AlertDevice, 'manager' | 'subscribed'> {
     readonly publicKey: string;
 }
 
@@ -101,12 +101,12 @@ async function prepareTurnAlerts(roomRef: GroupRef, signal: AbortSignal): Promis
         return { state: 'unavailable', device: undefined };
     }
     const isOn = await hasTurnAlerts(roomRef.groupId, rallar.session()?.clientId);
-    const { manager, publicKey } = found;
+    const { manager, subscribed, publicKey } = found;
     if (publicKey === undefined) {
         // The player can still turn off what a working server allowed earlier.
         return { state: isOn ? 'on' : 'unavailable', device: undefined };
     }
-    const device = { manager, publicKey };
+    const device = { manager, subscribed, publicKey };
     // The browser can have changed the address of the device since then. Enabling again brings the new one.
     return isOn && Notification.permission === 'granted'
         ? { state: await renewTurnAlerts(roomRef, device), device }
@@ -126,14 +126,17 @@ function toReturnedState({ state, device }: PreparedAlerts): TurnAlertState {
     return isIdle ? toIdleState(device) : state;
 }
 
-/** Nobody asked for this now, so only an answer that the device is not among the player's changes anything. */
+/**
+ * Nobody asked for this now, so a failure changes nothing while the browser has an address for notifications. Without
+ * one none can arrive.
+ */
 async function renewTurnAlerts(roomRef: GroupRef, device: TurnAlertDevice): Promise<TurnAlertState> {
     const answer = await enableDevice(roomRef, device).catch(() => undefined);
     if (answer?.status === 'refused' && answer.code === 'too-many-devices') {
         await forgetTurnAlerts(roomRef.groupId);
         return answer.code;
     }
-    return 'on';
+    return answer?.status === 'enabled' || device.subscribed ? 'on' : 'enable-failed';
 }
 
 async function enableDevice(roomRef: GroupRef, device: TurnAlertDevice): Promise<RoomTurnAlerts.Enabled> {
@@ -157,11 +160,12 @@ async function requestTurnAlerts(roomRef: GroupRef, device: TurnAlertDevice): Pr
         if (answer.status === 'enabled') {
             return 'on';
         }
-        await forgetTurnAlerts(roomRef.groupId);
-        if (answer.status === 'refused') {
-            return answer.code === 'too-many-devices' ? answer.code : 'enable-failed';
+        if (answer.status === 'refused' && answer.code === 'not-present-player') {
+            // An earlier try whose answer was lost can have turned them on.
+            return 'enable-failed';
         }
-        return toIdleState(device);
+        await forgetTurnAlerts(roomRef.groupId);
+        return answer.status === 'denied' ? toIdleState(device) : 'too-many-devices';
     }
     catch {
         return 'enable-failed';
