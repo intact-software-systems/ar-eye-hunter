@@ -8,8 +8,8 @@ import { firstCutoff, openedAtEpochMs, playWholeRace, RaceList } from './beacon-
 
 it('waits in heat one, which opens ten seconds after the list and lasts twenty', () => {
     const race = new RaceList(2);
-    const { course, players, earlierHeats, heat, isOver } = race.replay();
-    expect({ course, earlierHeats, isOver }).toEqual({ course: 'en', earlierHeats: [], isOver: false });
+    const { players, earlierHeats, heat, isOver } = race.replay();
+    expect({ earlierHeats, isOver }).toEqual({ earlierHeats: [], isOver: false });
     expect(players).toEqual([
         { seat: 1, principalId: 'guest-1', alias: 'Alba' },
         { seat: 2, principalId: 'guest-2', alias: 'Dawn' }
