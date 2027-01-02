@@ -24,10 +24,12 @@ import { decodeViewInvalidationMessage, type ViewInvalidation } from '@shared/ap
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createAuditStampFixture, createGroupSnapshotFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
+import { toCourtRoomSnapshot } from '../../../shared/to-court-room-snapshot.ts';
 import type { ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { createTestAuthSession } from '../group-state/group-state-test-runtime.ts';
+import { storeCourtEvent } from '../room-events/store-court-event.ts';
 
 export const PLAYERS_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -71,6 +73,16 @@ export class RoomPlayersFixture {
         }
         for (const session of snapshot.activeSessions) {
             await this.admitSession(session);
+        }
+    }
+
+    /** Makes the seeded room the court room of an event, with a seat for each of its members. */
+    async seedCourt(): Promise<void> {
+        const court = toCourtRoomSnapshot((await this.groups.readSnapshot(PLAYERS_ROOM))!);
+        await storeCourtEvent(this, court.group);
+        await this.groups.putGroup(court.group);
+        for (const [index, member] of court.members.entries()) {
+            await this.groups.putMember({ ...member, joined: createAuditStampFixture(index + 1, member.principalId) } as GroupMember);
         }
     }
 

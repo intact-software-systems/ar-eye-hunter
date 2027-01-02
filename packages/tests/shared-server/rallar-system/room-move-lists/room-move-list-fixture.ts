@@ -7,10 +7,7 @@ import type { RoomDeal } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { drawForDeal } from '@shared/random/draw-for-deal.ts';
 
-import { createAuditStampFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
-import { toCourtRoomSnapshot } from '../../../shared/to-court-room-snapshot.ts';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
-import { storeCourtEvent } from '../room-events/store-court-event.ts';
 import { PLAYERS_ROOM, RoomPlayersFixture } from '../room-players/room-players-fixture.ts';
 
 export class RoomMoveListFixture extends RoomPlayersFixture {
@@ -35,16 +32,6 @@ export class RoomMoveListFixture extends RoomPlayersFixture {
         const drawn = drawForDeal();
         this.draws.push(drawn);
         return drawn;
-    }
-
-    /** Makes the seeded room the court room of an event, with a seat for each of its members. */
-    async seedCourt(): Promise<void> {
-        const court = toCourtRoomSnapshot((await this.groups.readSnapshot(PLAYERS_ROOM))!);
-        await storeCourtEvent(this, court.group);
-        await this.groups.putGroup(court.group);
-        for (const [index, member] of court.members.entries()) {
-            await this.groups.putMember({ ...member, joined: createAuditStampFixture(index + 1, member.principalId) } as GroupMember);
-        }
     }
 
     change(command: RoomMoveListCommand): Promise<RoomMoveListChange.Outcome> {
