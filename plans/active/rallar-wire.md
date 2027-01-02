@@ -399,7 +399,7 @@ wire and RW32 the same row before compression. The other traffic rows are provis
 | Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
-platform alone reaches (RW5). Since RW30 that is the slim form: 5,621 to 5,689 B a match frame (Measured, 39 runs, here and on GitHub's machines), where it was 8,346 to 8,451 B. RW32 sets 6,000 B.
+platform alone reaches (RW5). Since RW30 that is the slim form: 5,621 to 5,689 B a match frame (Measured, 36 runs, here and on GitHub's machines), where it was 8,346 to 8,451 B. RW32 sets 6,000 B.
 
 ## Next two slices
 
