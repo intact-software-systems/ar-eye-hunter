@@ -12,6 +12,7 @@ import { afterEach, beforeEach, jest, test } from 'bun:test';
 import type { WSContext } from 'hono/ws';
 import assert from 'node:assert/strict';
 
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { createJsonWebSocketEvents } from '../../src/runtime/create-json-web-socket-events.ts';
 import { allowsGuestRoomFrame } from '../../src/runtime/room-guest-frame-policy.ts';
 import { RoomGuestSocket } from '../../src/runtime/room-guest-socket.ts';
@@ -51,7 +52,7 @@ async function connectGuest() {
     const ws = {
         raw: {
             readyState: 1,
-            send: (text) => received.push({ topicId: JSON.parse(text).route.topicId, atMs: Date.now() }),
+            send: (text) => received.push({ topicId: decodeSentALMessage(text).route.topicId, atMs: Date.now() }),
             close: () => undefined
         } satisfies ConnectionContext.Socket
     } as object as WSContext<ConnectionContext.Socket>;
@@ -119,7 +120,7 @@ function readServerResync(): ALMessage {
     const socket = new JsonWebSocketServer();
     socket.registerConnection(new ConnectionContext({ id: 'account', socket: { readyState: 1, send: (text) => sent.push(text), close: () => undefined } }), 1);
     sendServerResync(socket);
-    return JSON.parse(sent[0]);
+    return decodeSentALMessage(sent[0]);
 }
 
 test('a guest hears that the server may have missed notices', async () => {
