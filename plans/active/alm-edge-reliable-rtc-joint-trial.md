@@ -936,6 +936,8 @@ The review of #1626 wrote 35 cases without chance, over RTC alone in simulated p
 - **M2+ loses what today's way always delivers, in 2 of 35 cases.** Its wait follows one slow answer, so the second copy comes after about 4 s, when the message is over (read from the times). Its 16.5 s of the trial without the server change nothing in that.
 - **The counted rounds will not show it:** their messages live 30 s. It is told in M2+'s verdict as a fault of truth. Nothing was repaired.
 - **O+ and Edge are as today in all 35.**
+- **M2+ stays in the test as it is,** by a ruling of the session that owns the plan before the first counted round. The loss is told as a fault of mark 1 beside every figure of its verdict, so M2+ cannot be recommended for shipping as it stands.
+- **An option, not built:** a wait never longer than half of what is left of the message's life. It would mend the two cases. **It nearly, but not wholly, leaves the counted figures as they are** (read in M2+'s code and calculated). For messages that live 30 s it never binds without the server if the first copy left within 5.5 s of the send, and with it within 14 s. In the pilots no message with the server and none on mobile-like left later, but 4 of 271 on poor without the server did (measured). So figures of the counted rounds would hold for the mended form but for about 1 message in 70 there.
 
 ### The counted test without the server
 
