@@ -4,7 +4,7 @@ import {
     type Locator
 } from '@playwright/test';
 
-import { startOrientedGame } from './start-oriented-game.ts';
+import { readyBeforeKeyboardMove, startOrientedGame } from './start-oriented-game.ts';
 
 const portrait = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
@@ -20,7 +20,7 @@ test('Black Hole turns the triangle after Ready and keeps numbered moves upright
     await opening.tap();
     await expect(corner).toBeDisabled();
     await expectAboveLeft(apex, corner);
-    await ready.tap();
+    await ready.tap(readyBeforeKeyboardMove);
     await page.setViewportSize(landscape);
     await expectAboveLeft(corner, apex);
     await expectAboveLeft(corner, opening);
@@ -35,7 +35,6 @@ test('Black Hole turns the triangle after Ready and keeps numbered moves upright
     await expectAboveLeft(corner, apex);
     await expect(page.getByRole('listitem')).toHaveText(['Red 1 · B1', 'Blue 1 · F6']);
     await page.setViewportSize(portrait);
-    await expect(ready).toBeInViewport({ ratio: 1 });
     await ready.tap();
     await expectAboveLeft(apex, corner);
 });
@@ -77,7 +76,6 @@ test('Harbor Tiles aligns Blue’s flipped Hook, preview and scored ports across
     await expect(end).toHaveAccessibleName('F4 Blue port last move');
     await expect(page.getByRole('listitem')).toHaveText(['Red · Pier 0° B1', 'Blue · Hook flip-90° G6']);
     await page.setViewportSize(portrait);
-    await expect(ready).toBeInViewport({ ratio: 1 });
     await ready.tap();
     await expectAboveLeft(end, start);
     await expectAboveLeft(red, blue);

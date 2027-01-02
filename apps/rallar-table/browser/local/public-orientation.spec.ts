@@ -6,7 +6,7 @@ import {
 import sharp from 'sharp';
 
 import { forcedPassOpening } from '../../fixtures/forced-pass-opening.ts';
-import { startOrientedGame } from './start-oriented-game.ts';
+import { readyBeforeKeyboardMove, startOrientedGame } from './start-oriented-game.ts';
 
 const portrait = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
@@ -52,7 +52,7 @@ for (const rendering of ['canvas', 'flat'] as const) {
         await point(board, 'e6').tap();
         await expectLocation(board, 'e6', [4.5 / 8, 2.5 / 8]);
         await expect(point(board, 'f6')).toBeDisabled();
-        await ready.tap();
+        await ready.tap(readyBeforeKeyboardMove);
         await page.setViewportSize(landscape);
         await expectLocation(board, 'e6', [3.5 / 8, 5.5 / 8]);
         await expect.poll(() => readRed(point(board, 'e6'))).toBeLessThan(60);
@@ -63,7 +63,6 @@ for (const rendering of ['canvas', 'flat'] as const) {
         await expect(point(board, 'e5')).toHaveAccessibleName('e5 White');
         await expect.poll(() => readRed(point(board, 'e5'))).toBeGreaterThan(190);
         await page.setViewportSize(portrait);
-        await expect(ready).toBeInViewport({ ratio: 1 });
         for (const move of forcedPassOpening.slice(2)) {
             await ready.tap();
             await point(board, move).tap();

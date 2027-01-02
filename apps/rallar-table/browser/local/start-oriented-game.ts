@@ -1,5 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
+// A keyboard move leaves Ready as the last touch. Tap off-centre first so the next handoff isn't a double tap.
+export const readyBeforeKeyboardMove = { position: { x: 24, y: 24 } };
+
 export async function startOrientedGame(page: Page, title: string, rendering?: 'canvas' | 'flat') {
     if (rendering === 'flat') {
         await page.addInitScript(() => {
