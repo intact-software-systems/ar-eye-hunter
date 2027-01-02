@@ -72,6 +72,16 @@ lifecycle, invariants, and the complete candidate. The service write receives
 the transaction and never opens, commits, replaces, or retries one. Retrying
 only a stale final write is incorrect.
 
+One transaction carries one command, with one exception (D1528). Players who join
+one room together are let in up to 16 at a time. The running join reads the
+waiting joins of its room that its server has claimed, each for its own caller,
+computes them in order on one reading of the room, and its transaction writes
+them one after another and finishes each row with its own result. Only a join
+that lets its caller in is taken along. One that is refused, repeated or cannot
+be read is answered by its own attempt, and so is every join of a transaction
+that failed for any reason but a lost compare-and-set. No other command shares a
+transaction; a new exception needs the maintainer's approval.
+
 The write callback obeys the closed database-result grammar in the authoritative
 repository code standard. A redelivered attempt repeats the whole
 `read -> compute -> validate -> write(transaction, computed)` sequence with

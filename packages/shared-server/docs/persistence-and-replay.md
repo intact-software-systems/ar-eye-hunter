@@ -553,6 +553,42 @@ effects. The same transaction contains the current state/event/receipt,
 `ResourceInboxRepository` outbox entry, typed result, and reservation
 finalization.
 
+Joins are the one command that shares a transaction (D1528). Players who join
+one room together are let in up to 16 at a time:
+
+- `GroupJoinCompanions` reads the joins that wait in the server's NEW-lane flight
+  behind the running one, each for its own caller with its own session check. They
+  end at the first waiting command of the room that is no join.
+- `computeGroupJoinCompanions` admits them in order, each after the one before it,
+  on the running join's reading of the room. It takes only joins that let their
+  caller in. The others, and every join of a room with a schedule, run alone.
+- The running join's transaction applies every mutation at successive group
+  revisions, then finishes every row with its own result. `AppInboxTransactionWriter`
+  keeps the finished rows, so their own turn in the flight runs no handler.
+- A lost compare-and-set rolls all of them back. The running join spends one
+  attempt, and the next one reads the others again, which spent none.
+- After any other failure the others each run alone. So does a join past its tenth
+  attempt. A failure that no attempt would retry is then a retry of the running
+  join, so it is never given another caller's failure.
+- A claim of a lapsed lease by another server fails the whole transaction on that
+  row's attempt guard, as it does for one command.
+
+- The writes of one transaction start in order without waiting for each other, so they
+  share round trips. The transaction ends once all of them have settled.
+
+The NEW and RETRY claims apply `GROUP_JOIN_PRECEDENCE` while they choose rows:
+
+- A presence connect stays queued while an unfinished join of its room exists. One
+  enqueued 15 seconds ago or earlier is claimed whatever still waits.
+- While one server holds joins of a room, no other server claims more of that room's
+  joins, so the joins do not compete for the room's row. A hold counts for 10 seconds
+  after its claim: a server that stopped keeps nobody waiting longer, and the joins it
+  held are claimed again once their lease ran out, as any row is.
+
+The rules read the room from the part of the
+context id before `:caller=`, so a context id long enough to be stored as its bounded hash has
+no room to compare and the rules leave it alone.
+
 The current AppInbox policy permits 20 total processing attempts. A conflict or
 retryable failure releases the reservation to QueueBox; the next attempt starts
 from a fresh read. A terminal failure writes the sole current `AppInboxFailure`

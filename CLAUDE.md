@@ -290,6 +290,8 @@ HTTP/WS mutation -> APP_INBOX -> read -> compute -> validate
 pure. `write(transaction, computed)` receives the transaction and never opens, commits, replaces, or
 retries one; its conditional guard comes first. Conflicts are typed values, not exceptions — a
 conflict rolls back and AppInbox starts a fresh attempt with fresh authorization and policy checks.
+One transaction carries one command. The exception is joins (D1528): players who join one room
+together are let in up to 16 at a time, and each has its own answer.
 The authoritative details (retry schedule, compare-and-set semantics, locking boundaries,
 verification matrix) live in `convergent-service-writing.md`; the specialist skills only carry
 domain deltas.
