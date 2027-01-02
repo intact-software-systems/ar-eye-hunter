@@ -265,6 +265,61 @@ it('forgets a missed lobby once the guest is there, so that a later cut does not
     expect(connection.getState()).toMatchObject({ isReturning: true, hasMissedLobby: false });
 });
 
+/** Another tab took the connection, and then the player takes the seat in this one. */
+async function openReplacedWithSeat() {
+    const open = await openLobby();
+    const { page, started: { event } } = open;
+    page.openInAnotherTab();
+    page.view = { ...view, offer: seat };
+    await event.refresh();
+    return open;
+}
+
+it('is back in a replaced tab only once its player is present at the table whose seat was taken there', async () => {
+    const { page, started: { event, connection } } = await openReplacedWithSeat();
+    page.join = 'unreachable';
+    await expect(event.enterCourt()).rejects.toThrow();
+    expect(rallar.session()?.guestRoom).toEqual(court);
+    expect(connection.getState()).toMatchObject({ isReturning: true, returns: 0 });
+    page.restoreNetwork();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(new Set(page.joins)).toEqual(new Set([court]));
+    expect(connection.getState()).toMatchObject({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+});
+
+it('forgets a missed lobby also when the player of a replaced tab takes a seat there', async () => {
+    const { page, started: { event, connection } } = await openLobby();
+    page.enter(court.groupId);
+    page.join = 'unreachable';
+    page.hide();
+    page.show();
+    await passTime(2_000);
+    expect(connection.getState().hasMissedLobby).toBe(true);
+    page.openInAnotherTab();
+    page.restoreNetwork();
+    page.view = { ...view, offer: seat };
+    await event.refresh();
+    await event.enterCourt();
+    await passTime(SOME_ATTEMPTS_MS);
+    page.cut();
+    expect(connection.getState()).toMatchObject({ isReturning: true, hasMissedLobby: false });
+});
+
+it('leaves the connection with the tab that took it when a seat fails here, until the player asks', async () => {
+    const { page, started: { event, connection } } = await openReplacedWithSeat();
+    page.connect = 'unreachable';
+    await expect(event.enterCourt()).rejects.toThrow();
+    const { connects } = page;
+    connection.returnIfLost();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.connects).toBe(connects);
+    expect(connection.getState()).toMatchObject({ connection: { kind: 'replaced' }, isReturning: false });
+    page.restoreNetwork();
+    connection.reconnect();
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(page.joins).toEqual([court]);
+});
+
 it('ends the way back at a refusal also after a cut that the platform could not repair', async () => {
     const { page, started: { connection } } = await openLobby();
     page.cut();

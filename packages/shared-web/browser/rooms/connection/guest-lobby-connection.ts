@@ -102,10 +102,18 @@ export class GuestLobbyConnection {
     /** A change of room that failed half-way can leave the page without a connection, and nothing else reports that. */
     returnIfLost(): void {
         if (this.input.browser.ws.status().connectState !== 'connected') {
+            this.returnByItself();
+        }
+    }
+
+    /** The page has lost its place and asks for it. A connection that another tab took is only the guest's to take back. */
+    returnByItself(): void {
+        if (this.room.getState().kind !== 'replaced') {
             this.reconnect();
         }
     }
 
+    /** The guest asks for the connection, also for one that another tab took. */
     reconnect(): void {
         if (!this.access.signal.aborted && !this.input.signal.aborted) {
             this.isReopening = false;
@@ -189,14 +197,14 @@ export class GuestLobbyConnection {
         }
         else if (reason === DISCONNECT_REASON && this.isReopening && !this.input.event.getState().busy) {
             // Not the page's own change of room: the platform found during a cut that the guest's seat has ended.
-            this.reconnect();
+            this.returnByItself();
         }
         else if (kind === 'connected' || kind === 'disconnected') {
             this.isReopening = false;
         }
         if (kind === 'connected' && this.room.getState().kind === 'replaced') {
-            // The guest went on in this tab, for example with "Resume seat", and so took the connection back.
-            this.room.settle();
+            // The guest went on in this tab, for example with "Resume seat". The way back ends with the guest in the room.
+            this.reconnect();
         }
         this.update();
     }
@@ -207,7 +215,7 @@ export class GuestLobbyConnection {
             return;
         }
         if (status === 'failed') {
-            this.reconnect();
+            this.returnByItself();
         }
         else if (status !== 'retrying' && this.isReopening) {
             if (status === 'restored') {

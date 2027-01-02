@@ -44,7 +44,7 @@ export function useCourts({ event, connection, visit }: CourtsInput) {
         }
         catch {
             await event.refresh();
-            connection.reconnect();
+            connection.returnByItself();
         }
         select(undefined);
     }

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { startGuestEvent } from '@shared-web/browser/rooms/events/guest-lobby.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
@@ -181,4 +182,40 @@ it('offers a press where another tab took the connection', async () => {
     await passTime(1_000);
     expect(page.joins).toEqual([lobby]);
     expect(readNotices()).toEqual([]);
+});
+
+/** A page looked at again reads the lobby, which a page without a connection is not told of. */
+async function readLobby(page: GuestLobbyPage, changed: Partial<RoomEvent.View>): Promise<void> {
+    page.view = { ...page.view, ...changed, revision: page.view.revision + 1 };
+    await act(async () => page.show());
+    await passTime(1_000);
+}
+
+it.each([
+    ['before', async (page: GuestLobbyPage) => {
+        await act(async () => page.openInAnotherTab());
+        await readLobby(page, { offer: null });
+    }],
+    ['while', async (page: GuestLobbyPage) => {
+        const entry = Promise.withResolvers<never>();
+        vi.mocked(rallar.rooms.join).mockReturnValueOnce(entry.promise);
+        await readLobby(page, { offer: null });
+        await act(async () => page.openInAnotherTab());
+        await act(async () => entry.reject(new TypeError('Failed to fetch')));
+    }]
+])('leaves the connection with a tab that took it %s the page went to the lobby from a released table', async (_, lose) => {
+    const page = await openPage();
+    page.enter('court');
+    await readLobby(page, { offer: { groupId: 'court', occurrence: 1, offerRevision: 1, partyId: 'pair', deadline: null } });
+    await lose(page);
+    const { connects } = page;
+    await passTime(60_000);
+    expect(page.connects).toBe(connects);
+    expect(page.joins).toEqual([]);
+    expect(readNotices()).toEqual(['Game Night is open in another tab, which took over the connection.']);
+    await press('Reconnect');
+    await passTime(1_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(readNotices()).toEqual([]);
+    expect(findButton('Play Checkers')?.disabled).toBe(false);
 });

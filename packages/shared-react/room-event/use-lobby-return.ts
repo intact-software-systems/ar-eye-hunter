@@ -42,19 +42,20 @@ export function useLobbyReturn(event: RallarRoomEvent, connection: GuestLobbyCon
     const state = useLobbyState(event, link);
     const [seatFailure, setSeatFailure] = useState<LobbyFailure>();
     const [returnFailure, setReturnFailure] = useState<LobbyFailure>();
+    // Another tab of the same guest goes to the lobby with the connection it has; only a press takes that from it.
+    const isReplaced = link.connection.kind === 'replaced';
     const isReturnBlocked = returnFailure?.returns === link.returns;
     const failure = link.hasMissedLobby
         ? 'Could not return to the lobby yet. This page keeps trying by itself.'
-        : [returnFailure, seatFailure].find((known) => known?.returns === link.returns)?.text ?? '';
+        : [isReplaced ? undefined : returnFailure, seatFailure].find((known) => known?.returns === link.returns)
+            ?.text ?? '';
     const { view, busy, retryPending, isStale } = state;
     const offer = view?.offer;
     const open = view && !view.closed;
     const room = rallar.session()?.guestRoom;
     const returning = open && room && room.groupId !== view.lobby.groupId &&
         !(offer?.deadline === null && offer.groupId === room.groupId);
-    // Another tab of the same guest goes to the lobby with the connection it has; only a press takes that from it.
-    const canReturn = returning && !busy && !retryPending && !failure && !isStale && !link.isReturning &&
-        link.connection.kind !== 'replaced';
+    const canReturn = returning && !busy && !retryPending && !failure && !isStale && !link.isReturning && !isReplaced;
     useEffect(() => {
         if (!canReturn) {
             return;
@@ -64,7 +65,7 @@ export function useLobbyReturn(event: RallarRoomEvent, connection: GuestLobbyCon
                 text: 'Could not return to the lobby. Reload to recover your place.',
                 returns: connection.getState().returns
             });
-            connection.reconnect();
+            connection.returnByItself();
         });
     }, [event, connection, canReturn]);
     return {
