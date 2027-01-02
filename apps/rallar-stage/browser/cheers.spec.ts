@@ -25,10 +25,13 @@ test('cheers go from device to device, and a phone can hide them', async ({ brow
     await cheerUntilSeen(ada, grace);
     await expect(toShown(screen)).toHaveCount(0);
     for (const page of [ada, grace, screen, host]) {
-        expect(await readTraffic(page, { way: 'in', carrier: 'server', text: 'stage.cheer' })).toEqual([]);
-        expect(await readTraffic(page, { way: 'out', carrier: 'server', text: 'stage.cheer' })).toEqual([]);
+        for (const direction of ['received', 'sent'] as const) {
+            const messages = await readTraffic(page, { direction, carrier: 'ws', text: '"senderId"' });
+            expect(messages).not.toEqual([]);
+            expect(messages.filter((message) => message.includes('stage.cheer'))).toEqual([]);
+        }
     }
-    expect(await readTraffic(grace, { way: 'in', carrier: 'device', text: 'stage.cheer' })).not.toEqual([]);
+    expect(await readTraffic(grace, { direction: 'received', carrier: 'rtc', text: 'stage.cheer' })).not.toEqual([]);
 
     await grace.getByRole('button', { name: 'Hide cheers' }).click();
     await cheerUntilSeen(ada, screen);
@@ -44,8 +47,9 @@ test('fast taps send no more than a few cheers, which stand still where motion i
     const ada = await joinAs(browser, host, 'Ada');
     await cheerUntilSeen(ada, screen);
     await expect(toShown(screen)).toHaveCount(0);
-    const readArrived = async () => (await readTraffic(screen, { way: 'in', text: 'stage.cheer' })).length;
+    const readArrived = async () => (await readTraffic(screen, { direction: 'received', text: 'stage.cheer' })).length;
     const before = await readArrived();
+    expect(before).toBeGreaterThan(0);
 
     await screen.emulateMedia({ reducedMotion: 'reduce' });
     await ada.evaluate(() => {
@@ -55,5 +59,7 @@ test('fast taps send no more than a few cheers, which stand still where motion i
     });
     await expect(toShown(screen).first()).toHaveCSS('animation-name', 'none');
     await screen.waitForTimeout(2_000);
-    expect(await readArrived() - before).toBeLessThanOrEqual(3);
+    const arrived = await readArrived() - before;
+    expect(arrived).toBeGreaterThan(0);
+    expect(arrived).toBeLessThanOrEqual(3);
 });

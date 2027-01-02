@@ -30,15 +30,15 @@ test('a vote reaches the host alone, and nobody can read the right answer before
     await expect(host.getByText('1 vote so far')).toBeVisible();
     await expect(host.getByLabel('The answers').getByRole('listitem')).toHaveText(['Oslo', '✓ Helsinki', 'Tallinn']);
 
-    const [vote] = await readTraffic(ada, { way: 'out', carrier: 'server', text: 'stage.to-host' });
+    const [vote] = await readTraffic(ada, { direction: 'sent', carrier: 'ws', text: 'stage.to-host' });
     const voteId = /\\"id\\":\\"([0-9a-f-]{36})/u.exec(vote!)![1]!;
-    expect(await readTraffic(host, { way: 'in', carrier: 'server', text: 'stage.to-host' })).not.toEqual([]);
-    expect(await readTraffic(host, { way: 'in', carrier: 'device', text: 'stage.to-host' })).toEqual([]);
+    expect(await readTraffic(host, { direction: 'received', carrier: 'ws', text: 'stage.to-host' })).not.toEqual([]);
+    expect(await readTraffic(host, { direction: 'received', carrier: 'rtc', text: 'stage.to-host' })).toEqual([]);
     for (const other of [grace, screen]) {
-        expect(await readTraffic(other, { way: 'in', text: 'stage.to-host' })).toEqual([]);
-        expect(await readTraffic(other, { way: 'in', text: 'rightChoice' })).toEqual([]);
+        expect(await readTraffic(other, { direction: 'received', text: 'stage.to-host' })).toEqual([]);
+        expect(await readTraffic(other, { direction: 'received', text: 'rightChoice' })).toEqual([]);
         // It learns of a vote with this random id, in the same record that would show the vote itself.
-        await expect.poll(() => readTraffic(other, { way: 'in', text: voteId })).not.toEqual([]);
+        await expect.poll(() => readTraffic(other, { direction: 'received', text: voteId })).not.toEqual([]);
     }
 
     await host.getByRole('button', { name: 'Show the result' }).click();
@@ -177,8 +177,8 @@ test('a guest cannot vote in the name of another', async ({ browser }) => {
     await mallory.getByRole('button', { name: 'Oslo' }).click();
     await expect(mallory.getByText(IS_IN)).toBeVisible();
     const readSession = (frame: string): string => JSON.parse(frame).id.senderId;
-    const [malloryFrame] = await readTraffic(mallory, { way: 'out', carrier: 'server', text: 'stage.to-host' });
-    const [adaFrame] = await readTraffic(ada, { way: 'out', carrier: 'server', text: '"senderId"' });
+    const [malloryFrame] = await readTraffic(mallory, { direction: 'sent', carrier: 'ws', text: 'stage.to-host' });
+    const [adaFrame] = await readTraffic(ada, { direction: 'sent', carrier: 'ws', text: '"senderId"' });
     expect(readSession(adaFrame!)).not.toBe(readSession(malloryFrame!));
 
     const forged = JSON.parse(malloryFrame!);
@@ -194,7 +194,7 @@ test('a guest cannot vote in the name of another', async ({ browser }) => {
     // The same frame in Mallory's own name does arrive, so the one before it was refused for its sender.
     forged.id = { ...forged.id, msgId: crypto.randomUUID(), senderId: readSession(malloryFrame!) };
     await sendRawFrame(mallory, JSON.stringify(forged));
-    await expect.poll(() => readTraffic(ada, { way: 'in', text: forgedId })).not.toEqual([]);
+    await expect.poll(() => readTraffic(ada, { direction: 'received', text: forgedId })).not.toEqual([]);
     await expect(host.getByText('1 vote so far')).toBeVisible();
 
     await host.getByRole('button', { name: 'Show the result' }).click();

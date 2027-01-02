@@ -23,19 +23,22 @@ test('the host alone gets a question, and shows or removes it', async ({ browser
     const waiting = host.getByRole('list', { name: 'Questions that wait' }).getByRole('paragraph');
     await expect(waiting).toHaveText(['Ada: Can I pick the next round?', 'Grace: Is Reykjavik even farther north?']);
     for (const other of [grace, screen]) {
-        expect(await readTraffic(other, { way: 'in', text: 'next round' })).toEqual([]);
+        expect(await readTraffic(other, { direction: 'received', text: 'next round' })).toEqual([]);
     }
 
     await host.getByRole('button', { name: 'Show the question from Ada' }).click();
     await expect(screen.getByText('Can I pick the next round?')).toBeVisible();
     await expect(screen.getByText('Asked by Ada')).toBeVisible();
     await expect(grace.getByText('Can I pick the next round?')).toBeVisible();
+    for (const other of [grace, screen]) {
+        expect(await readTraffic(other, { direction: 'received', text: 'next round' })).not.toEqual([]);
+    }
     await expect(ada.getByLabel('Your question to the host')).toBeVisible();
 
     await host.getByRole('button', { name: 'Remove the question from Grace' }).click();
     await expect(grace.getByLabel('Your question to the host')).toBeVisible();
     await expect(waiting).toHaveCount(0);
-    expect(await readTraffic(screen, { way: 'in', text: 'Reykjavik' })).toEqual([]);
+    expect(await readTraffic(screen, { direction: 'received', text: 'Reykjavik' })).toEqual([]);
 
     await host.getByRole('button', { name: 'Take it off the screen' }).click();
     await expect(screen.getByText('What would you like to ask?')).toBeVisible();

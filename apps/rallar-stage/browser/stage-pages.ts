@@ -2,7 +2,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 
 import { installPageVisibility } from '../../../tests/playwright/page-visibility.ts';
 
-import { installPageTraffic } from './page-traffic.ts';
+import { observeTraffic } from './page-traffic.ts';
 
 export const CODE = 'Code to scan with a phone to join the show';
 export const HOST_AWAY = 'The host will be right back';
@@ -16,8 +16,8 @@ export async function closeEveryPage(browser: Browser): Promise<void> {
 export async function openPerson(browser: Browser, address: string): Promise<Page> {
     const context = await browser.newContext();
     await context.addInitScript(installPageVisibility);
-    await context.addInitScript(installPageTraffic);
     const page = await context.newPage();
+    await observeTraffic(page);
     await page.goto(address);
     return page;
 }
