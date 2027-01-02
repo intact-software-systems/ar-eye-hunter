@@ -41,7 +41,7 @@ export function decodeRoomView(value: unknown): RoomView {
     requireExactKeys(roomView, ['subjectId', 'view'], 'Room view');
     return {
         subjectId: decodeAppChosenId(roomView.subjectId, 'Room view subject'),
-        view: requireView(roomView.view)
+        view: decodeView(roomView.view)
     };
 }
 
@@ -58,10 +58,10 @@ export function decodeRoomViewingFrame(value: unknown): RoomViewingFrame {
         return { kind };
     }
     requireExactKeys(frame, ['kind', 'view'], 'Room viewing frame');
-    return { kind, view: requireView(frame.view) };
+    return { kind, view: decodeView(frame.view) };
 }
 
-function requireView(value: unknown): ApiJsonObject {
+function decodeView(value: unknown): ApiJsonObject {
     if (!isApiJsonObject(value)) {
         throw new TypeError('A room view is a JSON object');
     }

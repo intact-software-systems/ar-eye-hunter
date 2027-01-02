@@ -1,4 +1,4 @@
-import { websocket } from 'hono/bun';
+import { websocket, type BunWebSocketData } from 'hono/bun';
 import assert from 'node:assert/strict';
 
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
@@ -38,7 +38,7 @@ export interface ConnectedViewer {
 /** The default server with a listener of its own, and a room with the players `ada` and `ben`, both connected. */
 export class ViewedRoomServer {
     readonly api: PGliteTracedRallarServer;
-    readonly listener: Bun.Server<unknown>;
+    readonly listener: Bun.Server<BunWebSocketData>;
     readonly players: Readonly<Record<typeof PLAYERS[number], ConnectedPlayer>>;
     private requests = 0;
     private views = 0;
@@ -47,7 +47,7 @@ export class ViewedRoomServer {
         this.api = api;
         this.players = players;
         this.listener = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: api.app.fetch, websocket }) as Bun.Server<
-            unknown
+            BunWebSocketData
         >;
     }
 

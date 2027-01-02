@@ -122,11 +122,11 @@ export async function readGroupRetirementEntries(
             return { namespace: selection.selectorId, entry };
         })
     );
-    return [...owned, ...await readViewedRoomEntries(repository, ref, owned)];
+    return [...owned, ...await readViewingIdEntries(repository, ref, owned)];
 }
 
 /** The viewing id is not the room's key, so only the room's own record names that row. */
-async function readViewedRoomEntries(
+async function readViewingIdEntries(
     repository: RuntimeStateRepositoryLike,
     ref: GroupRef,
     owned: readonly GroupRetirementEntry[]

@@ -72,7 +72,7 @@ export class RallarRoomViewer {
         const { signal } = connection;
         this.connection = connection;
         const socket = new WebSocket(toWatchUrl(this.viewingId));
-        socket.addEventListener('message', ({ data }) => this.take(data), { signal });
+        socket.addEventListener('message', ({ data }) => this.take(String(data)), { signal });
         socket.addEventListener('close', ({ code }) => this.closed(code), { signal });
         signal.addEventListener('abort', () => socket.close());
         // A picture that is still shown keeps its own time.
@@ -81,8 +81,8 @@ export class RallarRoomViewer {
         }
     }
 
-    private take(data: unknown): void {
-        const frame = toFrame(data);
+    private take(text: string): void {
+        const frame = toFrame(text);
         if (frame === null) {
             return;
         }
@@ -151,9 +151,9 @@ function toWatchUrl(viewingId: string): URL {
     return url;
 }
 
-function toFrame(data: unknown): RoomViewingFrame | null {
+function toFrame(text: string): RoomViewingFrame | null {
     try {
-        return decodeRoomViewingFrame(JSON.parse(String(data)));
+        return decodeRoomViewingFrame(JSON.parse(text));
     }
     catch {
         return null;

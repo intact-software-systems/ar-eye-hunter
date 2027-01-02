@@ -55,12 +55,12 @@ export interface StartApiReplicaLinksInput {
     readonly log: (line: string) => void;
 }
 
-export interface ApiReplicaLinks
-    extends
-        Pick<
-            ReplicaLinkService,
-            'sendDirectMessage' | 'onDirectMessageDo' | 'sendNotice' | 'sendReplaceableNotice' | 'onNoticeDo'
-        > {
+type ApiReplicaLinkTraffic = Pick<
+    ReplicaLinkService,
+    'sendDirectMessage' | 'onDirectMessageDo' | 'sendNotice' | 'sendReplaceableNotice' | 'onNoticeDo'
+>;
+
+export interface ApiReplicaLinks extends ApiReplicaLinkTraffic {
     /**
      * The address to write into this process's lease row. It resolves once the listener listens, so no row ever
      * names an address nobody listens on; it rejects when the listener cannot listen, and the process must then
@@ -157,11 +157,7 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
     return {
         advertisedAddress: listening.then(() => settings.advertisedAddress),
         followRegistration,
-        sendDirectMessage: (message) => service.sendDirectMessage(message),
-        onDirectMessageDo: (kind, listener) => service.onDirectMessageDo(kind, listener),
-        sendNotice: (notice) => service.sendNotice(notice),
-        sendReplaceableNotice: (notice, sourceId) => service.sendReplaceableNotice(notice, sourceId),
-        onNoticeDo: (listener) => service.onNoticeDo(listener),
+        ...toLinkTraffic(service),
         read: () => toAdminReplicaLinks(service, timers.nowMs()),
         stop: async () => {
             stopped = true;
@@ -169,6 +165,16 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             await listening.catch(() => undefined);
             await service.stop();
         }
+    };
+}
+
+function toLinkTraffic(service: ReplicaLinkService): ApiReplicaLinkTraffic {
+    return {
+        sendDirectMessage: (message) => service.sendDirectMessage(message),
+        onDirectMessageDo: (kind, listener) => service.onDirectMessageDo(kind, listener),
+        sendNotice: (notice) => service.sendNotice(notice),
+        sendReplaceableNotice: (notice, sourceId) => service.sendReplaceableNotice(notice, sourceId),
+        onNoticeDo: (listener) => service.onNoticeDo(listener)
     };
 }
 

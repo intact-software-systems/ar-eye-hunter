@@ -23,8 +23,8 @@ import type {
 } from '../../messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '../../messages/rallar-message-operations.ts';
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
+import { toObservedRoomPresence } from '../../state-read/to-observed-room-presence.ts';
 import type { RallarRoomSession } from '../rallar-room-contracts.ts';
-import { toObservedRoomPresence } from '../to-observed-room-presence.ts';
 import type { RallarRoomViewing } from './rallar-room-viewing.ts';
 
 /** The least time between two views, however often the game changes. The newest one wins. */
@@ -211,7 +211,7 @@ export function createRoomViewSender<State>(input: RallarRoomViewSender.Input<St
     return new RallarRoomViewSender({ ...input, timers: createDefaultTimers() });
 }
 
-function readSubjectId(payload: unknown): string | null {
+function readSubjectId(payload: object): string | null {
     try {
         return decodeRoomView(payload).subjectId;
     }
