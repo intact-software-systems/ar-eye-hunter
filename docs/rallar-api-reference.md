@@ -1018,6 +1018,9 @@ Rallar Game's `match.sendIntent(intent, { resourceId, ttlMs })` passes the claim
 the relay and returns the same `held-by-other` status; when the local session
 is the director, the match routes the intent locally and it claims nothing.
 A director heartbeat uses the room WebSocket to reach connected members.
+It is a live value: the server passes it on, stores nothing, and a newer one
+replaces an older one of the same room, topic and type that has not left yet
+([D1531](decisions/alm/d1531.md#d1531)). A lost one is not sent again; the next one repairs it.
 If that carrier fails before local admission, the sender can try RTC. A server
 refusal ends the send. While the connection's WebSocket is down, the heartbeat
 goes over RTC alone, since a frame queued on a closed socket reaches no member.

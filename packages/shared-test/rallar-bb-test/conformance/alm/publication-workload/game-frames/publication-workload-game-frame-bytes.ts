@@ -34,7 +34,7 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         /** A shot with no fresh director, to every peer: raw lane `combat`, per shot. */
         peerShot: { payloadBytes: 648 },
         /** The director heartbeat: ALM `room.ar-eye-hunter.director.heartbeat.v1` over WS, every 5 s. */
-        heartbeat: { payloadBytes: 292, envelopeBytes: 1_214 },
+        heartbeat: { payloadBytes: 292, envelopeBytes: 1_297 },
         /** The arena snapshot, 8 players three minutes into a match: raw lane `arena-snapshot`, per accepted hit or pickup. */
         laneSnapshot: { payloadBytes: 20_881 },
         /** The same snapshot: ALM `room.ar-eye-hunter.director.snapshot.v1` over RTC then WS, at most once a second. */

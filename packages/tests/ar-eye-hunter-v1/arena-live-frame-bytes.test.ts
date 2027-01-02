@@ -526,7 +526,7 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(toLaneFrameBytes(peerShot)).toBe(FIGURES.peerShot.payloadBytes);
     });
 
-    it('beats the director heartbeat at about 1.2 KB, most of it envelope', async () => {
+    it('beats the director heartbeat at about 1.3 KB, most of it envelope', async () => {
         const director = new DirectorRelayFixture(DIRECTOR, 8);
 
         expect(computeRoomEnvelopeSize(await director.sendHeartbeat())).toEqual(FIGURES.heartbeat);
