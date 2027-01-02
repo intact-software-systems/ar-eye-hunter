@@ -183,7 +183,7 @@ function assembleCommittedSnapshot(
         {
             group: computed.guard.value,
             members: mergeMembers(input.currentSnapshot?.members ?? [], computed.members),
-            summary: computed.initialPresenceSummary?.value ?? input.read.presenceSummary?.value,
+            summary: computed.initialPresenceSummary ?? input.read.presenceSummary?.value,
             authoritativeSessions: input.currentSnapshot?.activeSessions ?? [],
             publicationGrants: toCommittedPublicationGrants(
                 input.currentSnapshot?.publicationGrants ?? [],

@@ -30,7 +30,7 @@ import { computeGroupRegistrationUpdate } from '../../lobby/compute-group-regist
 import { toGroupCapacityRefusal } from './to-group-capacity-refusal.ts';
 
 import { canGovernGroupMember } from '../../policy/group-governance-policy.ts';
-import { canMutateActiveGroup } from '../../policy/group-lifecycle-policy.ts';
+import { canMutateActiveGroup, isGroupPurgeDue, PAST_PURGE_TIME_MESSAGE } from '../../policy/group-lifecycle-policy.ts';
 import type {
     GroupCheckpointWrite,
     GroupMutationCommand,
@@ -164,6 +164,18 @@ function computeUpdateLifecycleRejection(
             facts,
             rejectionCode: 'group-mutation-rejected',
             message: 'Temporary room deadlines and idle observations are server-owned.'
+        });
+    }
+    if (
+        command.input.purgeAfterEpochMs !== current.purgeAfterEpochMs &&
+        isGroupPurgeDue({ group: command.input, nowEpochMs: facts.attemptAtEpochMs })
+    ) {
+        return rejected({
+            command,
+            read,
+            facts,
+            rejectionCode: 'group-mutation-rejected',
+            message: PAST_PURGE_TIME_MESSAGE
         });
     }
     if (current.status === 'archived' && command.input.status === 'deleted') {

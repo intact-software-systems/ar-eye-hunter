@@ -60,7 +60,6 @@ import type { RetiredGroupIdentity } from '../persistence/aggregate/retired-grou
 import type { StoredGroupCheckpoint } from '../persistence/group-checkpoint-storage.ts';
 import type { GroupConnectTriggerLatchRow } from '../persistence/group-connect-trigger-latch-repository.ts';
 import type { GroupLifecyclePolicyRead } from '../persistence/group-lifecycle-policy-repository.ts';
-import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type {
     GroupAcceptedLayoutRow,
     GroupPlannedLayoutRow,
@@ -775,7 +774,7 @@ export interface GroupMutationDomainWrite {
     readonly outcome: 'write';
     readonly guard: GroupGuardCandidate | PresenceGuardCandidate | SubscriptionGuardCandidate;
     readonly members: readonly GroupMember[];
-    readonly initialPresenceSummary: InitialGroupPresenceSummaryCandidate | null;
+    readonly initialPresenceSummary: GroupPresenceSummary | null;
     readonly presenceAdmission: PresenceAdmissionCandidate | null;
     /** Null for a subscription write, which records no event. */
     readonly event: GroupEvent | null;

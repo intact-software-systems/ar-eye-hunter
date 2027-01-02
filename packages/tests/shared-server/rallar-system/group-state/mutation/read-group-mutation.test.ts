@@ -371,7 +371,7 @@ describe('GroupStateService mutation exact reads', () => {
         ]);
     });
 
-    it('create, grant, revoke, leave, remove and ban read the target grant row; join and role changes do not', async () => {
+    it('grant, revoke, leave, remove and ban read the target grant row; create, join and role changes do not', async () => {
         const { runtime, service } = await createSeededService('grant-scope');
         const ref = { ...SCOPE, groupId: 'grant-scope' };
         const grantSelectorsOf = async (mutate: () => Promise<GroupStateWritten>) => {
@@ -412,7 +412,7 @@ describe('GroupStateService mutation exact reads', () => {
             await grantSelectorsOf(() =>
                 service.createGroup(SCOPE, { groupId: created.groupId, displayName: 'Created', kind: 'room', createdByPrincipalId: 'owner' })
             )
-        ).toEqual([{ ...grantSelector('owner'), key: groupStatePublicationGrantStorageKey(created, 'owner') }]);
+        ).toEqual([]);
     });
 
     it('subscribe reads member, grant, subscription and client session; a grant or revoke naming subscribe, departures and activations read the principal\'s subscriptions; role changes and publish-only grants do not', async () => {

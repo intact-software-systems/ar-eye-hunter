@@ -412,7 +412,6 @@ describe('computed group mutation validation', () => {
                     command,
                     read,
                     facts,
-                    // @ts-expect-error A raw summary is not a valid initial-summary write candidate.
                     computed: malformed
                 }),
                 label

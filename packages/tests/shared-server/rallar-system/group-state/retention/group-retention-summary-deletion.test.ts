@@ -31,7 +31,7 @@ describe('retirement fences queued presence summaries', () => {
         await archiveProducer(fixture, producer);
         await fixture.runtime.deleteByKey(PRESENCE_SUMMARIES_NAMESPACE, groupStateGroupStorageKey(producer.ref));
         const repository = fixture.repository;
-        const readAuthority = repository.readPresenceSummaryEntries.bind(repository);
+        const readAuthority = repository.readRetirementAuthority.bind(repository);
         const readChildren = repository.readRetirementEntries.bind(repository);
         const inserted = Promise.withResolvers<void>();
         let inventoryStarted = false;
@@ -42,7 +42,7 @@ describe('retirement fences queued presence summaries', () => {
             inserted.resolve();
             return children;
         });
-        vi.spyOn(repository, 'readPresenceSummaryEntries').mockImplementationOnce(async (ref) => {
+        vi.spyOn(repository, 'readRetirementAuthority').mockImplementationOnce(async (ref) => {
             // If child inventory starts independently, force it to miss the summary before authority reads its successor.
             await Promise.resolve();
             if (inventoryStarted) {
