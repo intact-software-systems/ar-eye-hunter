@@ -87,7 +87,7 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 }
                 await playFirstTrick(players);
                 for (const player of players) {
-                    await expect(player.getByText('Last trick')).toBeVisible();
+                    await expect(player.getByText('Last trick', { exact: true })).toBeVisible();
                     await returnFromHearts(player);
                 }
                 await organizer.getByRole('button', { name: 'Abandon Hearts' }).click();
@@ -199,7 +199,7 @@ async function playFirstTrick(players: readonly Page[]) {
 }
 
 async function reconnectPhone(phone: Page, peer: Page) {
-    await expect(phone.getByText('Last trick')).toBeVisible();
+    await expect(phone.getByText('Last trick', { exact: true })).toBeVisible();
     await expect(handButtons(phone)).toHaveCount(12);
     const hand = await readHand(phone);
     const game = phone.url();
@@ -208,9 +208,9 @@ async function reconnectPhone(phone: Page, peer: Page) {
     await expect(peer.getByText(/Another player is away/)).toBeVisible();
     await phone.context().setOffline(false);
     await phone.goto(game);
-    await expect(phone.getByText('Last trick')).toBeVisible();
+    await expect(phone.getByText('Last trick', { exact: true })).toBeVisible();
     await phone.reload();
-    await expect(phone.getByText('Last trick')).toBeVisible();
+    await expect(phone.getByText('Last trick', { exact: true })).toBeVisible();
     await expect(peer.getByText(/Another player is away/)).toHaveCount(0);
     await expect(handButtons(phone)).toHaveCount(12);
     expect(await readHand(phone)).toEqual(hand);
