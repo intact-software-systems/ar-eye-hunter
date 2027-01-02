@@ -1008,6 +1008,29 @@ describe('Rallar typed message channel', () => {
         expect(received).toEqual(['rtc']);
     });
 
+    it('a page refused before its grant and subscribed again after it hears each copy once, over either carrier', async () => {
+        const wsCallbacks = captureWsInboxCallbacks();
+        const rtcCallbacks = captureRtcInboxCallbacks();
+        const facade = createFacade();
+        await facade.connect();
+        const channel = facade.messages.room<ChatMessage>(toGrantedFeedDefinition());
+        const received: string[] = [];
+        const subscribe = () =>
+            channel.subscribe((_payload, event) => {
+                received.push(event.resourceId);
+            });
+
+        stubTopicSubscriptionFetch(403);
+        const refused = await subscribe().wait();
+        stubTopicSubscriptionFetch();
+        const granted = await subscribe().wait();
+        await deliverWsFeed(wsCallbacks, 'ws-feed-1');
+        await deliverRtcFeed(rtcCallbacks, 'rtc-feed-1');
+
+        expect([refused, granted]).toEqual(['refused', 'active']);
+        expect(received).toEqual(['ws-feed-1', 'rtc-feed-1']);
+    });
+
     it('a granted subscribe listener never receives an RTC unicast on its topic, nor another room\'s multicast', async () => {
         const rtcCallbacks = captureRtcInboxCallbacks();
         stubTopicSubscriptionFetch();
@@ -1225,14 +1248,14 @@ function createSharedInboundCarriers(callbacks: {
     };
 }
 
-/** Answers every topic subscription request `subscribed` and records the subscribe URLs it was sent. */
-function stubTopicSubscriptionFetch(): string[] {
+/** Answers every topic subscription request with `status`, `subscribed` on a 200, and records the subscribe URLs it was sent. */
+function stubTopicSubscriptionFetch(status: 200 | 403 = 200): string[] {
     const subscribeUrls: string[] = [];
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
         if (String(url).includes('/subscribe/')) {
             subscribeUrls.push(String(url));
         }
-        return new Response(JSON.stringify({ outcome: 'subscribed' }), { status: 200 });
+        return new Response(JSON.stringify(status === 200 ? { outcome: 'subscribed' } : {}), { status });
     });
     onTestFinished(() => {
         vi.unstubAllGlobals();

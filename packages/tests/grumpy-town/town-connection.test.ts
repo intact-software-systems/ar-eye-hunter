@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarWsLifecycleListener, RallarWsStatus } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 
 import { TownConnectionNotice } from '../../../apps/grumpy-town/src/online/connection/town-connection-notice.ts';
-import { TownConnection } from '../../../apps/grumpy-town/src/online/connection/town-connection.ts';
 
 const OPEN: RallarWsStatus = {
     connectState: 'connected',
@@ -32,7 +32,7 @@ function openPage() {
     const root = document.createElement('div');
     const server = { answer: async (): Promise<void> => {}, attempts: 0 };
     const notice = new TownConnectionNotice(root, () => connection.reconnect());
-    const connection = new TownConnection({
+    const connection = new RoomConnection({
         ws: {
             status: () => status,
             onLifecycle: (listener) => {
@@ -46,7 +46,7 @@ function openPage() {
             }
         },
         signal: lifetime.signal,
-        enterTown: () => {
+        enterRoom: () => {
             server.attempts += 1;
             return server.answer();
         },
