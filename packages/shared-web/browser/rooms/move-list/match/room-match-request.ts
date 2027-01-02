@@ -28,7 +28,10 @@ export class RoomMatchRequest {
     private readonly dependencies: RoomMatchRequest.Dependencies;
     private readonly attempts: DueAttempts<RoomMoveListChange>;
     private readonly stopped = new AbortController();
-    /** A change keeps its request ID until it is answered or has failed for good, so it counts once. */
+    /**
+     * A change keeps its request ID until it is answered or has failed for good, so it counts once. An opening also loses
+     * it once it is no longer due: the list opens once anyway, and a later wish needs its own answer.
+     */
     private unanswered: { readonly change: RoomMoveListChange; readonly requestId: string; } | null = null;
 
     constructor(dependencies: RoomMatchRequest.Dependencies) {
@@ -38,6 +41,9 @@ export class RoomMatchRequest {
 
     /** Null once the list needs nothing. */
     setDue(change: RoomMoveListChange | null): void {
+        if (this.unanswered?.change.action === 'open' && !jsonEquals(this.unanswered.change, change)) {
+            this.unanswered = null;
+        }
         this.attempts.setDue(change);
     }
 
@@ -50,8 +56,12 @@ export class RoomMatchRequest {
         if (this.unanswered === null || !jsonEquals(this.unanswered.change, change)) {
             this.unanswered = { change, requestId: crypto.randomUUID() };
         }
-        const answer = await this.readAnswer(change, this.unanswered.requestId);
+        const sent = this.unanswered;
+        const answer = await this.readAnswer(change, sent.requestId);
         if (answer !== null) {
+            if (this.unanswered !== sent) {
+                return false;
+            }
             this.unanswered = null;
         }
         if (!this.attempts.isDue(change)) {

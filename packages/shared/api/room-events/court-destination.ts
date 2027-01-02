@@ -1,6 +1,12 @@
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import { isSameGroupRef } from '../api-type-utils.ts';
-import { requireExactKeys, requirePositiveInteger, requireRecord, requireString } from '../exact-object-decoding.ts';
+import {
+    requireExactKeys,
+    requireExactOptionalKeys,
+    requirePositiveInteger,
+    requireRecord,
+    requireString
+} from '../exact-object-decoding.ts';
 import type { GroupRef } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { isGuestInvitationVerifier } from '../room-guests/invitation.ts';
@@ -13,6 +19,8 @@ export interface CourtDestination {
     readonly occurrence: number;
     readonly matchId: string;
     readonly activity: string;
+    /** The fewest players a match may have, as the court's deployment names it. Without it the court needs every seat. */
+    readonly minimumPlayers?: number;
     readonly returnUrl: string;
 }
 
@@ -35,14 +43,19 @@ export interface CourtLaunch {
 
 export function decodeCourtDestination(value: unknown): CourtDestination {
     const d = requireRecord(value, 'Court destination');
-    requireExactKeys(
-        d,
-        ['lobby', 'room', 'courtId', 'occurrence', 'matchId', 'activity', 'returnUrl'],
-        'Court destination'
-    );
+    requireExactOptionalKeys({
+        value: d,
+        required: ['lobby', 'room', 'courtId', 'occurrence', 'matchId', 'activity', 'returnUrl'],
+        optional: ['minimumPlayers'],
+        label: 'Court destination'
+    });
     requirePositiveInteger(d.occurrence, 'Court occurrence');
+    if (d.minimumPlayers !== undefined) {
+        requirePositiveInteger(d.minimumPlayers, 'Court minimum');
+    }
     requireString(d.returnUrl, 'Event return');
     return {
+        ...(d.minimumPlayers !== undefined && { minimumPlayers: d.minimumPlayers }),
         lobby: decodeExactGroupRef(d.lobby, 'Event lobby'),
         room: decodeExactGroupRef(d.room, 'Destination room'),
         activity: assertValidRallarRouteId(d.activity),

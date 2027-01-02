@@ -27,9 +27,13 @@ const emptyListings = (
     </div>
 );
 
-interface Exhibition {
+interface ExhibitionLink {
     readonly href: string;
     readonly title: string;
+}
+
+interface Exhibition extends ExhibitionLink {
+    readonly button: HTMLButtonElement;
 }
 
 interface LiveGamesProps {
@@ -158,21 +162,21 @@ function MatchList({ session, onUnauthorized, title, baseUrl, path, origin, sele
     );
 }
 
-function ExhibitionButton({ href, title, select, setExhibitions }: Exhibition & ExhibitionControls) {
+function ExhibitionButton({ href, title, select, setExhibitions }: ExhibitionLink & ExhibitionControls) {
+    const button = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => {
-        const exhibition = { href, title };
+        if (!button.current) {
+            return;
+        }
+        const exhibition = { href, title, button: button.current };
         setExhibitions((current) => [...current, exhibition]);
         return () => setExhibitions((current) => current.filter((item) => item !== exhibition));
     }, [href, title, setExhibitions]);
-    return <button aria-haspopup="dialog" onClick={() => select(href)}>Arena TV</button>;
+    return <button ref={button} aria-haspopup="dialog" onClick={() => select(href)}>Arena TV</button>;
 }
 
-function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
+function useArenaTvDialog(current: Exhibition | undefined, canRotate: boolean) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const index = exhibitions.findIndex(({ href }) => href === selection);
-    const current = exhibitions[index];
-    const canRotate = exhibitions.length > (current ? 1 : 0);
-
     useLayoutEffect(() => {
         const element = dialog.current;
         if (!element?.open) {
@@ -180,6 +184,15 @@ function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
         }
         element?.querySelector<HTMLElement>('a, button:enabled')?.focus();
     }, [current, canRotate]);
+    return dialog;
+}
+
+function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
+    const opener = useRef(selection);
+    const index = exhibitions.findIndex(({ href }) => href === selection);
+    const current = exhibitions[index];
+    const canRotate = exhibitions.length > (current ? 1 : 0);
+    const dialog = useArenaTvDialog(current, canRotate);
 
     function rotate(direction: number) {
         if (canRotate) {
@@ -193,7 +206,11 @@ function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
             className="tv"
             aria-label="Arena TV"
             ref={dialog}
-            onClose={() => select(undefined)}
+            onClose={() => {
+                select(undefined);
+                // Refreshing listings can replace the button remembered by the browser.
+                exhibitions.find(({ href }) => href === opener.current)?.button.focus();
+            }}
             onKeyDown={(event) => {
                 if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                     event.preventDefault();

@@ -4,6 +4,7 @@ import type { RoomMatch } from './use-room-match.ts';
 
 /** What a game calls the things that every match has. */
 export interface RoomMatchWords {
+    readonly game: string;
     /** While another player is away and the match goes on. */
     readonly away: string;
     /** What becomes of the result after the last move. */
@@ -34,6 +35,11 @@ export function RoomMatchNotices(
     }
     return (
         <>
+            {status === 'rules-differ' && (
+                <p role="status">
+                    {`This match started with another version of ${words.game}. Reloading the page may help.`}
+                </p>
+            )}
             {ending && <p role="status">{ending}</p>}
             {!isConnected && (error || !reconnect) && (
                 <p role="status">{error ?? (hasRead ? 'Connection lost. Trying again…' : 'Connecting…')}</p>
