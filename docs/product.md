@@ -265,14 +265,14 @@ Deploy API processes that know shares everywhere before the first deal.
 
 A move can ask the server for dice: `moveList.append({ listId, expectedNumber, value, roll: { dice: 2, sides: 6 }, requestId })`. A roll has
 1 to 20 dice with 2 to 100 sides. The accepted move repeats the `roll` and carries `rolled`, one value from 1 to `sides` for each of the
-dice. Every member reads it with the move.
+dice. Every member reads it with the move. Players need not trust each other for it, but the server's operator could choose the dice.
 
 - The server draws the values once it has the move, so a player fixes its choice before anyone knows them. A choice that depends on the
-  dice is the next move.
+  dice is the next move. When the next turn begins with dice, ask for them with the move before it. That saves one change per turn.
 - A retry with the same request ID gets the same values. A refused move shows nothing of its roll, and the next request gets another one.
-- The server does not know which dice the rules want. Each page checks `roll` and ignores a move that asked for the wrong dice, or for dice
-  out of turn. A roll in such a move stays in the list, so its player must not get it again by asking a second time where
-  the rules allow one roll.
+- The server does not know which dice the rules want. A move counts only when its turn, its value and its `roll` are all what the rules want.
+  Otherwise every page ignores the whole entry with its dice, and it is still the turn of the same player. Nobody gains: those dice were
+  never used, and the next ones are drawn anew.
 - A roll goes together with `alertSeats` and with a `proof`. A deal and a pass have none.
 - A list in the host's browser refuses it as `server-only`, because a host who plays could choose the dice.
 
