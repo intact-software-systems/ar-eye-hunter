@@ -41,7 +41,9 @@ invitation. The platform cannot know what an app hides. So:
 4. **Page parts.** Shared React parts for the agreement and for the viewer, and a list of rooms whose players all chose to
    be listed. That is a separate choice, never part of the agreement to view by link.
 
-Whether the view also goes straight between browsers is put to the maintainer and open. Slices 1 and 2 are needed either way.
+Whether the view also goes straight between browsers was put to the maintainer, who wrote: "I believe it is in Rallar's best
+interest to build both. Analyse my claim". The analysis was given. In which order to build them is asked and open. Slices 1
+and 2 are needed either way.
 For the question: a Bun server that hands a 257-byte view to 50 sockets once a second used 0.35% of one core and about
 46 MB an hour; 500 sockets used 1.7%. One run of 8 s each, one machine, without the platform's own checks. Straight between browsers, a
 viewer learns the player's network address.
@@ -52,6 +54,12 @@ viewer learns the player's network address.
 2. The view: sending, the viewers' sockets, several API processes, an end-to-end test of what a viewer receives. Built (RM23).
 3. Shared page parts and the list. Then propose the apps to the maintainer before any app changes.
 4. Remove the old publication code once no game uses it. Hearts and Trivia leave the API in their own pull requests.
+
+Without a place in the order: direct viewing between browsers, if and when chosen. It needs its own connection route and its
+own agreement text, because a direct connection shows network addresses.
+
+State: slices 1 and 2 had a review on 2027-01-02. Its findings on timing, order, reads, logging and documents are repaired,
+each code fault with a test that failed before.
 
 ## Needs the maintainer's yes
 

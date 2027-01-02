@@ -375,19 +375,49 @@ sender.show(match.id, match); // after every change, with the subject that the p
 sender.stop(); // when the page leaves the room
 ```
 
-- The player who entered first sends. When that page is silent for 7 seconds, the next one takes over. Every page calls
-  `show`, so each must be able to compute the same public view.
+- The page of the player who entered first sends, and one page for a player with several devices. The others take over in
+  a fixed order, after 7 seconds for each silent page before them: the second page after 7 seconds, the third after 14.
+  Every page calls `show`, so each must be able to compute the same public view.
+- A locked phone counts as present until its session lease ends, 2 minutes after the page last renewed it. Until then it
+  keeps its place in that order.
 - At most four views a second leave the page, and only the newest counts. A view that does not change is repeated every 3 seconds.
 - A view and its subject may take 16 KiB as JSON. A larger one is not shown, and the console says so once.
+  The same happens when `toView` throws. The next state that gives a good view is shown.
 - Players are trusted to send a true view. The room's other members receive it too.
+
+**Choose the subject with care.** When the first player agrees to another subject, the old viewing ends for good: its link
+is used up and its viewers read `ended`. The sender also stops for the old subject once `show` gets the new one. So:
+
+- One subject for each match gives a new link and a new agreement for each match.
+- One subject for a whole session gives one link and one agreement. That agreement covers everything that the session
+  shows, so say so on the page that asks for it.
 
 The viewer's page needs no account and no room client. `watchRoomViewing(viewingId, onChange)` from
 `@shared-web/browser/rooms/viewing/rallar-room-viewer.ts` calls `onChange` with a `status` and returns a function that stops it:
 
 - `live`, with the newest `view`.
-- `paused`: not every player agrees now, for example because somebody entered. It goes on by itself.
+- `paused`: there is nothing to show now. Not every player agrees, for example because somebody entered, no player is
+  present, or no page sends. It goes on by itself.
 - `connecting`: no current picture. The page tries again by itself.
 - `ended`: for good. A link that was never valid reads the same.
+
+When the viewer's page is on another host than the API, it calls `configureApiClient({ apiBaseUrl })` first. Otherwise it
+asks its own host. A whole viewer:
+
+```ts
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { watchRoomViewing } from '@shared-web/browser/rooms/viewing/rallar-room-viewer.ts';
+
+configureApiClient({ apiBaseUrl: 'https://api.example.com' }); // leave it out when the API has the page's own host
+const stop = watchRoomViewing(location.hash.slice(1), ({ status, view }) => {
+    document.body.textContent = status === 'live' && typeof view.score === 'string'
+        ? view.score
+        : status;
+});
+// stop() closes the connection, for a page that goes on without the viewing.
+```
+
+One API process takes 200 viewers of one viewing and 1,024 in all; above that the page reads `connecting` and tries again.
 
 `view` is `null` in all but `live`, so a page cannot go on showing an old picture. Check the view's fields before you draw
 them: a player's page made it, perhaps an older build. The link to share is the app's own page with the viewing id in it.
