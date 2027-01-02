@@ -1,15 +1,16 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { leaveTable, type TableRoom } from '../table-room.ts';
+import type { TableEnding } from './end-table.tsx';
 
 /**
  * Ends the table for both players. An owner cannot leave a room, and an archived room is gone without a word for a
  * friend who is away. So the owner hands a game over first: the friend finds an empty seat, and closes the room.
  * While the table waits for its game there is nothing to hand over: an owner closes it, and a friend frees the seat.
  */
-export async function endKeptTable(table: TableRoom, isWaiting: boolean): Promise<void> {
+export async function endKeptTable(table: TableRoom, ending: TableEnding): Promise<void> {
     const { room, temporary } = table;
-    if (temporary || isWaiting) {
+    if (temporary || ending === 'table') {
         await leaveTable(table);
         return;
     }

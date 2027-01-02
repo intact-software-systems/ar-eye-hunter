@@ -4,6 +4,7 @@ import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
 import { forgetRoomVisit, writeRoomVisit } from '../game-night/game-night-visits.ts';
 import { leaveTable, type TableRoom } from '../table-room.ts';
 import { endKeptTable } from './end-kept-table.ts';
+import type { TableEnding } from './end-table.tsx';
 import { resolveKeptBoard } from './kept-table.ts';
 
 /** The table of a lobby, and what becomes of it when the player leaves the page. */
@@ -24,14 +25,14 @@ export class HeldTable {
     }
 
     /** Ends the table for both players; rejects when it could not, and then keeps it. */
-    async end(isWaiting: boolean): Promise<void> {
+    async end(ending: TableEnding): Promise<void> {
         if (!this.table) {
             return;
         }
         // The room tells this page of its own departure as it does of the friend's.
         this.onLeave = 'ended';
         try {
-            await endKeptTable(this.table, isWaiting);
+            await endKeptTable(this.table, ending);
         }
         catch (error) {
             this.onLeave = 'keep';

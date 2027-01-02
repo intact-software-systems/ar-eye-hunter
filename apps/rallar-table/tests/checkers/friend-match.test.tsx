@@ -100,11 +100,11 @@ async function show(view: Partial<RoomMatchView>, { moves = [], table: options }
                 leave={() => {
                     left = true;
                 }}
-                endTable={async (isWaiting) => {
+                endTable={async (ending) => {
                     if (!canEnd) {
                         throw new Error('offline');
                     }
-                    closed.push(isWaiting ? 'table' : 'game');
+                    closed.push(ending);
                 }}
                 onEnd={(end) => ended.push(end)}
                 signedOut={() => {

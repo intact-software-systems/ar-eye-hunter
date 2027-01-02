@@ -73,7 +73,7 @@ it('closes a new table that opened after the player left, and keeps a continued 
 
 it('ends a table once, and the news of it is no end by the friend', async () => {
     held.hold(openTable(), true);
-    await held.end(true);
+    await held.end('table');
     expect(held.close()).toBe(false);
     await held.leave();
     expect(told).toEqual(['archived']);
@@ -82,7 +82,7 @@ it('ends a table once, and the news of it is no end by the friend', async () => 
 it('keeps a table that it could not end', async () => {
     held.hold(openTable(), true);
     isReachable = false;
-    await expect(held.end(true)).rejects.toThrow('offline');
+    await expect(held.end('table')).rejects.toThrow('offline');
     await held.leave();
     expect(told).toEqual(['disconnected']);
 });

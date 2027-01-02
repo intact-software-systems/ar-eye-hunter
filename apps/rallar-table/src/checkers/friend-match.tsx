@@ -107,7 +107,7 @@ function BeforeGame({ table, leave, endTable, played }: BeforeGameProps) {
                     new one.
                 </p>
             )}
-            <EndTable ending={ending} end={() => endTable(ending === 'table')} />
+            <EndTable ending={ending} end={endTable} />
         </main>
     );
 }
@@ -184,7 +184,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
                             colours={colours}
                         />
                     )}
-                    <EndTable ending="game" end={() => endTable(false)} />
+                    <EndTable ending="game" end={endTable} />
                     {leaving.isWaiting && <MoveUnderway leave={leave} stay={leaving.stay} />}
                 </div>
             }

@@ -7,7 +7,7 @@ interface EndTableProps {
     /** Undefined while the page does not know whether the game started. Nothing can be ended then. */
     readonly ending: TableEnding | undefined;
     /** Rejects when it could not. */
-    end(): Promise<void>;
+    end(ending: TableEnding): Promise<void>;
 }
 
 /** Ends a kept game, or closes its table, after a second press, because nobody can take that back. */
@@ -20,11 +20,11 @@ export function EndTable({ ending, end }: EndTableProps) {
         return ending && <button className="link" onClick={() => setAsked(ending)}>{wordsOf[ending].open}</button>;
     }
     const words = wordsOf[asked];
-    async function confirm() {
+    async function confirm(confirmed: TableEnding) {
         setEnding(true);
         setFailed(false);
         try {
-            await end();
+            await end(confirmed);
         }
         catch {
             setEnding(false);
@@ -35,7 +35,7 @@ export function EndTable({ ending, end }: EndTableProps) {
         <fieldset disabled={isEnding}>
             <legend>{words.question}</legend>
             <button onClick={() => setAsked(undefined)}>{words.stay}</button>
-            <button disabled={!ending} onClick={() => void confirm()}>{words.confirm}</button>
+            <button disabled={!ending} onClick={() => void confirm(asked)}>{words.confirm}</button>
             {hasFailed && <p role="alert">{words.failed} Check your connection and try again.</p>}
         </fieldset>
     );

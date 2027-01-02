@@ -179,8 +179,8 @@ function KeptLobbyTable({ Kept, table, lobby: { held, signedOut }, leave, onEnd 
             table={table}
             leave={leave}
             signedOut={signedOut}
-            endTable={async (isWaiting) => {
-                await held.end(isWaiting);
+            endTable={async (ending) => {
+                await held.end(ending);
                 leave();
             }}
             onEnd={(ended) => {

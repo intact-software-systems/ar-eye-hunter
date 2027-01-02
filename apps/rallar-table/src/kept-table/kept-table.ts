@@ -5,6 +5,7 @@ import type { GroupSnapshot, PrincipalId } from '@shared/api/group-types.ts';
 import { catalogue, playerCounts } from '../catalogue.ts';
 import type { EndedTable } from '../party/group-table.tsx';
 import type { TableRoom } from '../table-room.ts';
+import type { TableEnding } from './end-table.tsx';
 
 /** What the board of a table gets whose game stays in the room's move list, so it goes on while both pages are closed. */
 export interface KeptTableProps {
@@ -12,7 +13,7 @@ export interface KeptTableProps {
     /** Back to the library. The table and its game stay. */
     leave(): void;
     /** Ends the game for both players, or closes the table that waits for it, and opens the library; rejects when it could not. */
-    endTable(isWaiting: boolean): Promise<void>;
+    endTable(ending: TableEnding): Promise<void>;
     onEnd(ended: EndedTable): void;
     /** The player's sign-in ended. The table stays, and the lobby leads back to it after another sign-in. */
     signedOut(): void;

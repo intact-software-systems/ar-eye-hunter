@@ -6,6 +6,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { endKeptTable } from '../../src/kept-table/end-kept-table.ts';
+import type { TableEnding } from '../../src/kept-table/end-table.tsx';
 import { toRunningTables } from '../../src/kept-table/running-tables.ts';
 import type { TableRoom } from '../../src/table-room.ts';
 import { checkers, chess, scope, tableOf, withStatus } from './table-fixture.ts';
@@ -56,16 +57,17 @@ it('offers a direct invitation only once its friend came', () => {
     expect(idsOf([invited(true)])).toEqual(['table']);
 });
 
-interface Ending {
-    readonly isWaiting?: boolean;
+interface EndOptions {
+    readonly ending?: TableEnding;
     /** What the page still knows of the room. */
     readonly known?: GroupSnapshot | undefined;
 }
 
 /** What the page asks the server when this player ends the table. */
-async function endAs(me: string, snapshot: GroupSnapshot, ending: Ending = {}): Promise<readonly string[]> {
+async function endAs(me: string, snapshot: GroupSnapshot, options: EndOptions = {}): Promise<readonly string[]> {
     const asked: string[] = [];
-    let known = 'known' in ending ? ending.known : snapshot;
+    let known = 'known' in options ? options.known : snapshot;
+    const { ending = 'game' } = options;
     vi.spyOn(rallar, 'session').mockReturnValue({ clientId: me } as ReturnType<typeof rallar.session>);
     vi.spyOn(rallar.rooms, 'transferOwnership').mockImplementation(async (_room, principalId) => {
         asked.push('hand over to ' + principalId);
@@ -91,7 +93,7 @@ async function endAs(me: string, snapshot: GroupSnapshot, ending: Ending = {}): 
     };
     await endKeptTable(
         { game: checkers, room: room as Partial<TableRoom['room']> as TableRoom['room'], count: 2, creator: me === 'ada' },
-        ending.isWaiting ?? false
+        ending
     );
     return asked;
 }
@@ -103,11 +105,11 @@ it('leaves the friend an open room to return to, and the last player closes it',
 });
 
 it('closes a waiting table for both, and frees only the seat of a friend', async () => {
-    expect(await endAs('ada', tableOf(), { isWaiting: true })).toEqual(['archive']);
-    expect(await endAs('ben', tableOf(), { isWaiting: true })).toEqual(['leave']);
+    expect(await endAs('ada', tableOf(), { ending: 'table' })).toEqual(['archive']);
+    expect(await endAs('ben', tableOf(), { ending: 'table' })).toEqual(['leave']);
 });
 
 it('ends the table of its creator also when the page forgot the room', async () => {
-    expect(await endAs('ada', tableOf(), { known: undefined, isWaiting: true })).toEqual(['archive']);
+    expect(await endAs('ada', tableOf(), { known: undefined, ending: 'table' })).toEqual(['archive']);
     expect(await endAs('ada', tableOf(), { known: undefined })).toEqual(['hand over to ben', 'leave']);
 });
