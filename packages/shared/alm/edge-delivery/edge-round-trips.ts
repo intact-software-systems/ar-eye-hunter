@@ -47,9 +47,12 @@ export class EdgeRoundTrips {
         this.pageRoundTrip = toRoundTripWith(this.pageRoundTrip, measuredMs);
     }
 
-    /** `waitedMs` ran out for the recipient. Several messages that waited alike double a wait once. */
+    /**
+     * `waitedMs` ran out for the recipient. Several messages that waited alike double a wait once. Silence never makes it
+     * longer than the first wait: after an outage of a few seconds the next message would have one try left in its time.
+     */
     acceptMiss(recipient: string, waitedMs: number): void {
-        const waitMs = Math.max(this.getWaitMs(recipient), this.toBoundedMs(2 * waitedMs));
+        const waitMs = Math.max(this.getWaitMs(recipient), Math.min(this.policy.initialMs, 2 * waitedMs));
         this.waits.set(recipient, { roundTrip: this.waits.read(recipient)?.roundTrip, waitMs });
     }
 

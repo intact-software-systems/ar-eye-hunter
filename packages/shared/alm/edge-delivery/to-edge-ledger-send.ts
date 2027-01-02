@@ -25,12 +25,12 @@ export function toEdgeLedgerSend(
 
 /**
  * A saved send of the page before this one. While somebody is missing, a page saves the send each time it falls due for
- * them, in the room or not, and each time a copy leaves, so at most about `longestWaitMs` apart. So what passed beyond that since
- * it was saved is time without a page, and does not count, as it does not for today's receipts.
+ * them, in the room or not, and each time a copy leaves. What passed beyond `standstillMs` since it was saved counts as time
+ * without a page, which does not count for today's receipts either. A page whose wait was longer gives the send that much more.
  */
 export function toEdgeResumedLedgerSend(
     { message, confirmed, hasFallback, hasLeft, endsAtMs, savedAtMs }: EdgeSavedSend,
-    longestWaitMs: number,
+    standstillMs: number,
     nowMs: number
 ): EdgeSenderLedger.ResumedSend<ALMessage> {
     // A fallback carrier does not wait for a link that may never come back.
@@ -40,7 +40,7 @@ export function toEdgeResumedLedgerSend(
         confirmed,
         isTimeRunning,
         streamKey: toStreamKey(message, message.targets),
-        endAfterMs: endsAtMs - (isTimeRunning ? Math.min(nowMs, savedAtMs + longestWaitMs) : savedAtMs),
+        endAfterMs: endsAtMs - (isTimeRunning ? Math.min(nowMs, savedAtMs + standstillMs) : savedAtMs),
         hasFallback,
         isSaved: true
     };

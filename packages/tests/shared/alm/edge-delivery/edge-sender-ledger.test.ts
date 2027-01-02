@@ -12,7 +12,14 @@ const ROOM = ['ann', 'bob', 'cat'];
 const POLICY: EdgeDeliverySenderPolicy = {
     ...EDGE_DELIVERY_DEFAULT_POLICY.sender,
     resendWait: { initialMs: 2_000, minMs: 500, maxMs: 4_000 },
+    standstillMs: 4_000,
     confirmationHoldMs: 0
+};
+
+/** What a page that is later than 2 s for a send does as shipped. */
+const SHIPPED_WAITS = {
+    resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait,
+    standstillMs: EDGE_DELIVERY_DEFAULT_POLICY.sender.standstillMs
 };
 
 function createLedger(policy: Partial<EdgeDeliverySenderPolicy> = {}): EdgeSenderLedger<string> {
@@ -364,9 +371,9 @@ describe('the sender ledger of edge delivery', () => {
     });
 
     it('waits for a newcomer that missed a copy as long as its miss or the others say, whichever is longer', () => {
-        const ledger = createLedger({ resendWait: { initialMs: 500, minMs: 500, maxMs: 4_000 } });
+        const ledger = createLedger({ resendWait: { initialMs: 1_000, minMs: 500, maxMs: 4_000 } });
         open(ledger, toSend('m1', { audience: ['dan'] }), START_MS);
-        ledger.takeDueWork(everybodyIsPresent, START_MS + 500);
+        ledger.takeDueWork(everybodyIsPresent, START_MS + 1_000);
         ledger.closeSend('m1');
 
         measure(ledger, 'ann', { sentAtMs: START_MS + 1_000, roundTripMs: 20 });
@@ -480,8 +487,8 @@ describe('the sender ledger of edge delivery', () => {
 
             ledger.acceptDeparture({ msgId: 'm1', number: 2 }, START_MS + 5_900);
 
-            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_899).copies).toEqual([]);
-            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_900).copies).toMatchObject([{ number: 3 }]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 7_899).copies).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 7_900).copies).toMatchObject([{ number: 3 }]);
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 13_899).unconfirmed).toEqual([]);
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 13_900).unconfirmed).toMatchObject([{ missing: ['ann'] }]);
         });
@@ -494,8 +501,8 @@ describe('the sender ledger of edge delivery', () => {
             ledger.acceptDeparture({ msgId: 'm1', number: 2 }, START_MS + 5_900);
             ledger.acceptDeparture({ msgId: 'm1', number: 2 }, START_MS + 7_000);
 
-            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_899).copies).toEqual([]);
-            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 9_900).copies).toMatchObject([{ number: 3 }]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 7_899).copies).toEqual([]);
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 7_900).copies).toMatchObject([{ number: 3 }]);
         });
 
         it('measures the round trip of a copy that waited for its channel from the time it left', () => {
@@ -509,7 +516,7 @@ describe('the sender ledger of edge delivery', () => {
         });
 
         it('keeps what it passes over of a standstill for the time after that', () => {
-            const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
+            const ledger = createLedger(SHIPPED_WAITS);
             ledger.openSend(toSend('m1'), START_MS);
             ledger.acceptAdmission('m1');
             ledger.takeDueWork(everybodyIsPresent, START_MS + 6_000);
@@ -558,8 +565,17 @@ describe('the sender ledger of edge delivery', () => {
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 40_000).unconfirmed.map(({ msgId }) => msgId)).toEqual(['m1']);
         });
 
+        it('sends again 2 s after waking to who did not confirm, also to one whose confirmations take long', () => {
+            const ledger = createLedger(SHIPPED_WAITS);
+            measure(ledger, 'ann', { sentAtMs: START_MS, roundTripMs: 3_000 });
+            open(ledger, toSend('m1', { audience: ['ann'], expiresAtMs: START_MS + 70_000 }), START_MS + 10_000);
+
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 30_000)).toMatchObject({ copies: [], unconfirmed: [] });
+            expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 32_000)).toMatchObject({ copies: [{ msgId: 'm1' }], unconfirmed: [] });
+        });
+
         it('names a send whose times moved once, also when it stood still twice in a row and is due', () => {
-            const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
+            const ledger = createLedger(SHIPPED_WAITS);
             open(ledger, toSend('m1'), START_MS);
 
             expect(ledger.takeDueWork(everybodyIsPresent, START_MS + 6_000).movedMsgIds).toEqual(['m1']);
@@ -584,7 +600,7 @@ describe('the sender ledger of edge delivery', () => {
         });
 
         it('names who is missing before the message\'s deadline when the page stands still at irregular times', () => {
-            const ledger = createLedger({ resendWait: EDGE_DELIVERY_DEFAULT_POLICY.sender.resendWait });
+            const ledger = createLedger(SHIPPED_WAITS);
             open(ledger, toSend('m1', { hasFallback: true }), START_MS);
 
             let wakesAtMs = START_MS;

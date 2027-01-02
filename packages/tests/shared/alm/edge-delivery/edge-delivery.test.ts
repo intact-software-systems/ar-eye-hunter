@@ -496,6 +496,41 @@ describe('a receipted room send over RTC whose two ends own the delivery', () =>
         }
     });
 
+    describe('to a player', () => {
+        /** When each copy of one more message left for the player, in seconds since its send. */
+        async function readCopySeconds(room: EdgeRoom): Promise<readonly number[]> {
+            const loses = room.loses;
+            const sentAtMs = Date.now();
+            const copiesAtMs: number[] = [];
+            room.loses = (frame) => {
+                if (isCopy(frame)) {
+                    copiesAtMs.push(Date.now() - sentAtMs);
+                }
+                return loses(frame);
+            };
+            await room.page('a').enqueue(createRoomSend('a', 'hello'), 'hand-over');
+            await room.run(8_500, 50);
+            room.loses = loses;
+            return copiesAtMs.map((atMs) => Math.round(atMs / 1_000));
+        }
+
+        it('who cannot be reached goes again every 2 s, also the next message', async () => {
+            const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
+            room.loses = () => true;
+
+            expect(await readCopySeconds(room)).toEqual([0, 2, 4, 6]);
+            expect(await readCopySeconds(room)).toEqual([0, 2, 4, 6]);
+        });
+
+        it('whose confirmations come late goes no second time once the page has measured that', async () => {
+            const room = new EdgeRoom({ layout: { a: ['b'], b: ['a'] } });
+            room.linkDelayMs = 2_500;
+
+            expect(await readCopySeconds(room)).toEqual([0, 2, 4]);
+            expect(await readCopySeconds(room)).toEqual([0]);
+        });
+    });
+
     it('names everybody as missing when nobody confirmed and the page does not know who is in the room', async () => {
         const room = new EdgeRoom({ layout: TREE });
         room.loses = () => true;

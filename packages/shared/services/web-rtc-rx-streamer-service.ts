@@ -11,7 +11,10 @@ import {
     toALMessageEnvelopeBytes
 } from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
-import { isALEdgeDeliveryFrame } from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
+import {
+    isALEdgeConfirmation,
+    isALEdgeDeliveryFrame
+} from '../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import {
@@ -347,9 +350,12 @@ export class WebRtcRxStreamerService {
         }
     }
 
-    /** Each kind has turns of its own: browser storage answers later than memory. */
+    /**
+     * Each kind has turns of its own: browser storage answers later than memory, and a confirmation that waited behind the
+     * data would come when its sender has sent the same again.
+     */
     private selectTurns(message: ALMessage): RtcNeighbourTurns {
-        if (message.payload.typeId.startsWith('al.control.')) {
+        if (message.payload.typeId.startsWith('al.control.') || isALEdgeConfirmation(message)) {
             return this.#turns.control;
         }
         return resolveALInboundStoreDurability(message) === 'durable' ? this.#turns.durable : this.#turns.volatile;
